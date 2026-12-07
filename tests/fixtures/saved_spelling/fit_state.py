@@ -7,7 +7,7 @@ import numpy as np
 from tests.fixtures.saved_spelling.reference import VALUE_SU, saved_pair, spelling
 
 
-def half_step(token):
+def half_step(token, *, rule='iucr_19'):
     match = VALUE_SU.fullmatch(token.encode())
     assert match, 'A written-precision bound requires one complete value/uncertainty token'
     value, bracket = (part.decode() if part else '' for part in match.groups())
@@ -16,12 +16,11 @@ def half_step(token):
     step = Decimal(1).scaleb(Decimal(value).as_tuple().exponent)
     if '.' not in bracket and 'e' not in bracket.lower():
         digits = int(bracket)
-        while digits > 19 and digits % 10 == 0:
+        maximum = 99 if rule == 'iucr_99' else 19
+        while digits > maximum and digits % 10 == 0:
             digits //= 10
             step *= 10
-        assert 2 <= digits <= 19, (
-            'The default IUCr integer bracket must encode the declared two-to-nineteen digits'
-        )
+        assert 2 <= digits <= maximum, 'The integer bracket must follow the declared IUCr rule'
     return step / 2
 
 

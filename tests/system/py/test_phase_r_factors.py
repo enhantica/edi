@@ -4,18 +4,23 @@ import math
 import re
 import shutil
 
-import gemmi
 import numpy as np
 import pytest
 
 from tests.fixtures.phase_factors.reference import axial_profiles
-from tests.fixtures.project_save.reference import six_digits
-from tests.fixtures.saved_spelling.profile_bounds import phase_errors, polynomial_error
+from tests.fixtures.project_save.reference import declared_rule, six_digits
+from tests.fixtures.saved_spelling.profile_bounds import (
+    assert_factor_rounding,
+    factor_errors,
+    phase_errors,
+    polynomial_error,
+    polynomial_values,
+)
 from tests.fixtures.xray_doublet import phase_membership as doublet_phase
 from tests.integration.py.test_anisotropic_adps import loop_rows
 from tests.system.py.test_latest_fit_uncertainty import ENGINE, vehicle
 from tests.system.py.test_powder_r_factors import (
-    assert_profile_rounding,
+    factors,
     profile_checks,
     record,
     saved_profile,
@@ -120,102 +125,164 @@ def phase_vehicle(root, mode):
     return ENGINE.Project.load(root), parts, masks, grid, sigma, observations
 
 
-def phase_checks(project, text, parts, observations, backgrounds=None, *, saved=None):  # noqa: PLR0914
+def live_curves(project):
+    return {
+        bank.name: (
+            np.asarray(bank.data.intensity_calc).copy(),
+            np.asarray(bank.data.intensity_bkg).copy(),
+        )
+        for bank in project.experiments
+    }
+
+
+def saved_curves(saved, declared, fitted, net_pattern, nfree):  # noqa: PLR0914
+    # ADR-0092 §8 adopts input parameters and recalculates at full precision.
+    # The chart columns written afterward each get their own six-digit rounding.
+    reopened = ENGINE.Project.load(saved)
+    reopened.analysis.calculate()
+    adopted = live_curves(reopened)
+    radii = {}
+    for bank, inputs in declared.items():
+        grid, observed, sigma = inputs.T
+        yc, background = adopted[bank]
+        written_observed, written_yc, written_sigma, written_bg = saved_profile(saved, bank)
+        for actual, expected, message in (
+            (written_observed, observed, 'Save preserves every measured intensity'),
+            (written_sigma, sigma, 'Save preserves every measured uncertainty'),
+            (written_yc, [six_digits(value) for value in yc], 'Save rounds each calculated count'),
+            (
+                written_bg,
+                [six_digits(value) for value in background],
+                'Save rounds each background count',
+            ),
+        ):
+            np.testing.assert_array_equal(actual, expected, err_msg=message)
+        np.testing.assert_array_equal(
+            reopened.experiments[bank].data.axis(),
+            grid,
+            err_msg='Save preserves the exact measured coordinates',
+        )
+        text = (saved / f'experiments/{bank}.edi').read_text()
+        tokens = [row['_background.coef'] for row in loop_rows(text, '_background')]
+        np.testing.assert_allclose(
+            background,
+            polynomial_values(tokens, grid, constrained=False),
+            rtol=1e-12,
+            atol=1e-14,
+            err_msg='Reloaded background matches the independent written-token polynomial',
+        )
+        np.testing.assert_allclose(
+            yc - background,
+            net_pattern,
+            rtol=1e-12,
+            atol=1e-12,
+            err_msg='The saved model retains the fixed independent phase contributions',
+        )
+        radius = polynomial_error(tokens, grid, constrained=False, rule=declared_rule(saved))
+        radii[bank] = radius
+        old_yc, old_bkg = fitted[bank]
+        assert np.all(abs(background - old_bkg) <= radius + 1e-12), (
+            'Adoption may move the fitted background only within its written coefficient digits'
+        )
+        assert np.all(abs(yc - old_yc) <= radius + 1e-12), (
+            'Adoption may move the calculated curve only within the background rounding envelope'
+        )
+        expected = factors(observed, old_yc, sigma, old_bkg, nfree)
+        actual = factors(observed, yc, sigma, background, nfree)
+        errors = factor_errors(observed, old_yc, sigma, old_bkg, radius, expected)
+        assert_factor_rounding(actual, expected, errors)
+    return adopted, radii
+
+
+def phase_metrics(observed, calculated):
+    bragg = np.sum(abs(observed - calculated)) / np.sum(abs(observed))
+    amplitudes = np.sqrt(observed / calculated)
+    return bragg, np.sum(abs(amplitudes - 1)) / np.sum(amplitudes)
+
+
+def phase_observations(profiles, observed, curves):
+    yc, background = curves
+    net = yc - background
+    share = np.divide(observed - background, net, out=np.zeros_like(net), where=net > 0)
+    return np.asarray([np.sum(profile * share) for profile in profiles])
+
+
+def phase_checks(text, declared, curves, fitted=None, radii=None):  # noqa: PLR0914
     rows = loop_rows(text, '_fit_result_phase')
     keys = [
         (row['_fit_result_phase.experiment_id'], row['_fit_result_phase.structure_id'])
         for row in rows
     ]
-    expected_keys = {(bank, phase) for bank in observations for phase in ('phase', 'other')}
+    expected_keys = {(bank, phase) for bank in declared for phase in ('phase', 'other')}
     assert len(keys) == len(expected_keys), (
         '_fit_result_phase must have one row per (experiment_id, structure_id) composite key'
     )
     assert set(keys) == expected_keys, (
-        '_fit_result_phase.experiment_id and _fit_result_phase.structure_id '
-        'must preserve the composite key'
+        '_fit_result_phase.experiment_id and _fit_result_phase.structure_id preserve their keys'
     )
-    reloaded = None
-    if saved is not None and backgrounds is None:
-        reloaded = ENGINE.Project.load(saved)
-        reloaded.analysis.calculate()
-    for experiment in project.experiments:
-        observed = observations[experiment.name]
-        saved_yc = None
-        if saved is not None and backgrounds is None:
-            _yo, saved_yc, _sigma, background = saved_profile(saved, experiment.name)
-        else:
-            background = (
-                np.asarray(experiment.data.intensity_bkg)
-                if backgrounds is None
-                else backgrounds[experiment.name]
-            )
-        # The denominator is the actual total calculated-minus-background input.
-        # For scans reconstruct the selected template, preserving addition order.
-        total = (
-            (np.asarray(experiment.data.intensity_calc) if saved_yc is None else saved_yc)
-            - background
-            if backgrounds is None
-            else ((background + parts[0]) + parts[1]) - background
-        )
-        share = np.divide(observed - background, total, out=np.zeros_like(total), where=total > 0)
-        profiles = axial_profiles(np.asarray(experiment.data.two_theta))
-        for name, reflections in zip(('phase', 'other'), profiles, strict=True):
-            io = np.asarray([np.sum(profile * share) for profile in reflections])
-            ic = np.asarray([np.sum(profile) for profile in reflections])
+    for bank, inputs in declared.items():
+        grid, observed, _ = inputs.T
+        for name, profiles in zip(('phase', 'other'), axial_profiles(grid), strict=True):
+            io = phase_observations(profiles, observed, curves[bank])
+            ic = np.asarray([np.sum(profile) for profile in profiles])
             assert np.all(io > 0), 'Every ring must retain positive observed intensity'
             assert np.all(ic > 0), 'Every ring must retain positive calculated intensity'
-            bragg = np.abs(io - ic).sum() / np.abs(io).sum()
-            amplitudes = np.sqrt(io / ic)
-            amplitude = np.abs(amplitudes - 1).sum() / amplitudes.sum()
-            row = next(
-                row
-                for row in rows
-                if row['_fit_result_phase.experiment_id'] == experiment.name
-                and row['_fit_result_phase.structure_id'] == name
-            )
-            if backgrounds is not None:
-                bragg, amplitude = six_digits(bragg), six_digits(amplitude)
+            bragg, amplitude = phase_metrics(io, ic)
+            row = rows[keys.index((bank, name))]
             assert float(row['_fit_result_phase.bragg_r_factor']) == pytest.approx(
-                bragg, rel=1e-12
-            ), '_fit_result_phase.bragg_r_factor must use its phase observations'
+                six_digits(bragg), rel=1e-12
+            ), 'The saved Bragg R factor uses its phase observations and six significant digits'
             assert float(row['_fit_result_phase.f_r_factor']) == pytest.approx(
-                amplitude, rel=1e-12
-            ), '_fit_result_phase.f_r_factor must use its phase amplitudes'
-            if reloaded is not None:
-                rounded = reloaded.experiments[experiment.name]
-                rounded_bg = np.asarray(rounded.data.intensity_bkg)
-                rounded_total = np.asarray(rounded.data.intensity_calc) - rounded_bg
-                rounded_share = np.divide(
-                    observed - rounded_bg,
-                    rounded_total,
-                    out=np.zeros_like(rounded_total),
-                    where=rounded_total > 0,
-                )
-                text = (saved / f'experiments/{experiment.name}.edi').read_text()
-                tokens = [r['_background.coef'] for r in loop_rows(text, '_background')]
-                radius = polynomial_error(
-                    tokens, np.asarray(rounded.data.two_theta), constrained=False
-                )
+                six_digits(amplitude), rel=1e-12
+            ), 'The saved amplitude R factor uses its phase amplitudes and six significant digits'
+            if fitted is not None:
+                old_io = phase_observations(profiles, observed, fitted[bank])
+                old_yc, old_bkg = fitted[bank]
+                net = old_yc - old_bkg
                 observed_radius = np.asarray([
                     np.sum(
-                        np.divide(profile, total, out=np.zeros_like(total), where=total > 0)
-                        * radius
+                        np.divide(profile, net, out=np.zeros_like(net), where=net > 0)
+                        * radii[bank]
                     )
-                    for profile in reflections
+                    for profile in profiles
                 ])
-                rounded_io = np.asarray([
-                    np.sum(profile * rounded_share) for profile in reflections
-                ])
-                bounds = phase_errors(io, ic, observed_radius)
-                rounded_amplitudes = np.sqrt(rounded_io / ic)
-                actual = (
-                    np.sum(abs(rounded_io - ic)) / np.sum(abs(rounded_io)),
-                    np.sum(abs(rounded_amplitudes - 1)) / np.sum(rounded_amplitudes),
-                )
+                bounds = phase_errors(old_io, ic, observed_radius)
                 assert all(
                     abs(new - old) <= limit + 1e-12
-                    for new, old, limit in zip(actual, (bragg, amplitude), bounds, strict=True)
+                    for new, old, limit in zip(
+                        (bragg, amplitude), phase_metrics(old_io, ic), bounds, strict=True
+                    )
                 ), 'Phase recalculation must stay within the independent written-digit bounds'
+
+
+def fit_phase_record(project, saved, declared, net_pattern, nfree, *, scan):
+    project.analysis.fit()
+    fitted = None if scan else live_curves(project)
+    text, _ = record(project, saved)
+    if scan:
+        backgrounds = {
+            bank: scan_template_background(
+                project, inputs, constrained=False, net_pattern=net_pattern
+            )
+            for bank, inputs in declared.items()
+        }
+        curves = {
+            bank: (background + net_pattern, background)
+            for bank, background in backgrounds.items()
+        }
+        radii = None
+    else:
+        curves, radii = saved_curves(saved, declared, fitted, net_pattern, nfree * len(declared))
+    phase_checks(text, declared, curves, fitted, radii)
+    profile_checks(
+        project,
+        text,
+        declared,
+        dict.fromkeys(declared, nfree),
+        {bank: background for bank, (_, background) in curves.items()},
+        net_pattern,
+    )
+    return text
 
 
 def retained_metrics(text, prefix, fields):
@@ -256,41 +323,41 @@ def assert_retained_metrics(text, copied):
             )
 
 
+def write_refit_observations(refit_input, grid, changed, declared):
+    for path in (refit_input / 'experiments').glob('*.edi'):
+        # The saved model can carry CIF2 list cells. Keep the rest of the text verbatim.
+        text = path.read_text()
+        loops = re.finditer(r'(?ms)^loop_\n((?:_data\.[^\n]+\n)+).*?(?=^loop_|^_\S+ +\S|\Z)', text)
+        matching = [loop for loop in loops if '_data.intensity_meas' in loop[1].splitlines()]
+        assert len(matching) == 1, 'The fresh refit input replaces exactly one authored data loop'
+        (loop,) = matching
+        header = 'loop_\n_data.two_theta\n_data.intensity_meas\n_data.intensity_meas_su\n'
+        rows = data_text(grid, changed[path.stem], declared[path.stem][:, 2])
+        path.write_text(text[: loop.start()] + header + rows + '\n' + text[loop.end() :])
+
+
+def write_refit_scan(root, grid, counts, sigma, ring, phase):
+    for ledger in (root / 'analysis').glob('*.csv'):
+        ledger.unlink()
+    folder = root / 'experiments/scan'
+    assert folder.is_dir(), 'Saving a scan must retain the declared independent data files'
+    for index in range(3):
+        observed = counts.copy()
+        if index != 1:
+            observed[ring] += 0.19 * phase[ring]
+        (folder / f'{index}.dat').write_text('XYDATA\n' + data_text(grid, observed, sigma))
+
+
 @pytest.mark.parametrize('mode', ['single', 'joint', 'sequential', 'independent'])
 def test_phase_and_profile_results_follow_reload_and_changed_free_set_refit(tmp_path, mode):
     project, parts, masks, grid, sigma, observations = phase_vehicle(tmp_path / 'input', mode)
-    project.analysis.fit()
-    text, _ = record(project, tmp_path / 'saved')
     declared = {
         name: np.column_stack((grid, observed, sigma * (1.7 if name == 'second' else 1)))
         for name, observed in observations.items()
     }
-    backgrounds = None
-    if mode in {'sequential', 'independent'}:
-        backgrounds = {
-            'bank': scan_template_background(
-                project, declared['bank'], constrained=False, net_pattern=sum(parts)
-            )
-        }
-    phase_checks(
-        project,
-        text,
-        isolated_patterns(tmp_path / 'input', zero_background=True),
-        observations,
-        backgrounds,
-        saved=tmp_path / 'saved',
-    )
-    profile_checks(
-        project,
-        text,
-        declared,
-        dict.fromkeys(observations, 2),
-        backgrounds,
-        sum(parts),
-        saved=tmp_path / 'saved',
-    )
-    if mode not in {'sequential', 'independent'}:
-        assert_profile_rounding(project, tmp_path / 'saved', declared, constrained=False)
+    scan = mode in {'sequential', 'independent'}
+    net_pattern = sum(isolated_patterns(tmp_path / 'input', zero_background=True))
+    text = fit_phase_record(project, tmp_path / 'saved', declared, net_pattern, 2, scan=scan)
     loaded = ENGINE.Project.load(tmp_path / 'saved')
     assert_retained_metrics(text, record(loaded, tmp_path / 'reopened')[0])
     refit_input = shutil.copytree(tmp_path / 'saved', tmp_path / 'refit-input')
@@ -298,61 +365,17 @@ def test_phase_and_profile_results_follow_reload_and_changed_free_set_refit(tmp_
     for observed in changed.values():
         observed[masks[0][0]] += 0.13 * parts[0][masks[0][0]]
         observed[masks[1][1]] += 0.17 * parts[1][masks[1][1]]
-    for path in (refit_input / 'experiments').glob('*.edi'):
-        document = gemmi.cif.read_file(str(path))
-        block = document.sole_block()
-        for item in block:
-            if item.loop is not None and '_data.intensity_meas' in item.loop.tags:
-                item.erase()
-        data = block.init_loop('_data.', ['two_theta', 'intensity_meas', 'intensity_meas_su'])
-        for row in data_text(grid, changed[block.name], declared[block.name][:, 2]).splitlines():
-            data.add_row(row.split())
-        document.write_file(str(path))
-    if mode in {'sequential', 'independent'}:
-        for ledger in (refit_input / 'analysis').glob('*.csv'):
-            ledger.unlink()
-        folder = refit_input / 'experiments/scan'
-        assert folder.is_dir(), 'Saving a scan must retain the declared independent data files'
-        for index in range(3):
-            observed = changed['bank'].copy()
-            if index != 1:
-                observed[masks[0][1]] += 0.19 * parts[0][masks[0][1]]
-            (folder / f'{index}.dat').write_text('XYDATA\n' + data_text(grid, observed, sigma))
+    write_refit_observations(refit_input, grid, changed, declared)
+    if scan:
+        write_refit_scan(refit_input, grid, changed['bank'], sigma, masks[0][1], parts[0])
     loaded = ENGINE.Project.load(refit_input)
     for experiment in loaded.experiments:
         experiment.background_terms[0].coef.free = False
-    loaded.analysis.fit()
-    latest, _ = record(loaded, tmp_path / 'refitted')
     declared = {
         name: np.column_stack((grid, observed, declared[name][:, 2]))
         for name, observed in changed.items()
     }
-    backgrounds = None
-    if mode in {'sequential', 'independent'}:
-        backgrounds = {
-            'bank': scan_template_background(
-                loaded, declared['bank'], constrained=False, net_pattern=sum(parts)
-            )
-        }
-    phase_checks(
-        loaded,
-        latest,
-        isolated_patterns(tmp_path / 'input', zero_background=True),
-        changed,
-        backgrounds,
-        saved=tmp_path / 'refitted',
-    )
-    profile_checks(
-        loaded,
-        latest,
-        declared,
-        dict.fromkeys(changed, 1),
-        backgrounds,
-        sum(parts),
-        saved=tmp_path / 'refitted',
-    )
-    if mode not in {'sequential', 'independent'}:
-        assert_profile_rounding(loaded, tmp_path / 'refitted', declared, constrained=False)
+    latest = fit_phase_record(loaded, tmp_path / 'refitted', declared, net_pattern, 1, scan=scan)
     assert loop_rows(latest, '_fit_result_phase') != loop_rows(text, '_fit_result_phase'), (
         'The new observations must replace the saved phase results as the latest fit'
     )

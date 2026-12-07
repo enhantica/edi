@@ -89,8 +89,11 @@ def base_project(root, *, phases=('phase',), measured=True):
     for index, bank in enumerate(BANKS):
         (root / 'experiments' / f'{index}_{bank}.edi').write_text(
             experiment(
-                bank, scale=SCALES[0][index], wavelength=(1.54, 1.27)[index],
-                phases=phases, measured=measured,
+                bank,
+                scale=SCALES[0][index],
+                wavelength=(1.54, 1.27)[index],
+                phases=phases,
+                measured=measured,
             )
         )
     (root / 'analysis/analysis.edi').write_text(
@@ -155,12 +158,25 @@ def fit_record_project(root, engine, mode):
     text = analysis.read_text().split('_sequential_fit.data_dir', 1)[0]
     analysis.write_text(text.replace('_fitting_mode.type joint', f'_fitting_mode.type {mode}'))
     suffixes = ('b5',) if single else ('b5', 'b1')
-    for index, suffix in enumerate(suffixes):
-        experiment = root / 'experiments' / f'{index}_{BANKS[index]}.edi'
-        template, marker, _ = experiment.read_text().partition('_data.intensity_meas_su\n')
-        observations = (root / 'scan' / f'{keys[0]}_{suffix}.xy').read_text()
-        experiment.write_text(template + marker + observations)
+    embed_point(
+        root,
+        {
+            bank: root / 'scan' / f'{keys[0]}_{suffix}.xy'
+            for bank, suffix in zip(BANKS[: len(suffixes)], suffixes, strict=True)
+        },
+    )
     return root, keys
+
+
+def embed_point(root, observations):
+    for index, bank in enumerate(BANKS):
+        if bank not in observations:
+            continue
+        experiment = root / 'experiments' / f'{index}_{bank}.edi'
+        template = experiment.read_text().split('_data.intensity_meas_su\n', 1)[0]
+        experiment.write_text(
+            template + '_data.intensity_meas_su\n' + observations[bank].read_text()
+        )
 
 
 def csv_rows(path):
@@ -265,18 +281,10 @@ def clear_free_flags(text):
     return re.sub(r'(?<=[\d.])\([^()\s]*\)', '', text)
 
 
-def calculation_covariance(project, parameters, *, observations=None):
+def calculation_covariance(project, parameters):
     start = np.array([p.value for p in parameters])
-    if observations is None:
-        observations = {
-            bank: (
-                project.experiments[bank].data.intensity_meas,
-                project.experiments[bank].data.intensity_meas_su,
-            )
-            for bank in BANKS
-        }
-    counts = np.concatenate([observations[bank][0] for bank in BANKS])
-    weights = np.concatenate([observations[bank][1] for bank in BANKS])
+    counts = np.concatenate([project.experiments[bank].data.intensity_meas for bank in BANKS])
+    weights = np.concatenate([project.experiments[bank].data.intensity_meas_su for bank in BANKS])
 
     def calculated(vector):
         for parameter, value in zip(parameters, vector, strict=True):
