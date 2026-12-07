@@ -487,6 +487,11 @@ void put_structure(Output& out, const Structure& structure, Scope scope) {
     // `geom` is model state a save persists, but no pattern or reflection reads a bond cutoff,
     // so it is not a CALCULATION input (crysta's computed-input table agrees).
     if (scope == Scope::Everything) {
+        if (!structure.mode_families.empty()) {
+            out += 'M';
+            put_u64(out, structure.mode_families.size());
+            for (const auto& family : structure.mode_families) put_text(out, family);
+        }
         put_geom(out, structure.geom);
     }
 }

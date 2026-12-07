@@ -1932,6 +1932,10 @@ inline void encode_cell(std::string& out, const std::string& text) {
     out += text;
     out += '\x1e';
 }
+inline void encode_cell(std::string& out, const std::vector<std::string>& values) {
+    encode_bits(out, values.size());
+    for (const auto& value : values) encode_cell(out, value);
+}
 inline void encode_cell(std::string& out, double value) {
     encode_bits(out, std::bit_cast<std::uint64_t>(value));
 }
@@ -3198,6 +3202,8 @@ struct Structure : std::enable_shared_from_this<Structure> {
     // token, empty for Rietveld. Le Bail and Pawley take them from the measured pattern; the atoms are kept and
     // saved under every method. Changed through select_calc_method.
     detail::WrittenText calc_method;
+    // The enabled mode families, in popup and file order.
+    std::vector<std::string> mode_families;
     // ADR-0018: the row of the structure's own non-loop category (`_structure`).
     detail::CategoryRow table_row;
 
@@ -3251,6 +3257,7 @@ inline Structure::Structure(const Structure& other)
       scattering_lengths_fm(other.scattering_lengths_fm),
       view(other.view),
       calc_method(other.calc_method),
+      mode_families(other.mode_families),
       epoch(other.epoch),
       geom(other.geom),
       geometry(other.geometry),
@@ -6285,8 +6292,8 @@ static_assert(detail::one_entry_per_column(GeomCategory::columns, GeomCategory::
 struct StructureCategory {
     using Owner = Structure;
     static constexpr const char* name = "_structure";
-    static constexpr auto columns = std::tuple{&Structure::calc_method};
-    static constexpr std::array items{"calc_method"};
+    static constexpr auto columns = std::tuple{&Structure::calc_method, &Structure::mode_families};
+    static constexpr std::array items{"calc_method", "mode_families"};
     static constexpr std::array legacy{"_edi_structure"};
 };
 static_assert(detail::one_entry_per_column(StructureCategory::columns, StructureCategory::items));

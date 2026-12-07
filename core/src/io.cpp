@@ -1202,6 +1202,8 @@ void validate_known_tags(const Block& block, const std::string& where) {
     }
 }
 
+constexpr char kModeFamiliesKey[] = "_edi_structure.mode_families";
+
 // ---- structure / experiment / analysis loaders ----------------------------------------------------
 
 // A superspace name belongs to an incommensurate structure, which neither edi nor crysta reads: refused by name, by
@@ -1242,7 +1244,8 @@ Structure structure_from_block(const Block& block, const std::string& where) {
     for (const Loop& loop : block.loops) {
         for (const std::string& tag : loop.tags) {
             const std::string category = detail::one_row_category(tag);
-            if (category == "_cell" || category == "_space_group" || category == "_geom" || category == "_structure") {
+            if (tag == kModeFamiliesKey || category == "_cell" || category == "_space_group" ||
+                category == "_geom" || category == "_structure") {
                 fail_schema(where, "scalar-item-in-loop", tag + " is a scalar item, not a loop column");
             }
         }
@@ -1470,8 +1473,14 @@ Structure structure_from_block(const Block& block, const std::string& where) {
     // A displacive, occupancy or strain family in the `_iso_` text gives the structure its amplitude rows.
     try {
         sync_mode_amplitudes(structure);
+        if (const auto* selection = block.find(kModeFamiliesKey); selection != nullptr && *selection != ".") {
+            std::istringstream input(*selection);
+            std::vector<std::string> listed;
+            for (std::string token; input >> token;) listed.push_back(std::move(token));
+            detail::restore_mode_families(structure, std::move(listed));
+        }
     } catch (const std::invalid_argument& error) {
-        fail_schema(where, "mode-family-refused", error.what());
+        fail_schema(where, "mode-family-refused", std::string(kModeFamiliesKey) + ": " + error.what());
     }
 
     // The optional declared scattering-length map (`Structure.scattering_lengths_fm`). Absent
@@ -3603,6 +3612,17 @@ void refuse_older_correlation_name(const std::string& name) {
 }
 
 }  // namespace
+
+crysta::KeptDeclaration detail::saved_mode_families(const Structure& structure) {
+    std::string text = structure.mode_families.front();
+    for (std::size_t n = 1; n < structure.mode_families.size(); ++n) {
+        text += ' ';
+        text += structure.mode_families[n];
+    }
+    if (structure.mode_families.size() > 1) text = "'" + text + "'";
+    return {{kModeFamiliesKey}, {{std::move(text)}}, false};
+}
+
 
 detail::ParameterRenames detail::parameter_renames(const Project& project, const char* kind, const ItemKey& key,
                                                    const std::string& to) {

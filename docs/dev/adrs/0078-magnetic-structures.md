@@ -160,7 +160,10 @@ without computing any of them itself.
   values aligned at the right of their content-width columns. They show the mode label, the sites it moves where
   applicable, and its amplitude. All mode groups sit together after Propagation vectors on Main.
   The Structures table's Modes column opens **Symmetry modes**. The popup selects displacive, occupancy, strain
-  and magnetic families for that structure. Magnetic modes require a magnetic structure. Checking a family
+  and magnetic families for that structure. The structure block stores its selection in
+  `_edi_structure.mode_families` as a space-separated list in the order `displ occ strain mag`.
+  An absent item or `.` adds no families. Importing an admitted mode basis enables its family.
+  Magnetic modes require a magnetic structure. Checking a family
   decomposes it against the structure's own parent space group and transform. Magnetic conversion uses the
   zero-moment reference. Unchecking a family keeps the physical values its amplitudes gave. For magnetic modes,
   the current crystal-axis moment components become the per-atom inputs. Applying the whole selection is one

@@ -1476,6 +1476,13 @@
           "items": [
             "calc_method"
           ]
+        },
+        {
+          "member": "Structure::mode_families",
+          "type": "std::vector<std::string>",
+          "items": [
+            "mode_families"
+          ]
         }
       ],
       "owner": "Structure",
@@ -4553,6 +4560,11 @@
     {
       "member": "Structure::calc_method",
       "type": "detail::WrittenText",
+      "category": "_structure"
+    },
+    {
+      "member": "Structure::mode_families",
+      "type": "std::vector<std::string>",
       "category": "_structure"
     },
     {

@@ -1318,7 +1318,7 @@ bool StructureViewModel::modeBased() const { return edi::structure_mode_based(st
 
 QStringList StructureViewModel::modeFamilies() const {
     QStringList result;
-    for (const auto& family : edi::structure_mode_families(structure_)) {
+    for (const auto& family : structure_.mode_families) {
         result.append(QString::fromStdString(family));
     }
     return result;

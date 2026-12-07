@@ -19,8 +19,8 @@ Column {
     property StructureViewModel structure: null
     readonly property AtomSiteListModel sites: structure ? structure.atomSites : null
     readonly property bool hasModeRows: structure !== null && structure.modeBased
-    readonly property bool positionsFromModes: structure !== null && structure.modeFamilies.indexOf("displacive") >= 0
-    readonly property bool occupanciesFromModes: structure !== null && structure.modeFamilies.indexOf("occupancy") >= 0
+    readonly property bool positionsFromModes: structure !== null && structure.modeFamilies.indexOf("displ") >= 0
+    readonly property bool occupanciesFromModes: structure !== null && structure.modeFamilies.indexOf("occ") >= 0
 
     spacing: AppSizes.groupContentSpacing
 

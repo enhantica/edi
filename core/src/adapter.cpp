@@ -2423,7 +2423,27 @@ bool structure_magnetic(const Structure& s) {
 
 namespace {
 
-const std::array<std::string, 4> kModeFamilies{"displacive", "occupancy", "strain", "magnetic"};
+struct ModeFamily {
+    std::string_view token;
+    const char* type;
+    crysta::ModeType native;
+};
+
+constexpr std::array kModeFamilies{
+    ModeFamily{"displ", "displacive", crysta::ModeType::Displacive},
+    ModeFamily{"occ", "occupancy", crysta::ModeType::Occupational},
+    ModeFamily{"strain", "strain", crysta::ModeType::Strain},
+    ModeFamily{"mag", "magnetic", crysta::ModeType::Magnetic},
+};
+
+void sync_mode_family_selection(Structure& s) {
+    s.mode_families.clear();
+    for (const auto& family : kModeFamilies) {
+        if (std::ranges::any_of(s.mode_amplitudes, [&family](const auto& row) { return row->type() == family.type; })) {
+            s.mode_families.emplace_back(family.token);
+        }
+    }
+}
 
 crysta::ModeType mode_type_of(const std::string& type) {
     if (type == "displacive") return crysta::ModeType::Displacive;
@@ -2516,9 +2536,11 @@ const std::vector<std::string>& distortion_mode_types() {
 }
 
 void sync_mode_amplitudes(Structure& s) {
-    if (s.magnetic->kept_iso.empty() && s.mode_amplitudes.empty()) return;
-    s.mode_amplitudes.clear();
-    adopt_amplitude_rows(s, to_crysta_structure(s));
+    if (!s.magnetic->kept_iso.empty() || !s.mode_amplitudes.empty()) {
+        s.mode_amplitudes.clear();
+        adopt_amplitude_rows(s, to_crysta_structure(s));
+    }
+    sync_mode_family_selection(s);
 }
 
 bool follow_mode_amplitudes(Structure& s) {
@@ -2729,66 +2751,85 @@ void adopt_mode_basis(Structure& s, const crysta::Structure& built, crysta::Mode
 
 }  // namespace
 
-std::vector<std::string> structure_mode_families(const Structure& s) {
-    std::vector<std::string> families;
-    for (const auto& family : kModeFamilies) {
-        if (std::ranges::any_of(s.mode_amplitudes, [&family](const auto& row) { return row->type() == family; })) {
-            families.push_back(family);
-        }
-    }
-    return families;
-}
-
 void set_structure_mode_families(Structure& s, const std::vector<std::string>& families) {
-    const auto contains = [](const auto& list, const std::string& family) {
+    const auto contains = [](const auto& list, std::string_view family) {
         return std::ranges::find(list, family) != list.end();
     };
-    for (const auto& family : families) (void)mode_type_of(family);
-    if (contains(families, "magnetic") && !structure_magnetic(s)) {
+    for (const auto& token : families) {
+        if (std::ranges::find(kModeFamilies, token, &ModeFamily::token) == kModeFamilies.end()) {
+            throw std::invalid_argument("Unknown mode family '" + token + "'");
+        }
+    }
+    if (contains(families, "mag") && !structure_magnetic(s)) {
         throw std::invalid_argument("Magnetic modes require a magnetic structure");
     }
-    const auto existing = structure_mode_families(s);
-    std::vector<std::string> changed;
+    std::vector<std::string> selected;
+    std::vector<ModeFamily> changed;
     for (const auto& family : kModeFamilies) {
-        if (contains(families, family) != contains(existing, family)) changed.push_back(family);
+        const bool enabled = contains(families, family.token);
+        if (enabled) selected.emplace_back(family.token);
+        if (enabled != contains(s.mode_families, family.token)) changed.push_back(family);
     }
     if (changed.empty()) return;
 
     auto built = to_crysta_structure(s);
     for (const auto& family : changed) {
-        if (!contains(families, family)) crysta::clear_distortion_modes(built, mode_type_of(family));
+        if (!contains(selected, family.token)) crysta::clear_distortion_modes(built, family.native);
     }
     for (const auto& family : changed) {
-        if (!contains(families, family)) continue;
-        crysta::decompose_distortion(built, mode_type_of(family));
-        const std::string prefix = family + ".";
-        const bool has_modes = family == "magnetic" ? !built.mode_amplitudes.empty()
+        if (!contains(selected, family.token)) continue;
+        crysta::decompose_distortion(built, family.native);
+        const std::string prefix = std::string(family.type) + ".";
+        const bool has_modes = family.native == crysta::ModeType::Magnetic ? !built.mode_amplitudes.empty()
             : std::ranges::any_of(built.distortion_amplitudes, [&prefix](const auto& row) {
                 return row.id.value().starts_with(prefix);
             });
-        if (!has_modes) throw std::invalid_argument("This group has no " + family + " modes");
+        if (!has_modes) throw std::invalid_argument(std::string("This group has no ") + family.type + " modes");
     }
 
     // Prepare the result and check it with the relations that will still exist after the edit.
     Structure trial = s;
-    for (const auto& family : changed) adopt_mode_basis(trial, built, mode_type_of(family), family);
+    trial.mode_families = std::move(selected);
+    for (const auto& family : changed) adopt_mode_basis(trial, built, family.native, family.type);
     const auto discard_changed = [&changed](Structure& item) {
-        for (const auto& family : changed) detail::discard_mode_relations(item, family);
+        for (const auto& family : changed) detail::discard_mode_relations(item, family.type);
     };
     check_structure_mode_candidate(s, trial, discard_changed);
 
     // Keep the other families' live amplitude rows, including their fit history and table identity.
+    const auto family_changed = [&changed](const ModeAmplitude& row) {
+        return std::ranges::any_of(changed, [&row](const ModeFamily& family) { return row.type() == family.type; });
+    };
     std::vector<ItemVec<ModeAmplitude>::Ptr> rows;
     for (const auto& row : s.mode_amplitudes) {
-        if (!contains(changed, row->type())) rows.push_back(row);
+        if (!family_changed(*row)) rows.push_back(row);
     }
     for (const auto& row : trial.mode_amplitudes) {
-        if (contains(changed, row->type())) rows.push_back(std::make_shared<ModeAmplitude>(*row));
+        if (family_changed(*row)) rows.push_back(std::make_shared<ModeAmplitude>(*row));
     }
     discard_changed(s);
     s.mode_amplitudes.assign(std::move(rows));
+    s.mode_families = std::move(trial.mode_families);
     s.magnetic = trial.magnetic;
-    for (const auto& family : changed) adopt_targets(s, built, mode_type_of(family));
+    for (const auto& family : changed) adopt_targets(s, built, family.native);
+}
+
+void detail::restore_mode_families(Structure& s, std::vector<std::string> listed) {
+    // Older files state the selection through their mode loops. A file saved by a front end
+    // can also list selections for which it has yet to build a basis.
+    for (const auto& family : kModeFamilies) {
+        if (std::ranges::find(s.mode_families, family.token) != s.mode_families.end() ||
+            std::ranges::find(listed, family.token) == listed.end()) continue;
+        const auto declares_family = [&family](const crysta::KeptDeclaration& item) {
+            return family.native == crysta::ModeType::Magnetic
+                ? magnetic_family_declaration(item) : distortion_declaration(item, family.type);
+        };
+        if (std::ranges::any_of(s.magnetic->kept_iso, declares_family)) {
+            throw std::invalid_argument(std::string("The saved ") + family.type + " mode basis could not be read");
+        }
+    }
+    listed.insert(listed.end(), s.mode_families.begin(), s.mode_families.end());
+    set_structure_mode_families(s, listed);
 }
 
 std::vector<std::string> detail::changed_mode_bases(const Structure& before, const Structure& after) {
@@ -2829,7 +2870,7 @@ std::vector<std::string> detail::changed_mode_bases(const Structure& before, con
 bool structure_mode_based(const Structure& s) {
     // Mode-based is what crysta admitted: a family it reads gives the structure its amplitude rows (magnetic ones
     // included), while one it refuses stays text and leaves the structure atom-based.
-    return !s.mode_amplitudes.empty();
+    return !s.mode_families.empty();
 }
 
 namespace {
@@ -3047,6 +3088,7 @@ void set_structure_magnetic(Structure& s, bool magnetic) {
             });
         }
     }
+    sync_mode_family_selection(trial);
     for (const auto& site : trial.atom_sites) {
         site->wyckoff_letter = native_wyckoff_match(trial, *site, crystal_group).letter;
     }
@@ -6680,7 +6722,7 @@ void save_project_via_crysta(const Project& model, const std::string& directory,
     // crysta::save_project does the write: staging, atomic publish and fail-closed validation are its own.
     with_saved_project(
         model,
-        [&directory](crysta::Project& project) {
+        [&directory, &model](crysta::Project& project) {
             // A magnetic structure writes no `_space_group`: its magnetic space group stands in its place (edi
             // ADR-0078). Its symmetry was settled before, so only the written file changes.
             // Only a structure whose BNS number names its family drops the declaration: without one the declared
@@ -6698,6 +6740,10 @@ void save_project_via_crysta(const Project& model, const std::string& directory,
                         } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch) — uncomputed
                         }
                     }
+                }
+                const Structure& host = *model.structures[at];
+                if (!host.mode_families.empty()) {
+                    structure.kept_iso.modify([&host](auto& kept) { kept.push_back(detail::saved_mode_families(host)); });
                 }
             }
             try {

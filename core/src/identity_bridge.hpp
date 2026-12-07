@@ -26,6 +26,8 @@ void discard_mode_relations(Structure& structure, const std::string& family,
                             bool remove_magnetic_rows = false);
 void discard_mode_starts(Structure& structure, const std::string& family);
 std::vector<std::string> changed_mode_bases(const Structure& before, const Structure& after);
+void restore_mode_families(Structure& structure, std::vector<std::string> listed);
+crysta::KeptDeclaration saved_mode_families(const Structure& structure);
 
 
 // Whether a lone token is crysta's unknown or inapplicable marker (`?`, `.`) and not a literal; throws

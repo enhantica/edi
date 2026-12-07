@@ -188,9 +188,7 @@ struct DistortionModeRow {
 std::vector<DistortionModeRow> distortion_mode_rows(const Structure& structure);
 // The mode types crysta can describe a structure by and convert: `displacive`, `occupancy`, `strain`.
 const std::vector<std::string>& distortion_mode_types();
-// The enabled families, in popup order: displacive, occupancy, strain and magnetic.
-std::vector<std::string> structure_mode_families(const Structure& structure);
-// Change only the selected families, using the structure's own parent record. A refusal leaves the structure
+// Set the selected families (displ, occ, strain, mag), using the structure's own parent record. A refusal leaves the structure
 // and its fit history unchanged. Clearing a family keeps the physical values its amplitudes gave.
 void set_structure_mode_families(Structure& structure, const std::vector<std::string>& families);
 // Makes a Crystal structure Magnetic with the grey group of its space group (every moment zero by symmetry until a
