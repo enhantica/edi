@@ -681,7 +681,8 @@ AppDialog {
                                 height: AppSizes.toolbarControlSize
                                 placeholderText: qsTr("e.g. 1/2, 0, 0")
                                 text: visible ? popup.extraEditText : ""
-                                onVisibleChanged: if (visible) forceActiveFocus()
+                                onVisibleChanged: if (visible)
+                                    forceActiveFocus()
                                 onAccepted: popup.commitExtra(chip.index, text)
                             }
                         }
