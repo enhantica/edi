@@ -294,6 +294,48 @@
           "storage": [
             "crysta::Column<std::string>"
           ]
+        },
+        {
+          "member": "AtomSiteMoment::spherical_modulus",
+          "type": "Parameter",
+          "items": [
+            "spherical_modulus"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        },
+        {
+          "member": "AtomSiteMoment::spherical_polar",
+          "type": "Parameter",
+          "items": [
+            "spherical_polar"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        },
+        {
+          "member": "AtomSiteMoment::spherical_azimuthal",
+          "type": "Parameter",
+          "items": [
+            "spherical_azimuthal"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
         }
       ],
       "row": "AtomSiteMoment"
@@ -3032,6 +3074,24 @@
       "why": "held as written in the structure's magnetic description; crysta checks it"
     },
     {
+      "name": "_iso_rotationalmode",
+      "form": "derived",
+      "why": "held rotational amplitudes read and written by crysta",
+      "cif": [
+        "_iso_rotationalmode_ID"
+      ]
+    },
+    {
+      "name": "_iso_deltamoment",
+      "form": "derived",
+      "why": "magnetic mode basis rows held in the structure's mode CIF"
+    },
+    {
+      "name": "_iso_moment",
+      "form": "derived",
+      "why": "moment formulas held in the structure's mode CIF"
+    },
+    {
       "name": "_space_group_symop",
       "form": "columns",
       "columns": [
@@ -3993,6 +4053,26 @@
     {
       "member": "AtomSiteMoment::symmform",
       "type": "detail::WrittenText",
+      "category": "_atom_site_moment"
+    },
+    {
+      "member": "AtomSiteMoment::spherical_form",
+      "type": "detail::Written<bool>",
+      "not_storage": "whether the moment uses the spherical columns, inferred from its file row"
+    },
+    {
+      "member": "AtomSiteMoment::spherical_modulus",
+      "type": "Parameter",
+      "category": "_atom_site_moment"
+    },
+    {
+      "member": "AtomSiteMoment::spherical_polar",
+      "type": "Parameter",
+      "category": "_atom_site_moment"
+    },
+    {
+      "member": "AtomSiteMoment::spherical_azimuthal",
+      "type": "Parameter",
       "category": "_atom_site_moment"
     },
     {
@@ -7154,6 +7234,9 @@
     ],
     "_iso_occupancymode": [
       "_iso_displacivemode"
+    ],
+    "_iso_rotationalmode": [
+      "_iso_rotationalmode"
     ],
     "_iso_strainmode": [
       "_iso_displacivemode"

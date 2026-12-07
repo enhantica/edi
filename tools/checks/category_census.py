@@ -60,7 +60,7 @@ TAG_SOURCES = ('core', 'lib/src', 'app/src', 'cli')
 CIF_SOURCES = ('core/',)
 # The item suffixes the loader composes `_data_range.<axis>_min`, `_max` and `_step` from, and
 # the `_iso_` prefix the loader looks for to keep a magnetic text whole for crysta.
-TAG_FRAGMENTS = {'_min', '_max', '_step', '_iso_'}
+TAG_FRAGMENTS = {'_min', '_max', '_step', '_iso_', '_iso_rotationalmode_'}
 # Core sources that read or write another program's files (ADR-0098): their plain underscore
 # names are that program's tags, not edi's CIF tags, so only their dotted file tags are checked.
 FOREIGN_DIALECT_SOURCES = {
@@ -155,6 +155,9 @@ NOT_STORAGE = {
     'FitResultRecord::scan_results': "a scan's results by file, shared, not saved (ADR-0034)",
     'FitResultRecord::start_adjustments': 'the starting values the fit moved off zero, not saved',
     'FitResultRecord::undefined_su': 'the free parameters without a computed s.u., not saved',
+    'AtomSiteMoment::spherical_form': (
+        'whether the moment uses the spherical columns, inferred from its file row'
+    ),
     'Structure::magnetic': (
         "the magnetic description as written, crysta's to read, check and write (ADR-0078)"
     ),
