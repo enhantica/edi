@@ -15,18 +15,9 @@ shown experiment's instrument into the tutorial's folder, as Export instrument a
 written. `instrument-file:<file>` loads the file a step exported, locked; it holds when the shown experiment's
 instrument comes from that file. Both are file chooser cards with no App target.
 
-**Amended 2026-12-06:** four step kinds for a project the lesson saved. A save records where the user saved it
-(desktop) or its download's name and fingerprint (browser), and every experiment's instrument terms as the save
-wrote them, read back from the saved folder or from the download's staged copy (never the live model, whose values
-the writer rounds).
-`saved-structure:<path>` and `saved-experiment:<path>` load a file of that save (`ceo2_calibrated/experiments/standard.edi`)
-as Load ▾ → From file… does, from where the user saved it; in a browser the learner chooses the file from the
-unzipped download. The structure holds by its name; the experiment by its name and by its instrument terms, exactly
-the saved set at the saved values, which becomes the admitted set. `adopted` holds when the shown experiment has
-exactly the admitted terms at the admitted values, every one locked except the 2θ offset, which is present and not
-locked (ADR-0129 I7). `released` holds when it has the same terms and values and none is locked. A card whose target
-is "As project folder…" points at "As project zip…" when that entry is disabled, in a browser that cannot write a
-folder. The two file kinds are file chooser cards with no App target.
+**Amended 2026-12-06:** a lesson save records its destination folder on desktop or the download's name and
+fingerprint in a browser. A card targeting "As project folder…" points at "As project zip…" when the browser
+can write only a download.
 
 **Amended 2026-11-27:** a generated tutorial gets the introduction every tutorial opens with (ADR-0064) from the app's
 loader, not from the generator, which is unchanged. The replay passes the introduction with its Start, telling it by its

@@ -121,7 +121,7 @@ steps:
     check: page:experiment
     tab: basic
   - title: Open the standard's instrument menu
-    text: Click **Load instrument…** in the **Instrument file** cell of **standard**. The button opens a menu.
+    text: Click **Instrument…** in the **Instrument file** cell of **standard**.
     page: experiment
     target: experiments.loadInstrument.0
     check: menu:experiments.instrument.export
@@ -151,6 +151,7 @@ steps:
     del project.experiments['sample']
     project.experiments.add(fresh_sample)
     sample = fresh_sample
+    print(sample.instrument_file, sample.instrument_locked)
   cli: |
     python - <<'PY'
     from pathlib import Path
@@ -172,11 +173,19 @@ steps:
     text: Click **Create experiment**. Use **Powder**, **X-ray** and **Constant wavelength** for the new row.
     page: experiment
     target: experiments.create
+    check: rows:experiments.create=3
     tab: basic
-  - title: Load the instrument
-    text: In the new row, click **Load instrument…**, choose **From file…** and open `lemans.irf`.
+  - title: Open the instrument menu
+    text: Click **Load instrument…** in the fresh experiment’s row.
     page: experiment
     target: experiments.loadInstrument.2
+    check: menu:experiments.instrument.fromFile
+    tab: basic
+  - title: Load the instrument
+    text: Choose **From file…** and open `lemans.irf`.
+    page: experiment
+    target: experiments.instrument.fromFile
+    check: menu-closed:experiments.instrument.fromFile;instrument-file:lemans.irf
     tab: basic
   - title: See the instrument locked
     text: In **Peak profile · Instrument**, **Lock** reads **Locked**. Use **Load data…** to give the experiment its first observations.

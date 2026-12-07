@@ -281,7 +281,7 @@
 
 '3.13':
   app:
-    checkpoints: [step-02, step-06]
+    manual: Verify the new experiment lists lemans.irf and shows Locked before loading data.
   python:
     result:
       step-04:
