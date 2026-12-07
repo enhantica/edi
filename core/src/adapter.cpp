@@ -13344,7 +13344,9 @@ std::vector<MagneticPeak> magnetic_mark_candidates(const Project& project, std::
         }
         if (d_hi > 0.0)
             for (const crysta::Structure* phase : others) {
-                const std::vector<double> lines = crysta::allowed_d_spacings(*phase, 0.9 * d_lo, 1.1 * d_hi);
+                // Where this experiment paints each line, a special reflection's offset included.
+                const std::vector<double> lines = crysta::allowed_d_spacings(
+                    *phase, k.engine.experiments.at(experiment), 0.9 * d_lo, 1.1 * d_hi);
                 other_lines.insert(other_lines.end(), lines.begin(), lines.end());
             }
     }
