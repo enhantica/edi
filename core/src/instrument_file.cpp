@@ -502,6 +502,11 @@ InstrumentFile read_cif(const std::string& path) {
     });
     // MAUD exports its instrument as CIF-like text of its own, its instruments counted over the whole file.
     if (native == 0 && is_maud_instrument(text)) return read_maud_text(path, text);
+    // Block codes are unique regardless of case (CIF 1.1 and 2.0): `data_PEARL` and `data_pearl` are one code twice,
+    // and neither block is a bank, found here, while the other banks stand. A file of MAUD's own text, which repeats
+    // a phase's block, is MAUD's reader's to frame.
+    std::map<std::string, int> code_count;
+    for (const auto& block : blocks) ++code_count[lower(block.first)];
     InstrumentFile file;
     file.name = base_name(path);
     file.format = "cif";
@@ -509,6 +514,13 @@ InstrumentFile read_cif(const std::string& path) {
         return maud(block.second) || describes_instrument(tags_of(block.second));
     });
     for (const auto& [name, raw] : blocks) {
+        if (code_count[lower(name)] > 1 && (maud(raw) || describes_instrument(tags_of(raw)))) {
+            InstrumentBank refused;
+            refused.name = name;
+            refused.refusal = path + ": the data block code " + name + " is given twice (codes ignore case)";
+            file.banks.push_back(std::move(refused));
+            continue;
+        }
         if (maud(raw)) {
             // A MAUD block beside native ones: its instruments are banks named by the block (and their place in it).
             InstrumentFile part;
