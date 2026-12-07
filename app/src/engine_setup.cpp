@@ -429,26 +429,23 @@ void use_design_font() {
     QFont font(families.constFirst());
     font.setHintingPreference(QFont::PreferNoHinting);
     QGuiApplication::setFont(font);
-    // PT Sans and PT Mono lack some characters the pages render: the Greek letters and the subscripts ₀ and
-    // ₅ to ₉. Each family's are drawn from its bundled Noto counterpart, so none comes from the platform and
-    // monospace text stays monospace (ADR-0015 §10): Noto Sans behind PT Sans, Noto Sans Mono behind PT
-    // Mono. A substitution heads the fonts Qt tries for a glyph its family lacks, for every text in that
-    // family, also those whose QML sets `font.family`. Noto Sans Mono also follows Noto Sans behind PT Sans for
-    // the few symbols only it has, such as ⊥ and the angle brackets of ⟨j0⟩ in the dictionary's names.
-    const std::pair<const char*, const char*> fallbacks[] = {
-        {"PT_Sans/PTSans-Regular.ttf", "Noto_Sans/NotoSans-Regular.ttf"},
-        {"PT_Sans/PTSans-Regular.ttf", "Noto_Sans_Mono/NotoSansMono-Regular.ttf"},
-        {"PT_Mono/PTMono-Regular.ttf", "Noto_Sans_Mono/NotoSansMono-Regular.ttf"}};
-    for (const auto& [family_file, fallback_file] : fallbacks) {
-        const QString family = registered_family(family_file);
-        const QString fallback = registered_family(fallback_file);
-        if (family.isEmpty() || fallback.isEmpty()) {
-            qWarning("edi_app: %s or its fallback %s is missing from the module resources", family_file,
-                     fallback_file);
-            continue;
-        }
-        QFont::insertSubstitution(family, fallback);
+    const QString noto_sans = registered_family("Noto_Sans/NotoSans-Regular.ttf");
+    const QString noto_mono = registered_family("Noto_Sans_Mono/NotoSansMono-Regular.ttf");
+    const QString pt_mono = registered_family("PT_Mono/PTMono-Regular.ttf");
+    if (noto_sans.isEmpty() || noto_mono.isEmpty() || pt_mono.isEmpty()) {
+        qWarning("edi_app: a design font or its fallback is missing from the module resources");
     }
+    QStringList fallbacks{noto_sans, noto_mono};
+    fallbacks.removeAll(QString());
+    QFont::insertSubstitutions(font.family(), fallbacks);
+    if (!pt_mono.isEmpty() && !noto_mono.isEmpty()) {
+        QFont::insertSubstitution(pt_mono, noto_mono);
+    }
+
+    // Chart text and native controls can request other families. Keep their missing Greek
+    // letters and scientific symbols in the bundled faces too (ADR-0033).
+    QFontDatabase::setApplicationFallbackFontFamilies(QChar::Script_Common, fallbacks);
+    QFontDatabase::setApplicationFallbackFontFamilies(QChar::Script_Greek, fallbacks);
 }
 
 QString fresh_settings_dir() { return fresh_config_dir(); }
