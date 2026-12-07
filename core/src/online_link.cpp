@@ -75,18 +75,52 @@ fs::path member_path(const std::string& digest, const std::string& name) {
     return entry_path(digest) / safe_relative_path(name);
 }
 
-// Makes `folder` inside the cache, then requires it and every folder above it up to the cache root to be a real
-// folder: a link put in place of the digest folder or one of its children is never written through.
-void make_cache_folder(const fs::path& folder) {
+// Whether `path` is inside the cache with every folder from the cache root down to its parent a real folder, not a
+// link: only then is a path derived from the cache root the place it names.
+bool inside_real_cache(const fs::path& path) {
+    const std::string root = cache_root();
+    if (root.empty()) return false;
+    const fs::path relative = path.lexically_normal().lexically_relative(fs::path(root).lexically_normal());
+    if (relative.empty() || *relative.begin() == ".." || *relative.begin() == ".") return false;
     std::error_code ec;
-    fs::create_directories(folder, ec);
-    if (ec) throw std::invalid_argument("cannot create " + folder.string());
+    fs::path at = root;
+    fs::path parent = relative.parent_path();
+    for (const fs::path& step : parent) {
+        at /= step;
+        const fs::file_status status = fs::symlink_status(at, ec);
+        if (ec || !fs::is_directory(status) || fs::is_symlink(status)) return false;
+    }
+    return true;
+}
+
+// Every removal in the cache: never through a link put in place of a folder above it, which would remove what the
+// link points at instead.
+void remove_cached(const fs::path& path, std::error_code& ec, bool all = false) {
+    if (!inside_real_cache(path)) {
+        ec = std::make_error_code(std::errc::operation_not_permitted);
+        return;
+    }
+    if (all)
+        fs::remove_all(path, ec);
+    else
+        fs::remove(path, ec);
+}
+
+// Makes `folder` inside the cache one folder at a time, each one checked to be a real folder before the next is made
+// in it: a link put in place of the digest folder or one of its children is never written or created through.
+void make_cache_folder(const fs::path& folder) {
     const fs::path root = fs::path(cache_root());
-    const fs::path relative = folder.lexically_relative(root);
+    const fs::path relative = folder.lexically_normal().lexically_relative(root.lexically_normal());
     if (relative.empty() || *relative.begin() == "..") throw std::invalid_argument(folder.string() + " is outside the cache");
+    std::error_code ec;
+    fs::create_directories(root, ec);
     fs::path at = root;
     for (const fs::path& step : relative) {
         at /= step;
+        if (!fs::exists(fs::symlink_status(at, ec))) {
+            fs::create_directory(at, ec);
+            if (ec) throw std::invalid_argument("cannot create " + at.string());
+        }
         const fs::file_status status = fs::symlink_status(at, ec);
         if (ec || !fs::is_directory(status) || fs::is_symlink(status))
             throw std::invalid_argument(at.string() + " in the data cache is not a folder");
@@ -107,7 +141,7 @@ void publish_by_rename(const fs::path& staged, const fs::path& target) {
     std::error_code ec;
     fs::rename(staged, target, ec);
     if (ec) {
-        fs::remove(staged, ec);
+        remove_cached(staged, ec);
         throw std::invalid_argument("cannot write " + target.string());
     }
     touch(target.parent_path());
@@ -404,7 +438,7 @@ std::optional<std::string> cached_file(const std::string& digest, const std::str
         return std::nullopt;
     }
     if (found != lower(sha256)) {
-        fs::remove(path, ec);
+        remove_cached(path, ec);
         return std::nullopt;
     }
     touch(path.parent_path());
@@ -426,7 +460,7 @@ std::string block_copy(const std::string& digest, const std::string& name, std::
     const fs::file_status status = fs::symlink_status(copy, ec);
     if (fs::exists(status) && !fs::is_regular_file(status)) {
         // A link or a folder in its place is never written through: it goes, and a regular file is made.
-        fs::remove_all(copy, ec);
+        remove_cached(copy, ec, true);
         if (ec) throw std::invalid_argument("cannot replace " + copy.string());
     }
     if (!fs::is_regular_file(fs::symlink_status(copy, ec)) || fs::file_size(copy, ec) != size) {
@@ -448,7 +482,7 @@ std::string publish_staged(const std::string& digest, const std::string& name, c
     }
     if (found != lower(sha256)) {
         std::error_code ec;
-        fs::remove(staged, ec);
+        remove_cached(staged, ec);
         throw std::invalid_argument(shown_name(name) + " does not match the digest the link records");
     }
     publish_by_rename(staged, target);
@@ -466,7 +500,7 @@ std::string publish_file(const std::string& digest, const std::string& name, con
         if (!out) {
             out.close();
             std::error_code ec;
-            fs::remove(staged, ec);
+            remove_cached(staged, ec);
             throw std::invalid_argument("cannot write " + staged);
         }
     }
@@ -497,7 +531,7 @@ std::optional<std::string> adopt_legacy(const std::string& sha256, const std::st
     } catch (const std::invalid_argument&) {
     }
     if (found != lower(sha256)) {
-        fs::remove(legacy, ec);
+        remove_cached(legacy, ec);
         return std::nullopt;
     }
     const fs::path target = member_path(sha256, name);
@@ -554,9 +588,9 @@ std::uint64_t evict(std::uint64_t limit, const std::vector<std::string>& keep) {
     for (const auto& entry : entries) {
         if (total - freed <= limit) break;
         std::error_code remove_ec;
-        fs::remove_all(entry.path, remove_ec);
+        remove_cached(entry.path, remove_ec, true);
         if (!remove_ec) freed += entry.size;
-        fs::remove(fs::path(entry.path.string() + ".files"), remove_ec);
+        remove_cached(fs::path(entry.path.string() + ".files"), remove_ec);
     }
     return freed;
 }
@@ -571,9 +605,9 @@ void clear_cache(const std::vector<std::string>& keep) {
         if (name.size() > 6 && name.compare(name.size() - 6, 6, ".files") == 0) name.resize(name.size() - 6);
         if (kept(name, keep)) continue;
         std::error_code remove_ec;
-        fs::remove_all(it->path(), remove_ec);
+        remove_cached(it->path(), remove_ec, true);
     }
-    fs::remove_all(fs::path(root) / "collection", ec);
+    remove_cached(fs::path(root) / "collection", ec, true);
 }
 
 std::vector<std::string> damaged_members(const DataLink& link) {
@@ -602,7 +636,7 @@ std::vector<std::string> damaged_members(const DataLink& link) {
         }
         if (intact) continue;
         damaged.push_back(name);
-        fs::remove(path, ec);  // damaged bytes never stay where a later read could take them
+        remove_cached(path, ec);  // damaged bytes never stay where a later read could take them
     }
     return damaged;
 }
@@ -620,7 +654,7 @@ void write_file_list(const fs::path& folder, const std::vector<ListedFile>& memb
     std::error_code ec;
     const fs::path list_path(folder.string() + ".files");
     const fs::file_status status = fs::symlink_status(list_path, ec);
-    if (fs::exists(status) && !fs::is_regular_file(status)) fs::remove_all(list_path, ec);
+    if (fs::exists(status) && !fs::is_regular_file(status)) remove_cached(list_path, ec, true);
     if (fs::exists(fs::symlink_status(list_path, ec)) && !fs::is_regular_file(fs::symlink_status(list_path, ec)))
         return;
     std::ofstream list(list_path, std::ios::binary | std::ios::trunc);
@@ -662,7 +696,7 @@ std::optional<std::string> cached_files(const DataLink& link) {
                 if (members.count(it->path().filename().string()) == 0) extra.push_back(it->path());
             if (ec) return std::nullopt;
             for (const fs::path& path : extra) {
-                fs::remove_all(path, ec);
+                remove_cached(path, ec, true);
                 if (ec) return std::nullopt;
             }
             touch(folder);
@@ -710,7 +744,7 @@ std::optional<std::string> cached_files(const DataLink& link) {
             for (const auto& file : files) {
                 if (keep.count(file.name) != 0) continue;
                 std::error_code remove_ec;
-                fs::remove(folder / file.name, remove_ec);
+                remove_cached(folder / file.name, remove_ec);
                 if (remove_ec) return std::nullopt;
             }
             sort_file_list(chosen);
@@ -776,7 +810,7 @@ std::string prepare_files(const DataLink& link, std::vector<ListedFile> members,
     }
     if (ec) throw std::invalid_argument("cannot list " + folder.string() + ": " + ec.message());
     for (const fs::path& path : extra) {
-        fs::remove_all(path, ec);
+        remove_cached(path, ec, true);
         if (ec) throw std::invalid_argument("cannot remove " + path.string() + " from the data cache: " + ec.message());
     }
 
@@ -819,7 +853,7 @@ std::string prepare_files(const DataLink& link, std::vector<ListedFile> members,
             break;
         }
         if (pass == 0 && trusted) continue;
-        fs::remove_all(folder, ec);
+        remove_cached(folder, ec, true);
         throw std::invalid_argument("the source's files no longer match the file-list checksum the project saved");
     }
     touch(folder);
