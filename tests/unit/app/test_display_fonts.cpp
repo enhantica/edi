@@ -51,8 +51,9 @@ public:
                 text += row.value("char").toString();
         }
         if (family == "Edi Sans") {
+            for (ushort code = 0x20; code <= 0x7e; ++code) text += QChar(code);
             // Independent bounds for the decimal-subscript and Wyckoff formatters.
-            text += QStringLiteral("₀₁₂₃₄₅₆₇₈₉¼½¾⅓⅔⅙⅚⅛⅜⅝⅞−");
+            text += QStringLiteral("₀₁₂₃₄₅₆₇₈₉⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻¼½¾⅓⅔⅙⅚⅛⅜⅝⅞−");
         }
         return text;
     }
@@ -93,25 +94,24 @@ public:
         }
         return errors;
     }
-    Q_INVOKABLE QString uncoveredGlyphFailure() const {
+    Q_INVOKABLE QFont designFont() const { return QGuiApplication::font(); }
+    Q_INVOKABLE QString uncoveredGlyphFailure(const QString& text, const QFont& selected,
+                                               const QString& facePath) const {
         const QString family = unbundledFamily();
         if (family.isEmpty()) return "The alternate Han font could not be loaded";
         const QRawFont alternate(unbundledPath(), 16);
-        const QRawFont packaged(fontResource("PT_Sans/EdiSans-Regular.ttf"), 16);
-        const QString text = QStringLiteral("A中B");
+        const QRawFont packaged(fontResource(facePath), 16);
         const QChar uncovered(0x4E2D);
+        const auto missingAt = text.indexOf(uncovered);
+        if (missingAt < 0) return "The text must reach Qt with the uncovered character intact";
         if (!alternate.supportsCharacter(uncovered) || !packaged.isValid()
             || packaged.supportsCharacter(uncovered) || packaged.pathForGlyph(0).isEmpty()) {
-            return "The Han character must be missing from Edi Sans, whose glyph zero has an outline, and present in the alternate";
+            return "The bundled face must have a missing-glyph outline and the alternate face must cover the Han character";
         }
 
-        QFont selected = QGuiApplication::font();
-        selected.setPixelSize(16);
         const auto previous = QFontDatabase::applicationFallbackFontFamilies(QChar::Script_Han);
         QFontDatabase::setApplicationFallbackFontFamilies(QChar::Script_Han, {family});
-        QFont permissive = selected;
-        permissive.setStyleStrategy(QFont::PreferDefault);
-        QTextLayout control(text, permissive);
+        QTextLayout control(QStringLiteral("A中B"), QFont(QStringLiteral("Edi Sans")));
         shape(control);
         QTextLayout actual(text, selected);
         shape(actual);
@@ -128,11 +128,11 @@ public:
             if (fingerprint(run.rawFont()) != fingerprint(packaged))
                 return "The design font used a different face while shaping uncovered text";
         }
-        const auto missingRuns = actual.glyphRuns(1, 1);
+        const auto missingRuns = actual.glyphRuns(missingAt, 1);
         if (missingRuns.size() != 1 || missingRuns.constFirst().glyphIndexes() != QList<quint32>{0})
             return "The uncovered character must use the packaged missing glyph";
 
-        QImage image(64, 64, QImage::Format_ARGB32_Premultiplied);
+        QImage image(192, 192, QImage::Format_ARGB32_Premultiplied);
         image.fill(Qt::transparent);
         {
             QPainter painter(&image);

@@ -10,9 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-07T11:27:42Z
+# measured_utc = 2026-12-07T11:34:50Z
 #
-# Recorded from: measured test run (3 node(s) measured once, 197030 banked, 4 stale row(s) dropped)
+# Recorded from: measured test run (2 node(s) measured once, 197031 banked, 2 stale row(s) dropped)
 # Collected tests: 276099; with a reported duration: 94848
 # Module-scoped fixture costs recorded: 243
 #
@@ -2004,11 +2004,11 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_background_term_ids.py::
 0.060	tests/integration/py/test_bundled_display_fonts.py::test_display_census_includes_literals_escapes_and_formatter_domain
 0.000	tests/integration/py/test_bundled_display_fonts.py::test_each_recorded_display_site_has_a_real_glyph_in_its_rendering_face[Baloo 2]
 0.000	tests/integration/py/test_bundled_display_fonts.py::test_each_recorded_display_site_has_a_real_glyph_in_its_rendering_face[Edi Mono]
+0.000	tests/integration/py/test_bundled_display_fonts.py::test_each_recorded_display_site_has_a_real_glyph_in_its_rendering_face[Edi Sans ExtraLight]
+0.000	tests/integration/py/test_bundled_display_fonts.py::test_each_recorded_display_site_has_a_real_glyph_in_its_rendering_face[Edi Sans Light]
 0.000	tests/integration/py/test_bundled_display_fonts.py::test_each_recorded_display_site_has_a_real_glyph_in_its_rendering_face[Edi Sans]
 0.000	tests/integration/py/test_bundled_display_fonts.py::test_each_recorded_display_site_has_a_real_glyph_in_its_rendering_face[Encode Sans]
 0.000	tests/integration/py/test_bundled_display_fonts.py::test_each_recorded_display_site_has_a_real_glyph_in_its_rendering_face[Font Awesome]
-0.000	tests/integration/py/test_bundled_display_fonts.py::test_each_recorded_display_site_has_a_real_glyph_in_its_rendering_face[Noto Sans ExtraLight]
-0.000	tests/integration/py/test_bundled_display_fonts.py::test_each_recorded_display_site_has_a_real_glyph_in_its_rendering_face[Noto Sans Light]
 0.020	tests/integration/py/test_bundled_display_fonts.py::test_font_reference_is_bound_to_packaged_bytes_and_archive
 0.000	tests/integration/py/test_bundled_display_fonts.py::test_legend_marks_are_geometry_not_displayed_characters
 0.030	tests/integration/py/test_bundled_display_fonts.py::test_profile_background_and_absorption_fields_have_distinct_icons

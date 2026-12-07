@@ -190,7 +190,7 @@ def generated_label_digit_is_bundled(path, char):
     )
     return bool(domain) and all(
         covered(family, char)
-        for family in ('Edi Sans', 'Edi Mono', 'Noto Sans Light', 'Encode Sans')
+        for family in ('Edi Sans', 'Edi Mono', 'Edi Sans Light', 'Encode Sans')
     )
 
 
@@ -292,7 +292,7 @@ def test_default_label_formatter_alphabet_has_no_missing_glyphs():
     missing = sorted(f'U+{ord(char):04X}' for char in alphabet if not covered('Edi Sans', char))
     assert all(
         covered(family, char)
-        for family in ('Edi Sans', 'Edi Mono', 'Noto Sans Light', 'Encode Sans')
+        for family in ('Edi Sans', 'Edi Mono', 'Edi Sans Light', 'Encode Sans')
         for char in SUBSCRIPT_DIGITS
     ), 'Every decimal subscript must have bundled cmap coverage across the text and metric faces'
     assert not missing, (

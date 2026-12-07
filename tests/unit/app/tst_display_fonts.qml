@@ -2,11 +2,20 @@ import QtQuick
 import QtTest
 import EasyApplication.Gui.Style as EaStyle
 import DisplayFontTests 1.0
+import edi.app
 
 TestCase {
     id: originalTestHost
     name: "BundledDisplayFonts"
     DisplayFontProof { id: proof }
+    Component {
+        id: projectDescription
+        DescriptionTab {
+            width: 640
+            height: 480
+            project: Session.project
+        }
+    }
     function test_actual_shaping_uses_only_packaged_faces_data() {
         return [
             { tag: "default-regular", family: EaStyle.Fonts.fontFamily, weight: 400, italic: false,
@@ -22,10 +31,10 @@ TestCase {
             { tag: "mono", family: EaStyle.Fonts.monoFontFamily, weight: 400, italic: false,
                 style: "", face: "PT_Mono/EdiMono-Regular.ttf", corpus: "Edi Mono" },
             { tag: "light", family: EaStyle.Fonts.notoSansLight.name, weight: 300, italic: false,
-                style: "Light", face: "Noto_Sans/NotoSans-Light.ttf", corpus: "Noto Sans Light",
+                style: "Light", face: "Noto_Sans/EdiSans-Light.ttf", corpus: "Edi Sans Light",
                 characters: "¼½¾⅓⅔⅙⅚⅛⅜⅝⅞−" },
             { tag: "extra-light", family: EaStyle.Fonts.secondFontFamily, weight: 200, italic: false,
-                style: "ExtraLight", face: "Noto_Sans/NotoSans-ExtraLight.ttf", corpus: "Noto Sans ExtraLight",
+                style: "ExtraLight", face: "Noto_Sans/EdiSans-ExtraLight.ttf", corpus: "Edi Sans ExtraLight",
                 characters: "No structure" },
             { tag: "arrow", family: EaStyle.Fonts.encodeSansRegular.name, weight: 400, italic: false,
                 style: "", face: "Encode_Sans/EncodeSans-Regular.ttf", corpus: "Encode Sans" },
@@ -48,8 +57,28 @@ TestCase {
                "An unbundled font must not satisfy the actual rendering-face invariant");
     }
     function test_uncovered_character_draws_packaged_missing_glyph() {
-        compare(proof.uncoveredGlyphFailure(), "",
-                "Text outside the bundled coverage must draw the bundled missing-glyph box");
+        const samples = ["A中B", "中"];
+        for (const sample of samples) {
+            compare(proof.uncoveredGlyphFailure(sample, proof.designFont(), "PT_Sans/EdiSans-Regular.ttf"), "",
+                    "The default text font draws the bundled missing-glyph box for " + sample);
+        }
+    }
+    function test_project_name_draws_packaged_missing_glyph() {
+        verify(Session.startUntitledProject("iucr_99", false), "The real Project description needs an editable project");
+        try {
+            tryVerify(() => Session.project !== null, 3000, "The untitled project must reach the real description page");
+            const page = createTemporaryObject(projectDescription, originalTestHost.parent);
+            verify(page !== null, "The app's Project description must be created");
+            const input = findChild(page, "project.name");
+            verify(input !== null && input.visible, "The live project-name input must be visible");
+            for (const sample of ["A中B", "中"]) {
+                input.text = sample;
+                compare(proof.uncoveredGlyphFailure(input.text, input.font, "Noto_Sans/EdiSans-Light.ttf"), "",
+                        "The live Project name uses its own bundled missing-glyph box for " + sample);
+            }
+        } finally {
+            Session.closeProject();
+        }
     }
     function test_original_assistant_renderer_keeps_valid_pixel_point_and_default_font_units() {
         tryVerify(() => originalTestHost.windowShown, undefined, "The original Qt Quick window must exist before font-unit rendering");

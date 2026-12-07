@@ -9,8 +9,9 @@ A zero glyph index is missing, even when a platform can find a replacement. See
 Runtime Qt gates check the exact packaged face used to shape the authored
 alphabet, including Regular, Bold, Italic and Bold Italic. The generated
 `Unbundled-Regular.ttf` has synthetic Latin and Han glyphs. Qt must draw with
-that face in the escape control and draw Edi Sans's missing glyph in the app
-case for the same Han character.
+that face in the escape control. The default face and the live Project name
+input must draw their packaged missing glyph for the same Han character alone
+and in mixed text.
 
 Each face's weight and italic bit come from its OS/2 table, using the
 [OpenType table specification](https://learn.microsoft.com/en-us/typography/opentype/spec/os2#usweightclass).

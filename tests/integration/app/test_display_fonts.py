@@ -44,3 +44,7 @@ def test_display_alphabet_uses_only_packaged_rendering_fonts():
         'PASS   : edi_app::BundledDisplayFonts::'
         'test_uncovered_character_draws_packaged_missing_glyph()' in output
     ), 'The missing-glyph box and working alternate face must be exercised by the real Qt runner'
+    assert (
+        'PASS   : edi_app::BundledDisplayFonts::'
+        'test_project_name_draws_packaged_missing_glyph()' in output
+    ), 'The real Project name input must exercise its bundled missing-glyph box'

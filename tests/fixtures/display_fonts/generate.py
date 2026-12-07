@@ -25,8 +25,8 @@ FACES = {
         for style in ('Regular', 'Bold', 'Italic', 'BoldItalic')
     ],
     'Edi Mono': [('owned', 'PT_Mono/EdiMono-Regular.ttf')],
-    'Noto Sans Light': [('owned', 'Noto_Sans/NotoSans-Light.ttf')],
-    'Noto Sans ExtraLight': [('owned', 'Noto_Sans/NotoSans-ExtraLight.ttf')],
+    'Edi Sans Light': [('owned', 'Noto_Sans/EdiSans-Light.ttf')],
+    'Edi Sans ExtraLight': [('owned', 'Noto_Sans/EdiSans-ExtraLight.ttf')],
     'Font Awesome': [('base', 'FontAwesome/Font Awesome 5 Free-Solid-900.otf')],
     'Baloo 2': [('owned', 'Baloo_2/Baloo2-Regular.ttf'), ('owned', 'Baloo_2/Baloo2-SemiBold.ttf')],
     'Encode Sans': [('base', 'Encode_Sans/EncodeSans-Regular.ttf')],
