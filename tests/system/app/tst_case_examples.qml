@@ -45,6 +45,7 @@ Item {
             console.info("CASE_EXAMPLES_MODEL " + JSON.stringify(rows));
             const table = Ui.find(examples, "examples.list");
             verify(table !== null && table.count === rows.length, "The actual table contains every unfiltered model row");
+            const iconFamilies = [Style.Fonts.iconsFamily, Style.Fonts.fontAwesomeRegular.name, Style.Fonts.edLight.name, Style.Fonts.edSolid.name, Style.Fonts.edTech.name];
             for (let index = 0; index < rows.length; ++index) {
                 table.positionViewAtIndex(index, ListView.Contain);
                 verify(waitForPolish(table), "Each actual Examples delegate finishes layout after scrolling");
@@ -60,7 +61,7 @@ Item {
                 const badges = Render.descendants(row).filter(item => item.radius > 0 && item.height > 0 && item.height < row.height / 2 && item.color && (item.color.a > 0 || item.border?.width > 0) && Render.texts(item).length > 0);
                 let labels = [];
                 for (const badge of badges)
-                    labels = labels.concat(Render.texts(badge).filter(item => item.font.family !== Style.Fonts.iconsFamily).map(item => item.text));
+                    labels = labels.concat(Render.texts(badge).filter(item => !iconFamilies.includes(item.font.family)).map(item => item.text));
                 console.info("CASE_EXAMPLES_PAINTED " + JSON.stringify({
                     id: rows[index].exampleId,
                     labels: labels
