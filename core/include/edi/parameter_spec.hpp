@@ -20,9 +20,8 @@ namespace edi {
 
 // Numeric admissible-range validator (the only validator class edi's all-float parameters
 // need; enum membership is carried by typed enums). Unbounded sides are +/-infinity.
-// Enforced at exactly three boundaries — Python attribute set, `.edi` load, factory dict —
-// and deliberately NOT at the adapter's refined-value write-back (minimizer trial values may
-// exceed physical ranges; diffraction-lib's own `_set_value_from_minimizer` does the same).
+// Edits and factories enforce the declared ranges. Loading warns about saved values outside them.
+// Magnetic moment components also enforce their range when relations or a fit write values.
 struct ParameterRange {
     double min;
     double max;
@@ -243,9 +242,10 @@ inline const ParameterSpec atom_site_aniso_adp_12{"atom_site_aniso", "adp_12", "
 inline const ParameterSpec atom_site_aniso_adp_13{"atom_site_aniso", "adp_13", "angstrom_squared", detail::kUnbounded, detail::kAdp13, {}};
 inline const ParameterSpec atom_site_aniso_adp_23{"atom_site_aniso", "adp_23", "angstrom_squared", detail::kUnbounded, detail::kAdp23, {}};
 // A magnetic site's moment components, in Bohr magnetons along the cell axes.
-inline const ParameterSpec atom_site_moment_crystalaxis_x{"atom_site_moment", "crystalaxis_x", "bohr_magnetons", detail::kUnbounded, detail::kMomentX, detail::kMomentX};
-inline const ParameterSpec atom_site_moment_crystalaxis_y{"atom_site_moment", "crystalaxis_y", "bohr_magnetons", detail::kUnbounded, detail::kMomentY, detail::kMomentY};
-inline const ParameterSpec atom_site_moment_crystalaxis_z{"atom_site_moment", "crystalaxis_z", "bohr_magnetons", detail::kUnbounded, detail::kMomentZ, detail::kMomentZ};
+// The largest measured ordered moments (Dy and Ho) are about 10–10.6 μB.
+inline const ParameterSpec atom_site_moment_crystalaxis_x{"atom_site_moment", "crystalaxis_x", "bohr_magnetons", {-12.0, 12.0}, detail::kMomentX, detail::kMomentX};
+inline const ParameterSpec atom_site_moment_crystalaxis_y{"atom_site_moment", "crystalaxis_y", "bohr_magnetons", {-12.0, 12.0}, detail::kMomentY, detail::kMomentY};
+inline const ParameterSpec atom_site_moment_crystalaxis_z{"atom_site_moment", "crystalaxis_z", "bohr_magnetons", {-12.0, 12.0}, detail::kMomentZ, detail::kMomentZ};
 // A moment fitted in spherical form: its modulus in Bohr magnetons, its polar angle from +z and its azimuth, in
 // degrees. The components then follow from them (crysta writes them as `.`).
 inline const ParameterSpec atom_site_moment_spherical_modulus{"atom_site_moment", "spherical_modulus", "bohr_magnetons", {0.0, detail::kInf}, detail::kMomentModulus, detail::kMomentModulus};
@@ -400,6 +400,25 @@ inline void check_admissible(const ParameterSpec* spec, double value, const char
                                     " is outside the declared admissible range [" +
                                     std::to_string(spec->range.min) + ", " +
                                     std::to_string(spec->range.max) + "]");
+    }
+}
+
+namespace detail {
+class MomentComponentRangeError : public std::invalid_argument {
+public:
+    using std::invalid_argument::invalid_argument;
+};
+}  // namespace detail
+
+// Moment components have a physical limit on derived and fitted values as well as manual edits.
+inline void check_moment_component(const ParameterSpec* spec, double value) {
+    if (spec == &spec::atom_site_moment_crystalaxis_x || spec == &spec::atom_site_moment_crystalaxis_y ||
+        spec == &spec::atom_site_moment_crystalaxis_z) {
+        try {
+            check_admissible(spec, value, spec->name);
+        } catch (const std::invalid_argument& error) {
+            throw detail::MomentComponentRangeError(error.what());
+        }
     }
 }
 

@@ -80,8 +80,7 @@ QString JKQTMathTextSimpleInstructionNode::getTypeName() const
 double JKQTMathTextSimpleInstructionNode::draw(QPainter &painter, double x, double y, JKQTMathTextEnvironment currentEv) const
 {
     doDrawBoxes(painter, x, y, currentEv);
-    QFont f=currentEv.getFont(parentMathText);
-    f.setStyleStrategy(QFont::PreferDefault);
+    const QFont f=JKQTMathTextResolveFont(currentEv.getFont(parentMathText), painter.device());
     const QString txt=executeInstruction();
     const QRectF bb=JKQTMathTextGetBoundingRect(f, txt, painter.device());
     painter.setPen(currentEv.color);
@@ -120,8 +119,7 @@ size_t JKQTMathTextSimpleInstructionNode::countParametersOfInstruction(const QSt
 
 JKQTMathTextNodeSize JKQTMathTextSimpleInstructionNode::getSizeInternal(QPainter &painter, JKQTMathTextEnvironment currentEv) const
 {
-    QFont f=currentEv.getFont(parentMathText);
-    f.setStyleStrategy(QFont::PreferDefault);
+    const QFont f=JKQTMathTextResolveFont(currentEv.getFont(parentMathText), painter.device());
     const QString txt=executeInstruction();
     const QRectF bb=JKQTMathTextGetBoundingRect(f, txt, painter.device());
     JKQTMathTextNodeSize s;

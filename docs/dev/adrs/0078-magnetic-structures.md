@@ -51,6 +51,12 @@ without computing any of them itself.
   that depends on it shows an undefined s.u., and a missing correlation withholds the s.u. it would need rather than
   falling back to uncorrelated propagation. A component no fitted parameter moves contributes nothing; a component
   tied by symmetry or set by a constraint takes its s.u. from the parameters it follows, whatever its free flag says.
+  An edit that changes the inputs to an admitted magnetic mode basis checks the completed candidate
+  before writing values or relations. Cell, site and moment inputs include changes propagated from
+  other structures or experiments. A new basis is checked on import, and Undo checks the state it
+  would restore. The moment components have the physical range in [ADR-0010](0010-parameter-metadata-and-vocabulary.md).
+  Fit and changes to the uncertainty rule also check that the affected basis reopens after the writer rounds its inputs.
+  An explicit conversion to Crystal removes the magnetic basis. Save refuses a project that would lose a typed basis.
 - **Form factors.** The moments table chooses each site's ion, shared by its atom type. The Magnetic form factors group
   on Extra has one row per magnetic atom type: the type and its ion, read only; the
   approximation, ⟨j0⟩ alone, the dipole ⟨j0⟩ + C₂⟨j2⟩ or beyond the dipole up to ⟨j6⟩; and the coefficients it uses,

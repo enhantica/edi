@@ -150,20 +150,8 @@ Column {
                         enabled: refusal === ""
                         highlighted: structureBox.highlightedIndex === entry.index
                         hoverEnabled: structureBox.hoverEnabled
-
-                        // Hover is reported on a disabled entry too, so the reason shows where the entry cannot be picked.
-                        // The tooltip is made only while it shows.
-                        HoverHandler {
-                            id: entryHover
-                        }
-                        Loader {
-                            active: entryHover.hovered && entry.refusal !== ""
-                            sourceComponent: EaElements.ToolTip {
-                                parent: entry
-                                text: entry.refusal
-                                requested: entryHover.hovered
-                            }
-                        }
+                        warned: entry.refusal !== ""
+                        ToolTip.text: entry.refusal
                     }
                 }
             }

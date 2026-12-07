@@ -13,6 +13,9 @@ from tests.integration.py.test_scan_app_contract import block
 ROOT = Path(__file__).resolve().parents[3]
 REFERENCE = json.loads((ROOT / 'tests/fixtures/display_fonts/cmaps.json').read_text())
 ICON_REFERENCE = json.loads((ROOT / 'tests/fixtures/icon_set/reference.json').read_text())
+SUBSCRIPT_DIGITS = '₀₁₂₃₄₅₆₇₈₉'
+SUPERSCRIPT_DIGITS = '⁰¹²³⁴⁵⁶⁷⁸⁹'
+WYCKOFF_ALPHABET = '¼½¾⅓⅔⅙⅚⅛⅜⅝⅞\u2212'
 # A lexer alternation consumes whole strings before comment markers inside them.
 TOKENS = re.compile(
     r'//[^\n]*|/\*[\s\S]*?\*/|R"([^ ()\\]*)\([\s\S]*?\)\1"'
@@ -95,11 +98,12 @@ def literals(text, *, cpp=False):
         yield match.start(), decoded
 
 
+def face_covers(face, char):
+    return any(first <= ord(char) <= last for first, last in face['ranges'])
+
+
 def covered(family, char):
-    return all(
-        any(first <= ord(char) <= last for first, last in face['ranges'])
-        for face in REFERENCE['fonts'][family]
-    )
+    return all(face_covers(face, char) for face in REFERENCE['fonts'][family])
 
 
 def displayed_characters():
@@ -123,9 +127,7 @@ def displayed_characters():
     # presently in a schema label. The formatter's declared digit domain is 0..9.
     formatter = (ROOT / 'app/src/parameter_item.cpp').read_text()
     if re.search(r'QChar\(\s*0x2080\s*\+\s*\w+\.digitValue\(\)\s*\)', formatter):
-        found.extend(
-            ('app/src/parameter_item.cpp', 0, chr(code)) for code in range(0x2080, 0x208A)
-        )
+        found.extend(('app/src/parameter_item.cpp', 0, char) for char in SUBSCRIPT_DIGITS)
     for path in sorted((ROOT / 'app/src').glob('*.cpp')):
         text = path.read_text()
         # QChar constructed numerically is another emitted character, not a string.
@@ -142,13 +144,18 @@ def displayed_characters():
 
 def test_font_reference_is_bound_to_packaged_bytes_and_archive():
     cmake = (ROOT / 'cmake/EdiGuiBase.cmake').read_text()
-    # The new archive preserves every font byte from the original cmap reference.
-    assert REFERENCE['archive_sha256'] == (
-        'd8c70a7deae7f1beef8fa69cd7c6ecdb7142f006ba1d67661b7eca20aa62a095'
-    ), 'Display cmaps retain their original independently frozen font provenance'
+    assert REFERENCE['archive_sha256'] == GUI_ARCHIVE_SHA256, (
+        'Base-face cmaps must be frozen from the pinned gui-components archive'
+    )
     assert GUI_ARCHIVE_SHA256 in cmake, (
         'Display cmap references must match the hash-verified gui-components archive'
     )
+    assert {(face['weight'], face['italic']) for face in REFERENCE['fonts']['Edi Sans']} == {
+        (400, False),
+        (700, False),
+        (400, True),
+        (700, True),
+    }, 'Edi Sans must provide physical Regular, Bold, Italic and Bold Italic faces'
     for faces in REFERENCE['fonts'].values():
         for face in faces:
             assert '"' + face['path'] + '"' in cmake or (
@@ -171,30 +178,19 @@ def test_font_reference_is_bound_to_packaged_bytes_and_archive():
 
 
 def generated_label_digit_is_bundled(path, char):
-    # This generated domain is not a literal in the production census. Its real
-    # default-text fallback is exercised independently by the Qt shaping actor.
-    setup = (ROOT / 'app/src/engine_setup.cpp').read_text()
-    registered = (
-        'QFont::insertSubstitution(family, fallback)' in setup
-        and '{"PT_Sans/PTSans-Regular.ttf", "Noto_Sans/NotoSans-Regular.ttf"}' in setup
-        and '{"PT_Mono/PTMono-Regular.ttf", "Noto_Sans_Mono/NotoSansMono-Regular.ttf"}' in setup
-    )
+    if char not in SUBSCRIPT_DIGITS:
+        return False
     formatter = (ROOT / path).read_text()
     domain = (
         path == 'app/src/parameter_item.cpp'
         and re.search(r'QChar\(\s*0x2080\s*\+\s*\w+\.digitValue\(\)\s*\)', formatter)
     ) or (
         path == 'core/include/edi/parameter_spec.hpp'
-        and 'std::string("₀₁₂₃₄₅₆₇₈₉").substr' in formatter
+        and f'std::string("{SUBSCRIPT_DIGITS}").substr' in formatter
     )
-    return (
-        '\u2080' <= char <= '\u2089'
-        and registered
-        and bool(domain)
-        and all(
-            covered(family, char)
-            for family in ('Noto Sans', 'Noto Sans Mono', 'Noto Sans Light', 'Encode Sans')
-        )
+    return bool(domain) and all(
+        covered(family, char)
+        for family in ('Edi Sans', 'Edi Mono', 'Edi Sans Light', 'Encode Sans')
     )
 
 
@@ -234,17 +230,16 @@ def test_each_recorded_display_site_has_a_real_glyph_in_its_rendering_face(famil
     assert all(row['font'] in REFERENCE['fonts'] for row in census), (
         'Every display row must name a rendering face with independently proven bundled glyphs'
     )
+    assert all(row['drawn_by'] == row['font'] for row in census), (
+        'Every display row must draw directly from its selected family'
+    )
     missing = [
         (row['code'], row['sites'])
         for row in census
         if row['font'] == family
         and (
-            row.get('drawn_by', row['font']) not in REFERENCE['fonts']
-            or not any(
-                face['weight'] == row.get('weight')
-                and any(first <= ord(row['char']) <= last for first, last in face['ranges'])
-                for face in REFERENCE['fonts'].get(row.get('drawn_by', row['font']), [])
-            )
+            not any(face['weight'] == row['weight'] for face in REFERENCE['fonts'][family])
+            or not covered(family, row['char'])
         )
     ]
     assert not missing, (
@@ -256,32 +251,52 @@ def test_each_recorded_display_site_has_a_real_glyph_in_its_rendering_face(famil
 def test_wyckoff_fraction_font_selection_reaches_the_actual_delegate():
     atoms = (ROOT / 'app/qml/Pages/Structure/AtomSitesGroup.qml').read_text()
     combo = (ROOT / 'app/qml/Components/SearchableComboBox.qml').read_text()
-    assert re.search(r'listFontFamily:\s*"Noto Sans"', atoms), (
-        'The Wyckoff list must select the bundled fraction font at its display site'
+    base = (ROOT / 'app/qml/Base/Gui/Elements/ComboBox.qml').read_text()
+    fonts = (ROOT / 'app/qml/Base/Gui/Style/Fonts.qml').read_text()
+    picker = block(atoms, 'id: wyckoffCell')
+    assert re.search(r'SearchableComboBox\s*\{', picker) and re.search(
+        r'model:\s*group\.sites\s*\?\s*group\.sites\.wyckoffLabels\b', picker
+    ), 'The real Wyckoff list must consume the formatted positions'
+    assert not re.search(r'\b(?:listFontFamily|font\.family)\s*:', picker), (
+        'Wyckoff uses the same bundled family as the ordinary searchable list'
     )
-    assert re.search(r'font\.family:\s*control\.listFontFamily', combo), (
+    assert re.search(r'EaElements\.ComboBox\s*\{', combo) and re.search(
+        r'property string listFontFamily:\s*font\.family\b', combo
+    ), 'The searchable list must inherit its family from the base combo box'
+    assert re.search(r'font\.family:\s*EaStyle\.Fonts\.fontFamily\b', base), (
+        'The base combo box must use the design family'
+    )
+    assert 'fontFamily: ptSansRegular.name' in fonts and '"EdiSans-Regular.ttf"' in fonts, (
+        'The design family must resolve to the packaged regular Edi Sans face'
+    )
+    delegate = block(combo, 'delegate: EaElements.MenuItem')
+    assert re.search(r'font\.family:\s*control\.listFontFamily', delegate), (
         'The actual list delegate must apply the caller-selected fraction font'
     )
-    assert all(covered('Noto Sans', char) for char in '¼½¾⅓⅔⅙⅚⅛⅜⅝⅞\u2212'), (
+    assert all(covered('Edi Sans', char) for char in WYCKOFF_ALPHABET), (
         'The complete Wyckoff formatter alphabet must exist in the selected font'
     )
 
 
 def test_default_label_formatter_alphabet_has_no_missing_glyphs():
-    # These outputs flow through ParameterItem to ParameterCell/IconLine text
-    # segments using the default style family, not through the Wyckoff list.
-    paths = {'app/src/parameter_item.cpp', 'core/include/edi/parameter_spec.hpp'}
-    alphabet = {char for path, _, char in displayed_characters() if path in paths}
-    census = json.loads((ROOT / 'data/display-glyphs.json').read_text())['characters']
-    rendering = {row['char']: row.get('drawn_by', row['font']) for row in census}
-    missing = sorted(
-        f'U+{ord(char):04X}'
-        for char in alphabet
-        if not any(generated_label_digit_is_bundled(path, char) for path in paths)
-        and (rendering.get(char) not in REFERENCE['fonts'] or not covered(rendering[char], char))
-    )
+    # Dictionary labels and scientific exponents can reach the default face.
+    paths = {
+        'app/src/parameter_item.cpp',
+        'app/src/pattern_chart_controller.cpp',
+        'core/include/edi/parameter_spec.hpp',
+        'core/src/display.cpp',
+    }
+    alphabet = set(SUBSCRIPT_DIGITS + SUPERSCRIPT_DIGITS + '⁺⁻') | {
+        char for path, _, char in displayed_characters() if path in paths
+    }
+    missing = sorted(f'U+{ord(char):04X}' for char in alphabet if not covered('Edi Sans', char))
+    assert all(
+        covered(family, char)
+        for family in ('Edi Sans', 'Edi Mono', 'Edi Sans Light', 'Encode Sans')
+        for char in SUBSCRIPT_DIGITS
+    ), 'Every decimal subscript must have bundled cmap coverage across the text and metric faces'
     assert not missing, (
-        'Default label formatter outputs must have real glyphs in their bundled rendering faces: '
+        'Default label formatter outputs must have real glyphs in each bundled Edi Sans style: '
         + repr(missing)
     )
 

@@ -165,6 +165,7 @@ nav:
           - "ADR-0127 Shared icon fonts": dev/adrs/0127-shared-icon-fonts.md
           - "ADR-0128 Fast dev checks and full CI": dev/adrs/0128-fast-dev-checks-and-full-ci.md
           - "ADR-0129 Crystallite size and strain per phase": dev/adrs/0129-crystallite-size-and-strain-per-phase.md
+          - "ADR-0132 Text fonts with built-in fallback": dev/adrs/0132-text-fonts-with-built-in-fallback.md
           - dev/adrs/template.md
       - Design:
           - dev/design/api-types.md

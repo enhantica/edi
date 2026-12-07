@@ -3249,7 +3249,7 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
     }
     if (!modes.text.empty()) {
         const auto kept = detail::kept_iso_declarations_of("data_modes\n" + modes.text);
-        structure->magnetic.modify([&kept](MagneticDescription& magnetic) { magnetic.kept_iso = kept; });
+        structure->magnetic.modify([&kept](MagneticDescription& description) { description.kept_iso = kept; });
         if (const auto why = check_mode_family(*structure)) {
             pcr.fail("FullProf symmetry modes: " + *why, phase);
         }

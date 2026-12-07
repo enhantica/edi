@@ -20,15 +20,17 @@
 #include <cmath>
 #include <memory>
 #include <QDir>
-#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QFont>
 #include <QFontDatabase>
 #include <QGlyphRun>
+#include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QPainter>
+#include <QPainterPath>
 #include <QRawFont>
 #include <QTextLayout>
 #include <QtQml/qqml.h>
@@ -38,9 +40,7 @@ class DisplayFontProof : public QObject {
 public:
     using QObject::QObject;
     Q_INVOKABLE QString characters(const QString& family) const {
-        const QString root = QDir(QFileInfo(QString::fromUtf8(__FILE__)).absolutePath())
-                                 .absoluteFilePath("../../..");
-        QFile file(root + "/data/display-glyphs.json");
+        QFile file(sourcePath("/data/display-glyphs.json"));
         if (!file.open(QIODevice::ReadOnly)) return {};
         const auto document = QJsonDocument::fromJson(file.readAll());
         if (!document.isObject()) return {};
@@ -50,48 +50,41 @@ public:
             if (row.value("font").toString() == family)
                 text += row.value("char").toString();
         }
-        if (family == "PT Sans") {
-            // Every digit ParameterItem's subscript formatter can generate.
-            for (ushort code = 0x2080; code <= 0x2089; ++code) text += QChar(code);
+        if (family == "Edi Sans") {
+            for (ushort code = 0x20; code <= 0x7e; ++code) text += QChar(code);
+            // Independent bounds for the decimal-subscript and Wyckoff formatters.
+            text += QStringLiteral("₀₁₂₃₄₅₆₇₈₉⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻¼½¾⅓⅔⅙⅚⅛⅜⅝⅞−");
         }
         return text;
     }
-    Q_INVOKABLE QStringList failures(const QString& text, const QString& family, int weight, const QString& styleName, int expectedFaceWeight) const {
-        QList<QByteArray> packaged;
-        QDirIterator files(":/qt/qml/EasyApplication/Gui/Resources/Fonts", QDir::Files,
-                           QDirIterator::Subdirectories);
-        while (files.hasNext()) {
-            const QString path = files.next();
-            if (!path.endsWith(".ttf") && !path.endsWith(".otf")) continue;
-            QRawFont font(path, 16);
-            if (font.isValid()) packaged.append(fingerprint(font));
-        }
+    Q_INVOKABLE QStringList failures(const QString& text, const QString& family, int weight,
+                                     bool italic, const QString& styleName,
+                                     const QString& facePath) const {
         QStringList errors;
-        if (packaged.isEmpty()) return {"No packaged font resources were loaded"};
-        QFont selected(family);
+        const QRawFont expected(fontResource(facePath), 16);
+        if (!expected.isValid()) return {"The expected packaged font resource was not loaded"};
+        const auto packaged = fingerprint(expected);
+        QFont selected = QGuiApplication::font();
+        selected.setFamily(family);
         selected.setPixelSize(16);
         selected.setWeight(static_cast<QFont::Weight>(weight));
-        if (!styleName.isEmpty()) selected.setStyleName(styleName);
+        selected.setItalic(italic);
+        selected.setStyleName(styleName);
         for (const auto code : text.toUcs4()) {
             const char32_t point = static_cast<char32_t>(code);
             const QString character = QString::fromUcs4(&point, 1);
             QTextLayout layout(character, selected);
-            layout.beginLayout();
-            auto line = layout.createLine();
-            if (line.isValid()) line.setLineWidth(1000);
-            layout.endLayout();
+            shape(layout);
             const auto runs = layout.glyphRuns();
             bool present = false;
             for (const auto& run : runs) {
                 const auto font = run.rawFont();
                 const auto indexes = run.glyphIndexes();
                 if (!font.isValid() || !font.supportsCharacter(code) || indexes.isEmpty()
-                    || indexes.contains(0) || !packaged.contains(fingerprint(font))
-                    || faceWeight(font) != expectedFaceWeight) {
-                    errors.append(QString("U+%1 selected %2 but shaped with unbundled/missing %3")
-                                      .arg(code, 4, 16, QLatin1Char('0')).arg(family, font.familyName())
-                                      + QString(" (physical weight %1, requested %2, style %3)")
-                                            .arg(faceWeight(font)).arg(font.weight()).arg(font.styleName()));
+                    || indexes.contains(0) || fingerprint(font) != packaged) {
+                    errors.append(QString("U+%1 requested %2 but shaped with %3 (%4), expected %5")
+                                      .arg(code, 4, 16, QLatin1Char('0'))
+                                      .arg(family, font.familyName(), font.styleName(), facePath));
                 } else {
                     present = true;
                 }
@@ -100,6 +93,62 @@ public:
                                            .arg(code, 4, 16, QLatin1Char('0')));
         }
         return errors;
+    }
+    Q_INVOKABLE QFont designFont() const { return QGuiApplication::font(); }
+    Q_INVOKABLE QString uncoveredGlyphFailure(const QString& text, const QFont& selected,
+                                               const QString& facePath) const {
+        const QString family = unbundledFamily();
+        if (family.isEmpty()) return "The alternate Han font could not be loaded";
+        const QRawFont alternate(unbundledPath(), 16);
+        const QRawFont packaged(fontResource(facePath), 16);
+        const QChar uncovered(0x4E2D);
+        const auto missingAt = text.indexOf(uncovered);
+        if (missingAt < 0) return "The text must reach Qt with the uncovered character intact";
+        if (!alternate.supportsCharacter(uncovered) || !packaged.isValid()
+            || packaged.supportsCharacter(uncovered) || packaged.pathForGlyph(0).isEmpty()) {
+            return "The bundled face must have a missing-glyph outline and the alternate face must cover the Han character";
+        }
+
+        QTextLayout control{QString(uncovered), QFont(family)};
+        shape(control);
+        const auto controlRuns = control.glyphRuns();
+        if (controlRuns.size() != 1
+            || fingerprint(controlRuns.constFirst().rawFont()) != fingerprint(alternate)
+            || controlRuns.constFirst().glyphIndexes().size() != 1
+            || controlRuns.constFirst().glyphIndexes().contains(0)) {
+            return "Qt must be able to draw the uncovered character from the alternate face";
+        }
+
+        const auto previous = QFontDatabase::applicationFallbackFontFamilies(QChar::Script_Han);
+        QFontDatabase::setApplicationFallbackFontFamilies(QChar::Script_Han, {family});
+        QTextLayout actual(text, selected);
+        shape(actual);
+        QFontDatabase::setApplicationFallbackFontFamilies(QChar::Script_Han, previous);
+        for (const auto& run : actual.glyphRuns()) {
+            const auto used = run.rawFont();
+            if (fingerprint(used) != fingerprint(packaged)) {
+                return QString("Text requesting %1 (%2) drew with %3 (%4), expected %5")
+                    .arg(selected.family(), selected.styleName(), used.familyName(),
+                         used.styleName(), facePath);
+            }
+        }
+        const auto missingRuns = actual.glyphRuns(missingAt, 1);
+        if (missingRuns.size() != 1 || missingRuns.constFirst().glyphIndexes() != QList<quint32>{0})
+            return "The uncovered character must use the packaged missing glyph";
+
+        QImage image(192, 192, QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::transparent);
+        {
+            QPainter painter(&image);
+            painter.setPen(Qt::black);
+            painter.drawGlyphRun(QPointF(0, 0), missingRuns.constFirst());
+        }
+        for (int y = 0; y < image.height(); ++y) {
+            for (int x = 0; x < image.width(); ++x) {
+                if (qAlpha(image.pixel(x, y))) return {};
+            }
+        }
+        return "The packaged missing-glyph box must draw visible ink";
     }
     Q_INVOKABLE QVariantMap assistantRendererFontUnits(QQuickItem* host, const QString& family) const {
         // Qt's two font units are alternatives: a pixel font reports an unset
@@ -276,24 +325,36 @@ public:
         return {{"ok",errors.isEmpty()},{"error",errors.join('\n')},{"facts",facts.toVariantList()}};
     }
     Q_INVOKABLE QString unbundledFamily() const {
-        // Plant an application-loaded face outside the packaged resource bytes.
-        // Generic "monospace" may legitimately resolve to a bundled face on CI.
-        QFile source(":/qt/qml/EasyApplication/Gui/Resources/Fonts/PT_Sans/PTSans-Regular.ttf");
-        if (!source.open(QIODevice::ReadOnly)) return {};
-        auto bytes = source.readAll();
-        bytes.replace("PT Sans", "TZProbe");
-        const char before[] = {'\0','P','\0','T','\0',' ','\0','S','\0','a','\0','n','\0','s'};
-        const char after[] = {'\0','T','\0','Z','\0','P','\0','r','\0','o','\0','b','\0','e'};
-        bytes.replace(QByteArray(before, sizeof(before)), QByteArray(after, sizeof(after)));
-        const int id = QFontDatabase::addApplicationFontFromData(bytes);
+        static const int id = QFontDatabase::addApplicationFont(unbundledPath());
         const auto names = QFontDatabase::applicationFontFamilies(id);
         return names.isEmpty() ? QString() : names.constFirst();
     }
+    Q_INVOKABLE bool unbundledFaceDrawsLatin(const QString& family) const {
+        const QRawFont alternate(unbundledPath(), 16);
+        QTextLayout layout(QStringLiteral("A"), QFont(family));
+        shape(layout);
+        const auto runs = layout.glyphRuns();
+        return alternate.isValid() && runs.size() == 1
+            && fingerprint(runs.constFirst().rawFont()) == fingerprint(alternate)
+            && runs.constFirst().glyphIndexes().size() == 1
+            && !runs.constFirst().glyphIndexes().contains(0);
+    }
 private:
-    static int faceWeight(const QRawFont& font) {
-        const auto table = font.fontTable("OS/2");
-        return table.size() < 6 ? -1 : static_cast<unsigned char>(table[4]) * 256
-                                           + static_cast<unsigned char>(table[5]);
+    static QString sourcePath(const QString& path) {
+        return QDir(QFileInfo(QString::fromUtf8(__FILE__)).absolutePath())
+            .absoluteFilePath("../../.." + path);
+    }
+    static QString fontResource(const QString& path) {
+        return ":/qt/qml/EasyApplication/Gui/Resources/Fonts/" + path;
+    }
+    static QString unbundledPath() {
+        return sourcePath("/tests/fixtures/display_fonts/Unbundled-Regular.ttf");
+    }
+    static void shape(QTextLayout& layout) {
+        layout.beginLayout();
+        auto line = layout.createLine();
+        if (line.isValid()) line.setLineWidth(1000);
+        layout.endLayout();
     }
     static QByteArray fingerprint(const QRawFont& font) {
         QByteArray result;
