@@ -30,20 +30,6 @@ reason = "Dependency popup columns overflow or have incorrect cell margins."
 expires = 2026-12-13
 
 [[test]]
-nodeid = "tests/integration/app/test_background_estimate_action.py::test_app_estimate_equals_python_after_undo_and_exact_reload[hrpt]"
-platforms = ["Linux", "macOS"]
-owner = "slot B"
-reason = "The background estimate, undo and exact reload check fails."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/integration/app/test_background_estimate_action.py::test_app_estimate_equals_python_after_undo_and_exact_reload[sim_si]"
-platforms = ["Linux", "macOS"]
-owner = "slot B"
-reason = "The background estimate, undo and exact reload check fails."
-expires = 2026-12-13
-
-[[test]]
 nodeid = "tests/integration/app/test_sequential_pattern_drawing.py::test_current_scan_pattern_is_drawn_without_stale_curve_or_missing_fill[fills]"
 platforms = ["Linux", "macOS"]
 owner = "slot B"
@@ -167,13 +153,6 @@ nodeid = "tests/integration/app/test_tooltip_ownership.py::test_help_has_one_ele
 platforms = ["Linux", "macOS"]
 owner = "slot B"
 reason = "Help and warnings fail the shared tooltip ownership checks."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/system/app/test_disabled_phase_projection.py::test_active_phase_projection_reaches_every_scientific_consumer"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The active-phase projection fails its scientific consumer checks."
 expires = 2026-12-13
 
 [[test]]
@@ -380,38 +359,10 @@ reason = "The magnetic workflow fails its native case or bounded completion chec
 expires = 2026-12-13
 
 [[test]]
-nodeid = "tests/system/app/test_rendered_caption_capitalisation.py::test_actual_rendered_captions_follow_the_capitalisation_rule[measured]"
-platforms = ["Linux", "macOS"]
-owner = "slot B"
-reason = "An Experiment field caption is missing from the rendered panel."
-expires = 2026-12-13
-
-[[test]]
 nodeid = "tests/system/app/test_rendered_caption_capitalisation.py::test_actual_rendered_captions_follow_the_capitalisation_rule[single]"
 platforms = ["Linux", "macOS"]
 owner = "slot B"
 reason = "An Experiment field caption is missing from the rendered panel."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/system/app/test_replaced_data_drawn.py::test_replaced_data[a_hover_all_chart_panes:powder]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The Experiment sidebar fails the admission check before the replacement case."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/system/app/test_replaced_data_drawn.py::test_replaced_data[a_hover_all_chart_panes:single]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The Experiment sidebar fails the admission check before the replacement case."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/system/app/test_replaced_data_drawn.py::test_replaced_data[b_replacement_recalculates_on_the_new_grid]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The Experiment sidebar fails the admission check before the replacement case."
 expires = 2026-12-13
 
 [[test]]
