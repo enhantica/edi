@@ -98,8 +98,7 @@ AppDialog {
                 popup.rows = special.concat(other).slice(0, 10);
             }
             if (popup.rows.length === 0)
-                popup.refusal = qsTr("No k with a magnetic cell of at most %1 parent cells indexes the marked peaks.")
-                    .arg(popup.project ? popup.project.magneticCellLimit : 0);
+                popup.refusal = qsTr("No k with a magnetic cell of at most %1 parent cells indexes the marked peaks.").arg(popup.project ? popup.project.magneticCellLimit : 0);
         }
         function onPropagationVectorsRefused(message, id) {
             if (id !== popup.snapshot.id)
