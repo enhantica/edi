@@ -47,11 +47,11 @@ def numeric_cases():
         for lexical, value, invalid in (
             ('unknown', '?', True),
             ('inapplicable', '.', True),
-            ('quoted', f"'{decimal}'", False),
-            ('uncertainty', f'{decimal}(2)', False),
+            ('quoted', f"'{decimal}'", True),
+            ('uncertainty', f'{decimal}(2)', name in {'irf', 'prm', 'iparm', 'instprm'}),
         ):
-            # A missing required width is never a numeric zero. A quoted or
-            # uncertainty-bearing number keeps the same nominal value and pattern.
+            # CIF standard uncertainties preserve the nominal value. Quoted values
+            # are character data, and the other formats have no uncertainty suffix.
             updated = replace_last(text, prefix + raw, prefix + value)
             yield changed(
                 case,
@@ -262,7 +262,7 @@ def setup_cases():
             gsas,
             f'instprm-optional-zero-{lexical}',
             gsas.text.replace('Zero:-0.083', f'Zero:{value}'),
-            expected={key: value for key, value in gsas.expected.items() if key != native.CW_ZERO},
+            diagnostic=r'(?i)number|offset|zero|invalid',
         )
 
     # GSAS CW ICONS has a fixed ten-character zero field in centidegrees.

@@ -115,3 +115,44 @@ binary SHA-256, exact input hashes and raw `.prf` hashes. `profiles.npz`
 stores the printed axis and Icalc columns. The packet names 8.40 as its
 independent reference version. Requalification with that executable uses
 `--version 8.40`.
+
+## Generated instrument grammar controls
+
+The grammar generator uses seed `77025` for mixed spellings and enumerates
+the finite spelling, separator and framing partitions used by the supported
+instrument profiles. A plain source establishes the control for each format.
+Equivalent spellings use the same authored numbers, generated with decimal
+arithmetic. Each invalid source edits one token or record in its control.
+These tests check calibration, source provenance and atomic refusal through
+the ordinary instrument load and project save APIs.
+
+- CIF 1.1 follows the [IUCr syntax, especially Numeric and the CIF grammar][cif11].
+  CIF 2.0 adds its heading, compound values and Unicode canonical caseless
+  names, with save frames that cannot nest. The
+  [powder CIF dictionary][pdcif] defines the TOF polynomial columns. The
+  instrument model supports only its documented powers, so a non-integral
+  power is a model refusal even though pdCIF's power is a Real. [CIF 2.0 syntax][cif2]
+- FullProf uses the [FullProf manual, Res-dependent IRF records][fullprof],
+  CrysFML's `Pow_IRF.f90` at libraries `3e996f4c9` and
+  [Fortran list-directed input][fortran]. Comma separators and repetition
+  belong to numeric lists. A slash or null slot cannot replace a required
+  calibration value.
+- Legacy GSAS uses the archived HRPD fixed record identifiers and the
+  [GSAS-II legacy PRCF reader][gsas]. INSTPRM follows
+  `ReadInstprm` and `WriteInstprm` at the same pin for section headers,
+  semicolon-separated records and numeric versus character fields. Python's
+  [float and int string grammars][python] provide the numeric reference.
+  Edi requires one complete calibration and refuses ambiguous or corrupt
+  records even where an external reader falls back to a default.
+- MAUD follows the archived `instruments.mdb` examples,
+  `InstrumentBroadeningPVCaglioti`'s coefficient vectors and
+  `DataFileSet`'s scalar range bounds at libraries `3e996f4c9`.
+  CIF lexical forms give the nominal numbers independently of the loader.
+
+[cif11]: https://it.iucr.org/Ga/resources/Ga_cd/specs/version1.1/cifsyntax.html
+[cif2]: https://journals.iucr.org/j/issues/2016/01/00/aj5269/
+[pdcif]: https://github.com/COMCIFS/Powder_Dictionary
+[fullprof]: https://www.ill.eu/other_sites/fullprof/downloads/Docs/FullProf_Manual.pdf
+[fortran]: https://www.intel.com/content/www/us/en/docs/fortran-compiler/developer-guide-reference/2023-2/rules-for-list-directed-sequential-read-statements.html
+[gsas]: https://github.com/AdvancedPhotonSource/GSAS-II/blob/46b3d7b541d344f9506848c37b35737b1a87ddac/GSASII/GSASIIfiles.py
+[python]: https://docs.python.org/3/library/functions.html#float
