@@ -1019,6 +1019,8 @@ def _check_calibration_exports(reopened, folder, expected, tmp_path):
         receiver.experiment.load_instrument_file(str(output))
         assert receiver.experiment.peak.broad_gauss_v.value == pytest.approx(0.001 + expected[0])
         assert receiver.experiment.peak.broad_gauss_w.value == pytest.approx(0.028 + expected[1])
+        calibration = _native_calibration(receiver, tmp_path / f'reopened-standalone-{suffix}')
+        assert float(calibration['_peak.broad_lorentz_z']) == pytest.approx(0.031)
 
 
 @pytest.mark.parametrize('suffix', ['irf', 'instprm'])

@@ -156,6 +156,8 @@ std::vector<const Parameter*> calibration_slots(BraggPdExperiment& source, bool 
         for (const CategoryField& field : peak.fields) {
             if (field.used_by_profile) used.push_back(field.parameter);
         }
+        // The optional TCH constant is carried by the profile even though the Experiment page omits it.
+        if (!tof && source.peak.broad_lorentz_z) used.push_back(&*source.peak.broad_lorentz_z);
     }
     for (const CategoryField& field : peak.asymmetry) {
         if (field.used_by_profile) used.push_back(field.parameter);
@@ -196,6 +198,7 @@ std::vector<std::string> missing_terms(BraggPdExperiment& source, const ParsedBl
         if (parameter == nullptr || parameter->spec == nullptr || !is_instrument_item(*parameter->spec)) continue;
         const std::string tag = tag_of(*parameter);
         if (field_role(tag) != FieldRole::Resolution || tag == "_instrument.calib_d_to_tof_reciprocal" ||
+            tag == "_peak.broad_lorentz_z" ||
             supplied.contains(tag)) {
             continue;
         }
