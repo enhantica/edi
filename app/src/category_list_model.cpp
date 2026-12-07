@@ -88,33 +88,34 @@ CategoryPresentation category_presentation(const QString& id) {
 }
 
 namespace {
-// Where a category stands on its tab: crystal groups first, in the dictionary's order (its order number, the files'
-// order), then the magnetic ones in the app's order, so no magnetic group sits between crystal ones (the owner,
-// 2026-11-30): on Main the magnetic group, propagation vectors, symmetry modes and moments; on Extra the form
-// factors, the parent group and the setting transforms; on Info the operators, centring vectors, moments in the
-// cell and the group symbols. Categories the dictionary does not order keep the core's order, after the ordered
-// crystal ones.
+// The dictionary orders the crystal groups. On Main, all mode groups follow Propagation vectors
+// together. The magnetic categories on the other tabs keep their app order (ADR-0078).
 std::tuple<int, int, std::size_t> sidebar_order(std::string_view id) {
-    static constexpr std::string_view kMagnetic[] = {"space_group_magn",
-                                                     "parent_propagation_vector",
-                                                     "iso_magneticmode",
-                                                     "atom_site_moment",
-                                                     "magnetic_form_factor",
-                                                     "parent_space_group",
-                                                     "space_group_magn_transforms",
-                                                     "space_group_symop_magn_operation",
-                                                     "space_group_symop_magn_centering",
-                                                     "expanded_atom_site_moment",
-                                                     "space_group_magn_symbols"};
-    const auto* found = std::find(std::begin(kMagnetic), std::end(kMagnetic), id);
-    if (found != std::end(kMagnetic)) return {1, static_cast<int>(found - std::begin(kMagnetic)), 0};
+    static constexpr std::string_view kAfterCrystal[] = {"space_group_magn",
+                                                         "parent_propagation_vector",
+                                                         "iso_magneticmode",
+                                                         "iso_displacivemode",
+                                                         "iso_occupancymode",
+                                                         "iso_strainmode",
+                                                         "iso_rotationalmode",
+                                                         "iso_mode_type",
+                                                         "atom_site_moment",
+                                                         "magnetic_form_factor",
+                                                         "parent_space_group",
+                                                         "space_group_magn_transforms",
+                                                         "space_group_symop_magn_operation",
+                                                         "space_group_symop_magn_centering",
+                                                         "expanded_atom_site_moment",
+                                                         "space_group_magn_symbols"};
+    const auto* found = std::find(std::begin(kAfterCrystal), std::end(kAfterCrystal), id);
+    if (found != std::end(kAfterCrystal))
+        return {1, static_cast<int>(found - std::begin(kAfterCrystal)), 0};
     const auto [order, declared] = edi::category_order(id);
     return {0, order, declared};
 }
 
-// The sidebar's order (sidebar_order), so the app keeps no order of its own beyond the magnetic groups'. A category
-// shown elsewhere has no sidebar group: the experiment type is edited in the Experiments explorer, and a
-// structure's saved view (`_structure_view`) in Extra's Appearance group.
+// The experiment type is edited in the Experiments explorer and a structure's saved view
+// (`_structure_view`) in Extra's Appearance group.
 std::vector<const edi::Category*> presentation_order(const std::vector<edi::Category>& categories) {
     // A Magnetic structure's parent space group has its own group on Extra (edi ADR-0078).
     static const char* const kShownElsewhere[] = {"experiment_type", "structure_view"};

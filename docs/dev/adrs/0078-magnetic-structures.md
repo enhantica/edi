@@ -151,7 +151,8 @@ without computing any of them itself.
   edit in the mode group and after a fit, with the family text rewritten to match, so the two never disagree when
   the file is read back. Main shows one group per mode type: a row per mode (label, the sites it moves, amplitude,
   Free) under a row of species that frees or fixes every mode moving one species (the type x species grid; strain's
-  one column is the cell). **Mode types** is the conversion control. It decomposes a magnetic structure's moments
+  one column is the cell). All mode groups sit together after Propagation vectors on Main.
+  **Mode types** follows the family groups and is the conversion control. It decomposes a magnetic structure's moments
   onto its magnetic basis, or uses a parent record or a matching parent structure for a distortion. Converting
   back retains the values. A Mode-based structure also lists any imported rotational rows with their held amplitudes.
 - **Find k from data.** Beside the k list, Find k from data offers each powder experiment linking the parent whose
