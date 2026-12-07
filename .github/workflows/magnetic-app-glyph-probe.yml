@@ -1,0 +1,70 @@
+name: Magnetic App glyph replay
+on:
+  push:
+    branches: [fix-main-mode-family]
+    paths: [.github/workflows/magnetic-app-glyph-probe.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  selected-app:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 42
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: 4
+      EDI_APP_TEST_RUNNER: ${{ github.workspace }}/build/app/app/edi_app_tests
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-pixi
+      - id: ccache
+        uses: ./.github/actions/ccache
+        with:
+          max-size: 1G
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/edi-ccache
+          key: ccache2-app-${{ steps.ccache.outputs.key-prefix }}${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ccache2-app-${{ steps.ccache.outputs.key-prefix }}
+            ccache2-app-${{ runner.os }}-${{ runner.arch }}-
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47820996529
+          name: edi-crysta-sdk-linux-64
+          path: build/crysta-sdk-archives
+      - uses: ./.github/actions/crysta-source
+        with:
+          sha: b7a00d44a18fcf7f9656fc311539cb0d56067737
+          app-id: ${{ vars.ENHANTICA_APP_ID }}
+          private-key: ${{ secrets.CRYSTA_READ_KEY }}
+      - name: Build the selected App area
+        shell: bash
+        run: |
+          mkdir -p "$HOME/runs"
+          flock "$HOME/runs/.local-build.lock" bash -c '
+            set -e
+            test "$(df -B1 --output=avail . | tail -1)" -ge 8000000000
+            pixi run --frozen core-build
+            EDI_APP_TARGETS=edi_app_tests pixi run --frozen -e app app-build
+          '
+      - name: Check the selected App area
+        shell: bash
+        run: |
+          pixi run --frozen --skip-deps python tools/checks/display_glyphs.py --write
+          status=0
+          pixi run --frozen -e app --skip-deps app-format-check || status=1
+          pixi run --frozen --skip-deps display-glyphs-check || status=1
+          pixi run --frozen --skip-deps native-wiring > native-wiring.log 2>&1 || status=1
+          awk '/passed|failed|skipped|errors/ && /^=+ [0-9]/ { print } /^[0-9]+ (passed|failed|skipped|error)/ { print }' native-wiring.log
+          exit "$status"
+      - name: Pack the runner for the local check
+        run: |
+          mkdir -p build/glyph-replay
+          tar -cf build/glyph-replay/runner.tar build/app/app/edi_app_tests
+          (cd build/glyph-replay && sha256sum runner.tar > runner.tar.sha256)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: magnetic-app-wiring-runner
+          path: build/glyph-replay
+          retention-days: 1
