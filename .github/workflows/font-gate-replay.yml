@@ -32,7 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: 06d1f2099fe4d0f61e5851430b63113eb8c6fc76
+          ref: 5f8e2efefc8de22a0ead6ee1f1346505e2d3d498
       - uses: ./.github/actions/setup-pixi
         with:
           environments: app
@@ -51,7 +51,7 @@ jobs:
           path: ~/.cache/edi-ccache
           key: font-gate-app-${{ steps.ccache.outputs.key-prefix }}-${{ github.run_id }}
           restore-keys: |
-            ccache2-app-${{ steps.ccache.outputs.key-prefix }}-
+            ccache2-app-${{ steps.ccache.outputs.key-prefix }}
             ccache2-app-${{ runner.os }}-${{ runner.arch }}-
       - name: Build this checkout's Qt test runner
         id: build
