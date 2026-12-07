@@ -2701,12 +2701,18 @@ void ProjectViewModel::fetchCollectionData(std::function<void(const QString&)> d
                                 } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): unreadable fails the match
                                 }
                                 if (found != QString::fromStdString(series->data_digest).toLower().toStdString()) {
+                                    const std::string stale = project.linked_series_file;
                                     std::error_code ignored;
-                                    std::filesystem::remove(project.linked_series_file, ignored);
-                                    project.linked_series_file.clear();
-                                    for (const auto& held : project.experiments)
-                                        if (held.get() == series) held->data.reset();
-                                    if (self->scan_template_) self->project_->linked_series_file.clear();
+                                    std::filesystem::remove(stale, ignored);
+                                    // The template and the live project may both hold the copy: neither keeps it
+                                    // or the series it was read into.
+                                    for (edi::Project* held : {self->scan_template_ ? &*self->scan_template_ : nullptr,
+                                                               self->project_.get()}) {
+                                        if (held == nullptr || held->linked_series_file != stale) continue;
+                                        held->linked_series_file.clear();
+                                        for (const auto& experiment : held->experiments)
+                                            if (!experiment->data_member.empty()) experiment->data.reset();
+                                    }
                                     self->fetchCollectionData(done);
                                     return;
                                 }
