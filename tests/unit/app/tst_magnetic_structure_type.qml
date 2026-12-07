@@ -54,7 +54,9 @@ TestCase {
     function groups(tier) {
         Ui.click(test, Probe, app, "sideBar.tab." + tier);
         verify(waitForPolish(app.contentItem), "The selected sidebar completes its category layout");
-        return Render.descendants(Ui.page(app)).filter(item => item.categoryId !== undefined && item.shown && Ui.inPane(Ui.target(item)));
+        return Render.descendants(Ui.page(app)).filter(item =>
+            item.categoryId !== undefined && item.objectName === "group." + item.categoryId &&
+            item.shown && Ui.inPane(Ui.target(item)));
     }
     function group(id, tier = "basic") {
         const found = groups(tier).filter(item => item.categoryId === id);
@@ -256,7 +258,7 @@ TestCase {
         return type.value;
     }
 
-    function checkRotations(expectedType) {
+    function checkModeBasedRotations() {
         const owner = group("iso_rotationalmode");
         const table = findChild(owner, "rotationalModes.list");
         const expected = [-.014, .030, .040, -.014, .030, .040, -.014, .030, .040, -.014];
@@ -270,8 +272,18 @@ TestCase {
             verify(!value.activeFocusOnTab && !Render.descendants(row).some(item => item.checkable),
                    "Rotational values offer neither an editor nor a free checkbox");
         }
-        compare([structureType(), table.count], [expectedType, expected.length],
+        compare([structureType(), table.count], ["Mode-based", expected.length],
                 "The Structures Type and exact rotational row count reflect the remaining families");
+    }
+
+    function checkAtomBasedModeVisibility() {
+        compare(structureType(), "Atom-based", "The Structures Type is Atom-based after conversion or a rotation-only import");
+        const modeGroup = /^iso_(magnetic|displacive|occupancy|strain|rotational)mode$/;
+        const visibleGroups = groups("extras").concat(groups("basic"));
+        verify(!visibleGroups.some(item => modeGroup.test(item.categoryId)),
+               "Atom-based structures show no magnetic, distortion or rotational mode group");
+        verify(!Probe.rows(Session.project.parameters).some(row => modeGroup.test(row.category)),
+               "Atom-based structures expose no mode amplitudes in Parameters");
     }
 
     function familyChoice(kind) {
@@ -302,12 +314,16 @@ TestCase {
 
     function test_k_rotational_import_uses_atom_type_and_read_only_rows() {
         openInput("rotational-only");
-        checkRotations("Atom-based");
+        checkAtomBasedModeVisibility();
     }
 
     function test_l_mixed_modes_use_per_family_controls() {
         openInput("mixed");
         compare(structureType(), "Mode-based", "Fittable mode families control the mixed structure Type");
+        checkModeBasedRotations();
+        verify(!Probe.rows(Session.project.parameters).some(row =>
+                   row.category === "iso_rotationalmode" && row.parameter.fittable),
+               "The visible signed rotations remain outside the fittable parameter rows");
         speciesControls(group("iso_displacivemode"), "distortionModes.displacive", "Si", 2);
         speciesControls(group("iso_occupancymode"), "distortionModes.occupancy", "Si", 1);
         group("iso_mode_type");
@@ -320,13 +336,12 @@ TestCase {
                            "Choosing Atom-based converts the selected " + kind + " family");
             }
         }
-        checkRotations("Atom-based");
+        checkAtomBasedModeVisibility();
     }
 
     function test_m_magnetic_modes_use_species_and_conversion_controls() {
         openInput("magnetic-only");
         compare(structureType(), "Mode-based", "The magnetic family controls the Structures Type");
-        const magneticGroups = groups("basic").filter(item => item.categoryId === "iso_magneticmode");
         Ui.expandGroup(test, Probe, app, "group.iso_magneticmode");
         const owner = Ui.find(Ui.page(app), "group.iso_magneticmode", true);
         verify(owner, "The magnetic mode controls are rendered on the Structure page");
@@ -335,10 +350,12 @@ TestCase {
         choose(familyChoice("magnetic"), "Atom-based");
         tryCompare(familyChoice("magnetic"), "currentText", "Atom-based", 2000,
                    "The magnetic family converts through its own control");
-        compare(structureType(), "Atom-based", "Dropping the magnetic family updates the Structures Type");
+        checkAtomBasedModeVisibility();
         choose(familyChoice("magnetic"), "Mode-based");
         tryCompare(familyChoice("magnetic"), "currentText", "Mode-based", 2000,
                    "The magnetic family can be restored through the same actual control");
-        compare(magneticGroups.length, 1, "The visible sidebar lists the magnetic mode family once");
+        compare(structureType(), "Mode-based", "Restoring the magnetic family restores the Structures Type");
+        compare(groups("basic").filter(item => item.categoryId === "iso_magneticmode").length, 1,
+                "Restoring magnetic Mode-based type restores exactly one rendered magnetic group");
     }
 }
