@@ -116,9 +116,13 @@ Each item is future work for crysta as a general feature, never a FullProf-only 
 
 ### Calculated differently (the project imports, results differ)
 
-- **FCJ asymmetry.** crysta uses its own FCJ quadrature and profile window. FullProf's
-  quadrature and its `AsyLim` angle above which asymmetry is switched off are not kept, so
-  low-angle peaks differ slightly.
+- **FCJ asymmetry.** crysta evaluates the continuous FCJ integral in the axial offset.
+  FullProf truncates part of the integral and switches asymmetry off above `AsyLim`.
+  The import maps the aperture values to crysta's profile, which has no `AsyLim` cutoff.
+  For Ho₂BaCuO₅ at 32.08 K on D1B, a comparison at the same parameter values covered
+  398 interior diffraction points. The difference between the weighted sums of squared
+  residuals fell from 3.687 to 0.024 when both apertures were set to zero in both programs.
+  The tight chi-square comparison uses symmetric peaks in both programs.
 - **Bérar–Baldinozzi asymmetry.** crysta evaluates the width and angle of the correction
   at each reflection's 2θ, which keeps every reflection's integrated intensity. FullProf
   evaluates them at the pattern points and, judging from its output, uses the opposite sign
@@ -134,10 +138,9 @@ Each item is future work for crysta as a general feature, never a FullProf-only 
 ### Refused (the import stops and names the item)
 
 - Profiles: CW `Npr` other than the supported Gaussian, Lorentzian, pseudo-Voigt and TCH
-  forms, TOF `Npr` other than the supported back-to-back forms, the FCJ profile `Npr=7`
-  with FCJ terms written in the PCR, Bérar–Baldinozzi asymmetry with a profile other than
-  pseudo-Voigt or together with FCJ, anisotropic size models, size terms on non-TCH
-  profiles, per-phase profiles or profile families within one pattern.
+  forms, TOF `Npr` other than the supported back-to-back forms, Bérar–Baldinozzi asymmetry
+  with a profile other than pseudo-Voigt or together with FCJ, anisotropic size models,
+  size terms on non-TCH profiles, per-phase profiles or profile families within one pattern.
 - Instrument: resolution models other than `Res=1` CW polynomial and the TOF polynomial
   with `NPROF 9`, the IRF directives and records it does not know, extra CW instrument
   terms (secondary absorption, wavelength terms), X-ray doublet or polarization
