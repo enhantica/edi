@@ -119,7 +119,7 @@ const std::set<std::string>& number_labels() {
     static const std::set<std::string> labels{"wave",  "prof",  "cthm",   "thrg",  "asym",  "asymm", "uvwxyz", "uvwxyz1",
                                               "uvwxyz2", "nprof", "tofrg", "d2tof", "zd2tof", "d2tot", "twoth",
                                               "sigma", "gamma", "alfbe", "alfbt", "list_sig_gam_alf_bet_shift",
-                                              "npoints"};
+                                              "npoints", "n_points"};
     return labels;
 }
 
@@ -195,16 +195,65 @@ bool ends(const Source& file, const Record& record) {
     return true;
 }
 
+// D2TOF and ZD2TOF state one calibration (ZD2TOF puts the zero first): a bank gives it once, in either spelling.
 void once(const Source& file, std::set<std::string>& given, const Record& record) {
     if (record.label.empty() || record.is("d-spacing")) return;
-    if (!given.insert(record.label).second) file.fail("the record " + record.word + " is given twice", record.line);
+    const std::string identity = record.is("zd2tof") ? "d2tof" : record.label;
+    if (!given.insert(identity).second) file.fail("the record " + record.word + " is given twice", record.line);
+}
+
+// The CW width law IRFTYPE names (CrysFML Pow_IRF): TCH_pV_IRF1 is Res=1's tan θ laws, TCH_pV_IRF2 Res=2's (a 2θ
+// Lorentzian), TCH_pV_IRF3 Res=3's (both 2θ). pV_IRF is a pseudo-Voigt of free mixing, which no Res reads. Without
+// IRFTYPE a keyed width row is TCH_pV_IRF1's, CrysFML's default.
+std::optional<int> irf_law(const Source& file, const std::vector<Record>& records) {
+    for (const Record& record : records) {
+        if (!record.is("irftype")) continue;
+        const std::string value = record.words.empty() ? "" : lower(record.words[0]);
+        if (record.words.size() == 1) {
+            if (value == "tch_pv_irf1") return 1;
+            if (value == "tch_pv_irf2") return 2;
+            if (value == "tch_pv_irf3") return 3;
+        }
+        file.fail("IRFTYPE '" + (record.words.empty() ? std::string() : record.words[0]) +
+                      "' is not read (TCH_pV_IRF1, 2 and 3 are)",
+                  record.line);
+    }
+    return std::nullopt;
 }
 
 // ---- constant wavelength, Res=1 to 4 ----------------------------------------------------------------------------
 
 Bank cw_bank(const Source& file, const std::vector<Record>& records, int res) {
     Bank bank;
-    std::optional<Row> widths, wave, asym;
+    // The first wavelength's widths and the second's: CrysFML's UVWXYZ (or UVWXYZ1) sets both, UVWXYZ2 the second
+    // only; FullProf's second bare row is the second wavelength's.
+    std::optional<Row> widths, second, wave, asym;
+    // A keyed row is in CrysFML's basis, whose 2θ polynomials are in 2θ/100; edi's (and FullProf's bare rows) are
+    // in degrees. The law IRFTYPE names must be the Res the file is read with.
+    const std::optional<int> law = irf_law(file, records);
+    const bool keyed_rows = std::any_of(records.begin(), records.end(),
+                                        [](const Record& r) { return r.is("uvwxyz") || r.is("uvwxyz2"); });
+    if ((law || keyed_rows) && law.value_or(1) != res) {
+        const int named = law.value_or(1);
+        const auto at = std::find_if(records.begin(), records.end(), [](const Record& r) {
+            return r.is("irftype") || r.is("uvwxyz") || r.is("uvwxyz2");
+        });
+        file.fail("the widths are TCH_pV_IRF" + std::to_string(named) + "'s law (Res=" + std::to_string(named) +
+                      "), and the file is read as Res=" + std::to_string(res),
+                  at->line);
+    }
+    const auto crysfml_basis = [&](Row row) {
+        if (res == 2 || res == 3) {
+            row[3] /= 1e4;
+            row[4] /= 1e2;
+        }
+        if (res == 3) {
+            row[0] /= 1e4;
+            row[1] /= 1e2;
+        }
+        return row;
+    };
+    bool crysfml_table = false;  // a table under N_POINTS, CrysFML's (2θ, HG, HL, and an optional shift and factor)
     std::optional<double> polarization;
     std::optional<std::string> probe;
     std::vector<Row> table;
@@ -222,16 +271,7 @@ Bank cw_bank(const Source& file, const std::vector<Record>& records, int res) {
             continue;
         }
         if (record.is("title")) continue;
-        // IRFTYPE names the width law; edi reads TCH_pV_IRF1's, the tan θ law of a Res=1 to 3 file (CrysFML Pow_IRF).
-        if (record.is("irftype")) {
-            const std::string value = record.words.empty() ? "" : lower(record.words[0]);
-            if (value != "tch_pv_irf1" || record.words.size() > 1) {
-                file.fail("IRFTYPE '" + (record.words.empty() ? std::string() : record.words[0]) +
-                              "' is not read (TCH_pV_IRF1 is)",
-                          i);
-            }
-            continue;
-        }
+        if (record.is("irftype")) continue;  // read by irf_law
         if (record.is("geom")) {
             const std::string value = record.words.empty() ? "" : lower(record.words[0]);
             if (value != "deby" && value != "bragg") file.fail("GEOM '" + value + "' is not a supported geometry", i);
@@ -261,8 +301,21 @@ Bank cw_bank(const Source& file, const std::vector<Record>& records, int res) {
         if (res != 4 && keyed) {
             const Row& values = numbers(file, record);
             if (values.size() != 6) file.fail("a width row is U V W X Y Z", i);
-            if (widths && values != *widths) file.fail("a second wavelength with its own width law is not read", i);
-            widths = values;
+            std::optional<Row>& slot = record.is("uvwxyz") ? widths : second;
+            if (slot) file.fail("a width row is given twice", i);
+            slot = crysfml_basis(values);
+            continue;
+        }
+        if (record.is("n_points")) {
+            const Row& values = numbers(file, record);
+            if (res != 4) file.fail("N_POINTS starts a table, which only Res=4 reads", i);
+            if (count) file.fail("the table's count is given twice", i);
+            if (values.size() != 1 || !integer_word(record.values.spelled[0], Grammar::fortran) || values[0] < 1.) {
+                file.fail("N_POINTS is the table's number of points", i);
+            }
+            if (values[0] > 60.) file.fail("a Res=4 table holds at most 60 points", i);
+            count = static_cast<std::size_t>(values[0]);
+            crysfml_table = true;
             continue;
         }
         if (!record.label.empty()) file.fail("unsupported record " + record.word, i);
@@ -279,15 +332,31 @@ Bank cw_bank(const Source& file, const std::vector<Record>& records, int res) {
             }
             // FullProf reads the counted table in free format, three values a point (fp2k 8.50: a fourth column
             // is read as the next point's 2θ), so a row is exactly 2θ, Gaussian FWHM, Lorentzian FWHM.
-            if (values.size() != 3) file.fail("a Res=4 row is 2θ, Gaussian FWHM and Lorentzian FWHM", i);
+            // CrysFML's N_POINTS table may add a peak shift and an intensity factor, which edi's table reads only
+            // as none (0 and 1).
+            if (crysfml_table && (values.size() == 4 || values.size() == 5)) {
+                if (values[3] != 0. || (values.size() == 5 && values[4] != 1.)) {
+                    file.fail("a table row's shift or intensity factor is not read (0 and 1 are)", i);
+                }
+            } else if (values.size() != 3) {
+                file.fail("a Res=4 row is 2θ, Gaussian FWHM and Lorentzian FWHM", i);
+            }
             if (!table.empty() && values[0] <= table.back()[0]) file.fail("the Res=4 table is not in 2θ order", i);
-            table.push_back(values);
+            if (table.size() == count) file.fail("the table holds more rows than its stated " + std::to_string(*count), i);
+            table.push_back(Row(values.begin(), values.begin() + 3));
             continue;
         }
         if (values.size() != 6) file.fail("a width row is U V W X Y Z", i);
-        // A second row is the second wavelength's: read only when it is the same law.
-        if (widths && values != *widths) file.fail("a second wavelength with its own width law is not read", i);
-        widths = values;
+        // A second bare row is the second wavelength's.
+        if (second || (widths && keyed_rows)) file.fail("a width row is given twice", i);
+        (widths ? second : widths) = values;
+    }
+    if (res != 4 && second && !widths) {
+        file.fail("UVWXYZ2 gives the second wavelength's widths, and nothing gives the first's",
+                  file.lines.empty() ? 0 : file.lines.size() - 1);
+    }
+    if (second && widths && *second != *widths) {
+        file.fail("a second wavelength with its own width law is not read", file.lines.empty() ? 0 : file.lines.size() - 1);
     }
     if (res == 4 && (!count || table.size() != *count)) {
         file.fail("the Res=4 table holds " + std::to_string(table.size()) + " rows, not its stated " +
@@ -608,7 +677,11 @@ InstrumentFile read_irf(const std::string& path, int res) {
             keyword_rows = true;
         }
     }
-    if (res == 0) res = tof ? 5 : (keyword_rows ? 1 : 4);
+    // Without a stated Res, a CW file's law is IRFTYPE's, a keyed or six-value width row's (Res=1), or a table's.
+    if (res == 0) {
+        const bool n_points = std::any_of(records.begin(), records.end(), [](const Record& r) { return r.is("n_points"); });
+        res = tof ? 5 : n_points ? 4 : irf_law(file, records).value_or(keyword_rows ? 1 : 4);
+    }
     if (res < 1 || res > 6) throw IoError(path + ": Res=" + std::to_string(res) + " is not an instrument resolution file");
     if ((res >= 5) != tof) {
         throw IoError(path + ": Res=" + std::to_string(res) + " is a " + (res >= 5 ? "time-of-flight" : "constant-wavelength") +
