@@ -43,7 +43,11 @@ A NeXus file whose signal has two dimensions holds a series, one pattern per row
 with **Keep linked** makes it the experiment's scan: the experiment links the file and the signal
 dataset (`_data_source.path` and `_data_source.member`), its points are the rows, keyed `0`, `1`, …
 (zero-padded to the same width, `00000` to `43801` for 43 802 rows), and the first point is the
-template. The scan reads only the rows it shows or fits, and nothing is copied. With **Copy data
+template. A MAX IV DanMAX file (an `NXazint1d` entry, or the older `data1d` and `dataxrd1d` groups)
+names its points as plaid-xrd exports them, `<file name>_0`, `<file name>_1`, … in the order of the
+rows. Without stored errors, its uncertainties are √(I / norm), from the `norm` dataset beside the
+intensities, and the bins no detector pixel reached are left out. The scan reads only the rows it
+shows or fits, a whole chunk of the file at a time, and nothing is copied. With **Copy data
 into the project**, a saved project copies the file into its `scans/<name>/` folder and reads the
 series there. A series loaded from the data collection or a web address links its entry or address
 and the file's checksum instead of a path: edi downloads the whole file once into its data cache,

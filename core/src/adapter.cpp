@@ -3958,11 +3958,11 @@ std::shared_ptr<const crysta::ScanPoints> hdf5_series_points(const Project& proj
     auto points = std::make_shared<crysta::ScanPoints>();
     const std::size_t count = source.layout.points();
     points->keys.reserve(count);
-    for (std::size_t i = 0; i < count; ++i) points->keys.push_back(nexus::point_key(i, count));
+    for (std::size_t i = 0; i < count; ++i) points->keys.push_back(nexus::point_key(source.layout, i));
     const BeamModeEnum mode = hdf5_series_experiment(project)->effective_beam_mode();
     points->read = [path = std::move(source.path), layout = std::move(source.layout), known = source.known,
                     mode](const std::string& key) {
-        nexus::Rows rows = nexus::read_rows(path, layout, nexus::point_index(key, layout.points()));
+        nexus::Rows rows = nexus::read_rows(path, layout, nexus::point_index(layout, key));
         to_experiment_axis(layout, known, mode, rows);
         return crysta::ScanPointRows{std::move(rows.x), std::move(rows.y), std::move(rows.sigma)};
     };
@@ -3979,7 +3979,7 @@ void prepare_hdf5_series(Project& project) {
     if (series->data_path.empty() && project.linked_series_file.empty()) return;
     const SeriesFile source = series_file(project);
     std::string chosen = project.sequential_fit.template_file;
-    if (chosen.empty()) chosen = nexus::point_key(0, source.layout.points());
+    if (chosen.empty()) chosen = nexus::point_key(source.layout, 0);
     set_scan_template_file(project, chosen);
 }
 
@@ -3989,7 +3989,7 @@ ScanDatasets scan_datasets(const Project& project) {
         SeriesFile source = series_file(project);
         ScanDatasets datasets{std::move(source.path), {}, {}, {}, {}};
         const std::size_t count = source.layout.points();
-        for (std::size_t i = 0; i < count; ++i) datasets.files.push_back(nexus::point_key(i, count));
+        for (std::size_t i = 0; i < count; ++i) datasets.files.push_back(nexus::point_key(source.layout, i));
         if (project.sequential_fit.reverse) std::reverse(datasets.files.begin(), datasets.files.end());
         return datasets;
     }
@@ -4042,7 +4042,7 @@ PdDataBase read_scan_dataset(const std::string& directory, const std::string& fi
             return crysta::read_sequential_scan_data((std::filesystem::path(directory) / file).string());
         // A point of an HDF5 series: `directory` is its file and `file` the point's key, read as the fit reads it.
         const nexus::Layout layout = nexus::layout(directory);
-        nexus::Rows rows = nexus::read_rows(directory, layout, nexus::point_index(file, layout.points()));
+        nexus::Rows rows = nexus::read_rows(directory, layout, nexus::point_index(layout, file));
         to_experiment_axis(layout, known_calibration(nexus::metadata(directory, layout), known), mode, rows);
         return crysta::read_scan_point_data({std::move(rows.x), std::move(rows.y), std::move(rows.sigma)}, file);
     }();
@@ -6234,10 +6234,15 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
 void check_scan_template_file(const Project& project, const std::string& file) {
     for (const auto& experiment : project.experiments) {
         if (experiment->data_member.empty()) continue;
-        // An HDF5 series: the template is a point key, checked against the points when they are listed.
-        if (file.empty() || file.find_first_not_of("0123456789") != std::string::npos)
+        // An HDF5 series: the template is a point key, checked against the points when they are listed. A DanMAX
+        // series names its points <file>_<index>, as plaid-xrd exports them.
+        const std::size_t cut = file.find_last_of('_');
+        const std::string digits = cut == std::string::npos ? file : file.substr(cut + 1);
+        if (digits.empty() || digits.find_first_not_of("0123456789") != std::string::npos ||
+            (cut != std::string::npos && (cut == 0 || !plain_file_name(file.substr(0, cut)))))
             throw std::invalid_argument("_sequential_fit.template_file '" + file +
-                                        "' is not a point key of decimal digits");
+                                        "' is not a point key of decimal digits (or <file>_<digits> for a DanMAX "
+                                        "series)");
         return;
     }
     if (linked_scan_experiment(project) != nullptr && project.linked_scan_folder.empty()) {

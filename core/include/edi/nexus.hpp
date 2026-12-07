@@ -61,6 +61,8 @@ struct Layout {
     Axis kind = Axis::TwoTheta;
     std::vector<std::size_t> shape;
     bool edges = false;  // the axis holds bin edges: one value more than the signal's row
+    std::string norm;    // an azint file's `norm` beside the signal (pixels per bin), empty when not used
+    std::string key_prefix;  // a DanMAX series names its points `<prefix><index>`; empty: zero-padded indices
     std::size_t points() const { return shape.size() == 2 ? shape[0] : 1; }
 };
 
@@ -72,23 +74,28 @@ struct Rows {
     std::vector<double> sigma;
 };
 
-/// Find the pattern of a NeXus file: its `NXentry` (the root's `default`, else the only one), its
-/// `NXdata` (the entry's `default`, else the only one), that group's `signal` and `axes`
-/// attributes, the errors (`errors` or `<signal>_errors`) and the axis' units. Bin edges become
-/// centres. Throws std::invalid_argument naming what is missing, or when this build reads no HDF5.
+/// Find the pattern of a NeXus file: its `NXentry` (one whose `definition` is `NXazint1d`, else the root's
+/// `default`, else the only one), its `NXdata` (the entry's `default`, else the only one), that group's `signal` and
+/// `axes` attributes (the last axis is x), the errors (`errors` or `<signal>_errors`) and the axis' units. Bin edges
+/// become centres. An `NXazint1d` entry also gives its `norm` and names its points as plaid-xrd exports them,
+/// `<file name without extension>_<index>`. Without one, DanMAX's older files are read where plaid-xrd reads them:
+/// `<entry>/data1d` (`I`, `2th` or `q`, `I_error`) and `<entry>/dataxrd1d` (`xrd`, `tth` or `q`, `xrd_error`), a 2θ
+/// axis in degrees when it has no `units`. Throws std::invalid_argument naming what is missing, or when this build
+/// reads no HDF5.
 Layout layout(const std::string& path);
 /// The patterns of a file of several TOF banks (crysta's reduced layout: one NXdata `data_bank<k>` per bank, its
 /// calibration under `instrument/bank<k>`), in the order of k; otherwise the one `layout` finds. An entry naming a
 /// default NXdata reads that one only.
 std::vector<Layout> bank_layouts(const std::string& path);
 
-/// The pattern of a 1-D signal, or row `point` of a 2-D one (the point's key is its index,
-/// zero-padded to the width of the last index: `point_key`). Throws std::invalid_argument for a
-/// point out of range.
+/// The pattern of a 1-D signal, or row `point` of a 2-D one (its key: `point_key`). A series is read a whole HDF5 chunk
+/// at a time, the chunk holding the point, and the last chunks read are kept for the next points. Without errors, an azint pattern's σ is √(I / norm)
+/// and its bins of norm 0, which no pixel reached, are left out. Throws std::invalid_argument for a point out of range.
 Rows read_rows(const std::string& path, const Layout& layout, std::size_t point = 0);
 
 /// What a NeXus file says of its instrument, each value in edi's unit and only when the file gives it:
-/// `/<entry>/instrument/monochromator/wavelength` in Å; for a pattern in an NXdata named `data_bank<k>`,
+/// `/<entry>/instrument/monochromator/wavelength` in Å, else that group's `energy` (keV or eV) as a wavelength; for a
+/// pattern in an NXdata named `data_bank<k>`,
 /// the NXdetector `/<entry>/instrument/bank<k>`'s `difc` (µs/Å), `difa` (µs/Å²), `tzero` (µs) and
 /// `polar_angle` (degrees). A value without a `units` attribute, or in a unit edi does not know, is
 /// refused naming its path: edi assumes no unit.
@@ -103,6 +110,11 @@ std::string point_key(std::size_t index, std::size_t count);
 /// The index a key names in a series of `count` points; throws std::invalid_argument naming a key
 /// of the wrong width, of anything but digits, or out of range.
 std::size_t point_index(const std::string& key, std::size_t count);
+/// The key of point `index` of the series `layout` finds: `<key_prefix><index>` when it has a prefix, else
+/// `point_key(index, layout.points())`.
+std::string point_key(const Layout& layout, std::size_t index);
+/// The index `key` names in the series `layout` finds; throws std::invalid_argument for a key it does not name.
+std::size_t point_index(const Layout& layout, const std::string& key);
 
 /// Write the files `members` of the project folder `directory` ('/'-separated names relative to it) as an HDF5
 /// project at `path`: each file byte for byte as a uint8 dataset `/entry/edi_project/<name>`, gzip level 4 in chunks

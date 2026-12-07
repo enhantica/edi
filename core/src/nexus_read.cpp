@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include <algorithm>
+#include <array>
 #include <cctype>
+#include <cmath>
 #include <cstdint>
 #include <condition_variable>
 #include <deque>
 #include <exception>
+#include <filesystem>
 #include <initializer_list>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <stdexcept>
@@ -124,6 +128,29 @@ std::size_t point_index(const std::string& key, std::size_t count) {
     return index;
 }
 
+std::string point_key(const Layout& layout, std::size_t index) {
+    if (layout.key_prefix.empty()) return point_key(index, layout.points());
+    return layout.key_prefix + std::to_string(index);
+}
+
+std::size_t point_index(const Layout& layout, const std::string& key) {
+    if (layout.key_prefix.empty()) return point_index(key, layout.points());
+    const std::string_view number = std::string_view(key).substr(std::min(layout.key_prefix.size(), key.size()));
+    const bool digits = !number.empty() && std::all_of(number.begin(), number.end(), [](unsigned char c) {
+        return std::isdigit(c) != 0;
+    });
+    // One spelling per point: no leading zeros, so `44k_7` and `44k_07` are never both a point.
+    if (key.compare(0, layout.key_prefix.size(), layout.key_prefix) != 0 || !digits ||
+        (number.size() > 1 && number.front() == '0') || number.size() > 18)
+        throw std::invalid_argument("'" + key + "' is not a point of " + layout.signal + " (" + layout.key_prefix +
+                                    "<index>)");
+    const std::size_t index = std::stoul(std::string(number));
+    if (index >= layout.points())
+        throw std::invalid_argument("point '" + key + "' is past the last of " + std::to_string(layout.points()) +
+                                    " points");
+    return index;
+}
+
 #ifdef EDI_HAS_HDF5
 
 bool available() { return true; }
@@ -199,6 +226,47 @@ std::string child_of_class(const HighFive::Group& group, const std::string& nx_c
                                 (found.empty() ? "" : " and names none as its default"));
 }
 
+// An entry's `definition` field, lowercase; empty when it has none.
+std::string definition_of(const HighFive::Group& entry) {
+    if (!entry.exist("definition") || entry.getObjectType("definition") != HighFive::ObjectType::Dataset) return {};
+    try {
+        return lower(entry.getDataSet("definition").read<std::string>());
+    } catch (const HighFive::Exception&) {
+        return {};
+    }
+}
+
+// The entry a pattern is read from: the one whose definition is NXazint1d (azint's integrated patterns, the entry
+// plaid-xrd reads), else the root's default or only NXentry. DanMAX's older files have a group `entry` without a
+// NeXus class, read where plaid-xrd reads it.
+std::string entry_of(const HighFive::Group& root) {
+    bool any = false;
+    for (const std::string& name : root.listObjectNames()) {
+        if (root.getObjectType(name) != HighFive::ObjectType::Group) continue;
+        const HighFive::Group group = root.getGroup(name);
+        if (group_attribute(group, "NX_class") != "NXentry") continue;
+        any = true;
+        if (definition_of(group) == "nxazint1d") return name;
+    }
+    if (!any && root.exist("entry") && root.getObjectType("entry") == HighFive::ObjectType::Group) {
+        const HighFive::Group entry = root.getGroup("entry");
+        for (const char* group : {"data1d", "dataxrd1d"})
+            if (entry.exist(group) && entry.getObjectType(group) == HighFive::ObjectType::Group) return "entry";
+    }
+    return child_of_class(root, "NXentry", "the file");
+}
+
+// plaid-xrd exports a DanMAX series as `<file name without extension>_<index>`; a copy read in blocks is named after
+// the file it copies.
+std::string plaid_prefix(const std::string& path) {
+    std::string leaf = path.substr(path.find_last_of("/\\") + 1);
+    constexpr std::string_view sparse = ".blocks-";
+    if (leaf.compare(0, sparse.size(), sparse) == 0) leaf.erase(0, sparse.size());
+    const std::size_t dot = leaf.find_last_of('.');
+    if (dot != std::string::npos && dot > 0) leaf.erase(dot);
+    return leaf + "_";
+}
+
 std::vector<std::size_t> dimensions(const HighFive::DataSet& dataset) {
     const auto dims = dataset.getDimensions();
     return {dims.begin(), dims.end()};
@@ -215,7 +283,7 @@ static std::vector<std::string> read_bank_names(const std::string& path) {
             const HighFive::SilenceHDF5 quiet(block_driver_for(path) >= 0);
             const HighFive::File file = open_read(path);
             const HighFive::Group root = file.getGroup("/");
-            const HighFive::Group entry_group = root.getGroup(child_of_class(root, "NXentry", "the file"));
+            const HighFive::Group entry_group = root.getGroup(entry_of(root));
             std::vector<std::string> names;
             for (const std::string& name : entry_group.listObjectNames()) {
                 if (entry_group.getObjectType(name) != HighFive::ObjectType::Group ||
@@ -257,14 +325,81 @@ static std::vector<std::string> read_bank_names(const std::string& path) {
     });
 }
 
+namespace {
+
+// The pattern `group` (at `base`) holds: `signal`, its x axis `axis`, in `implied` units when the axis has no `units`
+// attribute (empty: edi assumes none), and the first of `errors` there.
+Layout pattern_in(const HighFive::Group& group, const std::string& base, const std::string& signal,
+                  const std::string& axis, const std::string& implied, const std::vector<std::string>& errors) {
+    Layout found;
+    found.signal = base + "/" + signal;
+    found.shape = dimensions(group.getDataSet(signal));
+    if (found.shape.empty() || found.shape.size() > 2)
+        throw std::invalid_argument(found.signal + " has " + std::to_string(found.shape.size()) +
+                                    " dimensions; edi reads a pattern (1) or a series of patterns (2)");
+    found.axis = base + "/" + axis;
+    const HighFive::DataSet axis_set = group.getDataSet(axis);
+    const std::vector<std::size_t> axis_shape = dimensions(axis_set);
+    const std::size_t row = found.shape.back();
+    if (axis_shape.size() != 1 || (axis_shape[0] != row && axis_shape[0] != row + 1))
+        throw std::invalid_argument(found.axis + " does not match the length of " + found.signal);
+    found.edges = axis_shape[0] == row + 1;
+    found.units = text_attribute(axis_set, "units");
+    if (found.units.empty()) found.units = implied;
+    if (found.units.empty())
+        throw std::invalid_argument(found.axis + " has no `units` attribute; edi assumes no unit");
+    found.kind = axis_of_units(found.units);
+    for (const std::string& name : errors)
+        if (group.exist(name) && group.getObjectType(name) == HighFive::ObjectType::Dataset) {
+            std::string where = base;
+            where += '/';
+            where += name;
+            if (dimensions(group.getDataSet(name)) != found.shape)
+                throw std::invalid_argument(where + " does not match the shape of " + found.signal);
+            found.errors = std::move(where);
+            break;
+        }
+    return found;
+}
+
+bool has_dataset(const HighFive::Group& group, const std::string& name) {
+    return group.exist(name) && group.getObjectType(name) == HighFive::ObjectType::Dataset;
+}
+
+// A DanMAX file from before NXazint1d: `signal` over 2θ (`two_theta`, degrees) or q, with its errors `error`.
+Layout danmax_pattern(const HighFive::Group& group, const std::string& base, const std::string& signal,
+                      const std::string& two_theta, const std::string& error) {
+    if (!has_dataset(group, signal)) throw std::invalid_argument(base + " holds no " + signal + " dataset");
+    const bool degrees = has_dataset(group, two_theta);
+    if (!degrees && !has_dataset(group, "q"))
+        throw std::invalid_argument(base + " holds neither " + two_theta + " nor q for its x axis");
+    return pattern_in(group, base, signal, degrees ? two_theta : "q", degrees ? "deg" : "", {error});
+}
+
+}  // namespace
+
 static Layout read_layout(const std::string& path, const std::string& wanted = {}) {
     return Worker::instance().run([&path, &wanted] {
         try {
             const HighFive::SilenceHDF5 quiet(block_driver_for(path) >= 0);
             const HighFive::File file = open_read(path);
             const HighFive::Group root = file.getGroup("/");
-            const std::string entry = child_of_class(root, "NXentry", "the file");
+            const std::string entry = entry_of(root);
             const HighFive::Group entry_group = root.getGroup(entry);
+            const bool azint = definition_of(entry_group) == "nxazint1d";
+            if (wanted.empty() && !azint) {
+                // DanMAX's files from before NXazint1d, where plaid-xrd reads them.
+                for (const auto& [group, signal, two_theta] :
+                     {std::array<const char*, 3>{"data1d", "I", "2th"}, std::array<const char*, 3>{"dataxrd1d", "xrd", "tth"}}) {
+                    if (!entry_group.exist(group) || entry_group.getObjectType(group) != HighFive::ObjectType::Group ||
+                        !entry_group.getGroup(group).exist(signal))
+                        continue;
+                    Layout found = danmax_pattern(entry_group.getGroup(group), "/" + entry + "/" + group, signal,
+                                                  two_theta, std::string(signal) + "_error");
+                    found.key_prefix = plaid_prefix(path);
+                    return found;
+                }
+            }
             const std::string data = wanted.empty() ? child_of_class(entry_group, "NXdata", "/" + entry) : wanted;
             const HighFive::Group data_group = entry_group.getGroup(data);
             const std::string base = "/" + entry + "/" + data;
@@ -272,13 +407,6 @@ static Layout read_layout(const std::string& path, const std::string& wanted = {
             if (signal.empty() || !data_group.exist(signal))
                 throw std::invalid_argument(base +
                                             " names no signal dataset (its `signal` attribute)");
-            Layout found;
-            found.signal = base + "/" + signal;
-            found.shape = dimensions(data_group.getDataSet(signal));
-            if (found.shape.empty() || found.shape.size() > 2)
-                throw std::invalid_argument(
-                    found.signal + " has " + std::to_string(found.shape.size()) +
-                    " dimensions; edi reads a pattern (1) or a series of patterns (2)");
             // `axes` names one dataset per signal dimension, "." for none; the pattern's x is the
             // last.
             std::string axis;
@@ -307,31 +435,17 @@ static Layout read_layout(const std::string& path, const std::string& wanted = {
             if (axis.empty() || axis == "." || !data_group.exist(axis))
                 throw std::invalid_argument(
                     base + " names no x axis for its signal (its `axes` attribute)");
-            found.axis = base + "/" + axis;
-            const HighFive::DataSet axis_set = data_group.getDataSet(axis);
-            const std::vector<std::size_t> axis_shape = dimensions(axis_set);
-            const std::size_t row = found.shape.back();
-            if (axis_shape.size() != 1 || (axis_shape[0] != row && axis_shape[0] != row + 1))
-                throw std::invalid_argument(found.axis + " does not match the length of " +
-                                            found.signal);
-            found.edges = axis_shape[0] == row + 1;
-            found.units = text_attribute(axis_set, "units");
-            if (found.units.empty())
-                throw std::invalid_argument(found.axis +
-                                            " has no `units` attribute; edi assumes no unit");
-            found.kind = axis_of_units(found.units);
-            for (const std::string& name : {std::string("errors"), signal + "_errors"})
-                if (data_group.exist(name) &&
-                    data_group.getObjectType(name) == HighFive::ObjectType::Dataset) {
-                    std::string where = base;
-                    where += '/';
-                    where += name;
-                    if (dimensions(data_group.getDataSet(name)) != found.shape)
-                        throw std::invalid_argument(where + " does not match the shape of " +
-                                                    found.signal);
-                    found.errors = std::move(where);
-                    break;
+            Layout found = pattern_in(data_group, base, signal, axis, "", {"errors", signal + "_errors"});
+            if (azint) {
+                found.key_prefix = plaid_prefix(path);
+                // azint divides each bin by the pixels it collected (`norm`); a bin no pixel reached holds nothing.
+                if (has_dataset(data_group, "norm")) {
+                    const std::vector<std::size_t> norm = dimensions(data_group.getDataSet("norm"));
+                    if (norm != std::vector<std::size_t>{found.shape.back()} && norm != found.shape)
+                        throw std::invalid_argument(base + "/norm does not match the length of " + found.signal);
+                    found.norm = base + "/norm";
                 }
+            }
             return found;
         } catch (const HighFive::Exception& error) {
             throw std::invalid_argument(path + " could not be read as HDF5: " + error.what());
@@ -395,10 +509,20 @@ static Metadata read_metadata(const std::string& path, const Layout& layout) {
             const HighFive::File file = open_read(path);
             Metadata found;
             const std::string mono = entry + "/instrument/monochromator";
-            if (file.exist(mono) && file.getObjectType(mono) == HighFive::ObjectType::Group)
-                found.wavelength = scalar_field(file.getGroup(mono), "wavelength", mono,
+            if (file.exist(mono) && file.getObjectType(mono) == HighFive::ObjectType::Group) {
+                const HighFive::Group group = file.getGroup(mono);
+                found.wavelength = scalar_field(group, "wavelength", mono,
                                                 {{"angstrom", 1.0}, {"a", 1.0}, {"å", 1.0}, {"Å", 1.0}, {"nm", 10.0}},
                                                 "wavelength");
+                if (!found.wavelength) {
+                    // λ = hc / E, hc = 12.398419843 keV·Å (CODATA 2018).
+                    const std::optional<double> energy =
+                        scalar_field(group, "energy", mono, {{"kev", 1.0}, {"ev", 1e-3}}, "beam energy");
+                    if (energy && !(*energy > 0.0))
+                        throw std::invalid_argument(mono + "/energy is not a positive beam energy");
+                    if (energy) found.wavelength = 12.398419843320026 / *energy;
+                }
+            }
             constexpr std::string_view prefix = "data_bank";
             if (data.compare(0, prefix.size(), prefix) == 0 && data.size() > prefix.size()) {
                 const std::string bank = entry + "/instrument/bank" + data.substr(prefix.size());
@@ -423,39 +547,65 @@ static Metadata read_metadata(const std::string& path, const Layout& layout) {
     });
 }
 
-static Rows read_point(const std::string& path, const Layout& layout, std::size_t point) {
-    if (point >= layout.points())
-        throw std::invalid_argument("point " + std::to_string(point) + " is past the last of " +
-                                    std::to_string(layout.points()) + " points");
+namespace {
+
+// Rows [first, first + count) of a series as one read gives them, row after row: its signal, errors and norm (a norm
+// of one row serves every pattern), with the x of every column.
+struct RowBlock {
+    std::size_t first = 0;
+    std::size_t count = 0;
+    std::size_t width = 0;
+    std::vector<double> x, signal, errors, norm;
+};
+
+}  // namespace
+
+static RowBlock read_block(const std::string& path, const Layout& layout, std::size_t point) {
     return Worker::instance().run([&] {
         try {
             const HighFive::SilenceHDF5 quiet(block_driver_for(path) >= 0);
             const HighFive::File file = open_read(path);
-            const auto row_of = [&](const std::string& name) {
+            const HighFive::DataSet signal = file.getDataSet(layout.signal);
+            RowBlock block;
+            block.width = layout.shape.back();
+            block.count = 1;
+            if (layout.shape.size() == 2) {
+                // The whole chunk holding the point, as plaid-xrd reads a series: a chunk is read and decompressed
+                // as one, and a row outside it is never fetched for this point.
+                hsize_t chunk[2] = {1, 1};
+                const HighFive::DataSetCreateProps props = signal.getCreatePropertyList();
+                if (H5Pget_layout(props.getId()) != H5D_CHUNKED || H5Pget_chunk(props.getId(), 2, chunk) != 2 ||
+                    chunk[0] == 0)
+                    chunk[0] = 1;
+                const auto rows = static_cast<std::size_t>(chunk[0]);
+                block.first = point / rows * rows;
+                block.count = std::min(rows, layout.points() - block.first);
+            }
+            const auto rows_of = [&](const std::string& name) {
                 const HighFive::DataSet set = file.getDataSet(name);
                 std::vector<double> values;
-                if (layout.shape.size() == 1) {
+                if (dimensions(set).size() == 1) {
                     set.read(values);
-                } else {
-                    std::vector<std::vector<double>> one;
-                    set.select({point, 0}, {1, layout.shape[1]}).read(one);
-                    values = std::move(one.front());
+                    return values;
                 }
+                std::vector<std::vector<double>> rows;
+                set.select({block.first, 0}, {block.count, block.width}).read(rows);
+                values.reserve(block.count * block.width);
+                for (const std::vector<double>& row : rows) values.insert(values.end(), row.begin(), row.end());
                 return values;
             };
-            Rows rows;
-            rows.y = row_of(layout.signal);
+            block.signal = rows_of(layout.signal);
+            if (!layout.errors.empty()) block.errors = rows_of(layout.errors);
+            if (!layout.norm.empty()) block.norm = rows_of(layout.norm);
             std::vector<double> axis;
             file.getDataSet(layout.axis).read(axis);
             if (layout.edges) {
-                rows.x.reserve(rows.y.size());
-                for (std::size_t i = 0; i + 1 < axis.size(); ++i)
-                    rows.x.push_back(0.5 * (axis[i] + axis[i + 1]));
+                block.x.reserve(block.width);
+                for (std::size_t i = 0; i + 1 < axis.size(); ++i) block.x.push_back(0.5 * (axis[i] + axis[i + 1]));
             } else {
-                rows.x = std::move(axis);
+                block.x = std::move(axis);
             }
-            if (!layout.errors.empty()) rows.sigma = row_of(layout.errors);
-            return rows;
+            return block;
         } catch (const HighFive::Exception& error) {
             throw std::invalid_argument(path + " could not be read as HDF5: " + error.what());
         }
@@ -523,8 +673,77 @@ Metadata metadata(const std::string& path, const Layout& layout) {
     return with_blocks(path, [&] { return read_metadata(path, layout); });
 }
 
+namespace {
+
+// The blocks read last, so the next points of a series come from memory; a block is used only while its file is
+// unchanged, and kept only when the file did not change while it was read.
+struct KeptBlock {
+    std::string path, signal, errors, norm, axis;
+    std::optional<std::pair<std::uintmax_t, std::filesystem::file_time_type>> stamp;
+    std::shared_ptr<const RowBlock> block;
+};
+std::mutex kept_lock;
+std::deque<KeptBlock> kept_blocks;
+constexpr std::size_t kKeptBlocks = 4;
+
+std::optional<std::pair<std::uintmax_t, std::filesystem::file_time_type>> stamp_of(const std::string& path) {
+    std::error_code ec;
+    const std::uintmax_t size = std::filesystem::file_size(path, ec);
+    if (ec) return std::nullopt;
+    const std::filesystem::file_time_type written = std::filesystem::last_write_time(path, ec);
+    if (ec) return std::nullopt;
+    return std::pair{size, written};
+}
+
+bool same_series(const KeptBlock& kept, const std::string& path, const Layout& layout) {
+    return kept.path == path && kept.signal == layout.signal && kept.errors == layout.errors &&
+           kept.norm == layout.norm && kept.axis == layout.axis;
+}
+
+}  // namespace
+
 Rows read_rows(const std::string& path, const Layout& layout, std::size_t point) {
-    return with_blocks(path, [&] { return read_point(path, layout, point); });
+    if (point >= layout.points())
+        throw std::invalid_argument("point " + std::to_string(point) + " is past the last of " +
+                                    std::to_string(layout.points()) + " points");
+    const auto stamp = stamp_of(path);
+    std::shared_ptr<const RowBlock> block;
+    if (stamp) {
+        const std::lock_guard lock(kept_lock);
+        for (const KeptBlock& kept : kept_blocks)
+            if (same_series(kept, path, layout) && kept.stamp == stamp && point >= kept.block->first &&
+                point < kept.block->first + kept.block->count)
+                block = kept.block;
+    }
+    if (!block) {
+        block = std::make_shared<const RowBlock>(with_blocks(path, [&] { return read_block(path, layout, point); }));
+        if (stamp && stamp_of(path) == stamp) {
+            const std::lock_guard lock(kept_lock);
+            kept_blocks.push_front({path, layout.signal, layout.errors, layout.norm, layout.axis, stamp, block});
+            if (kept_blocks.size() > kKeptBlocks) kept_blocks.pop_back();
+        }
+    }
+    const std::size_t at = (point - block->first) * block->width;
+    const bool one_norm = block->norm.size() == block->width;
+    Rows rows;
+    rows.x.reserve(block->width);
+    rows.y.reserve(block->width);
+    for (std::size_t i = 0; i < block->width && i < block->x.size(); ++i) {
+        const double y = block->signal[at + i];
+        double sigma = 0.0;
+        if (!block->norm.empty()) {
+            const double norm = block->norm[one_norm ? i : at + i];
+            if (!(norm > 0.0)) continue;  // no pixel reached this bin
+            sigma = std::sqrt(std::max(y, 0.0) / norm);
+        }
+        rows.x.push_back(block->x[i]);
+        rows.y.push_back(y);
+        if (!block->errors.empty())
+            rows.sigma.push_back(block->errors[at + i]);
+        else if (!block->norm.empty())
+            rows.sigma.push_back(sigma);
+    }
+    return rows;
 }
 
 #else

@@ -3550,7 +3550,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             next.fitting_mode = "single";  // a single fit until the user switches (the owner, 2026-11-04)
             next.sequential_fit.file_pattern = "*";
             next.sequential_fit.reverse = false;
-            next.sequential_fit.template_file = edi::nexus::point_key(0, series->points());
+            next.sequential_fit.template_file = edi::nexus::point_key(*series, 0);
         } catch (const std::exception& problem) {
             return refuse(tr("%1 could not be loaded: %2").arg(fileName(files.front()), QString::fromUtf8(problem.what())));
         }
