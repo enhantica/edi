@@ -12816,7 +12816,7 @@ std::vector<SymmetryModeRow> symmetry_modes(const Structure& structure) {
         std::string k = mode.k_text;
         if (mode.support.size() > 1) {
             k.clear();
-            for (const std::string& sector : mode.support) k += (k.empty() ? "" : "; ") + sector;
+            for (const std::string& sector : mode.support) k += (k.empty() ? "" : " + ") + sector;
         }
         out.push_back({mode.name, mode.irrep, mode.direction, k, mode.orbit, mode.primary,
                        mode.amplitude_as, mode.amplitude_ap, mode.uncertainty_as, mode.norm});
