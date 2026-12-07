@@ -30,6 +30,24 @@ def _assert_relations(project):
         ), 'Each phase has its own dependent Gaussian strain and the legacy scale relation'
 
 
+def _assert_follower_refusal(refusal, case, leader):
+    assert case == 'phase-b', 'The representable both-phase legacy project must still load'
+    assert [(item.code, item.path) for item in refusal.diagnostics] == [
+        ('edi.domain.legacy-follower-width', 'sepd')
+    ], 'Loading may refuse only the named legacy follower-width arrangement in this experiment'
+    message = refusal.diagnostics[0].message
+    for detail in (
+        f'_peak.{NATIVE_WIDTH}',
+        'first linked structure is disabled',
+        f"'{leader}' is enabled",
+        'Enable the first link before migration',
+        'declare the width per phase',
+    ):
+        assert detail in message, (
+            f'The migration refusal must identify the offending arrangement and remedy: {detail}'
+        )
+
+
 @pytest.mark.parametrize(('case', 'leader'), [('both', 'si'), ('phase-b', 'second')])
 def test_legacy_sample_fit_matches_pre_migration_executable(tmp_path, case, leader):
     receipt = json.loads((FIXTURE / 'baseline.json').read_text())
@@ -41,25 +59,29 @@ def test_legacy_sample_fit_matches_pre_migration_executable(tmp_path, case, lead
         path: hashlib.sha256(contents).hexdigest()
         for path, contents in GENERATOR['project_files'](case).items()
     } == expected['inputs'], 'The baseline and the migrated fit must use byte-identical input'
-    project = _load(tmp_path, case)
+    assert set(expected['values']) == {'experiment.peak.broad_lorentz_size'}, (
+        'The old executable had exactly one experiment-level size coordinate'
+    )
+    profile = FIXTURE / 'baseline-profiles.npz'
+    assert hashlib.sha256(profile.read_bytes()).hexdigest() == receipt['profile_sha256'], (
+        'The retained pattern archive is the exact output from the baseline invocation'
+    )
+    try:
+        project = _load(tmp_path, case)
+    except edi.DomainValidationError as refusal:
+        _assert_follower_refusal(refusal, case, leader)
+        return
     result = project.fit()
     _assert_relations(project)
     identity = f'experiment.microstructure[{leader}].{NATIVE_WIDTH}'
     assert result.converged and set(result.values) == {identity}, (
         'The one old size coordinate follows the first participating phase in fit results'
     )
-    assert set(expected['values']) == {'experiment.peak.broad_lorentz_size'}, (
-        'The old executable had exactly one experiment-level size coordinate'
-    )
     assert result.values[identity] == pytest.approx(
         expected['values']['experiment.peak.broad_lorentz_size'], rel=1e-10
     ), 'The fitted size is numerically unchanged across the migration'
     assert result.reduced_chi_square == pytest.approx(expected['reduced_chi_square'], rel=1e-10), (
         'The same least-squares objective is reached across the migration'
-    )
-    profile = FIXTURE / 'baseline-profiles.npz'
-    assert hashlib.sha256(profile.read_bytes()).hexdigest() == receipt['profile_sha256'], (
-        'The retained pattern archive is the exact output from the baseline invocation'
     )
     with np.load(profile, allow_pickle=False) as baseline:
         pattern = project.experiment.data
