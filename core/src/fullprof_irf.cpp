@@ -30,7 +30,7 @@ using namespace instrument_text;
 
 int res_note(const std::string& text, const std::string& path) {
     static const std::regex note(
-        R"((?:ireso|res)(?:[ 	]*=[ 	]*|[ 	]+(?=[+.0-9-]))([^\s),;]+))", std::regex::icase);
+        R"(\b(?:ireso|res)(?:[ \t]*[=:][ \t]*|[ \t]+(?=[+.0-9-]))([^\s),;]+))", std::regex::icase);
     std::smatch found;
     if (!std::regex_search(text, found, note)) return 0;
     const auto res = crysta::fullprof_integer(found[1].str());
