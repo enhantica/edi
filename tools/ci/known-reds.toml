@@ -373,34 +373,6 @@ reason = "Help and warnings fail the shared tooltip ownership checks."
 expires = 2026-12-13
 
 [[test]]
-nodeid = "tests/integration/app/test_single_crystal_views.py::test_real_single_crystal_report_chart_html_and_pdf[dark]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The single-crystal app fails its fit, chart or reflection report check."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/integration/app/test_single_crystal_views.py::test_real_single_crystal_report_chart_html_and_pdf[light]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The single-crystal app fails its fit, chart or reflection report check."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/integration/app/test_single_crystal_views.py::test_real_single_crystal_report_reflections[dark]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The single-crystal app fails its fit, chart or reflection report check."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/integration/app/test_single_crystal_views.py::test_real_single_crystal_report_reflections[light]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The single-crystal app fails its fit, chart or reflection report check."
-expires = 2026-12-13
-
-[[test]]
 nodeid = "tests/integration/app/test_structure_toolbar.py::test_structure_toolbar_saved_state[off]"
 platforms = ["Linux", "macOS"]
 owner = "slot B"

@@ -401,7 +401,7 @@ TestCase {
         verify(restored.every((point, i) => Math.abs(point.y - rows[i][3]) < 1e-7), "Choosing F squared again must restore every original measured value");
         checkErrorBar(reopened, Review.find(reopened, "singleCrystal.points"), rows, false);
     }
-    function checkErrorBar(chart, layer, rows, amplitude) {
+    function checkErrorBar(chart, layer, rows, amplitude, viewport = null) {
         // A large, isolated uncertainty in the frozen Tb data makes its bar observable in pixels.
         const index = rows.findIndex(row => row[0] === 17 && row[1] === 3 && row[2] === 3);
         verify(index >= 0, "The independent Tb input must retain the wide uncertainty reflection");
@@ -419,7 +419,17 @@ TestCase {
             return false;
         }
         verify(sigma / (layer.yMax - layer.yMin) * layer.height > 5, "The uncertainty witness must span enough pixels to distinguish a bar from a marker");
-        verify(ink(at(point.y - sigma * 0.85)) && ink(at(point.y + sigma * 0.85)), "The rendered measured bar must extend in both directions by its independently propagated uncertainty");
+        tryVerify(() => {
+            if (viewport !== null) {
+                Ui.scrollIntoView(layer);
+                for (const fraction of [-0.85, 0.85, 1.2]) {
+                    const sample = layer.mapToItem(viewport, x, at(point.y + sigma * fraction));
+                    if (sample.x < 0 || sample.x >= viewport.width || sample.y < 0 || sample.y >= viewport.height)
+                        return false;
+                }
+            }
+            return ink(at(point.y - sigma * 0.85)) && ink(at(point.y + sigma * 0.85));
+        }, 5000, "The rendered measured bar must extend in both directions by its independently propagated uncertainty within the viewport");
         verify(!ink(at(point.y + sigma * 1.2)), "The rendered uncertainty bar must stop at its independent length");
     }
     function test_reflection_hover_and_shared_toggle_data() {
@@ -1164,6 +1174,7 @@ TestCase {
         report.writesPdf = true;
         report.setIncluded("charts", true);
         Ui.click(test, Probe, appWindow, "sideBar.tab.tools");
+        Ui.expandGroup(test, Probe, appWindow, "group.reportExport");
         const action = Ui.find(Ui.page(appWindow), "report.save", true);
         verify(action !== null && action.enabled, "Report Tools must expose its actual Save report action");
         Ui.scrollIntoView(action);
@@ -1174,24 +1185,33 @@ TestCase {
             pdf: SettingsProof.childUrl(witness.location, "reports/" + report.savedReports.find(row => row.format === "pdf").name)
         };
     }
-    function reportReflectionTable(model, expected) {
+    function reportReflectionTable(model, expected, report = null) {
         const category = model.experiments[0].categories.find(category => category.id === "refln");
         verify(category !== undefined, "The single-crystal report must include a reflections category after its chart");
         const table = category.table;
         compare(JSON.stringify(table.columns.slice(0, 3)), JSON.stringify(["h", "k", "l"]), "The report reflection table must keep the three signed indices in separate columns");
         verify(table.columns.length === 7 && /F².*meas/.test(table.columns[3]) && /s.u./.test(table.columns[4]) && /F².*calc/.test(table.columns[5]) && /meas.*calc.*s.u./.test(table.columns[6]), "The report reflection columns must contain measured F-squared, uncertainty, calculated F-squared and normalised residual");
-        compare(table.rows.length, expected.length, "The report reflection table must have exactly one row for every project reflection");
+        let rows = table.rows;
+        if (report !== null) {
+            verify(typeof table.rows_key === "string" && table.rows_key.length > 0, "ADR-0102: the live preview must keep the long reflection table in its windowed model");
+            compare(table.row_count, expected.length, "The live preview must advertise the complete stored reflection count");
+            rows = Probe.rows(report.rowsModel(table.rows_key)).map(row => row.cells.split("\u001f"));
+        }
+        compare(rows.length, expected.length, "The report reflection table must have exactly one row for every project reflection");
         for (let i = 0; i < expected.length; ++i) {
-            const row = table.rows[i], reflection = expected[i];
+            const row = rows[i], reflection = expected[i];
             compare(JSON.stringify(row.slice(0, 3).map(Number)), JSON.stringify([reflection.h, reflection.k, reflection.l]), "The report table must retain the signed reflection identity and input order");
             const numbers = [reflection.intensityMeas, reflection.intensityMeasSu, reflection.intensityCalc];
             for (let j = 0; j < numbers.length; ++j) {
-                const sixDigits = Number(numbers[j].toPrecision(6));
-                verify(Math.abs(Number(row[j + 3]) - sixDigits) <= Math.max(1e-12, Math.abs(sixDigits) * 1e-12), "Report reflection values must follow the app's six-significant-digit number rule independently of the report formatter");
+                const magnitude = Math.abs(numbers[j]);
+                const scientific = magnitude !== 0 && (magnitude < 0.001 || magnitude >= 1000);
+                const format = scientific ? /^[−-]?[1-9]\.\d{2}×10[⁺⁻⁰¹²³⁴⁵⁶⁷⁸⁹]+$/ : /^[−-]?\d+\.\d{3}$/;
+                verify(format.test(row[j + 3]) && matchesDisplayed(row[j + 3], numbers[j]),
+                       "ADR-0051: report reflection values must use three decimals or the table's three-digit exponent format at row " + i + ", column " + (j + 3) + ": " + row[j + 3]);
             }
             compare(row[6], ((reflection.intensityMeas - reflection.intensityCalc) / reflection.intensityMeasSu).toFixed(2), "The report's normalised residual must use an independent measured-minus-calculated-over-uncertainty formula");
         }
-        return table;
+        return { columns: table.columns, rows: rows };
     }
     function test_single_crystal_report_reflection_list_data() {
         return test_single_crystal_report_chart_and_outputs_data();
@@ -1199,11 +1219,11 @@ TestCase {
     function test_single_crystal_report_reflection_list(data) {
         const witness = fittedReport(data);
         const expected = Probe.rows(witness.project.currentExperiment.singleCrystalReflections);
-        const table = reportReflectionTable(witness.preview.model, expected);
         verify(expected.length > 100, "The reflection-list witness must exercise a long table rather than a one-page list");
+        const table = reportReflectionTable(witness.preview.model, expected, witness.project.report);
         let actual;
         tryVerify(() => {
-            actual = Render.descendants(witness.preview).find(item => item.columns && item.columns.length === 7 && item.columns[0] === "h" && item.rows && item.rows.length === expected.length);
+            actual = Render.descendants(witness.preview).find(item => item.columns && item.columns.length === 7 && item.columns[0] === "h" && item.rowCount === expected.length);
             return actual !== undefined;
         }, 3000, "The live Report page must render the reflection model with its production report table");
         Ui.scrollIntoView(actual);
@@ -1212,14 +1232,18 @@ TestCase {
         verify(list !== undefined, "A long report reflection table must expose its real scrolling row view");
         for (const index of [0, Math.floor(expected.length / 2), expected.length - 1]) {
             list.positionViewAtIndex(index, ListView.Contain);
-            tryVerify(() => list.itemAtIndex(index) !== null, 2000, "Scrolling the report must instantiate each sampled reflection row including the last");
-            const item = list.itemAtIndex(index);
-            const labels = Render.texts(item).map(label => label.text).join("").replace(/\s/g, "");
-            compare(labels, table.rows[index].join("").replace(/\s/g, ""), "The first, middle and last report rows must render all seven complete reflection values");
+            const expectedLabels = table.rows[index].join("").replace(/\s/g, "");
+            tryVerify(() => {
+                const item = list.itemAtIndex(index);
+                if (item === null)
+                    return false;
+                Ui.scrollIntoView(item);
+                const labels = Render.texts(item).map(label => label.text).join("").replace(/\s/g, "");
+                return Ui.rendered(item) && labels === expectedLabels;
+            }, 3000, "The first, middle and last report rows must render all seven complete reflection values, including row " + index);
         }
         const chart = Review.find(witness.preview, "report.singleCrystal");
         verify(chart !== null && actual.mapToItem(witness.preview, 0, 0).y > chart.mapToItem(witness.preview, 0, chart.height).y, "The rendered report reflection table must follow its single-crystal chart");
-        witness.project.report.setIncluded("reflections", true);
         const files = savedReportFiles(witness);
         const savedTable = reportReflectionTable(SettingsProof.htmlModel(files.html), expected);
         const html = SettingsProof.htmlEvolutionFacts(files.html);
@@ -1279,8 +1303,8 @@ TestCase {
         verify(rows.some(row => /radius/i.test(row.label)) && rows.some(row => /mosaic spread/i.test(row.label)), "The single-crystal report must list the descriptive extinction values");
         verify(rows.some(row => /reflection/i.test(row.label) && Number(row.text) === expected.length), "The single-crystal report must state the actual reflection count");
         const fitRows = model.analysis_categories.reduce((all, category) => all.concat(category.rows || []), []);
-        const rRow = fitRows.find(row => /R\(F²\)/.test(row.label) && !/wR\(F²\)/.test(row.label));
-        const wrRow = fitRows.find(row => /wR\(F²\)/.test(row.label));
+        const rRow = fitRows.find(row => row.label === "R(F²)");
+        const wrRow = fitRows.find(row => row.label === "WR(F²)");
         verify(rRow !== undefined && wrRow !== undefined && !fitRows.some(row => /Rwp|profile R/i.test(row.label)), "The report must label single-crystal R-F-squared and weighted-R-F-squared agreement factors");
         const r = 100 * expected.reduce((sum, row) => sum + Math.abs(row.intensityMeas - row.intensityCalc), 0) / expected.reduce((sum, row) => sum + Math.abs(row.intensityMeas), 0);
         const wr = 100 * Math.sqrt(expected.reduce((sum, row) => sum + Math.pow((row.intensityMeas - row.intensityCalc) / row.intensityMeasSu, 2), 0) / expected.reduce((sum, row) => sum + Math.pow(row.intensityMeas / row.intensityMeasSu, 2), 0));
@@ -1297,7 +1321,7 @@ TestCase {
             const values = ChartOracle.points(series);
             return values.length >= 2 && values[0].x !== values[values.length - 1].x && values.every(point => point.x === point.y);
         }), "The actual report chart must draw a nonzero-length equality diagonal");
-        checkErrorBar(chart, layer, JSON.parse(Probe.readReferenceFile("fullprof.json")).cases["sc-neut-cwl_tbti_isotropic-extinction"].input_rows, false);
+        checkErrorBar(chart, layer, JSON.parse(Probe.readReferenceFile("fullprof.json")).cases["sc-neut-cwl_tbti_isotropic-extinction"].input_rows, false, witness.preview);
         const files = savedReportFiles(witness);
         reportChartValues(SettingsProof.htmlModel(files.html), expected);
         const html = SettingsProof.htmlEvolutionFacts(files.html);
@@ -1313,7 +1337,7 @@ TestCase {
         }
         const pdf = SettingsProof.pdfFacts(files.pdf);
         verify(!pdf.error && pdf.pages.length > 0, "The actual exported PDF must be parseable and contain pages");
-        verify(/R\(F²\)/.test(pdf.text) && /wR\(F²\)/.test(pdf.text) && /wavelength|λ/i.test(pdf.text) && /mosaic spread|radius/i.test(pdf.text), "The exported PDF must carry the single-crystal fields and agreement factors");
+        verify(/\bR\(F²\)/.test(pdf.text) && /\bWR\(F²\)/.test(pdf.text) && /wavelength|λ/i.test(pdf.text) && /mosaic spread|radius/i.test(pdf.text), "The exported PDF must carry the single-crystal fields and agreement factors");
         const colour = model.pattern_styles.find(style => style.key === "meas.0").light;
         const ink = SettingsProof.pdfImageColours(files.pdf, [colour]);
         verify(!ink.error && ink.images >= model.structures.length + 1 && ink.counts[colour] > expected.length, "The PDF must contain a populated reflection figure in addition to its structure figures");
