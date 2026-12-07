@@ -48,6 +48,7 @@ struct RangeFetcher::State {
     std::map<std::string, std::shared_ptr<const void>> awaited;  // the same for await()
     std::set<std::string> awaiting;
     bool waitable = false;  // read and written on the owner's thread only
+    std::uint64_t arrivals = 0;  // answers kept so far, under `lock`; a retry compares it with the count it began at
 
     // Runs on the owner's thread.
     void request(const Key& key, const Answer& done) {
@@ -120,6 +121,25 @@ RangeFetcher::~RangeFetcher() {
 
 void RangeFetcher::setWaitable(bool waitable) { state_->waitable = waitable; }
 
+std::uint64_t RangeFetcher::arrivals() const {
+    const std::lock_guard guard(state_->lock);
+    return state_->arrivals;
+}
+
+void RangeFetcher::retryAfterArrival(std::uint64_t seen, QObject* context, std::function<void()> retry) {
+    // An answer may already have come, even inline before the read gave up: then the retry is not left waiting for
+    // a signal that has gone by.
+    if (arrivals() != seen) {
+        QMetaObject::invokeMethod(context, std::move(retry), Qt::QueuedConnection);
+        return;
+    }
+    auto once = std::make_shared<QMetaObject::Connection>();
+    *once = connect(this, &RangeFetcher::rangeArrived, context, [once, retry = std::move(retry)] {
+        QObject::disconnect(*once);
+        retry();
+    });
+}
+
 RangeFetcher::Await RangeFetcher::awaiter() {
     return [state = state_](const std::string& key, const std::function<void(Answered)>& begin,
                             std::chrono::milliseconds wait) -> std::shared_ptr<const void> {
@@ -139,6 +159,10 @@ RangeFetcher::Await RangeFetcher::awaiter() {
                 const std::lock_guard guard(state->lock);
                 state->awaiting.erase(key);
                 state->awaited[key] = std::move(answer);
+            }
+            {
+                const std::lock_guard guard(state->lock);
+                ++state->arrivals;
             }
             if (state->owner) emit state->owner->rangeArrived();
         });
@@ -180,6 +204,10 @@ edi::online::RangeTransport RangeFetcher::transport() {
                     const std::lock_guard guard(state->lock);
                     state->pending.erase(key);
                     state->answers[key] = answer;
+                }
+                {
+                    const std::lock_guard guard(state->lock);
+                    ++state->arrivals;
                 }
                 if (state->owner) emit state->owner->rangeArrived();
             });

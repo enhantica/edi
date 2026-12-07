@@ -5,6 +5,7 @@
 #include <QObject>
 
 #include <chrono>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
@@ -43,6 +44,12 @@ class RangeFetcher : public QObject {
     // Any other read there (a fit in the single-thread browser build) gets an answer that the source cannot be
     // reached now, an ordinary error, instead of an exception it does not expect.
     void setWaitable(bool waitable);
+
+    // How many answers have come so far. A read that gets RangePending notes it before it starts, and passes it to
+    // retryAfterArrival, which runs `retry` (queued, in `context`'s thread) once an answer has come after that count,
+    // at once when one already has.
+    std::uint64_t arrivals() const;
+    void retryAfterArrival(std::uint64_t seen, QObject* context, std::function<void()> retry);
 
     // Any other request that must start on the GUI thread (a collection read, a whole file), made blocking the same
     // way: `begin` runs there and calls its argument once with the answer. A read on another thread waits for it, up

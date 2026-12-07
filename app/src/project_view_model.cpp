@@ -2667,6 +2667,7 @@ void ProjectViewModel::completeServedSeries(std::function<void(const QString&)> 
             if (done) done(tr("The series could not be downloaded whole: %1").arg(why));
         };
         if (served_series_ != path) return fail(tr("the project changed"));
+        const std::uint64_t seen = range_fetcher_->arrivals();
         range_fetcher_->setWaitable(true);
         try {
             const auto unwait = qScopeGuard([this] { range_fetcher_->setWaitable(false); });
@@ -2674,11 +2675,7 @@ void ProjectViewModel::completeServedSeries(std::function<void(const QString&)> 
         } catch (const RangePending&) {
             const std::shared_ptr<std::function<void()>> retry = itself.lock();
             if (!retry) return;
-            auto once = std::make_shared<QMetaObject::Connection>();
-            *once = connect(range_fetcher_, &RangeFetcher::rangeArrived, this, [once, retry] {
-                QObject::disconnect(*once);
-                (*retry)();
-            });
+            range_fetcher_->retryAfterArrival(seen, this, [retry] { (*retry)(); });
             return;
         } catch (const std::exception& error) {
             return fail(QString::fromUtf8(error.what()));
@@ -2819,6 +2816,7 @@ void ProjectViewModel::prepareLinkedData(const std::function<void(const QString&
     auto copy = std::make_shared<edi::Project>(target);
     const QPointer<ProjectViewModel> self(this);
     const RangeFetcher::Await await = range_fetcher_->awaiter();
+    const std::uint64_t seen = range_fetcher_->arrivals();  // an answer after this is one this attempt may wait for
     // The bytes come from the app's own readers, started on the GUI thread; everything after is the core's.
     edi::online::CollectionReader reader;
     reader.file = [self, await](const std::string& id, const std::string& name) {
@@ -2890,7 +2888,7 @@ void ProjectViewModel::prepareLinkedData(const std::function<void(const QString&
     const edi::online::RangeTransport ranges = range_fetcher_->transport();
     const QPointer<RangeFetcher> fetcher(range_fetcher_);
     // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the lambda; the analyzer does not follow libc++'s release of it
-    edi_app::run_in_background([self, copy, ran, reader, transport, ranges, fetcher, done] {
+    edi_app::run_in_background([self, copy, ran, reader, transport, ranges, fetcher, seen, done] {
         edi::online::PreparedData prepared;
         QString error;
         bool pending = false;
@@ -2912,13 +2910,11 @@ void ProjectViewModel::prepareLinkedData(const std::function<void(const QString&
                 error = QString::fromUtf8(problem.what());
             }
         }
-        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, copy, ran, prepared, error, pending, fetcher, done] {
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, copy, ran, prepared, error, pending, fetcher, seen, done] {
             if (!self || self->retired_) return;
             if (pending) {
                 if (!fetcher) return done(tr("The project is closed"), false);
-                auto once = std::make_shared<QMetaObject::Connection>();
-                *once = QObject::connect(fetcher, &RangeFetcher::rangeArrived, self, [self, once, done] {
-                    QObject::disconnect(*once);
+                fetcher->retryAfterArrival(seen, self, [self, done] {
                     if (self && !self->retired_) self->prepareLinkedData(done);
                 });
                 return;
