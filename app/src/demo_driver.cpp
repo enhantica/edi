@@ -448,7 +448,8 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                             "kSearch.findK", "wait-enabled:kSearch.mode", "kSearch.mode", "choose:multi",
                                             "wait:chart.kVector.0"}});
         steps_.push_back({"magnetic-multik-search-02-selected-arms",
-                          {"chart.kVectorPopup.analyse", "wait:magnetic.kChip.1", "wait:magnetic.node.0.card"}});
+                          {"chart.kVector.0.press", "wait-enabled:chart.kVectorPopup.analyse",
+                           "chart.kVectorPopup.analyse", "wait:magnetic.kChip.1", "wait:magnetic.node.0.card"}});
     }
     // The Analysis page's Extra fit groups of a fitted example: the fit result's flags as titled fields, the start
     // values as a read-only table, and a generated calculated table without hover tint. Run only when asked

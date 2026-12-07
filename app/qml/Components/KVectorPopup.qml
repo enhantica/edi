@@ -65,6 +65,16 @@ AppDialog {
     // At most about 54 characters wide, in the font's units as the app's other dialogs.
     width: Math.round(parent ? Math.min(parent.width * 0.6, AppSizes.unit * 54) : AppSizes.unit * 50)
     height: Math.round(Math.min(maximumHeight, implicitHeight))
+    readonly property real listRoom: {
+        const header = implicitHeaderHeight > 0 ? implicitHeaderHeight + spacing : 0;
+        const footer = implicitFooterHeight > 0 ? implicitFooterHeight + spacing : 0;
+        let room = maximumHeight - topPadding - bottomPadding - header - footer;
+        for (const child of content.children) {
+            if (child !== list && child.visible)
+                room -= child.implicitHeight + content.spacing;
+        }
+        return Math.max(0, room);
+    }
     // Centred on whole pixels by AppDialog, as the app's other dialogs are, so its text is sharp (owner, Retina).
     onClosed: destroy()
 
@@ -100,6 +110,7 @@ AppDialog {
     }
 
     ColumnLayout {
+        id: content
         anchors.fill: parent
         spacing: AppSizes.groupContentSpacing
 
@@ -132,9 +143,8 @@ AppDialog {
             id: list
             objectName: "chart.kVectors"
             Layout.fillWidth: true
-            // All its rows, or whole rows and half the next where the dialog's height runs out (DataTable.roomHeight):
-            // the room is the tallest the dialog may be less what it holds besides the table.
-            roomHeight: popup.maximumHeight - (popup.height - height)
+            // Measure the room without depending on the table's fitted height.
+            roomHeight: popup.listRoom
             Layout.preferredHeight: shownHeight
             clip: true
             marksCurrentRow: true
