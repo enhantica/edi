@@ -79,20 +79,6 @@ reason = "The scan chart fails its axis, interpolation or reload check."
 expires = 2026-12-13
 
 [[test]]
-nodeid = "tests/integration/app/test_shared_controls.py::test_shared_control_contract[selector_popup_owner:All]"
-platforms = ["Linux", "macOS"]
-owner = "slot B"
-reason = "Help and warnings fail the shared tooltip ownership checks."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/integration/app/test_shared_controls.py::test_shared_control_contract[selector_popup_owner:Important]"
-platforms = ["Linux", "macOS"]
-owner = "slot B"
-reason = "Help and warnings fail the shared tooltip ownership checks."
-expires = 2026-12-13
-
-[[test]]
 nodeid = "tests/integration/app/test_shared_ui_census.py::test_every_popup_button_has_an_icon"
 platforms = ["Linux"]
 owner = "slot B"
@@ -202,13 +188,6 @@ nodeid = "tests/integration/app/test_structure_toolbar.py::test_structure_toolba
 platforms = ["Linux", "macOS"]
 owner = "slot B"
 reason = "The Structure toolbar fails its saved visibility check."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/integration/app/test_tooltip_ownership.py::test_contract_bases_declare_inputs_and_yield_to_the_warning_owner"
-platforms = ["Linux", "macOS"]
-owner = "slot B"
-reason = "Help and warnings fail the shared tooltip ownership checks."
 expires = 2026-12-13
 
 [[test]]
