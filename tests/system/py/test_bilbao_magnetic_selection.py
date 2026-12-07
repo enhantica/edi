@@ -1,4 +1,4 @@
-"""Replay the Immm hand selection and its returned files against Bilbao."""
+"""Compare magnetic selections and their returned files with signed Bilbao domains."""
 
 from collections import Counter, defaultdict
 from itertools import starmap
@@ -14,10 +14,11 @@ ROOT = Path(__file__).resolve().parents[2] / 'fixtures/magnetic_k_set/bilbao'
 WAVES = ['1/2,0,1/2', '-1/2,0,1/2']
 
 
-def captured_graph():
+def captured_graph(name):
     domains = defaultdict(list)
-    table = ROOT / 'ho2banio5.tsv'
-    for line in table.read_text().splitlines():
+    table = (ROOT / name).read_text()
+    assert '# status: complete\n' in table, 'The reference covers the complete Bilbao graph'
+    for line in table.splitlines():
         if line.startswith('#'):
             continue
         member, bns, _, _, _, centres, operations = line.split('\t')
@@ -42,7 +43,7 @@ def compare_cards(graph, captured):
 
 
 def test_bilbao_immm_pair_reaches_edi_hand_and_file_graphs(tmp_path):
-    captured = captured_graph()
+    captured = captured_graph('ho2banio5.tsv')
     assert len(captured) == 40, 'The complete Bilbao capture gives forty separate classes'
     text = (ROOT / 'ho2banio5-parent.edi').read_text().replace('data_parent', 'data_cosio', 1)
     model = edi.Project.load(reference.project(tmp_path / 'parent', text))
@@ -83,3 +84,54 @@ def test_bilbao_immm_pair_reaches_edi_hand_and_file_graphs(tmp_path):
         file_graph = edi.magnetic_candidate_graph(model, 'cosio', waves, sites)
         compare_cards(file_graph, captured)
     compare_cards(hand, captured)
+
+
+def test_bilbao_p1_pair_reaches_edi_graph_and_report(tmp_path):
+    captured = captured_graph('triclinic-control.tsv')
+    assert len(captured) == 1, 'The captured P1 pair produces a single conjugacy class'
+    text = """data_cosio
+_space_group.name_h_m 'P 1'
+_cell.length_a 4
+_cell.length_b 5
+_cell.length_c 7
+_cell.angle_alpha 90
+_cell.angle_beta 90
+_cell.angle_gamma 90
+loop_
+_atom_site.id
+_atom_site.type_symbol
+_atom_site.wyckoff_letter
+_atom_site.fract_x
+_atom_site.fract_y
+_atom_site.fract_z
+_atom_site.occupancy
+_atom_site.adp_iso
+_atom_site.adp_type
+Ni1 Ni a 0 0 0 1 0 Biso
+"""
+    # These are the two reciprocal half axes that index d = 8 and 10 Å.
+    waves = ['1/2,0,0', '0,1/2,0']
+    model = edi.Project.load(reference.project(tmp_path / 'p1', text))
+    graph = edi.magnetic_candidate_graph(model, 'cosio', waves, ['Ni1'])
+    compare_cards(graph, captured)
+    added = edi.add_magnetic_candidates(model, 'cosio', graph, [0], False)['added']
+    assert len(added) == 1, 'The two-star card can publish its captured subgroup'
+
+    report = tmp_path / 'selected.mcif'
+    model.report.save_cif(report)
+    magnetic = next(
+        block
+        for block in gemmi.cif.read_file(str(report))
+        if item(block, '_space_group_magn.number_BNS')
+    )
+    [(expected_bns, expected_ops)] = next(iter(captured.values()))
+    assert item(magnetic, '_space_group_magn.number_BNS') == expected_bns, (
+        'The reported magnetic block keeps the independently captured BNS identity'
+    )
+    assert signed_keys(magnetic) == expected_ops, (
+        'The P1 child publishes exactly the signed operations recorded by Bilbao'
+    )
+    child = edi.StructureFactory.from_cif_str(magnetic.as_string())
+    assert [row.kxkykz for row in child.parent_propagation_vector.values()] == waves, (
+        'Reopening the selected child retains both distinct reciprocal half axes'
+    )

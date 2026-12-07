@@ -1,0 +1,13 @@
+# Bilbao Crystallographic Server k-SUBGROUPSMAG
+# url: https://cryst.ehu.es/cgi-bin/cryst/programs/subgrmag1_general.pl
+# capture UTC: 2026-12-07T22:23:13+00:00
+# source ZIP sha256: 96f99ec257fbf553e27dcdb10b241a04ba43aac3bcd3b03fe9da1b2d5dd2ff39
+# status: complete
+# parent: 1 P 1
+# whole star: false
+# submitted and displayed vectors: 1/2,0,0;0,1/2,0
+# graph comparison vectors: 1/2,0,0;0,1/2,0
+# working cell: 2a,2b,c;0,0,0
+# retained pages: 1 conjugacy, 1 signed, 1 download
+# member	BNS	label	index	(P,p) in parent	working-cell centring	working-cell signed operators
+1.1	1.3	P_S1	4=4x1	0 0 -2 0 0 2 2 0 1 0 0 0	0,0,0	x,y,z,+1;1/2+x,1/2+y,z,-1
