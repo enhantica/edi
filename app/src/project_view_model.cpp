@@ -6615,7 +6615,8 @@ bool ProjectViewModel::viewDataset(int index, bool refresh) {
         fit_->scan_ending_->projection_dataset = index;
         fit_->scan_ending_->preview_generation = 0;
     }
-    if (!live && index == current_dataset_ && view_applied_ == view_request_ && projected_dataset_ == index) {
+    if (!live && !finishing && index == current_dataset_ && view_applied_ == view_request_ &&
+        projected_dataset_ == index) {
         if (editing_) {
             // A declaration can refresh this view during publication. Apply its values once the editor is free.
             const auto request = view_request_;
@@ -7773,7 +7774,10 @@ bool ProjectViewModel::scanEnded(edi::FitStatus status, double seconds, const QS
         return false;
     }
     showScanResults();
-    return true;
+    if (retired_) return false;
+    scan_report_revision_ = model_revision_;
+    report_->refresh();
+    return !retired_;
 }
 
 void ProjectViewModel::setAdjusting(bool adjusting) {
@@ -10238,7 +10242,8 @@ void ProjectViewModel::makeTextsLater() {
                     if (!identity.empty()) {
                         self->identityMemoFor(self->project_.get()) = IdentityMemo{self->project_.get(), stamps, std::move(identity)};
                     }
-                    self->refreshTextsAndReport();
+                    if (self->model_revision_ == self->scan_report_revision_) self->invalidateTexts();
+                    else self->refreshTextsAndReport();
                 } catch (...) {
                 }
             },

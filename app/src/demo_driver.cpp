@@ -2110,6 +2110,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                     steps_.push_back({QStringLiteral("e58-pattern-%1-%2-%3-%4").arg(++n, 2, 10, QLatin1Char('0')).arg(page, direction).arg(i),
                                       {next ? "mainArea.blocks.down" : "mainArea.blocks.up"}});
                     steps_.back().capture = false;
+                    steps_.back().page = page;
                     named(QStringLiteral("%1-%2-%3").arg(page, direction).arg(i), next ? 1 : -1);
                 }
                 steps_.push_back({QStringLiteral("e58-pattern-%1-%2-%3-settled").arg(++n, 2, 10, QLatin1Char('0')).arg(page, direction), {"wait-settled"}});
@@ -2127,6 +2128,10 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         named(QStringLiteral("fit-ended"));
         steps_.push_back({"e58-series-4-end-settled", {"wait-settled"}});
         named(QStringLiteral("end-settled"));
+        steps_.push_back({"e58-series-5-evolution", {"key:Escape", "mainArea.tab.evolution", "wait-series-view:evolution"}});
+        steps_.push_back({"e58-series-6-report", {"appBar.tab.report", "wait-series-view:report"}});
+        steps_.push_back({"e58-series-7-report-pattern", {"wait:report.pattern.0", "reveal:report.pattern.0",
+                                                        "wait-series-view:report-pattern"}});
     }
     if (only.startsWith(QLatin1String("stall-"))) {
         steps_.push_back({"stall-1-opened",
@@ -3146,18 +3151,26 @@ void DemoDriver::run_step() {
         std::fflush(stdout);
     }
     const Step& step = steps_[current_];
+    const bool continuing = current_ > 0 && steps_[current_ - 1].navigation != 0;
+    if (step.navigation != 0 && !continuing) {
+        if (!navigation_wait_.isValid()) {
+            navigation_tab_ = find(QStringLiteral("appBar.tab.") + step.page, false);
+            navigation_wait_.start();
+        }
+        if (!navigation_item(step.actions.first(), true) && navigation_wait_.elapsed() < kFrameWaitMs) {
+            QTimer::singleShot(20, this, &DemoDriver::run_step);
+            return;
+        }
+        navigation_wait_.invalidate();
+    }
     if (!step.trace.isEmpty()) trace_step_begin(step);
     action_ = 0;
     if (step.navigation != 0) {
-        const bool continuing = current_ > 0 && steps_[current_ - 1].navigation != 0;
-        // Space clicks from the last dispatch so a missed deadline never queues a burst.
+        // Space clicks from the previous click so a missed deadline never queues a burst.
         const int delay = continuing && !replay_
                               ? static_cast<int>(std::max<qint64>(0, 100 - nav_clock_.elapsed()))
                               : 0;
-        QTimer::singleShot(delay, Qt::PreciseTimer, this, [this] {
-            nav_clock_.start();
-            next_action();
-        });
+        QTimer::singleShot(delay, Qt::PreciseTimer, this, [this] { next_action(); });
         return;
     }
     next_action();
@@ -3294,7 +3307,7 @@ void DemoDriver::trace_issue(const QString& action) {
             pending.direction = step.navigation > 0 ? QStringLiteral("next") : QStringLiteral("previous");
             FrameWatch watch;
             watch.request = pending.request;
-            watch.chart = find_held(QStringLiteral("chart"), false);
+            watch.chart = navigation_item(QStringLiteral("chart"), false);
             if (watch.chart) watch.controller = watch.chart->findChild<PatternChartController*>();
             if (watch.controller) watch.base = watch.controller->traceGeneration();
             frame_watches_.append(watch);
@@ -3462,6 +3475,7 @@ void DemoDriver::trace_watch() {
         synced_frame_ = ui_trace_frame_synced();
         synced_displayed_ = displayed;
         synced_fit_ = trace_fit_frame();
+        synced_views_ = trace_series_views();
         synced_transitions_ = std::exchange(published_transitions_, {});
         synced_frames_ = frames;
         synced_presented_ = presented;
@@ -3515,6 +3529,18 @@ void DemoDriver::trace_watch() {
                     render.insert(QStringLiteral("fit_completion"), synced_fit_);
                 }
                 synced_fit_ = {};
+            }
+            if (!synced_views_.isEmpty()) {
+                if (swapped_views_.isEmpty())
+                    events.emplace_back("view-census", QJsonObject{{"views", synced_views_}, {"frame", synced_frame_}});
+                for (auto it = synced_views_.constBegin(); it != synced_views_.constEnd(); ++it) {
+                    if (swapped_views_.value(it.key()) == it.value()) continue;
+                    QJsonObject view = it.value().toObject();
+                    view.insert(QStringLiteral("frame"), synced_frame_);
+                    view.insert(QStringLiteral("input"), input_identity_);
+                    events.emplace_back("view-render", view);
+                }
+                swapped_views_ = std::exchange(synced_views_, {});
             }
             events.emplace_back("render", render);
         }
@@ -3695,13 +3721,68 @@ QJsonObject DemoDriver::trace_fit_frame() const {
     return receipt;
 }
 
+QJsonObject DemoDriver::trace_series_views() const {
+    if (trace_scenario_ != QLatin1String("e58-series")) return {};
+    const ProjectViewModel* project = open_project(window_);
+    if (!project || !project->evolution() || !project->report()) return {};
+    const auto scene = [this](QJsonObject view, const QQuickItem* content) {
+        view.insert(QStringLiteral("run"), fit_runs_);
+        view.insert(QStringLiteral("created"), content != nullptr);
+        view.insert(QStringLiteral("drawn"), isItemShown(content));
+        return view;
+    };
+    const QJsonObject report = project->report()->traceViewState();
+    QJsonObject figure = report;
+    figure.insert(QStringLiteral("view"), QStringLiteral("report-pattern"));
+    return {{"pattern", scene({{"view", "pattern"}}, series_pattern_)},
+            {"evolution", scene(project->evolution()->traceViewState(), series_evolution_)},
+            {"report", scene(report, series_report_)},
+            {"report-pattern", scene(figure, series_figure_)}};
+}
+
+void DemoDriver::trace_wait_series_view(const QString& view, int waited_ms, const std::function<void()>& next) {
+    const ProjectViewModel* project = open_project(window_);
+    const FitViewModel* fit = project ? project->fit() : nullptr;
+    const auto index_end = fit ? fit->traceScanCompletion().value(QStringLiteral("index_end")) : QJsonValue();
+    QJsonObject drawn;
+    {
+        const std::lock_guard lock(trace_mutex_);
+        drawn = swapped_views_.value(view).toObject();
+    }
+    if (drawn.value(QStringLiteral("drawn")).toBool() && !drawn.value(QStringLiteral("dirty")).toBool(true) &&
+        index_end.isDouble() && drawn.value(QStringLiteral("index_end")) == index_end &&
+        (view != QLatin1String("evolution") || drawn.value(QStringLiteral("count")).toInt() > 0)) {
+        next();
+        return;
+    }
+    if (waited_ms >= kAppearWaitMs) {
+        fail(QStringLiteral("step %1: %2 did not draw the final series results").arg(steps_[current_].image, view));
+        return;
+    }
+    window_.requestUpdate();
+    QTimer::singleShot(100, this, [this, view, waited_ms, next] { trace_wait_series_view(view, waited_ms + 100, next); });
+}
+
 void DemoDriver::trace_frame() {
     QJsonObject state = trace_state();
-    if (trace_scenario_ == QLatin1String("e58-series") && !series_controller_ &&
-        state.value(QStringLiteral("page")).toString() == QLatin1String("analysis")) {
-        series_pattern_ = find_held(QStringLiteral("chart"), false);
-        if (series_pattern_ && isItemShown(series_pattern_))
-            series_controller_ = series_pattern_->findChild<PatternChartController*>();
+    if (trace_scenario_ == QLatin1String("e58-series")) {
+        if (!series_evolution_ || !series_report_) {
+            for (const QPointer<QQuickItem>& tab : page_tabs_) {
+                if (!tab) continue;
+                auto* loader = tab->property("page").value<QQuickItem*>();
+                if (!series_evolution_ && tab->objectName() == QLatin1String("appBar.tab.analysis"))
+                    series_evolution_ = findNamedItemUnder(loader, QStringLiteral("evolution"));
+                if (!series_report_ && tab->objectName() == QLatin1String("appBar.tab.report"))
+                    series_report_ = findNamedItemUnder(loader, QStringLiteral("report.preview"));
+            }
+        }
+        if (!series_controller_ && state.value(QStringLiteral("page")).toString() == QLatin1String("analysis")) {
+            series_pattern_ = find_held(QStringLiteral("chart"), false);
+            if (series_pattern_ && isItemShown(series_pattern_))
+                series_controller_ = series_pattern_->findChild<PatternChartController*>();
+        }
+        if (!series_figure_ && isItemShown(series_report_))
+            series_figure_ = findNamedItemUnder(series_report_, QStringLiteral("report.pattern.0"));
     }
     const int selection = state.value(QStringLiteral("selection")).toInt();
     const QString native = trace_native_identity();
@@ -4807,6 +4888,16 @@ void DemoDriver::next_action() {
             tutorial_next_then([this] { settle_then([this] { next_action(); }); });
             return;
         }
+        if (action.startsWith(QLatin1String("wait-series-view:"))) {
+#if EDI_UI_INSTRUMENTATION
+            if (ui_trace_on()) {
+                trace_wait_series_view(action.mid(17), 0, [this] { next_action(); });
+                return;
+            }
+#endif
+            settle_then([this] { next_action(); });
+            return;
+        }
         if (action == QLatin1String("wait-fit")) {
             wait_fit_then([this] { settle_then([this] { next_action(); }); });
             return;
@@ -4899,6 +4990,7 @@ void DemoDriver::next_action() {
             return;  // fail() has ended the run
         }
         if (issues && step.navigation != 0) {
+            nav_clock_.start();
             if (!trace_issued(step)) return;
             // The press is the step: the next one follows on its schedule, with no capture or wait in between.
             if (replay_) replay_end_step();
@@ -7013,9 +7105,20 @@ QQuickItem* DemoDriver::find_held(const QString& object_name, bool must_be_usabl
     return held;
 }
 
+QQuickItem* DemoDriver::navigation_item(const QString& object_name, bool must_be_usable) {
+    if (!navigation_tab_ || !navigation_tab_->property("checked").toBool()) return nullptr;
+    const auto* loader = navigation_tab_->property("page").value<QQuickItem*>();
+    const auto* page = loader ? loader->property("item").value<QQuickItem*>() : nullptr;
+    auto* view = page ? page->property("pageViewItem").value<QQuickItem*>() : nullptr;
+    if (!view) return nullptr;
+    QPointer<QQuickItem>& item = held_items_[object_name];
+    if (!item || !view->isAncestorOf(item)) item = findNamedItemUnder(view, object_name);
+    return item && isItemShown(item) && (!must_be_usable || item->isEnabled()) ? item.data() : nullptr;
+}
+
 bool DemoDriver::click(const QString& object_name) {
     const bool navigation = current_ < steps_.size() && steps_[current_].navigation != 0;
-    QQuickItem* item = navigation ? find_held(object_name, true) : find(object_name, true);
+    QQuickItem* item = navigation ? navigation_item(object_name, true) : find(object_name, true);
     const QRectF navigation_bounds = navigation ? visibleSceneRect(item) : QRectF();
     // A partly clipped navigation button can take a press inside the exposed part of its bounds.
     if (item == nullptr || !item->isVisible() || !item->isEnabled() ||

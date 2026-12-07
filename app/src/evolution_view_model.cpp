@@ -14,12 +14,14 @@
 #include <optional>
 #include <map>
 #include <tuple>
+#include <utility>
 
 #include "background.hpp"
 #include "edi/categories.hpp"
 #include "edi/selectors.hpp"
 #include "edi/scan.hpp"
 #include "edi/sharing.hpp"
+#include "ui_probe.hpp"
 
 namespace edi_app {
 
@@ -85,6 +87,10 @@ EvolutionViewModel::EvolutionViewModel(QObject* parent)
 }
 
 void EvolutionViewModel::finishRow() {
+    if (!layer_) {
+        rebuild();
+        return;
+    }
     if (row_redraw_.isActive()) {
         row_redraw_due_ = true;
         return;
@@ -378,6 +384,10 @@ void EvolutionViewModel::addRow(int dataset, const std::vector<std::string>& cel
         rebuild();
         return;
     }
+    if (!layer_) {
+        rebuild();
+        return;
+    }
     // Per experiment the row's points are in results_experiments.csv, written before the point's row: that point's
     // rows alone are read (edi ADR-0089 point 7), as the rebuild would read them.
     if (per_experiment_) {
@@ -510,15 +520,19 @@ QString EvolutionViewModel::yLabel() const {
 }
 
 void EvolutionViewModel::setLayer(MeasuredLayer* layer) {
-    if (layer != layer_) {
-        layer_ = layer;
-        emit layerChanged();
-        if (layer_ && rebuild_owed_) {
-            rebuild();
-            return;
-        }
-        draw();
+    if (layer == layer_) return;
+    layer_ = layer;
+    EDI_UI_TRACE("view-visibility", {{"view", "evolution"}, {"shown", layer != nullptr}});
+    const QPointer<EvolutionViewModel> self(this);
+    emit layerChanged();
+    if (!self || layer != layer_) return;
+    if (!layer_) {
+        row_redraw_.stop();
+        if (std::exchange(row_redraw_due_, false) || rebuilding_) rebuild();
+        return;
     }
+    if (rebuild_owed_) rebuild();
+    else draw();
 }
 
 void EvolutionViewModel::rebuild() {
@@ -526,12 +540,17 @@ void EvolutionViewModel::rebuild() {
     // the read waits until one does, so a series' runs and a fit's end cost nothing here while it is hidden
     // (ADR-0102 rule 1).
     if (!layer_) {
+        rebuilding_ = false;
         rebuild_owed_ = true;
-        ++rebuild_request_;  // a read in flight is no longer wanted
+        wanted_rebuild_->store(++rebuild_request_);
+        EDI_UI_TRACE("view-invalidation", {{"view", "evolution"}, {"shown", false},
+                                          {"generation", static_cast<qint64>(rebuild_request_)}});
         return;
     }
+    rebuilding_ = false;
     rebuild_owed_ = false;
     const std::uint64_t request = ++rebuild_request_;
+    wanted_rebuild_->store(request);
     points_.clear();
     template_point_ = per_experiment_ ? std::nullopt : templatePoint();
     if (template_point_) {
@@ -558,8 +577,14 @@ void EvolutionViewModel::rebuild() {
     read.experiment = current_experiment_;
     read.all_banks = allBanks();
     const std::int64_t end = read.index->end;
+    rebuilding_ = true;
+    EDI_UI_TRACE("view-refresh", {{"view", "evolution"}, {"generation", static_cast<qint64>(request)},
+                                  {"index_end", static_cast<qint64>(end)}});
     const QPointer<EvolutionViewModel> self(this);
-    run_in_background([self, request, end, read = std::move(read)]() {
+    run_in_background([self, request, end, wanted = wanted_rebuild_, read = std::move(read)]() {
+        if (wanted->load() != request) return;
+        EDI_UI_TRACE("view-build", {{"view", "evolution"}, {"generation", static_cast<qint64>(request)},
+                                    {"index_end", static_cast<qint64>(end)}});
         std::vector<Point> points;
         QString error;
         try {
@@ -574,16 +599,21 @@ void EvolutionViewModel::rebuild() {
                 if (!self || request != self->rebuild_request_) {
                     return;  // a newer read was asked for, or the view is gone
                 }
+                self->rebuilding_ = false;
+                if (self->session_ != nullptr && self->session_->index().end != end) {
+                    self->rebuild();
+                    return;
+                }
                 self->points_ = std::move(points);
                 if (!error.isEmpty()) {
                     emit self->refused(error);
                     if (!self || request != self->rebuild_request_) return;  // deleted or superseded by an observer
                 }
-                self->finish();
-                if (!self || request != self->rebuild_request_) return;
-                if (self->session_ != nullptr && self->session_->index().end != end) {
-                    self->rebuild();
-                }
+                if (!self->finish() || request != self->rebuild_request_ || !error.isEmpty()) return;
+#if EDI_UI_INSTRUMENTATION
+                self->trace_index_end_ = end;
+                EDI_UI_TRACE("view-publication", self->traceViewState());
+#endif
             },
             Qt::QueuedConnection);
     });
