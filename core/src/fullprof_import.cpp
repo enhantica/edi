@@ -373,6 +373,19 @@ fs::path companion(const PCR& pcr, const Pattern& pattern) {
                 }
             }
         }
+        // A relative path, as FullProf's own examples give one (`..\Data-D1B\hog_14.dat`), is read from the
+        // control's folder when the file is not beside it.
+        if (!pattern.single_crystal() && named.has_extension()) {
+            auto relative = pattern.file;
+            std::replace(relative.begin(), relative.end(), '\\', '/');
+            if (!relative.empty() && relative.front() != '/' && relative.find(':') == std::string::npos) {
+                const auto path = pcr.path.parent_path() / fs::path(relative);
+                std::error_code error;
+                if (fs::is_regular_file(path, error)) {
+                    return path;
+                }
+            }
+        }
         pcr.fail("Missing FullProf companion " + named.string());
     }
     if (const auto path = sibling_input(pcr, conventional); !path.empty()) {
@@ -1089,7 +1102,12 @@ void powder_data(const PCR& pcr, Pattern& pattern) {
                 // and uses the preceding channel on each side of the mask.
                 const auto after = std::lower_bound(data.x.begin(), data.x.end(), static_cast<float>(edge),
                     [](double x, float limit) { return static_cast<float>(x) < limit; });
-                if (after == data.x.begin() || after == data.x.end()) {
+                if (after == data.x.begin()) {
+                    // No channel precedes the edge, so the mask holds none on this side; D1B's
+                    // exclusion up to its first point at 10 degrees keeps that point.
+                    return std::min(edge, std::nextafter(data.x.front(), -std::numeric_limits<double>::infinity()));
+                }
+                if (after == data.x.end()) {
                     return edge;
                 }
                 const auto before = *std::prev(after);
@@ -2007,6 +2025,75 @@ std::vector<std::array<int, 4>> reflection_rows(const PCR& pcr, const fs::path& 
     return rows;
 }
 
+// The intensity file of a Jbt=3 phase (Irf=2): two title lines, then h k l, multiplicity and
+// |F|^2 per reflection. Each becomes a held Pawley row of the pattern's experiment, keyed by its
+// orbit; FullProf's |F|^2 and scale have crysta's units.
+void held_intensities(const PCR& pcr, const fs::path& file, const Structure& structure,
+                      BraggPdExperiment& experiment, std::size_t line) {
+    const auto& name = structure.name.value();
+    std::error_code error;
+    if (!fs::is_regular_file(file, error)) {
+        pcr.fail("Missing FullProf intensity file " + file.filename().string() + " of phase '" + name + "' (Irf=2)",
+                 line);
+    }
+    std::ifstream in(file);
+    in.imbue(std::locale::classic());
+    std::vector<std::array<int, 3>> hkls;
+    std::vector<double> values;
+    std::size_t number_of_line = 0;
+    for (std::string text; std::getline(in, text);) {
+        if (++number_of_line <= 2 || trim(text).empty()) {
+            continue;
+        }
+        const auto fields = words(text);
+        const auto where = file.string() + ":" + std::to_string(number_of_line);
+        std::array<int, 4> row{};
+        bool valid = fields.size() >= 5;
+        for (std::size_t i = 0; valid && i < row.size(); ++i) {
+            const auto [end, result] = std::from_chars(fields[i].data(), fields[i].data() + fields[i].size(), row[i]);
+            valid = result == std::errc{} && end == fields[i].data() + fields[i].size();
+        }
+        if (!valid || row[3] < 1 || (row[0] == 0 && row[1] == 0 && row[2] == 0)) {
+            throw IoError(where + ": expected h k l, a positive multiplicity and |F|^2 in a FullProf intensity file");
+        }
+        const double f_squared = number(std::string(fields[4]), where);
+        if (!std::isfinite(f_squared) || f_squared < 0.) {
+            throw IoError(where + ": expected |F|^2 of at least 0 in a FullProf intensity file");
+        }
+        hkls.push_back({row[0], row[1], row[2]});
+        values.push_back(f_squared);
+    }
+    if (in.bad()) {
+        throw IoError("Could not finish reading the FullProf intensity file " + file.string());
+    }
+    if (hkls.empty()) {
+        pcr.fail("The FullProf intensity file " + file.filename().string() + " of phase '" + name +
+                     "' lists no reflections",
+                 line);
+    }
+    const auto keys = extracted_intensity_keys(structure, hkls);
+    std::vector<std::shared_ptr<ExtractedIntensity>> rows;
+    for (const auto& held : experiment.extracted_intensities) {
+        rows.push_back(held);
+    }
+    for (std::size_t i = 0; i < keys.size(); ++i) {
+        if (std::find(keys.begin(), keys.begin() + static_cast<std::ptrdiff_t>(i), keys[i]) !=
+            keys.begin() + static_cast<std::ptrdiff_t>(i)) {
+            pcr.fail("The FullProf intensity file " + file.filename().string() + " of phase '" + name +
+                         "' lists one reflection orbit twice",
+                     line);
+        }
+        auto row = std::make_shared<ExtractedIntensity>();
+        row->structure_id = name;
+        row->index_h = keys[i][0];
+        row->index_k = keys[i][1];
+        row->index_l = keys[i][2];
+        row->f_squared.value = values[i];
+        rows.push_back(std::move(row));
+    }
+    experiment.extracted_intensities.assign(std::move(rows));
+}
+
 // The magnetic group EDI writes as comment lines beside a reflection list, read as the magnetic
 // Rietveld block is.
 void listed_magnetic_group(const PCR& pcr, Structure& structure, std::size_t start,
@@ -2440,19 +2527,35 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
     // Profile matching with a constant scale (Jbt=2) is a Le Bail fit (ADR-0114). It needs no
     // atoms; atoms it has give the intensities FullProf starts from.
     const bool le_bail = options[jbt] == 2.;
-    if (count < (le_bail ? 0 : 1) ||
-        (!magnetic && ((options[jbt] != 0. && !le_bail && !nuclear_mode_phase) || options[isy] != 0.)) ||
+    // Profile matching with constant relative intensities (Jbt=3): the intensities come from the
+    // phase's .hkl file (Irf=2) and stay fixed while its scale is refined. That is a Pawley
+    // structure with every row held.
+    const bool fixed_intensities = !magnetic && options[jbt] == 3.;
+    if (count < (le_bail || fixed_intensities ? 0 : 1) ||
+        (!magnetic &&
+         ((options[jbt] != 0. && !le_bail && !fixed_intensities && !nuclear_mode_phase) || options[isy] != 0.)) ||
         options[isy + 1] != 0. || options[nvk] != 0.) {
         pcr.fail("Unsupported FullProf phase type, symmetry operators or propagation vectors", phase);
     }
     if (le_bail) {
         structure->calc_method = "le_bail";
+    } else if (fixed_intensities) {
+        structure->calc_method = "pawley";
     }
     // Irf=2 reads the intensities a previous Le Bail run left in its .hkl file. They are not read:
     // the fit starts them again. Irf=1 is the reflection list EDI writes for a magnetic Le Bail
     // phase.
     std::vector<double> reflection_files(patterns.size(), 0.);
     const auto reflection_file = [&](double irf, std::size_t pattern, std::size_t line) {
+        if (fixed_intensities) {
+            if (irf != 2.) {
+                pcr.fail("FullProf profile matching with constant relative intensities (Jbt=3) needs its "
+                         "intensity file (Irf=2)",
+                         line);
+            }
+            reflection_files[pattern] = irf;
+            return true;
+        }
         if (!le_bail || irf == 0.) {
             return false;
         }
@@ -2530,7 +2633,7 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
         pcr.fail("EDI reads a FullProf phase with a reflection list (Irf=1) without atoms", phase);
     }
     auto atom_header = pcr.header("atom ", phase, end);
-    if (atom_header == end && le_bail && count == 0) {
+    if (atom_header == end && (le_bail || fixed_intensities) && count == 0) {
         // A Le Bail phase without atoms may leave out the atom header; its space group then comes
         // before its first profile block.
         atom_header = pcr.require("profile parameters for pattern", phase, end);
@@ -2581,24 +2684,38 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
     if (magnetic || listed) {
         (void)adopt_magnetic_family_setting(*structure);
     }
-    for (std::size_t i = 0; listed && i < patterns.size(); ++i) {
-        if (contributions[i] != 1.) {
-            continue;
-        }
-        // FullProf's names: CODFILn.hkl (or hkln.hkl) for one pattern, CODFILn_p.hkl for pattern p
-        // of several.
-        const auto stem = pcr.path.stem().string() + std::to_string(ordinal);
-        auto file = pcr.path.parent_path() /
-                    (multi ? stem + "_" + std::to_string(i + 1) + ".hkl" : stem + ".hkl");
+    // FullProf's names: CODFILn.hkl (or hkln.hkl) for one pattern, CODFILn_p.hkl (or hkln_p.hkl)
+    // for pattern p of several.
+    const auto phase_file = [&](std::size_t i) {
+        const auto suffix = std::to_string(ordinal) + (multi ? "_" + std::to_string(i + 1) : std::string()) + ".hkl";
+        auto file = pcr.path.parent_path() / (pcr.path.stem().string() + suffix);
         std::error_code error;
-        if (!multi && !fs::exists(file, error)) {
-            const auto other = pcr.path.parent_path() / ("hkl" + std::to_string(ordinal) + ".hkl");
+        if (!fs::exists(file, error)) {
+            const auto other = pcr.path.parent_path() / ("hkl" + suffix);
             if (fs::exists(other, error)) {
                 file = other;
             }
         }
+        return file;
+    };
+    for (std::size_t i = 0; listed && i < patterns.size(); ++i) {
+        if (contributions[i] != 1.) {
+            continue;
+        }
+        const auto file = phase_file(i);
         lists.push_back({structure->name.value(), i, file, phase,
                          reflection_rows(pcr, file, structure->name.value(), phase)});
+    }
+    for (std::size_t i = 0; fixed_intensities && i < patterns.size(); ++i) {
+        if (contributions[i] != 1.) {
+            continue;
+        }
+        if (reflection_files[i] != 2.) {
+            pcr.fail("FullProf profile matching with constant relative intensities (Jbt=3) needs its "
+                     "intensity file (Irf=2)",
+                     phase);
+        }
+        held_intensities(pcr, phase_file(i), *structure, *patterns[i].model, phase);
     }
     auto atom_line = atom_header;
     std::vector<std::pair<std::shared_ptr<AtomSite>, Coded>> occupancies;
@@ -2817,8 +2934,8 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
         link->structure_id = structure->name.value();
         pattern.model->linked_structures.push_back(link);
         if (pattern.single_crystal()) {
-            if (le_bail) {
-                pcr.fail("FullProf profile matching (Jbt=2) needs a powder pattern", begin);
+            if (le_bail || fixed_intensities) {
+                pcr.fail("FullProf profile matching (Jbt=2 or 3) needs a powder pattern", begin);
             }
             const auto harmonic = pcr.header("x-lambda/2", begin, limit);
             if (harmonic != limit) {
@@ -2983,7 +3100,12 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
                 cw_profile(pcr, pattern, refine, scale, width, shape);
                 pattern.profile_rows = std::move(signature);
             } else if (pattern.profile_rows != signature) {
-                pcr.fail("EDI requires a common profile for the phases in a powder pattern", begin);
+                // One profile per experiment, as for time of flight above. FullProf's D1B example holds its
+                // vanadium phase's U, V and W within 0.1 % of the main phase's.
+                note("FullProf profile values of phase '" + structure->name.value() + "' in experiment '" +
+                     pattern.model->name.value() +
+                     "' differ from the first phase's; the experiment's one profile is the first phase's, and "
+                     "this phase's own values are not applied");
             }
         }
     }
