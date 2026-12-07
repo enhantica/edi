@@ -10268,6 +10268,23 @@ PublishOutcome publish(Project& live, CalculationResult&& result) {
     return PublishOutcome::Published;
 }
 
+void mark_calculation_current(Project& live, const std::vector<bool>& experiments, const std::vector<bool>& structures) {
+    const WorkStamps stamps = work_stamps(live);
+    for (std::size_t index = 0; index < live.experiments.size() && index < experiments.size(); ++index) {
+        if (!experiments[index]) continue;
+        live.experiments[index]->computed_source = std::make_shared<const detail::ComputedSource>(detail::ComputedSource{
+            detail::calculation_inputs(live.structures, *live.experiments[index]), stamps.experiments,
+            stamps.structures, stamps.edits, stamps.edits_at, live.link(), stamps.aliases, stamps.constraints,
+            stamps.relations});
+    }
+    for (std::size_t index = 0; index < live.structures.size() && index < structures.size(); ++index) {
+        if (!structures[index]) continue;
+        live.structures[index]->geometry_source = std::make_shared<const detail::GeometrySource>(
+            detail::GeometrySource{detail::geometry_inputs(*live.structures[index]), live.link(), stamps.aliases,
+                                   stamps.constraints, stamps.relations});
+    }
+}
+
 void Project::refresh_calculated_pattern(DueEstimates due) {
     // / crysta — contract in model.hpp. A refusal clears EVERY bank: no computed column may
     // describe a model the calculation refused (calculate() clears them itself).

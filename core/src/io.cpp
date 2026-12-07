@@ -8,6 +8,7 @@
 // than a parity to prove.
 
 #include "edi/io.hpp"
+#include "edi/calculation.hpp"
 #include "edi/data_load.hpp"
 
 #include "edi/project_import.hpp"
@@ -6522,8 +6523,28 @@ void settle_saved_values(Project& project, const std::string& directory) {
 }
 
 void adopt_settled_project(Project& project, const Project& settled) {
+    // The settled copy's calculation sources name the copy's own collections and records, so `project` takes the
+    // values and is then stamped current against its own; a calculation the copy did not hold current keeps the
+    // source `project` already had.
+    std::vector<bool> computed;
+    std::vector<std::shared_ptr<const detail::ComputedSource>> computed_before;
+    for (std::size_t e = 0; e < settled.experiments.size(); ++e) {
+        computed.push_back(settled.experiments[e]->computed_current());
+        computed_before.push_back(e < project.experiments.size() ? project.experiments[e]->computed_source : nullptr);
+    }
+    std::vector<bool> geometry;
+    std::vector<std::shared_ptr<const detail::GeometrySource>> geometry_before;
+    for (std::size_t s = 0; s < settled.structures.size(); ++s) {
+        geometry.push_back(settled.structures[s]->geometry_current());
+        geometry_before.push_back(s < project.structures.size() ? project.structures[s]->geometry_source : nullptr);
+    }
     adopt_values(project, settled);
     calculation_fields(project, settled, [](auto& field, const auto& value) { field = value; });
+    for (std::size_t e = 0; e < project.experiments.size() && e < computed.size(); ++e)
+        if (!computed[e]) project.experiments[e]->computed_source = computed_before[e];
+    for (std::size_t s = 0; s < project.structures.size() && s < geometry.size(); ++s)
+        if (!geometry[s]) project.structures[s]->geometry_source = geometry_before[s];
+    mark_calculation_current(project, computed, geometry);
 }
 
 bool adopt_saved_project(Project& project, const std::string& directory) {
