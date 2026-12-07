@@ -6367,63 +6367,75 @@ bool adopt_values(Project& project, const Project& saved) {
 
 namespace {
 
-// What a save's recalculation rewrites, as it was: the fit's agreement records, each bank's calculated columns and
-// each structure's geometry, every one as a step that puts it back.
+// Every field a save's recalculation rewrites, of `project` and, beside it, the same field of `other`, a copy of the
+// same project: the fit's agreement records, each bank's calculated columns and each structure's geometry.
+template <class Visit>
+void calculation_fields(Project& project, const Project& other, Visit&& visit) {
+    visit(project.fit_result.prof_wr_factor, other.fit_result.prof_wr_factor);
+    visit(project.fit_result.prof_r_factor, other.fit_result.prof_r_factor);
+    visit(project.fit_result.prof_wr_expected, other.fit_result.prof_wr_expected);
+    visit(project.fit_result.prof_cr_factor, other.fit_result.prof_cr_factor);
+    visit(project.fit_result.prof_cwr_factor, other.fit_result.prof_cwr_factor);
+    visit(project.fit_result.reduced_chi_square, other.fit_result.reduced_chi_square);
+    visit(project.fit_result.objective_value, other.fit_result.objective_value);
+    visit(project.fit_result.n_data_points, other.fit_result.n_data_points);
+    visit(project.fit_result.degrees_of_freedom, other.fit_result.degrees_of_freedom);
+    for (std::size_t e = 0; e < project.experiments.size() && e < other.experiments.size(); ++e) {
+        auto& experiment = *project.experiments[e];
+        const auto& same = *other.experiments[e];
+        visit(experiment.fit_n_data_points, same.fit_n_data_points);
+        visit(experiment.fit_prof_r_factor, same.fit_prof_r_factor);
+        visit(experiment.fit_prof_wr_factor, same.fit_prof_wr_factor);
+        visit(experiment.fit_prof_wr_expected, same.fit_prof_wr_expected);
+        visit(experiment.fit_prof_cr_factor, same.fit_prof_cr_factor);
+        visit(experiment.fit_prof_cwr_factor, same.fit_prof_cwr_factor);
+        visit(experiment.fit_chi_square, same.fit_chi_square);
+        for (std::size_t l = 0; l < experiment.linked_structures.size() && l < same.linked_structures.size(); ++l) {
+            auto& link = *experiment.linked_structures[l];
+            const auto& held = *same.linked_structures[l];
+            visit(link.fit_bragg_r_factor, held.fit_bragg_r_factor);
+            visit(link.fit_f_r_factor, held.fit_f_r_factor);
+            visit(link.fit_magnetic_r_factor, held.fit_magnetic_r_factor);
+        }
+        if (experiment.data.has_value() && same.data.has_value()) {
+            PdDataBase& data = *experiment.data;
+            const PdDataBase& from = *same.data;
+            visit(data.d_spacing, from.d_spacing);
+            visit(data.intensity_calc, from.intensity_calc);
+            visit(data.intensity_bkg, from.intensity_bkg);
+            visit(data.calc_status, from.calc_status);
+            visit(data.component_intensities_net, from.component_intensities_net);
+            visit(data.component_intensities_magnetic, from.component_intensities_magnetic);
+            visit(data.component_intensities_nuclear, from.component_intensities_nuclear);
+            visit(data.component_order, from.component_order);
+            visit(data.residual, from.residual);
+        }
+        if (experiment.reflections.has_value() && same.reflections.has_value()) {
+            ReflnDataBase& reflections = *experiment.reflections;
+            const ReflnDataBase& from = *same.reflections;
+            visit(reflections.d_spacing, from.d_spacing);
+            visit(reflections.sin_theta_over_lambda, from.sin_theta_over_lambda);
+            visit(reflections.intensity_calc, from.intensity_calc);
+            visit(reflections.generated_index_h, from.generated_index_h);
+            visit(reflections.generated_index_k, from.generated_index_k);
+            visit(reflections.generated_index_l, from.generated_index_l);
+        }
+        visit(experiment.refln, same.refln);
+        visit(experiment.computed_source, same.computed_source);
+        visit(experiment.carried_calculation, same.carried_calculation);
+    }
+    for (std::size_t s = 0; s < project.structures.size() && s < other.structures.size(); ++s) {
+        visit(project.structures[s]->geometry, other.structures[s]->geometry);
+        visit(project.structures[s]->geometry_source, other.structures[s]->geometry_source);
+    }
+}
+
+// What a save's recalculation rewrites, as it was: every one of those fields as a step that puts it back.
 std::vector<std::function<void()>> hold_calculation(Project& project) {
     std::vector<std::function<void()>> back;
-    const auto keep = [&back](auto& field) { back.emplace_back([&field, value = field] { field = value; }); };
-    FitResultRecord& result = project.fit_result;
-    keep(result.prof_wr_factor);
-    keep(result.prof_r_factor);
-    keep(result.prof_wr_expected);
-    keep(result.prof_cr_factor);
-    keep(result.prof_cwr_factor);
-    keep(result.reduced_chi_square);
-    keep(result.objective_value);
-    keep(result.n_data_points);
-    keep(result.degrees_of_freedom);
-    for (const auto& experiment : project.experiments) {
-        keep(experiment->fit_n_data_points);
-        keep(experiment->fit_prof_r_factor);
-        keep(experiment->fit_prof_wr_factor);
-        keep(experiment->fit_prof_wr_expected);
-        keep(experiment->fit_prof_cr_factor);
-        keep(experiment->fit_prof_cwr_factor);
-        keep(experiment->fit_chi_square);
-        for (const auto& link : experiment->linked_structures) {
-            keep(link->fit_bragg_r_factor);
-            keep(link->fit_f_r_factor);
-            keep(link->fit_magnetic_r_factor);
-        }
-        if (std::optional<PdDataBase>& held = experiment->data; held.has_value()) {
-            PdDataBase& data = *held;
-            keep(data.d_spacing);
-            keep(data.intensity_calc);
-            keep(data.intensity_bkg);
-            keep(data.calc_status);
-            keep(data.component_intensities_net);
-            keep(data.component_intensities_magnetic);
-            keep(data.component_intensities_nuclear);
-            keep(data.component_order);
-            keep(data.residual);
-        }
-        if (std::optional<ReflnDataBase>& held = experiment->reflections; held.has_value()) {
-            ReflnDataBase& reflections = *held;
-            keep(reflections.d_spacing);
-            keep(reflections.sin_theta_over_lambda);
-            keep(reflections.intensity_calc);
-            keep(reflections.generated_index_h);
-            keep(reflections.generated_index_k);
-            keep(reflections.generated_index_l);
-        }
-        keep(experiment->refln);
-        keep(experiment->computed_source);
-        keep(experiment->carried_calculation);
-    }
-    for (const auto& structure : project.structures) {
-        keep(structure->geometry);
-        keep(structure->geometry_source);
-    }
+    calculation_fields(project, project, [&back](auto& field, const auto&) {
+        back.emplace_back([&field, value = field] { field = value; });
+    });
     return back;
 }
 
@@ -6499,6 +6511,11 @@ void settle_saved_values(Project& project, const std::string& directory) {
     if (adopt_values(project, read_saved_project(directory))) {
         save_project(project, directory);
     }
+}
+
+void adopt_settled_project(Project& project, const Project& settled) {
+    adopt_values(project, settled);
+    calculation_fields(project, settled, [](auto& field, const auto& value) { field = value; });
 }
 
 bool adopt_saved_project(Project& project, const std::string& directory) {

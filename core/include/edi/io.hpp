@@ -271,6 +271,10 @@ bool adopt_values(Project& project, const Project& saved);
 // adopted the same way. After a rewrite, verifies parameter values/s.u.s and bank settings from the final
 // original files. Throws IoError when readback fails or disagrees with the adopted scientific inputs.
 bool adopt_saved_project(Project& project, const std::string& directory);
+/// Take what `settled`, a copy of `project` that went through the save sequence (adopt_saved_project), holds: its
+/// values and its calculated columns, records and geometry, assigned field by field so every object of `project`
+/// stays where it is. Reads and writes no file.
+void adopt_settled_project(Project& project, const Project& settled);
 
 // The delegated write — converts the model and calls crysta::save_project. Implemented in
 // the adapter (the one crysta-touching TU); edi-only signature (ADR-0003). With `source`, the

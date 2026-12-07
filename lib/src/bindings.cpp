@@ -1138,27 +1138,27 @@ static nb::dict copy_registry(const nb::object& registry) {
 // which left disk one successful save behind forever.
 static void save_project_advancing_last_modified(edi::Project& self,
                                                  const std::string& directory) {
-    const std::string previous = self.metadata.last_modified;
-    self.metadata.update_last_modified();
-    try {
-        edi::save_project(self, directory);
-    } catch (...) {
-        self.metadata.last_modified = previous;
-        throw;
-    }
-    // The project then holds what its files hold, as a reopen reads them, calculated from that (edi ADR-0052).
-    edi::adopt_saved_project(self, directory);
+    // The whole save sequence runs on a copy (edi ADR-0052): the project takes the copy's settled state only once
+    // the files hold their final bytes, so a refusal anywhere in it leaves the project as it was.
+    edi::Project candidate = self;
+    candidate.metadata.update_last_modified();
+    edi::save_project(candidate, directory);
+    edi::adopt_saved_project(candidate, directory);
+    self.metadata.last_modified = candidate.metadata.last_modified;
+    edi::adopt_settled_project(self, candidate);
 }
 
 // A save to one file (.zip or .h5). A private copy of the project is written to `stage` with last_modified advanced,
 // read back, recalculated and written again as the save sequence does (edi ADR-0052), so `stage` holds the final
 // bytes; only those are published. Any refusal before that removes the stage and leaves the project and the archive
-// as they were. The project then takes the same readback from those files and works from `stage`. Python holds
-// references into the project, so it is never replaced by the copy.
+// as they were. The project then takes the copy's settled state, with no file read or written, and works from
+// `stage`. Python holds references into the project, so it is never replaced by the copy.
 static void save_archive_then_adopt(edi::Project& self, const std::string& stage, const std::string& archive) {
     std::string modified;
+    std::optional<edi::Project> settled;
     try {
-        edi::Project candidate = self;
+        settled.emplace(self);
+        edi::Project& candidate = *settled;
         candidate.metadata.update_last_modified();
         edi::save_project(candidate, stage);
         edi::adopt_saved_project(candidate, stage);
@@ -1168,8 +1168,10 @@ static void save_archive_then_adopt(edi::Project& self, const std::string& stage
         edi::remove_archive_directory(stage);
         throw;
     }
+    // The archive now holds the candidate's final bytes: the project takes the candidate's settled state without a
+    // further read or write, so nothing after publication can fail half done.
     self.metadata.last_modified = modified;
-    edi::adopt_saved_project(self, stage);
+    edi::adopt_settled_project(self, *settled);
     self.path = stage;
     self.metadata.path = stage;
     self.archive = archive;
