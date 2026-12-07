@@ -1006,6 +1006,35 @@ class Edit {
     static Edit structure_magnetic(Structure& structure, bool magnetic) {
         return Edit([&structure, magnetic] { set_structure_magnetic(structure, magnetic); });
     }
+    // A Mode-based structure's amplitude: the values follow it (follow_mode_amplitudes).
+    static Edit mode_amplitude(Structure& structure, ModeAmplitude& row, double value) {
+        return Edit([&structure, &row, value] {
+            const double before = row.value.value.get();
+            row.value.value = value;
+            try {
+                (void)follow_mode_amplitudes(structure);
+            } catch (const std::exception&) {
+                // A refused amplitude leaves the structure as it was, and the refusal is the edit's.
+                row.value.value = before;
+                try {
+                    (void)follow_mode_amplitudes(structure);
+                } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) the value it had was the structure's
+                }
+                throw;
+            }
+        });
+    }
+    // Atom-based to Mode-based for one mode type, optionally decomposed from a parent (convert_to_mode_based), or
+    // back (convert_to_atom_based).
+    static Edit mode_based(Structure& structure, std::string type, bool mode_based, const Structure* parent) {
+        return Edit([&structure, type = std::move(type), mode_based, parent] {
+            if (mode_based) {
+                convert_to_mode_based(structure, type, parent);
+            } else {
+                convert_to_atom_based(structure, type);
+            }
+        });
+    }
     // The transform to the BNS standard (set_magnetic_setting).
     static Edit magnetic_setting(Structure& structure, std::string transform) {
         return Edit([&structure, transform = std::move(transform)] { set_magnetic_setting(structure, transform); });

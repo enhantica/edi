@@ -41,6 +41,9 @@ EaComponents.ContentPage {
         active: page.pageView !== null
         sourceComponent: page.pageView
     }
+    readonly property SwipeView defaultMainPages: mainContent.children.length > 1 ? mainContent.children[1] as SwipeView : null
+    readonly property Item displayedMainItem: pageViewItem !== null ? pageViewItem.displayedItem : defaultMainPages && defaultMainPages.currentIndex === mainTabIndex ? defaultMainPages.currentItem : null
+    readonly property Item displayedSidebarItem: basicLoader.SwipeView.view ? basicLoader.SwipeView.view.currentItem : null
     property list<QtObject> mainTabs: pageViewItem === null ? [] : pageViewItem.tabs
     property alias mainItems: mainContent.items
     property alias basicItem: basicLoader.sourceComponent

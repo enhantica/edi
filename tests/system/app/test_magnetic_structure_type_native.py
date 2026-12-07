@@ -6,6 +6,7 @@ from unittest import mock
 import pytest
 
 from tests.fixtures.magnetic_type.inputs import generate
+from tests.fixtures.symmetry_mode_fitting import rotational
 from tests.integration.app.native_actor import NativeActor
 
 CASES = [
@@ -19,6 +20,9 @@ CASES = [
     'h_derived_symbols_are_read_only_on_extra',
     'i_parent_is_always_on_extra',
     'j_sites_show_the_published_wyckoff_positions_and_fit_freedom',
+    'k_rotational_import_uses_atom_type_and_read_only_rows',
+    'l_mixed_modes_use_per_family_controls',
+    'm_magnetic_modes_use_species_and_conversion_controls',
 ]
 NATIVE_FILE = 'tst_magnetic_structure_type.qml'
 NATIVE_SELECTORS = {
@@ -38,6 +42,8 @@ def actor(request, tmp_path_factory):
         'Magnetic structure actors preserve Qt function order in the shared native host'
     )
     inputs = generate(tmp_path_factory.mktemp('magnetic-types'))
+    for case in ('rotational-only', 'mixed', 'magnetic-only'):
+        rotational.project(inputs / case, case)
     with mock.patch.dict(os.environ, {'EDI_ACCEPTANCE_REFERENCE': str(inputs)}):
         native = NativeActor(
             tmp_path_factory.mktemp('magnetic-type-owner'),

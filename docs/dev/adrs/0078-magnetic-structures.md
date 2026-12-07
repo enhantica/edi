@@ -142,6 +142,17 @@ without computing any of them itself.
   moments derived, grey and read-only, and the 3D view follows them. Fitting by amplitude is a later task. A structure
   built from the magnetic dialog carries crysta's canonical basis; an imported ISODISTORT file keeps its own when
   crysta's checks accept it.
+- **Mode-based structures.** The Structures table's Type reads Mode-based for a structure whose file holds a
+  displacive, occupancy or strain mode family, whose amplitudes crysta fits; every other structure reads Atom-based.
+  The basis stays in the structure's `_iso_` text and each mode's amplitude is a parameter row (`iso_<type>mode`, by
+  mode number), listed, edited and freed in the Parameters table like any other. Every calculation, fit and save
+  takes the values the amplitudes give; the structure's own coordinates, occupancies and cell follow them after an
+  edit in the mode group and after a fit, with the family text rewritten to match, so the two never disagree when
+  the file is read back. Main shows one group per mode type: a row per mode (label, the sites it moves, amplitude,
+  Free) under a row of species that frees or fixes every mode moving one species (the type x species grid; strain's
+  one column is the cell). A structure with a parent record also shows Mode types, which turns each type Mode-based
+  by decomposing the structure (ISODISTORT's method 4) from that record's undistorted positions and averaged cell or
+  from another structure in the parent's cell and group, and back to Atom-based; neither changes the values.
 - **Find k from data.** Beside the k list, Find k from data offers each powder experiment linking the parent whose
   kept fit still matches its inputs (recorded when a fit is kept, compared again before a row is chosen; Calculate
   records nothing). It lists the peaks the fit leaves unexplained, ticked by default, and ranks propagation vectors

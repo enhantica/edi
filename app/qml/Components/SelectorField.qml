@@ -23,7 +23,7 @@ EaElements.ParamComboBox {
     property string label: uid !== "" ? Session.label(uid) : ""
     property string token: ""
     property bool writable: true
-    // Why the last choice was refused; empty once a choice takes or the token changes.
+    // Why the last choice in this option model was refused.
     property string refusal: ""
     // What `auto` resolves to, shown after it in grey ("auto · arpls"); empty shows the choice alone.
     property string resolved: ""
@@ -77,6 +77,7 @@ EaElements.ParamComboBox {
     toolTipWarning: refusal
 
     onTokenChanged: refusal = ""
+    onOptionsChanged: refusal = ""
     // Its title as every field's: left, inset as a combo box's, ending in "…" (edi ADR-0017 §5).
     Component.onCompleted: FieldTitles.align(selector)
 

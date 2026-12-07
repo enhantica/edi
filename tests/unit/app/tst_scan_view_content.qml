@@ -118,13 +118,13 @@ Rectangle {
             verify(chart !== null, "The actor creates the production scan view, initially without reading");
             return Session.project.scanViews;
         }
-        function ready(scan) {
+        function ready(scan, normalMapDirection = true) {
             Preferences.chartHighlightSelected = false;
             chart.shown = true;
             tryCompare(scan, "loaded", scan.count, 8000, "Every listed dataset finishes its asynchronous read");
             surface.Window.window.update();
             verify(waitForPolish(chart) && waitForRendering(chart), "The actual scan drawing has a completed frame");
-            if (chart.mode === "map") {
+            if (chart.mode === "map" && normalMapDirection) {
                 const direction = findChild(chart, "scanView.map.toolbar.direction");
                 verify(direction !== null, "The Map exposes its direction selector");
                 choose(direction, 1);
@@ -466,8 +466,13 @@ Rectangle {
             tryCompare(popup, "visible", false, 2000, "The real selection popup closes before another scan input");
             tryCompare(original, "currentIndex", index, 2000, "Pointer input commits the requested scan axis or palette to the toolbar");
             if (morePopup && morePopup.visible) {
-                verify(SettingsProof.key(control, Qt.Key_Escape), "Real Escape closes More after the scan choice");
-                tryCompare(morePopup, "visible", false, 2000, "More closes before observing the changed scan pixels");
+                const root = chart.Window.window.contentItem;
+                const x = Math.floor(root.width / 2), y = Math.floor(root.height) - 2;
+                const background = morePopup.background;
+                const point = background.mapFromItem(root, x, y);
+                verify(!background.contains(point), "The dismissal click is outside the More popup");
+                mouseClick(root, x, y);
+                tryCompare(morePopup, "visible", false, 2000, "Outside pointer input dismisses More before observing the changed scan pixels");
             }
             if (original === preferencesSelector) {
                 verify(SettingsProof.key(control, Qt.Key_Escape), "Actual Escape input closes Preferences after the colour choice");
@@ -499,19 +504,45 @@ Rectangle {
         function test_independent_axis_type_buttons(data) {
             const scan = open(data.mode);
             ready(scan);
-            const control = axisControl(data.axis), original = control.currentIndex, before = plotDigest();
+            const control = axisControl(data.axis), original = control.currentIndex;
             verify(control.count > 1, "The independent extraction fixture offers a genuine alternate axis choice");
-            choose(control, (original + 1) % control.count);
             if (data.mode === "stacked" && data.axis === "y") {
-                compare(plotDigest(), before, "Switching from monotonic scientific values to file order preserves the new rank-based Stacked placement");
+                const layer = named("layer"), axes = named("axes");
+                const colours = stackedPaletteRows(false)[0].colours.map(rgb);
+                function checkRanks(order) {
+                    for (let row = 0; row < colours.length; ++row)
+                        fuzzyCompare(layer.rowOf(row), stackedAt(row, colours.length, 0), 1e-9,
+                                     "Stacked keeps each dataset at its rank baseline in " + order + " order");
+                    // The row labels can change the plot margins and pixel rounding.
+                    tryVerify(() => {
+                        const frame = logicalImage(chart);
+                        return colours.every((colour, row) => [[1, 32], [3, 96], [5, 192]].every(([band, intensity]) => {
+                            const value = stackedAt(row, colours.length, intensity / 255);
+                            const x = layer.width * (band + 0.5) / 7;
+                            const y = layer.height * (axes.axisY.max - value) / (axes.axisY.max - axes.axisY.min);
+                            const at = layer.mapToItem(chart, x, y);
+                            return [-2, -1, 0, 1, 2].some(dy => ink(frame.pixel(Math.round(at.x), Math.round(at.y) + dy), colour));
+                        }));
+                    }, 1000, "Every Stacked trace crosses the three independent band coordinates in " + order + " order");
+                }
+                compare(original, 0, "The Stacked chart starts in scientific row order");
+                checkRanks("scientific");
+                choose(control, 1);
+                checkRanks("file");
                 const files = ["all594687.dat", "all594791.dat", "all594842.dat"];
                 compare(Array.from(files, (_, index) => scan.rowText(index)), files,
                         "The Stacked row order uses the independent filenames for all datasets");
                 tryVerify(() => labelFor(rowLabels(), files[Session.project.currentExperimentIndex]).length === 1,
                           2000, "Stacked renders the selected dataset's filename after the row-order click");
                 compare(Session.project.evolution.xMode, 1, "The same row-order input selects file index in Evolution");
-            } else
-                tryVerify(() => plotDigest() !== before, 1000, "Changing the " + data.axis + " type changes actual scan plot pixels, beyond the button's label; selector=" + control.objectName + " originalIndex=" + original + " expectedIndex=" + ((original + 1) % control.count) + " readIndex=" + control.currentIndex + " displayText=" + control.displayText);
+                choose(control, original);
+                checkRanks("restored scientific");
+                compare(Session.project.evolution.xMode, 0, "Restoring scientific order restores the extracted axis in Evolution");
+                return;
+            }
+            const before = plotDigest();
+            choose(control, (original + 1) % control.count);
+            tryVerify(() => plotDigest() !== before, 1000, "Changing the " + data.axis + " type changes actual scan plot pixels, beyond the button's label; selector=" + control.objectName + " originalIndex=" + original + " expectedIndex=" + ((original + 1) % control.count) + " readIndex=" + control.currentIndex + " displayText=" + control.displayText);
             choose(control, original);
             tryVerify(() => plotDigest() === before, 1000, "Restoring the axis type restores the same actual analytic scan drawing");
         }
@@ -1019,7 +1050,7 @@ Rectangle {
         function test_map_interpolation_default() {
             Preferences.resetToDefaults();
             const scan = open("map", "rows");
-            ready(scan);
+            ready(scan, false);
             verify(interpolationToggle(chart) !== undefined, "The Map toolbar exposes its actual stepped/smooth toggle");
             verify(smoothStrip(mapStrip()), "A new profile defaults to smooth blending across the analytic band edges");
         }
@@ -2798,11 +2829,10 @@ Rectangle {
                    templateAxes.axisY.min <= 4 && templateAxes.axisY.max >= 4,
                    "File-index axes contain the independent template coordinate (1,4): " + observedAxes());
             evolution.xMode = 0;
-            tryCompare(templateLayer, "count", 1, 3000,
-                       "Switching to the extracted temperature retains the fitted-template point");
-            verify(templateAxes.axisX.min <= 293.15 && templateAxes.axisX.max >= 293.15 &&
-                   templateAxes.axisY.min <= 4 && templateAxes.axisY.max >= 4,
-                   "Temperature axes contain TEMP 293.15 and the held P1 value 4: " + observedAxes());
+            tryVerify(() => templateLayer.count === 1 &&
+                      templateAxes.axisX.min <= 293.15 && templateAxes.axisX.max >= 293.15 &&
+                      templateAxes.axisY.min <= 4 && templateAxes.axisY.max >= 4, 3000,
+                      "The fitted-template point and its axes settle at TEMP 293.15 and the held P1 value 4");
             chart.destroy();
             chart = null;
             Session.closeProject();

@@ -57,14 +57,26 @@ EaElements.Label {
     // of the time a long table took to appear.
     // The cell's one tooltip: help (ToolTip.text), fitting or not, and the full text while shortened.
     Loader {
-        active: mouseHoverHandler.hovered && (control.ToolTip.text !== "" || control.shortened)
-        sourceComponent: EaElements.ToolTip {
-            parent: control
+        readonly property bool showsHelp: control.ToolTip.text !== "" && EaGlobals.Vars.toolTipAllowed(control.toolTipSelfExplanatory, !control.enabled)
+        active: mouseHoverHandler.hovered && (showsHelp || control.shortened)
+        sourceComponent: showsHelp ? helpTip : dataTip
+    }
+    component CellToolTip: EaElements.ToolTip {
+        parent: control
+        requested: true
+    }
+    Component {
+        id: helpTip
+        CellToolTip {
             text: EaGlobals.Vars.toolTipComposed(control.ToolTip.text, control.fullText, control.shortened)
-            requested: true
             selfExplanatory: control.toolTipSelfExplanatory
-            // A cut-short cell's full text with no help text beside it is data, shown whatever the tooltip level.
-            data: control.shortened && control.ToolTip.text === ""
+        }
+    }
+    Component {
+        id: dataTip
+        CellToolTip {
+            text: control.fullText
+            data: true
         }
     }
 

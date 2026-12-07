@@ -116,6 +116,11 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
     put_parameter(out, experiment.instrument.calib_d_to_tof_reciprocal, scope);
     for (const auto& link : experiment.linked_structures) {  // one scale per linked structure
         put_parameter(out, link->scale, scope);
+        // A time-of-flight phase's extinction; none adds nothing.
+        if (link->has_extinction()) {
+            out += 'X';
+            put_parameter(out, link->extinction, scope);
+        }
     }
     put_u64(out, experiment.background.size());
     for (const auto& point_item : experiment.background) {
@@ -264,6 +269,20 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
             put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_k.get())));
             put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_l.get())));
             put_parameter(out, row->f_squared, scope);
+        }
+    }
+    // FullProf's special reflections; none adds nothing.
+    if (!experiment.special_reflections.empty()) {
+        out += 'S';
+        put_u64(out, experiment.special_reflections.size());
+        for (const auto& row : experiment.special_reflections) {
+            put_text(out, row->structure_id.value());
+            put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_h.get())));
+            put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_k.get())));
+            put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_l.get())));
+            put_parameter(out, row->broad_gauss_sigma_0, scope);
+            put_parameter(out, row->broad_lorentz_gamma_0, scope);
+            put_parameter(out, row->calib_d_to_tof_offset, scope);
         }
     }
     // ADR-0040: in auto mode the estimate settings decide the points a calculation uses, so they are its
@@ -427,6 +446,10 @@ void put_structure(Output& out, const Structure& structure, Scope scope) {
             for (const Parameter* component : moment.parameters()) {
                 put_parameter(out, *component, scope);
             }
+            if (moment.spherical_form.get()) {  // a spherical moment's own parameters; absent for every other row
+                put_text(out, "spherical");
+                for (const Parameter* value : moment.spherical_parameters()) put_parameter(out, *value, scope);
+            }
         }
     }
     // The magnetic form factors, an input of the magnetic intensity; none adds nothing.
@@ -440,6 +463,14 @@ void put_structure(Output& out, const Structure& structure, Scope scope) {
             for (const Parameter* coefficient : row.parameters()) {
                 put_parameter(out, *coefficient, scope);
             }
+        }
+    }
+    // A Mode-based structure's amplitudes, which move its values; none adds nothing.
+    if (!structure.mode_amplitudes.empty()) {
+        put_u64(out, structure.mode_amplitudes.size());
+        for (const auto& row_item : structure.mode_amplitudes) {
+            put_text(out, row_item->id.value());
+            put_parameter(out, row_item->value, scope);
         }
     }
     put_u64(out, structure.scattering_lengths_fm.size());
@@ -587,6 +618,16 @@ void geometry_inputs_write(Output& out, const Structure& structure) {
             }
         }
     }
+    // The amplitudes move the atoms and the cell.
+    if (!structure.mode_amplitudes.empty()) {
+        put_u64(out, structure.mode_amplitudes.size());
+        put_u64(out, structure.mode_amplitudes.generation());
+        for (const auto& row_item : structure.mode_amplitudes) {
+            put_text(out, row_item->id.value());
+            put_u64(out, row_item->id.written());
+            put_written(out, row_item->value.value);
+        }
+    }
     put_geom(out, structure.geom);
     put_u64(out, structure.geom.min_bond_distance_cutoff.written());
     put_u64(out, structure.geom.bond_distance_inc.written());
@@ -671,6 +712,9 @@ void calculation_inputs_write(Output& out, const ItemVec<Structure>& structures,
         put_u64(out, term->epoch.value());
     }
     for (const auto& row : experiment.preferred_orientation) {
+        put_u64(out, row->epoch.value());
+    }
+    for (const auto& row : experiment.special_reflections) {
         put_u64(out, row->epoch.value());
     }
     if (experiment.data) {

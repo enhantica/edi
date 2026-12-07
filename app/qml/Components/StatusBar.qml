@@ -476,13 +476,7 @@ EaElements.StatusBar {
 
             // A Joint fit's first round in full; the bar says it short.
             readonly property bool firstRound: bar.fit !== null && bar.fit.parametric && bar.fit.iterations === ""
-            HoverHandler {
-                id: fitProgressHover
-            }
-            EaElements.ToolTip {
-                text: progress.firstRound ? qsTr("Fitting each pattern's own parameters, shared values held") : ""
-                requested: fitProgressHover.hovered && text !== ""
-            }
+            toolTipHelp: firstRound ? qsTr("Fitting each pattern's own parameters, shared values held") : ""
         }
         // Last, at the bar's right end whatever the area's width (the owner, 2026-10-26): Reset and Follow in a scan
         // project, then the Fit button in the corner. Fitting is run from here only; Reset and Follow give up their words

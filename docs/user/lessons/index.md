@@ -54,6 +54,7 @@ The learning path, section by section. Each lesson also runs in the app, from **
 | 5.4. Compare candidates | Advanced |
 | 5.5. Type IV | Advanced |
 | 5.6. Fit a magnetic single crystal | Advanced |
+| 5.7. Fit by symmetry modes | Advanced |
 
 ## 6. Several phases and datasets
 

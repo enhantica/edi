@@ -333,14 +333,22 @@ TestCase {
         const helpTips = visibleSelectorPopups(control);
         compare(helpTips.map(tip => tip.text), data.level === "Off" ? [] : [help],
                 "The selector has exactly one visible owner for its help when tooltips are enabled");
+        if (data.level !== "Off") {
+            compare(helpTips[0].parent, control, "The selector anchors its help popup to itself");
+            verify(!helpTips[0].warning, "Selector help has the ordinary tooltip style");
+        }
         control.refusal = refusal;
         compare(control.ToolTip.text, help, "The selector retains semantic help while the popup gives refusal priority");
         const refusedTips = visibleSelectorPopups(control);
         compare(refusedTips.map(tip => tip.text), data.level === "Off" ? [] : [refusal],
                 "A refused choice replaces the text of the only visible selector tooltip");
-        if (data.level !== "Off")
-            verify(refusedTips[0] === helpTips[0], "Help and refusal use the same rendered popup owner");
+        if (data.level !== "Off") {
+            compare(refusedTips[0].parent, control, "The selector also anchors its refusal popup to itself");
+            verify(refusedTips[0].warning, "The selector refusal has the warning tooltip style");
+        }
         control.refusal = "";
+        compare(visibleSelectorPopups(control).map(tip => tip.text), data.level === "Off" ? [] : [help],
+                "Clearing the refusal restores the selector's help without moving the pointer");
         control.popup.open();
         const list = control.popup;
         wait(0);

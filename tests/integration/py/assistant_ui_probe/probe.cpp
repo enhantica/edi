@@ -700,8 +700,13 @@ int main(int argc,char** argv) {
     if (!isolated_home.isEmpty()) {
         const auto root = QFileInfo(isolated_home).canonicalFilePath();
         const auto data = edi_app::app_local_data_location();
-        const auto relative = QDir(root).relativeFilePath(data);
-        if (root.isEmpty() || QFileInfo(QDir::homePath()).canonicalFilePath() != root ||
+        // Qt can report /var while the isolated home resolves through /private/var.
+        std::error_code path_error;
+        const auto canonical_data = std::filesystem::weakly_canonical(
+            QFileInfo(data).filesystemFilePath(), path_error);
+        const auto relative = QDir(root).relativeFilePath(QFileInfo(canonical_data).filePath());
+        if (path_error || !QDir::isAbsolutePath(data) || root.isEmpty() ||
+            QFileInfo(QDir::homePath()).canonicalFilePath() != root ||
             relative == "." || relative == ".." || relative.startsWith("../") ||
             QDir::isAbsolutePath(relative)) {
             qCritical().noquote() << "Assistant fixture Qt data" << data << "is outside isolated home" << root;

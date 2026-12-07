@@ -1,10 +1,12 @@
 """Public checks for workflow predecessor outputs and trusted runner routing."""
 
+import sys
 from pathlib import Path
 
 import pytest
 
 from tests.fixtures.e09_t75_workflow import active, ci_route, crysta_macos_host, load_workflow
+from tools.ci import run_report
 
 WORKFLOWS = Path(__file__).resolve().parents[3] / '.github/workflows'
 CI = load_workflow(WORKFLOWS / 'ci.yml')['jobs']
@@ -33,6 +35,23 @@ def test_replay_route_uses_the_changes_plan():
     assert not active(CI['motif-check'], event, **replay)
     assert active(CI['report'], event, **replay)
     assert not active(CI['replay-app'], 'push', **ci_route(CI, 'push'))
+
+
+def test_focused_app_qualification_reuses_linux_replay_only():
+    event = 'workflow_dispatch'
+    enabled = {'inputs.replay_app_from': '123/1', 'inputs.qualify_app_cases': True}
+    route = ci_route(CI, event, bindings=enabled)
+    focused = CI['qualify-app-linux']
+    assert active(focused, event, **route)
+    assert focused['env']['APP_PLATFORM'] == 'Linux'
+    assert focused['steps'] == CI['replay-app']['steps']
+    assert not active(CI['replay-app'], event, **route)
+    for job in ('crysta-sdk', 'sdk-linux', 'cli-native', 'fast-gate'):
+        assert not active(CI[job], event, **route)
+    assert not active(CI['build-linux'], event, states={'sdk-linux': 'skipped'}, **route)
+    assert not active(CI['test-linux'], event, states={'build-linux': 'skipped'}, **route)
+    assert 'qualify-app-linux' in CI['report']['needs']
+    assert not active(focused, event, **ci_route(CI, event, bindings={'inputs.scheduled': True}))
 
 
 def test_changes_publishes_cadence_and_fast_groups():
@@ -112,3 +131,74 @@ def test_undelivered_and_unknown_outputs_remain_distinct():
 
 def test_opted_in_mac_mini_still_requires_a_trusted_branch_event():
     assert crysta_macos_host(CRYSTA['full-macos']['runs-on']) == 'macos-15'
+
+
+@pytest.mark.parametrize('platform', ['Linux', 'macOS', 'Windows'])
+@pytest.mark.parametrize('core_only', [True, False])
+def test_native_report_checks_only_the_planned_app_and_static_work(platform, core_only):
+    event = 'workflow_dispatch'
+    route = ci_route(CI, event, ref='refs/heads/main', bindings={'inputs.core_only': core_only})
+    report = CI[f'report-{platform.lower()}']
+    assert active(report, event, **route)
+    assert active(CI[f'static-{platform.lower()}'], event, **route) is not core_only
+    bindings = {**route['bindings'], 'env.APP_PLATFORM': platform, 'env.STATIC_PARTS': '3'}
+    outputs = {('inputs', 'run'): str(not core_only).lower()}
+    steps = {step.get('name'): step for step in report['steps']}
+    app = (
+        'App cases on Windows'
+        if platform == 'Windows'
+        else "qmllint over edi's QML (zero warnings)"
+    )
+    for name in (
+        app,
+        'The static parts processed every unit of the full build with zero findings',
+    ):
+        assert active(
+            steps[name], event, **{**route, 'outputs': outputs, 'bindings': bindings}
+        ) is (not core_only)
+    assert active(steps['C++ unit tests'], event, **route)
+
+
+def test_webassembly_report_runs_on_full_even_with_a_skipped_build():
+    event = 'workflow_dispatch'
+    report = CI['report-webassembly']
+    states = {'build-webassembly': 'skipped'}
+    assert active(report, event, states=states, **ci_route(CI, event))
+    core = ci_route(CI, event, bindings={'inputs.core_only': True})
+    assert not active(report, event, states=states, **core)
+
+
+@pytest.mark.parametrize(
+    ('mode', 'stage', 'result', 'expected'),
+    [
+        ('core', 'static', 'skipped', 0),
+        ('core', 'static', None, 0),
+        ('full', 'static', 'success', 0),
+        ('full', 'static', 'skipped', 1),
+        ('core', 'static', 'failure', 1),
+        ('core', 'static', 'cancelled', 1),
+        ('core', 'test', 'skipped', 1),
+        ('core', 'test', None, 1),
+        ('full', 'build', 'skipped', 1),
+    ],
+)
+def test_platform_report_verdict_tracks_the_plan(monkeypatch, mode, stage, result, expected):
+    names = {
+        'build': 'build · Windows',
+        'test': 'test · Windows · 1/2',
+        'static': 'static · Windows · 1/1',
+    }
+    jobs = [{'name': name, 'conclusion': 'success'} for key, name in names.items() if key != stage]
+    if stage != 'test' or result is not None:
+        jobs.append({'name': 'test · Windows · 2/2', 'conclusion': 'success'})
+    if result is not None:
+        jobs.append({'name': names[stage], 'conclusion': result})
+    monkeypatch.setattr(run_report, 'jobs', lambda *_: jobs)
+    monkeypatch.setattr(
+        sys,
+        'argv',
+        ['run_report.py', '--run', '1', '--summary', '', '--platform', 'Windows', '--mode', mode],
+    )
+    monkeypatch.setenv('GITHUB_REPOSITORY', 'enhantica/edi')
+    monkeypatch.setenv('GITHUB_TOKEN', 'fixture-token')
+    assert run_report.main() == expected

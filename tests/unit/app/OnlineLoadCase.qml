@@ -340,12 +340,21 @@ TestCase {
         compare(Array.from({length: selector.count}, (_, index) => selector.textAt(index)),
                 data.sources, "From web shows the enabled sources for the page");
         compare(selector.currentText, data.sources[0], "The source selector shows the default database");
-        const fields = Render.descendants(onlineDialog.contentItem).filter(
-            item => item.objectName.startsWith("onlineLoad.field.") && Ui.rendered(item));
-        const row = field => field.mapToItem(onlineDialog.contentItem, 0, 0).y;
-        fields.sort((left, right) => row(left) - row(right));
-        compare(fields.map(field => Render.texts(field.parent).find(item => item.text.endsWith(":")).text),
-                data.fields.map(name => name + ":"), "The source renders its declared search fields in order with ID first");
+        const content = onlineDialog.contentItem;
+        const fields = Render.descendants(content).filter(
+            item => /^onlineLoad\.(field|choice)\./.test(item.objectName) && Ui.rendered(item));
+        const position = field => field.parent.mapToItem(content, 0, 0);
+        fields.sort((left, right) => {
+            const a = position(left);
+            const b = position(right);
+            return a.y - b.y || a.x - b.x;
+        });
+        const labels = fields.map(field => {
+            if (field.objectName.startsWith("onlineLoad.choice."))
+                return field.currentText.replace(/^Any ([a-z])/, (_, initial) => initial.toUpperCase());
+            return field.placeholderText.split(", ", 1)[0];
+        });
+        compare(labels, data.fields, "The source renders its declared search fields in order with ID first");
         if (data.group === "structures")
             checkPreferences(onlineDialog);
     }
@@ -899,10 +908,9 @@ TestCase {
         const selector = openOnline({page: AppState.Page.Structure, group: "structures", action: "web"});
         selectSource(selector, "Crystallography Open Database (COD)", Qt.Key_Up);
         click(onlineControl("search"));
-        verify(/COD.*cannot be reached/i.test(onlineControl("message").text),
-               "The unreachable fixture reports the COD failure in the popup: " + onlineControl("message").text);
         const alternative = onlineControl("alternative");
-        compare(alternative.text, "Search EasyDiffraction instead", "The popup offers the other collection");
+        compare(alternative.text, "Crystallography Open Database (COD) cannot be reached: search EasyDiffraction Database",
+                "The fallback action reports the COD outage and names the alternate database");
         clickAlternative(alternative);
         tryCompare(selector, "currentText", "EasyDiffraction Database", 2000, "The search uses the selected fallback source");
         result("lbco", "Structure");
@@ -912,5 +920,7 @@ TestCase {
         verify(id.mapToItem(formula, 0, 0).y < 0, "ID stays first after switching to EasyDiffraction");
         compare(Ui.find(onlineDialog.contentItem, "onlineLoad.message"), null,
                 "A successful fallback clears the unreachable message");
+        compare(Ui.find(onlineDialog.contentItem, "onlineLoad.alternative"), null,
+                "A successful fallback clears the outage action");
     }
 }

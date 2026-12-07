@@ -62,6 +62,73 @@ def handoff(spec: dict, platform: str) -> list[str]:
     return found
 
 
+def system_app_handoff(jobs: dict) -> list[str]:
+    """System shards read retained outputs from the successful producer in their own run."""
+    path = 'build/edi-app-artifact'
+    attempt = '${{ steps.app-artifact.outputs.attempt }}'
+    handoff = {
+        'name': 'edi-app-test-${{ env.APP_PLATFORM }}-${{ env.APP_ATTEMPT }}',
+        'path': path,
+    }
+    found = []
+    for key, platform in (('system', 'linux'), ('system-macos', 'macos')):
+        job = jobs.get(key) or {}
+        build = f'build-{platform}'
+        producer = jobs.get(build) or {}
+        artifact = 'edi-app-test-${{ env.APP_PLATFORM }}-' + attempt
+        uploads = [
+            step['with']
+            for step in producer.get('steps', [])
+            if step.get('uses') == './.github/actions/store'
+            and step.get('with', {}).get('artifact') == artifact
+        ]
+        upload = uploads[0] if len(uploads) == 1 else {}
+        days = upload.get('retention-days')
+        env = job.get('env') or {}
+        bound = {
+            'APP_ATTEMPT': f'${{{{ needs.{build}.outputs.app_attempt }}}}',
+            'APP_PLATFORM': '${{ matrix.platform }}',
+        }
+        if (
+            build not in needs(job)
+            or producer.get('outputs', {}).get('app_attempt') != attempt
+            or bound.items() - env.items()
+        ):
+            found.append(f'{key}: bind the app to the platform producer attempt')
+        if (
+            upload.get('path') != path
+            or upload.get('if-no-files-found') != 'error'
+            or type(days) is not int
+            or days < 1
+        ):
+            found.append(f'{key}: retain the app artifact for queued system tests')
+        steps = job.get('steps') or []
+        gates = [
+            step
+            for step in steps
+            if step.get('id') in {'app-artifact', 'apphost'}
+            or step.get('name') == 'Tests (declared group, system part)'
+        ]
+        if (
+            [step.get('id') for step in gates] != ['app-artifact', 'apphost', None]
+            or gates[0].get('uses') != 'actions/download-artifact@v4'
+            or gates[0].get('with') != handoff
+            or 'app_test_artifact.py restore --attempt "$APP_ATTEMPT"'
+            not in gates[1].get('run', '')
+            or any(step.get('if') or step.get('continue-on-error') for step in gates[:2])
+        ):
+            found.append(
+                f'{key}: download and verify the same-run app artifact before system tests'
+            )
+        if any(
+            'actions/cache' in step.get('uses', '')
+            and step.get('with', {}).get('key', '').startswith(('edi-app-', 'edi-observer-'))
+            for step in steps
+        ):
+            found.append(f'{key}: do not cache the app or observer handoff')
+    return found
+
+
 def sdk_build(spec: dict, platform: str) -> list[str]:
     """Native builds only start after the SDK for their platform is ready."""
     sdk = f'sdk-{platform}'
@@ -171,7 +238,7 @@ def app_replay_problems(jobs: dict) -> list[str]:
     ]
     required = {
         ('build/earlier-app', '${{ steps.producer.outputs.artifact }}'),
-        ('crysta-sdk-archives', 'edi-crysta-sdk-${{ matrix.sdk }}'),
+        ('crysta-sdk-archives', 'edi-crysta-sdk-${{ env.APP_SDK }}'),
     }
     if {(item.get('path'), item.get('name')) for item in downloads} != required or any(
         item.get('run-id') != '${{ steps.producer.outputs.run-id }}' for item in downloads
@@ -273,8 +340,9 @@ def problems(workflow: dict, table: dict) -> list[str]:  # noqa: PLR0915
             found += moc_handoff(jobs.get(static, {}), static, moc)
         job(report, f'report · {platform}', set(keys))
         platform_jobs += [*keys, report]
-    found += report_needs(jobs, [*platform_jobs, 'replay-app'])
+    found += report_needs(jobs, [*platform_jobs, 'replay-app', 'qualify-app-linux'])
     found += app_replay_problems(jobs)
+    found += system_app_handoff(jobs)
     for key in ('system', 'system-macos'):
         bounded(key)
     web_static = jobs.get('static-webassembly', {}).get('steps', [])

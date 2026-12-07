@@ -102,10 +102,10 @@ Item {
             project: chart.axisProject,
             snapshot: snapshot
         }) as KVectorPopup;
-        popup.chosen.connect((k, rank) => chart.openAnalysis(k, rank, snapshot));
+        popup.chosen.connect((k, rank, members) => chart.openAnalysis(k, rank, snapshot, members));
         popup.open();
     }
-    function openAnalysis(k, rank, snapshot) {
+    function openAnalysis(k, rank, snapshot, members) {
         if (!chart.axisProject.kSnapshotCurrent(snapshot.id))
             return;
         const analysis = chart.analysis.createObject(Overlay.overlay, {
@@ -113,17 +113,20 @@ Item {
             structureIndex: snapshot.parent,
             structure: chart.axisProject.structureAt(snapshot.parent),
             initialK: k,
+            initialMembers: members ?? [],
             kSnapshotId: snapshot.id,
             kRow: rank
         }) as MagneticPopup;
         analysis.added.connect(count => {
             // Each added structure, in the order of its groups, with its BNS symbol (owner, 2026-11-28: no note).
             const added = chart.axisProject.lastMagneticAdded();
+            const fullOrder = chart.axisProject.lastMagneticAddedFullOrder();
             const entries = added.map((name, i) => {
                 const node = analysis.nodes[analysis.selected[i]];
                 return {
                     "name": name,
-                    "symbol": node ? `${node.name} ${node.bns}` : ""
+                    "symbol": node ? `${node.name} ${node.bns}` : "",
+                    "fullOrder": fullOrder[i] === true
                 };
             });
             const dialog = addedComponent.createObject(Overlay.overlay, {
@@ -405,46 +408,57 @@ Item {
         }
     }
 
-    // A y title, turned, in the gutter beside its pane's plot area.
-    component PaneTitle: EaElements.Label {
+    // The title slot follows the pane. Its label can change text as series arrive.
+    component PaneTitle: Item {
+        id: slot
         required property GraphsView pane
-        // The title in full, and a short form shown instead when the full one does not fit its pane at the standard
-        // axis-title size: never a smaller font, never cut, never a symbol (the owner, 2026-11-23: "resid" when
-        // "meas − calc" does not fit). A title that `shrinks` first takes a smaller font, down to three quarters, and its
-        // short form only where that does not fit either.
-        property string fullText: ""
-        property string shortText: ""
-        property bool shrinks: false
-        readonly property bool fits: Math.max(0, pane.plotArea.height) >= fullTitle.implicitWidth
-        readonly property bool fitsSmall: Math.max(0, pane.plotArea.height) >= fullTitle.implicitWidth * 0.75
-        readonly property bool shortShown: (shrinks ? !fitsSmall : !fits) && shortText !== ""
-        text: shortShown ? shortText : fullText
+        required property string titleObjectName
+        property alias fullText: label.fullText
+        property alias shortText: label.shortText
+        property alias shrinks: label.shrinks
 
-        rotation: -90
-        color: chart.colors.chartLabels
-        font.pixelSize: shortText !== "" && !shrinks ? EaStyle.Sizes.fontPixelSize : Math.round(EaStyle.Sizes.fontPixelSize * Math.max(0.75, Math.min(1, Math.max(0, pane.plotArea.height) / Math.max(1, shortShown ? shortTitle.implicitWidth : fullTitle.implicitWidth))))
-        // No longer than its pane is tall, so a short pane's title never runs into the next pane's.
-        width: Math.min(implicitWidth, Math.max(0, pane.plotArea.height))
-        elide: shortText !== "" && !shrinks ? Text.ElideNone : Text.ElideRight
+        x: chart.sideMargin
+        y: pane.y + pane.plotArea.y
+        width: chart.titleGutter
+        height: Math.max(0, pane.plotArea.height)
 
-        Text {
-            id: fullTitle
-            visible: false
-            text: parent.fullText
-            textFormat: parent.textFormat
-            font.family: parent.font.family
-            font.pixelSize: EaStyle.Sizes.fontPixelSize
+        EaElements.Label {
+            id: label
+            objectName: slot.titleObjectName
+            property string fullText: ""
+            property string shortText: ""
+            property bool shrinks: false
+
+            // Shorten the title when the full text does not fit. The residual keeps its full font size.
+            readonly property bool fits: slot.height >= fullTitle.implicitWidth
+            readonly property bool fitsSmall: slot.height >= fullTitle.implicitWidth * 0.75
+            readonly property bool shortShown: (shrinks ? !fitsSmall : !fits) && shortText !== ""
+            text: shortShown ? shortText : fullText
+
+            anchors.centerIn: parent
+            rotation: -90
+            color: chart.colors.chartLabels
+            font.pixelSize: shortText !== "" && !shrinks ? EaStyle.Sizes.fontPixelSize : Math.round(EaStyle.Sizes.fontPixelSize * Math.max(0.75, Math.min(1, slot.height / Math.max(1, shortShown ? shortTitle.implicitWidth : fullTitle.implicitWidth))))
+            width: Math.min(implicitWidth, slot.height)
+            elide: shortText !== "" && !shrinks ? Text.ElideNone : Text.ElideRight
+
+            Text {
+                id: fullTitle
+                visible: false
+                text: label.fullText
+                textFormat: label.textFormat
+                font.family: label.font.family
+                font.pixelSize: EaStyle.Sizes.fontPixelSize
+            }
+            Text {
+                id: shortTitle
+                visible: false
+                text: label.shortText
+                textFormat: label.textFormat
+                font.family: label.font.family
+                font.pixelSize: EaStyle.Sizes.fontPixelSize
+            }
         }
-        Text {
-            id: shortTitle
-            visible: false
-            text: parent.shortText
-            textFormat: parent.textFormat
-            font.family: parent.font.family
-            font.pixelSize: EaStyle.Sizes.fontPixelSize
-        }
-        x: chart.sideMargin + (chart.titleGutter - width) / 2
-        y: pane.y + pane.plotArea.y + (pane.plotArea.height - height) / 2
     }
 
     PatternChartController {
@@ -1053,7 +1067,8 @@ Item {
     }
 
     PaneTitle {
-        objectName: "chart.title.y"
+        objectName: "chart.axis.y"
+        titleObjectName: "chart.title.y"
         pane: mainView
         fullText: controller.yTitle
         // Its first two names, never "meas, calc, …".
@@ -1115,7 +1130,8 @@ Item {
         }
     }
     PaneTitle {
-        objectName: "chart.title.residual"
+        objectName: "chart.axis.residual"
+        titleObjectName: "chart.title.residual"
         pane: residualView
         fullText: controller.residualTitle
         // "resid" when "meas − calc" does not fit the pane (the owner, 2026-11-23), in the residual's own colour.
