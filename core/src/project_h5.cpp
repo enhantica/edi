@@ -7,12 +7,13 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
-#include <sstream>
+#include <set>
 #include <stdexcept>
 
 #include "edi/io.hpp"
 #include "edi/model.hpp"
 #include "edi/nexus.hpp"
+#include "edi/scan.hpp"
 
 #ifdef EDI_HAS_HDF5
 // HighFive uses std::back_inserter without including <iterator>; libc++ does not bring it in through other headers.
@@ -32,16 +33,6 @@ constexpr const char* kCollection = "/entry/edi_project";
 // Chunks of at most 1 MiB, so a reader takes a large member piece by piece.
 constexpr std::size_t kChunkBytes = std::size_t{1} << 20;
 
-std::string file_bytes(const std::filesystem::path& path) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) throw std::invalid_argument("cannot read " + path.string());
-    // Through rdbuf rather than istreambuf_iterator, which GCC 14 reports as a null dereference once inlined.
-    std::ostringstream bytes;
-    bytes << in.rdbuf();
-    if (in.bad()) throw std::invalid_argument("cannot read " + path.string());
-    return std::move(bytes).str();
-}
-
 // One experiment's patterns, as the NeXus layer writes them.
 struct Pattern {
     std::string name;
@@ -59,11 +50,27 @@ std::vector<Pattern> patterns_of(const std::string& directory) {
     } catch (const std::exception&) {
         return found;
     }
+    // A scan or an HDF5 series reads its template's data only when asked: read here, so its pattern is plotted too.
+    if (project.experiments.size() == 1 && !project.experiment().data.has_value()) {
+        try {
+            const std::string file = effective_scan_template_file(project);
+            if (!file.empty()) set_scan_template_file(project, file);
+        } catch (const std::exception&) {  // not a scan, or its data are not there: nothing to plot
+        }
+    }
     // The calculated pattern is not saved with the project's files' every form, so it is computed again here.
     try {
         project.calculate();
     } catch (const std::exception&) {  // a project that does not calculate still has its measured data plotted
     }
+    // A group takes its experiment's name when that is a valid one, else data_<n> not taken by any other group.
+    const auto reserved = [](const std::string& name) {
+        return name.empty() || name.find('/') != std::string::npos || name == "edi_project" || name == "sample" ||
+               name == "instrument";
+    };
+    std::set<std::string> taken;
+    for (const auto& held : project.experiments)
+        if (!reserved(held->name)) taken.insert(held->name);
     for (const auto& held : project.experiments) {
         const BraggPdExperiment& experiment = *held;
         if (!experiment.data.has_value()) continue;
@@ -76,9 +83,12 @@ std::vector<Pattern> patterns_of(const std::string& directory) {
         one.x = one.tof ? tof.value_or(std::vector<double>{}) : *tth;
         if (one.x.empty() || measured.size() != one.x.size()) continue;
         one.name = experiment.name;
-        if (one.name.empty() || one.name.find('/') != std::string::npos || one.name == "edi_project" ||
-            one.name == "sample" || one.name == "instrument")
-            one.name = "data_" + std::to_string(found.size() + 1);
+        if (reserved(one.name)) {
+            for (std::size_t n = found.size() + 1;; ++n) {
+                one.name = "data_" + std::to_string(n);
+                if (taken.insert(one.name).second) break;
+            }
+        }
         one.measured = measured;
         const std::vector<double>& errors = data.intensity_meas_su;
         if (errors.size() == one.x.size()) one.errors = errors;
@@ -119,26 +129,44 @@ void write_nexus_layer(HighFive::Group& entry, const std::vector<Pattern>& patte
     }
 }
 
-void collect(const HighFive::Group& group, const std::string& prefix,
-             std::vector<std::pair<std::string, std::string>>& members) {
+// A bound on what a project collection may hold, checked before any data are read.
+constexpr std::size_t kMaxMembers = 100000;
+constexpr std::size_t kMaxDepth = 64;
+
+// The collection's members as (name, size), every object checked before any data are read: only hard links, each
+// object reached once (so no cycle and no shared group), groups and one-dimensional uint8 datasets only, within the
+// bounds above.
+void list_members(const HighFive::Group& group, const std::string& prefix, std::size_t depth,
+                  std::vector<ProjectH5Member>& members) {
+    if (depth > kMaxDepth) throw std::invalid_argument(std::string(kCollection) + " nests deeper than allowed");
     for (const std::string& name : group.listObjectNames()) {
-        std::string relative = prefix;
-        if (!relative.empty()) relative += '/';
-        relative += name;
+        const std::string relative = prefix.empty() ? name : prefix + '/' + name;
+        std::string shown(kCollection);
+        shown += '/';
+        shown += relative;
+        if (group.getLinkType(name) != HighFive::LinkType::Hard)
+            throw std::invalid_argument(shown + " is a link, not a project file");
         const HighFive::ObjectType type = group.getObjectType(name);
         if (type == HighFive::ObjectType::Group) {
-            collect(group.getGroup(name), relative, members);
+            const HighFive::Group child = group.getGroup(name);
+            if (child.getInfo().getRefCount() != 1) throw std::invalid_argument(shown + " is reached more than once");
+            list_members(child, relative, depth + 1, members);
         } else if (type == HighFive::ObjectType::Dataset) {
             const HighFive::DataSet set = group.getDataSet(name);
+            if (set.getInfo().getRefCount() != 1) throw std::invalid_argument(shown + " is reached more than once");
             const std::vector<std::size_t> dims = set.getDimensions();
             if (dims.size() != 1 || set.getDataType() != HighFive::create_datatype<std::uint8_t>())
-                throw std::invalid_argument(std::string(kCollection) + "/" + relative +
-                                            " is not a project file (a one-dimensional uint8 dataset)");
-            std::string bytes(dims[0], '\0');
-            if (!bytes.empty()) set.read_raw(reinterpret_cast<std::uint8_t*>(bytes.data()));
-            members.emplace_back(relative, std::move(bytes));
+                throw std::invalid_argument(shown + " is not a project file (a one-dimensional uint8 dataset)");
+            members.push_back({relative, dims[0]});
+            if (members.size() > kMaxMembers) throw std::invalid_argument(std::string(kCollection) + " holds too many files");
+        } else {
+            throw std::invalid_argument(shown + " is not a project file");
         }
     }
+}
+
+HighFive::DataSet member_set(const HighFive::File& file, const std::string& name) {
+    return file.getGroup(kCollection).getDataSet(name);
 }
 
 }  // namespace
@@ -146,6 +174,8 @@ void collect(const HighFive::Group& group, const std::string& prefix,
 void write_project_h5(const std::string& directory, const std::vector<std::string>& members, const std::string& path) {
     const std::vector<Pattern> patterns = patterns_of(directory);
     Worker::instance().run([&] {
+        // The refusal is reported as one message; HDF5's own error stack is not printed.
+        const HighFive::SilenceHDF5 quiet;
         try {
             HighFive::File file(path, HighFive::File::Truncate);
             file.createAttribute("default", std::string("entry"));
@@ -153,17 +183,33 @@ void write_project_h5(const std::string& directory, const std::vector<std::strin
             entry.createAttribute("NX_class", std::string("NXentry"));
             HighFive::Group collection = entry.createGroup("edi_project");
             collection.createAttribute("NX_class", std::string("NXcollection"));
+            // Each file is copied a chunk at a time, so a large member is never held whole.
+            std::vector<char> chunk(kChunkBytes);
             for (const std::string& name : members) {
-                const std::string bytes = file_bytes(std::filesystem::path(directory) / name);
-                const HighFive::DataSpace space(std::vector<std::size_t>{bytes.size()});
+                const std::filesystem::path source = std::filesystem::path(directory) / name;
+                std::ifstream in(source, std::ios::binary);
+                std::error_code error;
+                const std::uintmax_t size = std::filesystem::file_size(source, error);
+                if (!in || error) throw std::invalid_argument("cannot read " + source.string());
+                const auto bytes = static_cast<std::size_t>(size);
+                const HighFive::DataSpace space(std::vector<std::size_t>{bytes});
                 HighFive::DataSetCreateProps props;
-                if (!bytes.empty()) {
-                    props.add(HighFive::Chunking(std::vector<hsize_t>{std::min(bytes.size(), kChunkBytes)}));
+                if (bytes != 0) {
+                    props.add(HighFive::Chunking(std::vector<hsize_t>{std::min(bytes, kChunkBytes)}));
                     props.add(HighFive::Deflate(4));
                 }
                 HighFive::DataSet set =
                     collection.createDataSet(name, space, HighFive::create_datatype<std::uint8_t>(), props);
-                if (!bytes.empty()) set.write_raw(reinterpret_cast<const std::uint8_t*>(bytes.data()));
+                for (std::size_t offset = 0; offset < bytes;) {
+                    const std::size_t count = std::min(kChunkBytes, bytes - offset);
+                    if (!in.read(chunk.data(), static_cast<std::streamsize>(count)))
+                        throw std::invalid_argument("cannot read " + source.string());
+                    set.select({offset}, {count}).write_raw(reinterpret_cast<const std::uint8_t*>(chunk.data()));
+                    offset += count;
+                }
+                // A file that grew while it was copied is not the file that was listed.
+                if (in.peek() != std::char_traits<char>::eof())
+                    throw std::invalid_argument(source.string() + " changed while it was saved");
             }
             write_nexus_layer(entry, patterns);
             file.flush();
@@ -173,16 +219,30 @@ void write_project_h5(const std::string& directory, const std::vector<std::strin
     });
 }
 
-std::vector<std::pair<std::string, std::string>> read_project_h5(const std::string& path) {
-    return Worker::instance().run([&] {
+void read_project_h5(const std::string& path, const std::function<void(const std::vector<ProjectH5Member>&)>& check,
+                     const std::function<void(const std::string&, std::string_view, bool)>& write) {
+    Worker::instance().run([&] {
+        const HighFive::SilenceHDF5 quiet;
         try {
             const HighFive::File file(path, HighFive::File::ReadOnly);
             if (!file.exist(kCollection) || file.getObjectType(kCollection) != HighFive::ObjectType::Group)
                 throw std::invalid_argument(path + " is not an edi project: it holds no " + std::string(kCollection));
-            std::vector<std::pair<std::string, std::string>> members;
-            collect(file.getGroup(kCollection), "", members);
-            std::sort(members.begin(), members.end());
-            return members;
+            std::vector<ProjectH5Member> members;
+            list_members(file.getGroup(kCollection), "", 0, members);
+            std::sort(members.begin(), members.end(),
+                      [](const ProjectH5Member& a, const ProjectH5Member& b) { return a.name < b.name; });
+            check(members);
+            std::vector<char> chunk(kChunkBytes);
+            for (const ProjectH5Member& member : members) {
+                const HighFive::DataSet set = member_set(file, member.name);
+                if (member.size == 0) write(member.name, {}, true);
+                for (std::size_t offset = 0; offset < member.size;) {
+                    const std::size_t count = std::min(kChunkBytes, static_cast<std::size_t>(member.size) - offset);
+                    set.select({offset}, {count}).read_raw(reinterpret_cast<std::uint8_t*>(chunk.data()));
+                    offset += count;
+                    write(member.name, std::string_view(chunk.data(), count), offset == member.size);
+                }
+            }
         } catch (const HighFive::Exception& error) {
             throw std::invalid_argument(path + " could not be read as HDF5: " + error.what());
         }
@@ -195,7 +255,8 @@ void write_project_h5(const std::string&, const std::vector<std::string>&, const
     throw std::invalid_argument(path + ": this build of edi does not write HDF5 files");
 }
 
-std::vector<std::pair<std::string, std::string>> read_project_h5(const std::string& path) {
+void read_project_h5(const std::string& path, const std::function<void(const std::vector<ProjectH5Member>&)>&,
+                     const std::function<void(const std::string&, std::string_view, bool)>&) {
     throw std::invalid_argument(path + " is an HDF5 file, which this build of edi does not read");
 }
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #pragma once
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <future>
 #include <memory>
@@ -76,6 +77,10 @@ struct Rows {
 /// attributes, the errors (`errors` or `<signal>_errors`) and the axis' units. Bin edges become
 /// centres. Throws std::invalid_argument naming what is missing, or when this build reads no HDF5.
 Layout layout(const std::string& path);
+/// The patterns of a file of several TOF banks (crysta's reduced layout: one NXdata `data_bank<k>` per bank, its
+/// calibration under `instrument/bank<k>`), in the order of k; otherwise the one `layout` finds. An entry naming a
+/// default NXdata reads that one only.
+std::vector<Layout> bank_layouts(const std::string& path);
 
 /// The pattern of a 1-D signal, or row `point` of a 2-D one (the point's key is its index,
 /// zero-padded to the width of the last index: `point_key`). Throws std::invalid_argument for a
@@ -104,8 +109,18 @@ std::size_t point_index(const std::string& key, std::size_t count);
 /// of at most 1 MiB. Throws std::invalid_argument naming what failed, or when this build writes no HDF5.
 void write_project_h5(const std::string& directory, const std::vector<std::string>& members, const std::string& path);
 
-/// The files an HDF5 project holds as (name, bytes), sorted by name. Throws std::invalid_argument when `path` holds no
-/// `/entry/edi_project`, a member is not a one-dimensional uint8 dataset, or this build reads no HDF5.
-std::vector<std::pair<std::string, std::string>> read_project_h5(const std::string& path);
+/// One file of an HDF5 project: its '/'-separated name under `/entry/edi_project` and its size in bytes.
+struct ProjectH5Member {
+    std::string name;
+    std::uint64_t size = 0;
+};
+
+/// Read the files an HDF5 project holds, a chunk at a time. Every member is listed and checked before any data are
+/// read (hard links only, each object reached once, groups and one-dimensional uint8 datasets only, bounded in count
+/// and depth), then passed to `check`, sorted by name, which throws to refuse. Each member's bytes then go to `write`
+/// in order, in chunks of at most 1 MiB, the last with `last` set (an empty member once, empty and last). Throws
+/// std::invalid_argument when `path` holds no `/entry/edi_project`, a check fails, or this build reads no HDF5.
+void read_project_h5(const std::string& path, const std::function<void(const std::vector<ProjectH5Member>&)>& check,
+                     const std::function<void(const std::string& name, std::string_view chunk, bool last)>& write);
 
 }  // namespace edi::nexus

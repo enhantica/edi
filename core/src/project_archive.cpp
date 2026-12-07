@@ -346,25 +346,66 @@ void write_member(const fs::path& path, const void* data, std::size_t size, cons
     if (std::fclose(out) != 0 || !written || !flushed) throw IoError(std::string("cannot unpack ") + name);
 }
 
+// Each missing folder of `path` under `root` is made owner-only in one step; the caller that publishes the tree gives
+// it its final permissions. An existing entry must be a real folder.
+void make_member_folders(const fs::path& root, const fs::path& path, const char* name) {
+    std::error_code error;
+    fs::path made;
+    for (const fs::path& part : path.lexically_relative(root)) {
+        made /= part;
+        const fs::path at = root / made;
+        if (fs::is_directory(fs::symlink_status(at, error))) continue;
+#if defined(_WIN32)
+        if (!fs::create_directory(at, error) || error) throw IoError(std::string("cannot unpack ") + name);
+#else
+        if (::mkdir(at.c_str(), S_IRWXU) != 0) throw IoError(std::string("cannot unpack ") + name);
+#endif
+    }
+}
+
+// The project folder in an unpacked tree: `root` holding project.edi, or its one folder that does.
+std::string unpacked_project_folder(const fs::path& root) {
+    std::error_code error;
+    if (fs::is_regular_file(root / "project.edi")) {
+        return root.string();
+    }
+    std::vector<fs::path> folders;
+    for (const fs::directory_entry& child : fs::directory_iterator(root, error)) {
+        if (child.is_directory()) {
+            folders.push_back(child.path());
+        }
+    }
+    if (folders.size() == 1 && fs::is_regular_file(folders.front() / "project.edi")) {
+        return folders.front().string();
+    }
+    throw IoError("the archive holds no project: no project.edi at its top or in its one folder");
+}
+
+// `target` made as an empty folder to unpack into; refuses one that holds anything.
+fs::path empty_unpack_root(const std::string& target) {
+    const fs::path root(target);
+    std::error_code error;
+    if (fs::exists(root, error) && !fs::is_empty(root, error)) {
+        throw IoError("cannot unpack into " + target + ": the folder is not empty");
+    }
+    fs::create_directories(root, error);
+    if (error) {
+        throw IoError("cannot create " + target + ": " + error.message());
+    }
+    return root;
+}
+
+void empty_folder(const fs::path& root) {
+    std::error_code error;
+    for (const fs::directory_entry& child : fs::directory_iterator(root, error)) {
+        fs::remove_all(child.path(), error);
+    }
+}
+
 // Writes every checked member under `root` and answers the project folder in it. Every directory, open, write,
 // flush and close is checked; the first failure throws.
 std::string unpack_members(Reader& reader, const std::vector<mz_zip_archive_file_stat>& entries, const fs::path& root) {
-    std::error_code error;
-    // Each missing folder is made owner-only in one step; the caller that publishes the tree gives it its final
-    // permissions. An existing entry must be a real folder.
-    const auto directory = [&](const fs::path& path, const char* name) {
-        fs::path made;
-        for (const fs::path& part : path.lexically_relative(root)) {
-            made /= part;
-            const fs::path at = root / made;
-            if (fs::is_directory(fs::symlink_status(at, error))) continue;
-#if defined(_WIN32)
-            if (!fs::create_directory(at, error) || error) throw IoError(std::string("cannot unpack ") + name);
-#else
-            if (::mkdir(at.c_str(), S_IRWXU) != 0) throw IoError(std::string("cannot unpack ") + name);
-#endif
-        }
-    };
+    const auto directory = [&](const fs::path& path, const char* name) { make_member_folders(root, path, name); };
     const mz_uint count = static_cast<mz_uint>(entries.size());
     for (mz_uint index = 0; index < count; ++index) {
         const mz_zip_archive_file_stat& entry = entries[index];
@@ -386,19 +427,55 @@ std::string unpack_members(Reader& reader, const std::vector<mz_zip_archive_file
         directory(path.parent_path(), entry.m_filename);
         write_member(path, data.data(), data.size(), entry.m_filename);
     }
-    if (fs::is_regular_file(root / "project.edi")) {
-        return root.string();
+    return unpacked_project_folder(root);
+}
+
+// An HDF5 project's members, each checked as a .zip's are before anything is written, then streamed to its file.
+std::string unpack_h5_members(const std::string& path, const fs::path& root) {
+    std::FILE* out = nullptr;
+    const auto release = [&out] {
+        if (out != nullptr) std::fclose(out);
+        out = nullptr;
+    };
+    try {
+        nexus::read_project_h5(
+            path,
+            [](const std::vector<nexus::ProjectH5Member>& members) {
+                if (members.empty()) throw IoError("the .h5 project holds no files");
+                for (const nexus::ProjectH5Member& member : members) {
+                    if (!admitted_member(member.name, NameRule::project))
+                        throw IoError("the .h5 project names a member that is not a plain name inside its folder: " +
+                                      shown_name(member.name));
+                }
+            },
+            [&](const std::string& name, std::string_view chunk, bool last) {
+                if (out == nullptr) {
+                    const fs::path file = root / fs::path(name);
+                    make_member_folders(root, file.parent_path(), name.c_str());
+#if defined(_WIN32)
+                    if (_wfopen_s(&out, file.c_str(), L"wbx") != 0) out = nullptr;
+#else
+                    out = std::fopen(file.c_str(), "wbx");  // a new file only
+#endif
+                    if (out == nullptr) throw IoError("cannot unpack " + name);
+                }
+                if (!chunk.empty() && std::fwrite(chunk.data(), 1, chunk.size(), out) != chunk.size())
+                    throw IoError("cannot unpack " + name);
+                if (last) {
+                    const bool flushed = std::fflush(out) == 0;
+                    const bool closed = std::fclose(out) == 0;
+                    out = nullptr;
+                    if (!flushed || !closed) throw IoError("cannot unpack " + name);
+                }
+            });
+    } catch (const std::invalid_argument& error) {
+        release();
+        throw IoError(error.what());
+    } catch (...) {
+        release();
+        throw;
     }
-    std::vector<fs::path> folders;
-    for (const fs::directory_entry& child : fs::directory_iterator(root, error)) {
-        if (child.is_directory()) {
-            folders.push_back(child.path());
-        }
-    }
-    if (folders.size() == 1 && fs::is_regular_file(folders.front() / "project.edi")) {
-        return folders.front().string();
-    }
-    throw IoError("the archive holds no project: no project.edi at its top or in its one folder");
+    return unpacked_project_folder(root);
 }
 }  // namespace
 
@@ -428,22 +505,12 @@ std::string unpack_project_archive(std::string_view bytes, const std::string& ta
                 entries[index].m_filename);
         }
     }
-    const fs::path root(target);
-    std::error_code error;
-    if (fs::exists(root, error) && !fs::is_empty(root, error)) {
-        throw IoError("cannot unpack into " + target + ": the folder is not empty");
-    }
-    fs::create_directories(root, error);
-    if (error) {
-        throw IoError("cannot create " + target + ": " + error.message());
-    }
+    const fs::path root = empty_unpack_root(target);
     // On any failure the folder is emptied again, so a half-unpacked project is never left to be opened.
     try {
         return unpack_members(reader, entries, root);
     } catch (...) {
-        for (const fs::directory_entry& child : fs::directory_iterator(root, error)) {
-            fs::remove_all(child.path(), error);
-        }
+        empty_folder(root);
         throw;
     }
 }
@@ -458,15 +525,15 @@ bool is_project_archive(const std::string& path) {
 
 std::string unpack_project_file(const std::string& path, const std::string& target) {
     if (h5_name(path)) {
-        // The HDF5 project's members, unpacked through the archive's own checks: the same names admitted, the same
-        // folder left, or nothing.
-        std::vector<std::pair<std::string, std::string>> members;
+        // The HDF5 project's members, through the archive's own checks: the same names admitted, the same folder
+        // left, or nothing. Each is streamed to its file, never held whole.
+        const fs::path root = empty_unpack_root(target);
         try {
-            members = nexus::read_project_h5(path);
-        } catch (const std::invalid_argument& error) {
-            throw IoError(error.what());
+            return unpack_h5_members(path, root);
+        } catch (...) {
+            empty_folder(root);
+            throw;
         }
-        return unpack_project_archive(archive_bytes(members), target);
     }
     std::ifstream in(path, std::ios::binary);
     if (!in) throw IoError("cannot read " + path);
