@@ -2,7 +2,8 @@
 
 Reference: https://freetype.org/freetype2/docs/reference/ft2-character_mapping.html
 FT_Get_First_Char/FT_Get_Next_Char enumerate only nonzero glyph mappings.
-Run after app configuration fetched the hash-verified gui-components archive.
+Run in the font-tools environment after app configuration fetched the
+hash-verified gui-components archive.
 """
 
 import argparse
@@ -13,28 +14,34 @@ import json
 import re
 from pathlib import Path
 
+from fontTools.fontBuilder import FontBuilder
+from fontTools.pens.ttGlyphPen import TTGlyphPen
+
 ROOT = Path(__file__).resolve().parents[3]
 BASE = ROOT / 'build/app/_deps/gui_components-src/src/EasyApplication/Gui/Resources/Fonts'
 FACES = {
-    'PT Sans': [('base', 'PT_Sans/PTSans-Regular.ttf'), ('base', 'PT_Sans/PTSans-Bold.ttf')],
-    'PT Mono': [('base', 'PT_Mono/PTMono-Regular.ttf')],
-    'Noto Sans': [('owned', 'Noto_Sans/NotoSans-Regular.ttf')],
+    'Edi Sans': [
+        ('owned', f'PT_Sans/EdiSans-{style}.ttf')
+        for style in ('Regular', 'Bold', 'Italic', 'BoldItalic')
+    ],
+    'Edi Mono': [('owned', 'PT_Mono/EdiMono-Regular.ttf')],
     'Noto Sans Light': [('owned', 'Noto_Sans/NotoSans-Light.ttf')],
-    'Noto Sans Mono': [('owned', 'Noto_Sans_Mono/NotoSansMono-Regular.ttf')],
+    'Noto Sans ExtraLight': [('owned', 'Noto_Sans/NotoSans-ExtraLight.ttf')],
     'Font Awesome': [('base', 'FontAwesome/Font Awesome 5 Free-Solid-900.otf')],
     'Baloo 2': [('owned', 'Baloo_2/Baloo2-Regular.ttf'), ('owned', 'Baloo_2/Baloo2-SemiBold.ttf')],
     'Encode Sans': [('base', 'Encode_Sans/EncodeSans-Regular.ttf')],
 }
 
 
-def face_weight(data):
-    # The OpenType OS/2 table stores usWeightClass at byte offset 4.
+def face_style(data):
     for index in range(int.from_bytes(data[4:6], 'big')):
         record = data[12 + index * 16 : 28 + index * 16]
         if record[:4] == b'OS/2':
             offset = int.from_bytes(record[8:12], 'big')
-            return int.from_bytes(data[offset + 4 : offset + 6], 'big')
-    raise RuntimeError('Bundled face has no OS/2 weight class')
+            weight = int.from_bytes(data[offset + 4 : offset + 6], 'big')
+            italic = int.from_bytes(data[offset + 62 : offset + 64], 'big') & 1
+            return weight, bool(italic)
+    raise RuntimeError('Bundled face has no OS/2 table')
 
 
 def read_face(ft, library, path, origin, filename):
@@ -53,15 +60,51 @@ def read_face(ft, library, path, origin, filename):
             else:
                 ranges.append([code, code])
             code = ft.FT_Get_Next_Char(face, code, ct.byref(glyph))
+        data = path.read_bytes()
+        weight, italic = face_style(data)
         return {
             'origin': origin,
             'path': filename,
-            'sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
-            'weight': face_weight(path.read_bytes()),
+            'sha256': hashlib.sha256(data).hexdigest(),
+            'weight': weight,
+            'italic': italic,
             'ranges': ranges,
         }
     finally:
         ft.FT_Done_Face(face)
+
+
+def write_unbundled_face():
+    # Give the two control glyphs distinct outlines and their own family name.
+    outlines = {
+        '.notdef': [(100, 0), (500, 0), (500, 600), (100, 600)],
+        'A': [(100, 0), (500, 0), (300, 700)],
+        'uni4E2D': [(100, 200), (300, 0), (500, 200), (300, 700)],
+    }
+    glyphs = {}
+    for name, points in outlines.items():
+        pen = TTGlyphPen(None)
+        pen.moveTo(points[0])
+        for point in points[1:]:
+            pen.lineTo(point)
+        pen.closePath()
+        glyphs[name] = pen.glyph()
+    font = FontBuilder(1000, isTTF=True)
+    font.setupGlyphOrder(list(glyphs))
+    font.setupCharacterMap({ord('A'): 'A', 0x4E2D: 'uni4E2D'})
+    font.setupGlyf(glyphs)
+    font.setupHorizontalMetrics(dict.fromkeys(glyphs, (600, 100)))
+    font.setupHorizontalHeader(ascent=800, descent=-200)
+    font.setupNameTable({
+        'familyName': 'Edi Test Unbundled',
+        'styleName': 'Regular',
+        'psName': 'EdiTestUnbundled-Regular',
+    })
+    font.setupOS2(sTypoAscender=800, sTypoDescender=-200, usWinAscent=800, usWinDescent=200)
+    font.setupPost()
+    font.setupHead(created=3786912000, modified=3786912000)
+    font.font.recalcTimestamp = False
+    font.save(Path(__file__).with_name('Unbundled-Regular.ttf'))
 
 
 def main():
@@ -96,6 +139,7 @@ def main():
     pin = re.search(r'set\(EDI_GUI_COMPONENTS_ARCHIVE_SHA256 (\w+)\)', cmake).group(1)
     target = Path(__file__).with_name('cmaps.json')
     target.write_text(json.dumps({'archive_sha256': pin, 'fonts': rows}, indent=2) + '\n')
+    write_unbundled_face()
 
 
 if __name__ == '__main__':

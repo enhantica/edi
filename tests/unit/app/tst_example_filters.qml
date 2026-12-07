@@ -378,7 +378,7 @@ Item {
             });
             const identity = labelWithText(row, row.sample + " · " + row.origin);
             verify(identity !== null);
-            compare(identity.font.family, "Noto Sans", "The whole formula uses one bundled face, including subscripts");
+            compare(identity.font.family, "Edi Sans", "The whole formula uses one bundled face, including subscripts");
             compare(identity.font.bold, false, "Example identities use the bundled regular face consistently across platforms");
             verify(row.tagLabels.includes("Bragg") && !row.tagLabels.includes("bragg"));
             for (const code of ["pd", "xray", "cwl"])
