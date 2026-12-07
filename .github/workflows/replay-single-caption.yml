@@ -1,0 +1,64 @@
+name: Replay the single-crystal caption check
+
+on:
+  push:
+    branches: [fix-tests-ui-replay]
+    paths: [.github/workflows/replay-single-caption.yml]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  caption:
+    name: Single-crystal caption · macOS
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      APP_SOURCE: 71302b47e5a31e06eaa33d03dae01daff59ddd06
+      APP_RUN: '47871237166'
+      APP_ATTEMPT: '1'
+      CRYSTA_SDK_ARCHIVES: ${{ github.workspace }}/crysta-sdk-archives
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Check that the retained App has the repaired layout and caption check
+        shell: bash
+        run: |
+          git diff --exit-code "$APP_SOURCE" HEAD -- \
+            app/qml/Pages/Experiment/InstrumentGroup.qml \
+            tests/system/app/test_rendered_caption_capitalisation.py \
+            tests/unit/app/tst_rendered_captions.qml \
+            tests/integration/app/native_actor.py tests/fixtures/captions
+          git switch --detach "$APP_SOURCE"
+      - uses: ./.github/actions/setup-pixi
+        with:
+          environments: app
+      - name: Read the App's Crysta pin
+        id: pin
+        run: pixi run -e app --skip-deps bash tools/ci/crysta-source.sh
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.APP_RUN }}
+          name: edi-app-test-macOS-1
+          path: build/earlier-app
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.APP_RUN }}
+          name: edi-crysta-sdk-osx-arm64
+          path: crysta-sdk-archives
+      - name: Restore and verify the App build
+        env:
+          CRYSTA_SOURCE_SHA: ${{ steps.pin.outputs.sha }}
+        run: |
+          pixi run -e app --skip-deps bash tools/ci/build-crysta.sh
+          pixi run -e app --skip-deps python tools/ci/app_test_artifact.py restore \
+            --folder build/earlier-app --run "$APP_RUN" --attempt "$APP_ATTEMPT"
+      - name: Run the single-crystal caption node without its known-red entry
+        run: |
+          pixi run -e app --skip-deps python -m pytest --noconftest \
+            -o addopts= -p no:tools.ci.known_reds -vv -s \
+            'tests/system/app/test_rendered_caption_capitalisation.py::test_actual_rendered_captions_follow_the_capitalisation_rule[single]'
