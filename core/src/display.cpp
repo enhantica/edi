@@ -194,8 +194,11 @@ struct TextUnits {
 
 // The category id of an item line, `_cell.length_a 5` giving `cell`.
 std::string category_of(const std::string& line) {
-    const std::size_t end = line.find_first_of(". \t");
-    return line.substr(1, end == std::string::npos ? std::string::npos : end - 1);
+    const std::string_view tag(line.data(), line.find_first_of(" \t") == std::string::npos
+                                                ? line.size() : line.find_first_of(" \t"));
+    const std::size_t end = tag.starts_with("_iso_") && tag.find('.') == std::string_view::npos
+                                ? tag.rfind('_') : tag.find('.');
+    return std::string(tag.substr(1, end == std::string_view::npos ? end : end - 1));
 }
 
 TextUnits text_units(const std::string& text, const std::vector<std::string>& fixed = {}) {

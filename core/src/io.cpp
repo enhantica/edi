@@ -5827,11 +5827,11 @@ namespace {
 std::vector<Parameter*> mode_targets(Structure& structure, const std::string& family) {
     std::vector<Parameter*> targets;
     if (family == "strain") {
-        for (const auto* parameter : structure.cell.parameters()) targets.push_back(parameter);
+        for (auto* parameter : structure.cell.parameters()) targets.push_back(parameter);
     } else if (family == "magnetic") {
         for (const auto& moment : structure.atom_site_moment) {
-            for (const auto* parameter : moment->parameters()) targets.push_back(parameter);
-            for (const auto* parameter : moment->spherical_parameters()) targets.push_back(parameter);
+            for (auto* parameter : moment->parameters()) targets.push_back(parameter);
+            for (auto* parameter : moment->spherical_parameters()) targets.push_back(parameter);
         }
     } else {
         for (const auto& site : structure.atom_sites) {
@@ -6790,7 +6790,7 @@ Project project_with_file_text(const Project& project, const std::string& relati
     const Structure* edited = nullptr;
     if (relative.starts_with("structures/")) {
         const auto held = std::ranges::find_if(project.structures, [&](const auto& structure) {
-            return entity_path("", "structure", structure->name.value()) == relative;
+            return fs::path(entity_path("", "structure", structure->name.value())).generic_string() == relative;
         });
         if (held != project.structures.end()) {
             edited = held->get();
