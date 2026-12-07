@@ -633,14 +633,14 @@ Fe1 Fe a 0 0 0 1 .3 Biso
         verify(pcontrol("magnetic.kChip.1").displayText.replace(/\s/g, "").includes(laWaves[1]), "The second written arm is visible in its own k selector");
     }
 
-    function laModeTable(expectedValue, expectedFree) {
+    function laModeTable(expectedValue, expectedFree, selectedWaves) {
         const structure = Session.project.currentStructure;
         const model = structure.symmetryModes;
         // The MAGNDATA 134.481 domain on the Fe origin has one mode with both arms.
         const modes = Probe.rows(model);
         const index = modes.findIndex(row => row.kind === "mode");
         compare(modes.filter(row => row.kind === "mode").length, 1, "The published signed domain has one Fe mode with a coupled amplitude");
-        const support = laWaves.join(" + ");
+        const support = selectedWaves.join(" + ");
         compare(modes[index].k, support, "The mode role reports both independent arms in written order");
 
         let tier = null;
@@ -697,7 +697,11 @@ Fe1 Fe a 0 0 0 1 .3 Biso
         const arms = pcontrol("magnetic.arms");
         tryCompare(arms, "enabled", true, 18000, "The selected X arm finishes analysis before choosing its peers");
         choose(arms, "all");
-        compare(popup().members, laWaves, "The parent analysis has the two independently named arms");
+        const selectedWaves = popup().members.slice();
+        // Manual star expansion may display the conjugate of the second published arm.
+        verify(selectedWaves.length === 2 && selectedWaves[0] === laWaves[0]
+               && [laWaves[1], "-1/2,1/2,0"].includes(selectedWaves[1]),
+               "The parent analysis carries both published reciprocal classes in order");
         tryVerify(() => !popup().busy && popup().found !== null, 18000, "The two arms produce a complete magnetic candidate graph");
         choose(pcontrol("magnetic.levels"), "All");
         choose(pcontrol("magnetic.startMoments"), "Zero");
@@ -718,7 +722,7 @@ Fe1 Fe a 0 0 0 1 .3 Biso
         verify(child.magnetic && child.name !== "parent", "The added magnetic structure is current");
         const childName = child.name;
         compare(child.setModeBased("magnetic", true), "", "The published mode can be used as a fit parameter in the child");
-        const widgets = laModeTable(0, false);
+        const widgets = laModeTable(0, false, selectedWaves);
         const editorPopup = Ui.parameterPopup(test, widgets.amplitude);
         const editor = findChild(editorPopup.contentItem, widgets.amplitude.objectName + ".popup.value");
         verify(editor && !editor.readOnly, "The amplitude popup supplies a writable full value");
@@ -740,7 +744,7 @@ Fe1 Fe a 0 0 0 1 .3 Biso
         verify(Session.openProject(directory), "The native project reopens after the mode edit");
         Session.project.currentStructureIndex = Session.project.structureIndex(childName);
         Ui.click(test, Probe, app, "appBar.tab.structure");
-        laModeTable(.75, true);
+        laModeTable(.75, true, selectedWaves);
     }
 
     function test_structure_analysis_entry_keeps_k_in_popup() {
