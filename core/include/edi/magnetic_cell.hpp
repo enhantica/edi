@@ -277,9 +277,10 @@ struct MagneticKProgress {
 /// arms of every buildable row's star join the ranking (crysta's search_propagation_sets): a set
 /// is offered when it indexes more peaks than each of its subsets and its cell is within the
 /// limit, and all rows rank by peaks explained, then fewer members, then a smaller cell.
+/// A nonzero multi display limit bounds the set search for the first rows shown.
 std::vector<MagneticKRow> magnetic_k_search(
     const Project& project, std::size_t experiment, std::size_t parent,
     const std::vector<MagneticPeak>& peaks, bool multi = false, std::stop_token stop = {},
-    const std::function<void(MagneticKProgress)>& progress = {});
+    const std::function<void(MagneticKProgress)>& progress = {}, std::size_t multi_display_limit = 0);
 
 }  // namespace edi

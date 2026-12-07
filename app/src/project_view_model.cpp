@@ -5832,13 +5832,14 @@ void ProjectViewModel::findPropagationVectors(qint64 id, bool multi) {
     watcher->setFuture(QtConcurrent::run(
         magneticPool(), [project, experiment, index, snapshot, multi, job]() -> Result {
             try {
-                return edi::magnetic_k_search(*project, static_cast<std::size_t>(experiment),
-                                              static_cast<std::size_t>(index), snapshot->marks,
-                                              multi, job->stop.get_token(),
-                                              [&job](edi::MagneticKProgress progress) {
-                                              const std::scoped_lock lock(job->mutex);
-                                                  job->progress = progress;
-                                              });
+                return edi::magnetic_k_search(
+                    *project, static_cast<std::size_t>(experiment),
+                    static_cast<std::size_t>(index), snapshot->marks, multi, job->stop.get_token(),
+                    [&job](edi::MagneticKProgress progress) {
+                        const std::scoped_lock lock(job->mutex);
+                        job->progress = progress;
+                    },
+                    10);
             } catch (const std::exception& refusal) {
                 return QString::fromUtf8(refusal.what());
             }

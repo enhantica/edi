@@ -13496,8 +13496,8 @@ MagneticPeak magnetic_peak_near(const Project& project, std::size_t experiment, 
 std::vector<MagneticKRow> magnetic_k_search(
     const Project& project, std::size_t experiment, std::size_t parent,
     const std::vector<MagneticPeak>& peaks, bool multi, std::stop_token stop,
-    const std::function<void(MagneticKProgress)>& progress) {
-    const crysta::PropagationSearchControl control{
+    const std::function<void(MagneticKProgress)>& progress, std::size_t multi_display_limit) {
+    crysta::PropagationSearchControl control{
         .stop = stop,
         .progress =
             [&progress](const crysta::PropagationSearchProgress& update) {
@@ -13536,6 +13536,10 @@ std::vector<MagneticKRow> magnetic_k_search(
         out.push_back(std::move(row));
     }
     if (!multi) return out;
+    const std::size_t full_singles = static_cast<std::size_t>(std::count_if(
+        out.begin(), out.end(), [&](const MagneticKRow& row) {
+            return row.verdict == "buildable" && row.explained == peaks.size();
+        }));
     // The candidates are the arms of every buildable row's star; crysta walks their sets across
     // stars and scores each by the peaks its allowed sectors index, each peak once.
     const crysta::SpaceGroup group = crysta::symmetry_group(structure);
@@ -13549,11 +13553,16 @@ std::vector<MagneticKRow> magnetic_k_search(
             candidates.push_back(single.k);
         }
     }
-    if (candidates.empty()) return out;
+    control.minimum_ranked_members = 2;
+    if (multi_display_limit > full_singles) {
+        control.ranked_limit = multi_display_limit - full_singles;
+    }
     std::vector<MagneticKRow> sets;
-    for (const crysta::PropagationSetRow& r :
-         crysta::search_propagation_sets(structure, candidates, in, control).rows) {
-        if (r.members.size() < 2) continue;  // a single k is the single search's own row
+    const bool need_sets = !candidates.empty() &&
+                           (multi_display_limit == 0 || full_singles < multi_display_limit);
+    const auto ranked = need_sets ? crysta::search_propagation_sets(structure, candidates, in, control).rows
+                                  : std::vector<crysta::PropagationSetRow>{};
+    for (const crysta::PropagationSetRow& r : ranked) {
         MagneticKRow set;
         set.k = r.members.front();
         set.members = r.members;
