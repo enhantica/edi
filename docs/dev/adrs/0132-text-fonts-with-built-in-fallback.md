@@ -35,9 +35,11 @@ Math drawing and measurement check coverage in the final styled face, then try t
 math face at the requested style and in Regular. The parser recognizes the same named
 instructions regardless of the installed fonts.
 
-The glyph census follows QML bindings and the authored parts of native messages to check the
-face that draws each placeholder. User-entered text and filenames can still contain characters
-outside the bundled coverage.
+The glyph census resolves QML bindings in the face that draws each placeholder. Native
+placeholders can display returned text and forwarded errors from either Edi or Crysta. The
+census checks both projects' C++ literals and the linked dictionary against ExtraLight so
+messages added deeper in the call chain get the same coverage. User-entered text and filenames
+can still contain characters outside the bundled coverage.
 `pixi run --locked -e font-tools check-fallback-fonts` checks the committed files against their
 source faces.
 

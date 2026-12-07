@@ -7,9 +7,10 @@ This keeps text in bundled fonts without runtime fallback (ADR-0015 §10). Legen
 are drawn shapes, and Font Awesome draws the interface icons.
 
 The census reads app and core string literals, the app's authored text resources, and display
-names from the linked crysta dictionary. --write regenerates data/display-glyphs.json from those
-sources and the font files. --check also checks the census against both sources and font files
-(edi ADR-0125).
+names from the linked crysta dictionary. Native placeholders also check the C++ sources of the
+linked crysta so coverage holds across calls and forwarded errors. --write regenerates
+data/display-glyphs.json from those sources and the font files. --check compares the
+census with the sources and font files (edi ADR-0125).
 Each row records the character's source sites and the face that has the glyph.
 An icon measure must use the font from the item drawing it, including an invisible Text measure.
 """
@@ -34,10 +35,23 @@ CENSUS = ROOT / 'data' / 'display-glyphs.json'
 SOURCES = [
     ('app/qml', ('.qml', '.js')),
     ('app/docs', ('.js',)),
-    ('app/src', ('.cpp', '.hpp')),
-    ('core/src', ('.cpp', '.hpp')),
-    ('core/include', ('.hpp',)),
 ]
+EDI_NATIVE_DIRS = ('app/src', 'core/src', 'core/include')
+CRYSTA_NATIVE_DIRS = ('src', 'include')
+CPP_SUFFIXES = {
+    '.c',
+    '.cc',
+    '.cpp',
+    '.cxx',
+    '.h',
+    '.hh',
+    '.hpp',
+    '.hxx',
+    '.inc',
+    '.inl',
+    '.ipp',
+    '.tpp',
+}
 REPORT_SCRIPT = 'data/report/report.js'
 JSON_RESOURCES = (
     'app/examples/metadata.json',
@@ -263,48 +277,12 @@ def qml_strings(text: str) -> Iterator[tuple[str, str | None]]:
         yield decoded(match[0]), family
 
 
-# Follow the native producers of each light-text property. Read literals at their origin,
-# so a status assembled with a filename or an exception still has its authored parts checked.
+# These properties cross into native code. ExtraLight checks the native sources as a whole,
+# including exception text from functions called through headers or across the engine boundary.
 NATIVE_TEXT_BINDINGS = {
-    ('app/qml/Components/AssistantPanel.qml', 'panel.assistant.connectionLabel'): {
-        'app/src/assistant_view_model.cpp': (r'\bAssistantViewModel::connectionLabel\(',),
-    },
-    ('app/qml/Components/CorrelationChart.qml', 'chart.correlations.emptyText'): {
-        'app/src/correlation_view_model.cpp': (),
-        'app/src/project_view_model.cpp': (
-            r'\bProjectViewModel::syncCorrelations\(',
-            r'\bProjectViewModel::seriesVariable\(',
-            r'\bProjectViewModel::pointName\(',
-        ),
-        'core/src/adapter.cpp': (r'\bstd::string scan_target_unit\(',),
-    },
-    ('app/qml/Components/ScanViewChart.qml', 'chart.scan.error'): {
-        'app/src/scan_view_model.cpp': (
-            r'\bScanViewModel::readNext\(',
-            r'\bScanViewModel::deliver\(',
-        ),
-        'core/src/adapter.cpp': (
-            r'\bPdDataBase read_scan_dataset\(',
-            r'\bSeriesRowPattern series_row_pattern\(',
-            r'\bSeriesPointCheck series_point_check\(',
-            r'\bstd::vector<double> series_point_scales\(',
-            r'\bbool scan_state_present\(',
-            r'\bpoint_experiment_rows\(',
-            r'\bSeriesBankRule::refusal\(',
-            r'double>> point_experiment_cells\(',
-            r'double>> series_experiment_d\(',
-        ),
-        'crysta:src/core/sequential_files.hpp': (
-            r'\bScanColumns read_scan_columns\(',
-            r'\bPdDataBase read_scan_data\(',
-        ),
-        'crysta:src/core/series_header.cpp': (r'\bSeriesRowRule::refusal\(',),
-        'crysta:src/core/series_layout.cpp': (
-            r'\bstd::string series_row_refusal\(',
-            r'\bstd::string derived_tail_refusal\([^)]*\bend\)',
-            r'\bstd::string factor_tail_refusal\(',
-        ),
-    },
+    ('app/qml/Components/AssistantPanel.qml', 'panel.assistant.connectionLabel'),
+    ('app/qml/Components/CorrelationChart.qml', 'chart.correlations.emptyText'),
+    ('app/qml/Components/ScanViewChart.qml', 'chart.scan.error'),
 }
 RUNTIME_TEXT_BINDINGS = {('app/qml/Pages/Project/DescriptionTab.qml', 'tab.project.name')}
 QML_TEXT_BINDING = re.compile(
@@ -361,23 +339,6 @@ def cpp_display_strings(text: str) -> Iterator[str]:
     """Decode literal and numeric character expressions on the same source surface."""
     yield from cpp_strings(text)
     yield from (chr(int(match[1], 16)) for match in QCHAR.finditer(text))
-
-
-def native_binding_sources(binding: tuple[str, str]) -> Iterator[tuple[str, str]]:
-    """Read the authored strings upstream of a native placeholder property."""
-    for site, producers in NATIVE_TEXT_BINDINGS[binding].items():
-        if site.startswith('crysta:'):
-            path = crysta_source() / site.removeprefix('crysta:')
-        else:
-            path = ROOT / site
-        text = strip_comments(path.read_text(encoding='utf-8'), cpp=True)
-        if not producers:
-            yield from ((site, value) for value in cpp_display_strings(text))
-        for producer in producers:
-            match = re.search(producer, text)
-            if match is None:
-                raise ValueError(f'{site}: missing font census producer {producer!r}')
-            yield from ((site, value) for value in cpp_display_strings(block(text, match.start())))
 
 
 def qml_scopes(text: str) -> tuple[dict[int, int], dict[int, int]]:
@@ -470,7 +431,7 @@ def bound_qml_strings(path: Path) -> Iterator[tuple[str, str, str]]:
             if name != 'defaultInfo' and text.index('{', left) != scope:
                 continue
             for source, value in bound_values(
-                expression, scope, owners, components, ids, definitions, relative
+                expression, scope, owners, components, ids, definitions, (relative, role)
             ):
                 yield source, value, role
 
@@ -482,9 +443,10 @@ def bound_values(
     components: dict[int, int],
     ids: dict[tuple[int, str], list[int]],
     definitions: dict[tuple[int, str], list[str]],
-    path: str,
+    site: tuple[str, str],
 ) -> Iterator[tuple[str, str]]:
-    """Resolve local aliases and declared native text sources without evaluating QML."""
+    """Resolve local aliases and recognize native text checked by the source census."""
+    path, role = site
     pending = [(scope, expression)]
     seen = set()
     while pending:
@@ -498,15 +460,15 @@ def bound_values(
             binding = (path, ref)
             if len(candidates) == 1:
                 pending.append((target, candidates[0]))
-            elif binding in NATIVE_TEXT_BINDINGS:
-                yield from native_binding_sources(binding)
+            elif role == 'Edi Sans ExtraLight' and binding in NATIVE_TEXT_BINDINGS:
+                continue
             elif binding not in RUNTIME_TEXT_BINDINGS:
                 raise ValueError(f'{path}: declare the font census source of {ref!r}')
 
 
 def authored_strings(path: Path) -> Iterator[tuple[str, str | None]]:
     """Read display literals and their font roles without treating comments as text."""
-    cpp = path.suffix in {'.cpp', '.hpp'}
+    cpp = path.suffix in CPP_SUFFIXES
     text = strip_comments(path.read_text(encoding='utf-8'), cpp=cpp)
     if path.suffix == '.qml':
         yield from qml_strings(text)
@@ -516,10 +478,36 @@ def authored_strings(path: Path) -> Iterator[tuple[str, str | None]]:
         yield from ((decoded(match[0]), None) for match in LITERAL.finditer(text))
 
 
+def native_declarations(
+    root: Path, directories: tuple[str, ...], *, crysta: bool = False
+) -> Iterator[tuple[str, str, str]]:
+    """Check all native literals that could reach an ExtraLight placeholder."""
+    for directory in directories:
+        source_dir = root / directory
+        if not source_dir.is_dir():
+            raise ValueError(f'native glyph source directory is missing: {source_dir}')
+        for path in sorted(source_dir.rglob('*')):
+            if path.suffix not in CPP_SUFFIXES or not path.is_file():
+                continue
+            relative = path.relative_to(root).as_posix()
+            site = f'crysta:{relative}' if crysta else relative
+            characters = {
+                ch for value, _ in authored_strings(path) for ch in value if ord(ch) >= 128
+            }
+            for ch in characters:
+                yield site, ch, 'Edi Sans ExtraLight'
+                if not crysta and relative not in NOT_SHOWN:
+                    for font in fonts_of(relative, ch):
+                        yield site, ch, font
+
+
 def declarations() -> Iterator[tuple[str, str, str]]:
     """Yield the source sites with non-ASCII text and their drawing fonts."""
     for ch in dictionary_characters():
         yield DICTIONARY_SITE, ch, 'Edi Sans'
+        yield DICTIONARY_SITE, ch, 'Edi Sans ExtraLight'
+    yield from native_declarations(ROOT, EDI_NATIVE_DIRS)
+    yield from native_declarations(crysta_source(), CRYSTA_NATIVE_DIRS, crysta=True)
     sources = [ROOT / REPORT_SCRIPT]
     sources.extend(
         path
@@ -529,8 +517,6 @@ def declarations() -> Iterator[tuple[str, str, str]]:
     )
     for path in sources:
         relative = path.relative_to(ROOT).as_posix()
-        if relative in NOT_SHOWN:
-            continue
         for value, role in authored_strings(path):
             for ch in {ch for ch in value if ord(ch) >= 128}:
                 for font in (role,) if role else fonts_of(relative, ch):
@@ -864,7 +850,7 @@ def main() -> int:
         return 1
     try:
         found = scan()
-    except ValueError as error:
+    except (OSError, ValueError) as error:
         print(f'display_glyphs: {error}', file=sys.stderr)
         return 1
     if args.check:

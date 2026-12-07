@@ -15,6 +15,35 @@
    "weight": 400
   },
   {
+   "char": " ",
+   "code": "U+00A0",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "core/src/report_html.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
+   "char": "§",
+   "code": "U+00A7",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "crysta:include/crysta/handles.hpp",
+    "crysta:include/crysta/owner.hpp",
+    "crysta:include/crysta/rows.hpp",
+    "crysta:src/bindings/bindings.hpp",
+    "crysta:src/bindings/line_segment_ref.hpp",
+    "crysta:src/core/model.cpp",
+    "crysta:src/core/residual.cpp",
+    "crysta:src/core/scattering.cpp",
+    "crysta:src/core/structure_factor.cpp",
+    "crysta:src/core/tokens.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "©",
    "code": "U+00A9",
    "font": "Edi Sans",
@@ -53,6 +82,17 @@
    "weight": 400
   },
   {
+   "char": "°",
+   "code": "U+00B0",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "crysta:data/dictionary/parameters.yaml",
+    "app/src/session.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "±",
    "code": "U+00B1",
    "font": "Edi Sans",
@@ -68,6 +108,21 @@
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
+  },
+  {
+   "char": "±",
+   "code": "U+00B1",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "crysta:data/dictionary/parameters.yaml",
+    "app/src/assistant_native_tools.cpp",
+    "core/src/display.cpp",
+    "crysta:src/core/k_search.cpp",
+    "crysta:src/core/magnetic_modes.cpp",
+    "crysta:src/core/magnetic_signed.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
   },
   {
    "char": "²",
@@ -143,6 +198,32 @@
    "weight": 400
   },
   {
+   "char": "²",
+   "code": "U+00B2",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "crysta:data/dictionary/parameters.yaml",
+    "app/src/analysis_view_model.cpp",
+    "app/src/app_info.cpp",
+    "app/src/demo_driver.cpp",
+    "app/src/experiment_models.cpp",
+    "app/src/pattern_chart_controller.cpp",
+    "app/src/project_view_model.cpp",
+    "core/src/display.cpp",
+    "core/src/fit_sequence.cpp",
+    "core/src/report.cpp",
+    "core/src/report_html.cpp",
+    "core/src/report_model.cpp",
+    "core/src/safe_names.cpp",
+    "crysta:src/bindings/bind_model.cpp",
+    "crysta:src/core/cif_import.cpp",
+    "crysta:src/core/single_crystal.cpp",
+    "crysta:src/core/single_crystal_residual.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "³",
    "code": "U+00B3",
    "font": "Edi Sans",
@@ -164,6 +245,21 @@
    "weight": 400
   },
   {
+   "char": "³",
+   "code": "U+00B3",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "app/src/app_info.cpp",
+    "app/src/demo_driver.cpp",
+    "app/src/pattern_chart_controller.cpp",
+    "core/src/report.cpp",
+    "core/src/report_html.cpp",
+    "core/src/safe_names.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "µ",
    "code": "U+00B5",
    "font": "Edi Sans",
@@ -176,6 +272,17 @@
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
+  },
+  {
+   "char": "µ",
+   "code": "U+00B5",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "crysta:data/dictionary/parameters.yaml",
+    "core/src/assistant.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
   },
   {
    "char": "·",
@@ -275,7 +382,19 @@
    "code": "U+00B7",
    "font": "Edi Sans ExtraLight",
    "sites": [
-    "app/src/project_view_model.cpp"
+    "crysta:data/dictionary/parameters.yaml",
+    "app/src/analysis_view_model.cpp",
+    "app/src/app_info.cpp",
+    "app/src/assistant_message_presentation.hpp",
+    "app/src/assistant_view_model.cpp",
+    "app/src/demo_driver.cpp",
+    "app/src/example_list_model.cpp",
+    "app/src/fit_view_model.cpp",
+    "app/src/project_view_model.cpp",
+    "core/src/adapter.cpp",
+    "core/src/report.cpp",
+    "core/src/report_json.cpp",
+    "core/src/report_model.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -299,6 +418,22 @@
    "weight": 400
   },
   {
+   "char": "¹",
+   "code": "U+00B9",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "crysta:data/dictionary/parameters.yaml",
+    "app/src/app_info.cpp",
+    "app/src/demo_driver.cpp",
+    "app/src/pattern_chart_controller.cpp",
+    "core/src/report.cpp",
+    "core/src/report_html.cpp",
+    "core/src/safe_names.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "¼",
    "code": "U+00BC",
    "font": "Edi Sans",
@@ -307,6 +442,16 @@
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
+  },
+  {
+   "char": "¼",
+   "code": "U+00BC",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "app/src/structure_view_model.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
   },
   {
    "char": "½",
@@ -320,6 +465,16 @@
    "weight": 400
   },
   {
+   "char": "½",
+   "code": "U+00BD",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "app/src/structure_view_model.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "¾",
    "code": "U+00BE",
    "font": "Edi Sans",
@@ -328,6 +483,16 @@
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
+  },
+  {
+   "char": "¾",
+   "code": "U+00BE",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "app/src/structure_view_model.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
   },
   {
    "char": "Å",
@@ -366,6 +531,20 @@
    "weight": 400
   },
   {
+   "char": "Å",
+   "code": "U+00C5",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "crysta:data/dictionary/parameters.yaml",
+    "app/src/app_info.cpp",
+    "core/include/edi/parameter_spec.hpp",
+    "core/src/adapter.cpp",
+    "core/src/presentation.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "×",
    "code": "U+00D7",
    "font": "Edi Sans",
@@ -393,6 +572,21 @@
    "weight": 400
   },
   {
+   "char": "×",
+   "code": "U+00D7",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "app/src/app_info.cpp",
+    "app/src/demo_driver.cpp",
+    "app/src/pattern_chart_controller.cpp",
+    "app/src/structure_view_controller.cpp",
+    "core/src/report.cpp",
+    "core/src/report_html.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "é",
    "code": "U+00E9",
    "font": "Edi Sans",
@@ -407,6 +601,18 @@
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
+  },
+  {
+   "char": "é",
+   "code": "U+00E9",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "crysta:data/dictionary/parameters.yaml",
+    "core/src/cryspy_export.cpp",
+    "core/src/fullprof_import.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
   },
   {
    "char": "÷",
@@ -452,6 +658,18 @@
    "weight": 400
   },
   {
+   "char": "Γ",
+   "code": "U+0393",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "app/src/project_view_model.cpp",
+    "crysta:src/core/magnetic_irreps.cpp",
+    "crysta:src/core/magnetic_presets.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "Δ",
    "code": "U+0394",
    "font": "Edi Sans",
@@ -461,6 +679,16 @@
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
+  },
+  {
+   "char": "Δ",
+   "code": "U+0394",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "crysta:src/core/magnetic_irreps.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
   },
   {
    "char": "Λ",
@@ -473,6 +701,16 @@
    "weight": 400
   },
   {
+   "char": "Λ",
+   "code": "U+039B",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "crysta:src/core/magnetic_irreps.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "Σ",
    "code": "U+03A3",
    "font": "Edi Sans",
@@ -483,6 +721,16 @@
    "weight": 400
   },
   {
+   "char": "Σ",
+   "code": "U+03A3",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "crysta:src/core/magnetic_irreps.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "Ω",
    "code": "U+03A9",
    "font": "Edi Sans",
@@ -491,6 +739,16 @@
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
+  },
+  {
+   "char": "Ω",
+   "code": "U+03A9",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "crysta:src/core/magnetic_irreps.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
   },
   {
    "char": "α",
@@ -508,6 +766,16 @@
    "weight": 400
   },
   {
+   "char": "α",
+   "code": "U+03B1",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "crysta:data/dictionary/parameters.yaml"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "β",
    "code": "U+03B2",
    "font": "Edi Sans",
@@ -523,6 +791,17 @@
    "weight": 400
   },
   {
+   "char": "β",
+   "code": "U+03B2",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "crysta:data/dictionary/parameters.yaml",
+    "app/src/parameter_item.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "γ",
    "code": "U+03B3",
    "font": "Edi Sans",
@@ -533,6 +812,16 @@
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
+  },
+  {
+   "char": "γ",
+   "code": "U+03B3",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "crysta:data/dictionary/parameters.yaml"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
   },
   {
    "char": "θ",
@@ -567,6 +856,19 @@
    "weight": 400
   },
   {
+   "char": "θ",
+   "code": "U+03B8",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "crysta:data/dictionary/parameters.yaml",
+    "app/src/demo_driver.cpp",
+    "app/src/session.cpp",
+    "crysta:src/bindings/bind_model.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "λ",
    "code": "U+03BB",
    "font": "Edi Sans",
@@ -583,6 +885,17 @@
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
+  },
+  {
+   "char": "λ",
+   "code": "U+03BB",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "crysta:data/dictionary/parameters.yaml",
+    "app/src/demo_driver.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
   },
   {
    "char": "μ",
@@ -607,6 +920,19 @@
    "weight": 400
   },
   {
+   "char": "μ",
+   "code": "U+03BC",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "crysta:data/dictionary/parameters.yaml",
+    "app/src/app_info.cpp",
+    "crysta:src/core/diagnostic.cpp",
+    "crysta:src/core/magnetic_modes.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "π",
    "code": "U+03C0",
    "font": "Edi Sans",
@@ -615,6 +941,16 @@
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
+  },
+  {
+   "char": "π",
+   "code": "U+03C0",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "crysta:src/core/cif_import.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
   },
   {
    "char": "σ",
@@ -629,6 +965,17 @@
    "weight": 400
   },
   {
+   "char": "σ",
+   "code": "U+03C3",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "crysta:data/dictionary/parameters.yaml",
+    "app/src/project_view_model.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "φ",
    "code": "U+03C6",
    "font": "Edi Sans",
@@ -640,6 +987,17 @@
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
+  },
+  {
+   "char": "φ",
+   "code": "U+03C6",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "crysta:data/dictionary/parameters.yaml",
+    "app/src/demo_driver.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
   },
   {
    "char": "χ",
@@ -699,6 +1057,21 @@
    "weight": 400
   },
   {
+   "char": "χ",
+   "code": "U+03C7",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "crysta:data/dictionary/parameters.yaml",
+    "app/src/analysis_view_model.cpp",
+    "app/src/demo_driver.cpp",
+    "app/src/project_view_model.cpp",
+    "core/src/display.cpp",
+    "core/src/report_model.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "ϕ",
    "code": "U+03D5",
    "font": "Edi Sans",
@@ -707,6 +1080,16 @@
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
+  },
+  {
+   "char": "ϕ",
+   "code": "U+03D5",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "app/src/demo_driver.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
   },
   {
    "char": " ",
@@ -756,6 +1139,22 @@
    "weight": 400
   },
   {
+   "char": "–",
+   "code": "U+2013",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "app/src/app_info.cpp",
+    "app/src/assistant_native_create.cpp",
+    "app/src/assistant_native_tools.cpp",
+    "app/src/fit_view_model.cpp",
+    "core/src/cryspy_export.cpp",
+    "core/src/fullprof_export.cpp",
+    "core/src/fullprof_import.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "—",
    "code": "U+2014",
    "font": "Edi Mono",
@@ -788,6 +1187,40 @@
    "weight": 400
   },
   {
+   "char": "—",
+   "code": "U+2014",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "app/src/app_info.cpp",
+    "app/src/fit_view_model.cpp",
+    "core/include/edi/model.hpp",
+    "core/include/edi/selectors.hpp",
+    "core/src/adapter.cpp",
+    "core/src/fit_sequence.cpp",
+    "core/src/io.cpp",
+    "crysta:src/bindings/bind_fit.cpp",
+    "crysta:src/bindings/bind_model.cpp",
+    "crysta:src/bindings/crysta_ext.cpp",
+    "crysta:src/cli/main.cpp",
+    "crysta:src/core/absorption.cpp",
+    "crysta:src/core/analysis.cpp",
+    "crysta:src/core/edi.cpp",
+    "crysta:src/core/edit.cpp",
+    "crysta:src/core/experiment_family.hpp",
+    "crysta:src/core/fit_report.cpp",
+    "crysta:src/core/model.cpp",
+    "crysta:src/core/pattern.cpp",
+    "crysta:src/core/residual.cpp",
+    "crysta:src/core/save_project.cpp",
+    "crysta:src/core/scattering.cpp",
+    "crysta:src/core/structure_factor.cpp",
+    "crysta:src/core/symmetry.cpp",
+    "crysta:src/core/tokens.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "‖",
    "code": "U+2016",
    "font": "Edi Sans",
@@ -809,6 +1242,16 @@
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
+  },
+  {
+   "char": "’",
+   "code": "U+2019",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "core/src/report_html.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
   },
   {
    "char": "•",
@@ -895,7 +1338,36 @@
    "code": "U+2026",
    "font": "Edi Sans ExtraLight",
    "sites": [
-    "app/src/assistant_view_model.cpp"
+    "crysta:data/dictionary/parameters.yaml",
+    "app/src/app_info.cpp",
+    "app/src/assistant_view_model.cpp",
+    "app/src/demo_driver.cpp",
+    "app/src/desktop_updates.cpp",
+    "app/src/online_search.cpp",
+    "app/src/project_view_model.cpp",
+    "app/src/session.cpp",
+    "core/src/report.cpp",
+    "crysta:include/crysta/magnetic_subgroups.hpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
+   "char": "′",
+   "code": "U+2032",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "crysta:src/core/fittability.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
+   "char": "″",
+   "code": "U+2033",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "crysta:src/core/fittability.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -953,6 +1425,19 @@
    "weight": 400
   },
   {
+   "char": "⁰",
+   "code": "U+2070",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "app/src/app_info.cpp",
+    "app/src/demo_driver.cpp",
+    "app/src/pattern_chart_controller.cpp",
+    "core/src/report.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "⁴",
    "code": "U+2074",
    "font": "Edi Sans",
@@ -969,6 +1454,20 @@
    "weight": 400
   },
   {
+   "char": "⁴",
+   "code": "U+2074",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "crysta:data/dictionary/parameters.yaml",
+    "app/src/app_info.cpp",
+    "app/src/demo_driver.cpp",
+    "app/src/pattern_chart_controller.cpp",
+    "core/src/report.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "⁵",
    "code": "U+2075",
    "font": "Edi Sans",
@@ -980,6 +1479,19 @@
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
+  },
+  {
+   "char": "⁵",
+   "code": "U+2075",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "app/src/app_info.cpp",
+    "app/src/demo_driver.cpp",
+    "app/src/pattern_chart_controller.cpp",
+    "core/src/report.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
   },
   {
    "char": "⁶",
@@ -994,6 +1506,19 @@
    "weight": 400
   },
   {
+   "char": "⁶",
+   "code": "U+2076",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "app/src/app_info.cpp",
+    "app/src/demo_driver.cpp",
+    "app/src/pattern_chart_controller.cpp",
+    "core/src/report.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "⁷",
    "code": "U+2077",
    "font": "Edi Sans",
@@ -1004,6 +1529,19 @@
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
+  },
+  {
+   "char": "⁷",
+   "code": "U+2077",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "app/src/app_info.cpp",
+    "app/src/demo_driver.cpp",
+    "app/src/pattern_chart_controller.cpp",
+    "core/src/report.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
   },
   {
    "char": "⁸",
@@ -1019,6 +1557,19 @@
    "weight": 400
   },
   {
+   "char": "⁸",
+   "code": "U+2078",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "app/src/app_info.cpp",
+    "app/src/demo_driver.cpp",
+    "app/src/pattern_chart_controller.cpp",
+    "core/src/report.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "⁹",
    "code": "U+2079",
    "font": "Edi Sans",
@@ -1029,6 +1580,19 @@
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
+  },
+  {
+   "char": "⁹",
+   "code": "U+2079",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "app/src/app_info.cpp",
+    "app/src/demo_driver.cpp",
+    "app/src/pattern_chart_controller.cpp",
+    "core/src/report.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
   },
   {
    "char": "⁺",
@@ -1062,6 +1626,21 @@
    "weight": 400
   },
   {
+   "char": "⁻",
+   "code": "U+207B",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "crysta:data/dictionary/parameters.yaml",
+    "app/src/app_info.cpp",
+    "app/src/demo_driver.cpp",
+    "app/src/pattern_chart_controller.cpp",
+    "core/src/report.cpp",
+    "core/src/report_html.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "₀",
    "code": "U+2080",
    "font": "Edi Sans",
@@ -1088,6 +1667,16 @@
    "weight": 400
   },
   {
+   "char": "₀",
+   "code": "U+2080",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "crysta:data/dictionary/parameters.yaml"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "₁",
    "code": "U+2081",
    "font": "Edi Sans",
@@ -1107,6 +1696,16 @@
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
+  },
+  {
+   "char": "₁",
+   "code": "U+2081",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "crysta:data/dictionary/parameters.yaml"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
   },
   {
    "char": "₂",
@@ -1139,6 +1738,16 @@
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
+  },
+  {
+   "char": "₂",
+   "code": "U+2082",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "crysta:data/dictionary/parameters.yaml"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
   },
   {
    "char": "₃",
@@ -1174,6 +1783,16 @@
    "weight": 400
   },
   {
+   "char": "₃",
+   "code": "U+2083",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "crysta:data/dictionary/parameters.yaml"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "₄",
    "code": "U+2084",
    "font": "Edi Sans",
@@ -1197,6 +1816,16 @@
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
+  },
+  {
+   "char": "₄",
+   "code": "U+2084",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "crysta:data/dictionary/parameters.yaml"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
   },
   {
    "char": "₅",
@@ -1235,6 +1864,16 @@
    "weight": 400
   },
   {
+   "char": "₆",
+   "code": "U+2086",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "crysta:data/dictionary/parameters.yaml"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "₇",
    "code": "U+2087",
    "font": "Edi Sans",
@@ -1257,6 +1896,16 @@
    "weight": 400
   },
   {
+   "char": "⅓",
+   "code": "U+2153",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "app/src/structure_view_model.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "⅔",
    "code": "U+2154",
    "font": "Edi Sans",
@@ -1265,6 +1914,16 @@
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
+  },
+  {
+   "char": "⅔",
+   "code": "U+2154",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "app/src/structure_view_model.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
   },
   {
    "char": "⅙",
@@ -1277,6 +1936,16 @@
    "weight": 400
   },
   {
+   "char": "⅙",
+   "code": "U+2159",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "app/src/structure_view_model.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "⅚",
    "code": "U+215A",
    "font": "Edi Sans",
@@ -1285,6 +1954,16 @@
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
+  },
+  {
+   "char": "⅚",
+   "code": "U+215A",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "app/src/structure_view_model.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
   },
   {
    "char": "⅛",
@@ -1297,6 +1976,16 @@
    "weight": 400
   },
   {
+   "char": "⅛",
+   "code": "U+215B",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "app/src/structure_view_model.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "⅜",
    "code": "U+215C",
    "font": "Edi Sans",
@@ -1305,6 +1994,16 @@
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
+  },
+  {
+   "char": "⅜",
+   "code": "U+215C",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "app/src/structure_view_model.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
   },
   {
    "char": "⅝",
@@ -1317,6 +2016,16 @@
    "weight": 400
   },
   {
+   "char": "⅝",
+   "code": "U+215D",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "app/src/structure_view_model.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "⅞",
    "code": "U+215E",
    "font": "Edi Sans",
@@ -1325,6 +2034,16 @@
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
+  },
+  {
+   "char": "⅞",
+   "code": "U+215E",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "app/src/structure_view_model.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
   },
   {
    "char": "↑",
@@ -1340,6 +2059,19 @@
    "weight": 400
   },
   {
+   "char": "↑",
+   "code": "U+2191",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "app/src/app_info.cpp",
+    "app/src/demo_driver.cpp",
+    "core/src/report.cpp",
+    "core/src/report_html.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "→",
    "code": "U+2192",
    "font": "Edi Sans",
@@ -1349,6 +2081,18 @@
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
+  },
+  {
+   "char": "→",
+   "code": "U+2192",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "app/src/app_info.cpp",
+    "app/src/fit_view_model.cpp",
+    "core/src/fit_sequence.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
   },
   {
    "char": "→",
@@ -1372,6 +2116,17 @@
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
+  },
+  {
+   "char": "↓",
+   "code": "U+2193",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "core/src/report.cpp",
+    "core/src/report_html.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
   },
   {
    "char": "−",
@@ -1402,6 +2157,22 @@
    "weight": 400
   },
   {
+   "char": "−",
+   "code": "U+2212",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "app/src/app_info.cpp",
+    "app/src/demo_driver.cpp",
+    "app/src/structure_view_model.cpp",
+    "core/src/fit_sequence.cpp",
+    "core/src/presentation.cpp",
+    "core/src/report_html.cpp",
+    "core/src/report_model.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "√",
    "code": "U+221A",
    "font": "Edi Sans",
@@ -1413,6 +2184,16 @@
    "weight": 400
   },
   {
+   "char": "√",
+   "code": "U+221A",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "app/src/project_view_model.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "≤",
    "code": "U+2264",
    "font": "Edi Sans",
@@ -1421,6 +2202,16 @@
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
+  },
+  {
+   "char": "≤",
+   "code": "U+2264",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "app/src/project_view_model.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
   },
   {
    "char": "⊕",
@@ -1446,6 +2237,46 @@
    "weight": 400
   },
   {
+   "char": "⊥",
+   "code": "U+22A5",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "crysta:data/dictionary/parameters.yaml"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
+   "char": "│",
+   "code": "U+2502",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "core/src/report.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
+   "char": "█",
+   "code": "U+2588",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "core/src/report.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
+   "char": "░",
+   "code": "U+2591",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "core/src/report.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "▾",
    "code": "U+25BE",
    "font": "Edi Sans",
@@ -1467,6 +2298,16 @@
    "weight": 400
   },
   {
+   "char": "⟨",
+   "code": "U+27E8",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "crysta:data/dictionary/parameters.yaml"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "⟩",
    "code": "U+27E9",
    "font": "Edi Sans",
@@ -1476,6 +2317,16 @@
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
+  },
+  {
+   "char": "⟩",
+   "code": "U+27E9",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "crysta:data/dictionary/parameters.yaml"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
   },
   {
    "char": "",
