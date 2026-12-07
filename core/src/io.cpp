@@ -1003,7 +1003,7 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
                                   "_space_group_symop_magn_centering.xyz");
     magnetic.propagation_vectors =
         id_text("_parent_propagation_vector.id", "_parent_propagation_vector.kxkykz");
-    // The order parameter Add chose and its restriction (crysta ADR-0143), each cell as written, as crysta reads them.
+    // The order parameter Add chose and its restriction, each cell as written, as crysta reads them.
     magnetic.k_selection = {text("_edi_k_selection.admits")};
     if (const Loop* loop = block.loop_with("_irrep_id")) {
         for (const auto& row : loop->rows) {

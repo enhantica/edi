@@ -2952,7 +2952,7 @@ struct MagneticDescription {
     std::vector<std::pair<std::string, std::string>> centerings;
     crysta::ParentSpaceGroup parent;
     std::vector<std::pair<std::string, std::string>> propagation_vectors;
-    // The order parameter Add chose (crysta ADR-0143): its `_irrep_*` rows and the `_edi_k_selection` restriction,
+    // The order parameter Add chose: its `_irrep_*` rows and the `_edi_k_selection` restriction,
     // held as written so a reopen, fit and save keep the order the user picked.
     std::vector<std::pair<std::string, crysta::IrrepRow>> irrep_rows;
     crysta::KSelectionRestriction k_selection;
