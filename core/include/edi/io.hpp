@@ -148,13 +148,13 @@ struct ExperimentGroup {
     std::string name;
     std::vector<std::size_t> datasets;
 };
-// The project's experiments: the groups `_experiment` declares, and each block no row names as an experiment of its own.
-// The experiments follow the order of their first datasets; a row naming no block is ignored.
+// The project's experiments: each file of several data_ blocks one experiment (named by the file), and each other block
+// an experiment of its own. The experiments follow the order of their first datasets; a row naming no block is ignored.
 std::vector<ExperimentGroup> experiment_groups(const Project& project);
 // The experiment holding the block `dataset` (an index into `project.experiments`), or -1.
 int experiment_group_of(const std::vector<ExperimentGroup>& groups, std::size_t dataset);
-// Declare that `datasets` (block names) form the experiment `name`, replacing any earlier membership of each. A single
-// dataset named as its experiment needs no row and gets none.
+// Declare that `datasets` (block names) form the experiment `name`, saved as experiments/<name>.edi with their blocks,
+// replacing any earlier membership of each. A single dataset named as its experiment needs no row and gets none.
 void set_experiment_datasets(Project& project, const std::string& name, const std::vector<std::string>& datasets);
 // A copy of one of the project's experiments, for Duplicate experiment: everything it holds, its data included,
 // but no fit result, under the first name of `<name>_copy`, `<name>_copy2`, … that no experiment of the project has

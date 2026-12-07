@@ -5323,6 +5323,7 @@ struct KeyTraits<ExperimentSetMember> {
 };
 
 // ADR-0129: one dataset of an experiment, keyed by the dataset (an experiment block belongs to at most one experiment).
+// Not a file category: the experiment is the file `experiments/<experiment>.edi` holding the datasets' blocks.
 struct ExperimentDataset {
     ItemKey dataset_id;
     detail::WrittenText experiment_id;
@@ -5378,12 +5379,6 @@ struct RowSchema<edi::ExperimentSetMember> {
     static constexpr const char* name = "_experiment_set_member";
     static constexpr auto fields = std::tuple{&edi::ExperimentSetMember::experiment_id, &edi::ExperimentSetMember::set_id};
     static constexpr std::array items{"experiment_id", "set_id"};
-};
-template <>
-struct RowSchema<edi::ExperimentDataset> {
-    static constexpr const char* name = "_experiment";
-    static constexpr auto fields = std::tuple{&edi::ExperimentDataset::experiment_id, &edi::ExperimentDataset::dataset_id};
-    static constexpr std::array items{"id", "datasets"};
 };
 }  // namespace crysta
 
@@ -5869,8 +5864,8 @@ class Project : public detail::ProjectAnchor {
     // `_experiment_set_member`).
     ItemVec<ExperimentSet> experiment_sets;
     ItemVec<ExperimentSetMember> experiment_set_members;
-    // ADR-0129: which experiment each dataset (experiment block) belongs to (analysis.edi `_experiment`); a block no
-    // row names is an experiment of its own.
+    // ADR-0129: which experiment each dataset (experiment block) belongs to: the file of several data_ blocks it was
+    // read from, `experiments/<experiment>.edi`. A block no row names is an experiment of its own, one block in its file.
     ItemVec<ExperimentDataset> experiment_datasets;
     // The last fit's result (`_fit_result`; see FitResultRecord).
     FitResultRecord fit_result;

@@ -3804,6 +3804,38 @@ static void report_notes(const std::vector<std::string>& notes, const WarningSin
     }
 }
 
+// ADR-0129: an experiment file's text cut at each data_ header outside a text field, one text per block; a text of
+// one block (or none, which the reader then refuses) comes back whole.
+static std::vector<std::string> data_block_texts(const std::string& text) {
+    std::vector<std::size_t> starts;
+    bool in_text_field = false;
+    std::size_t at = 0;
+    while (at < text.size()) {
+        const std::size_t end = std::min(text.find('\n', at), text.size());
+        if (text[at] == ';') {
+            in_text_field = !in_text_field;
+        } else if (!in_text_field) {
+            std::size_t first = at;
+            while (first < end && (text[first] == ' ' || text[first] == '\t')) ++first;
+            if (end - first >= 5 && std::equal(text.begin() + static_cast<std::ptrdiff_t>(first),
+                                               text.begin() + static_cast<std::ptrdiff_t>(first) + 5, "data_",
+                                               [](char a, char b) { return std::tolower(static_cast<unsigned char>(a)) == b; })) {
+                starts.push_back(at);
+            }
+        }
+        at = end + 1;
+    }
+    if (starts.size() <= 1) return {text};
+    std::vector<std::string> blocks;
+    for (std::size_t i = 0; i < starts.size(); ++i) {
+        // Whatever comes before the first header (comments) stays with the first block.
+        const std::size_t from = i == 0 ? 0 : starts[i];
+        const std::size_t to = i + 1 < starts.size() ? starts[i + 1] : text.size();
+        blocks.push_back(text.substr(from, to - from));
+    }
+    return blocks;
+}
+
 // A structure or experiment text as a block for edi's reader: a CIF through crysta, any other
 // text as it is.
 static Block edi_text_block(const std::string& text, const std::string& where, bool experiment,
@@ -4579,71 +4611,82 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     for (const std::string& path : experiment_files) {
         const fs::path file(path);
         source = relative_to_root(path);
-        const Block experiment_block = reading_file(file.string(), [&] {
-            return edi_text_block(read_file(file.string()), file.string(), true, file_warning);
-        });
-        if (const std::string* calculator = experiment_block.find("_calculator.type")) {
-            if (*calculator != "crysta" && warned_calculators.insert(*calculator).second) {
-                warn("unsupported _calculator.type \"" + *calculator + "\" - using crysta");
-            }
-        }
-        BraggPdExperiment experiment = reading_file(
-            file.string(), [&] { return experiment_from_block(experiment_block, file.string(), assistant_result); });
-        // Older files carry FullProf's second absorption coefficient, which has no effect on the
-        // Hewat cylinder and is no longer kept. A nonzero value is said once; it is not saved again.
-        if (const std::string* abscor2 = experiment_block.find("_absorption.abscor2")) {
-            if (std::strtod(abscor2->c_str(), nullptr) != 0.0) {
-                warn("experiment '" + experiment.name + "': _absorption.abscor2 has no effect and is ignored");
-            }
-        }
-        // A time-of-flight single crystal has no instrument category: its calculation reads none. Items a file
-        // carries for one are read past, and said so (the owner, 2026-10-23).
-        if (experiment.reflections.has_value() &&
-            experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT) {
-            std::vector<std::string> ignored;
-            for (const auto& item : experiment_block.items) {
-                // The instrument's name and facility describe it, and are kept.
-                if (item.first.starts_with("_instrument.") && item.first != "_instrument.name" &&
-                    item.first != "_instrument.facility") {
-                    ignored.push_back(item.first);
+        // ADR-0129: an experiment file holds one data_ block per dataset; a file of one block is an experiment of one
+        // dataset, named by its block as before.
+        const std::vector<std::string> dataset_texts = data_block_texts(read_file(file.string()));
+        for (const std::string& dataset_text : dataset_texts) {
+            const Block experiment_block = reading_file(file.string(), [&] {
+                return edi_text_block(dataset_text, file.string(), true, file_warning);
+            });
+            if (const std::string* calculator = experiment_block.find("_calculator.type")) {
+                if (*calculator != "crysta" && warned_calculators.insert(*calculator).second) {
+                    warn("unsupported _calculator.type \"" + *calculator + "\" - using crysta");
                 }
             }
-            if (!ignored.empty()) {
-                std::string list;
-                for (const std::string& tag : ignored) {
-                    list += (list.empty() ? "" : ", ") + tag;
+            BraggPdExperiment experiment = reading_file(
+                file.string(), [&] { return experiment_from_block(experiment_block, file.string(), assistant_result); });
+            // Older files carry FullProf's second absorption coefficient, which has no effect on the
+            // Hewat cylinder and is no longer kept. A nonzero value is said once; it is not saved again.
+            if (const std::string* abscor2 = experiment_block.find("_absorption.abscor2")) {
+                if (std::strtod(abscor2->c_str(), nullptr) != 0.0) {
+                    warn("experiment '" + experiment.name + "': _absorption.abscor2 has no effect and is ignored");
                 }
-                warn("experiment '" + experiment.name + "': a time-of-flight single crystal has no instrument; " +
-                     list + " ignored");
             }
-        }
-        // The file's own contents declare its category — a `_data` loop means measured data
-        // (its postconditions were proven during parsing), a `_data_range` grid means a
-        // generated axis. Declaring neither is a load-time error naming the offending file
-        // (declaring both already refused inside the parser). A linked data file is read here; a missing one leaves
-        // the experiment without data and the project still opens.
-        if (!experiment.data_path.empty()) {
-            const std::string linked = linked_data_file(directory, experiment.data_path);
-            if (std::filesystem::is_regular_file(linked)) {
-                // The declared experiment, its instrument and facility included, with the file's data.
-                read_linked_file(experiment, linked);
+            // A time-of-flight single crystal has no instrument category: its calculation reads none. Items a file
+            // carries for one are read past, and said so (the owner, 2026-10-23).
+            if (experiment.reflections.has_value() &&
+                experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT) {
+                std::vector<std::string> ignored;
+                for (const auto& item : experiment_block.items) {
+                    // The instrument's name and facility describe it, and are kept.
+                    if (item.first.starts_with("_instrument.") && item.first != "_instrument.name" &&
+                        item.first != "_instrument.facility") {
+                        ignored.push_back(item.first);
+                    }
+                }
+                if (!ignored.empty()) {
+                    std::string list;
+                    for (const std::string& tag : ignored) {
+                        list += (list.empty() ? "" : ", ") + tag;
+                    }
+                    warn("experiment '" + experiment.name + "': a time-of-flight single crystal has no instrument; " +
+                         list + " ignored");
+                }
             }
+            // The file's own contents declare its category — a `_data` loop means measured data
+            // (its postconditions were proven during parsing), a `_data_range` grid means a
+            // generated axis. Declaring neither is a load-time error naming the offending file
+            // (declaring both already refused inside the parser). A linked data file is read here; a missing one leaves
+            // the experiment without data and the project still opens.
+            if (!experiment.data_path.empty()) {
+                const std::string linked = linked_data_file(directory, experiment.data_path);
+                if (std::filesystem::is_regular_file(linked)) {
+                    // The declared experiment, its instrument and facility included, with the file's data.
+                    read_linked_file(experiment, linked);
+                }
+            }
+            if (!experiment.data.has_value() && !experiment.reflections.has_value() && experiment.data_path.empty() &&
+                experiment.collection_id.empty() && whole) {
+                throw IoError("project " + directory + ": experiment '" + experiment.name +
+                              "' (" + file.string() +
+                              ") declares neither an embedded _data loop nor a _data_range grid - a "
+                              "project must say what it computes over");
+            }
+            // Ordinary incomplete GUI projects keep reference integrity. Only the
+            // prior save-value adoption role omits this separate check (ADR-0052).
+            if (policy!=ProjectLoadPolicy::SavedValues) {
+                require_held_links(project, experiment, "project " + directory + ": ", file.string());
+                settle_extracted_intensities(project, experiment, "project " + directory + ": ", warn);
+            }
+            experiment_source[datablock_key(experiment.name, "experiment")] = source;
+            if (dataset_texts.size() > 1) {
+                ExperimentDataset member;
+                member.dataset_id = experiment.name.value();
+                member.experiment_id = file.stem().string();
+                project.experiment_datasets.push_back(member);
+            }
+            project.experiments.push_back(std::move(experiment));
         }
-        if (!experiment.data.has_value() && !experiment.reflections.has_value() && experiment.data_path.empty() &&
-            experiment.collection_id.empty() && whole) {
-            throw IoError("project " + directory + ": experiment '" + experiment.name +
-                          "' (" + file.string() +
-                          ") declares neither an embedded _data loop nor a _data_range grid - a "
-                          "project must say what it computes over");
-        }
-        // Ordinary incomplete GUI projects keep reference integrity. Only the
-        // prior save-value adoption role omits this separate check (ADR-0052).
-        if (policy!=ProjectLoadPolicy::SavedValues) {
-            require_held_links(project, experiment, "project " + directory + ": ", file.string());
-            settle_extracted_intensities(project, experiment, "project " + directory + ": ", warn);
-        }
-        experiment_source[datablock_key(experiment.name, "experiment")] = source;
-        project.experiments.push_back(std::move(experiment));
     }
     source.clear();
 
@@ -4934,20 +4977,6 @@ static Project load_project_folder(const std::string& directory, const WarningSi
                     loop_cell(*members, row, "_experiment_set_member.experiment_id", analysis_file.string());
                 member.set_id = loop_cell(*members, row, "_experiment_set_member.set_id", analysis_file.string());
                 project.experiment_set_members.push_back(member);
-            }
-        }
-        // ADR-0129: which experiment each dataset belongs to, a row per dataset.
-        if (const Loop* members = block.loop_with("_experiment.datasets")) {
-            for (const auto& row : members->rows) {
-                ExperimentDataset member;
-                member.dataset_id = loop_cell(*members, row, "_experiment.datasets", analysis_file.string());
-                member.experiment_id = loop_cell(*members, row, "_experiment.id", analysis_file.string());
-                if (member.experiment_id.value().empty()) {
-                    throw IoError("analysis.edi: _experiment row for dataset '" +
-                                  detail::printable_id(member.dataset_id.value()) + "' names no experiment: " +
-                                  analysis_file.string());
-                }
-                project.experiment_datasets.push_back(member);
             }
         }
         if (const Loop* aliases = block.loop_with("_alias.id")) {
