@@ -1180,7 +1180,14 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           MODE: ${{ needs.changes.outputs.mode }}
-        run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --mode "$MODE"
+          CI_CADENCE: ${{ needs.changes.outputs.test_cadence }}
+        run: |
+          set --
+          if [ "$APP_PLATFORM" = Linux ] && [ "$CI_CADENCE" = night ]; then
+            set -- --require-step "The app's Qt Quick Test tier" \
+              --require-step 'The UI test against the one committed image set'
+          fi
+          python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --mode "$MODE" "$@"
 
   build-macos:
     timeout-minutes: 165
@@ -2510,7 +2517,18 @@ jobs:
       - name: Report the WebAssembly build and browser checks
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 tools/ci/run_report.py --platform WebAssembly
+          CI_CADENCE: ${{ needs.changes.outputs.test_cadence }}
+        run: |
+          set -- --require-step 'Check the first click after opening a project'
+          if [ "$CI_CADENCE" = night ]; then
+            set -- "$@" --require-step 'Check the site in the browser' \
+              --require-step 'Check the parallel engine in the browser' \
+              --require-step 'Check the browser fit routes and science' \
+              --require-step 'Check the one-worker browser fits and science' \
+              --require-step 'Check the parallel worker observers' \
+              --require-step 'Check the scalar and SIMD observers'
+          fi
+          python3 tools/ci/run_report.py --platform WebAssembly "$@"
 
   # A separate run at the same dev commit verifies the finished producers' artifacts without rebuilding.
   replay-app:
