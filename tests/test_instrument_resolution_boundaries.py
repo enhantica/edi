@@ -108,6 +108,17 @@ def test_fullprof_export_pairs_native_table_and_pcr(tmp_path, tof):
     (irf,) = output.glob('*.irf')
     pcr = output / 'project.pcr'
     assert irf.name in pcr.read_text(encoding='utf-8').splitlines()
+    _assert_resolution_rows(irf, knots, tof=tof)
+
+    readback = edi.Project.load(str(pcr))
+    assert len(readback.experiments) == 1
+    if not tof:
+        peak = readback.experiment.peak
+        assert peak.asym_fcj_1.value == pytest.approx(0.02)
+        assert peak.asym_fcj_2.value == pytest.approx(0.03)
+
+
+def _assert_resolution_rows(irf, knots, *, tof):
     records = irf.read_text(encoding='utf-8').splitlines()
     if tof:
         heading = next(
@@ -130,10 +141,3 @@ def test_fullprof_export_pairs_native_table_and_pcr(tmp_path, tof):
     assert len(written) == len(expected)
     for record, row in zip(written, expected, strict=True):
         assert tuple(map(float, record.split())) == pytest.approx(row)
-
-    readback = edi.Project.load(str(pcr))
-    assert len(readback.experiments) == 1
-    if not tof:
-        peak = readback.experiment.peak
-        assert peak.asym_fcj_1.value == pytest.approx(0.02)
-        assert peak.asym_fcj_2.value == pytest.approx(0.03)
