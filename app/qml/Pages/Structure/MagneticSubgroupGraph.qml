@@ -24,6 +24,7 @@ Flickable {
     property var nodes: []
     property var selected: []
     property var missingArms: []
+    property bool multipleArms: false
     property bool maximalOnly: true
     // The net-moment filter (owner, 2026-11-28): 0 any, 1 ferromagnetic (FM on the cards), 2 zero.
     property int netMoment: 0
@@ -39,7 +40,7 @@ Flickable {
     // The irreps (ADR-0078; the owner, 2026-11-30): every card carries a third line, the irrep and order-parameter
     // direction it is the isotropy subgroup of, or, greyed, what it would need (two irreps, or another arm of k);
     // the lines stay the covering edges of the hovered or pinned card's lineage. `isotropyOnly` hides the cards
-    // that are no isotropy subgroup of one irrep (the toolbar's `isotropy: Only`).
+    // without an order parameter on the current selection.
     property bool isotropyOnly: false
     // crysta's reason when the irreps were not computed: every card is then greyed.
     property string isotropyRefusal: ""
@@ -49,7 +50,11 @@ Flickable {
     property int irrepDimension: 0
     // Why a level holds no isotropy subgroup. A one-dimensional irrep has one direction, (a), whose isotropy subgroup
     // is maximal; a group below maximal is one irrep's only along a special direction of a larger irrep.
-    readonly property string emptyLevelNote: irrepDimension === 1 ? qsTr("No isotropy subgroups below maximal at %1: every irrep is one-dimensional, so its isotropy subgroup is maximal").arg(displayLabel(irrepPoint)) : qsTr("No isotropy subgroups here: each of these groups needs two irreps or another arm of k")
+    readonly property string emptyLevelNote: {
+        if (multipleArms)
+            return qsTr("No groups at this level have an order parameter on the selected arms");
+        return irrepDimension === 1 ? qsTr("No isotropy subgroups below maximal at %1: every irrep is one-dimensional, so its isotropy subgroup is maximal").arg(displayLabel(irrepPoint)) : qsTr("No isotropy subgroups here: each of these groups needs two irreps or another arm of k");
+    }
     function isotropyOf(n) {
         return isotropyRefusal === "" && n !== undefined && n.isotropy !== undefined ? n.isotropy : [];
     }

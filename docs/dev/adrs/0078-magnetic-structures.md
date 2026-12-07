@@ -121,15 +121,15 @@ without computing any of them itself.
   the whole Add, naming the reason.
 - **The irreps on the cards** (2026-11-30, the owner's direction of the same day). Every card of the magnetic popup
   carries a third line: the irrep of the little group on the arm ±k and the order-parameter direction (`mΓ1⁺ (a)`)
-  the group is the isotropy subgroup of, or, greyed, why it is none: the irreps it needs together (`needs mΓ5⁺ ⊕
-  mΓ7⁺`), the one it sits inside, or another arm of k. The card's tooltip says the same whole, and what a `~` means.
-  The toolbar's `isotropy: Any | Only` filter keeps every group or the isotropy subgroups of one irrep alone, in the
+  the group is the isotropy subgroup of, or, greyed, why it is none: the irreps it needs together (`needs mΓ5⁺ ⊕ mΓ7⁺`), the one it sits inside, or the missing arm by name (`only with k2`). A coupled order parameter puts each
+  irrep beside its direction, for example `mR1⁺ (a;0) + mR2⁺ (0;b)`. The card's tooltip includes the full text.
+  The toolbar's `isotropy: Any | Only` filter keeps every group or the isotropy subgroups with an order parameter, in the
   graph and the list, whose Irrep column always shows; the filter's tooltip carries the rule, and there is no note in
   the dialog. The lines stay the covering edges of the hovered or pinned card's lineage, as before; no line is drawn
   for its own sake. crysta computes the irreps and their isotropy subgroups in a second call after the subgroup graph,
   so a refusal there greys the irrep lines and disables the filter, the reason on their tooltips. The dialog shows
-  labels with Greek letters and superscript signs and keeps ISODISTORT's ASCII spelling (`mGM1+`) in files and
-  comparisons; a label with `~` is crysta's own numbering, not yet aligned with ISODISTORT.
+  published ISO-IR labels with Greek letters and superscript signs and keeps the ASCII spelling (`mGM1+`) in files
+  and comparisons. The app shows “Label unavailable” when the engine has no published label for the point.
 - **Symmetry modes** (2026-11-30, the owner's direction of the same day). On the Structure page's Main tier a Magnetic
   structure whose modes crysta computes (a parent record with its child transform, one propagation vector, a group
   whose pure translations are the vector's kernel) shows **Symmetry modes**, grouped by irrep: an irrep row with its
@@ -159,7 +159,9 @@ without computing any of them itself.
   for the ticked ones by crysta's search. Only a buildable row can be chosen; it sets k. A row that needs more than
   24 parent cells, is underdetermined or incommensurate at this resolution says so.
   On the experiment pattern, **Find k** applies the last pending plot tap before taking its search snapshot.
-  A double-click on the plot still resets the view.
+  A double-click on the plot still resets the view. The search dialog shows how many candidates or set extensions
+  it has examined. Closing the dialog, cancelling the search or changing the marks stops the worker and discards
+  its unfinished results.
 - **Find k at the command line.** `magnetic peaks` and `magnetic find-k` use the named powder
   bank. The forward calculation uses that bank and its linked phases, after applying any declared
   relations that supply their values. If the bank cannot calculate, measured peak marks still work
@@ -178,7 +180,7 @@ without computing any of them itself.
 
 ## Alternatives considered
 
-| Alternative | Verdict |
-|---|---|
+| Alternative                                                | Verdict                                                                                                 |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | Drawing moments from the site rows with edi's own symmetry | Rejected: edi computes no positions or symmetry images; crysta's moments in the cell are the one source |
-| The arrow length saved in the project | Rejected: how the app looks is an app setting, not project data |
+| The arrow length saved in the project                      | Rejected: how the app looks is an app setting, not project data                                         |

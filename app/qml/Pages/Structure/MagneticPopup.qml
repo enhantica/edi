@@ -65,9 +65,7 @@ AppDialog {
     property var primaryChoiceOf: ({})
     onFoundChanged: primaryChoiceOf = ({})
     property bool listMode: false
-    // The lines (owner, 2026-11-29 decision on the offline irreps): the covering edges of a group's lineage, or one
-    // line from the parent grey card to each group that is the isotropy subgroup of a single irrep on the arm ±k.
-    // The toolbar's isotropy filter (the owner, 2026-11-30): Only shows the isotropy subgroups of one irrep alone.
+    // The isotropy filter keeps groups with an order parameter on the current selection.
     property bool isotropyOnly: false
 
     readonly property var nodes: found ? found.nodes : []
@@ -126,16 +124,15 @@ AppDialog {
     function isotropyOf(n) {
         return found !== null && (found.isotropyRefusal ?? "") === "" && n !== undefined && n.isotropy !== undefined ? n.isotropy : [];
     }
-    // The isotropy filter: every group, or the isotropy subgroups of one irrep on the arm ±k alone.
     function isotropyShown(n) {
         return !isotropyOnly || isotropyOf(n).length > 0;
     }
-    // The filter's tooltip (the owner, 2026-11-30: the rule lives here, not in a note): what each choice keeps and
-    // why lower levels need a larger irrep, or why no irrep is shown. An empty level explains the rest.
     readonly property string isotropyToolTip: {
         const refused = found ? (found.isotropyRefusal ?? "") : "";
         if (refused !== "")
             return qsTr("The irreps were not computed: %1").arg(refused);
+        if (members.length > 1)
+            return [qsTr("Any: every magnetic group"), qsTr("Only: groups with an order parameter on the selected arms")].join("\n");
         return [qsTr("Any: every magnetic group"), qsTr("Only: isotropy subgroups of one irrep on \u00b1k"), qsTr("One-dimensional irreps give maximal groups only; lower levels need a 2D or larger irrep")].join("\n");
     }
     // The net-moment filter: ferromagnetic groups (FM on the cards), or the others.
@@ -767,6 +764,7 @@ AppDialog {
                     width: parent.width + gap + scrollRoom
                     height: parent.height
                     nodes: popup.nodes
+                    multipleArms: popup.members.length > 1
                     missingArms: popup.starArms.map((arm, i) => ({
                                 arm,
                                 name: `k${i + 1} (${arm.split(",").join(", ")})`
