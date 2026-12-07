@@ -32,6 +32,127 @@ int res_note(const std::string& text) {
     return std::regex_search(text, found, note) ? std::stoi(found[1]) : 0;
 }
 
+// ---- the file's records -------------------------------------------------------------------------------------------
+
+// FullProf reads its numeric records free-format: a Fortran list-directed read (`read(line,*)`, as CrysFML's IRF
+// reader Pow_IRF.f90 reads THRG, TOFRG, ASYM and TWOTH). Values split by blanks, or by a comma or slash with blanks
+// around it; `r*c` is r copies of c; a slash ends the values; a null value (`,,` or `r*`) is no number. Each value is a
+// Fortran real, so a d or q exponent and `1.0-3` read. Every numeric record, rows and tables included, is read so.
+struct Values {
+    Row numbers;
+    std::vector<std::string> spelled;  // each value as written, for an integer field
+    std::string error;
+};
+
+Values list_directed(const std::string& text) {
+    Values out;
+    const auto blank = [](char c) { return c == ' ' || c == '\t'; };
+    std::size_t at = 0;
+    while (at < text.size() && blank(text[at])) ++at;
+    bool expect = true;  // a value may begin here
+    while (at < text.size() && expect) {
+        std::size_t end = at;
+        while (end < text.size() && !blank(text[end]) && text[end] != ',' && text[end] != '/') ++end;
+        const std::string token = text.substr(at, end - at);
+        if (token.empty()) {
+            out.error = "a null value (an empty field between commas) is no number";
+            return out;
+        }
+        std::size_t count = 1;
+        std::string constant = token;
+        if (const auto star = token.find('*'); star != std::string::npos) {
+            const auto repeat = integer_word(token.substr(0, star), Grammar::fortran);
+            if (!repeat || *repeat < 1 || token[0] == '+' || token[0] == '-' || *repeat > 1000) {
+                out.error = "'" + token + "' is not a repeat count and a value";
+                return out;
+            }
+            constant = token.substr(star + 1);
+            if (constant.empty()) {
+                out.error = "'" + token + "' gives null values, no numbers";
+                return out;
+            }
+            count = static_cast<std::size_t>(*repeat);
+        }
+        const auto read = scan_number(constant, Grammar::fortran);
+        if (!read) {
+            out.error = "'" + constant + "' is not a number";
+            return out;
+        }
+        for (std::size_t k = 0; k < count; ++k) {
+            out.numbers.push_back(read->value);
+            out.spelled.push_back(constant);
+        }
+        at = end;
+        while (at < text.size() && blank(text[at])) ++at;
+        if (at < text.size() && text[at] == '/') break;
+        if (at < text.size() && text[at] == ',') {
+            ++at;
+            while (at < text.size() && blank(text[at])) ++at;
+            // A comma at the record's end separates nothing.
+            expect = at < text.size();
+            if (expect && text[at] == ',') {
+                out.error = "a null value (an empty field between commas) is no number";
+                return out;
+            }
+        }
+    }
+    return out;
+}
+
+// One line of the file as FullProf reads it, its fields already read.
+struct Record {
+    std::size_t line = 0;
+    std::string label;               // lower case; empty for a row of numbers
+    std::string word;                // the label as written
+    std::vector<std::string> words;  // the text after the label, by blanks (JOBT, GEOM)
+    Values values;                   // the numbers after the label, or the row's
+    bool known = true;               // a label edi reads (an unknown one is refused by the bank that holds it)
+
+    bool is(const char* name) const { return label == name; }
+};
+
+const std::set<std::string>& text_labels() {
+    static const std::set<std::string> labels{"jobt", "geom", "title", "irftype", "end", "d-spacing"};
+    return labels;
+}
+const std::set<std::string>& number_labels() {
+    static const std::set<std::string> labels{"wave",  "prof",  "cthm",   "thrg",  "asym",  "uvwxyz", "uvwxyz1",
+                                              "uvwxyz2", "nprof", "tofrg", "d2tof", "zd2tof", "d2tot", "twoth",
+                                              "sigma", "gamma", "alfbe", "alfbt", "list_sig_gam_alf_bet_shift",
+                                              "npoints"};
+    return labels;
+}
+
+// Every record of the file, read once, before anything looks at the file: what follows (the Res, the banks and each
+// bank's items) reads these records only. A field that does not read is held on its record and refuses the bank
+// that reads it, so a sibling bank stands.
+std::vector<Record> records_of(const Source& file) {
+    std::vector<Record> out;
+    for (std::size_t i = 0; i < file.lines.size(); ++i) {
+        const std::string& raw = file.lines[i];
+        const std::string text = raw.substr(0, raw.find_first_of("!#"));
+        const auto first = text.find_first_not_of(" \t");
+        if (first == std::string::npos) continue;
+        Record record;
+        record.line = i;
+        const char lead = text[first];
+        if (std::isdigit(static_cast<unsigned char>(lead)) || lead == '.' || lead == '+' || lead == '-' || lead == ',') {
+            record.values = list_directed(text);
+        } else {
+            const auto end = text.find_first_of(" \t", first);
+            record.word = text.substr(first, end == std::string::npos ? std::string::npos : end - first);
+            record.label = lower(record.word);
+            const std::string rest = end == std::string::npos ? std::string() : text.substr(end);
+            std::istringstream in(rest);
+            for (std::string w; in >> w;) record.words.push_back(w);
+            if (number_labels().contains(record.label)) record.values = list_directed(rest);
+            else record.known = text_labels().contains(record.label);
+        }
+        out.push_back(std::move(record));
+    }
+    return out;
+}
+
 // JOBT is free text in FullProf ("XRAY", "NEUT", "CW Neutrons", "TOF Neutrons"): the words name the probe and the
 // beam mode, in any order. A word that names neither is a comment.
 struct Job {
@@ -39,80 +160,102 @@ struct Job {
     bool tof = false;
 };
 
-Job job(const Source& file, const std::vector<std::string>& fields, std::size_t line) {
+Job job(const Source& file, const Record& record) {
     Job job;
     bool cw = false;
-    for (std::size_t k = 1; k < fields.size(); ++k) {
-        const std::string word = lower(fields[k]);
+    for (const std::string& raw : record.words) {
+        const std::string word = lower(raw);
         std::optional<std::string> probe;
         if (word.starts_with("neut")) probe = "neutron";
         if (word.starts_with("xray") || word.starts_with("x-ray")) probe = "xray";
-        if (probe && job.probe && probe != job.probe) file.fail("JOBT names both X-rays and neutrons", line);
+        if (probe && job.probe && probe != job.probe) file.fail("JOBT names both X-rays and neutrons", record.line);
         if (probe) job.probe = probe;
         job.tof = job.tof || word == "tof";
         cw = cw || word == "cw";
     }
-    if (job.tof && cw) file.fail("JOBT names both CW and TOF", line);
-    if (job.tof && job.probe == "xray") file.fail("JOBT names TOF X-rays", line);
+    if (job.tof && cw) file.fail("JOBT names both CW and TOF", record.line);
+    if (job.tof && job.probe == "xray") file.fail("JOBT names TOF X-rays", record.line);
     return job;
+}
+
+// A record's numbers, or the refusal its field holds.
+const Row& numbers(const Source& file, const Record& record) {
+    if (!record.values.error.empty()) file.fail(record.values.error, record.line);
+    return record.values.numbers;
+}
+
+// A bank's records end at a bare END; each labelled record is given once in a bank (a second would leave which holds
+// unsaid), FullProf's own D-spacing report heading apart.
+bool ends(const Source& file, const Record& record) {
+    if (!record.is("end")) return false;
+    if (!record.words.empty()) file.fail("END stands alone, and this one is followed by " + record.words.front(), record.line);
+    return true;
+}
+
+void once(const Source& file, std::set<std::string>& given, const Record& record) {
+    if (record.label.empty() || record.is("d-spacing")) return;
+    if (!given.insert(record.label).second) file.fail("the record " + record.word + " is given twice", record.line);
 }
 
 // ---- constant wavelength, Res=1 to 4 ----------------------------------------------------------------------------
 
-Bank cw_bank(const Source& file, int res) {
+Bank cw_bank(const Source& file, const std::vector<Record>& records, int res) {
     Bank bank;
     std::optional<Row> widths, wave, asym;
     std::optional<double> polarization;
     std::optional<std::string> probe;
     std::vector<Row> table;
     std::optional<std::size_t> count;
-    for (std::size_t i = 0; i < file.lines.size(); ++i) {
-        const auto fields = words(file.lines[i]);
-        if (fields.empty()) continue;
-        const std::string label = lower(fields[0]);
-        if (label == "end") break;
-        if (label == "jobt" || label == "geom") {
-            const std::string value = fields.size() > 1 ? lower(fields[1]) : "";
-            if (label == "jobt") {
-                const Job named = job(file, fields, i);
-                if (named.tof) file.fail("JOBT names TOF in a constant-wavelength file", i);
-                probe = named.probe;
-            } else if (value != "deby" && value != "bragg") {
-                file.fail("GEOM '" + value + "' is not a supported geometry", i);
-            }
+    std::set<std::string> given;
+    for (const Record& record : records) {
+        const std::size_t i = record.line;
+        if (ends(file, record)) break;
+        if (!record.known) file.fail("unsupported record " + record.word, i);
+        once(file, given, record);
+        if (record.is("jobt")) {
+            const Job named = job(file, record);
+            if (named.tof) file.fail("JOBT names TOF in a constant-wavelength file", i);
+            probe = named.probe;
             continue;
         }
-        if (label == "wave" || label == "prof" || label == "cthm" || label == "thrg" || label == "asym") {
-            const Row values = file.numbers(fields, 1, i);
-            if (label == "wave" && values.size() == 3) {
+        if (record.is("geom")) {
+            const std::string value = record.words.empty() ? "" : lower(record.words[0]);
+            if (value != "deby" && value != "bragg") file.fail("GEOM '" + value + "' is not a supported geometry", i);
+            continue;
+        }
+        if (record.is("wave") || record.is("prof") || record.is("cthm") || record.is("thrg") || record.is("asym")) {
+            const Row& values = numbers(file, record);
+            if (record.is("wave") && values.size() == 3) {
                 wave = values;
-            } else if (label == "wave" && values.size() == 1) {
+            } else if (record.is("wave") && values.size() == 1) {
                 // One wavelength (CrysFML's IRF reader takes it so).
                 wave = Row{values[0], values[0], 0.};
-            } else if (label == "prof" && !values.empty()) {
-                if (integer_word(fields[1], Grammar::fortran) != 7) file.fail("PROF " + fields[1] + ": only PROF 7 (TCH pseudo-Voigt) is read", i);
-            } else if (label == "cthm" && values.size() == 1 && values[0] >= 0. && values[0] <= 1.) {
+            } else if (record.is("prof") && !values.empty()) {
+                const std::string& spelled = record.values.spelled[0];
+                if (integer_word(spelled, Grammar::fortran) != 7) file.fail("PROF " + spelled + ": only PROF 7 (TCH pseudo-Voigt) is read", i);
+            } else if (record.is("cthm") && values.size() == 1 && values[0] >= 0. && values[0] <= 1.) {
                 polarization = values[0];
-            } else if (label == "asym" && values.size() == 2) {
+            } else if (record.is("asym") && values.size() == 2) {
                 asym = values;
-            } else if (label != "thrg" || values.size() != 3) {
-                file.fail("unsupported directive " + fields[0], i);
+            } else if (!record.is("thrg") || values.size() != 3) {
+                file.fail("unsupported directive " + record.word, i);
             }
             continue;
         }
         // The widths may carry their keyword: UVWXYZ or UVWXYZ1, and UVWXYZ2 for the second wavelength (CrysFML).
-        if (res != 4 && (label == "uvwxyz" || label == "uvwxyz1" || label == "uvwxyz2")) {
-            const Row values = file.numbers(fields, 1, i);
+        const bool keyed = record.is("uvwxyz") || record.is("uvwxyz1") || record.is("uvwxyz2");
+        if (res != 4 && keyed) {
+            const Row& values = numbers(file, record);
             if (values.size() != 6) file.fail("a width row is U V W X Y Z", i);
             if (widths && values != *widths) file.fail("a second wavelength with its own width law is not read", i);
             widths = values;
             continue;
         }
-        if (!numeric(fields, file.grammar)) file.fail("unsupported record " + fields[0], i);
-        const Row values = file.numbers(fields, 0, i);
+        if (!record.label.empty()) file.fail("unsupported record " + record.word, i);
+        const Row& values = numbers(file, record);
         if (res == 4) {
             if (!count) {
-                if (values.size() != 1 || !integer_word(fields[0], Grammar::fortran) || values[0] < 1.) {
+                if (values.size() != 1 || !integer_word(record.values.spelled[0], Grammar::fortran) || values[0] < 1.) {
                     file.fail("a Res=4 table starts with its number of points", i);
                 }
                 // The bound before the conversion, so a count no size_t holds is refused, not converted.
@@ -205,28 +348,36 @@ Bank cw_bank(const Source& file, int res) {
 
 // ---- time of flight, Res=5 and 6 ---------------------------------------------------------------------------------
 
-Bank tof_bank(const Source& file, std::size_t from, std::size_t to, int res) {
+Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_t from, std::size_t to, int res) {
     Bank bank;
     std::optional<Row> d2tof, d2tot, sigma, gamma, alfbe, alfbt;
     std::optional<double> twoth;
     std::vector<Row> table;
     bool listing = false, listed = false, interrupted = false;
     std::optional<double> points;
-    std::size_t list_line = from;
+    const std::size_t first_line = from < records.size() ? records[from].line : 0;
+    std::size_t list_line = first_line;
     // A look-up count is stated once: a second one would leave which holds unsaid.
-    const auto count = [&](const std::string& text, std::size_t i, const std::string& what) {
+    const auto count = [&](const Record& record, const std::string& what) {
+        const std::size_t i = record.line;
         if (points) file.fail("the look-up table states a second count", i);
-        const auto whole = integer_word(text, Grammar::fortran);
-        if (!whole) file.fail(what + " '" + text + "' is not a whole number", i);
+        if (record.values.spelled.size() != 1 || !record.values.error.empty()) {
+            file.fail(what + (record.words.empty() ? std::string() : " '" + record.words[0] + "'") +
+                          " is not a whole number",
+                      i);
+        }
+        const auto whole = integer_word(record.values.spelled[0], Grammar::fortran);
+        if (!whole) file.fail(what + " '" + record.values.spelled[0] + "' is not a whole number", i);
         points = double(*whole);
     };
-    for (std::size_t i = from; i < to; ++i) {
-        const auto fields = words(file.lines[i]);
-        if (fields.empty()) continue;
-        const std::string label = lower(fields[0]);
-        if (label == "end") break;
-        if (numeric(fields, file.grammar)) {
-            const Row values = file.numbers(fields, 0, i);
+    std::set<std::string> given;
+    for (std::size_t r = from; r < to; ++r) {
+        const Record& record = records[r];
+        const std::size_t i = record.line;
+        if (ends(file, record)) break;
+        once(file, given, record);
+        if (record.label.empty()) {
+            const Row& values = numbers(file, record);
             if (listing) {
                 if (values.size() != 6) file.fail("a look-up row is d, σ², γ, α, β, shift", i);
                 if (!table.empty() && values[0] <= table.back()[0]) file.fail("the look-up table is not in d order", i);
@@ -237,38 +388,40 @@ Bank tof_bank(const Source& file, std::size_t from, std::size_t to, int res) {
         }
         // FullProf's own report of the shape parameters at each d (TOF_irf_ShapePar.irf): its rows are not read. A
         // report breaking into a look-up table leaves it short, which only a stated count would tell.
-        if (label == "d-spacing") {
+        if (record.is("d-spacing")) {
             interrupted = interrupted || listing;
             listing = false;
             continue;
         }
         listing = false;
-        if (label == "list_sig_gam_alf_bet_shift") {
+        if (record.is("list_sig_gam_alf_bet_shift")) {
             if (listed) file.fail("a second look-up table", i);
             listing = listed = true;
             list_line = i;
-            if (fields.size() > 2) file.fail("LIST_SIG_GAM_ALF_BET_SHIFT takes only its count", i);
-            if (fields.size() > 1) count(fields[1], i, "the look-up count");
+            if (record.words.size() > 1) file.fail("LIST_SIG_GAM_ALF_BET_SHIFT takes only its count", i);
+            if (!record.words.empty()) count(record, "the look-up count");
             continue;
         }
         // FullProf's generated look-up file states its count on a line of its own, after the rows.
-        if (label == "npoints") {
-            if (fields.size() != 2) file.fail("NPOINTS is the look-up table's count alone", i);
-            count(fields[1], i, "NPOINTS");
+        if (record.is("npoints")) {
+            if (record.words.size() != 1) file.fail("NPOINTS is the look-up table's count alone", i);
+            count(record, "NPOINTS");
             continue;
         }
-        if (label == "jobt") {
-            const Job named = job(file, fields, i);
+        if (record.is("jobt")) {
+            const Job named = job(file, record);
             if (!named.tof) file.fail("JOBT of a TOF file names TOF", i);
             continue;
         }
-        const Row values = file.numbers(fields, 1, i);
+        if (!record.known || text_labels().contains(record.label)) file.fail("unsupported directive " + record.word, i);
+        const Row& values = numbers(file, record);
+        const std::string& label = record.label;
         if (label == "nprof") {
             const long long want = res == 6 ? 10 : 9;
-            const auto nprof = values.empty() ? std::nullopt : integer_word(fields[1], Grammar::fortran);
+            const auto nprof = values.empty() ? std::nullopt : integer_word(record.values.spelled[0], Grammar::fortran);
             if (!nprof || (*nprof != want && !(res == 5 && *nprof == 13))) {
-                file.fail("NPROF " + (values.empty() ? std::string("?") : number(values[0])) + " is not read with Res=" +
-                              std::to_string(res),
+                file.fail("NPROF " + (values.empty() ? std::string("?") : record.values.spelled[0]) +
+                              " is not read with Res=" + std::to_string(res),
                           i);
             }
         } else if (label == "tofrg" && values.size() == 3) {
@@ -293,7 +446,7 @@ Bank tof_bank(const Source& file, std::size_t from, std::size_t to, int res) {
         } else if (label == "alfbt" && values.size() == 4 && res == 6) {
             alfbt = values;
         } else {
-            file.fail("unsupported directive " + fields[0], i);
+            file.fail("unsupported directive " + record.word, i);
         }
     }
     if (listed && table.empty()) file.fail("the look-up table holds no rows", list_line);
@@ -304,14 +457,14 @@ Bank tof_bank(const Source& file, std::size_t from, std::size_t to, int res) {
     }
     if (points && *points != double(table.size())) {
         file.fail("the look-up table holds " + std::to_string(table.size()) + " rows, not its stated " + number(*points),
-                  from);
+                  first_line);
     }
     if (!d2tof || !twoth || (res == 6 && (!d2tot || !alfbe || !alfbt))) {
         file.fail("an incomplete TOF bank: it needs D2TOF and TWOTH" + std::string(res == 6 ? ", D2TOT, ALFBE and ALFBT" : ""),
-                  from);
+                  first_line);
     }
     if (table.empty() && (!sigma || !gamma || (res == 5 && !alfbe))) {
-        file.fail("an incomplete TOF bank: it needs SIGMA, GAMMA and ALFBE, or a LIST_SIG_GAM_ALF_BET_SHIFT table", from);
+        file.fail("an incomplete TOF bank: it needs SIGMA, GAMMA and ALFBE, or a LIST_SIG_GAM_ALF_BET_SHIFT table", first_line);
     }
     bank.line("_experiment_type.sample_form powder");
     bank.line("_experiment_type.beam_mode time-of-flight");
@@ -336,7 +489,7 @@ Bank tof_bank(const Source& file, std::size_t from, std::size_t to, int res) {
     bank.item("_instrument.setup_twotheta_bank", *twoth);
     bank.item("_instrument.calib_d_to_tof_linear", d[0]);
     if (res == 6) {
-        if (d.size() > 1 && d[1] != 0.) file.fail("D2TOF Dtt2 is 0 under the crossover law", from);
+        if (d.size() > 1 && d[1] != 0.) file.fail("D2TOF Dtt2 is 0 under the crossover law", first_line);
         bank.line("_instrument.calib_d_to_tof_law crossover");
         bank.item("_instrument.calib_d_to_tof_quadratic", 0., false);
         // A four-field D2TOF states a reciprocal term, which the crossover law does not draw: it is carried so the
@@ -387,52 +540,53 @@ Bank tof_bank(const Source& file, std::size_t from, std::size_t to, int res) {
     return bank;
 }
 
+
 }  // namespace
 
 InstrumentFile read_irf(const std::string& path, int res) {
     Source file(path);
-    file.grammar = Grammar::fortran;  // FullProf reads its fields as Fortran list-directed numbers
+    file.grammar = Grammar::fortran;  // FullProf's integer fields; every record's numbers are read by records_of
+    std::vector<Record> records = records_of(file);
     // Nothing after the last END is the file's (a file of banks may end each with one).
-    for (std::size_t i = file.lines.size(); i-- > 0;) {
-        const auto fields = words(file.lines[i]);
-        if (!fields.empty() && lower(fields[0]) == "end") {
-            file.lines.resize(i + 1);
+    for (std::size_t r = records.size(); r-- > 0;) {
+        if (records[r].is("end")) {
+            records.resize(r + 1);
             break;
         }
+    }
+    const auto directive = [](const Record& record) {
+        static const std::set<std::string> directives{"jobt", "geom", "wave", "prof", "cthm", "thrg", "asym", "nprof",
+                                                      "tofrg", "d2tof", "zd2tof", "d2tot", "twoth", "sigma", "gamma",
+                                                      "alfbe", "alfbt", "list_sig_gam_alf_bet_shift", "end"};
+        return directives.contains(record.label);
+    };
+    // The first line is the file's title unless it is already a directive or a row (FullProf's own files title it).
+    if (!records.empty() && records.front().line == 0 &&
+        (records.front().label.empty() ? !records.front().values.error.empty() : !directive(records.front()))) {
+        records.erase(records.begin());
     }
     // The file's Res note is in its heading, before its first directive or row: a note inside a bank is that bank's
     // comment, never the file's.
     std::string text;
     {
-        static const std::set<std::string> heading_ends{"jobt", "geom", "wave", "prof", "cthm", "thrg", "asym", "nprof",
-                                                        "tofrg", "d2tof", "zd2tof", "d2tot", "twoth", "sigma", "gamma",
-                                                        "alfbe", "alfbt", "list_sig_gam_alf_bet_shift", "end",
-                                                        "uvwxyz", "uvwxyz1", "uvwxyz2"};
-        for (std::size_t i = 0; i < file.lines.size(); ++i) {
-            const auto fields = words(file.lines[i]);
-            if (i > 0 && !fields.empty() && (numeric(fields, file.grammar) || heading_ends.contains(lower(fields[0])))) break;
-            text += file.lines[i] + "\n";
-        }
-    }
-    // The first line is the file's title unless it is already a directive or a row (FullProf's own files title it).
-    if (!file.lines.empty()) {
-        static const std::set<std::string> directives{"jobt", "geom", "wave", "prof", "cthm", "thrg", "asym", "nprof",
-                                                      "tofrg", "d2tof", "zd2tof", "d2tot", "twoth", "sigma", "gamma",
-                                                      "alfbe", "alfbt", "list_sig_gam_alf_bet_shift", "end"};
-        const auto fields = words(file.lines.front());
-        if (!fields.empty() && !numeric(fields, file.grammar) && !directives.contains(lower(fields[0]))) file.lines.front().clear();
+        const std::size_t heading_end = [&] {
+            for (const Record& record : records) {
+                if (record.line > 0 && (record.label.empty() || directive(record) || record.label.starts_with("uvwxyz"))) {
+                    return record.line;
+                }
+            }
+            return file.lines.size();
+        }();
+        for (std::size_t i = 0; i < heading_end; ++i) text += file.lines[i] + "\n";
     }
     if (res == 0) res = res_note(text);
     // A Res the caller or the file's note states holds for every bank; otherwise each TOF bank's own lines say
     // whether it is Res=6, so one bank never decides how its siblings are read.
     const bool stated = res != 0;
     bool tof = false, keyword_rows = false;
-    for (const auto& line : file.lines) {
-        const auto fields = words(line);
-        if (fields.empty()) continue;
-        const std::string label = lower(fields[0]);
-        if (label == "d2tof" || label == "zd2tof" || label == "tofrg" || label == "sigma") tof = true;
-        if (numeric(fields, file.grammar) && fields.size() == 6) keyword_rows = true;
+    for (const Record& record : records) {
+        if (record.is("d2tof") || record.is("zd2tof") || record.is("tofrg") || record.is("sigma")) tof = true;
+        if (record.label.empty() && record.values.error.empty() && record.values.numbers.size() == 6) keyword_rows = true;
     }
     if (res == 0) res = tof ? 5 : (keyword_rows ? 1 : 4);
     if (res < 1 || res > 6) throw IoError(path + ": Res=" + std::to_string(res) + " is not an instrument resolution file");
@@ -442,40 +596,33 @@ InstrumentFile read_irf(const std::string& path, int res) {
     }
     std::vector<Bank> banks;
     if (!tof) {
-        banks.push_back(cw_bank(file, res));
+        banks.push_back(cw_bank(file, records, res));
     } else {
         // A bank starts at each NPROF (or the file's start).
         std::vector<std::size_t> starts;
-        for (std::size_t i = 0; i < file.lines.size(); ++i) {
-            const auto fields = words(file.lines[i]);
-            if (!fields.empty() && lower(fields[0]) == "nprof") starts.push_back(i);
+        for (std::size_t r = 0; r < records.size(); ++r) {
+            if (records[r].is("nprof")) starts.push_back(r);
         }
         if (starts.empty() || starts.front() != 0) starts.insert(starts.begin(), 0);
-        // A leading part with no TOF directive is the title.
         std::vector<std::pair<std::size_t, std::size_t>> parts;
         for (std::size_t k = 0; k < starts.size(); ++k) {
-            parts.emplace_back(starts[k], k + 1 < starts.size() ? starts[k + 1] : file.lines.size());
-        }
-        if (parts.size() > 1) {
-            bool title = true;
-            for (std::size_t i = parts[0].first; i < parts[0].second; ++i) {
-                const auto fields = words(file.lines[i]);
-                if (!fields.empty()) title = false;
-            }
-            if (title) parts.erase(parts.begin());
+            parts.emplace_back(starts[k], k + 1 < starts.size() ? starts[k + 1] : records.size());
         }
         const auto crossover = [&](std::size_t from, std::size_t to) {
-            for (std::size_t i = from; i < to; ++i) {
-                const auto fields = words(file.lines[i]);
-                if (fields.empty()) continue;
-                const std::string label = lower(fields[0]);
-                if (label == "d2tot" || (label == "nprof" && fields.size() > 1 && fields[1] == "10")) return true;
+            for (std::size_t r = from; r < to; ++r) {
+                const Record& record = records[r];
+                if (record.is("d2tot") ||
+                    (record.is("nprof") && !record.values.spelled.empty() && record.values.spelled[0] == "10")) {
+                    return true;
+                }
             }
             return false;
         };
         for (const auto& [from, to] : parts) {
             const int own = stated ? res : (crossover(from, to) ? 6 : 5);
-            banks.push_back(compose_bank(parts.size(), [&, from = from, to = to, own] { return tof_bank(file, from, to, own); }));
+            banks.push_back(compose_bank(parts.size(), [&, from = from, to = to, own] {
+                return tof_bank(file, records, from, to, own);
+            }));
         }
     }
     for (std::size_t k = 0; k < banks.size(); ++k) {
