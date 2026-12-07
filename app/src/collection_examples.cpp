@@ -311,7 +311,10 @@ void CollectionExamples::fetchFilesAt(const QString& id, const QStringList& base
         auto next = std::make_shared<std::function<void(std::size_t)>>();
         // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the lambda; the analyzer does not follow libc++'s release of it
         *next = [receiver, id, bases, at, base, done, files, listed, next](std::size_t i) {
-            if (!receiver) return;
+            if (!receiver) {
+                *next = nullptr;  // the receiver is gone: the chain lets itself go too
+                return;
+            }
             if (i == listed.size()) {
                 done(files, {});
                 *next = nullptr;  // the chain held itself; let it go
@@ -352,7 +355,10 @@ void CollectionExamples::fetchWebFiles(const QString& address, const FilesDone& 
     auto next = std::make_shared<std::function<void(std::size_t)>>();
     // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the lambda; the analyzer does not follow libc++'s release of it
     *next = [receiver, done, files, located, next](std::size_t i) {
-        if (!receiver) return;
+        if (!receiver) {
+            *next = nullptr;  // the receiver is gone: the chain lets itself go too
+            return;
+        }
         if (i == located->size()) {
             done(files, {});
             *next = nullptr;
@@ -379,7 +385,10 @@ void CollectionExamples::fetchWebFiles(const QString& address, const FilesDone& 
     auto step = std::make_shared<std::function<void()>>();
     // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the lambda; the analyzer does not follow libc++'s release of it
     *step = [receiver, resolve, files, located, next, step, done, address] {
-        if (!receiver) return;
+        if (!receiver) {
+            *step = nullptr;  // the receiver is gone: the chain lets itself go too
+            return;
+        }
         if (resolve->done()) {
             *step = nullptr;
             if (!resolve->ok()) return done({}, QString::fromStdString(resolve->error()));

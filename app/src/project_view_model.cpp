@@ -2658,7 +2658,10 @@ void ProjectViewModel::completeServedSeries(std::function<void(const QString&)> 
     const std::string path = served_series_;
     auto next = std::make_shared<std::uint64_t>(0);
     auto attempt = std::make_shared<std::function<void()>>();
-    *attempt = [this, self, path, next, attempt, done] {
+    // The attempt holds itself weakly: only a retry waiting for a block keeps it, so it is freed once it succeeds,
+    // fails or finds the project gone.
+    const std::weak_ptr<std::function<void()>> itself = attempt;
+    *attempt = [this, self, path, next, itself, done] {
         if (!self || retired_) return;
         const auto fail = [this, &done](const QString& why) {
             if (done) done(tr("The series could not be downloaded whole: %1").arg(why));
@@ -2669,10 +2672,12 @@ void ProjectViewModel::completeServedSeries(std::function<void(const QString&)> 
             const auto unwait = qScopeGuard([this] { range_fetcher_->setWaitable(false); });
             edi::nexus::fetch_remaining(path, *next, next.get());
         } catch (const RangePending&) {
+            const std::shared_ptr<std::function<void()>> retry = itself.lock();
+            if (!retry) return;
             auto once = std::make_shared<QMetaObject::Connection>();
-            *once = connect(range_fetcher_, &RangeFetcher::rangeArrived, this, [once, attempt] {
+            *once = connect(range_fetcher_, &RangeFetcher::rangeArrived, this, [once, retry] {
                 QObject::disconnect(*once);
-                (*attempt)();
+                (*retry)();
             });
             return;
         } catch (const std::exception& error) {
