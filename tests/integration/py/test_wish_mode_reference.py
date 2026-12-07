@@ -21,6 +21,19 @@ def test_wish_fullprof_inputs_and_outputs_retain_their_capture_digests():
         'The WISH reference identifies the executable that produced its amplitudes'
     )
 
+    bank_manifest = json.loads((ref.FIXED_PROFILES / 'manifest.json').read_text())
+    assert bank_manifest['frozen_control_sha256'] == manifest['files']['fixed/input.pcr'], (
+        'The one-pattern profiles originate from the frozen four-bank control'
+    )
+    assert [row['pattern'] for row in bank_manifest['profiles']] == list(range(1, 5)), (
+        'The WISH manifest identifies one independent capture for each PCR pattern'
+    )
+    for row in bank_manifest['profiles']:
+        profile = ref.FIXED_PROFILES / row['profile']
+        assert hashlib.sha256(profile.read_bytes()).hexdigest() == row['profile_sha256'], (
+            'Each fixed WISH bank retains its independent FullProf profile bytes'
+        )
+
 
 def test_wish_profiles_are_fixed_and_the_fit_reports_mode_uncertainties():
     counts = re.findall(

@@ -1,0 +1,62 @@
+{
+  "captured_utc": "2026-12-06T00:24:24.012461+00:00",
+  "version": "8.50 - Jun2026-ILL JRC",
+  "executable": "$FULLPROF/fp2k",
+  "executable_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
+  "command": "printf 'wish\\n\\n' | fp2k",
+  "environment": [
+    "FULLPROF"
+  ],
+  "frozen_control_sha256": "6cc251ac58c03a761154341bb3531c6c1d3a6578e2dd8e76b97dedb1c044a0a6",
+  "parameters": 0,
+  "profiles": [
+    {
+      "pattern": 1,
+      "input_sha256": "066add0b27a5387e9de327070b4a9c78b5f545bc2fac24cb851c188ecfa0d282",
+      "companions": {
+        "44565-5_6raw.gss": "2709cff7d6ed136358ab9492390da27249134168d3bb48eebd7d4485b58f273f",
+        "TOF_irf_LookUpTable.irf": "60f40070bb9ac5bb33cf035568f2b3b547190c565eba7b3775db5eafbffe76e0",
+        "TOF_irf_ShapePar.irf": "148b718c514950b6d4839ae88977f663d98d3bb7529a30a4e4b53fb8f69c3641"
+      },
+      "exit_code": 174,
+      "profile": "wish_01.plt",
+      "profile_sha256": "7166d346b08035e30dca07035dcda3483f15a8e1d0ed1292237a2ec80fed079e"
+    },
+    {
+      "pattern": 2,
+      "input_sha256": "553508c9f7ad0d10ad499d89455b816fada9f6d0feb9aeb6af8469935426b127",
+      "companions": {
+        "44565-4_7raw.gss": "9bfadc37f3dc08ba76057a523c7b64415110c54473ebade58ed1f4c396a21946",
+        "TOF_irf_LookUpTable.irf": "60f40070bb9ac5bb33cf035568f2b3b547190c565eba7b3775db5eafbffe76e0",
+        "TOF_irf_ShapePar.irf": "148b718c514950b6d4839ae88977f663d98d3bb7529a30a4e4b53fb8f69c3641"
+      },
+      "exit_code": 174,
+      "profile": "wish_02.plt",
+      "profile_sha256": "a9c6eb6ab0459df8abf1ea2976e44aaa6c864e1c1cb6a1845cbb554f9845652c"
+    },
+    {
+      "pattern": 3,
+      "input_sha256": "106cddc3fdf456a070b0e19a91726c4f3439e0e6586eaae9965b5cacedd245f7",
+      "companions": {
+        "44565-3_8raw.gss": "db31000d43c81e2a6d8d8a2a2a7e70a6021aa7516d5d4f58584ad7e9d4fc4319",
+        "TOF_irf_LookUpTable.irf": "60f40070bb9ac5bb33cf035568f2b3b547190c565eba7b3775db5eafbffe76e0",
+        "TOF_irf_ShapePar.irf": "148b718c514950b6d4839ae88977f663d98d3bb7529a30a4e4b53fb8f69c3641"
+      },
+      "exit_code": 174,
+      "profile": "wish_03.plt",
+      "profile_sha256": "1eb673a5b9d09df011232e0c451a9e4d3adba6bf516be2b596b4d2735bf273a0"
+    },
+    {
+      "pattern": 4,
+      "input_sha256": "1cbf07b6a4ad76fb4241ba165dc997ddefd9a8b9625244df8b05fd75055b55b3",
+      "companions": {
+        "44565-2_9raw.gss": "a7469795e4645ef93843bbc1e6de21f76e6b05b2baf101190590d0c98122b4fa",
+        "TOF_irf_LookUpTable.irf": "60f40070bb9ac5bb33cf035568f2b3b547190c565eba7b3775db5eafbffe76e0",
+        "TOF_irf_ShapePar.irf": "148b718c514950b6d4839ae88977f663d98d3bb7529a30a4e4b53fb8f69c3641"
+      },
+      "exit_code": 174,
+      "profile": "wish_04.plt",
+      "profile_sha256": "0a0f03f9d1957d3f999d79f5433714935fcc19d0c4181f53b2a4f2509048a17b"
+    }
+  ]
+}

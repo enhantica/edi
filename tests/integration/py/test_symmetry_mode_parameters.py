@@ -2,9 +2,17 @@
 
 import importlib
 import math
+from contextlib import suppress
 from pathlib import Path
 
+import gemmi
+import numpy as np
 import pytest
+from edi.verification import restrict_to_included
+
+from tests.conftest import corpus_case_dir
+from tests.fixtures.magnetic_pnma import reference
+from tests.fixtures.symmetry_mode_fitting import rotational as ref
 
 ROOT = Path(__file__).resolve().parents[3]
 REFERENCE = ROOT / 'tests/fixtures/magnetic_modes/cosio-nonzero-algebraic.mcif'
@@ -69,15 +77,19 @@ def test_nonfinite_amplitude_edit_preserves_the_model():
 
 def test_imported_mode_amplitudes_survive_project_save_and_reopen(tmp_path):
     api = importlib.import_module(API)
-    project = api.Project()
-    project.structures.add(load_structure())
-    parameters = amplitudes(project.structures[0])
+    structure_name = 'isodistort-output'
+    experiment = (
+        (reference.ROOT / 'experiment.edi').read_text().replace('\ncosio ', f'\n{structure_name} ')
+    )
+    source = reference.project(tmp_path / 'input', REFERENCE.read_text(), experiment)
+    project = api.Project.load(source)
+    parameters = amplitudes(project.structures[structure_name])
     parameters[1].value = -2.5
     parameters[1].free = True
     destination = tmp_path / 'mode-project'
     project.save_as(destination)
     reopened = api.Project.load(destination)
-    restored = amplitudes(reopened.structures[0])
+    restored = amplitudes(reopened.structures[structure_name])
     assert [parameter.value for parameter in restored] == pytest.approx([0, -2.5, 0, 2]), (
         'A saved mode-based project retains the edited amplitudes in its imported basis'
     )
@@ -102,4 +114,106 @@ def test_monoclinic_spherical_coordinates_use_the_cartesian_metric():
     actual = (spherical.modulus.value, spherical.polar.value, spherical.azimuth.value)
     assert actual == pytest.approx(expected, abs=1e-10), (
         'Spherical coordinates use unit crystal axes and the monoclinic metric in degrees'
+    )
+
+
+def test_a_crysta_fitted_spherical_project_opens_with_its_physical_moment(tmp_path):
+    api = importlib.import_module(API)
+    source = ROOT / 'tests/fixtures/symmetry_mode_fitting/crysta-spherical-fit'
+    project = api.Project.load(source)
+    moment = project.structure.atom_site_moment['A']
+    polar, azimuth = map(math.radians, [50, 33])
+    x = 1.2 * math.sin(polar) * math.cos(azimuth)
+    y = 1.2 * math.sin(polar) * math.sin(azimuth)
+    z = 1.2 * math.cos(polar)
+    angle = math.radians(105)
+    expected = [x - z / math.tan(angle), y, z / math.sin(angle)]
+    assert project.structure.cell.angle_beta.value == pytest.approx(105, abs=1e-4), (
+        'The interchange preserves the fitted cell angle'
+    )
+    assert [getattr(moment, 'crystalaxis_' + axis).value for axis in 'xyz'] == pytest.approx(
+        expected, abs=1e-5
+    ), 'Opening the fitted spherical row recovers the independent moment in the native cell'
+    project.analysis.calculate()
+    data = project.experiments['bank'].data
+    observed = np.asarray(data.intensity_meas)
+    calculated = np.asarray(data.intensity_calc)
+    assert np.linalg.norm(calculated - observed) < 1e-4 * np.linalg.norm(observed), (
+        'The imported fitted cell and moment reproduce the independently authored peak'
+    )
+    output = tmp_path / 'saved'
+    project.save_as(output)
+    moment = api.Project.load(output).structure.atom_site_moment['A']
+    assert [getattr(moment, 'crystalaxis_' + axis).value for axis in 'xyz'] == pytest.approx(
+        expected, abs=1e-5
+    ), 'Saving and reopening in edi preserves the physically fitted magnetic moment'
+
+
+@pytest.mark.parametrize('case', ['rotational-only', 'mixed'])
+@pytest.mark.parametrize('route', ['project', 'factory'])
+def test_rotations_never_enter_the_generic_free_set(tmp_path, case, route):
+    api = importlib.import_module(API)
+    folder = ref.project(tmp_path / 'input', case)
+    if route == 'project':
+        project = api.Project.load(folder)
+        structure = project.structures[ref.STRUCTURE]
+    else:
+        text = (folder / 'structures/cosio.edi').read_text()
+        structure = api.StructureFactory.from_cif_str(text)
+    mode_rows = [parameter for parameter in structure.parameters if parameter.name == 'value']
+    editable = []
+    for parameter in mode_rows:
+        with suppress(ValueError, RuntimeError):
+            parameter.free = True
+        if parameter.free:
+            editable.append(parameter.value)
+            parameter.free = False
+        assert parameter.free is False, 'The generic path can leave every mode fixed'
+    source = reference.columns(ref.CHILD)
+    families = () if case == 'rotational-only' else ('displacive', 'occupancy', 'strain')
+    expected = [
+        float(value) for family in families for value in source[f'_iso_{family}mode_value']
+    ]
+    assert sorted(editable) == pytest.approx(sorted(expected), abs=1e-8), (
+        'The editable set matches the external fit families and excludes every rotational mode'
+    )
+
+
+@pytest.mark.parametrize('case', ['rotational-only', 'mixed'])
+def test_signed_rotations_survive_calculate_fit_save_and_reopen(tmp_path, case):
+    api = importlib.import_module(API)
+    experiment_file = corpus_case_dir('cosio-d20-s4') / 'project/experiments/d20.edi'
+    source = ref.project(tmp_path / 'input', case, experiment=experiment_file.read_text())
+    project = api.Project.load(source)
+    experiment = project.experiments['d20']
+    project.analysis.calculate()
+    calculated = restrict_to_included(experiment, experiment.data.intensity_calc)
+    assert np.all(np.isfinite(calculated)) and np.any(calculated != 0), (
+        'The imported project calculates a finite, nonzero powder signal'
+    )
+    for parameter in project.parameters:
+        if parameter.free:
+            parameter.free = False
+    free_scale = experiment.linked_structures[ref.STRUCTURE].scale
+    free_scale.free = True
+    assert project.analysis.fit().iterations > 0, (
+        'The solver takes a step with the linked scale as its only free parameter'
+    )
+    assert math.isfinite(free_scale.value), 'The powder fit completes with the linked scale free'
+
+    output = tmp_path / 'saved'
+    project.save_as(output)
+    saved = output / 'structures' / f'{ref.STRUCTURE}.edi'
+    block = gemmi.cif.read_file(str(saved)).sole_block()
+    amplitudes = [gemmi.cif.as_number(v) for v in block.find_values('_iso_rotationalmode_value')]
+    assert amplitudes == pytest.approx(ref.ROTATIONS, abs=1e-8), (
+        'Exactly one rotational declaration preserves every externally authored signed amplitude'
+    )
+    reopened = api.Project.load(output)
+    reopened.analysis.calculate()
+    reopened_experiment = reopened.experiments['d20']
+    actual = restrict_to_included(reopened_experiment, reopened_experiment.data.intensity_calc)
+    expected = restrict_to_included(experiment, experiment.data.intensity_calc)
+    assert actual == pytest.approx(expected, rel=1e-6), (
+        'Reopening preserves the fitted powder signal and its operative rows'
     )

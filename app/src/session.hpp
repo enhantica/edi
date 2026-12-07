@@ -362,6 +362,8 @@ class Session : public QObject {
     // title, and a value in the item's display format. `uid` is `category.name`; `variant` the token its label or
     // format depends on (an ADP's type). An item the dictionary lacks shows its uid, so the page still reads.
     Q_INVOKABLE QString label(const QString& uid, const QString& variant = QString()) const;
+    // An irrep label as the app shows it (irrep_label.hpp).
+    Q_INVOKABLE QString irrepLabel(const QString& irrep) const;
     Q_INVOKABLE QString units(const QString& uid, const QString& variant = QString()) const;
     Q_INVOKABLE QString tooltip(const QString& uid, const QString& variant = QString()) const;
     Q_INVOKABLE QString optionLabel(const QString& uid, const QString& token) const;

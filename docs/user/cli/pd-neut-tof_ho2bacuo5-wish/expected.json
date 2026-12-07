@@ -1,0 +1,129 @@
+{
+  "schema": 1,
+  "source": {
+    "pins": {
+      "commit": "b33c078761f25d7979211c203167be28151aac2d",
+      "reason": "First fit of the FullProf WISH example, measured with python -m edi fit --report machine linked against crysta 72fc164a2. See PROVENANCE.md.",
+      "kind": "measured"
+    },
+    "engine": "FullProf 8.50 (the magnetic mode amplitudes and the free-parameter count); edi regression pins for the convergence facts",
+    "artifact": "machine record (python -m edi fit --report machine)",
+    "provenance": "PROVENANCE.md"
+  },
+  "quantities": {
+    "n_free": {
+      "value": 248.0,
+      "kind": "reference",
+      "tol_abs": 0.0,
+      "tol_rel": null
+    },
+    "param.Ho2BaCuO5.iso_magneticmode.1.value.value": {
+      "value": 1.515543,
+      "kind": "reference",
+      "tol_abs": 0.169,
+      "tol_rel": null
+    },
+    "param.Ho2BaCuO5.iso_magneticmode.2.value.value": {
+      "value": 14.210485,
+      "kind": "reference",
+      "tol_abs": 0.846,
+      "tol_rel": null
+    },
+    "param.Ho2BaCuO5.iso_magneticmode.3.value.value": {
+      "value": -3.182531,
+      "kind": "reference",
+      "tol_abs": 0.2125,
+      "tol_rel": null
+    },
+    "param.Ho2BaCuO5.iso_magneticmode.4.value.value": {
+      "value": 0.148754,
+      "kind": "reference",
+      "tol_abs": 0.1184,
+      "tol_rel": null
+    },
+    "param.Ho2BaCuO5.iso_magneticmode.5.value.value": {
+      "value": -0.097716,
+      "kind": "reference",
+      "tol_abs": 0.0609,
+      "tol_rel": null
+    },
+    "param.Ho2BaCuO5.iso_magneticmode.6.value.value": {
+      "value": 0.171834,
+      "kind": "reference",
+      "tol_abs": 0.0976,
+      "tol_rel": null
+    },
+    "param.Ho2BaCuO5.iso_magneticmode.8.value.value": {
+      "value": -1.651955,
+      "kind": "reference",
+      "tol_abs": 0.1227,
+      "tol_rel": null
+    },
+    "param.Ho2BaCuO5.iso_magneticmode.9.value.value": {
+      "value": 0.188733,
+      "kind": "reference",
+      "tol_abs": 0.1003,
+      "tol_rel": null
+    },
+    "param.Ho2BaCuO5.iso_magneticmode.13.value.value": {
+      "value": 6.879678,
+      "kind": "reference",
+      "tol_abs": 0.4177,
+      "tol_rel": null
+    },
+    "param.Ho2BaCuO5.iso_magneticmode.14.value.value": {
+      "value": 5.557759,
+      "kind": "reference",
+      "tol_abs": 0.3343,
+      "tol_rel": null
+    },
+    "param.Ho2BaCuO5.iso_magneticmode.15.value.value": {
+      "value": 2.642788,
+      "kind": "reference",
+      "tol_abs": 0.1737,
+      "tol_rel": null
+    },
+    "param.Ho2BaCuO5.iso_magneticmode.16.value.value": {
+      "value": -24.601079,
+      "kind": "reference",
+      "tol_abs": 1.4139,
+      "tol_rel": null
+    },
+    "param.Ho2BaCuO5.iso_magneticmode.17.value.value": {
+      "value": -0.080679,
+      "kind": "reference",
+      "tol_abs": 0.0656,
+      "tol_rel": null
+    },
+    "param.Ho2BaCuO5.iso_magneticmode.18.value.value": {
+      "value": 1.271213,
+      "kind": "reference",
+      "tol_abs": 0.0909,
+      "tol_rel": null
+    },
+    "iterations": {
+      "value": 1.0,
+      "kind": "regression-pin",
+      "tol_abs": 0.0,
+      "tol_rel": null
+    },
+    "n_points_fitted": {
+      "value": 13426.0,
+      "kind": "regression-pin",
+      "tol_abs": 0.0,
+      "tol_rel": null
+    },
+    "reduced_chi_square": {
+      "value": 5.732052006,
+      "kind": "regression-pin",
+      "tol_abs": 0.0001,
+      "tol_rel": null
+    },
+    "rwp": {
+      "value": 0.03157760219,
+      "kind": "regression-pin",
+      "tol_abs": 1e-06,
+      "tol_rel": null
+    }
+  }
+}
