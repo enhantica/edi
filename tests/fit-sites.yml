@@ -8,7 +8,7 @@ sites:
     why: The two-phase SEPD project is an exact historical fit-identity input.
   - file: tests/system/py/test_balzar_ceria_fit.py
     generated_projects: sample_broadening/balzar/generate.py
-    why: Balzar D1A annealed and broadened observations independently constrain ceria apparent sizes.
+    why: Annealed and broadened Birmingham, D1A and HRPD observations independently constrain ceria apparent sizes.
   - file: tests/system/py/test_microstructure_switch.py
     generated_projects: model_switch/generate.py
     why: A fit of an independently generated out-of-domain sphere must explain its refusal.

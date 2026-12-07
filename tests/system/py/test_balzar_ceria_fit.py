@@ -1,4 +1,4 @@
-"""Calibrate D1A against Balzar's annealed standard, then recover ceria sizes."""
+"""Calibrate against Balzar's annealed standards, then recover ceria sizes."""
 
 from pathlib import Path
 
@@ -86,4 +86,67 @@ def test_d1a_broadened_ceria_recovers_balzar_sizes(tmp_path, model):
             rtol=0.10,
             atol=0,
             err_msg=f'The D1A {quantity}-weighted size matches zero-strain Balzar Table 3',
+        )
+
+
+def _calibrate_round_robin(tmp_path_factory, beam):
+    standard = _load(tmp_path_factory.mktemp(beam), f'{beam}-annealed')
+    for site in standard.structure.atom_sites:
+        site.adp_iso.free = False
+    result = standard.fit()
+    assert result.converged and result.iterations > 0 and result.rwp < 0.2, (
+        f'{beam}: the independently measured annealed standard must calibrate the instrument'
+    )
+    return standard
+
+
+@pytest.fixture(scope='module')
+def calibrated_round_robin(tmp_path_factory):
+    return {
+        beam: _calibrate_round_robin(tmp_path_factory, beam) for beam in ('birmingham', 'hrpd')
+    }
+
+
+@pytest.mark.parametrize('beam', ['birmingham', 'hrpd'])
+@pytest.mark.parametrize('model', ['isotropic', 'ellipsoid'])
+def test_measured_ceria_recovers_published_zero_strain_sizes(
+    tmp_path, calibrated_round_robin, beam, model
+):
+    standard = calibrated_round_robin[beam]
+    sample = _load(tmp_path, f'{beam}-{model}')
+    width_names = GENERATOR['BIRMINGHAM_WIDTHS' if beam == 'birmingham' else 'HRPD_WIDTHS']
+    for name in width_names:
+        parameter = getattr(sample.experiment.peak, name)
+        parameter.value = getattr(standard.experiment.peak, name).value
+        assert not parameter.free, f'{beam}: instrument widths stay fixed in the broadened fit'
+    if beam == 'hrpd':
+        sample.structure.cell.length_a.value = standard.structure.cell.length_a.value
+        sample.experiment.linked_structure.scale.value = (
+            standard.experiment.linked_structure.scale.value
+        )
+        for site in sample.structure.atom_sites:
+            site.adp_iso.free = False
+        for name in ('linear', 'quadratic', 'offset'):
+            tag = f'calib_d_to_tof_{name}'
+            getattr(sample.experiment.instrument, tag).value = getattr(
+                standard.experiment.instrument, tag
+            ).value
+    result = sample.fit()
+    assert result.converged and result.iterations > 0 and result.rwp < 0.2, (
+        f'{beam}: the broadened data determine size with calibrated widths and zero strain'
+    )
+    sizes = sample.experiment.apparent_sizes('ceria')
+    # Table 3 gives standard uncertainties of about 5% for both estimators.
+    reference = GENERATOR['REFERENCE'][f'{beam}_zero_strain_table_3_nm']
+    for quantity, published in reference.items():
+        values = sizes['size_lvol' if quantity == 'volume' else 'size_larea']
+        assert len(values) > 5 and np.isfinite(values).all(), (
+            f'{beam}: multiple powder reflections must report finite apparent sizes'
+        )
+        np.testing.assert_allclose(
+            values,
+            published,
+            rtol=0.10,
+            atol=0,
+            err_msg=f'{beam}: {quantity}-weighted size matches zero-strain Balzar Table 3',
         )

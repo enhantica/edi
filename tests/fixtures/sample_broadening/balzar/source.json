@@ -8,6 +8,42 @@
     "hewbr.xy": {
       "url": "https://mysite.du.edu/~balzar/hewbr.xy",
       "sha256": "0f7aa78511e719c64538035ba8d87eff920217bc8eef5c90cc0f94d340c2ae8e"
+    },
+    "langfsh1.xy": {
+      "url": "https://mysite.du.edu/~balzar/langfsh1.xy",
+      "sha256": "8b4c0562e3c25f2ed33bade08f03ba990f693c219f991bd408f73b2c6e7c8e9f"
+    },
+    "langfsh2.xy": {
+      "url": "https://mysite.du.edu/~balzar/langfsh2.xy",
+      "sha256": "87fc1b17a7f17d441333eafea2aec7ad21cff1e25cb89c1bab915585868be963"
+    },
+    "langfsh3.xy": {
+      "url": "https://mysite.du.edu/~balzar/langfsh3.xy",
+      "sha256": "387563d40cb287b0fc528616e38a65cf383382ed26927aca81cfaa3b277867ab"
+    },
+    "langfbr1.xy": {
+      "url": "https://mysite.du.edu/~balzar/langfbr1.xy",
+      "sha256": "4c84a0fb8546bc04c12d86316b3eaa00bced244df875ce92af73d400beda6820"
+    },
+    "langfbr2.xy": {
+      "url": "https://mysite.du.edu/~balzar/langfbr2.xy",
+      "sha256": "fbe42f048ef653731ebc767467d2a0b5fd0ed537c341901ed50b0a0379f812e4"
+    },
+    "langfbr3.xy": {
+      "url": "https://mysite.du.edu/~balzar/langfbr3.xy",
+      "sha256": "ef3d0f202bf1f88cd6adc7d92cbce56906cb358cca7e1c5b0ed490f785741068"
+    },
+    "daymsh.gs": {
+      "url": "https://mysite.du.edu/~balzar/daymsh.gs",
+      "sha256": "1dbdee4041c7c6fbe5157ea8861e30cf1253e95e7648e334cc81359b40ad0b50"
+    },
+    "daymbr.gs": {
+      "url": "https://mysite.du.edu/~balzar/daymbr.gs",
+      "sha256": "f44fe1103eafd9745c409bf1140e2084834095e53c61bafa5137e846bbb0a891"
+    },
+    "isishrpd.ins": {
+      "url": "https://mysite.du.edu/~balzar/isishrpd.ins",
+      "sha256": "5b60b8d195b599fcc3799f42b23826c529f4d0d532d901ca22cf890177cf260c"
     }
   },
   "d1a_zero_strain_table_3_nm": {
@@ -17,5 +53,13 @@
   "d1a_zero_strain_table_4_nm": {
     "volume": 22.0,
     "su": 0.2
+  },
+  "birmingham_zero_strain_table_3_nm": {
+    "volume": 22.8,
+    "area": 15.9
+  },
+  "hrpd_zero_strain_table_3_nm": {
+    "volume": 24.0,
+    "area": 17.7
   }
 }

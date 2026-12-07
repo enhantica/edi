@@ -10,11 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-07T06:09:05Z
+# measured_utc = 2026-12-07T10:43:11Z
 #
-# Recorded from: measured test run (1 focused timing)
-# Collected tests: 277924; with a reported duration: 95822
-# Module-scoped fixture costs recorded: 244
+# Recorded from: measured test run (4 focused timings)
+# Collected tests: 277931; with a reported duration: 95829
+# Module-scoped fixture costs recorded: 245
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 277907
+# inventory_python = 277914
 # inventory_cpp = 17
-# inventory_measured = 198381
+# inventory_measured = 198388
 # inventory_unmeasured = 79543
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 95999
+# inventory_pr_python = 96006
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -196233,6 +196233,10 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_background_estimate_series_cl
 0.542	tests/system/py/test_backlogged_frames.py::test_backlogged_frames_keep_their_own_file_and_points
 1.230	tests/system/py/test_balzar_ceria_fit.py::test_d1a_broadened_ceria_recovers_balzar_sizes[ellipsoid]
 1.590	tests/system/py/test_balzar_ceria_fit.py::test_d1a_broadened_ceria_recovers_balzar_sizes[isotropic]
+0.660	tests/system/py/test_balzar_ceria_fit.py::test_measured_ceria_recovers_published_zero_strain_sizes[ellipsoid-birmingham]
+2.380	tests/system/py/test_balzar_ceria_fit.py::test_measured_ceria_recovers_published_zero_strain_sizes[ellipsoid-hrpd]
+0.717	tests/system/py/test_balzar_ceria_fit.py::test_measured_ceria_recovers_published_zero_strain_sizes[isotropic-birmingham]
+2.660	tests/system/py/test_balzar_ceria_fit.py::test_measured_ceria_recovers_published_zero_strain_sizes[isotropic-hrpd]
 0.000	tests/system/py/test_beer_fullprof_agreement.py::test_beer_fit_agrees_with_every_fullprof_parameter
 0.000	tests/system/py/test_beer_fullprof_agreement.py::test_delivered_beer_project_preserves_shared_biso_and_free_set
 0.000	tests/system/py/test_beer_fullprof_agreement.py::test_fullprof_beer_reference_preserves_all_independent_variables
@@ -278063,6 +278067,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 2.937	tests/system/py/test_atom_position_contract.py
 # module-cost: 8.499	tests/system/py/test_atomic_displacement_count.py
 # module-cost: 64.108	tests/system/py/test_backlogged_frames.py
+# module-cost: 5.623	tests/system/py/test_balzar_ceria_fit.py
 # module-cost: 3.785	tests/system/py/test_c09_t9_output_contract_and_cli.py
 # module-cost: 0.228	tests/system/py/test_c11_t62_native_scan_io.py
 # module-cost: 8.437	tests/system/py/test_c13_t14_fast_ci.py
