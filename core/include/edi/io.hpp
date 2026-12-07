@@ -552,7 +552,7 @@ DataKind data_kind(const BraggPdExperiment& experiment);
 /// Turns a pattern a load kept in its file's axis (ExperimentBase::pending_axis) into the experiment's x with the
 /// experiment's own wavelength or d-to-TOF conversion, as a NeXus read does; nothing when none is pending. Throws
 /// naming the value still missing or a point the wavelength does not reach.
-void convert_pending_axis(ExperimentBase& experiment);
+void convert_pending_axis(BraggPdExperiment& experiment);
 /// The experiment's own wavelength and d-to-TOF conversion, each left empty while it is the start value nobody set
 /// (ADR-0126): what a NeXus axis conversion falls back on.
 InstrumentPreset experiment_calibration(const BraggPdExperiment& experiment);

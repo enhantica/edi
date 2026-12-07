@@ -4092,24 +4092,23 @@ InstrumentPreset experiment_calibration(const BraggPdExperiment& experiment) {
     return known;
 }
 
-void convert_pending_axis(ExperimentBase& experiment) {
+void convert_pending_axis(BraggPdExperiment& experiment) {
     if (experiment.pending_axis.empty()) return;
-    auto* powder = dynamic_cast<BraggPdExperiment*>(&experiment);
-    if (powder == nullptr || !powder->data) throw std::invalid_argument("no pattern waits for its axis");
+    if (!experiment.data) throw std::invalid_argument("no pattern waits for its axis");
     nexus::Layout layout;
     layout.kind = experiment.pending_axis == "Q" ? nexus::Axis::Q : nexus::Axis::DSpacing;
     layout.units = layout.kind == nexus::Axis::Q ? "1/Angstrom" : "Angstrom";
     layout.axis = experiment.data_file.empty() ? std::string("the file's axis") : experiment.data_file + "'s axis";
-    const BeamModeEnum mode = powder->effective_beam_mode();
+    const BeamModeEnum mode = experiment.effective_beam_mode();
     const bool cw = mode == BeamModeEnum::CONSTANT_WAVELENGTH;
-    PdDataBase& data = *powder->data;
+    PdDataBase& data = *experiment.data;
     const std::optional<std::vector<double>>& x = cw ? data.two_theta : data.time_of_flight;
     if (!x) throw std::invalid_argument("no pattern waits for its axis");
     nexus::Rows rows;
     rows.x = *x;
     rows.y = static_cast<const std::vector<double>&>(data.intensity_meas);
     rows.sigma = static_cast<const std::vector<double>&>(data.intensity_meas_su);
-    to_experiment_axis(layout, experiment_calibration(*powder), mode, rows);
+    to_experiment_axis(layout, experiment_calibration(experiment), mode, rows);
     (cw ? data.two_theta : data.time_of_flight) = std::move(rows.x);
     data.intensity_meas = std::move(rows.y);
     data.intensity_meas_su = std::move(rows.sigma);

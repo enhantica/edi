@@ -368,7 +368,7 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
         throw std::invalid_argument("the " + value.label + " of '" + experiment.name.value() +
                                     "' is not known: enter it before loading measured data");
     // A NeXus Q or d axis kept for the answers above becomes the experiment's x now.
-    convert_pending_axis(experiment);
+    convert_pending_axis(*project.experiments[index]);
     if (!measured(experiment)) return outcome;
     // The background belongs to a powder pattern; a single crystal's reflections have none to estimate. A single
     // crystal's load runs the scale only, neither the regions nor the background (the owner, 2026-12-03).
