@@ -9210,9 +9210,10 @@ void ProjectViewModel::keepStructureView() {
 }
 
 QString ProjectViewModel::applyText(const QString& file, const QString& text) {
-    // A category the dictionary does not hold is a mistake, which the reader would pass over.
+    // The structure reader also holds imported ISODISTORT loops. The readback below checks those items.
+    const bool structure_file = file.startsWith(QStringLiteral("structures/"));
     for (const std::string& id : edi::text_category_ids(text.toStdString())) {
-        if (edi::category_label(id).empty()) {
+        if (!(structure_file && id.starts_with("iso_")) && edi::category_label(id).empty()) {
             return tr("Unknown category '_%1'").arg(QString::fromStdString(id));
         }
     }
