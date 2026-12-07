@@ -13176,11 +13176,10 @@ std::string magnetic_candidate_moments(const MagneticCandidateGraph& graph, std:
     if (!graph.engine || node >= graph.engine->graph.classes.size()) {
         throw std::invalid_argument("no such magnetic group");
     }
-    const crysta::Structure child = crysta::magnetic_structure_from_parent(
-        graph.engine->parent, graph.engine->graph, node, graph.sites, false, "candidate");
     std::string out;
-    for (const crysta::AtomSiteMoment& row : child.atom_site_moment) {
-        out += (out.empty() ? "" : " · ") + row.site_id.value() + " " + crysta::symmform_of(child, row);
+    for (const auto& [label, form] : crysta::magnetic_child_moment_forms(
+             graph.engine->parent, graph.engine->graph, node, graph.sites)) {
+        out += (out.empty() ? "" : " · ") + label + " " + form;
     }
     return out;
 }

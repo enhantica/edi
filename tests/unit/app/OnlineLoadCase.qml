@@ -360,12 +360,21 @@ TestCase {
             compare(sources.filter(source => source !== "Web address"),
                     data.sources, "From web retains the enabled collection sources in order");
             compare(selector.currentText, data.sources[0], "The source selector shows the default database");
-            const fields = Render.descendants(onlineDialog.contentItem).filter(
-                item => item.objectName.startsWith("onlineLoad.field.") && Ui.rendered(item));
-            const row = field => field.mapToItem(onlineDialog.contentItem, 0, 0).y;
-            fields.sort((left, right) => row(left) - row(right));
-            compare(fields.map(field => Render.texts(field.parent).find(item => item.text.endsWith(":")).text),
-                    data.fields.map(name => name + ":"), "The source renders its declared search fields in order with ID first");
+            const content = onlineDialog.contentItem;
+            const fields = Render.descendants(content).filter(
+                item => /^onlineLoad\.(field|choice)\./.test(item.objectName) && Ui.rendered(item));
+            const position = field => field.parent.mapToItem(content, 0, 0);
+            fields.sort((left, right) => {
+                const a = position(left);
+                const b = position(right);
+                return a.y - b.y || a.x - b.x;
+            });
+            const labels = fields.map(field => {
+                if (field.objectName.startsWith("onlineLoad.choice."))
+                    return field.currentText.replace(/^Any ([a-z])/, (_, initial) => initial.toUpperCase());
+                return field.placeholderText.split(", ", 1)[0];
+            });
+            compare(labels, data.fields, "The source renders its declared search fields in order with ID first");
             if (data.group === "structures")
                 checkPreferences(onlineDialog);
         } finally {
@@ -389,15 +398,18 @@ TestCase {
         tryVerify(() => table !== null && table.visible, 3000, "The Projects tab shows its online sources table");
         Ui.scrollIntoView(table);
         for (const [id, name, kinds] of [
-            ["cod", "Crystallography Open Database (COD)", "structures"],
-            ["easydiffraction", "EasyDiffraction Database", "structures, experiments, data, projects"]
+            ["cod", "Crystallography Open Database (COD)", ["Structures"]],
+            ["easydiffraction", "EasyDiffraction Database", ["Structures", "Experiments", "Measured data", "Projects"]]
         ]) {
             const row = "preferences.online.source.";
             const cell = () => Render.descendants(table).find(item => item.objectName === row + "name." + id);
             tryVerify(() => cell() !== undefined, 3000, "Preferences lists " + name + " as an online source");
             compare(cell().value, name, "The source has the same name in Preferences and the search selector");
-            compare(Render.descendants(table).find(item => item.objectName === row + "kinds." + id).text, kinds,
-                    "Preferences lists the entry types provided by this source");
+            const tags = Render.descendants(table).find(item => item.objectName === row + "kinds." + id);
+            tryVerify(() => tags !== undefined && tags.children.length > 0, 3000,
+                      "Preferences renders entry type tags for the source");
+            compare(Array.from(tags.children).filter(item => typeof item.label === "string" && Ui.rendered(item))
+                    .map(item => item.label), kinds, "Preferences lists the entry types provided by this source");
         }
     }
 
@@ -942,10 +954,9 @@ TestCase {
         const selector = openOnline({page: AppState.Page.Structure, group: "structures", action: "web"});
         selectSource(selector, "Crystallography Open Database (COD)", Qt.Key_Up);
         click(onlineControl("search"));
-        verify(/COD.*cannot be reached/i.test(onlineControl("message").text),
-               "The unreachable fixture reports the COD failure in the popup: " + onlineControl("message").text);
         const alternative = onlineControl("alternative");
-        compare(alternative.text, "Search EasyDiffraction instead", "The popup offers the other collection");
+        compare(alternative.text, "Crystallography Open Database (COD) cannot be reached: search EasyDiffraction Database",
+                "The fallback action reports the COD outage and names the alternate database");
         clickAlternative(alternative);
         tryCompare(selector, "currentText", "EasyDiffraction Database", 2000, "The search uses the selected fallback source");
         result("lbco", "Structure");
@@ -955,5 +966,7 @@ TestCase {
         verify(id.mapToItem(formula, 0, 0).y < 0, "ID stays first after switching to EasyDiffraction");
         compare(Ui.find(onlineDialog.contentItem, "onlineLoad.message"), null,
                 "A successful fallback clears the unreachable message");
+        compare(Ui.find(onlineDialog.contentItem, "onlineLoad.alternative"), null,
+                "A successful fallback clears the outage action");
     }
 }

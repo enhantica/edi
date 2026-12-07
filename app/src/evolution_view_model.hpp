@@ -4,12 +4,16 @@
 
 #include <QHash>
 #include <QObject>
+#if EDI_UI_INSTRUMENTATION
+#include <QJsonObject>
+#endif
 #include <functional>
 #include <QPointer>
 #include <QString>
 #include <QStringList>
 #include <QTimer>
 #include <QtQml/qqmlregistration.h>
+#include <atomic>
 #include <cstdint>
 #include <limits>
 #include <memory>
@@ -89,6 +93,13 @@ class EvolutionViewModel : public QObject {
     // A parametric fit's latest iterate (ADR-0116): the chosen parameter's every point redrawn from it, without s.u.
     // A parameter the iterate does not carry keeps its points. The fit's end or cancel rebuilds from the files.
     void showIterate(const edi::ParametricIterate& iterate);
+#if EDI_UI_INSTRUMENTATION
+    QJsonObject traceViewState() const {
+        return {{"view", "evolution"}, {"shown", !layer_.isNull()}, {"dirty", rebuild_owed_ || rebuilding_},
+                {"generation", static_cast<qint64>(rebuild_request_)}, {"index_end", trace_index_end_},
+                {"count", published_count_}};
+    }
+#endif
     // The fit has ended: the chart goes back to the results files.
     void clearIterate();
     // A row a run just appended: its point joins the chart without reading the file again.
@@ -225,6 +236,11 @@ class EvolutionViewModel : public QObject {
     // The points of a parameter's column, read from the results (throws when the read refuses).
     static std::vector<Point> readPoints(const Read& read);
     std::uint64_t rebuild_request_ = 0;
+    std::shared_ptr<std::atomic<std::uint64_t>> wanted_rebuild_ = std::make_shared<std::atomic<std::uint64_t>>(0);
+    bool rebuilding_ = false;
+#if EDI_UI_INSTRUMENTATION
+    qint64 trace_index_end_ = 0;
+#endif
     bool rebuild_owed_ = false;  // a rebuild asked for while no chart showed the points (ADR-0102 rule 1)
     void draw();
 

@@ -3673,9 +3673,10 @@ Popup {
                 color: panel.progressColor
                 text: "grip-vertical"
                 Accessible.name: qsTr("Drag tutorial card")
-                ToolTip.visible: gripArea.containsMouse && !gripArea.pressed
-                ToolTip.delay: 500
-                ToolTip.text: qsTr("Drag to move")
+                EaElements.ToolTip {
+                    text: qsTr("Drag to move")
+                    requested: gripArea.containsMouse && !gripArea.pressed
+                }
                 MouseArea {
                     id: gripArea
 

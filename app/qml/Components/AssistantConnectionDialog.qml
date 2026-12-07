@@ -289,6 +289,7 @@ AppDialog {
                     width: parent !== null ? parent.width : 0
                     height: EaStyle.Sizes.comboBoxHeight
                     font.family: accountBox.font.family
+                    fontIcon: index < dialog.providerAccounts.length ? "ed:account" : "ed:add-an-item"
                     textFormat: Text.RichText
                     text: dialog.shownAccountLabel(index)
                     highlighted: accountBox.highlightedIndex === index

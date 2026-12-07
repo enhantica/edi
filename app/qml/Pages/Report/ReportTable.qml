@@ -100,8 +100,6 @@ Flickable {
         Component {
             id: textForm
             EaComponents.ListViewLabel {
-                id: textLabel
-
                 readonly property bool factor: FactorText.has(cell.text)
                 width: cell.width
                 leftPadding: table.padding
@@ -112,14 +110,7 @@ Flickable {
                 textFormat: factor ? Text.RichText : Text.PlainText
                 text: factor ? FactorText.rich(cell.text) : cell.text
                 // A value cut at the preview's width shows whole on hover (a narrow window's Experiments row).
-                HoverHandler {
-                    id: textHover
-                }
-                EaElements.ToolTip {
-                    data: true
-                    requested: textHover.hovered && textLabel.truncated
-                    text: cell.text
-                }
+                fullText: cell.text
             }
         }
         Component {

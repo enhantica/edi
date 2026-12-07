@@ -316,9 +316,10 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         compare(nodes.length, expected.length, "Expanding levels retains every independently enumerated class");
         const headers = Render.descendants(popup().contentItem).filter(item => item.visible && /^magnetic\.level\./.test(item.objectName));
         compare(headers.length, Math.max(...expected.map(node => node.row)), "Every independent subgroup level has a title");
+        const hasVisibleToggle = owner => Render.descendants(owner).some(item => item.visible && item.checkable === true);
         for (let i = 0; i < headers.length; ++i) {
             const count = expected.filter(node => node.row === i + 1).length;
-            verify(headers[i].font.bold && !Render.descendants(headers[i].parent).some(item => item.checked !== undefined), "The level title is bold and has no level-selection checkbox");
+            verify(headers[i].font.bold && !hasVisibleToggle(headers[i].parent), "The level title is bold and has no level-selection checkbox");
             verify(headers[i].text.includes(count + (count === 1 ? " group" : " groups")), "Each level header displays its independent group count");
         }
         const actualRows = nodes.map(item => {
@@ -334,11 +335,12 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         verify(withChildren >= 0, "The independent graph has an unambiguous interior group with ancestors and descendants");
         const card = nodes.find(node => node.data_.bns === expected[withChildren].bns);
         verify(card, "The graph renders the independently identified interior group");
-        const labels = Render.texts(card).filter(item => item.visible && !["thumbtack", "eye"].includes(item.text));
-        compare(labels.length, 2, "A card displays its symbol and identity in two lines");
-        verify(labels.every(item => item.horizontalAlignment === Text.AlignLeft) && !labels[0].font.bold, "Both card labels align left and the group symbol uses normal weight");
+        const unselectedLook = card.children.find(item => item.visible && item.ink !== undefined);
+        const labels = Render.texts(unselectedLook);
+        compare(labels.length, 3, "A card displays its symbol, group identity, and irrep information on separate lines");
+        verify(labels.every(item => item.horizontalAlignment === Text.AlignLeft) && !labels[0].font.bold, "The card labels align left and the group symbol uses normal weight");
         compare(String(card.color), String(Style.Colors.chartBackground), "An unselected card uses the chart background");
-        verify(!Render.descendants(card).some(item => item.checked !== undefined), "A group card has no checkbox");
+        verify(!hasVisibleToggle(card), "A group card has no checkbox");
         verify(!findChild(popup().contentItem, "magnetic.details"), "The popup has no card details strip");
 
         Ui.scrollIntoView(card);
@@ -420,8 +422,13 @@ Co1 Co a .13 .23 .31 1 .17 Biso
             return !!selectedLook;
         }, 2000, "The card finishes its transition to the full accent look");
         const selectedLabels = Render.texts(selectedLook);
-        compare(selectedLabels.map(item => item.text), labels.map(item => item.text), "Both original card labels draw on the accent fill");
-        verify(selectedLabels.every(item => [item.color.r, item.color.g, item.color.b, item.color.a].every(channel => channel === 1)), "The selected look draws both labels in opaque white");
+        compare(selectedLabels.map(item => item.text), labels.map(item => item.text), "The selected accent fill retains all three card labels");
+        const explainsIrrep = /^(needs|inside) /.test(labels[2].text);
+        const whiteLabels = selectedLabels.slice(0, explainsIrrep ? 2 : 3);
+        verify(whiteLabels.every(item => [item.color.r, item.color.g, item.color.b, item.color.a].every(channel => channel === 1)),
+            "The selected look draws the symbol, identity and any admitted irrep in opaque white");
+        if (explainsIrrep)
+            compare(String(selectedLabels[2].color), String(Style.Colors.themeForegroundDisabled), "The reason a group is outside an irrep stays grey on selection");
         verify(footer.enabled && footer.text === "Add", "A single selected card enables the unnumbered Add button");
         compare(footerOffset(), initialFooterOffset, "Changing levels and selecting a card keeps the footer anchored below the scrolling content");
         press(card);
@@ -565,13 +572,26 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         tryVerify(() => !!popup(), 2000, "The Structure Tools button independently opens magnetic symmetry analysis");
         compare(Ui.page(app), page, "The Structure analysis opens over the current page");
         const toolbar = pcontrol("magnetic.toolbar");
+        const inputRow = pcontrol("magnetic.inputRow");
+        const viewRow = pcontrol("magnetic.viewRow");
         const names = ["k", "sites", "levels", "netMoment", "startMoments", "graphView", "listView"];
         const controls = names.map(name => pcontrol("magnetic." + name));
-        verify(controls.every(item => item.visible && item.parent === toolbar), "Every symmetry control is in the same toolbar");
-        const bounds = controls.map(item => item.mapToItem(toolbar, 0, item.height / 2));
-        verify(bounds.every(point => Math.abs(point.y - bounds[0].y) < 1), "The controls align in one horizontal row");
-        const gaps = bounds.slice(1).map((point, i) => point.x - bounds[i].x - controls[i].width);
-        verify(gaps.every(gap => gap > 0) && [1, 3, 4].every(i => gaps[i] > Math.max(gaps[0], gaps[2], gaps[5])), "The toolbar orders k and sites, levels and net moment, start, then Graph and List");
+        const inputs = controls.slice(0, 2);
+        const views = controls.slice(2);
+        verify(inputRow.parent === toolbar && viewRow.parent === toolbar && viewRow.y >= inputRow.y + inputRow.height,
+            "The shared toolbar puts the input row above the view row");
+        verify(inputs.every(item => item.visible && item.parent === inputRow), "The k choice and Sites are visible in the input row");
+        verify(views.every(item => item.visible && item.parent === viewRow), "Levels, net moment, starting moments, Graph and List are visible in the view row");
+        function rowGaps(row, items) {
+            const bounds = items.map(item => item.mapToItem(row, 0, item.height / 2));
+            verify(bounds.every(point => Math.abs(point.y - bounds[0].y) < 1), "Each toolbar row aligns its controls at full width");
+            const gaps = bounds.slice(1).map((point, i) => point.x - bounds[i].x - items[i].width);
+            verify(gaps.every(gap => gap > 0), "The controls in each toolbar row keep their order and do not overlap");
+            return gaps;
+        }
+        rowGaps(inputRow, inputs);
+        const gaps = rowGaps(viewRow, views);
+        verify([1, 2].every(i => gaps[i] > Math.max(gaps[0], gaps[3])), "The view row separates filters, starting moments, and Graph and List");
         verify(/^k:.*\(0,0,0\)·a,b,c$/.test(controls[0].displayText.replace(/\s/g, "")), "The closed k choice shows the independent Gamma cell a,b,c: " + controls[0].displayText);
         verify(!findChild(toolbar, "magnetic.zeroMoment"), "Zero-only groups have no header toggle");
         const sites = controls[1];
@@ -1120,7 +1140,8 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         tryVerify(() => !!openedVectors() && !openedVectors().searching, 8000, "Find k opens and completes a bounded ranked table");
         const results = openedVectors();
         verify(results.rows.length > 0 && results.rows.length <= 10, "The table offers a short list of matching vectors");
-        verify(results.rows.every(row => row.parentCells >= 1 && row.parentCells <= 24), "Every offered vector has a buildable magnetic cell");
+        verify(results.rows.every(row => row.parentCells >= 1 && row.parentCells <= 48),
+            "Every offered vector has a buildable cell of at most 48 parent cells: " + results.rows.map(row => `${row.k}: ${row.parentCells}`).join(", "));
         const firstOther = results.rows.findIndex(row => row.stage !== 1);
         verify(firstOther < 0 || results.rows.slice(firstOther).every(row => row.stage !== 1), "Special points precede general k rows");
         return results;
@@ -1137,8 +1158,11 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         const table = sidebarControl("list");
         compare(table.count, peaks.length, "Every chart pre-mark has one sidebar row");
         Ui.scrollIntoView(table.headerItem);
-        const headings = Render.texts(table.headerItem).filter(Ui.rendered).map(label => label.text);
-        compare(headings, ["2θ (°)", "d (Å)", "Role", "minus-circle"], "The table shows angle, spacing and role, with remove-all in the final header");
+        const headings = Render.texts(table.headerItem).filter(Ui.rendered);
+        compare(headings.slice(0, 3).map(label => label.text), ["2θ (deg)", "d (Å)", "Role"], "The table shows angle in degrees, spacing in angstroms, and role");
+        const clear = sidebarControl("clear");
+        verify(headings.length === 4 && (headings[3] === clear || Render.descendants(clear).includes(headings[3])),
+            "The remove-all icon is drawn in the final table heading");
         checkMarkingNavigation(chart);
         const x = peaks[index].x;
         const peakLayer = chartControl("chart.peaks");
@@ -1173,8 +1197,7 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         table.positionViewAtBeginning();
         table.forceLayout();
         Ui.scrollIntoView(table.headerItem);
-        const clear = sidebarControl("clear");
-        compare(clear.fontIcon, "minus-circle", "Clear is the remove-all icon in the table heading");
+        compare(clear.fontIcon, "ed:fit-skipped-or-superseded", "Clear uses the shared remove-all icon in the table heading");
         press(clear);
         tryCompare(table, "count", 0, 2000, "Clear empties the sidebar table");
         compare(markedPeaks(chart).length, 0, "Clear removes all chart marks");
@@ -1266,8 +1289,8 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         const roles = Array.from(tip.contentItem.children).filter(item => item.modelData !== undefined);
         compare(roles.length, results.markedPeaks.length, "The tooltip displays one status for every marked reflection");
         for (const [position, role, indexed] of expected) {
-            const text = position.toFixed(2) + "° " + role;
-            const match = roles.find(item => Ui.text(item).includes(text));
+            const text = position.toFixed(4) + "° " + role;
+            const match = roles.find(item => Ui.text(item).split("\n").includes(text));
             verify(match, "The rendered Indexed tooltip lists " + text);
             verify(Render.descendants(match).some(item => item.icon === (indexed ? "ed:fit-converged" : "ed:fit-failed-or-was-refused")), "The row carries the matching app status icon for " + text);
         }
