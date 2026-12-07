@@ -7,6 +7,7 @@ from importlib.util import find_spec
 from pathlib import Path
 
 import edi
+import numpy as np
 import pytest
 from fixtures import instrument_cif_source as native
 
@@ -112,6 +113,7 @@ def test_fullprof_export_pairs_native_table_and_pcr(tmp_path, tof):
 
     readback = edi.Project.load(str(pcr))
     assert len(readback.experiments) == 1
+    _assert_same_profile(project, readback, tof=tof)
     if not tof:
         peak = readback.experiment.peak
         assert peak.asym_fcj_1.value == pytest.approx(0.02)
@@ -141,3 +143,16 @@ def _assert_resolution_rows(irf, knots, *, tof):
     assert len(written) == len(expected)
     for record, row in zip(written, expected, strict=True):
         assert tuple(map(float, record.split())) == pytest.approx(row)
+
+
+def _assert_same_profile(project, readback, *, tof):
+    project.calculate()
+    readback.calculate()
+    original = project.experiment.data
+    restored = readback.experiment.data
+    axis = 'time_of_flight' if tof else 'two_theta'
+    expected = np.asarray(original.intensity_calc)
+    calculated = np.interp(
+        getattr(original, axis), getattr(restored, axis), restored.intensity_calc
+    )
+    assert np.linalg.norm(calculated - expected) < 0.01 * np.linalg.norm(expected)
