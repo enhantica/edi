@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstdio>
 #include <map>
+#include <optional>
 #include <stdexcept>
 #include <set>
 #include <string>
@@ -50,8 +51,9 @@ constexpr std::string_view instrument_object_name = "diffraction instrument";
 struct MaudObject {
     std::string name;
     std::size_t first, end, first_instrument;
+    std::optional<std::size_t> device;
+    bool instrument = false;
 
-    bool is_instrument() const { return name == instrument_object_name; }
     bool holds(std::size_t line) const { return first < line && line < end; }
 };
 
@@ -74,12 +76,14 @@ bool line_starts(const Source& file, std::size_t i, std::string_view prefix) {
     return lower(line.substr(from, prefix.size())) == lower(std::string(prefix));
 }
 
-// Canonical name after a marker's prefix, with trailing white space removed.
-std::string marker_rest(const Source& file, std::size_t i, std::string_view prefix) {
-    const std::string& line = file.lines[i];
-    std::string name = line.substr(line.find_first_not_of(" \t") + prefix.size());
+std::string object_name(std::string name) {
     while (!name.empty() && std::isspace(static_cast<unsigned char>(name.back()))) name.pop_back();
     return lower(name);
+}
+
+std::string marker_rest(const Source& file, std::size_t i, std::string_view prefix) {
+    const std::string& line = file.lines[i];
+    return object_name(line.substr(line.find_first_not_of(" \t") + prefix.size()));
 }
 
 // The unquoted token `word` (a tag or keyword: a quoted value is never one).
@@ -186,8 +190,7 @@ std::vector<MaudBlock> read_maud_blocks(const Source& file) {
             close_item();
             const std::string name = marker_rest(file, i, "#end_subordinateObject_");
             // Legacy instrument records can end with an Instrument close after a flat device.
-            if (inside && !rooted && open.size() == instrument_depth && name == instrument_object_name &&
-                (open.empty() || !top().is_instrument())) {
+            if (inside && !rooted && open.size() == instrument_depth && name == instrument_object_name) {
                 inside = false;
                 continue;
             }
@@ -210,7 +213,7 @@ std::vector<MaudBlock> read_maud_blocks(const Source& file) {
             std::string name = marker_rest(file, i, "#subordinateObject_");
             if (name.empty()) block_error("#subordinateObject_ has no object name", i);
             open.push_back(block.objects.size());
-            block.objects.push_back({std::move(name), i, i, out.size()});
+            block.objects.push_back({std::move(name), i, i, out.size(), std::nullopt});
             if (inside) out.back().marked = true;
             continue;
         }
@@ -241,25 +244,29 @@ std::vector<MaudBlock> read_maud_blocks(const Source& file) {
                 close_loop();
                 close_item();
                 if (token == "_diffrn_measurement_device") {
-                    // An object holds one instrument (XRDcat writes one device per object): a second device inside
-                    // the object the open instrument stands in, before it closes, makes both instruments its error.
-                    // Flat instruments, in no object, still follow one another.
-                    const bool same_object = inside && instrument_depth > 0 && open.size() >= instrument_depth;
-                    if (same_object) {
-                        record_error("a second _diffrn_measurement_device is declared before the object '" +
-                                         block.objects[open[instrument_depth - 1]].name + "' holding this instrument closes",
-                                     i);
-                    }
-                    out.push_back({});
-                    if (same_object) {
-                        out.back().error = "the object '" + block.objects[open[instrument_depth - 1]].name +
+                    // A legacy flat close ends property collection. Only the matching object close releases its device.
+                    const auto occupied = std::find_if(open.rbegin(), open.rend(), [&](std::size_t id) {
+                        return block.objects[id].device.has_value();
+                    });
+                    Instrument instrument;
+                    instrument.start = i;
+                    if (occupied != open.rend()) {
+                        const MaudObject& owner = block.objects[*occupied];
+                        instrument.error = "the object '" + owner.name +
                                            "' already holds an instrument; this is a second _diffrn_measurement_device";
-                        out.back().error_line = i;
+                        instrument.error_line = i;
+                        auto& first = out[*owner.device];
+                        if (first.error.empty()) {
+                            first.error = instrument.error;
+                            first.error_line = i;
+                        }
+                    } else if (!open.empty()) {
+                        top().device = out.size();
                     }
-                    out.back().start = i;
+                    out.push_back(std::move(instrument));
                     inside = true;
                     instrument_depth = open.size();
-                    rooted = !open.empty() && top().is_instrument();
+                    rooted = !open.empty() && (top().instrument || top().name == instrument_object_name);
                 }
                 declare(owned(token), i);
                 pending = owned(token);
@@ -274,6 +281,11 @@ std::vector<MaudBlock> read_maud_blocks(const Source& file) {
             }
             if (!pending.empty()) {
                 if (inside) {
+                    if (pending == "_diffrn_measurement_device" && !open.empty() && top().device == out.size() - 1) {
+                        // XRDcat writes the device label as both the item value and the enclosing marker's name.
+                        top().instrument = rooted || top().name == object_name(cif.text);
+                        rooted = top().instrument;
+                    }
                     out.back().add(pending, cif, i);
                     out.back().scalars.insert(pending);
                 }
@@ -533,7 +545,7 @@ Scope owner_scope(const MaudBlock& block, const Instrument& selected) {
     const auto owner_of = [&](std::size_t line) -> const MaudObject* {
         // Objects are stored by opening position, so the first match in reverse is the nearest one.
         for (auto object = block.objects.rbegin(); object != block.objects.rend(); ++object) {
-            if (object->holds(line) && !object->is_instrument()) return &*object;
+            if (object->holds(line) && !object->instrument) return &*object;
         }
         return nullptr;
     };
