@@ -43,7 +43,7 @@ def test_partial_family_survives_two_edi_reloads_without_held_handles(tmp_path, 
         modes = [
             parameter
             for parameter in project.structure.parameters
-            if parameter._label.cif_tag == '_iso_magneticmode_value'
+            if parameter.name == 'value' and parameter.units == 'bohr_magnetons'
         ]
         assert len(modes) == 9, (
             'Edi exposes only the nine free columns of the square stored family'
@@ -80,9 +80,11 @@ def test_edi_reads_published_gsas_moment_units_once(name, expected):
     with warnings.catch_warnings(record=True):
         structure = edi.StructureFactory.from_cif_path(ROOT / 'in5078' / name)
     moment = structure.atom_site_moment['Fe1']
-    assert tuple(getattr(moment, 'crystalaxis_' + axis).value for axis in 'xyz') == pytest.approx(
-        expected
-    ), (
-        'Legacy GSAS moments scale once and modern crystal-axis moments retain '
-        'their published units'
+    actual = tuple(getattr(moment, 'crystalaxis_' + axis).value for axis in 'xyz')
+    assert actual[0] == expected[0], 'The published zero x moment stays exactly zero'
+    # crysta ADR-0092 §7 rounds fixed values to six significant digits.
+    # Both nonzero components have magnitude between one and ten Bohr magnetons.
+    assert actual[1:] == pytest.approx(expected[1:], abs=5e-6, rel=0), (
+        'Legacy GSAS moments scale once and modern moments retain their published units '
+        'within half a unit in the last written digit'
     )

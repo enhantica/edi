@@ -10,9 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-07T03:39:09Z
+# measured_utc = 2026-12-07T04:24:58Z
 #
-# Recorded from: native CeB6 child setting replay
+# Recorded from: focused GSAS and CeB6 profile gates
+# Collected tests: 276140; with a reported duration: 94861
+# Module-scoped fixture costs recorded: 244
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -27,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 276119
+# inventory_python = 276121
 # inventory_cpp = 19
-# inventory_measured = 197045
-# inventory_unmeasured = 79093
+# inventory_measured = 197049
+# inventory_unmeasured = 79091
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94211
+# inventory_pr_python = 94213
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -189436,8 +189438,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_pnma.py::test_p
 UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_pnma.py::test_pnma_magnetic_squared_factors_match_independent_sum[0]
 0.000	tests/integration/py/test_magnetic_pnma.py::test_reference_files_have_committed_hashes
 0.020	tests/integration/py/test_magnetic_pnma.py::test_zero_moments_preserve_the_nuclear_pattern_bitwise
-UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_returned_files.py::test_edi_reads_published_gsas_moment_units_once[SrCo2Fe16O27.mcif-expected0]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_returned_files.py::test_edi_reads_published_gsas_moment_units_once[SrCo2Fe16O27_Magnetic_0.cif-expected1]
+0.290	tests/integration/py/test_magnetic_returned_files.py::test_edi_reads_published_gsas_moment_units_once[SrCo2Fe16O27.mcif-expected0]
+0.240	tests/integration/py/test_magnetic_returned_files.py::test_edi_reads_published_gsas_moment_units_once[SrCo2Fe16O27_Magnetic_0.cif-expected1]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_returned_files.py::test_edi_relation_cannot_address_a_held_column
 UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_returned_files.py::test_partial_family_survives_two_edi_reloads_without_held_handles[mixed]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_returned_files.py::test_partial_family_survives_two_edi_reloads_without_held_handles[pure]
@@ -198116,6 +198118,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_catalogue_check_escapes.py::t
 1.280	tests/system/py/test_catalogue_descent.py::test_a_converged_result_cannot_gain_materially_on_an_immediate_default_refit
 0.820	tests/system/py/test_catalogue_descent.py::test_default_descent_reaches_the_frozen_fast_descent_regression_witness
 0.890	tests/system/py/test_catalogue_descent.py::test_default_variant_is_also_bound_to_the_independent_fullprof_reference
+0.380	tests/system/py/test_ceb6_fullprof_profiles.py::test_ceb6_measured_fit_agrees_with_its_fullprof_profile[npr5-asymmetry-off]
+0.560	tests/system/py/test_ceb6_fullprof_profiles.py::test_ceb6_measured_fit_agrees_with_its_fullprof_profile[npr5-only]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_chart_control_app.py::test_real_chart_control_contract[test_common_pool_and_earth_reservation:Classic]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_chart_control_app.py::test_real_chart_control_contract[test_common_pool_and_earth_reservation:Colour-blind safe]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_chart_control_app.py::test_real_chart_control_contract[test_common_pool_and_earth_reservation:Earth]
