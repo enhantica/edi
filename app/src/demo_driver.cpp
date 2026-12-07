@@ -432,12 +432,12 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                            "wait:magnetic.node.0.pin"}});
         steps_.push_back({"magnetic-multik-ho-05-pinned-card",
                           {"magnetic.node.0.pin", "magnetic.node.0.card", "hover:magnetic.node.1.card"}});
-        steps_.push_back({"magnetic-multik-ho-06-mode-rows",
-                          {"magnetic.startMoments", "choose:chosen order only", "magnetic.add",
-                           "wait-hidden:magnetic.add", structure, basic,
-                           "wait:group.iso_magneticmode", "reveal:group.iso_magneticmode",
-                           "expand:group.iso_magneticmode", "wait:symmetryModes.list",
-                           "assert-table:symmetryModes.list"}});
+        steps_.push_back(
+            {"magnetic-multik-ho-06-child",
+             {"magnetic.startMoments", "choose:chosen order only", "magnetic.add",
+              "wait-hidden:magnetic.add", structure, basic, "wait:group.parent_propagation_vector",
+              "reveal:group.parent_propagation_vector", "expand:group.parent_propagation_vector",
+              "wait:propagationVectors.list", "assert-table:propagationVectors.list"}});
         steps_.push_back({"magnetic-multik-nio-01-all-four-arms",
                           openMagnetic("EDI_DEMO_MAGNETIC_PROJECT_NIO", "L (1/2, 1/2, 1/2)")
                               + QStringList{"magnetic.arms", "choose:all", "wait:magnetic.kChip.3",
