@@ -130,29 +130,24 @@ without computing any of them itself.
   so a refusal there greys the irrep lines and disables the filter, the reason on their tooltips. The dialog shows
   labels with Greek letters and superscript signs and keeps ISODISTORT's ASCII spelling (`mGM1+`) in files and
   comparisons; a label with `~` is crysta's own numbering, not yet aligned with ISODISTORT.
-- **Symmetry modes** (2026-11-30, the owner's direction of the same day). On the Structure page's Main tier a Magnetic
-  structure whose modes crysta computes (a parent record with its child transform, one propagation vector, a group
-  whose pure translations are the vector's kernel) shows **Symmetry modes**, grouped by irrep: an irrep row with its
-  order-parameter direction and the total amplitude of its modes, then one row per magnetic mode of its own group over
-  every Fourier sector of its cell, numbered among the modes, with the mode's short name (`m1(a)`; the full ISODISTORT
-  name is the row's tooltip), its type, its site and its amplitude As with the s.u. the moments carry. The amplitudes
-  are derived from the current moments through the structure's mode basis and recomputed when a moment changes, by an
-  edit or a fit. An amplitude is edited here: the edit sets every moment the amplitudes give through the basis, in one
-  undoable step, since the moments own the value; while a mode family exists the **Magnetic moments** table shows the
-  moments derived, grey and read-only, and the 3D view follows them. Fitting by amplitude is a later task. A structure
-  built from the magnetic dialog carries crysta's canonical basis; an imported ISODISTORT file keeps its own when
-  crysta's checks accept it.
-- **Mode-based structures.** The Structures table's Type reads Mode-based for a structure whose file holds a
-  displacive, occupancy or strain mode family, whose amplitudes crysta fits; every other structure reads Atom-based.
+- **Symmetry modes.** A structure with an admitted magnetic mode family shows **Symmetry modes** on Main.
+  Each irrep row shows the order-parameter direction and the total amplitude. Its mode rows show the short
+  name, type, site, amplitude As and its s.u. The tooltip carries the full ISODISTORT name. Editing or fitting
+  an amplitude moves the moments through the basis, and the 3D view follows them. A structure built from the
+  magnetic dialog carries crysta's canonical basis. An imported ISODISTORT file keeps its own when crysta accepts it.
+- **Mode-based structures.** The Structures table's read-only Type reads Mode-based for a structure with an
+  admitted magnetic, displacive, occupancy or strain family. An Atom-based structure has editable atom sites and
+  moments and shows no mode groups or amplitude rows. Mode-based structures show their sites and moments greyed
+  as derived values.
   The basis stays in the structure's `_iso_` text and each mode's amplitude is a parameter row (`iso_<type>mode`, by
-  mode number), listed, edited and freed in the Parameters table like any other. Every calculation, fit and save
+  mode number), listed in Parameters and Analysis, and edited and freed like any other. Every calculation, fit and save
   takes the values the amplitudes give; the structure's own coordinates, occupancies and cell follow them after an
   edit in the mode group and after a fit, with the family text rewritten to match, so the two never disagree when
   the file is read back. Main shows one group per mode type: a row per mode (label, the sites it moves, amplitude,
   Free) under a row of species that frees or fixes every mode moving one species (the type x species grid; strain's
-  one column is the cell). A structure with a parent record also shows Mode types, which turns each type Mode-based
-  by decomposing the structure (ISODISTORT's method 4) from that record's undistorted positions and averaged cell or
-  from another structure in the parent's cell and group, and back to Atom-based; neither changes the values.
+  one column is the cell). **Mode types** is the conversion control. It decomposes a magnetic structure's moments
+  onto its magnetic basis, or uses a parent record or a matching parent structure for a distortion. Converting
+  back retains the values. A Mode-based structure also lists any imported rotational rows with their held amplitudes.
 - **Find k from data.** Beside the k list, Find k from data offers each powder experiment linking the parent whose
   kept fit still matches its inputs (recorded when a fit is kept, compared again before a row is chosen; Calculate
   records nothing). It lists the peaks the fit leaves unexplained, ticked by default, and ranks propagation vectors

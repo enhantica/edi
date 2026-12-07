@@ -65,7 +65,7 @@ std::vector<std::array<std::string, 3>> rotational_modes_of(const edi::Structure
     return out;
 }
 
-std::vector<edi::Category> shown_categories(edi::Structure& structure, std::size_t symmetry_modes) {
+std::vector<edi::Category> shown_categories(edi::Structure& structure) {
     std::vector<edi::Category> categories = edi::structure_categories(structure);
     // Crystal or Magnetic (edi ADR-0078): a Crystal structure shows no magnetic group, the moments included; a Magnetic
     // one shows its Magnetic space group in place of Space group, its derived symbols and parent group on Extra.
@@ -88,18 +88,18 @@ std::vector<edi::Category> shown_categories(edi::Structure& structure, std::size
         if (!has("space_group_symop_magn_operation"))
             categories.push_back({"space_group_symop_magn_operation", true, structure.magnetic->operations.size()});
         categories.push_back({"space_group_magn_symbols"});
-        // The symmetry modes crysta computes for the structure's own group (edi ADR-0078, 2026-11-30).
-        if (symmetry_modes > 0) categories.push_back({"iso_magneticmode", true, symmetry_modes});
     }
     // Atom-based or Mode-based by each mode type, for a structure that has a parent to take modes from: a magnetic
     // structure's parent group, or a crystal's parent record. A mixed structure (magnetic and displacive modes, as
     // Ho2BaCuO5) keeps its displacive conversion.
-    if (magnetic || !structure.magnetic->parent.empty() || !structure.mode_amplitudes.empty()) {
+    const bool mode_based = edi::structure_mode_based(structure);
+    if (magnetic || !structure.magnetic->parent.empty() || mode_based) {
         categories.push_back({"iso_mode_type"});
     }
     // Imported rotational modes are listed, not fitted.
-    if (const std::size_t rotational = rotational_modes_of(structure).size(); rotational > 0) {
-        categories.push_back({"iso_rotationalmode", true, rotational});
+    if (mode_based) {
+        const std::size_t rotational = rotational_modes_of(structure).size();
+        if (rotational > 0) categories.push_back({"iso_rotationalmode", true, rotational});
     }
     // The bond cutoffs, a designed group in Extra (GeomGroup.qml), and the bonds they give, calculated, on Info
     // (BondsGroup.qml; edi ADR-0118).
@@ -122,6 +122,10 @@ std::vector<std::string> hidden_categories(const edi::Structure& structure) {
     std::vector<std::string> hidden;
     for (const char* id : {"atom_site", "atom_site_aniso", "atom_site_moment"}) {
         if (edi::structure_page_hides(structure, id)) hidden.emplace_back(id);
+    }
+    if (!edi::structure_mode_based(structure)) {
+        hidden.insert(hidden.end(), {"iso_magneticmode", "iso_displacivemode", "iso_occupancymode",
+                                     "iso_strainmode", "iso_rotationalmode"});
     }
     return hidden;
 }
@@ -936,7 +940,7 @@ void SymmetryModeListModel::sync() {
     QList<Row> rows;
     QString refusal;
     std::vector<edi::SymmetryModeRow> modes;
-    if (edi::structure_magnetic(structure_)) {
+    if (magnetic_amplitude(structure_, 0) != nullptr) {
         try {
             modes = edi::symmetry_modes(structure_);
         } catch (const std::exception& why) {
@@ -1025,35 +1029,7 @@ QString SymmetryModeListModel::setAmplitude(int row, double value) {
         // The amplitude is a parameter: the moments follow it, as after a fit.
         refusal = editor_.apply(edi::Edit::mode_amplitude(structure_, *amplitude, value), false);
     } else {
-        std::vector<double> amplitudes;
-        amplitudes.reserve(modes_.size());
-        for (const edi::SymmetryModeRow& mode : modes_) {
-            amplitudes.push_back(mode.amplitude_as);
-        }
-        amplitudes[static_cast<std::size_t>(p)] = value;
-        try {
-            const std::vector<edi::SymmetryModeMoment> moments = edi::symmetry_mode_moments(structure_, amplitudes);
-            std::vector<std::pair<edi::Parameter*, double>> writes;
-            for (const edi::SymmetryModeMoment& written : moments) {
-                const edi::AtomSiteMoment* moment = nullptr;
-                for (const auto& site : structure_.atom_sites) {
-                    if (site->id.value() == written.site_id) {
-                        moment = moment_of(structure_, site.get());
-                        break;
-                    }
-                }
-                if (moment == nullptr) {
-                    continue;
-                }
-                const std::vector<edi::Parameter*> components = const_cast<edi::AtomSiteMoment*>(moment)->parameters();
-                for (std::size_t c = 0; c < 3 && c < components.size(); ++c) {
-                    writes.emplace_back(components[c], written.moment[c]);
-                }
-            }
-            refusal = editor_.apply(edi::Edit::values(std::move(writes)), false);
-        } catch (const std::exception& why) {
-            refusal = QString::fromUtf8(why.what());
-        }
+        refusal = tr("This row has no amplitude to edit");
     }
     refusal = plain_refusal(refusal);
     if (refusal != refusal_) {
@@ -1373,7 +1349,7 @@ StructureViewModel::StructureViewModel(const SavedFile& saved, edi::Structure& s
                           [saved, &structure] { return saved.discovered(std::filesystem::path(edi::entity_path("", "structure", structure.name)).generic_string()); })),
       calc_method_options_(new OptionListModel(this)) {
     categories_->setHidden(hidden_categories(structure_));
-    categories_->setCategories(shown_categories(structure_, static_cast<std::size_t>(symmetry_modes_->count())), [this] { return text_->discoveryText().toStdString(); },
+    categories_->setCategories(shown_categories(structure_), [this] { return text_->discoveryText().toStdString(); },
                                [this] { return edi::calculated_categories(structure_); });
     syncAtomTypes();
     syncCalcMethod();
@@ -1765,7 +1741,7 @@ void StructureViewModel::sync() {
     emit bondsChanged();
     syncCalcMethod();
     categories_->setHidden(hidden_categories(structure_));
-    categories_->setCategories(shown_categories(structure_, static_cast<std::size_t>(symmetry_modes_->count())), [this] { return text_->discoveryText().toStdString(); },
+    categories_->setCategories(shown_categories(structure_), [this] { return text_->discoveryText().toStdString(); },
                                [this] { return edi::calculated_categories(structure_); });
 }
 

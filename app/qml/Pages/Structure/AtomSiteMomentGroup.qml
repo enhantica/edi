@@ -28,7 +28,7 @@ Column {
     readonly property bool crystalAxes: form === "crystal_axes"
     // With symmetry modes, the amplitudes are edited and the moments follow through the basis (the owner,
     // 2026-11-30): the table shows them derived, read-only.
-    readonly property bool derivedFromModes: structure !== null && structure.symmetryModes !== null && structure.symmetryModes.modeCount > 0
+    readonly property bool derivedFromModes: structure !== null && structure.modeBased
     // The decimals a value shows as its cell writes it (up to six significant digits).
     function decimalsOf(value) {
         if (typeof value !== "number" || !isFinite(value))
@@ -227,6 +227,7 @@ Column {
                 SearchableComboBox {
                     horizontalAlignment: Text.AlignLeft
                     objectName: `atomSiteMoment.ion.${row.index}`
+                    enabled: !group.derivedFromModes
                     inTable: true
                     anchors.verticalCenter: parent.verticalCenter
                     model: group.moments ? group.moments.ions(row.index, row.type) : []
@@ -451,6 +452,7 @@ Column {
                 derivedName: formRow.name(0)
                 derivedUnits: formRow.unit(0)
                 editable: formRow.magnetic && !group.derivedFromModes
+                enabled: !group.derivedFromModes
                 editText: group.editText(formRow.parts, 0)
                 ToolTip.text: group.componentTip(formRow.parts, 0)
                 onCommitted: number => group.moments.setComponent(formRow.index, group.form, 0, number)
@@ -464,6 +466,7 @@ Column {
                 derivedName: formRow.name(1)
                 derivedUnits: formRow.unit(1)
                 editable: formRow.magnetic && !group.derivedFromModes
+                enabled: !group.derivedFromModes
                 editText: group.editText(formRow.parts, 1)
                 ToolTip.text: group.componentTip(formRow.parts, 1)
                 onCommitted: number => group.moments.setComponent(formRow.index, group.form, 1, number)
@@ -477,6 +480,7 @@ Column {
                 derivedName: formRow.name(2)
                 derivedUnits: formRow.unit(2)
                 editable: formRow.magnetic && !group.derivedFromModes
+                enabled: !group.derivedFromModes
                 editText: group.editText(formRow.parts, 2)
                 ToolTip.text: group.componentTip(formRow.parts, 2)
                 onCommitted: number => group.moments.setComponent(formRow.index, group.form, 2, number)
