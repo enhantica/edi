@@ -125,10 +125,14 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    unstated Res and must be a stated one. CrysFML's `N_POINTS` table is a Res=4 table of the size it states (FullProf's
    60-point limit binds its bare table only), its rows read only with no shift and a unit intensity factor, and the
    `IRFTYPE` CrysFML writes before it names no law the table uses. A TOF look-up table is typed with its axis: FullProf's lists
-   d (Å), CrysFML's time of flight (µs). CrysFML's writer heads its list with `N_POINTS`, a µs table; otherwise the
-   bank's own `TOFRG` (µs) and `D2TOF` (d to µs) place it, as d when its knots reach `TOFRG` through `D2TOF`, as µs
-   when they reach it themselves. `NPROF` says neither, since CrysFML's reader skips it. Only a d table becomes a
-   bank; a table both or neither reading places, or one without `TOFRG`, is refused. A `GEOM` line in
+   d (Å), CrysFML's time of flight (µs). Two records declare the axis: CrysFML's writer heads its list with
+   `N_POINTS`, a µs table, and the column heading on the comment line above the list (`! d-spacing …`, as FullProf's
+   template and edi's writer head it) declares d. The bank's own `TOFRG` (µs) and `D2TOF` (d to µs) place the knots,
+   as d when they reach `TOFRG` through `D2TOF`, as µs when they reach it themselves: a placement must agree with the
+   declaration, and places an undeclared table alone. `NPROF` says neither, since CrysFML's reader skips it. Only a
+   d table becomes a bank; declarations that disagree, an undeclared table both or neither reading places, or one
+   without `TOFRG`, are refused. edi's writer heads its table by d and states its row count after the list keyword,
+   so a table it writes, standalone or beside a PCR, reopens without `TOFRG`. A `GEOM` line in
    a TOF file is metadata, as to CrysFML. `ASYMM` is `ASYM`. GSAS-II's files split and strip as Python does, at any
    Unicode white space: a bank header, an item's line, and a legacy record's values. A legacy bank's records are
    read as GSAS-II reads them, every one it reads: IRAD a whole number (a CW one a source of GSAS-II's table, 0 to 7),
@@ -141,7 +145,8 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    ending in LF, CRLF or a lone CR. A MAUD range bound is a scalar of its data set, never a loop column, and holds one value. A MAUD
    instrument's loop names its columns, and its item holds one value (a second is no one's and refuses the instrument), and a property MAUD writes
    as an item is never read from a loop column. A MAUD instrument's angular calibration is read with the object that owns its coefficients (MAUD's object
-   markers, matched without regard to case and closed in order inside the Instrument; without them, the selected
+   markers, matched without regard to case or leading white space and closed in order inside the Instrument, whose
+   own open marker needs its own close and whose close closes one Instrument; without them, the selected
    calibration's when it declares the name, else the Instrument's):
    `Instrument disalignment` (MAUD's default) shifts by its own constant, `no ang` by the Instrument's with the
    opposite sign, and `Polynomial Angular` by its constant when its slope is one. The Instrument's offset is inert under the
@@ -157,7 +162,9 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    (its id, the diffractogram's id and the coefficient's uncertainty are read, the uncertainty as a number). pdCIF
    keys a row by its diffractogram, and a bank is one calibration, so a loop holding the rows of two diffractograms
    is refused, never merged by power, and a term id is a Code (one word, matched without regard to case) naming one row. Where the loop has a key
-   column, every cell of it is one stated scalar: a CIF 2.0 list or table, or an unquoted `?` or `.`, is refused. A block declares each name once, as an item or a loop
+   column, every cell of it is one stated scalar: a CIF 2.0 list or table (as the lexer reads it, so a CIF 1.1 bare
+   `{t1}` is a scalar), or an unquoted `?` or `.`, is refused. A diffractogram link names a `_pd_diffractogram.id` the
+   file declares; a loop with no link column belongs to its block's one diffractogram. A block declares each name once, as an item or a loop
    column, two spellings of one item (a name and its alias) counting as one, checked on its own text before any loop
    is mapped. A CIF 2.0 file keeps its heading first, so its lists read as they did. An
    item named twice is refused before an unset occurrence could be dropped. A CIF block must name `_peak.type` and state every resolution term its
