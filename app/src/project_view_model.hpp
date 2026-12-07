@@ -180,6 +180,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QML_ELEMENT
     QML_UNCREATABLE("Opened through Session")
     Q_PROPERTY(QString name READ name WRITE setName NOTIFY nameChanged)
+    // The largest magnetic cell crysta builds, in parent cells; the k-vector popup names it.
+    Q_PROPERTY(int magneticCellLimit READ magneticCellLimit CONSTANT)
     Q_PROPERTY(QString title READ title WRITE setTitle NOTIFY titleChanged)
     Q_PROPERTY(QString description READ description WRITE setDescription NOTIFY descriptionChanged)
     // The project's authors, one text separated by "; " (project.edi `_metadata.authors`).
@@ -324,6 +326,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     ~ProjectViewModel() override;
 
     QString name() const;
+    static int magneticCellLimit();
     void setName(const QString& name);
     QString title() const;
     void setTitle(const QString& title);

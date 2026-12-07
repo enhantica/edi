@@ -12443,7 +12443,7 @@ void check_magnetic_candidates(const Project& project, const PreparedMagneticCan
     std::array<long long, 3> m{0, 0, 0};
     for (const auto& structure : children) {
         // A candidate is a magnetic structure in a magnetic cell of the parent's: the parent's angles, each length an
-        // integer multiple of the parent's, at most 24 parent cells in all.
+        // integer multiple of the parent's, at most crysta's limit of parent cells in all.
         if (structure->magnetic->operations.empty()) {
             throw std::invalid_argument("'" + structure->name.value() + "' is not a magnetic structure");
         }
@@ -12455,16 +12455,17 @@ void check_magnetic_candidates(const Project& project, const PreparedMagneticCan
         for (std::size_t i = 0; i < 3; ++i) {
             const double ratio = cell[i] / parent_cell[i];
             const double whole = std::round(ratio);
-            if (!std::isfinite(ratio) || whole < 1.0 || whole > 24.0 || std::abs(ratio - whole) > 1e-9 * ratio ||
+            if (!std::isfinite(ratio) || whole < 1.0 || whole > static_cast<double>(crysta::kMaxParentCells) ||
+                std::abs(ratio - whole) > 1e-9 * ratio ||
                 std::abs(cell[3 + i] - parent_cell[3 + i]) > 1e-9 * parent_cell[3 + i]) {
                 throw std::invalid_argument("'" + structure->name.value() +
                                             "' is not in a magnetic cell of the parent's");
             }
             mine[i] = static_cast<long long>(whole);
             cells *= mine[i];
-            if (cells > 24) {
-                throw std::invalid_argument("'" + structure->name.value() +
-                                            "' needs a magnetic cell of more than 24 parent cells");
+            if (cells > crysta::kMaxParentCells) {
+                throw std::invalid_argument("'" + structure->name.value() + "' needs a magnetic cell of more than " +
+                                            std::to_string(crysta::kMaxParentCells) + " parent cells");
             }
         }
         if (m != std::array<long long, 3>{0, 0, 0} && mine != m) {

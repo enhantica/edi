@@ -12,8 +12,8 @@ import EasyApplication.Gui.Components as EaComponents
 import edi.app
 
 // The k-vector popup (owner, 2026-11-27): the propagation vectors that index the peaks marked on the pattern chart,
-// a short list with the commensurate special points first, and only k whose magnetic cell holds at most 24 parent
-// cells. Choosing one opens the magnetic symmetry popup with that k.
+// a short list with the commensurate special points first, and only k whose magnetic cell crysta can build
+// (ProjectViewModel.magneticCellLimit parent cells). Choosing one opens the magnetic symmetry popup with that k.
 AppDialog {
     id: popup
     objectName: "chart.kVectorPopup"
@@ -85,7 +85,8 @@ AppDialog {
             const other = buildable.filter(r => r.stage !== 1 && r.explained > best);
             popup.rows = special.concat(other).slice(0, 10);
             if (popup.rows.length === 0)
-                popup.refusal = qsTr("No k with a magnetic cell of at most 24 parent cells indexes the marked peaks.");
+                popup.refusal = qsTr("No k with a magnetic cell of at most %1 parent cells indexes the marked peaks.")
+                    .arg(popup.project ? popup.project.magneticCellLimit : 0);
         }
         function onPropagationVectorsRefused(message, id) {
             if (id !== popup.snapshot.id)

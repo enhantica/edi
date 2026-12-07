@@ -63,6 +63,7 @@
 #include "edi/edits.hpp"
 #include "edi/fittability.hpp"
 #include "edi/io.hpp"
+#include "crysta/magnetic_subgroups.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/presentation.hpp"
 #include "edi/report_model.hpp"
@@ -598,6 +599,8 @@ ProjectViewModel::~ProjectViewModel() {
 }
 
 QString ProjectViewModel::name() const { return QString::fromStdString(project_->metadata.name); }
+
+int ProjectViewModel::magneticCellLimit() { return static_cast<int>(crysta::kMaxParentCells); }
 QString ProjectViewModel::title() const { return QString::fromStdString(project_->metadata.title); }
 QString ProjectViewModel::description() const { return QString::fromStdString(project_->metadata.description); }
 QString ProjectViewModel::lastModified() const { return QString::fromStdString(project_->metadata.last_modified); }
