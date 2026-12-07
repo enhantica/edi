@@ -3276,6 +3276,12 @@ void DemoDriver::trace_issue(const QString& action) {
     pending.name = step.trace;
     if (action.startsWith(QLatin1String("appBar.tab."))) {
         pending.page = action.mid(11);
+        for (const QPointer<QQuickItem>& tab : page_tabs_) {
+            if (tab && tab->objectName() == action) {
+                if (auto* loader = tab->property("page").value<QQuickItem*>()) trace_collect_tabs(loader);
+                break;
+            }
+        }
     } else if ((action.startsWith(QLatin1String("mainArea.")) && action.contains(QLatin1String(".tab."))) ||
                action.startsWith(QLatin1String("sideBar.tab."))) {
         pending.object = action;
@@ -3361,6 +3367,7 @@ void DemoDriver::trace_watch() {
         }
     };
     walk(window_.contentItem());
+    home_content_ = findNamedItemUnder(window_.contentItem(), QStringLiteral("workflow.home.mainContent"));
     trace_collect_tabs(window_.contentItem());
     input_identity_ = trace_input();
     if (ProjectViewModel* project = open_project(window_); project != nullptr) {
@@ -3473,6 +3480,8 @@ void DemoDriver::trace_watch() {
             QJsonObject render{{"frame", synced_frame_},
                                {"transitions", std::exchange(synced_transitions_, {})},
                                {"displayed", synced_displayed_}};
+            for (const auto& transition : render.value(QStringLiteral("transitions")).toArray())
+                swapped_transition_ = std::max(swapped_transition_, transition.toString().mid(1).toInt());
             // The request whose first or settled frame this is, and for a settled one its presentation (request,
             // input, dataset, generation, data and buffer identities), on the render itself.
             const QJsonArray presented = std::exchange(synced_presented_, {});
@@ -3482,6 +3491,19 @@ void DemoDriver::trace_watch() {
                 const QJsonObject shown = presented.first().toObject();
                 for (auto it = shown.begin(); it != shown.end(); ++it) render.insert(it.key(), it.value());
             }
+            QJsonObject content;
+            for (const auto* key : {"page", "tab", "sidebar_tab", "main_content", "sidebar_content"})
+                content.insert(QString::fromLatin1(key), synced_displayed_.value(QString::fromLatin1(key)));
+            const bool tab_transition = trace_scenario_ == QLatin1String("e58-tabs") &&
+                                        !render.value(QStringLiteral("transitions")).toArray().isEmpty();
+            if ((tab_transition || content != rendered_content_) &&
+                !content.value(QStringLiteral("page")).toString().isEmpty()) {
+                rendered_content_ = content;
+                content.insert(QStringLiteral("frame"), synced_frame_);
+                content.insert(QStringLiteral("input"), input_identity_);
+                content.insert(QStringLiteral("transitions"), render.value(QStringLiteral("transitions")));
+                events.emplace_back("selected-content-publication", content);
+            }
             events.emplace_back("render", render);
         }
         ui_trace_group(events);
@@ -3490,6 +3512,24 @@ void DemoDriver::trace_watch() {
         disconnect(trace_sync_);
         disconnect(trace_swap_);
     });
+}
+
+void DemoDriver::trace_wait_tab(int request, int attempts, const std::function<void()>& next) {
+    bool swapped;
+    {
+        const std::lock_guard lock(trace_mutex_);
+        swapped = swapped_transition_ >= request;
+    }
+    if (swapped) {
+        next();
+        return;
+    }
+    if (attempts == 0) {
+        fail(QStringLiteral("step %1: the selected tab did not reach a frame").arg(steps_[current_].image));
+        return;
+    }
+    window_.requestUpdate();
+    QTimer::singleShot(16, this, [this, request, attempts, next] { trace_wait_tab(request, attempts - 1, next); });
 }
 
 QJsonObject DemoDriver::trace_geometry(QQuickItem* chart) const {
@@ -3537,20 +3577,43 @@ QString DemoDriver::trace_input() {
 
 QJsonObject DemoDriver::trace_state() {
     QString page;
+    QQuickItem* content = nullptr;
+    qreal largest = 0;
     for (const QPointer<QQuickItem>& tab : page_tabs_) {
-        if (tab && tab->property("checked").toBool()) page = tab->objectName().mid(11);
+        if (!tab) continue;
+        const QString name = tab->objectName().mid(11);
+        const auto* loader = tab->property("page").value<QQuickItem*>();
+        auto* item = loader ? loader->property("item").value<QQuickItem*>() : home_content_.data();
+        const QRectF visible = visibleSceneRect(item);
+        const qreal area = visible.width() * visible.height();
+        if (area > largest) {
+            largest = area;
+            content = item;
+            page = name;
+        }
     }
-    // The shown page's selected main and sidebar tabs: checked, visible and on screen (another page's are off screen).
-    const auto selected = [this](const QList<QPointer<QQuickItem>>& tabs) -> QJsonValue {
+    const auto selected = [content](const QList<QPointer<QQuickItem>>& tabs) -> QJsonValue {
         for (const QPointer<QQuickItem>& tab : tabs) {
-            if (tab && tab->property("checked").toBool() && tab->isVisible() && on_screen(tab))
+            if (content && tab && content->isAncestorOf(tab) && tab->property("checked").toBool() &&
+                isItemShown(tab)) {
                 return tab->objectName().section(QLatin1Char('.'), -1);
+            }
         }
         return QJsonValue::Null;
     };
+    const auto displayed = [content](const char* property, const QJsonValue& key) -> QJsonValue {
+        if (!content || key.isNull()) return QJsonValue::Null;
+        const auto* item = content->property(property).value<QQuickItem*>();
+        if (!isItemShown(item)) return QJsonValue::Null;
+        return item->objectName().isEmpty() ? key : QJsonValue(item->objectName());
+    };
+    const QJsonValue main = selected(view_tabs_);
+    const QJsonValue sidebar = selected(side_tabs_);
     const ProjectViewModel* project = open_project(window_);
-    return {{"input", input_identity_}, {"page", page}, {"tab", selected(view_tabs_)}, {"sidebar_tab", selected(side_tabs_)},
-            {"selection", project != nullptr ? project->property("currentExperimentIndex").toInt() : -1}};
+    return {{"input", input_identity_}, {"page", page}, {"tab", main}, {"sidebar_tab", sidebar},
+            {"main_content", displayed("displayedMainItem", main)},
+            {"sidebar_content", displayed("displayedSidebarItem", sidebar)},
+            {"selection", project != nullptr ? project->currentExperimentIndex() : -1}};
 }
 
 QString DemoDriver::trace_native_identity() {
@@ -3634,10 +3697,17 @@ void DemoDriver::trace_frame() {
         // data identity: its dataset was never shown.
         bool superseded = false;
         if (!pending.page.isEmpty()) {
-            reached = state.value(QStringLiteral("page")).toString() == pending.page;
+            reached = state.value(QStringLiteral("page")).toString() == pending.page &&
+                      (pending.page == QLatin1String("home") ||
+                       (!state.value(QStringLiteral("main_content")).isNull() &&
+                        !state.value(QStringLiteral("sidebar_content")).isNull()));
         } else if (!pending.object.isEmpty()) {
-            const QQuickItem* button = pending.button ? pending.button.data() : find_held(pending.object, false);
-            reached = button != nullptr && button->property("checked").toBool();
+            const bool sidebar = pending.object.startsWith(QLatin1String("sideBar."));
+            const auto key = QString::fromLatin1(sidebar ? "sidebar_tab" : "tab");
+            const auto item = QString::fromLatin1(sidebar ? "sidebar_content" : "main_content");
+            reached = pending.button && pending.button->property("checked").toBool() && isItemShown(pending.button) &&
+                      state.value(key).toString() == pending.object.section(QLatin1Char('.'), -1) &&
+                      !state.value(item).isNull();
         } else if (pending.dataset >= 0) {
             superseded = pending.request != navigation_request_ || selection != pending.dataset;
             reached = superseded || !native.isEmpty();
@@ -4858,6 +4928,15 @@ void DemoDriver::next_action() {
         ++current_;
         run_step();
     };
+#if EDI_UI_INSTRUMENTATION
+    if (unsettled && ui_trace_on() && trace_scenario_ == QLatin1String("e58-tabs")) {
+        trace_wait_tab(request_id_, 180, [this, save] {
+            previous_frame_ = grab();
+            save();
+        });
+        return;
+    }
+#endif
     if (unsettled && !replay_) {
         QTimer::singleShot(unsettled_ms, this, [this, save] {
             previous_frame_ = grab();

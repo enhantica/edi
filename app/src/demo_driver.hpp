@@ -241,6 +241,7 @@ class DemoDriver : public QObject {
     };
     void trace_watch();
     QJsonObject trace_state();
+    void trace_wait_tab(int request, int attempts, const std::function<void()>& next);
     QString trace_native_identity();
     void trace_frame();
     QString trace_input();
@@ -252,6 +253,7 @@ class DemoDriver : public QObject {
     QJsonArray synced_frames_;          // the frame observations of the last synchronised frame
     QJsonArray synced_presented_;       // the presentations the last synchronised frame shows for the first time
     qint64 synced_frame_ = 0;
+    int swapped_transition_ = 0;
     QMetaObject::Connection trace_sync_, trace_swap_;
     QList<FrameWatch> frame_watches_;   // GUI thread; the render thread reads them only while the GUI thread waits
     QString input_identity_;
@@ -261,6 +263,8 @@ class DemoDriver : public QObject {
     void trace_expect(FrameWatch& watch);
     bool trace_matches_expected(const FrameWatch& watch) const;
     QList<QPointer<QQuickItem>> page_tabs_, view_tabs_, side_tabs_;
+    QPointer<QQuickItem> home_content_;
+    QJsonObject rendered_content_;
     // The main and sidebar tab buttons under `root` (a page as it is built), each found once.
     void trace_collect_tabs(QQuickItem* root);
     bool tab_inventory_sent_ = false;
