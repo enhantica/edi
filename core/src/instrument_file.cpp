@@ -407,23 +407,52 @@ std::string without_save_frames(const std::string& text, const std::string& wher
         throw IoError(where + ":" + std::to_string(line) + ": " + what);
     };
     const bool cif2 = cif_lexer::cif2_heading_end(text) != std::string::npos;
+    // Each frame's own items and loops are framed as a block's are: an item has a value, a loop names its columns
+    // and its values fill whole rows, and no value stands without a name.
     struct Frame {
         std::size_t begin;
         std::set<std::string> names, codes;
+        std::optional<CifToken> pending;  // an item still waiting for its value
+        bool in_loop = false;
+        std::size_t loop_at = 0, columns = 0, values = 0;
+    };
+    const auto settle = [&](Frame& frame) {
+        if (frame.pending) fail(frame.pending->offset, frame.pending->text + " has no value");
+        if (frame.in_loop) {
+            if (frame.columns == 0) fail(frame.loop_at, "a loop names no columns");
+            if (frame.values == 0) fail(frame.loop_at, "a loop has no values");
+            if (frame.values % frame.columns != 0) fail(frame.loop_at, "a loop's values do not fill its rows");
+        }
+        frame.in_loop = false;
     };
     std::vector<Frame> open;
     std::set<std::string> block_codes;
     bool in_block = false;
     std::string out = text;
     for (const CifToken& token : cif_tokens(text, where)) {
+        const std::string word = token.quoted ? std::string() : lower(token.text);
+        const bool keyword = !token.quoted && (word.starts_with('_') || word == "loop_" || word.starts_with("data_") ||
+                                               word.starts_with("save_") || word == "global_" || word == "stop_");
+        if (!open.empty() && !keyword) {
+            Frame& frame = open.back();
+            if (frame.in_loop) {
+                if (frame.columns == 0) fail(token.offset, "a loop has values and no column names");
+                ++frame.values;
+            } else if (frame.pending) {
+                frame.pending.reset();
+            } else {
+                fail(token.offset, "a value stands without a name in a save frame");
+            }
+            continue;
+        }
         if (token.quoted) continue;
-        const std::string word = lower(token.text);
         if (word.starts_with("data_")) {
             if (!open.empty()) fail(open.back().begin, "a save frame does not close before the next data block");
             block_codes.clear();
             in_block = true;
         } else if (word == "save_") {
             if (open.empty()) fail(token.offset, "save_ closes no save frame");
+            settle(open.back());
             if (open.size() == 1) {
                 for (std::size_t at = open.back().begin; at < token.end; ++at) {
                     if (out[at] != '\n' && out[at] != '\r') out[at] = ' ';
@@ -432,12 +461,27 @@ std::string without_save_frames(const std::string& text, const std::string& wher
             open.pop_back();
         } else if (word.starts_with("save_")) {
             if (!in_block) fail(token.offset, "a save frame outside a data block");
+            if (!open.empty()) settle(open.back());
             if (!open.empty() && !cif2) fail(token.offset, "a save frame inside another (CIF 1.1 does not nest them)");
             auto& codes = open.empty() ? block_codes : open.back().codes;
             if (!codes.insert(word.substr(5)).second) fail(token.offset, "the save frame " + token.text + " is given twice");
             open.push_back({token.offset, {}, {}});
-        } else if (!open.empty() && word.starts_with('_') && !open.back().names.insert(canonical(word)).second) {
-            fail(token.offset, token.text + " is given twice in its save frame");
+        } else if (!open.empty() && word == "loop_") {
+            settle(open.back());
+            open.back().in_loop = true;
+            open.back().loop_at = token.offset;
+            open.back().columns = open.back().values = 0;
+        } else if (!open.empty() && word.starts_with('_')) {
+            Frame& frame = open.back();
+            if (!frame.names.insert(canonical(word)).second) fail(token.offset, token.text + " is given twice in its save frame");
+            if (frame.in_loop && frame.values == 0) {
+                ++frame.columns;
+            } else {
+                settle(frame);
+                frame.pending = token;
+            }
+        } else if (!open.empty()) {
+            fail(token.offset, token.text + " cannot stand in a save frame");
         }
     }
     if (!open.empty()) fail(open.back().begin, "a save frame does not close");
