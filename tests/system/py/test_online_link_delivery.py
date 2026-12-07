@@ -1,6 +1,7 @@
 """Fit over an actual served index and verify the cache and results at the filesystem boundary."""
 
 import csv
+import gzip
 import importlib
 import json
 import os
@@ -16,6 +17,7 @@ from tests.fixtures.online_links.project import (
     ENTRY,
     FIXTURE,
     NAMES,
+    SCAN,
     digest,
     file_list_digest,
     link_experiment,
@@ -404,6 +406,71 @@ def test_linked_hdf5_reads_verified_blocks_or_falls_back_to_whole_file(
     assert data_headers == expected, (
         'Read the aligned block and use a checked full-file fallback when required'
     )
+
+
+@pytest.mark.parametrize(
+    ('reverse', 'indices'),
+    [(False, [0, 1, 2]), (True, [10_002, 10_001, 10_000])],
+    ids=['forward', 'reverse'],
+)
+def test_danmax_fit_reports_numeric_pattern_order(tmp_path, reverse, indices):
+    source = tmp_path / 'project'
+    scan_project(source, template=None, reverse=reverse)
+    name = 'danmax-series.h5'
+    body = gzip.decompress((FIXTURE / f'{name}.gz').read_bytes())
+    member = source / SCAN / name
+    member.parent.mkdir(parents=True)
+    member.write_bytes(body)
+    link_experiment(
+        source, path=f'{SCAN}/{name}', digest=digest(body), member='/entry/integrated/I'
+    )
+    finished = []
+    edi().Project.load(source).analysis.fit(
+        on_file_complete=finished.append,
+        should_cancel=lambda: len(finished) >= len(indices),
+        verbosity='off',
+    )
+    expected = [f'{member.stem}_{index}' for index in indices]
+    assert [point.file_name for point in finished] == expected, (
+        'Completed scan points keep their unpadded source names in numeric scan order'
+    )
+    assert result_names(source) == expected, 'The published results keep the fitted point order'
+
+
+def test_danmax_fit_reads_selected_signal_chunks_without_fetching_unselected_row(
+    tmp_path, monkeypatch, host
+):
+    url, payloads, requests, faults, _ = host
+    source = tmp_path / 'project'
+    scan_project(source, template=None)
+    name = 'danmax-series.h5'
+    path = f'/{name}'
+    body = gzip.decompress((FIXTURE / f'{name}.gz').read_bytes())
+    table = block_table(body)
+    payloads.update({path: body, f'{path}.blocks': table})
+    faults[path] = 'ranges'
+    link_experiment(
+        source,
+        url=f'{url}{path}',
+        digest=digest(body),
+        bytes=len(body),
+        member='/entry/integrated/I',
+        blocks_digest=digest(table),
+    )
+    monkeypatch.setenv('EDI_CACHE_DIR', str(tmp_path / 'cache'))
+    finished = []
+    edi().Project.load(source).analysis.fit(
+        on_file_complete=finished.append,
+        should_cancel=lambda: len(finished) >= 3,
+        verbosity='off',
+    )
+    assert len(finished) == 3, 'Three selected one-row signal chunks reach the sequential fit'
+    data_headers = [header for request, header in requests if request == path]
+    # The fixture writer places a real unselected chunk between the two needed blocks.
+    assert data_headers == [
+        f'bytes=0-{BLOCK_BYTES - 1}',
+        f'bytes={2 * BLOCK_BYTES}-{len(body) - 1}',
+    ], 'The fit fetches both needed blocks and leaves the block with the unselected row unread'
 
 
 def test_legacy_flat_collection_cache_is_migrated_without_an_online_fetch(

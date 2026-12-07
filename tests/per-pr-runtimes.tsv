@@ -10,9 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-07T13:34:53Z
+# measured_utc = 2026-12-07T15:02:47Z
 #
-# Recorded from: carried measurements from both merge parents
+# Recorded from: carried inventory and focused DanMAX baseline replay
+# Collected tests: 287526; with a reported duration: 95811
 # Module-scoped fixture costs recorded: 247
 #
 # Breaches are decided PER TIER against the table
@@ -28,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 287518
+# inventory_python = 287526
 # inventory_cpp = 23
 # inventory_measured = 198306
-# inventory_unmeasured = 89235
+# inventory_unmeasured = 89243
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 97210
+# inventory_pr_python = 97218
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -195177,6 +195178,11 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_cwl_family.py::test_supp
 0.000	tests/integration/py/test_cwl_rename_bytes.py::test_windows_absence_requires_its_actual_build_failure_and_no_reference[unchanged]
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_d1b_fullprof_reference.py::test_frozen_d1b_targets_are_derived_from_the_captured_fullprof_summaries[HT]
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_d1b_fullprof_reference.py::test_frozen_d1b_targets_are_derived_from_the_captured_fullprof_summaries[LT]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_danmax_nexus.py::test_danmax_definition_selects_its_default_reciprocal_plot_and_energy
+UNMEASURED:failed-in-this-run	tests/integration/py/test_danmax_nexus.py::test_danmax_norm_masks_bins_and_stored_errors_take_precedence[explicit-errors]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_danmax_nexus.py::test_danmax_norm_masks_bins_and_stored_errors_take_precedence[normalized]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_danmax_nexus.py::test_legacy_danmax_angle_signal_and_errors[data1d]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_danmax_nexus.py::test_legacy_danmax_angle_signal_and_errors[dataxrd1d]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_datablock_rename.py::test_datablock_alias_rename_saves_and_reopens[experiment-hrpt-experiment1-hrpt.instrument.calib_twotheta_offset]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_datablock_rename.py::test_datablock_alias_rename_saves_and_reopens[structure-lbco-structure1-lbco.atom_site.La.adp_iso]
 0.030	tests/integration/py/test_default_structure_rename.py::test_literal_structure_key_keeps_public_cells_and_stable_fit_ids[False]
@@ -276121,6 +276127,9 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_online_link_delivery.py::test
 UNMEASURED:failed-in-this-run	tests/system/py/test_online_link_delivery.py::test_cli_fits_the_same_fixture_members[python]
 0.440	tests/system/py/test_online_link_delivery.py::test_copied_scan_and_zip_remain_fittable_without_cache
 UNMEASURED:failed-in-this-run	tests/system/py/test_online_link_delivery.py::test_corrupted_warm_cache_cannot_supply_fit_inputs
+UNMEASURED:failed-in-this-run	tests/system/py/test_online_link_delivery.py::test_danmax_fit_reads_selected_signal_chunks_without_fetching_unselected_row
+UNMEASURED:failed-in-this-run	tests/system/py/test_online_link_delivery.py::test_danmax_fit_reports_numeric_pattern_order[forward]
+UNMEASURED:failed-in-this-run	tests/system/py/test_online_link_delivery.py::test_danmax_fit_reports_numeric_pattern_order[reverse]
 UNMEASURED:failed-in-this-run	tests/system/py/test_online_link_delivery.py::test_legacy_flat_collection_cache_is_migrated_without_an_online_fetch
 UNMEASURED:failed-in-this-run	tests/system/py/test_online_link_delivery.py::test_linked_fit_refuses_an_invalid_member_before_fitting[changed-body]
 UNMEASURED:failed-in-this-run	tests/system/py/test_online_link_delivery.py::test_linked_fit_refuses_an_invalid_member_before_fitting[interrupted]
