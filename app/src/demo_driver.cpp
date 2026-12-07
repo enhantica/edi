@@ -786,7 +786,6 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     }
     // Capture the mode tables and their derived values under each appearance setting.
     if (only.startsWith(QLatin1String("modes-layout-"))) {
-        const QString structure = QStringLiteral("appBar.tab.structure");
         const QString magnetic = "open-project:" + qEnvironmentVariable("EDI_DEMO_MAGNETIC_MODES");
         const QString distortions =
             "open-project:" + qEnvironmentVariable("EDI_DEMO_DISTORTION_MODES");
@@ -813,7 +812,6 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         capture("rotational", {"fold:group.iso_strainmode", "expand:group.iso_rotationalmode"});
     } else if (only.startsWith(QLatin1String("modes-"))) {
         const QString imported = "open-project:" + qEnvironmentVariable("EDI_DEMO_IMPORT_PROJECT");
-        const QString structure = QStringLiteral("appBar.tab.structure");
         const auto both = [this](const QString& id, QStringList actions) {
             steps_.push_back({id + "-light", QStringList{"platform:light", "theme:light"} + actions});
             steps_.push_back({id + "-dark", {"platform:dark", "theme:dark"}});
