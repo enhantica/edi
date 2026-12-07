@@ -773,7 +773,7 @@ class ExperimentGroup:
         """The experiment's datasets, each an experiment block, in order."""
         return self._datasets
 
-    def __getattr__(self, attribute: str):
+    def __getattr__(self, attribute: str) -> object:
         return getattr(self._datasets[0], attribute)
 
     def __repr__(self) -> str:
@@ -784,8 +784,8 @@ class ExperimentGroup:
 class _GroupedExperiments:
     """The experiments of a project whose experiments hold several datasets (ADR-0129).
 
-    Names, iteration and lookup go by experiment; a dataset is still found by its own name, and every other
-    member is the block collection's.
+    Names, iteration and lookup go by experiment; a dataset is still found by its own name,
+    and every other member is the block collection's.
     """
 
     def __init__(self, project: Project, blocks) -> None:
@@ -826,7 +826,7 @@ class _GroupedExperiments:
     def __contains__(self, key) -> bool:
         return any(name == key for name, _ in self._entries()) or key in self._blocks
 
-    def __getitem__(self, key):
+    def __getitem__(self, key: int | str) -> object:
         entries = self._entries()
         if isinstance(key, int):
             return entries[key][1]
@@ -835,7 +835,7 @@ class _GroupedExperiments:
                 return item
         return self._blocks[key]
 
-    def __getattr__(self, attribute: str):
+    def __getattr__(self, attribute: str) -> object:
         return getattr(self._blocks, attribute)
 
     def __repr__(self) -> str:
@@ -845,11 +845,12 @@ class _GroupedExperiments:
 _experiments_blocks = Project.experiments
 
 
-def _experiments(self: Project):
+def _experiments(self: Project) -> object:
     """The project's experiments; an experiment holding several datasets lists once (ADR-0129)."""
     blocks = _experiments_blocks.__get__(self)
     groups = self._experiment_groups()
-    if all(len(indices) == 1 for _, indices in groups) and [name for name, _ in groups] == list(blocks.names):
+    names = [name for name, _ in groups]
+    if all(len(indices) == 1 for _, indices in groups) and names == list(blocks.names):
         return blocks
     return _GroupedExperiments(self, blocks)
 
