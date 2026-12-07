@@ -694,7 +694,9 @@ Fe1 Fe a 0 0 0 1 .3 Biso
         openLaParent();
         launchLaAnalysis(data.tag);
         enterWave(laWaves[0]);
-        choose(pcontrol("magnetic.arms"), "all");
+        const arms = pcontrol("magnetic.arms");
+        tryCompare(arms, "enabled", true, 18000, "The selected X arm finishes analysis before choosing its peers");
+        choose(arms, "all");
         compare(popup().members, laWaves, "The parent analysis has the two independently named arms");
         tryVerify(() => !popup().busy && popup().found !== null, 18000, "The two arms produce a complete magnetic candidate graph");
         choose(pcontrol("magnetic.levels"), "All");
