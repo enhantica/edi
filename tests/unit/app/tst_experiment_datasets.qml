@@ -228,6 +228,179 @@ TestCase {
         return fields(popup).map(item => item.label.replace(/^Neutron Polarisation$/i, "Polarisation"));
     }
 
+    // The approved table vocabulary covers the four variable axes. The mockup's Type cell
+    // omits the fixed dimensionality and polarisation, so their selectors only pin the tag style.
+    readonly property var typeTagsByField: ({
+        "Sample form": {
+            "powder": "pd",
+            "single crystal": "sc"
+        },
+        "Beam mode": {
+            "constant wavelength": "cwl",
+            "time-of-flight": "tof"
+        },
+        "Probe": {
+            "neutron": "neut",
+            "xray": "xray"
+        },
+        "Scattering type": {
+            "bragg": "Bragg",
+            "total": "total"
+        }
+    })
+
+    function optionTag(root, field, token, optionText) {
+        const context = field.label + " / " + token;
+        const tags = chips(root);
+        compare(tags.length, 1, "Each displayed type choice has its own visible tag: " + context);
+        const tag = tags[0];
+        const spellings = typeTagsByField[field.label];
+        if (spellings) {
+            compare(tag.label, spellings[token], "The choice uses the approved table tag for its token: " + context);
+        } else {
+            compare(tag.label, tag.label.toLowerCase(), "A fixed experiment type choice uses a lower-case tag: " + context);
+        }
+        const tagText = Render.texts(tag).find(item => item.text === tag.label);
+        compare(String(tagText.color), "#0168a6", "The option tag uses the experiment group's light colour: " + context);
+        const tagItems = Render.descendants(tag);
+        const caption = Render.texts(root).find(item => !tagItems.includes(item) && item.text.replace(/<\/?font\b[^>]*>/g, "") === optionText);
+        verify(caption, "The tag is accompanied by separate visible option text: " + context);
+        verify(tag.mapToItem(root, tag.width, 0).x <= caption.mapToItem(root, caption.leftPadding || 0, 0).x,
+               "The option tag ends before the option text starts: " + context);
+        return tag;
+    }
+
+    function shownOptionTag(field) {
+        return optionTag(field.contentItem, field, field.token, field.displayText);
+    }
+
+    function optionEntry(field, index) {
+        let entry;
+        tryVerify(() => {
+            entry = Render.descendants(field.popup.contentItem).find(item => item.visible && item.index === index && item instanceof T.AbstractButton);
+            return !!entry;
+        }, 1500, "The open list renders the option at index " + index + " for " + field.label);
+        return entry;
+    }
+
+    function openOptionList(field) {
+        clickItem(field);
+        tryCompare(field.popup, "opened", true, 1500, "The selector opens its real option list: " + field.label);
+    }
+
+    function checkTypeOptions(popup, inspectLists) {
+        const shown = {};
+        for (const field of fields(popup)) {
+            const tag = shownOptionTag(field);
+            if (typeTagsByField[field.label])
+                shown[tag.label] = String(Render.texts(tag).find(item => item.text === tag.label).color);
+            if (!inspectLists || !field.enabled)
+                continue;
+            openOptionList(field);
+            let firstColumn;
+            for (let index = 0; index < field.options.count; ++index) {
+                const token = field.options.tokenAt(index);
+                const entry = optionEntry(field, index);
+                const option = optionTag(entry, field, token, field.options.labelOf(token));
+                const column = option.mapToItem(field.popup.contentItem, 0, 0).x;
+                if (index === 0)
+                    firstColumn = column;
+                fuzzyCompare(column, firstColumn, 0.0001, "The open list aligns tags in one column: " + field.label + " / " + token);
+            }
+            field.popup.close();
+            tryCompare(field.popup, "visible", false, 1500, "The option list closes before checking the next selector");
+        }
+        return shown;
+    }
+
+    function checkTypeCell(type, shown) {
+        const tableTags = chips(type);
+        const tableColors = {};
+        for (const tag of tableTags) {
+            if (Object.values(typeTagsByField).some(spellings => Object.values(spellings).includes(tag.label)))
+                tableColors[tag.label] = String(Render.texts(tag).find(item => item.text === tag.label).color);
+        }
+        compare(tableColors, shown, "The Experiments Type cell shows the same labels and colours as the selected options");
+    }
+
+    function test_create_type_option_labels_data() {
+        return [
+            {
+                tag: "sample-form",
+                label: "Sample form",
+                token: "single crystal"
+            },
+            {
+                tag: "beam-mode",
+                label: "Beam mode",
+                token: "time-of-flight"
+            },
+            {
+                tag: "probe",
+                label: "Probe",
+                token: "xray"
+            }
+        ];
+    }
+
+    function test_create_type_option_labels(data) {
+        const original = Style.Colors.theme;
+        try {
+            Style.Colors.theme = Style.Colors.LightTheme;
+            const page = open(project(single), "experiment");
+            const table = exposed(page, "experiments.list");
+            const index = table.count;
+            Ui.click(test, Probe, app, "experiments.create");
+            const popup = dialog("Create experiment");
+            compare(fieldLabels(popup), experimentTypes, "Create experiment exposes each type selector");
+            checkTypeOptions(popup, true);
+            const field = fields(popup).find(item => item.label === data.label);
+            verify(field.token !== data.token, "This witness starts from a different choice: " + data.label);
+            choose(field, data.token);
+            tryCompare(field, "token", data.token, 1500, "Choosing the alternative changes the shown option: " + data.label);
+            const selected = checkTypeOptions(popup, false);
+            const ok = popup.standardButton(Dialog.Ok) || popup.standardButton(Dialog.Save);
+            verify(ok && ok.enabled, "The selected experiment type can be created without data");
+            clickItem(ok);
+            tryCompare(table, "count", index + 1, 2000, "Creating the selected type adds an Experiment row");
+            checkTypeCell(exposed(rowAt(table, index), "experiments.type." + index), selected);
+        } finally {
+            Style.Colors.theme = original;
+        }
+    }
+
+    function test_edit_type_option_labels_data() {
+        return [
+            {
+                tag: "editable",
+                source: "sc-neut-cwl_tb2ti2o7-heidi_simulation",
+                inspectLists: true
+            },
+            {
+                tag: "measured",
+                source: "pd-neut-cwl_cosio-d20",
+                inspectLists: false
+            }
+        ];
+    }
+
+    function test_edit_type_option_labels(data) {
+        const original = Style.Colors.theme;
+        try {
+            Style.Colors.theme = Style.Colors.LightTheme;
+            const page = open(project(data.source), "experiment");
+            const row = rowAt(exposed(page, "experiments.list"), 0);
+            const name = exposed(row, "experiments.name.0").text;
+            const type = exposed(row, "experiments.type.0");
+            clickItem(type);
+            const popup = dialog("Type of " + name);
+            compare(fieldLabels(popup), experimentTypes, "Type of experiment exposes each type selector");
+            checkTypeCell(type, checkTypeOptions(popup, data.inspectLists));
+        } finally {
+            Style.Colors.theme = original;
+        }
+    }
+
     function test_create_experiment_sections() {
         const page = open(project(single), "experiment");
         const count = exposed(page, "experiments.list").count;
@@ -287,14 +460,8 @@ TestCase {
     function choose(field, token) {
         const index = field.options.indexOf(token);
         verify(index >= 0 && field.enabled, "The type popup offers this enabled choice: " + token);
-        clickItem(field);
-        tryCompare(field.popup, "opened", true, 1500, "The selector opens its real option list");
-        let entry;
-        tryVerify(() => {
-            entry = Render.descendants(field.popup.contentItem).find(item => item.visible && item.index === index && item instanceof T.AbstractButton);
-            return !!entry;
-        }, 1500, "The desired option is reached through the actual menu");
-        clickItem(entry);
+        openOptionList(field);
+        clickItem(optionEntry(field, index));
     }
 
     function test_structure_conversion_asks_and_one_undo_restores_it() {
