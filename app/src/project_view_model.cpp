@@ -680,7 +680,7 @@ void ProjectViewModel::setSuRule(const QString& rule) {
         return;
     }
     edi::Project& project = *project_;
-    apply_setting(edi::Edit::assign(project.su_rule, rule.toStdString()));
+    apply_setting(edi::Edit::standard_uncertainty_rule(project, rule.toStdString()));
 }
 
 void ProjectViewModel::setReportExcluded(const QString& keys) {

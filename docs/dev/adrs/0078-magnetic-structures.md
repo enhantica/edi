@@ -54,9 +54,9 @@ without computing any of them itself.
   An edit that changes the inputs to an admitted magnetic mode basis checks the completed candidate
   before writing values or relations. Cell, site and moment inputs include changes propagated from
   other structures or experiments. A new basis is checked on import, and Undo checks the state it
-  would restore. Each affected basis must stay within crysta's amplitude limit and reopen after the
-  writer rounds its inputs. An explicit conversion to Crystal removes the magnetic basis. Save also
-  refuses a project that would lose a typed basis, including a project changed outside the app editor.
+  would restore. The moment components have the physical range in [ADR-0010](0010-parameter-metadata-and-vocabulary.md).
+  Fit and changes to the uncertainty rule also check that the affected basis reopens after the writer rounds its inputs.
+  An explicit conversion to Crystal removes the magnetic basis. Save refuses a project that would lose a typed basis.
 - **Form factors.** The moments table chooses each site's ion, shared by its atom type. The Magnetic form factors group
   on Extra has one row per magnetic atom type: the type and its ion, read only; the
   approximation, ⟨j0⟩ alone, the dipole ⟨j0⟩ + C₂⟨j2⟩ or beyond the dipole up to ⟨j6⟩; and the coefficients it uses,

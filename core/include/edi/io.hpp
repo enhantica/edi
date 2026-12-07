@@ -334,6 +334,9 @@ bool apply_relations(Project& project);
 void complete_relations(Project& project);
 
 namespace detail {
+bool has_magnetic_moments(const Project& project);
+// An edit can repair an incomplete graph, but it cannot write a moment outside its range.
+void complete_edit_relations(Project& candidate);
 bool has_magnetic_mode_families(const Project& project);
 // The completed candidate must preserve the admitted mode bases it changes (ADR-0078).
 void check_mode_amplitude_edit(const Project& before, const Project& candidate);

@@ -763,6 +763,17 @@ class Edit {
     static Edit project_name(Project& project, std::string name) {
         return Edit([&project, name = std::move(name)] { project.metadata.name = validated_project_name(name); });
     }
+    static Edit standard_uncertainty_rule(Project& project, std::string rule) {
+        return Edit([&project, rule = std::move(rule)] {
+            if (rule == project.su_rule) return;
+            if (detail::has_magnetic_mode_families(project)) {
+                Project candidate = project;
+                candidate.su_rule = rule;
+                detail::check_mode_amplitude_edit(project, candidate);
+            }
+            project.su_rule = rule;
+        });
+    }
     // Both construction times at once (the demo's pinned timestamps): two assignments that cannot fail.
     static Edit timestamps(Project& project, std::string time) {
         return Edit([&project, time = std::move(time)] {
@@ -782,11 +793,14 @@ class Edit {
     // undeclared again (its default applies), the state an Undo gives back to a project that never declared one.
     static Edit fitting_mode(Project& project, std::string mode) {
         return Edit([&project, mode = std::move(mode)] {
-            if (mode.empty()) project.fitting_mode.clear();
-            else set_fitting_mode(project, mode);
-            // The stored groups are admitted again for the mode sharing now takes effect in (ADR-0116): a group no
-            // longer whole is dropped, and each takes its listed copy's value and one free flag.
-            (void)settle_parametric_shared(project);
+            const auto change = [&](Project& target) {
+                if (mode.empty()) target.fitting_mode.clear();
+                else set_fitting_mode(target, mode);
+                // Stored groups take effect in the new mode (ADR-0116).
+                (void)settle_parametric_shared(target);
+            };
+            check_relation_change(project, change);
+            change(project);
         });
     }
     // A Sequential scan's parallel fits (1: the chain); it changes the results, so it is saved and undone as a setting.
@@ -2458,8 +2472,8 @@ class Edit {
     // constraint now sets a copy of is dropped from the live project too (Undo restores the rows with the relations).
     static void readmit_shared(Project& live, Project& candidate) {
         (void)settle_parametric_shared(candidate);
-        if (detail::has_magnetic_mode_families(live)) {
-            (void)apply_relations(candidate);
+        if (detail::has_magnetic_moments(live) || detail::has_magnetic_mode_families(live)) {
+            detail::complete_edit_relations(candidate);
             detail::check_mode_amplitude_edit(live, candidate);
         }
         std::set<std::string> kept;
@@ -2637,6 +2651,8 @@ class Edit {
                 change(candidate.space_group);
                 complete(candidate);
                 detail::check_structure_mode_edit(*structure, candidate);
+            } else if (structure != nullptr) {
+                check_structure_change(*structure, [&](Structure& candidate) { change(candidate.space_group); });
             }
             change(group);
             if (magnetic) complete(*structure);
@@ -2648,7 +2664,9 @@ class Edit {
     static void check_structure_change(Structure& structure, Change&& change) {
         const Project* project = structure.atom_sites.host();
         if (structure.magnetic->kept_iso.empty() &&
-            (project == nullptr || !detail::has_magnetic_mode_families(*project))) return;
+            structure.atom_site_moment.empty() &&
+            (project == nullptr || (!detail::has_magnetic_moments(*project) &&
+                                    !detail::has_magnetic_mode_families(*project)))) return;
         Structure candidate = structure;
         change(candidate);
         detail::check_structure_mode_edit(structure, candidate);
@@ -2656,10 +2674,10 @@ class Edit {
 
     template <typename Change>
     static void check_relation_change(Project& project, Change&& change) {
-        if (!detail::has_magnetic_mode_families(project)) return;
+        if (!detail::has_magnetic_moments(project) && !detail::has_magnetic_mode_families(project)) return;
         Project candidate = project;
         change(candidate);
-        (void)apply_relations(candidate);
+        detail::complete_edit_relations(candidate);
         detail::check_mode_amplitude_edit(project, candidate);
     }
 

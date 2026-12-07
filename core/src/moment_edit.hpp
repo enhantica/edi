@@ -10,8 +10,8 @@ struct Parameter;
 class Project;
 
 namespace detail {
-// Checks the saved mode bases reached by a batch of value writes (ADR-0078).
-void check_mode_value_writes(Project& project, const std::vector<std::pair<Parameter*, double>>& writes);
+// Checks related moment components and saved mode bases before a batch of value writes.
+void check_related_value_writes(Project& project, const std::vector<std::pair<Parameter*, double>>& writes);
 }  // namespace detail
 }  // namespace edi
 
