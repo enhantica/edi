@@ -12718,6 +12718,7 @@ MagneticCandidateGraph magnetic_candidate_graph(const Structure& parent, const s
         }
         for (std::size_t i = 0; i < out.nodes.size() && i < irreps.isotropy.size(); ++i) {
             for (const crysta::IsotropyEntry& entry : irreps.isotropy[i]) {
+                if (graph.selection.members.size() > 1 && entry.member != 0) continue;
                 std::string text = display_order_parameter(irreps, entry);
                 if (inactive.count(entry.irrep) != 0) {
                     text += " · inactive";
@@ -12764,17 +12765,22 @@ bool names_structure(const Project& project, const std::string& id, const std::s
 void carry_free_flags(const Structure& parent, Structure& child);
 
 namespace {
-// What Add records of a class's order parameter: nothing for a single alternative unless the user restricts to it.
+// Add records the primary for a multi-arm selection, even if it is the only alternative.
 // The choice indexes this class's own alternatives; one that does not refuses rather than standing for another.
 crysta::OrderChoice order_choice(const std::vector<std::vector<crysta::IsotropyEntry>>& isotropy, std::size_t node,
-                                 bool chosen_order_only, std::size_t primary_choice, const std::string& name) {
+                                 bool multi_arm, bool chosen_order_only, std::size_t primary_choice, const std::string& name) {
     crysta::OrderChoice out;
-    const std::size_t alternatives = node < isotropy.size() ? isotropy[node].size() : 0;
+    std::size_t alternatives = 0;
+    if (node < isotropy.size()) {
+        alternatives = static_cast<std::size_t>(std::count_if(
+            isotropy[node].begin(), isotropy[node].end(),
+            [multi_arm](const crysta::IsotropyEntry& entry) { return !multi_arm || entry.member == 0; }));
+    }
     if (primary_choice >= std::max<std::size_t>(alternatives, 1)) {
         throw std::invalid_argument("order parameter " + std::to_string(primary_choice + 1) + " is not one of the " +
                                     std::to_string(alternatives) + " of " + name);
     }
-    if (alternatives == 0 || (alternatives == 1 && !chosen_order_only)) return out;
+    if (alternatives == 0 || (alternatives == 1 && !multi_arm && !chosen_order_only)) return out;
     out.primary_choice = primary_choice;
     if (chosen_order_only) out.admits = "listed";
     return out;
@@ -12869,7 +12875,7 @@ std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
             name.append("_").append(bns).append("_").append(std::to_string(suffix));
         }
         names.insert(name);
-        const crysta::OrderChoice choice = order_choice(irreps_of(), nodes[i], chosen_order_only,
+        const crysta::OrderChoice choice = order_choice(irreps_of(), nodes[i], graph.selection.members.size() > 1, chosen_order_only,
                                                         primary_choices.empty() ? 0 : primary_choices[i],
                                                         c.name_bns + " " + c.number_bns);
         const std::string text =
