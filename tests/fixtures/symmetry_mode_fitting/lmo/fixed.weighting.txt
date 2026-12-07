@@ -1,0 +1,1 @@
+=> Conventional weights: w=1.0/Variance(yobs)

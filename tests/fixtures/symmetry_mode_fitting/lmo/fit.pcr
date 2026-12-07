@@ -2,7 +2,7 @@ COMM  LaMnO3 (Pnma) 3t2-RT  (Crushed single X-tal, Diam=4 mm, H=10mm)
 ! Current global Chi2 (Bragg contrib.) =      2.173    
 ! Files => DAT-file: lamn_3t2.dat,  PCR-file: LMO_Modes_Pnma
 !Job Npr Nph Nba Nex Nsc Nor Dum Iwg Ilo Ias Res Ste Nre Cry Uni Cor Opt Aut
-1 5 1 0 2 0 0 0 1 0 1 0 0 0 0 0 0 0 0
+1 5 1 0 2 0 0 1 0 0 1 0 0 0 0 0 0 0 0
 !
 !Ipr Ppl Ioc Mat Pcr Ls1 Ls2 Ls3 NLI Prf Ins Rpa Sym Hkl Fou Sho Ana
 0 0 1 0 0 0 4 0 0 3 6 -1 1 0 4 0 1
@@ -71,13 +71,13 @@ V_MODES   12
    7  O2      M3+             0.000000  0.000000  0.000000    1.000000
 ! Amplitudes of Symmetry Modes  
 A_MODES    7        7
-Q1_R4+ -0.95174400 11.0
-Q2_R5+ -0.06917600 21.0
-Q3_R5+ 0.01453920 31.0
-Q4_X5+ -0.43686560 41.0
-Q5_X5+ -0.11192720 51.0
-Q6_M2+ 0.28451920 61.0
-Q7_M3+ 0.72100960 71.0
+Q1_R4+ -0.83277600 11.0
+Q2_R5+ -0.06052900 21.0
+Q3_R5+ 0.01272180 31.0
+Q4_X5+ -0.38225740 41.0
+Q5_X5+ -0.09793630 51.0
+Q6_M2+ 0.24895430 61.0
+Q7_M3+ 0.63088340 71.0
 !-------> Profile Parameters for Pattern #   1  ----> Phase #   1
 !  Scale          Shape1      Bov      Str1      Str2      Str3   Strain-Model
  0.8691827E-01   0.00000   0.00000   0.00000   0.00000   0.00000       0

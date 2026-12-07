@@ -12,7 +12,8 @@ from pathlib import Path
 
 STEM = 'LMO_Modes_Pnma'
 DATA = 'lamn_3t2.dat'
-START_SCALE = 0.8
+START_SCALE = 0.7
+WEIGHTING = 'Conventional weights: w=1.0/Variance(yobs)'
 
 
 def digest(path):
@@ -23,7 +24,8 @@ def symmetric_control(control):
     """Use the same inputs apart from the profile and weighting settings."""
     lines = control.splitlines(keepends=True)
     for header, edits in (
-        ('!Job Npr', {1: ('7', '5'), 7: ('1', '0')}),
+        # In a single-pattern PCR, Dum precedes Iwg in the numeric job row.
+        ('!Job Npr', {1: ('7', '5'), 8: ('1', '0')}),
         ('!Nat Dis Ang', {13: ('7', '5')}),
         ('!  Pref1 ', {2: ('0.09393', '0.00000'), 3: ('0.03215', '0.00000')}),
     ):
@@ -90,7 +92,12 @@ def run_fullprof(binary, output, control):
         version = re.search(r'Version ([^)]+)', result.stdout).group(1).strip()
         profile = (scratch / f'{STEM}.prf').read_bytes()
         summary = (scratch / f'{STEM}.sum').read_text()
-    return profile, summary, version
+        report = (scratch / f'{STEM}.out').read_text()
+        weighting = [line.strip() for line in report.splitlines() if WEIGHTING in line]
+        if weighting != [f'=> {WEIGHTING}']:
+            message = 'FullProf must report conventional observed-variance weighting'
+            raise ValueError(message)
+    return profile, summary, version, weighting[0]
 
 
 def capture(source, output, binary):
@@ -107,8 +114,8 @@ def capture(source, output, binary):
     fixed_control = control.replace('!Number of parameters', '!Number of refined parameters')
     (output / 'fixed.pcr').write_text(fixed_control)
     (output / 'fit.pcr').write_text(fit_control)
-    profile, fixed_summary, version = run_fullprof(binary, output, fixed_control)
-    _, fit_summary, fit_version = run_fullprof(binary, output, fit_control)
+    profile, fixed_summary, version, fixed_weights = run_fullprof(binary, output, fixed_control)
+    _, fit_summary, fit_version, fit_weights = run_fullprof(binary, output, fit_control)
     if version != fit_version or version.split()[0] != '8.50':
         message = f'Both FullProf captures require 8.50: {version}, {fit_version}'
         raise ValueError(message)
@@ -117,6 +124,8 @@ def capture(source, output, binary):
             message = f'FullProf must report {expected} varied symmetry amplitudes'
             raise ValueError(message)
     (output / f'{STEM}.prf').write_bytes(profile)
+    (output / 'fixed.weighting.txt').write_text(f'{fixed_weights}\n')
+    (output / 'fit.weighting.txt').write_text(f'{fit_weights}\n')
     summary_lines = [line.rstrip() for line in fit_summary.splitlines()]
     (output / 'fit.sum').write_text('\n'.join(summary_lines) + '\n')
     manifest = {
@@ -128,7 +137,7 @@ def capture(source, output, binary):
         'executable_sha256': digest(binary),
         'command': "printf 'LMO_Modes_Pnma\\nlamn_3t2\\n\\n' | fp2k",
         'environment': ['FULLPROF'],
-        'fit': 'Only A_MODES varied. Every amplitude starts at 80% of the fixed capture.',
+        'fit': f'Only A_MODES varied. Starts are {START_SCALE:.0%} of the fixed amplitudes.',
         'files': {path.name: digest(path) for path in sorted(output.iterdir())},
     }
     (output / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')

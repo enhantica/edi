@@ -2,7 +2,7 @@ COMM  LaMnO3 (Pnma) 3t2-RT  (Crushed single X-tal, Diam=4 mm, H=10mm)
 ! Current global Chi2 (Bragg contrib.) =      2.173    
 ! Files => DAT-file: lamn_3t2.dat,  PCR-file: LMO_Modes_Pnma
 !Job Npr Nph Nba Nex Nsc Nor Dum Iwg Ilo Ias Res Ste Nre Cry Uni Cor Opt Aut
-1 5 1 0 2 0 0 0 1 0 1 0 0 0 0 0 0 0 0
+1 5 1 0 2 0 0 1 0 0 1 0 0 0 0 0 0 0 0
 !
 !Ipr Ppl Ioc Mat Pcr Ls1 Ls2 Ls3 NLI Prf Ins Rpa Sym Hkl Fou Sho Ana
 0 0 1 0 0 0 4 0 0 3 6 -1 1 0 4 0 1
