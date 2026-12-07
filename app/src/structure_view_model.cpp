@@ -1408,7 +1408,7 @@ QVariantMap StructureViewModel::modeParents() const {
     const auto* project = editor_.currentProject();
     for (auto it = parents.begin(); it != parents.end(); ++it) {
         const auto index = it.value().toInt();
-        it.value() = index < 0 ? QString{} : QString::fromStdString(project->structures[index]->name.value());
+        it.value() = index < 0 ? QString{} : QString::fromStdString(project->structures[static_cast<std::size_t>(index)]->name.value());
     }
     return parents;
 }
@@ -1681,6 +1681,8 @@ void StructureViewModel::sync() {
     scattering_lengths_->sync();
     emit magneticChanged();
     emit modeBasedChanged();
+    emit modeParentsChanged();
+    emit modeParentIndicesChanged();
     emit rotationalModesChanged();
     emit derivedPropagationVectorChanged();
     emit propagationNotDerivedChanged();
