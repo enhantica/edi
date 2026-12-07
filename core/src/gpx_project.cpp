@@ -375,7 +375,12 @@ Object instrument_model(const Records& record, Id input, std::string& mode) {
                                      ? parameter(record, instrument, "Z", 1)
                                      : Array{0., false});
     } else {
-        if (record.find(instrument, "Z")) fixed(record, instrument, "Z", 0., 1);
+        if (record.find(instrument, "Z")) {
+            auto z = parameter(record, instrument, "Z", 1);
+            if (z[0].number("Z") != 0. || z[1].boolean("Z")) {
+                output.emplace_back("Z", std::move(z));
+            }
+        }
         for (const auto key : cwl_names)
             output.emplace_back(key, parameter(record, instrument, key, 1));
         const bool doublet = record.find(instrument, "Lam2").has_value();

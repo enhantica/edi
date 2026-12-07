@@ -339,11 +339,17 @@ void cw_profile(BraggPdExperiment& experiment, const Value& instrument, const Va
             with_spec(shift("displace_y"), spec::instrument_sample_transparency);
     }
     const auto& lam2 = instrument.get("Lam2");
+    const bool xray = experiment.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY;
     if (!lam2.is_null()) {
         experiment.instrument.setup_wavelength_2 =
             with_spec(parameter(lam2, "Lam2"), spec::instrument_wavelength_2);
         experiment.instrument.setup_wavelength_2_to_1_ratio = with_spec(
             parameter(instrument.at("ratio"), "ratio"), spec::instrument_wavelength_2_to_1_ratio);
+    } else if (xray) {
+        experiment.instrument.setup_wavelength_2 =
+            with_spec(Parameter(0., std::nullopt), spec::instrument_wavelength_2);
+        experiment.instrument.setup_wavelength_2_to_1_ratio =
+            with_spec(Parameter(0., std::nullopt), spec::instrument_wavelength_2_to_1_ratio);
     }
     if (!instrument.get("polarization").is_null()) {
         const auto azimuth = parameter(instrument.at("azimuth"), "azimuth");
@@ -358,6 +364,11 @@ void cw_profile(BraggPdExperiment& experiment, const Value& instrument, const Va
         experiment.instrument.setup_monochromator_twotheta =
             with_spec(Parameter(0.), spec::instrument_monochromator_twotheta);
         experiment.xray_form_factor = "it1992";
+    } else if (xray) {
+        experiment.instrument.setup_polarization_coefficient =
+            with_spec(Parameter(0., std::nullopt), spec::instrument_polarization_coefficient);
+        experiment.instrument.setup_monochromator_twotheta =
+            with_spec(Parameter(0., std::nullopt), spec::instrument_monochromator_twotheta);
     }
     auto& peak = experiment.peak;
     peak.type = "cwl_tch_pseudo_voigt_fcj";

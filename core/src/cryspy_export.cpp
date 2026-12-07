@@ -194,7 +194,8 @@ void admit_experiment(const BraggPdExperiment& experiment, const Project& projec
             refuse("cryspy's Bérar–Baldinozzi peak is a Gaussian; the pseudo-Voigt mixing must be zero and fixed");
         }
         if (peak.asym_beba_limit && peak.asym_beba_limit->value.get() < 180.) {
-            refuse("cryspy applies the Bérar–Baldinozzi asymmetry at every angle; the angular limit must be 180");
+            refuse("cryspy applies the Bérar–Baldinozzi asymmetry at every angle; "
+                   "the angular limit must be 180 (instrument_profile.asym_bb_limit)");
         }
     } else if (type != "cwl_tch_pseudo_voigt") {
         refuse("the peak profile " + type + " has no cryspy counterpart; cryspy has the Thompson-Cox-Hastings "

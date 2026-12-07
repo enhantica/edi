@@ -127,6 +127,9 @@ def _cw_widths(experiment, profile, wavelength: float, size: float) -> dict:
             profile.broad_lorentz_x.free,
         ],
     }
+    z = profile.broad_lorentz_z
+    if z is not None:
+        values['Z'] = [100 * z.value, z.free]
     for axis in 'UVW':
         entry = getattr(profile, f'broad_gauss_{axis.lower()}')
         fwhm_squared = entry.value + gaussian_addition.get(axis, 0.0)
@@ -141,15 +144,16 @@ def _cw_settings(experiment, *, coupled_apertures: bool) -> tuple[dict, dict]:
         experiment.peak_profile.function == edi.PeakProfileTypeEnum.CWL_TCH_PSEUDO_VOIGT_FCJ,
         'Expected the CW TCH profile with axial asymmetry',
     )
-    wavelength = _fixed(instrument.setup_wavelength, 'wavelength')
+    wavelength = _fixed(instrument.setup_wavelength, 'instrument.setup_wavelength')
     a = profile.asym_fcj_sl.value
-    b = _fixed(profile.asym_fcj_dl, 'detector aperture')
+    b = _fixed(profile.asym_fcj_dl, 'instrument_profile.asym_fcj_dl')
     require(
         wavelength > 0
         and a == b
         and a + b >= 0.002
         and (not profile.asym_fcj_sl.free or coupled_apertures),
-        'Expected equal FCJ apertures with a single shared refine flag',
+        'Expected a positive wavelength and equal asym_fcj_sl and asym_fcj_dl '
+        'with a single shared refine flag',
     )
     size, microstrain = 1.0, 0.0
     values = {
@@ -171,14 +175,24 @@ def _cw_settings(experiment, *, coupled_apertures: bool) -> tuple[dict, dict]:
         )
     if _mode(experiment) == 'PXC':
         coefficient = instrument.setup_polarization_coefficient
-        takeoff = _fixed(instrument.setup_monochromator_twotheta, 'monochromator angle')
-        require(takeoff == 0, 'Cannot represent a nonzero monochromator angle in GSAS-II')
+        takeoff = _fixed(
+            instrument.setup_monochromator_twotheta, 'instrument.setup_monochromator_twotheta'
+        )
+        require(
+            takeoff == 0,
+            'GSAS-II reconstruction requires instrument.setup_monochromator_twotheta to be zero',
+        )
         values['polarization'] = [1 - coefficient.value, coefficient.free]
         values['azimuth'] = [0.0, False]
-        if instrument.setup_wavelength_2_to_1_ratio is not None:
-            ratio = instrument.setup_wavelength_2_to_1_ratio
+        ratio = instrument.setup_wavelength_2_to_1_ratio
+        wavelength_2 = _fixed(instrument.setup_wavelength_2, 'instrument.setup_wavelength_2')
+        if wavelength_2 or ratio.value or ratio.free:
+            require(
+                wavelength_2 > 0,
+                'GSAS-II needs a positive instrument.setup_wavelength_2 for a doublet',
+            )
             values['ratio'] = [ratio.value, ratio.free]
-            values['Lam2'] = [_fixed(instrument.setup_wavelength_2, 'second wavelength'), False]
+            values['Lam2'] = [wavelength_2, False]
     return values, {
         'radius_mm': radius,
         **displacements,
@@ -228,11 +242,17 @@ def _tof_settings(experiment) -> tuple[dict, dict]:
         experiment.peak_profile.function == edi.PeakProfileTypeEnum.TOF_JORGENSEN_VON_DREELE,
         'Expected the Jorgensen-Von Dreele TOF profile',
     )
-    for parameter in (instrument.calib_d_to_tof_reciprocal, profile.rise_alpha_0):
-        require(_fixed(parameter, 'TOF profile term') == 0, 'Unexpected active TOF profile term')
+    for field, parameter in (
+        ('instrument.calib_d_to_tof_reciprocal', instrument.calib_d_to_tof_reciprocal),
+        ('instrument_profile.rise_alpha_0', profile.rise_alpha_0),
+    ):
+        require(
+            _fixed(parameter, field) == 0, f'GSAS-II reconstruction requires {field} to be zero'
+        )
     for name in ('size_gauss', 'strain_gauss'):
-        term = _phase_term(experiment, name, 'TOF profile term')
-        require(term == 0, 'Unexpected active TOF profile term')
+        field = f'microstructure.{name}'
+        term = _phase_term(experiment, name, field)
+        require(term == 0, f'GSAS-II reconstruction requires {field} to be zero')
     linear = instrument.calib_d_to_tof_linear.value
     values = {
         key: [p.value, p.free]
