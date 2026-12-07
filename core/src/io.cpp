@@ -3246,7 +3246,9 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
 // has one, else beta_0 alone (and alpha_0 when alpha_1 is 0). Run where an experiment is read and
 // again once its linked data file is, and on every imported project.
 static void refuse_ikeda_carpenter_rate_times(const BraggPdExperiment& experiment, const std::string& where) {
-    if (experiment.effective_beam_mode() != BeamModeEnum::TIME_OF_FLIGHT)
+    // A single crystal has no powder calibration to check.
+    if (experiment.effective_beam_mode() != BeamModeEnum::TIME_OF_FLIGHT ||
+        experiment.experiment_type.sample_form == SampleFormEnum::SINGLE_CRYSTAL)
         return;
     // Known once the grid is embedded, generated or read from the linked file; a supplied grid whose
     // ends have no d under the calibration is refused, never taken as not known.
