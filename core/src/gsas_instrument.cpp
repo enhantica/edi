@@ -258,7 +258,7 @@ std::pair<int, Row> profile(const Source& file, const Records& records, int bank
         set = "1";
     }
     if (header == nullptr) file.fail("bank " + std::to_string(bank) + " has no PRCF profile", at);
-    const auto head = words(header->first);
+    const auto head = python_split(header->first);
     if (head.size() < 2) file.fail("a PRCF record is the profile type, its number of terms and the cut-off", header->second);
     // Type, count and cut-off, each a number; nothing else on the record.
     if (head.size() > 3) file.fail("a PRCF record is the profile type, its number of terms and the cut-off", header->second);
@@ -272,7 +272,9 @@ std::pair<int, Row> profile(const Source& file, const Records& records, int bank
     const int type = static_cast<int>(numbers[0]);
     const auto terms = static_cast<std::size_t>(numbers[1]);
     Row out;
+    std::size_t rows = 0;
     for (int k = 1; out.size() < terms; ++k) {
+        ++rows;
         const auto* line = records.find(bank, "PRCF" + set + std::to_string(k));
         if (line == nullptr) {
             file.fail("profile " + std::to_string(type) + " of bank " + std::to_string(bank) + " states " +
@@ -281,7 +283,7 @@ std::pair<int, Row> profile(const Source& file, const Records& records, int bank
         }
         // Some files label each coefficient (`GU 1.163 GV -0.126`): then every value follows its label, and a word
         // that is neither is refused, never skipped.
-        const auto line_words = words(line->first);
+        const auto line_words = python_split(line->first);
         const bool labelled = !line_words.empty() && std::isalpha(static_cast<unsigned char>(line_words.front().front()));
         std::vector<std::string> fields;
         for (std::size_t w = 0; w < line_words.size(); ++w) {
@@ -295,6 +297,14 @@ std::pair<int, Row> profile(const Source& file, const Records& records, int bank
         }
         if (labelled && line_words.size() % 2 != 0) file.fail("the PRCF label " + line_words.back() + " has no value", line->second);
         const Row values = file.numbers(fields, 0, line->second);
+        out.insert(out.end(), values.begin(), values.end());
+    }
+    // A coefficient row past the stated count is read too: its values must be numbers, and zeros like a padded row.
+    for (std::size_t k = 1;; ++k) {
+        const auto* line = records.find(bank, "PRCF" + set + std::to_string(k));
+        if (line == nullptr) break;
+        if (k <= rows) continue;
+        const Row values = file.numbers(python_split(line->first), 0, line->second);
         out.insert(out.end(), values.begin(), values.end());
     }
     // A record's last line may pad its row: past the stated count only zeros.
@@ -320,6 +330,15 @@ void zero_terms(const Source& file, const Row& terms, std::size_t from, const st
     }
 }
 
+// DETAZM is one number: GSAS-II reads the whole record with float(), so a second value or a word refuses it.
+double detector_azimuth(const Source& file, const Records& records, int index) {
+    const auto* detazm = records.find(index, "DETAZM");
+    if (detazm == nullptr) return 0.;
+    const auto read = scan_number(detazm->first, Grammar::python);
+    if (!read) file.fail("DETAZM '" + python_strip(detazm->first) + "' is not a number", detazm->second);
+    return read->value;
+}
+
 Bank prm_bank(const Source& file, const Records& records, const std::string& htype, int index) {
     const auto* icons = records.find(index, " ICONS");
     if (icons == nullptr) file.fail("bank " + std::to_string(index) + " has no ICONS record", 0);
@@ -338,13 +357,15 @@ Bank prm_bank(const Source& file, const Records& records, const std::string& hty
         return value.known() ? value.number : 0.;
     };
     if (htype[2] == 'T') {
+        // GSAS-II reads DETAZM in either beam mode; a TOF profile has no use for it, yet it must read.
+        detector_azimuth(file, records, index);
         // ICONS: DIFC DIFA ZERO [DIFB].
-        const Row calibration = file.numbers(words(icons->first), 0, at);
+        const Row calibration = file.numbers(python_split(icons->first), 0, at);
         if (calibration.size() < 3) file.fail("a TOF ICONS record is DIFC, DIFA and ZERO", at);
         if (calibration.size() > 3 && calibration[3] != 0.) file.fail("a non-zero DIFB is not read", at);
         const auto* bnkpar = records.find(index, "BNKPAR");
         if (bnkpar == nullptr) file.fail("bank " + std::to_string(index) + " has no BNKPAR record", at);
-        const Row geometry = file.numbers(words(bnkpar->first), 0, bnkpar->second);
+        const Row geometry = file.numbers(python_split(bnkpar->first), 0, bnkpar->second);
         if (geometry.size() < 2) file.fail("a BNKPAR record starts with the flight path and the bank's 2θ", bnkpar->second);
         // The GSAS manual's coefficient order: type 1 α₀ α₁ β₀ β₁ σ₀ σ₁ σ₂ (Gaussian), type 3 α β₀ β₁ σ₀ σ₁ σ₂ γ₀ γ₁ γ₂.
         if (type != 1 && type != 3) {
@@ -417,11 +438,7 @@ Bank prm_bank(const Source& file, const Records& records, const std::string& hty
     if (zero.known()) bank.item("_instrument.calib_twotheta_offset", zero.number / 100.);
     if (xray) {
         if (ipola != 0.) file.fail("IPOLA " + number(ipola) + " is not read (0, a polarization fraction, is)", at);
-        double azimuth = 0.;
-        if (const auto* detazm = records.find(index, "DETAZM")) {
-            const Row a = file.numbers(words(detazm->first), 0, detazm->second);
-            if (!a.empty()) azimuth = a[0];
-        }
+        const double azimuth = detector_azimuth(file, records, index);
         // A blank POLA states no polarization; GSAS states no monochromator angle (setup items).
         if (pola.known()) {
             bank.item("_instrument.setup_polarization_coefficient", polarization_coefficient(pola.number, azimuth));
@@ -472,10 +489,8 @@ InstrumentFile read_instprm(const std::string& path) {
                 closed = begun;
                 continue;
             }
-            std::istringstream words(raw.substr(0, raw.find(':')));
-            std::string first, second;
-            words >> first >> second;
-            const auto number = bank_number(second, true);
+            const auto head = python_split(raw.substr(0, raw.find(':')));
+            const auto number = head.size() < 2 ? std::nullopt : bank_number(head[1], true);
             if (!number) file.fail("a bank header without a bank number: " + raw, i);
             banked = true;
             names.push_back(*number);
@@ -509,15 +524,14 @@ InstrumentFile read_instprm(const std::string& path) {
             refuse("a multi-line item (a pdabc look-up table) is not read");
             continue;
         }
-        // GSAS-II drops every space, strips the line's ends and splits on ';' (GSASIIfiles.ReadInstprm); a tab inside
+        // GSAS-II drops every ASCII space, strips the line's ends of any white space and splits on ';' (GSASIIfiles.ReadInstprm); a tab inside
         // stays, so `0.<tab>125` is no number. Every record it splits must be name:value, so a blank line, `;;` or a
         // trailing `;` is an empty record and refused.
-        std::string line;
+        std::string spaced;
         for (char c : raw) {
-            if (c != ' ') line += c;
+            if (c != ' ') spaced += c;
         }
-        while (!line.empty() && std::isspace(static_cast<unsigned char>(line.front()))) line.erase(0, 1);
-        while (!line.empty() && std::isspace(static_cast<unsigned char>(line.back()))) line.pop_back();
+        const std::string line = python_strip(spaced);
         std::vector<std::string> fields(1);
         for (char c : line) {
             if (c == ';') fields.emplace_back();
@@ -599,7 +613,7 @@ InstrumentFile read_gsas_prm(const std::string& path) {
     records.check(file, 0);
     const auto* htype = records.find(0, "HTYPE ");
     if (htype == nullptr) file.fail("not a GSAS instrument parameter file: no HTYPE record", 0);
-    const auto kind = words(htype->first);
+    const auto kind = python_split(htype->first);
     const std::string type = kind.empty() ? std::string() : kind[0];
     if (type.size() < 3 || type[0] != 'P' || (type[1] != 'X' && type[1] != 'N') || (type[2] != 'C' && type[2] != 'T') ||
         (type[1] == 'X' && type[2] == 'T')) {
@@ -607,8 +621,8 @@ InstrumentFile read_gsas_prm(const std::string& path) {
     }
     int count = 1;
     if (const auto* bank = records.find(0, "BANK  ")) {
-        const Row n = file.numbers(words(bank->first), 0, bank->second);
-        if (n.size() != 1 || !integer_word(words(bank->first)[0], file.grammar) || n[0] < 1 || n[0] > 99) {
+        const Row n = file.numbers(python_split(bank->first), 0, bank->second);
+        if (n.size() != 1 || !integer_word(python_split(bank->first)[0], file.grammar) || n[0] < 1 || n[0] > 99) {
             file.fail("BANK is the number of banks", bank->second);
         }
         count = static_cast<int>(n[0]);

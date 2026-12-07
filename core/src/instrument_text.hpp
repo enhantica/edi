@@ -41,6 +41,41 @@ inline std::vector<std::string> words(const std::string& line) {
     return out;
 }
 
+// Python's str.split() and str.strip() (GSAS-II's readers): the white space is Unicode's (str.isspace), so an em
+// space splits and strips as a space does. Text that is not UTF-8 is split at ASCII white space.
+inline std::vector<std::string> python_split(std::string_view text) {
+    std::vector<std::string> out;
+    const auto decoded = unicode_text::decode_utf8(text);
+    if (!decoded) {
+        std::istringstream in{std::string(text)};
+        for (std::string word; in >> word;) out.push_back(word);
+        return out;
+    }
+    std::u32string word;
+    for (char32_t c : *decoded) {
+        if (!unicode_text::is_space(c)) {
+            word += c;
+        } else if (!word.empty()) {
+            out.push_back(unicode_text::encode_utf8(word));
+            word.clear();
+        }
+    }
+    if (!word.empty()) out.push_back(unicode_text::encode_utf8(word));
+    return out;
+}
+
+inline std::string python_strip(std::string_view text) {
+    const auto decoded = unicode_text::decode_utf8(text);
+    if (!decoded) {
+        const auto first = text.find_first_not_of(" \t\n\v\f\r");
+        if (first == std::string_view::npos) return {};
+        return std::string(text.substr(first, text.find_last_not_of(" \t\n\v\f\r") - first + 1));
+    }
+    std::size_t from = 0, to = decoded->size();
+    while (from < to && unicode_text::is_space((*decoded)[from])) ++from;
+    while (to > from && unicode_text::is_space((*decoded)[to - 1])) --to;
+    return unicode_text::encode_utf8(std::u32string_view(*decoded).substr(from, to - from));
+}
 
 // The number grammars of the instrument formats, one per format, each from the format's own reader. Every numeric
 // field of a format is read by its grammar, and anything the grammar does not parse is refused.
