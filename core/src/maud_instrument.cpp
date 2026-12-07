@@ -215,7 +215,21 @@ std::vector<Instrument> instruments(const Source& file) {
                 close_loop();
                 close_item();
                 if (token == "_diffrn_measurement_device") {
+                    // An object holds one instrument (XRDcat writes one device per object): a second device inside
+                    // the object the open instrument stands in, before it closes, makes both instruments its error.
+                    // Flat instruments, in no object, still follow one another.
+                    const bool same_object = inside && instrument_depth > 0 && objects.size() >= instrument_depth;
+                    if (same_object) {
+                        record_error("a second _diffrn_measurement_device is declared before the object '" +
+                                         objects[instrument_depth - 1] + "' holding this instrument closes",
+                                     i);
+                    }
                     out.push_back({});
+                    if (same_object) {
+                        out.back().error = "the object '" + objects[instrument_depth - 1] +
+                                           "' already holds an instrument; this is a second _diffrn_measurement_device";
+                        out.back().error_line = i;
+                    }
                     out.back().start = i;
                     inside = true;
                     instrument_depth = objects.size();
