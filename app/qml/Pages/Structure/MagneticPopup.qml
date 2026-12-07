@@ -669,9 +669,7 @@ AppDialog {
                     BoundedToolbarComboBox {
                         objectName: "magnetic.startMoments"
                         allocatedWidth: popup.availableWidth
-                        baseToolTip: popup.primaryAlternatives.length > 0 || popup.selected.length === 0
-                                     ? qsTr("The moments each new structure starts with: 2 to 3 μB along the allowed components, or zero; chosen order only keeps only the chosen order parameter's modes, the others held at zero")
-                                     : qsTr("The moments each new structure starts with: 2 to 3 μB along the allowed components, or zero. Chosen order only needs a group that is the isotropy subgroup of an order parameter, and the picked one is not")
+                        baseToolTip: popup.primaryAlternatives.length > 0 || popup.selected.length === 0 ? qsTr("The moments each new structure starts with: 2 to 3 μB along the allowed components, or zero; chosen order only keeps only the chosen order parameter's modes, the others held at zero") : qsTr("The moments each new structure starts with: 2 to 3 μB along the allowed components, or zero. Chosen order only needs a group that is the isotropy subgroup of an order parameter, and the picked one is not")
                         model: [qsTr("Non-zero"), qsTr("Zero"), qsTr("chosen order only")]
                         closedTexts: [qsTr("start: Non-zero"), qsTr("start: Zero"), qsTr("start: chosen order only")]
                         disabledEntries: popup.primaryAlternatives.length > 0 || popup.selected.length === 0 ? [] : [2]
