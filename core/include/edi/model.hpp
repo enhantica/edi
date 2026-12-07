@@ -3033,6 +3033,8 @@ struct RowSchema<edi::ModeAmplitude> {
     static constexpr auto fields = std::tuple{&edi::ModeAmplitude::id, &edi::ModeAmplitude::value};
     static constexpr std::array items{"ID", "value"};
     static constexpr std::array legacy{"_iso_magneticmode", "_iso_occupancymode", "_iso_strainmode"};
+    // The magnetic loop keys the amplitude by ID and keeps the declared name with the basis.
+    static constexpr std::array cif{"_iso_magneticmode_ID", "_iso_magneticmode_label"};
 };
 }  // namespace crysta
 

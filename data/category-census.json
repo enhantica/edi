@@ -456,6 +456,10 @@
         "_iso_magneticmode",
         "_iso_occupancymode",
         "_iso_strainmode"
+      ],
+      "cif": [
+        "_iso_magneticmode_ID",
+        "_iso_magneticmode_label"
       ]
     },
     {
