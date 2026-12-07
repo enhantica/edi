@@ -15,6 +15,8 @@ ALL_INCLUDED = 'RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS'
 HT_UNRESTRAINED = Path('FullProf-8.50/HoBaCuO-HT_y0modes-unrestrained.out')
 HT_SYMMETRIC_CONTROL = Path('Sequential-Modes/HoBaCuO-HT_y0modes-symmetric.pcr')
 HT_SYMMETRIC_OUTPUT = Path('FullProf-8.50/HoBaCuO-HT_y0modes-symmetric.out')
+HT_SYMMETRIC_ENDPOINT = HT_SYMMETRIC_CONTROL.with_stem(HT_SYMMETRIC_CONTROL.stem + '-final')
+HT_SYMMETRIC_PLOT = Path('FullProf-8.50/HoBaCuO-HT_y0modes-symmetric_01.plt')
 
 
 def half_printed_step(token):
@@ -246,7 +248,42 @@ def save_unrestrained_excerpt(path, *, symmetric=False):
     )
 
 
-def freeze(source, run, ht_unrestrained_output=None, ht_symmetric_output=None):
+def ht_symmetric_endpoint(endpoint):
+    # FullProf writes NCY=5000 as "***" in the final PCR. The forward calculation ignores NCY.
+    cycle_record = b'!NCY  Eps  R_at  R_an  R_pr  R_gl\n***'
+    if endpoint.count(cycle_record) != 1:
+        msg = 'The final PCR must have the FullProf cycle count overflow'
+        raise ValueError(msg)
+    return endpoint.replace(cycle_record, cycle_record[:-3] + b' 20', 1)
+
+
+def ht_symmetric_plot(plot, output):
+    bank = plot.split(b'REFLECTION LIST:', 1)[0]
+    lines = bank.splitlines()
+    cycle = re.search(r'CYCLE No\.:\s*(\d+)\s*=>\s+Convergence reached', output)
+    if (
+        cycle is None
+        or len(lines) != 403
+        or lines[1].split()
+        != [b'OBS-CALC', b'Pattern', b'#', b'1', b'at', b'CYCLE:', cycle[1].encode()]
+    ):
+        msg = 'The plot must contain the 400-channel bank from the converged FullProf cycle'
+        raise ValueError(msg)
+    return bank
+
+
+def freeze(
+    source,
+    run,
+    ht_unrestrained_output=None,
+    ht_symmetric_output=None,
+    ht_symmetric_endpoint_path=None,
+    ht_symmetric_plot_path=None,
+):
+    symmetric_capture = (ht_symmetric_output, ht_symmetric_endpoint_path, ht_symmetric_plot_path)
+    if any(path is not None for path in symmetric_capture) and None in symmetric_capture:
+        msg = 'Capture the symmetric final PCR, profile and output together'
+        raise ValueError(msg)
     for directory in ('Sequential-Modes', 'Data-D1B', 'FullProf-8.50'):
         (ROOT / directory).mkdir(exist_ok=True)
     originals = {}
@@ -281,6 +318,12 @@ def freeze(source, run, ht_unrestrained_output=None, ht_symmetric_output=None):
         ht = (ROOT / f'Sequential-Modes/{CASES[0]}.pcr').read_bytes()
         (ROOT / HT_SYMMETRIC_CONTROL).write_bytes(ht_symmetric_control(ht))
         save_unrestrained_excerpt(ht_symmetric_output, symmetric=True)
+        endpoint = ht_symmetric_endpoint(ht_symmetric_endpoint_path.read_bytes())
+        plot = ht_symmetric_plot(
+            ht_symmetric_plot_path.read_bytes(), ht_symmetric_output.read_text()
+        )
+        (ROOT / HT_SYMMETRIC_ENDPOINT).write_bytes(endpoint)
+        (ROOT / HT_SYMMETRIC_PLOT).write_bytes(plot)
     for case in CASES:
         (ROOT / f'{case}.tsv').write_text(wanted_table(ROOT, case))
     manifest = {
@@ -301,5 +344,14 @@ if __name__ == '__main__':
     parser.add_argument('run', type=Path)
     parser.add_argument('--ht-unrestrained-output', type=Path)
     parser.add_argument('--ht-symmetric-output', type=Path)
+    parser.add_argument('--ht-symmetric-endpoint', type=Path)
+    parser.add_argument('--ht-symmetric-plot', type=Path)
     args = parser.parse_args()
-    freeze(args.source, args.run, args.ht_unrestrained_output, args.ht_symmetric_output)
+    freeze(
+        args.source,
+        args.run,
+        args.ht_unrestrained_output,
+        args.ht_symmetric_output,
+        args.ht_symmetric_endpoint,
+        args.ht_symmetric_plot,
+    )

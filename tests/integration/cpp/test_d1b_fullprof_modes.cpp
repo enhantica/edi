@@ -111,13 +111,73 @@ void check_phases(const edi::Project& project, const std::map<std::string, Targe
     }
 }
 
-void check_symmetric_ht_chi2(const std::filesystem::path& path,
-                            const std::map<std::string, Target>& targets) {
+edi::Project load_symmetric_ht(const std::filesystem::path& path) {
     auto project = edi::load_project(path.string());
     REQUIRE_MESSAGE(project.experiments.size() == 1,
                     "The symmetric HT control retains its observed bank");
     REQUIRE_MESSAGE(project.experiment().peak.type.value_or("") == "cwl-tch-pseudo-voigt",
-                    "The HT chi-square comparison fits the symmetric TCH profile without FCJ");
+                    "The HT chi-square comparison uses the symmetric TCH profile without FCJ");
+    return project;
+}
+
+void check_matched_ht_chi2(const std::filesystem::path& endpoint,
+                          const std::filesystem::path& profile,
+                          const std::map<std::string, Target>& targets) {
+    auto project = load_symmetric_ht(endpoint);
+    project.calculate();
+    const auto& data = *project.experiment().data;
+    const auto& axis = data.axis();
+    const auto& observed = data.intensity_meas.get();
+    const auto& sigma = data.intensity_meas_su.get();
+    REQUIRE_MESSAGE((axis.size() == 400 && observed.size() == axis.size() &&
+                     sigma.size() == axis.size() && data.intensity_calc.size() == axis.size() &&
+                     data.calc_status.size() == axis.size()),
+                    "The matched calculation publishes a complete D1B observed bank");
+
+    std::ifstream plot(profile);
+    plot.imbue(std::locale::classic());
+    std::string header;
+    for (int line = 0; line < 3; ++line) {
+        REQUIRE_MESSAGE(static_cast<bool>(std::getline(plot, header)),
+                        "The captured FullProf bank has its plot header");
+    }
+    double edi_residual = 0;
+    double fullprof_residual = 0;
+    for (std::size_t channel = 0; channel < axis.size(); ++channel) {
+        double angle{}, count{}, calculated{}, difference{}, background{};
+        REQUIRE_MESSAGE(
+            static_cast<bool>(plot >> angle >> count >> calculated >> difference >> background),
+            "FullProf printed a residual for every D1B channel");
+        CAPTURE(channel);
+        REQUIRE_MESSAGE(std::abs(axis[channel] - angle) <= 0.00005,
+                        "The channel angle agrees to four printed decimal places");
+        // FullProf zeroes the first reported channel and keeps the initial background at the last.
+        // Compare the 398 interior channels (10.2 to 89.6 degrees) in both engines.
+        if (channel == 0 || channel + 1 == axis.size()) continue;
+        REQUIRE_MESSAGE((data.calc_status[channel] == "incl" && count > 0 && sigma[channel] > 0),
+                        "Both calculations include every interior channel with a positive weight");
+        REQUIRE_MESSAGE(observed[channel] == count,
+                        "The matched residuals use the same observed count on each channel");
+        const double edi_difference = (count - data.intensity_calc[channel]) / sigma[channel];
+        edi_residual += edi_difference * edi_difference;
+        fullprof_residual += difference * difference / count;
+    }
+    REQUIRE_MESSAGE((plot >> std::ws).eof(), "The captured plot contains exactly one D1B bank");
+    // Both models retain the same parameter count when two observations are omitted.
+    const double shared_dof = targets.at("agreement.dof").value - 2;
+    const double edi_chi2 = edi_residual / shared_dof;
+    const double fullprof_chi2 = fullprof_residual / shared_dof;
+    const double tolerance = targets.at("agreement.Chi2").tolerance;
+    CAPTURE(edi_chi2);
+    CAPTURE(fullprof_chi2);
+    CAPTURE(tolerance);
+    CHECK_MESSAGE(std::abs(edi_chi2 - fullprof_chi2) <= tolerance,
+                  "Chi2 at FullProf's final parameters agrees to its printed precision");
+}
+
+void check_symmetric_ht_fit(const std::filesystem::path& path,
+                            const std::map<std::string, Target>& targets) {
+    auto project = load_symmetric_ht(path);
     const auto result = project.fit();
     REQUIRE_MESSAGE((result.iterations > 0 && result.converged),
                     "The symmetric HT fit reaches convergence after evaluating the observed bank");
@@ -125,7 +185,11 @@ void check_symmetric_ht_chi2(const std::filesystem::path& path,
     REQUIRE_MESSAGE(fit.reduced_chi_square.has_value(), "The converged symmetric fit exposes Chi2");
     CHECK_MESSAGE(fit.degrees_of_freedom == targets.at("agreement.dof").value,
                   "Both symmetric fits count the same all-included degrees of freedom");
-    check_summary_value(*fit.reduced_chi_square, targets.at("agreement.Chi2"));
+    const double ceiling = targets.at("agreement.Chi2").value;
+    CAPTURE(*fit.reduced_chi_square);
+    CAPTURE(ceiling);
+    CHECK_MESSAGE(*fit.reduced_chi_square <= ceiling,
+                  "The symmetric fit from the archive starts reaches FullProf's converged Chi2 or lower");
 }
 
 void fit_d1b(const std::string& name, std::size_t mode_count, bool symmetric_chi2 = false) {
@@ -150,7 +214,10 @@ void fit_d1b(const std::string& name, std::size_t mode_count, bool symmetric_chi
     check_phases(project, targets);
     check_agreement(project.fit_result, targets, !symmetric_chi2);
     if (symmetric_chi2) {
-        check_symmetric_ht_chi2(root / "Sequential-Modes" / (name + "-symmetric.pcr"), targets);
+        const auto controls = root / "Sequential-Modes";
+        check_matched_ht_chi2(controls / (name + "-symmetric-final.pcr"),
+                              root / "FullProf-8.50" / (name + "-symmetric_01.plt"), targets);
+        check_symmetric_ht_fit(controls / (name + "-symmetric.pcr"), targets);
     }
 }
 

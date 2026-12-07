@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-07T14:42:46Z
+# measured_utc = 2026-12-07T16:08:14Z
 #
-# Recorded from: Focused serial D1B symmetric reference custody replay
-# Collected tests: 276155; with a reported duration: 94865
+# Recorded from: Focused serial D1B matched-parameter reference custody replay
+# Collected tests: 276155; with a reported duration: 94866
 # Module-scoped fixture costs recorded: 245
 #
 # Breaches are decided PER TIER against the table
@@ -186762,7 +186762,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_cwl_family.py::test_supp
 0.000	tests/integration/py/test_cwl_rename_bytes.py::test_windows_absence_requires_its_actual_build_failure_and_no_reference[reference]
 0.000	tests/integration/py/test_cwl_rename_bytes.py::test_windows_absence_requires_its_actual_build_failure_and_no_reference[source]
 0.000	tests/integration/py/test_cwl_rename_bytes.py::test_windows_absence_requires_its_actual_build_failure_and_no_reference[unchanged]
-0.000	tests/integration/py/test_d1b_fullprof_reference.py::test_frozen_d1b_targets_are_derived_from_the_captured_fullprof_summaries[HT]
+0.010	tests/integration/py/test_d1b_fullprof_reference.py::test_frozen_d1b_targets_are_derived_from_the_captured_fullprof_summaries[HT]
 0.000	tests/integration/py/test_d1b_fullprof_reference.py::test_frozen_d1b_targets_are_derived_from_the_captured_fullprof_summaries[LT]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_datablock_rename.py::test_datablock_alias_rename_saves_and_reopens[experiment-hrpt-experiment1-hrpt.instrument.calib_twotheta_offset]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_datablock_rename.py::test_datablock_alias_rename_saves_and_reopens[structure-lbco-structure1-lbco.atom_site.La.adp_iso]

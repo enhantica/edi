@@ -59,12 +59,20 @@ occupied neutron model uses the same scale convention as FullProf.
 The agreement check uses the all-included least-squares `Rp`, `Rwp`, `Rexp`
 and `Chi2` rows. The number of degrees of freedom must match exactly. The
 original printed factors retain a rounding allowance of 0.005 in their displayed units.
-The HT Chi² comparison uses a separate fit of the same observations and starting model
-with both FCJ apertures fixed to zero. FullProf's converged unrestrained symmetric fit
-prints 3.892 over 349 degrees of freedom in the conventional all-included row.
-Half the last printed digit gives an allowance of 0.0005. The native test checks the
-symmetric TCH profile and the same degrees of freedom on this route. The remaining HT
-assertions use the original capture. The LT fit keeps its original comparison.
+The HT Chi² comparison fixes both FCJ apertures to zero. FullProf's converged
+unrestrained symmetric fit prints 3.892 over 349 degrees of freedom in the
+conventional all-included row. An EasyDiffraction fit from the archived symmetric
+starts must converge with the same degrees of freedom and reach Chi² at or below 3.892.
+
+The forward comparison loads FullProf's final PCR and calculates on the 398
+interior channels from 10.2 to 89.6 degrees. FullProf zeroes the first reported
+channel and uses the initial background at the last. Each engine sums weighted
+squared differences against the same observed counts and divides by 347 degrees
+of freedom, keeping all 51 fit directions in the denominator. The FullProf
+residual comes from the converged plot's Diff column with the Iwg=0 observed
+variance. Half the last decimal place of FullProf's reported Chi² sets the
+parity allowance at 0.0005. The remaining HT assertions use the original capture.
+The LT fit keeps its original comparison.
 
 With FCJ active, the converged unrestrained FullProf capture reports Chi² 3.855 over
 349 degrees of freedom. EasyDiffraction reported 3.854242 over the same denominator.
@@ -85,6 +93,15 @@ agreement factors before the final-output error. The frozen excerpt records both
 zero-aperture rows, convergence, degrees of freedom and the conventional all-included
 factor at three decimal places. The lower precision headline prints 3.89.
 
+Save the final PCR and the `_01.plt` from that same run. The generator replaces
+only the overflowed cycle count `***` with `20` in the final PCR so a reader can
+parse it. The cycle count does not enter the forward calculation. It preserves
+the plotted bank through the last observation and drops the subsequent reflection
+list. The raw final PCR SHA-256 is
+`f54f78cc9603bf431eb75fd7072350482d70cca435982751876f885aaa62e684`.
+The raw plot SHA-256 is
+`f2a53c8f38c6b586412bd8694cffb461e643dbf3a9b0be16b4804e3b5742b93c`.
+
 The FullProf 8.50 executable SHA-256 is
 `ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6`.
 The symmetric input SHA-256 is
@@ -104,5 +121,6 @@ pins the original controls, shared input data and frozen outputs.
 
 ```bash
 python tests/fixtures/symmetry_mode_fitting/capture_d1b.py EXTRACTED_CW ALL_FITS \
-  --ht-unrestrained-output FCJ_ON.out --ht-symmetric-output FCJ_OFF.out
+  --ht-unrestrained-output FCJ_ON.out --ht-symmetric-output FCJ_OFF.out \
+  --ht-symmetric-endpoint FCJ_OFF_FINAL.pcr --ht-symmetric-plot FCJ_OFF_01.plt
 ```

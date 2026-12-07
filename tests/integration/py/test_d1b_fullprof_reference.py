@@ -29,6 +29,21 @@ def test_frozen_d1b_targets_are_derived_from_the_captured_fullprof_summaries(cas
         ), 'The HT control preserves the starting model with both FCJ apertures fixed to zero'
         with pytest.raises(ValueError, match='both phases'):
             ref.symmetric_aperture_rows((ref.ROOT / ref.HT_UNRESTRAINED).read_text())
+        output = (ref.ROOT / ref.HT_SYMMETRIC_OUTPUT).read_text()
+        profile = (ref.ROOT / ref.HT_SYMMETRIC_PLOT).read_bytes()
+        assert ref.ht_symmetric_plot(profile, output) == profile, (
+            'The symmetric reference bank comes from the converged FullProf cycle'
+        )
+        endpoint = (ref.ROOT / ref.HT_SYMMETRIC_ENDPOINT).read_text()
+        chi2 = ref.ht_unrestrained_chi2(
+            (ref.ROOT / f'FullProf-8.50/{case}.out').read_text(), output
+        )[0]
+        final_chi2 = next(
+            line.rsplit('=', 1)[1]
+            for line in endpoint.splitlines()
+            if line.startswith('! Current global Chi2')
+        )
+        assert float(final_chi2) == chi2, 'The final PCR carries the converged symmetric Chi2'
     summary = (ref.ROOT / f'FullProf-8.50/{case}.sum').read_text()
     assert 'Version 8.50' in summary, 'The independent fitted values come from FullProf 8.50'
     assert ref.wanted_table(ref.ROOT, case) == (ref.ROOT / f'{case}.tsv').read_text(), (
