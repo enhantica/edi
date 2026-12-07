@@ -301,6 +301,10 @@ Popup {
             panel.show();
         }
     }
+    // A project kept as one file: a .zip, or a NeXus .h5 (ADR-0130). Anything else names a folder.
+    function isArchiveName(name) {
+        return /\.(zip|h5)$/i.test(name ?? "");
+    }
     function ownsProjectChooser(zip) {
         if (!panel.opened || !panel.temporary || !panel.current)
             return false;
@@ -313,7 +317,7 @@ Popup {
                 return false;
             const name = clause.slice("opened:".length);
             const browserName = WebFiles.available ? panel.savedProjects[name]?.name : null;
-            return (browserName ?? name).endsWith(".zip") === zip;
+            return panel.isArchiveName(browserName ?? name) === zip;
         });
     }
 
@@ -342,7 +346,7 @@ Popup {
                 return false;
             if (reopened !== undefined)
                 return name === saved?.name && fingerprint === saved?.fingerprint;
-            return local !== undefined && (name === local || (!local.endsWith(".zip") && name === local + ".zip"));
+            return local !== undefined && (name === local || (!panel.isArchiveName(local) && name === local + ".zip"));
         };
     }
 
@@ -550,9 +554,9 @@ Popup {
             return;
         case "saved-as":
             {
-                // "lbco_copy" or "lbco.zip": saved as a user saves it in the file dialog, into the tutorial's own
-                // folder, which a later "opened" step reads back (the dialog itself Next cannot fill in).
-                const zip = argument.endsWith(".zip");
+                // "lbco_copy", "lbco.zip" or "lbco.h5": saved as a user saves it in the file dialog, into the
+                // tutorial's own folder, which a later "opened" step reads back (the dialog itself Next cannot fill in).
+                const zip = panel.isArchiveName(argument);
                 Session.saveProjectAs(panel.projectSaveFolder + "/" + argument, zip, false);
                 return;
             }
@@ -1206,7 +1210,7 @@ Popup {
                 if (!WebFiles.available)
                     return Session.openedProjectLocation().endsWith("/" + argument);
                 const name = Session.openedWebProjectName();
-                return !!Session.openedWebProjectFingerprint() && (name === argument || (!argument.endsWith(".zip") && name === argument + ".zip"));
+                return !!Session.openedWebProjectFingerprint() && (name === argument || (!panel.isArchiveName(argument) && name === argument + ".zip"));
             }
         case "page":
             return EaGlobals.Vars.appBarCurrentIndex === panel.pages[argument];
