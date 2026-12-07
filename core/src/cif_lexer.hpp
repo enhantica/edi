@@ -17,6 +17,7 @@ struct Token {
     bool quoted = false;
     std::size_t offset = 0;  // where the token starts in the text, for a refusal's line
     std::size_t end = 0;     // one past its last character
+    bool compound = false;   // a CIF 2.0 list or table, never a scalar (a CIF 1.1 bare `{t1}` is one)
 };
 
 // The tokens of a CIF text; an unterminated quoted string, text field or list is refused (a syntax error). `strict`

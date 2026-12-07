@@ -545,13 +545,13 @@ TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std:
             // pdCIF keys a calibration row by its diffractogram and term (PD_CALIB_D_TO_TOF), so a loop may hold
             // one polynomial per diffractogram. A bank is one calibration: rows of two diffractograms are refused
             // rather than merged by power.
-            // A key column, when the loop has one, keys every row: each cell is one scalar (a CIF 2.0 list or table
-            // is a compound, never a key) and known (an unquoted `?` or `.` addresses no row). A quoted `'?'` is a
+            // A key column, when the loop has one, keys every row: each cell is one scalar (a CIF 2.0 list or table,
+            // as the lexer read it, is a compound, never a key; a CIF 1.1 bare `{t1}` is a scalar) and known (an unquoted `?` or `.` addresses no row). A quoted `'?'` is a
             // value. A loop without the diffractogram's column keeps the dictionary's implicit owner.
             const bool key = name.ends_with("diffractogram_id") || name.ends_with("_tof.id") || name.ends_with("_tof_id");
             for (std::size_t v = c; key && v < loop.values.size(); v += columns.size()) {
                 const CifToken& cell = loop.values[v];
-                if (!cell.quoted && !cell.text.empty() && (cell.text.front() == '[' || cell.text.front() == '{')) {
+                if (cell.compound) {
                     fail(name + " " + cell.text + " is a list or table; a calibration row's key is one value");
                 }
                 if (!cell.quoted && (cell.text == "?" || cell.text == ".")) {
@@ -561,6 +561,33 @@ TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std:
             if (name.ends_with("diffractogram_id")) {
                 std::set<std::string> owners;
                 for (std::size_t v = c; v < loop.values.size(); v += columns.size()) owners.insert(loop.values[v].text);
+                // The column links each row to its diffractogram (pdCIF: _pd_diffractogram.id, Text, compared as
+                // written): a link the file declares no diffractogram for owns nothing.
+                std::set<std::string> diffractograms;
+                const auto parent = [&](const CifToken& name) {
+                    const std::string key = name_key(name.text);
+                    return key == name_key("_pd_diffractogram.id") || key == name_key("_pd_diffractogram_id");
+                };
+                const auto collect = [&](const std::vector<CifItem>& items, const std::vector<CifLoop>& loops) {
+                    for (const CifItem& item : items) {
+                        if (parent(item.name)) diffractograms.insert(item.value.text);
+                    }
+                    for (const CifLoop& other : loops) {
+                        for (std::size_t k = 0; k < other.columns.size(); ++k) {
+                            if (!parent(other.columns[k])) continue;
+                            for (std::size_t v = k; v < other.values.size(); v += other.columns.size()) {
+                                diffractograms.insert(other.values[v].text);
+                            }
+                        }
+                    }
+                };
+                collect(doc.preamble, {});
+                for (const CifBlock& any : doc.blocks) collect(any.items, any.loops);
+                for (const std::string& owner : owners) {
+                    if (!diffractograms.contains(owner)) {
+                        fail(name + " " + owner + " links to a diffractogram the file does not declare (_pd_diffractogram.id)");
+                    }
+                }
                 if (owners.size() > 1) {
                     fail("_pd_calib_d_to_tof holds the calibrations of " + std::to_string(owners.size()) +
                          " diffractograms; a bank reads one");

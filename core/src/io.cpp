@@ -427,7 +427,7 @@ Token list_token(const std::string& text, std::size_t& index, bool cif2, const s
         fail_syntax(where, "list-runs-into-value",
                     "a list value runs into '" + text.substr(index, 20) + "' after its closing bracket");
     }
-    return {text.substr(begin, index - begin), false, begin, index};
+    return {text.substr(begin, index - begin), false, begin, index, true};
 }
 }  // namespace
 
