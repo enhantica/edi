@@ -154,15 +154,18 @@ TestCase {
     function test_main_order_all_sites_ids_ions_and_symmetry_form() {
         click("appBar.tab.structure");
         const pane = Ui.selectSidebarTab(test, Ui.page(appWindow), "basic");
+        verify(Session.project.currentStructure.symmetryModes.modeCount > 0,
+               "CoSiO has magnetic modes available when Main chooses which groups to display");
         const shown = Render.descendants(pane)
-            .filter(item => item.categoryId !== undefined && item.shown && Ui.inPane(Ui.target(item)))
-            .sort((left, right) => left.mapToItem(pane, 0, 0).y - right.mapToItem(pane, 0, 0).y);
-        const ids = shown.map(item => item.categoryId);
+            .filter(item => item.categoryId !== undefined && item.shown);
+        verify(!shown.some(item => item.categoryId === "iso_magneticmode"),
+               "The atom-based CoSiO structure has no Symmetry modes group on Main");
+        const ids = shown.filter(item => Ui.inPane(Ui.target(item)))
+            .sort((left, right) => left.mapToItem(pane, 0, 0).y - right.mapToItem(pane, 0, 0).y)
+            .map(item => item.categoryId);
         compare(ids.slice(0, 3), ["cell", "atom_site", "atom_site_aniso"],
-                "ADR-0118: crystal inputs precede every magnetic group, including Symmetry modes");
-        compare(ids.filter(id => id === "iso_magneticmode").length, 1,
-                "ADR-0078: the admitted CoSiO4 modes have one Main group");
-        compare(ids.filter(id => id !== "iso_magneticmode"),
+                "ADR-0118: crystal inputs precede every magnetic group");
+        compare(ids,
                 ["cell", "atom_site", "atom_site_aniso", "space_group_magn", "parent_propagation_vector", "atom_site_moment"],
                 "Magnetic Main substitutes the magnetic space group and preserves the remaining group order");
         const moments = group("atom_site_moment");
@@ -2136,16 +2139,35 @@ TestCase {
                         "The admitted mode names and amplitudes match the independent MagCIF rows");
             }
             checkModes();
-            const {editors} = momentFormView("Cartesian", false);
-            verify(editors.every(cell => cell.readOnly && !cell.editable),
-                   "The imported mode basis makes all converted moments derived and read-only");
+            const crystal = momentFormView("Crystal axes", true);
+            compare(crystal.table.itemAtIndex(0).label, "Co1_1",
+                    "The first imported cobalt site permits all three crystal-axis edits");
+            crystal.table.positionViewAtIndex(1, ListView.Contain);
+            crystal.table.forceLayout();
+            tryVerify(() => {
+                const row = crystal.table.itemAtIndex(1);
+                if (!row)
+                    return false;
+                Ui.scrollIntoView(row);
+                return Ui.rendered(row);
+            }, 2000, "The imported symmetry-restricted cobalt row is rendered");
+            const restricted = crystal.table.itemAtIndex(1);
+            compare(restricted.label, "Co2_1", "The second imported cobalt site is the My-only site");
+            const restrictedEditors = ["mx", "my", "mz"]
+                .map(axis => findChild(restricted, "atomSiteMoment." + axis + ".1"));
+            verify(restrictedEditors.every(cell => cell && cell.visible),
+                   "The My-only site displays all three crystal-axis cells");
+            compare(restrictedEditors.map(cell => cell.enabled && !cell.readOnly && cell.clickOpensMenu),
+                    [false, true, false], "Site symmetry allows only My to be edited at Co2_1");
+
+            const {editors} = momentFormView("Cartesian", true);
             const cell = editors[0];
             const popup = momentPopup(cell);
             const value = Ui.parameterPopupItem(test, cell, popup, "value");
-            verify(value && value.visible && value.readOnly,
-                   "A mode-backed moment opens a value popup that refuses direct editing");
+            verify(value && value.visible && value.enabled && !value.readOnly,
+                   "The independent Co1_1 Cartesian moment opens an editable value popup");
             popup.close();
-            tryCompare(popup, "visible", false, 2000, "Closing the derived value popup releases input");
+            tryCompare(popup, "visible", false, 2000, "Closing the moment value popup releases input");
             const name = Session.project.currentStructure.name;
             verify(Session.save(), "The admitted mode basis saves through the project writer");
             Session.closeProject();

@@ -15,6 +15,7 @@
 #include "edi/categories.hpp"
 #include "edi/data_load.hpp"
 #include "edi/io.hpp"
+#include "moment_edit.hpp"
 
 namespace edi {
 
@@ -678,8 +679,10 @@ std::vector<NewGroup> plan_sharing(Project& project, const std::vector<Parameter
     }
     // One value for each group where sharing takes effect: the ticked copy's.
     if (active(project)) {
-        if (const std::string refusal = assignment_refusal(project, group_writes(plan)); !refusal.empty())
+        const auto writes = group_writes(plan);
+        if (const std::string refusal = assignment_refusal(project, writes); !refusal.empty())
             throw share_refused(project, *plan[refused_group(project, plan)].source, refusal);
+        detail::check_related_value_writes(project, writes);
     }
     return plan;
 }
@@ -755,6 +758,7 @@ void set_group_value(Project& project, Parameter& parameter, double value) {
 void write_values(Project& project, const std::vector<std::pair<Parameter*, double>>& writes) {
     if (const std::string refusal = assignment_refusal(project, writes); !refusal.empty())
         throw std::invalid_argument(refusal);
+    detail::check_related_value_writes(project, writes);
     for (const auto& [parameter, value] : writes) assign_value(*parameter, value);
 }
 
