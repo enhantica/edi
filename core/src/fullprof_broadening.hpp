@@ -13,6 +13,11 @@ namespace edi::fullprof_broadening {
 // pcr value line (each followed by its code line). Empty for any other Size-Model.
 std::vector<std::vector<std::string>> harmonic_lines(int size_model);
 
+// The harmonic fp2k applies for each of those values, line by line. Only Size-Model 15 differs: its headings (the
+// manual's, and fp2k's own output) read Y00 Y22+ Y22- Y20 / Y44+ Y44- Y42+ Y42- Y40, while fp2k 8.50 applies Y00 Y20
+// Y22+ Y22- Y40 Y42+ / Y42- Y44+ Y44-, with z along b and x along c* (measured one value at a time).
+std::vector<std::vector<std::string>> applied_harmonics(int size_model);
+
 // The Size-Model whose harmonics a crysta Laue class takes, or 0 when FullProf has none for it.
 int harmonic_size_model(const std::string& laue_class);
 

@@ -1158,6 +1158,24 @@ Coded rotated_code(const PCR& pcr, double value, const Row& codes, const Row& fa
     return {value, code, direction / shift(code)};
 }
 
+// (plus, minus) turned by `angle`: plus' = c plus - s minus, minus' = s plus + c minus. Two independent directions
+// still span the pair; one direction drives both.
+std::array<Coded, 2> turned_pair(const PCR& pcr, Refinement& refine, Coded plus, Coded minus, double angle,
+                                 std::size_t line) {
+    const double c = std::cos(angle), s = std::sin(angle);
+    const double plus_value = c * plus.value - s * minus.value;
+    const double minus_value = s * plus.value + c * minus.value;
+    const auto group = [](double code) { return std::floor(std::abs(code) / 10.); };
+    if (plus.code != 0. && minus.code != 0. && (group(plus.code) == 0. || group(plus.code) != group(minus.code))) {
+        refine.transformed_independent_pairs.emplace_back(plus.code, minus.code);
+        return {Coded{plus_value, plus.code, plus.multiplier}, Coded{minus_value, minus.code, minus.multiplier}};
+    }
+    if (plus.code == 0.) minus.code = refine.shared_code(minus.code);
+    if (minus.code == 0.) plus.code = refine.shared_code(plus.code);
+    return {rotated_code(pcr, plus_value, {plus.code, minus.code}, {c * plus.multiplier, -s * minus.multiplier}, line),
+            rotated_code(pcr, minus_value, {plus.code, minus.code}, {s * plus.multiplier, c * minus.multiplier}, line)};
+}
+
 std::array<Coded, 2> profile_pair(const PCR& pcr, Refinement& refine, Coded a, Coded b,
                                   double first, double coupled, double second) {
     if (a.code == 0.) {
@@ -1788,7 +1806,10 @@ bool anisotropic_size(const PCR& pcr, Pattern& pattern, Refinement& refine, cons
     row.size_model = "harmonic";
     row.size_mixing.value = 1.;
     const auto labels = detail::sample_broadening_size_labels(structure, row);
-    for (const auto& names : lines) {
+    const auto applied = fullprof_broadening::applied_harmonics(size_model);
+    std::vector<std::pair<std::string, Coded>> read;
+    for (std::size_t line = 0; line < lines.size(); ++line) {
+        const auto& names = lines[line];
         // The heading's first word is the line's first harmonic; a line may hold a single one (Size-Model 16's Y66+).
         std::size_t heading = limit;
         for (std::size_t i = begin; i < limit && heading == limit; ++i) {
@@ -1797,20 +1818,37 @@ bool anisotropic_size(const PCR& pcr, Pattern& pattern, Refinement& refine, cons
         }
         if (heading == limit) pcr.fail("Missing FullProf " + names.front() + " heading (LINE 36)", begin);
         const auto values = pair_after(pcr, heading, limit, names.size());
-        for (std::size_t i = 0; i < names.size(); ++i) {
-            const Coded coded = values.at(i);
-            if (std::find(labels.begin(), labels.end(), names[i]) == labels.end()) {
-                if (coded.value != 0. || coded.code != 0.) {
-                    pcr.fail("FullProf size harmonic " + names[i] + " of phase '" + structure.name.value() +
-                                 "' is not invariant in its Laue class",
-                             begin);
-                }
-                continue;
+        for (std::size_t i = 0; i < names.size(); ++i) read.emplace_back(applied[line][i], values.at(i));
+    }
+    // A monoclinic pair (Ym+, Ym-) in FullProf's frame is the native pair turned by m times the frames' angle.
+    double turn = 0.;
+    try {
+        turn = detail::fullprof_harmonic_turn(structure);
+    } catch (const std::invalid_argument& error) {
+        pcr.fail(std::string("FullProf Size-Model ") + std::to_string(size_model) + ": " + error.what(), begin);
+    }
+    for (auto& [plus_name, plus] : read) {
+        if (turn == 0. || plus_name.back() != '+') continue;
+        const std::string minus_name = plus_name.substr(0, plus_name.size() - 1) + "-";
+        const auto minus = std::find_if(read.begin(), read.end(), [&](const auto& entry) { return entry.first == minus_name; });
+        if (minus == read.end()) continue;
+        const double angle = (plus_name[2] - '0') * turn;
+        const auto turned = turned_pair(pcr, refine, plus, minus->second, angle, begin);
+        plus = turned[0];
+        minus->second = turned[1];
+    }
+    for (const auto& [name, coded] : read) {
+        if (std::find(labels.begin(), labels.end(), name) == labels.end()) {
+            if (coded.value != 0. || coded.code != 0.) {
+                pcr.fail("FullProf size harmonic " + name + " of phase '" + structure.name.value() +
+                             "' is not invariant in its Laue class",
+                         begin);
             }
-            auto coefficient = std::make_shared<SizeCoefficient>(structure.name.value(), names[i]);
-            pattern.model->size_coefficients.push_back(coefficient);
-            refine.set(coefficient->value, coded);
+            continue;
         }
+        auto coefficient = std::make_shared<SizeCoefficient>(structure.name.value(), name);
+        pattern.model->size_coefficients.push_back(coefficient);
+        refine.set(coefficient->value, coded);
     }
     return true;
 }

@@ -584,15 +584,45 @@ SizeModelLines size_model_lines(const Bank& bank, const Structure& structure, co
     const std::string laue = detail::laue_class_name_of(structure);
     out.number = fullprof_broadening::harmonic_size_model(laue);
     if (out.number == 0) unsupported("FullProf has no size harmonics for the Laue class " + laue + " (" + where + ")");
+    // fp2k applies the values in its own order (applied_harmonics) under the manual's headings.
+    const auto headings = fullprof_broadening::harmonic_lines(out.number);
+    const auto applied = fullprof_broadening::applied_harmonics(out.number);
+    std::map<std::string, Field> values;
     std::vector<std::string> written;
-    for (const auto& names : fullprof_broadening::harmonic_lines(out.number)) {
-        std::vector<Field> fields;
-        std::string header;
+    for (const auto& names : applied) {
         for (const auto& name : names) {
             const SizeCoefficient* row = coefficient(name);
-            fields.push_back(row != nullptr ? codes.field(row->value) : Field{0.});
-            header += (header.empty() ? "" : " ") + name;
+            values[name] = row != nullptr ? codes.field(row->value) : Field{0.};
             written.push_back(name);
+        }
+    }
+    // A monoclinic pair turns back into FullProf's frame (x along c*): exact when both terms or neither are free.
+    double turn = 0.;
+    try {
+        turn = detail::fullprof_harmonic_turn(structure);
+    } catch (const std::invalid_argument& error) {
+        unsupported(std::string(error.what()) + " (" + where + ")");
+    }
+    for (auto& [name, plus] : values) {
+        if (turn == 0. || name.back() != '+') continue;
+        Field& minus = values[name.substr(0, name.size() - 1) + "-"];
+        const auto ordinal = [](double code) { return std::floor(std::abs(code) / 10.); };
+        if ((plus.code == 0.) != (minus.code == 0.) || (plus.code != 0. && ordinal(plus.code) == ordinal(minus.code))) {
+            unsupported("FullProf turns " + name + " and its minus term together; free both independently or neither (" +
+                        where + ")");
+        }
+        const double angle = (name[2] - '0') * turn;
+        const double c = std::cos(angle), s = std::sin(angle);
+        const double plus_value = c * plus.value + s * minus.value;
+        minus.value = -s * plus.value + c * minus.value;
+        plus.value = plus_value;
+    }
+    for (std::size_t line = 0; line < headings.size(); ++line) {
+        std::vector<Field> fields;
+        std::string header;
+        for (std::size_t i = 0; i < headings[line].size(); ++i) {
+            fields.push_back(values.at(applied[line][i]));
+            header += (header.empty() ? "" : " ") + headings[line][i];
         }
         pair_rows(lines, header, fields);
     }

@@ -22,6 +22,11 @@ std::vector<std::vector<std::string>> harmonic_lines(int size_model) {
     }
 }
 
+std::vector<std::vector<std::string>> applied_harmonics(int size_model) {
+    if (size_model == 15) return {{"Y00", "Y20", "Y22+", "Y22-", "Y40", "Y42+"}, {"Y42-", "Y44+", "Y44-"}};
+    return harmonic_lines(size_model);
+}
+
 int harmonic_size_model(const std::string& laue_class) {
     if (laue_class == "2/m") return 15;
     if (laue_class == "-3m1") return 16;

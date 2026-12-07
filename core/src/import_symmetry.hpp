@@ -31,6 +31,8 @@ crysta::NativeForm native_broadening_form(const Structure& structure, int degree
 crysta::NativeForm native_broadening_tensor(const Structure& structure, const std::array<double, 6>& tensor);
 // crysta's name of the structure's Laue class ("mmm", "m-3m", ...).
 std::string laue_class_name_of(const Structure& structure);
+// The turn about b from FullProf's monoclinic size-harmonic frame to the phase's (crysta::fullprof_harmonic_turn).
+double fullprof_harmonic_turn(const Structure& structure);
 // The size coefficient labels the structure's class gives `row`'s size model.
 std::vector<std::string> sample_broadening_size_labels(const Structure& structure, const SampleBroadening& row);
 std::vector<crysta::HklTerm> engine_broadening_form(const Structure& structure, int degree,

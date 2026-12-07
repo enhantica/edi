@@ -1211,6 +1211,10 @@ std::string detail::laue_class_name_of(const Structure& structure) {
     return crysta::native_form(to_crysta_structure(structure), 2, {}).laue_class;
 }
 
+double detail::fullprof_harmonic_turn(const Structure& structure) {
+    return crysta::fullprof_harmonic_turn(to_crysta_structure(structure));
+}
+
 std::vector<crysta::HklTerm> detail::engine_broadening_form(const Structure& structure, int degree,
                                                             const std::vector<double>& native) {
     return crysta::engine_form(to_crysta_structure(structure), degree, native);
