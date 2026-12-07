@@ -1187,33 +1187,6 @@
       "row": "ExperimentSetMember"
     },
     {
-      "name": "_experiment",
-      "form": "loop",
-      "columns": [
-        {
-          "member": "ExperimentDataset::experiment_id",
-          "type": "detail::WrittenText",
-          "items": [
-            "id"
-          ],
-          "storage": [
-            "crysta::Column<std::string>"
-          ]
-        },
-        {
-          "member": "ExperimentDataset::dataset_id",
-          "type": "ItemKey",
-          "items": [
-            "datasets"
-          ],
-          "storage": [
-            "crysta::Column<std::string>"
-          ]
-        }
-      ],
-      "row": "ExperimentDataset"
-    },
-    {
       "name": "_fit_parameter_correlation",
       "form": "loop",
       "columns": [
@@ -6665,12 +6638,12 @@
     {
       "member": "ExperimentDataset::dataset_id",
       "type": "ItemKey",
-      "category": "_experiment"
+      "not_storage": "a dataset's experiment, saved as the experiment file holding its block (ADR-0129)"
     },
     {
       "member": "ExperimentDataset::experiment_id",
       "type": "detail::WrittenText",
-      "category": "_experiment"
+      "not_storage": "a dataset's experiment, saved as the experiment file holding its block (ADR-0129)"
     },
     {
       "member": "ParameterAlias::id",
@@ -7117,9 +7090,7 @@
     {
       "member": "Project::experiment_datasets",
       "type": "ItemVec<ExperimentDataset>",
-      "holds": [
-        "_experiment"
-      ]
+      "not_storage": "which experiment file holds each dataset block, saved as the file layout (ADR-0129)"
     },
     {
       "member": "Project::fit_result",
@@ -7244,9 +7215,6 @@
     ],
     "_excluded_region": [
       "_excluded_region"
-    ],
-    "_experiment": [
-      "_experiment"
     ],
     "_experiment_set": [
       "_experiment_set"
