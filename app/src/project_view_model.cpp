@@ -20,6 +20,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonDocument>
+#include <QLocale>
 #include <QHash>
 #include <QMap>
 #include <QMetaObject>
@@ -557,6 +558,7 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
 }
 
 void ProjectViewModel::retire() noexcept {
+    stopPropagationSearch();
     if (retired_) return;
     retired_ = true;
     // A load waiting in its popup or preparing its plan owns a copied scan folder (edi ADR-0126): the project closing
@@ -577,6 +579,7 @@ void ProjectViewModel::holdPublicationFailure(const QString& warning) noexcept {
 }
 
 ProjectViewModel::~ProjectViewModel() {
+    stopPropagationSearch();
     if (selection_store_timer_.isActive()) {
         selection_store_timer_.stop();
         storeSelection();
@@ -5309,6 +5312,7 @@ void ProjectViewModel::takeKSnapshot(int index, int experiment, std::vector<edi:
     snapshot->stamp = edi::magnetic_fit_inputs_hash(*project_, static_cast<std::size_t>(experiment));
     snapshot->peaks = std::move(peaks);
     k_snapshot_ = std::move(snapshot);
+    stopPropagationSearch();
     ++k_search_;  // a search still running on an older snapshot is retired
 }
 
@@ -5353,6 +5357,7 @@ void ProjectViewModel::setKNote(const QString& note) {
 
 void ProjectViewModel::changeKMarks() {
     ++k_generation_;
+    stopPropagationSearch();
     ++k_search_;  // a search still running belongs to marks that are about to change
     k_snapshots_.clear();  // every snapshot of the earlier marks is retired
     k_rows_.clear();
@@ -5737,9 +5742,32 @@ QList<MagneticPeak> ProjectViewModel::magneticPeaks(int index, int experiment) {
     return out;
 }
 
+void ProjectViewModel::stopPropagationSearch() noexcept {
+    if (k_search_job_) k_search_job_->stop.request_stop();
+}
+
+void ProjectViewModel::cancelPropagationSearch(qint64 id) {
+    if (k_search_job_ && k_search_job_->snapshot == id) stopPropagationSearch();
+}
+
+QString ProjectViewModel::propagationSearchProgress(qint64 id) const {
+    if (!k_search_job_ || k_search_job_->snapshot != id) return tr("Searching…");
+    const std::lock_guard lock(k_search_job_->mutex);
+    const auto& progress = k_search_job_->progress;
+    const QString count = QLocale().toString(static_cast<qulonglong>(progress.considered));
+    if (progress.sets) {
+        return tr("Checking %1-arm sets · %2 extensions examined")
+            .arg(progress.members)
+            .arg(count);
+    }
+    return tr("Finding propagation vectors · %1 candidates examined").arg(count);
+}
+
 void ProjectViewModel::findPropagationVectors(qint64 id, bool multi) {
+    stopPropagationSearch();
     const unsigned search = ++k_search_;
-    const QString stale = tr("The data, the structures or the marked peaks changed; mark the peaks again.");
+    const QString stale =
+        tr("The data, the structures or the marked peaks changed; mark the peaks again.");
     if (!kSnapshotCurrent(id)) {
         emit propagationVectorsRefused(stale, id);
         return;
@@ -5748,58 +5776,75 @@ void ProjectViewModel::findPropagationVectors(qint64 id, bool multi) {
     const int index = snapshot->parent;
     const int experiment = snapshot->experiment;
     auto project = std::make_shared<const edi::Project>(*project_);
+    auto job = std::make_shared<KSearchJob>();
+    job->snapshot = id;
+    k_search_job_ = job;
     using Result = std::variant<std::vector<edi::MagneticKRow>, QString>;
     auto* watcher = new QFutureWatcher<Result>(this);
-    connect(watcher, &QFutureWatcher<Result>::finished, this, [this, watcher, search, id, stale] {
-        watcher->deleteLater();
-        // Settled on its own result or retirement: a later search, a change of the marks or of the inputs refuses it.
-        if (search != k_search_ || !kSnapshotCurrent(id)) {
-            emit propagationVectorsRefused(stale, id);
-            return;
-        }
-        const Result result = watcher->result();
-        if (const auto* refusal = std::get_if<QString>(&result)) {
-            emit propagationVectorsRefused(*refusal, id);
-            return;
-        }
-        QList<KVectorRow> rows;
-        const auto& found = std::get<std::vector<edi::MagneticKRow>>(result);
-        std::vector<QStringList>& ranked = k_rows_[id];
-        std::vector<QStringList>& ranked_roles = k_row_roles_[id];
-        ranked.clear();
-        ranked_roles.clear();
-        for (const edi::MagneticKRow& r : found) {
-            KVectorRow row;
-            row.rank = static_cast<int>(rows.size());
-            row.k = QString::fromStdString(r.k);
-            row.label = QString::fromStdString(r.label);
-            row.stage = r.stage;
-            row.explained = static_cast<int>(r.explained);
-            row.misfit = r.worst_misfit;
-            row.equallyGood = r.equally_good;
-            row.verdict = QString::fromStdString(r.verdict);
-            row.parentCells = static_cast<int>(r.parent_cells);
-            row.undetermined = static_cast<int>(r.undetermined);
-            row.estimate = QString::fromStdString(r.estimate);
-            for (const std::string& role : r.roles) row.roles.append(QString::fromStdString(role));
-            for (const std::string& member : r.members) row.members.append(QString::fromStdString(member));
-            ranked.push_back(row.members.isEmpty() ? QStringList{row.k} : row.members);
-            ranked_roles.push_back(row.roles);
-            rows.push_back(std::move(row));
-        }
-        // No role is shown until the k dialog selects a row (showKRoles).
-        emit propagationVectorsFound(rows, id);
-    });
-    // The task reads the marks through the shared snapshot: copying the vector into it could throw.
-    watcher->setFuture(QtConcurrent::run(magneticPool(), [project, experiment, index, snapshot, multi]() -> Result {
-        try {
-            return edi::magnetic_k_search(*project, static_cast<std::size_t>(experiment), static_cast<std::size_t>(index),
-                                          snapshot->marks, multi);
-        } catch (const std::exception& refusal) {
-            return QString::fromUtf8(refusal.what());
-        }
-    }));
-}  // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks) the watcher is parented to this and deleteLater on finished
+    connect(watcher, &QFutureWatcher<Result>::finished, this,
+            [this, watcher, search, id, stale, job] {
+                watcher->deleteLater();
+                if (k_search_job_ == job) k_search_job_.reset();
+                if (job->stop.stop_requested() && kSnapshotCurrent(id)) return;
+                // Settled on its own result or retirement: a later search, a change of the marks
+                // or of the inputs refuses it.
+                if (search != k_search_ || !kSnapshotCurrent(id)) {
+                    emit propagationVectorsRefused(stale, id);
+                    return;
+                }
+                const Result result = watcher->result();
+                if (const auto* refusal = std::get_if<QString>(&result)) {
+                    emit propagationVectorsRefused(*refusal, id);
+                    return;
+                }
+                QList<KVectorRow> rows;
+                const auto& found = std::get<std::vector<edi::MagneticKRow>>(result);
+                std::vector<QStringList>& ranked = k_rows_[id];
+                std::vector<QStringList>& ranked_roles = k_row_roles_[id];
+                ranked.clear();
+                ranked_roles.clear();
+                for (const edi::MagneticKRow& r : found) {
+                    KVectorRow row;
+                    row.rank = static_cast<int>(rows.size());
+                    row.k = QString::fromStdString(r.k);
+                    row.label = QString::fromStdString(r.label);
+                    row.stage = r.stage;
+                    row.explained = static_cast<int>(r.explained);
+                    row.misfit = r.worst_misfit;
+                    row.equallyGood = r.equally_good;
+                    row.verdict = QString::fromStdString(r.verdict);
+                    row.parentCells = static_cast<int>(r.parent_cells);
+                    row.undetermined = static_cast<int>(r.undetermined);
+                    row.estimate = QString::fromStdString(r.estimate);
+                    for (const std::string& role : r.roles)
+                        row.roles.append(QString::fromStdString(role));
+                    for (const std::string& member : r.members)
+                        row.members.append(QString::fromStdString(member));
+                    ranked.push_back(row.members.isEmpty() ? QStringList{row.k} : row.members);
+                    ranked_roles.push_back(row.roles);
+                    rows.push_back(std::move(row));
+                }
+                // No role is shown until the k dialog selects a row (showKRoles).
+                emit propagationVectorsFound(rows, id);
+            });
+    // The task reads the marks through the shared snapshot: copying the vector into it could
+    // throw.
+    watcher->setFuture(QtConcurrent::run(
+        magneticPool(), [project, experiment, index, snapshot, multi, job]() -> Result {
+            try {
+                return edi::magnetic_k_search(*project, static_cast<std::size_t>(experiment),
+                                              static_cast<std::size_t>(index), snapshot->marks,
+                                              multi, job->stop.get_token(),
+                                              [&job](edi::MagneticKProgress progress) {
+                                                  const std::lock_guard lock(job->mutex);
+                                                  job->progress = progress;
+                                              });
+            } catch (const std::exception& refusal) {
+                return QString::fromUtf8(refusal.what());
+            }
+        }));
+}  // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks) the watcher is parented to this and
+   // deleteLater on finished
 
 void ProjectViewModel::loadScan() {
     evolution_ = new EvolutionViewModel(this);

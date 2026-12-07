@@ -7,8 +7,10 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
+#include <stop_token>
 #include <string>
 #include <vector>
 
@@ -264,12 +266,20 @@ struct MagneticKRow {
     /// A multi row's members, possibly of several stars, in crysta's canonical spelling; empty for a single k.
     std::vector<std::string> members;
 };
-/// The ranked propagation vectors for `peaks` (crysta's search_propagation_vectors). Reads only its arguments'
-/// copies, so it runs off the GUI thread.
-/// With `multi`, sets of two or more of the arms of every buildable row's star join the ranking (crysta's
-/// search_propagation_sets): a set is offered when it indexes more peaks than each of its subsets and its cell is
-/// within the limit, and all rows rank by peaks explained, then fewer members, then a smaller cell.
-std::vector<MagneticKRow> magnetic_k_search(const Project& project, std::size_t experiment, std::size_t parent,
-                                            const std::vector<MagneticPeak>& peaks, bool multi = false);
+
+struct MagneticKProgress {
+    std::size_t considered = 0;
+    std::size_t members = 1;
+    bool sets = false;
+};
+/// The ranked propagation vectors for `peaks` (crysta's search_propagation_vectors). Reads only
+/// its arguments' copies, so it runs off the GUI thread. With `multi`, sets of two or more of the
+/// arms of every buildable row's star join the ranking (crysta's search_propagation_sets): a set
+/// is offered when it indexes more peaks than each of its subsets and its cell is within the
+/// limit, and all rows rank by peaks explained, then fewer members, then a smaller cell.
+std::vector<MagneticKRow> magnetic_k_search(
+    const Project& project, std::size_t experiment, std::size_t parent,
+    const std::vector<MagneticPeak>& peaks, bool multi = false, std::stop_token stop = {},
+    const std::function<void(MagneticKProgress)>& progress = {});
 
 }  // namespace edi

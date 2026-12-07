@@ -48,12 +48,21 @@ AppDialog {
     property bool multi: false
     function search() {
         searching = true;
+        searchProgress = qsTr("Searching…");
         refusal = "";
         rows = [];
         project.findPropagationVectors(snapshot.id, multi);
     }
     property bool searching: true
+    property string searchProgress: qsTr("Searching…")
     property string refusal: ""
+
+    Timer {
+        interval: 200
+        running: popup.searching
+        repeat: true
+        onTriggered: popup.searchProgress = popup.project.propagationSearchProgress(popup.snapshot.id)
+    }
 
     title: qsTr("Possible propagation vectors")
     leftPadding: EaStyle.Sizes.fontPixelSize * 2
@@ -76,7 +85,11 @@ AppDialog {
         return Math.max(0, room);
     }
     // Centred on whole pixels by AppDialog, as the app's other dialogs are, so its text is sharp (owner, Retina).
-    onClosed: destroy()
+    onClosed: {
+        if (searching && project)
+            project.cancelPropagationSearch(snapshot.id);
+        destroy();
+    }
 
     Component.onCompleted: search()
 
@@ -150,7 +163,7 @@ AppDialog {
             // The marker draws the base's currentRow: the row a click or the keys made current.
             currentRow: currentIndex
             sourceModel: popup.rows
-            defaultInfoText: popup.searching ? qsTr("Searching…") : qsTr("No propagation vector")
+            defaultInfoText: popup.searching ? popup.searchProgress : qsTr("No propagation vector")
             columnKinds: ["index", "short", "text", "number", "number", "text"]
             spreadColumns: [5]
             header: EaComponents.ListViewHeader {
@@ -332,7 +345,7 @@ AppDialog {
         EaElements.Button {
             objectName: "chart.kVectorPopup.cancel"
             fontIcon: "ed:close"
-            text: qsTr("Cancel")
+            text: popup.searching ? qsTr("Cancel search") : qsTr("Cancel")
             DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
         }
         EaElements.Button {

@@ -26,8 +26,10 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <set>
+#include <stop_token>
 #include <string>
 #include <utility>
 #include <variant>
@@ -654,6 +656,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // the same id, a stale snapshot's search with a refusal.
     // `multi`: the sets of arms of each candidate star join the ranking (edi::magnetic_k_search).
     Q_INVOKABLE void findPropagationVectors(qint64 id, bool multi = false);
+    Q_INVOKABLE void cancelPropagationSearch(qint64 id);
+    Q_INVOKABLE QString propagationSearchProgress(qint64 id) const;
     // Called when a fit is kept: the inputs of every experiment it calculated.
     void recordFitAdoption();
     // The parameter table's "free" header: free or fix every one of `parameters` (the rows the filters show) that can
@@ -1100,6 +1104,14 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     };
     std::shared_ptr<const KSnapshot> k_snapshot_;  // the last extraction (the Structure page's data route)
     unsigned k_search_ = 0;
+    struct KSearchJob {
+        qint64 snapshot = 0;
+        std::stop_source stop;
+        std::mutex mutex;
+        edi::MagneticKProgress progress;
+    };
+    std::shared_ptr<KSearchJob> k_search_job_;
+    void stopPropagationSearch() noexcept;
     void takeKSnapshot(int index, int experiment, std::vector<edi::MagneticPeak> peaks);
     // The current experiment's k search: its parent, candidate peaks, marks and the roles the last current search
     // gave them. Any edit retires the marks. The one owner of marking state: whether marking is on, its experiment
