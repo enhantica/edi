@@ -360,6 +360,59 @@ private slots:
         QVERIFY(!project->needsCollectionData());
         QVERIFY(!QDir(cache.path()).exists() || QDir(cache.path()).isEmpty());
     }
+
+    // The same series saved as one NeXus file: the copy sits in the file's project collection and the reopened project
+    // reads it offline (ADR-0130).
+    void linkedSeriesIsEmbeddedInASavedH5() {
+        QTemporaryDir cache;
+        QTemporaryDir root;
+        QVERIFY(cache.isValid() && root.isValid());
+        edi::online::set_cache_root(cache.path().toStdString());
+        const auto reset = qScopeGuard([] { edi::online::set_cache_root({}); });
+        const QString series = QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/series.h5");
+
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(root.filePath(QStringLiteral("linked"))), false, false),
+                 qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        ExperimentViewModel* experiment = project->experimentModels().constFirst();
+        CollectionOrigin origin;
+        origin.url = QStringLiteral("https://example.org/data/series.h5");
+        QVERIFY2(wait_for_load(*project, project->loadDatasets(experiment, {QUrl::fromLocalFile(series)}, true, false,
+                                                               {origin})),
+                 qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+
+        const QString saved = root.filePath(QStringLiteral("copied.h5"));
+        session.setNextSaveData(QStringLiteral("copy"));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(saved), true, false), qPrintable(session.lastError()));
+        QCOMPARE(bytes(saved).left(4), QByteArray("\x89HDF", 4));
+
+        // What the file holds, unpacked the way opening it does.
+        const QString unpacked = root.filePath(QStringLiteral("unpacked"));
+        const QString folder = QString::fromStdString(edi::unpack_project_file(saved.toStdString(), unpacked.toStdString()));
+        QDirIterator copies(folder + QStringLiteral("/scans"), {QStringLiteral("series.h5")}, QDir::Files,
+                            QDirIterator::Subdirectories);
+        QVERIFY2(copies.hasNext(), "the series file is not in the saved project collection");
+        QCOMPARE(bytes(copies.next()), bytes(series));
+        QString text;
+        QDirIterator experiments(folder + QStringLiteral("/experiments"), {QStringLiteral("*.edi")}, QDir::Files);
+        while (experiments.hasNext()) text += QString::fromUtf8(bytes(experiments.next()));
+        QVERIFY2(text.contains(QStringLiteral("_data_source.member")), qPrintable(text));
+        QVERIFY2(!text.contains(QStringLiteral("example.org")), qPrintable(text));
+
+        session.closeProject();
+        QVERIFY(QDir(cache.path()).removeRecursively());
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(saved)), qPrintable(session.lastError()));
+        project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY(!project->needsCollectionData());
+        QVERIFY(!QDir(cache.path()).exists() || QDir(cache.path()).isEmpty());
+    }
 };
 
 }  // namespace edi_app
