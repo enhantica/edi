@@ -23,13 +23,18 @@ Mono release has upright faces, so the generator slants those symbols to match P
 text. Edi Mono takes missing glyphs from Noto Sans Mono Regular.
 
 The large project name and empty states use the Light and ExtraLight derivatives of Noto Sans.
-They draw missing scientific glyphs from Noto Sans Mono at the same weight. Measurements use the
-same face as the displayed text.
+They have distinct family names and explicit weights so that Qt selects the intended physical
+face. They draw missing scientific glyphs from Noto Sans Mono at the same weight. Measurements
+use the face that draws the displayed text.
 
 Turn off font merging and resolve the selected face before shaping text. Uncovered characters
 draw as the bundled face's missing-glyph box. The project name stays intact and the field explains
-the boxes when they appear. Assistant math uses the bundled text faces and XITS symbols.
-The glyph census checks each drawing face for coverage, and
+the boxes when they appear. Assistant math uses the bundled text faces and the Edi Formula
+faces derived from XITS. The renamed formula faces avoid matching an installed copy of XITS.
+Math drawing and measurement resolve the face after setting its weight and size.
+
+The glyph census follows authored text through the light-font bindings and checks the physical
+faces for coverage.
 `pixi run --locked -e font-tools check-fallback-fonts` checks the committed files against their
 source faces.
 

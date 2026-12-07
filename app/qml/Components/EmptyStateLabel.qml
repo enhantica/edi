@@ -12,5 +12,5 @@ EaElements.Label {
     enabled: false
     horizontalAlignment: Text.AlignHCenter
     wrapMode: Text.WordWrap
-    font: ApplicationInfo.bundledFont(EaStyle.Fonts.secondFontFamily, EaStyle.Sizes.fontPixelSize * 3, "ExtraLight")
+    font: ApplicationInfo.bundledFont(EaStyle.Fonts.secondFontFamily, EaStyle.Sizes.fontPixelSize * 3, "ExtraLight", Font.ExtraLight)
 }

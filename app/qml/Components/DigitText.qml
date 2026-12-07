@@ -15,7 +15,7 @@ Row {
 
     property string text: ""
     property color color: EaStyle.Colors.themeForeground
-    property font font: ApplicationInfo.bundledFont(EaStyle.Fonts.fontFamily, EaStyle.Sizes.fontPixelSize, "Regular")
+    property font font: ApplicationInfo.bundledFont(EaStyle.Fonts.fontFamily, EaStyle.Sizes.fontPixelSize, "Regular", Font.Normal)
     // The widest digit, rounded up.
     readonly property real cell: ApplicationInfo.digitCellWidth()
     // The text as runs: each digit alone, each arrow alone, anything else whole.
@@ -37,7 +37,7 @@ Row {
     }
     TextMetrics {
         id: arrowInk
-        font: ApplicationInfo.bundledFont(EaStyle.Fonts.encodeSansRegular.name, value.font.pixelSize, "Regular")
+        font: ApplicationInfo.bundledFont(EaStyle.Fonts.encodeSansRegular.name, value.font.pixelSize, "Regular", Font.Normal)
         text: "→"
     }
 

@@ -218,13 +218,12 @@ QString restoreMathTokens(QString value,const MathSource& captured) {
 class NativeMathText final : public JKQTMathText {
     static QObject* initializeBundledFallback() {
         // Initialise the vendored renderer with the app's faces before it probes the platform.
-        auto symbols = JKQTMathTextFontSpecifier::getXITSFamilies().mathFontName();
-        if (symbols.isEmpty()) symbols = JKQTMathTextFontSpecifier::getXITSFamilies().mathFontName();
+        const auto symbols = JKQTMathTextFontSpecifier::getXITSFamilies().mathFontName();
         const auto text = QGuiApplication::font().family();
         const std::lock_guard<std::mutex> lock(s_mutex);
         if (s_firstStart) {
             init_serifFont = init_sansFont = init_scriptFont = init_caligraphicFont = text;
-            init_symbolFont = init_blackboardFont = init_fracturFont = symbols.isEmpty() ? text : symbols;
+            init_symbolFont = init_blackboardFont = init_fracturFont = symbols;
             init_typewriterFont = QStringLiteral("Edi Mono");
             s_firstStart = false;
         }
@@ -273,7 +272,7 @@ class PassiveDocument final : public QTextDocument {
             points=pixels*72.0/dpi; // Typographic points per inch; preserve the original logical pixel size.
         }
         if(!std::isfinite(points) || points<=0)return {};
-        NativeMathText math;math.useXITS(); // Genuine mathematical-symbol fallback.
+        NativeMathText math;
         const auto family = QGuiApplication::font().family();
         math.useAnyUnicode(family, family);
         math.setFontOption(JKQTMathText::BaseFontBold,font.bold());

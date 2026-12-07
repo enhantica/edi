@@ -648,6 +648,7 @@ JKQTMATHTEXT_LIB_EXPORT qreal JKQTMathTextGetFontLineSpacing(const QFont &fm,  Q
 /** \brief returns a copy of \a f, but with the italic-property set to \c false
  *  \ingroup jkqtmathtext_tools
  */
+JKQTMATHTEXT_LIB_EXPORT QFont JKQTMathTextResolveFont(const QFont& font, const QPaintDevice* device = nullptr);
 JKQTMATHTEXT_LIB_EXPORT QFont JKQTMathTextGetNonItalic(const QFont& f);
 
 

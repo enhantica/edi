@@ -84,10 +84,10 @@ Rectangle {
                 width: column.width
                 // Measure at the largest size, with the same face as the input.
                 readonly property int fittedFontPixels: Math.max(Math.round(EaStyle.Sizes.fontPixelSize * 1.5), Math.min(AppSizes.descriptionTitleFontPixelSize, Math.floor(AppSizes.descriptionTitleFontPixelSize * (width - leftPadding - rightPadding) / Math.max(1, nameMetrics.advanceWidth))))
-                font: ApplicationInfo.bundledFont(EaStyle.Fonts.notoSansLight.name, fittedFontPixels, "Light")
+                font: ApplicationInfo.bundledFont(EaStyle.Fonts.notoSansLight.name, fittedFontPixels, "Light", Font.Light)
                 TextMetrics {
                     id: nameMetrics
-                    font: ApplicationInfo.bundledFont(EaStyle.Fonts.notoSansLight.name, AppSizes.descriptionTitleFontPixelSize, "Light")
+                    font: ApplicationInfo.bundledFont(EaStyle.Fonts.notoSansLight.name, AppSizes.descriptionTitleFontPixelSize, "Light", Font.Light)
                     text: nameInput.text
                 }
                 placeholderText: qsTr("Enter project name here")

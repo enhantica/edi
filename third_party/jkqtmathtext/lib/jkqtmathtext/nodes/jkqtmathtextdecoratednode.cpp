@@ -133,7 +133,7 @@ JKQTMathTextNodeSize JKQTMathTextDecoratedNode::getSizeInternal(QPainter& painte
     JKQTMathTextEnvironment ev=currentEv;
     JKQTMathTextNodeSize cs=getChild()->getSize(painter, ev);
     const double cDescent=cs.getDescent();
-    const QFont font=ev.getFont(parentMathText);
+    const QFont font=JKQTMathTextResolveFont(ev.getFont(parentMathText), painter.device());
     const double fascent=JKQTMathTextGetFontAscent(font, painter.device());
     const double decoSeparation=parentMathText->getDecorationSeparationFactor()*fascent;
     const double deco_height=parentMathText->getDecorationHeightFactor()*fascent;
@@ -235,7 +235,7 @@ double JKQTMathTextDecoratedNode::draw(QPainter& painter, double x, double y, JK
     JKQTMathTextEnvironment ev=currentEv;
     auto cs=getChild()->getSize(painter, ev);
     const double cDescent=cs.overallHeight-cs.baselineHeight;
-    const QFont font=ev.getFont(parentMathText);
+    const QFont font=JKQTMathTextResolveFont(ev.getFont(parentMathText), painter.device());
     const QFontMetricsF fm(font, painter.device());
     const double width_X=JKQTMathTextGetBoundingRect(font,"X",painter.device()).width();
     const double width_x=JKQTMathTextGetBoundingRect(font,"x",painter.device()).width();

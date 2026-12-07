@@ -157,7 +157,7 @@ double JKQTMathTextSymbolNode::draw(QPainter& painter, double x, double y, JKQTM
     const GlobalSymbolFlags globalFlags=fullProps.globalFlags;
     const auto drawProps=fullProps.getDrawingData(currentEv, parentMathText, painter);
     const QFont f=drawProps.first;
-    const QFont fnonItalic=JKQTMathTextGetNonItalic(drawProps.first);
+    const QFont fnonItalic=JKQTMathTextResolveFont(JKQTMathTextGetNonItalic(drawProps.first), painter.device());
     const JKQTMathTextSymbolNode::SymbolProps symprops=drawProps.second;
     const SymbolFlags symflags=symprops.flags;
     const QString sym=symprops.symbol;
@@ -1149,12 +1149,10 @@ QPair<QFont, JKQTMathTextSymbolNode::SymbolProps> JKQTMathTextSymbolNode::Symbol
     SymbolProps outProps;
     QFont outFont;
     const JKQTMathTextFontEncoding currentEnc=currentEv.getFontEncoding(parent);
-    QFont currentFont=currentEv.getFont(parent);
-    currentFont.setStyleStrategy(QFont::NoFontMerging);
+    const QFont currentFont=JKQTMathTextResolveFont(currentEv.getFont(parent), painter.device());
     const QFontMetricsF currentFM(currentFont, painter.device());
-    QFont fallbackSymbolsFont=parent->getFallbackFontSymbols();
+    const QFont fallbackSymbolsFont=JKQTMathTextResolveFont(currentEv.exchangedFontFor(MTEFallbackSymbols).getFont(parent), painter.device());
     const JKQTMathTextFontEncoding fallbackSymbolsFontEnc=parent->getFontEncodingFallbackFontSymbols();
-    fallbackSymbolsFont.setStyleStrategy(QFont::NoFontMerging);
     const QFontMetricsF fallbackSymbolsFM(fallbackSymbolsFont, painter.device());
     const QChar chFallbackSym=props.value(fallbackSymbolsFontEnc, SymbolProps()).getSymbolSingleChar();
 
@@ -1203,8 +1201,7 @@ QPair<QFont, JKQTMathTextSymbolNode::SymbolProps> JKQTMathTextSymbolNode::Symbol
         //qDebug()<<"      ==>3 else";
         currentEv.font=fontType;
         outProps=getProps(currentEv.getFontEncoding(parent), outProps);
-        QFont localFont=currentEv.getFont(parent);
-        localFont.setStyleStrategy(QFont::NoFontMerging);
+        const QFont localFont=JKQTMathTextResolveFont(currentEv.getFont(parent), painter.device());
         const QFontMetricsF localFM(localFont, painter.device());
         const QChar chLocal=outProps.getSymbolSingleChar();
 
@@ -1217,13 +1214,12 @@ QPair<QFont, JKQTMathTextSymbolNode::SymbolProps> JKQTMathTextSymbolNode::Symbol
 
 
     outFont=currentEv.getFont(parent);
-    outFont.setStyleStrategy(QFont::PreferDefault);
     if (outProps.fontScalingFactor!=1) outFont.setPointSizeF(outFont.pointSizeF()*outProps.fontScalingFactor);
     if (has(outProps.flags, ItalicOn)) outFont.setItalic(true);
     if (has(outProps.flags, ItalicOff)) outFont.setItalic(false);
     if (has(outProps.flags, BoldOn)) outFont.setBold(true);
     if (has(outProps.flags, BoldOff)) outFont.setBold(false);
-    return QPair<QFont, SymbolProps>(outFont, outProps);
+    return QPair<QFont, SymbolProps>(JKQTMathTextResolveFont(outFont, painter.device()), outProps);
 }
 
 JKQTMathTextSymbolNode::NodeSize::NodeSize():

@@ -35,12 +35,14 @@ Item {
         anchors.right: mainViewContainer.right
 
         color: EaStyle.Colors.contentBackground
-        Behavior on color { EaAnimations.ThemeChange {} }
+        Behavior on color {
+            EaAnimations.ThemeChange {}
+        }
 
         EaElements.Label {
             enabled: false
             anchors.centerIn: parent
-            font: ApplicationInfo.bundledFont(EaStyle.Fonts.secondFontFamily, EaStyle.Sizes.fontPixelSize * 3, "ExtraLight")
+            font: ApplicationInfo.bundledFont(EaStyle.Fonts.secondFontFamily, EaStyle.Sizes.fontPixelSize * 3, "ExtraLight", Font.ExtraLight)
             text: defaultInfo
         }
     }
@@ -68,7 +70,9 @@ Item {
             width: EaStyle.Sizes.borderThickness
 
             color: EaStyle.Colors.appBorder
-            Behavior on color { EaAnimations.ThemeChange {} }
+            Behavior on color {
+                EaAnimations.ThemeChange {}
+            }
         }
     }
 }

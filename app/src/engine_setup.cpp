@@ -517,10 +517,11 @@ void require_freetype_engine() {
 
 }  // namespace edi_app
 
-QFont ApplicationInfo::bundledFont(const QString& family, int pixels, const QString& style) const {
+QFont ApplicationInfo::bundledFont(const QString& family, int pixels, const QString& style, int weight) const {
     QFont font = QGuiApplication::font();
     if (!family.isEmpty()) font.setFamily(family);
     font.setPixelSize(pixels);
+    font.setWeight(static_cast<QFont::Weight>(weight));
     font.setStyleName(style);
     return edi_app::bundled_text_font(font);
 }

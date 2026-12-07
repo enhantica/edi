@@ -236,45 +236,28 @@ bool JKQTMathTextFontSpecifier::hasFallbackSymbolFontName() const
 
 JKQTMathTextFontSpecifier JKQTMathTextFontSpecifier::getXITSFamilies()
 {
-    initJKQTMathTextResources();
-
-
-#if (QT_VERSION<QT_VERSION_CHECK(6, 0, 0))
-    QFontDatabase fdb;
-    const auto fontFamilies=fdb.families();
-#else
-    const auto fontFamilies=QFontDatabase::families();
-#endif
-    if (!fontFamilies.contains("XITS")) {
-        if (QFile::exists(":/JKQTMathText/fonts/xits-bold.otf")) { QFontDatabase::addApplicationFont(":/JKQTMathText/fonts/xits-bold.otf"); }
-        if (QFile::exists(":/JKQTMathText/fonts/xits-bolditalic.otf")) { QFontDatabase::addApplicationFont(":/JKQTMathText/fonts/xits-bolditalic.otf"); }
-        if (QFile::exists(":/JKQTMathText/fonts/xits-italic.otf")) { QFontDatabase::addApplicationFont(":/JKQTMathText/fonts/xits-italic.otf"); }
-        if (QFile::exists(":/JKQTMathText/fonts/xits-math.otf")) { QFontDatabase::addApplicationFont(":/JKQTMathText/fonts/xits-math.otf"); }
-        if (QFile::exists(":/JKQTMathText/fonts/xits-mathbold.otf")) { QFontDatabase::addApplicationFont(":/JKQTMathText/fonts/xits-mathbold.otf"); }
-        if (QFile::exists(":/JKQTMathText/fonts/xits-regular.otf")) { QFontDatabase::addApplicationFont(":/JKQTMathText/fonts/xits-regular.otf"); }
-    }
-
-     static JKQTMathTextFontSpecifier fontSpec;
-    if (fontSpec.m_fontName.isEmpty() && fontSpec.m_mathFontName.isEmpty()) {
-        fontSpec.m_transformOnOutput=false;
-        for (int i=0; i<fontFamilies.size(); i++) {
-            if (fontFamilies.at(i).contains("XITS Math")) {
-                fontSpec.m_mathFontName=fontFamilies.at(i);
-            } else if (fontFamilies.at(i).contains("XITS")) {
-                fontSpec.m_fontName=fontFamilies.at(i);
-            }
-            if (fontSpec.m_mathFontName.size()>0 && fontSpec.m_fontName.size()>0) {
-                break;
-            }
-        }
-        if (fontSpec.m_mathFontName.isEmpty() && !fontSpec.m_fontName.isEmpty()) {
-            fontSpec.m_mathFontName=fontSpec.m_fontName;
-        } else if (!fontSpec.m_mathFontName.isEmpty() && fontSpec.m_fontName.isEmpty()) {
-            fontSpec.m_fontName=fontSpec.m_mathFontName;
-        }
-        fontSpec.m_fallbackSymbolFont=fontSpec.m_mathFontName;
-    }
-
+    static const auto fontSpec = [] {
+        initJKQTMathTextResources();
+        const auto registerFace = [](const QString& file, const QString& expected) {
+            const int id = QFontDatabase::addApplicationFont(QStringLiteral(":/JKQTMathText/fonts/") + file);
+            const auto families = QFontDatabase::applicationFontFamilies(id);
+            if (!families.contains(expected))
+                qFatal("Could not register bundled formula font %s", qPrintable(file));
+            return expected;
+        };
+        const auto text = QStringLiteral("Edi Formula");
+        const auto math = QStringLiteral("Edi Formula Math");
+        JKQTMathTextFontSpecifier bundled;
+        bundled.m_fontName = registerFace(QStringLiteral("xits-regular.otf"), text);
+        registerFace(QStringLiteral("xits-bold.otf"), text);
+        registerFace(QStringLiteral("xits-italic.otf"), text);
+        registerFace(QStringLiteral("xits-bolditalic.otf"), text);
+        bundled.m_mathFontName = registerFace(QStringLiteral("xits-math.otf"), math);
+        registerFace(QStringLiteral("xits-mathbold.otf"), math);
+        bundled.m_fallbackSymbolFont = bundled.m_mathFontName;
+        bundled.m_transformOnOutput = false;
+        return bundled;
+    }();
     return fontSpec;
 }
 
@@ -711,11 +694,8 @@ QFont JKQTMathTextEnvironment::getFont(const JKQTMathText* parent) const {
     f.setCapitalization(capitalization);
     if (fontSizeUnit==POINTS) f.setPointSizeF(fontSize);
     else if (fontSizeUnit==PIXELS) f.setPixelSize(static_cast<int>(fontSize));
-    const QFont::StyleStrategy strat=static_cast<QFont::StyleStrategy>(QFont::NoFontMerging|QFont::PreferAntialias);
-    f.setStyleStrategy(strat);
-    // Resolve the bundled face before measuring an unsupported script.
-    (void)QFontMetricsF(f).height();
-    return f;
+    f.setStyleStrategy(QFont::PreferAntialias);
+    return JKQTMathTextResolveFont(f);
 }
 
 JKQTMathTextEnvironment JKQTMathTextEnvironment::exchangedFontForRoman() const
@@ -893,7 +873,7 @@ namespace {
             f(), ldpiX(0), ldpiY(0), pdpiX(0), pdpiY(0)
         {}
         inline explicit JKQTMathTextCacheKeyBase(const QFont& f_, QPaintDevice *pd):
-            f(f_)
+            f(JKQTMathTextResolveFont(f_, pd))
         {
             if (pd) {
                 ldpiX=pd->logicalDpiX();
@@ -1177,12 +1157,27 @@ qreal JKQTMathTextGetFontStrikoutPos(const QFont &f, QPaintDevice *pd)
     return cache.get_inline(f, pd);
 }
 
+QFont JKQTMathTextResolveFont(const QFont& font, const QPaintDevice* device)
+{
+    QFont resolved(font, device);
+    if (resolved.family() == QStringLiteral("Edi Mono")) {
+        resolved.setFixedPitch(true);
+        resolved.setWeight(QFont::Normal);
+        resolved.setItalic(false);
+    } else if (resolved.family() == QStringLiteral("Edi Formula Math")) {
+        resolved.setItalic(false);
+    }
+    resolved.setStyleStrategy(static_cast<QFont::StyleStrategy>(resolved.styleStrategy() | QFont::NoFontMerging));
+    // Bind the packaged engine before an unsupported script reaches layout.
+    (void)QFontMetricsF(resolved).height();
+    return resolved;
+}
+
 QFont JKQTMathTextGetNonItalic(const QFont &font)
 {
     QFont f=font;
     f.setItalic(false);
-    (void)QFontMetricsF(f).height();
-    return f;
+    return JKQTMathTextResolveFont(f);
 }
 
 

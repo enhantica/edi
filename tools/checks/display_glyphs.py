@@ -263,6 +263,129 @@ def qml_strings(text: str) -> Iterator[tuple[str, str | None]]:
         yield decoded(match[0]), family
 
 
+# Native sources reached from the QML bindings of the light faces. The correlation model uses
+# its translated status and refusal strings as the placeholder. Project names and scan error
+# details are supplied at runtime and use the bundled face's missing-glyph box.
+NATIVE_TEXT_BINDINGS = {
+    'panel.assistant.connectionLabel': (
+        'app/src/assistant_view_model.cpp',
+        r'\bQString AssistantViewModel::connectionLabel\(\) const\b',
+    ),
+    'chart.correlations.emptyText': ('app/src/correlation_view_model.cpp', None),
+}
+RUNTIME_TEXT_BINDINGS = {
+    'tab.project.name',
+    'nameInput.text',
+    'chart.scan.error',
+    'defaultInfo',  # Checked at the owning ContentPage instances.
+}
+QML_TEXT_BINDING = re.compile(
+    r'(?m)(?:^|(?<=[{;]))([ 	]*)'
+    r'(?:(?:readonly\s+)?property\s+\w+\s+)?'
+    r'(?P<name>[A-Za-z_]\w*)[ 	]*:(?![=:])'
+)
+QML_REFERENCE = re.compile(r'\b(?:[A-Za-z_]\w*\.)*[A-Za-z_]\w*\b')
+
+
+def mask_literals(text: str) -> str:
+    """Keep offsets while hiding punctuation inside string literals."""
+    return LITERAL.sub(lambda match: re.sub(r'[^\n]', ' ', match[0]), text)
+
+
+def qml_bindings(text: str) -> Iterator[tuple[str, int, str]]:
+    """Read QML property bindings and their source offsets."""
+    masked = mask_literals(text)
+    for match in QML_TEXT_BINDING.finditer(masked):
+        start = match.end()
+        end = re.search(
+            rf';|}}|\n[ \t]{{0,{len(match[1])}}}(?=[\w}}])',
+            masked[start:],
+        )
+        stop = start + end.start() if end else len(text)
+        yield match['name'], match.start(), text[start:stop]
+
+
+def text_references(expression: str) -> set[str]:
+    """Collect references that supply text, including arguments and both conditional branches."""
+    references = {
+        ref
+        for match in LITERAL.finditer(expression)
+        if match[0].startswith('`')
+        for part in re.findall(r'\$\{([^{}]*)\}', match[0])
+        for ref in text_references(part)
+    }
+    # The predicate does not supply display text. A nested ternary has another question mark
+    # before its branch, so discard that predicate as well.
+    masked = mask_literals(expression)
+    for branch in masked.split(':'):
+        values = branch.rsplit('?', 1)[-1]
+        for match in QML_REFERENCE.finditer(values):
+            ref = match[0]
+            if values[match.end() :].lstrip().startswith('('):
+                if ref not in {'qsTr', 'qsTranslate', 'arg'}:
+                    references.add(ref)
+            elif ref not in {'true', 'false', 'null', 'undefined'}:
+                references.add(ref)
+    return references
+
+
+def native_binding_sources(reference: str) -> Iterator[tuple[str, str]]:
+    """Read the authored strings of a native property that supplies a light text item."""
+    path, getter = NATIVE_TEXT_BINDINGS[reference]
+    text = strip_comments((ROOT / path).read_text(encoding='utf-8'), cpp=True)
+    if getter:
+        match = re.search(getter, text)
+        if match is None:
+            raise ValueError(f'{path}: cannot find the font census source for {reference}')
+        text = block(text, match.start())
+    yield from ((path, value) for value in cpp_strings(text))
+
+
+def bound_qml_strings(path: Path) -> Iterator[tuple[str, str, str]]:
+    """Carry the drawing face through aliases and native properties of the light text items."""
+    relative = path.relative_to(ROOT).as_posix()
+    text = strip_comments(path.read_text(encoding='utf-8'))
+    regions = qml_font_regions(text)
+    if not regions:
+        return
+    bindings = list(qml_bindings(text))
+    definitions = {}
+    for name, _, value in bindings:
+        definitions.setdefault(name, []).append(value)
+    for name, start, expression in bindings:
+        if name not in {'text', 'placeholderText', 'defaultInfo'}:
+            continue
+        for left, right, role in regions:
+            if left <= start < right:
+                for source, value in bound_values(expression, definitions, relative):
+                    yield source, value, role
+
+
+def bound_values(
+    expression: str, definitions: dict[str, list[str]], path: str
+) -> Iterator[tuple[str, str]]:
+    """Resolve local aliases and declared native text sources without evaluating QML."""
+    pending = [expression]
+    seen = set()
+    while pending:
+        value = pending.pop()
+        if value in seen:
+            continue
+        seen.add(value)
+        yield from ((path, decoded(match[0])) for match in LITERAL.finditer(value))
+        for ref in text_references(value):
+            if ref in RUNTIME_TEXT_BINDINGS:
+                continue
+            if ref in NATIVE_TEXT_BINDINGS:
+                yield from native_binding_sources(ref)
+                continue
+            leaf = ref.rsplit('.', 1)[-1]
+            candidates = definitions.get(leaf, [])
+            if len(candidates) != 1:
+                raise ValueError(f'{path}: declare the font census source of {ref!r}')
+            pending.extend(candidates)
+
+
 def authored_strings(path: Path) -> Iterator[tuple[str, str | None]]:
     """Read display literals and their font roles without treating comments as text."""
     cpp = path.suffix in {'.cpp', '.hpp'}
@@ -295,6 +418,10 @@ def declarations() -> Iterator[tuple[str, str, str]]:
             for ch in {ch for ch in value if ord(ch) >= 128}:
                 for font in (role,) if role else fonts_of(relative, ch):
                     yield relative, ch, font
+    for path in sorted((ROOT / 'app/qml').rglob('*.qml')):
+        for source, value, role in bound_qml_strings(path):
+            for ch in {ch for ch in value if ord(ch) >= 128}:
+                yield source, ch, role
     resources = [ROOT / path for path in JSON_RESOURCES]
     resources.extend((ROOT / 'app/tutorials').rglob('*.json'))
     for path in resources:
@@ -452,10 +579,14 @@ def resolved(entry: dict, fonts: dict[str, dict]) -> dict:
 def block(text: str, start: int) -> str:
     """The braced QML object starting at the first brace from `start`."""
     depth = 0
-    for i in range(text.index('{', start), len(text)):
-        depth += {'{': 1, '}': -1}.get(text[i], 0)
+    tokens = re.compile(rf'{LITERAL.pattern}|(?P<brace>[{{}}])')
+    for match in tokens.finditer(text, text.index('{', start)):
+        brace = match['brace']
+        if brace is None:
+            continue
+        depth += 1 if brace == '{' else -1
         if depth == 0:
-            return text[start : i + 1]
+            return text[start : match.end()]
     return text[start:]
 
 
@@ -614,7 +745,11 @@ def main() -> int:
     except (OSError, ValueError, struct.error) as error:
         print(f'display_glyphs: cannot check bundled fonts: {error}', file=sys.stderr)
         return 1
-    found = scan()
+    try:
+        found = scan()
+    except ValueError as error:
+        print(f'display_glyphs: {error}', file=sys.stderr)
+        return 1
     if args.check:
         return check(found, fonts)
     return write(found, fonts)

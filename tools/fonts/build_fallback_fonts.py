@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
-"""Build the bundled Edi Sans and Edi Mono faces from PT and Noto outlines."""
+"""Build the bundled UI fonts from PT and Noto and the formula fonts from XITS."""
 
 import argparse
 from io import BytesIO
@@ -15,10 +15,11 @@ from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
 
 FONTS = Path(__file__).resolve().parents[2] / 'app/resources/fonts'
+XITS = FONTS.parents[2] / 'third_party/jkqtmathtext/lib/jkqtmathtext/resources/xits'
 FONT_TIMESTAMP = 2082844800  # 1970-01-01 in the TrueType epoch.
 
 
-def rename(font: TTFont, family: str, style: str) -> None:
+def rename(font: TTFont, family: str, style: str, *, noto_glyphs: bool = True) -> None:
     """Give each derivative a distinct family, full name and PostScript name."""
     postscript = f'{family.replace(" ", "")}-{style.replace(" ", "")}'
     names = {
@@ -30,12 +31,12 @@ def rename(font: TTFont, family: str, style: str) -> None:
         17: style,
     }
     if style in {'Light', 'ExtraLight'}:
-        names[1] = names[4]
+        names[1] = names[16] = names[4]
         names[2] = 'Regular'
     for record in font['name'].names:
         if record.nameID in names:
             record.string = names[record.nameID]
-        elif record.nameID == 0:
+        elif record.nameID == 0 and noto_glyphs:
             record.string = (
                 record.toUnicode() + '\nPortions copyright 2022 The Noto Project Authors.'
             )
@@ -148,21 +149,62 @@ def faces() -> list[tuple[Path, str, str, tuple[Path, ...]]]:
     return result
 
 
+def math_faces() -> list[tuple[Path, bytes]]:
+    """Give each packaged XITS face a family that cannot match the upstream installation."""
+    outputs = []
+    for original in (
+        'XITS-Bold',
+        'XITS-BoldItalic',
+        'XITS-Italic',
+        'XITS-Regular',
+        'XITSMath-Bold',
+        'XITSMath-Regular',
+    ):
+        source = XITS / f'{original}.otf'
+        group, _, variant = original.partition('-')
+        family = 'Edi Formula Math' if group == 'XITSMath' else 'Edi Formula'
+        style = variant.replace('BoldItalic', 'Bold Italic')
+        font = TTFont(source, recalcTimestamp=False)
+        rename(font, family, style, noto_glyphs=False)
+        cff = font['CFF '].cff
+        cff.fontNames[0] = font['name'].getDebugName(6)
+        cff.topDictIndex[0].FamilyName = family
+        cff.topDictIndex[0].FullName = font['name'].getDebugName(4)
+        font['head'].created = FONT_TIMESTAMP
+        font['head'].modified = FONT_TIMESTAMP
+        output = BytesIO()
+        font.save(output)
+        outputs.append((
+            source.with_name(f'{family.replace(" ", "")}-{variant}.otf'),
+            output.getvalue(),
+        ))
+    return outputs
+
+
+def text_faces() -> list[tuple[Path, bytes]]:
+    """Build the UI text faces beside their original files."""
+    return [
+        (
+            source.with_name(f'{family.replace(" ", "")}-{style.replace(" ", "")}.ttf'),
+            build_face(source, family, style, donors),
+        )
+        for source, family, style, donors in faces()
+    ]
+
+
 def main() -> int:
     """Write or check each bundled face against the original and its donor outlines."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check', action='store_true', help='verify the committed fonts')
     args = parser.parse_args()
     failures = 0
-    for source, family, style, donors in faces():
-        output = source.with_name(f'{family.replace(" ", "")}-{style.replace(" ", "")}.ttf')
-        data = build_face(source, family, style, donors)
+    for output, data in (*text_faces(), *math_faces()):
         if args.check:
             if not output.is_file() or output.read_bytes() != data:
-                print(f'{output.name}: differs from the face built from its styled donors')
+                print(f'{output.name}: differs from the face built from its sources')
                 failures += 1
             else:
-                print(f'{output.name}: matches its styled donors')
+                print(f'{output.name}: matches its sources')
         else:
             output.write_bytes(data)
             print(f'Wrote {output.name}')

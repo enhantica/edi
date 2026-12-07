@@ -881,6 +881,16 @@
    "weight": 400
   },
   {
+   "char": "…",
+   "code": "U+2026",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "app/src/assistant_view_model.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "›",
    "code": "U+203A",
    "font": "Edi Sans",
