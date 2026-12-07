@@ -18,8 +18,6 @@
 # when its tutorials cover only some interfaces, the others shown as a dash and never asked for.
 schema: 1
 projects:
-  - id: pd-neut-tof-xray-cwl_srco2fe16o27-superhrpd
-    executing: false
   - id: pd-neut-cwl_cosio-d20_start-1
     executing: true
   - id: pd-neut-cwl_cosio-d20_start-4
