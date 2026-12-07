@@ -7,8 +7,8 @@ description: Fit three SuperHRPD neutron banks and one synchrotron X-ray pattern
 
 The project uses the four patterns released by Mørch and Christensen. The neutron banks share the hexaferrite and
 spinel cells and magnetic moments. The synchrotron pattern uses separate cells to account for the difference in
-sample temperature. Both measurements use the same starting fractional coordinates, occupancies and displacement
-parameters. Each pattern has its own profile, background and phase scales.
+sample temperature. The published atomic coordinates, occupancies and displacement parameters stay fixed.
+Each pattern has its own profile, background and phase scales.
 
 Download `in5078sup2.zip` from the paper’s supplementary materials. From the repository root, build a project
 directory and calculate the starting model. [Paper and supplementary materials](https://doi.org/10.1107/S1600576723002133)

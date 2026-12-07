@@ -1,7 +1,7 @@
 id: '5.10'
 section: 5
 title: Refine four patterns for a W-type hexaferrite
-summary: Share magnetic moments across three neutron banks and use the synchrotron pattern to constrain the nuclear model
+summary: Refine shared neutron-bank moments and separate neutron and X-ray cells
 level: Advanced
 purpose:
 - refinement
@@ -91,8 +91,8 @@ steps:
   python: |-
     hexaferrite = project.structures['SrCo2Fe16O27_Magnetic_0']
     print(f'Hexaferrite BNS: {hexaferrite.space_group_magn["number_bns"]}')
-    for name in ('high_angle', 'ninety_degree', 'low_angle', 'sxrd'):
-        print(project.experiments[name].name)
+    for experiment in project.experiments:
+        print(experiment.name)
   cli: |-
     grep '^_space_group_magn.number_BNS' hexaferrite/structures/SrCo2Fe16O27_Magnetic_0.edi
     for bank in high_angle ninety_degree low_angle sxrd; do
@@ -105,11 +105,11 @@ steps:
     target: appBar.tab.structure
     check: page:structure
   - title: Read the structures
-    text: All three neutron banks use the same magnetic hexaferrite and spinel phases. The synchrotron pattern uses their nuclear structures with independent cells for the temperature difference.
+    text: All three neutron banks use the same magnetic hexaferrite and spinel phases. The synchrotron pattern uses their nuclear structures with independent cells for the temperature difference. The published atomic coordinates, occupancies and displacement parameters stay fixed.
     page: structure
     target: group.structures
     tab: basic
-  explain: The hexaferrite is Cm′cm′ (BNS 63.464). Selected cobalt moment components are tied to 0.6 times their iron counterparts. The spinel basal cell lengths stay equal within each radiation model.
+  explain: The hexaferrite is Cm'cm' (BNS 63.464). Selected cobalt moment components are tied to 0.6 times their iron counterparts. The spinel basal cell lengths stay equal within each radiation model. The published atomic coordinates, occupancies and displacement parameters stay fixed.
 - id: step-03
   action: Run the joint refinement and read the pattern residuals.
   page: analysis

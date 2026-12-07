@@ -9,6 +9,7 @@
 4.1 4.2 4.3	Loading reflections, fitting them and using time-of-flight data have distinct prepared starts and diagnostics.
 5.1 5.2 5.3 5.4 5.5 5.6 5.7	The magnetic examples isolate known models, k search, symmetry selection, candidate comparison, fits in different data modes and a fit by symmetry modes.
 5.8 5.9	These examples use prepared projects to isolate propagation-vector and amplitude comparisons.
+5.10	The prepared starting project isolates the four-pattern comparison. The estimate excludes the unmeasured fit wait.
 6.1 6.2 6.3 6.4	The examples test separate fit configurations: phases, datasets, detector banks and parameters shared across banks.
 6.5 6.6 6.7	Sequential, series-of-joint and magnetic scan fits have distinct inputs and outputs. The magnetic-scan wait is unmeasured.
 7.1 7.2 7.3	Connection, assisted fitting and outside-assistant work have separate prerequisites. Sign-in and outside work are not timed.

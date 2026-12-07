@@ -12,7 +12,7 @@ are calculated on those same 173,149 observations.
 
 The neutron banks link to the same pair of magnetic structures. Selected Co moment components are tied to 0.6
 times their Fe partners. The starting Fe7 magnitude is 4.9994 μB. The synchrotron links to nuclear copies of the
-two phases with identical site parameters and independent cells. The separate cell starts come from fitting the
+two phases with independent cells. The separate cell starts come from fitting the
 synchrotron data in GSAS-II, following the temperature treatment in the publication’s supplement. The
 crystallographic site letters identify the published coordinates in the Cmcm and I4₁/amd settings.
 

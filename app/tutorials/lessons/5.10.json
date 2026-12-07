@@ -35,7 +35,7 @@
         },
         {
           "title": "Read the structures",
-          "text": "All three neutron banks use the same magnetic hexaferrite and spinel phases. The synchrotron pattern uses their nuclear structures with independent cells for the temperature difference.",
+          "text": "All three neutron banks use the same magnetic hexaferrite and spinel phases. The synchrotron pattern uses their nuclear structures with independent cells for the temperature difference. The published atomic coordinates, occupancies and displacement parameters stay fixed.",
           "page": "structure",
           "target": "group.structures",
           "tab": "basic"

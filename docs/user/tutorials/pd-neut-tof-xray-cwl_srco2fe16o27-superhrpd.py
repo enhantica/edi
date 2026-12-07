@@ -4,9 +4,11 @@
 #
 # Level Advanced.
 #
-# Other interfaces: [App](https://easydiffraction.org/application/tutorials/lessons/5.10/) · [Command line](https://easydiffraction.org/cli/tutorials/lessons/5.10/)
+# Other interfaces: [App](https://easydiffraction.org/application/tutorials/lessons/5.10/) ·
+# [Command line](https://easydiffraction.org/cli/tutorials/lessons/5.10/)
 #
-# **Before this** [5.7. Fit by symmetry modes](https://easydiffraction.org/python/tutorials/lessons/5.7/)
+# **Before this** [5.7. Fit by symmetry
+# modes](https://easydiffraction.org/python/tutorials/lessons/5.7/)
 #
 # ## What you will learn
 #
@@ -17,9 +19,16 @@
 # %% [markdown]
 # ## Starting state
 #
-# Download [the fitted hexaferrite project](https://easydiffraction.org/assets/lessons/hexaferrite_superhrpd.zip) and extract the folder `hexaferrite_superhrpd`. The deposited data are from Mørch and Christensen. The instrument profile was refined from those data because the supplement does not include its parameters.
+# Download [the fitted hexaferrite
+# project](https://easydiffraction.org/assets/lessons/hexaferrite_superhrpd.zip) and extract the
+# folder `hexaferrite_superhrpd`. The deposited data are from Mørch and Christensen. The instrument
+# profile was refined from those data because the supplement does not include its parameters.
 #
-# - Case `pd-neut-tof-xray-cwl_srco2fe16o27-superhrpd`: `project.edi`, `analysis/analysis.edi`, `experiments/high_angle.edi`, `experiments/ninety_degree.edi`, `experiments/low_angle.edi`, `experiments/sxrd.edi`, `structures/CoFe2O4_Magnetic_0.edi`, `structures/CoFe2O4_Synchrotron_0.edi`, `structures/SrCo2Fe16O27_Magnetic_0.edi`, `structures/SrCo2Fe16O27_Synchrotron_0.edi`
+# - Case `pd-neut-tof-xray-cwl_srco2fe16o27-superhrpd`: `project.edi`, `analysis/analysis.edi`,
+# `experiments/high_angle.edi`, `experiments/ninety_degree.edi`, `experiments/low_angle.edi`,
+# `experiments/sxrd.edi`, `structures/CoFe2O4_Magnetic_0.edi`,
+# `structures/CoFe2O4_Synchrotron_0.edi`, `structures/SrCo2Fe16O27_Magnetic_0.edi`,
+# `structures/SrCo2Fe16O27_Synchrotron_0.edi`
 
 # %% [markdown]
 # ## Steps
@@ -35,16 +44,21 @@ project = edi.Project.load('hexaferrite_superhrpd')
 print(f'Fitting mode: {project.analysis.fitting_mode}')
 
 # %% [markdown]
-# <a id="step-02"></a>2. Identify the shared magnetic model and the four datasets. The hexaferrite is Cm′cm′ (BNS 63.464). Selected cobalt moment components are tied to 0.6 times their iron counterparts. The spinel basal cell lengths stay equal within each radiation model.
+# <a id="step-02"></a>2. Identify the shared magnetic model and the four datasets. The hexaferrite
+# is Cm'cm' (BNS 63.464). Selected cobalt moment components are tied to 0.6 times their iron
+# counterparts. The spinel basal cell lengths stay equal within each radiation model. The published
+# atomic coordinates, occupancies and displacement parameters stay fixed.
 
 # %%
 hexaferrite = project.structures['SrCo2Fe16O27_Magnetic_0']
 print(f'Hexaferrite BNS: {hexaferrite.space_group_magn["number_bns"]}')
-for name in ('high_angle', 'ninety_degree', 'low_angle', 'sxrd'):
-    print(project.experiments[name].name)
+for experiment in project.experiments:
+    print(experiment.name)
 
 # %% [markdown]
-# <a id="step-03"></a>3. Run the joint refinement and read the pattern residuals. The joint refinement uses all 173,149 released observations with their deposited weights. One scale per phase is refined for each bank.
+# <a id="step-03"></a>3. Run the joint refinement and read the pattern residuals. The joint
+# refinement uses all 173,149 released observations with their deposited weights. One scale per
+# phase is refined for each bank.
 
 # %%
 fit = project.analysis.fit()
