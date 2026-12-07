@@ -156,3 +156,11 @@ the ordinary instrument load and project save APIs.
 [fortran]: https://www.intel.com/content/www/us/en/docs/fortran-compiler/developer-guide-reference/2023-2/rules-for-list-directed-sequential-read-statements.html
 [gsas]: https://github.com/AdvancedPhotonSource/GSAS-II/blob/46b3d7b541d344f9506848c37b35737b1a87ddac/GSASII/GSASIIfiles.py
 [python]: https://docs.python.org/3/library/functions.html#float
+
+Record-accounting cases also exercise the CrysFML writer's keyed CW laws
+and counted tables, the two legacy GSAS profile-record spellings, and the
+INSTPRM writer's sample metadata in a TOF section. FullProf's unlabelled
+Res=2 and Res=3 files use degrees. The CrysFML keyed laws use 2θ/100
+as described in `Pow_IRF.f90`, so their degree coefficients use the
+corresponding powers of 100. CIF2 canonical caseless names must survive
+dispatch to a MAUD reader in both a single-format and a mixed document.

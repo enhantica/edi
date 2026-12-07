@@ -7,10 +7,11 @@ import pytest
 
 from tests.fixtures import instrument_cif_source as native
 from tests.fixtures import instrument_grammar as grammar
+from tests.fixtures import instrument_record_accounting as records
 from tests.fixtures import instrument_source_banks as banks
 
 
-@pytest.mark.parametrize('specimen', grammar.CASES, ids=lambda specimen: specimen.name)
+@pytest.mark.parametrize('specimen', [*grammar.CASES, *records.CASES], ids=lambda case: case.name)
 def test_instrument_grammar_admission(tmp_path, specimen):
     case = specimen.source
     source = banks.source_path(tmp_path, case)

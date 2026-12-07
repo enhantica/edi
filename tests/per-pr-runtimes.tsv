@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-07T01:13:14Z
+# measured_utc = 2026-12-07T03:21:35Z
 #
-# Recorded from: E04-T77 seq25 instrument grammar baseline and changed decoder expectations
-# Collected tests: 277216; with a reported duration: 95592
+# Recorded from: E04-T77 seq26 record-accounting grammar replay
+# Collected tests: 277304; with a reported duration: 95656
 # Module-scoped fixture costs recorded: 245
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 277216
+# inventory_python = 277304
 # inventory_cpp = 22
-# inventory_measured = 197840
-# inventory_unmeasured = 79398
+# inventory_measured = 197904
+# inventory_unmeasured = 79422
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 95308
+# inventory_pr_python = 95396
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -189469,6 +189469,94 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_grammar.py::t
 0.060	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[prm-text]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[prm-unicode]
 0.080	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[prm]
+0.060	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-cif11-audit-metadata]
+0.030	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-cif11-conflicting-width]
+0.030	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-cif11-empty-loop]
+0.030	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-cif11-wrong-mode-calibration]
+0.060	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-cif2-audit-metadata]
+0.030	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-cif2-conflicting-width]
+0.030	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-cif2-empty-loop]
+0.030	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-cif2-wrong-mode-calibration]
+0.050	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-instprm-tof-conflicting-width]
+0.050	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-instprm-tof-duplicate-name]
+0.050	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-instprm-tof-empty-record]
+0.060	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-instprm-tof-generic-conflicting-width]
+0.060	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-instprm-tof-generic-duplicate-name]
+0.060	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-instprm-tof-generic-empty-record]
+0.050	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-instprm-tof-generic-invalid-radius]
+0.080	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-instprm-tof-generic-writer-name]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-instprm-tof-generic-writer-radius]
+0.050	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-instprm-tof-invalid-radius]
+0.080	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-instprm-tof-writer-name]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-instprm-tof-writer-radius]
+0.060	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-iparm-conflicting-radiation-id]
+0.090	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-iparm-instrument-name]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-iparm-invalid-radiation-id]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-iparm-neutron-invalid-azimuth]
+0.050	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-iparm-neutron-numeric-azimuth]
+0.060	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-iparm-neutron]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-iparm-numbered-set-orphan-profile-row]
+0.150	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-iparm-numbered-set]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-iparm-orphan-profile-row]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-irf-cw-preserves-receiver-shifts-doublet-only-second]
+0.030	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-irf-cw-preserves-receiver-shifts-second-disagrees]
+0.060	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-irf-cw-preserves-receiver-shifts-title]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-irf-cw-table-writer-count-inferred-law]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-irf-cw-table-writer-count]
+0.050	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-irf-cw-table]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-irf-d-first-alias-conflict]
+0.080	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-irf-d-first]
+0.060	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-irf-keyed-1-declared-law]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-irf-keyed-2-declared-law]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-irf-keyed-3-declared-law]
+0.060	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-irf-lookup-extra-row]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-irf-z-first-alias-conflict]
+0.080	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-irf-z-first]
+0.070	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-maud-cif-cif2]
+0.040	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-maud-cif-conflicting-radiation]
+0.040	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-maud-cif-empty-column-loop]
+0.040	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-maud-cif-empty-loop]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-maud-cif-expanded-device]
+0.050	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-maud-cif-invalid-wavelength-weight]
+0.080	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-maud-cif-mixed-cif2]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-maud-cif-mixed-expanded-device]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-maud-cif-mixed-normalized-device]
+0.060	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-maud-cif-mixed-normalized-vector]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-maud-cif-normalized-device]
+0.060	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-maud-cif-normalized-vector]
+0.060	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-maud-cif-writer-wavelength-id]
+0.060	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-maud-cif]
+0.060	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-maud-mdb-conflicting-radiation]
+0.040	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-maud-mdb-empty-column-loop]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-maud-mdb-empty-loop]
+0.040	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-maud-mdb-invalid-wavelength-weight]
+0.070	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-maud-mdb-writer-wavelength-id]
+0.060	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-maud-mdb]
+0.040	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-maud-par-conflicting-radiation]
+0.030	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-maud-par-empty-column-loop]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-maud-par-empty-loop]
+0.040	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-maud-par-invalid-wavelength-weight]
+0.060	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-maud-par-writer-wavelength-id]
+0.060	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-maud-par]
+0.080	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-pdcif-audit-metadata]
+0.060	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-pdcif-conflicting-linear]
+0.050	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-pdcif-dangling-coefficient]
+0.050	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-pdcif-empty-loop]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-pdcif-uncertainty-column-invalid-metadata]
+0.090	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-pdcif-uncertainty-column]
+0.080	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-pdcif-underscore-audit-metadata]
+0.050	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-pdcif-underscore-conflicting-linear]
+0.060	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-pdcif-underscore-dangling-coefficient]
+0.050	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-pdcif-underscore-empty-loop]
+0.050	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-prm-conflicting-radiation-id]
+0.080	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-prm-instrument-name]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-prm-invalid-radiation-id]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-prm-neutron-invalid-azimuth]
+0.060	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-prm-neutron-numeric-azimuth]
+0.060	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-prm-neutron]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-prm-numbered-set-orphan-profile-row]
+0.080	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-prm-numbered-set]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_grammar.py::test_instrument_grammar_admission[records-prm-orphan-profile-row]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_cli_sample_fit_keeps_the_native_standard_calibration
 0.030	tests/integration/py/test_instrument_resolution.py::test_hrpd_bank_2_keeps_tail_from_below_measured_range
 0.060	tests/integration/py/test_instrument_resolution.py::test_instprm_export_preserves_gsas_instrument_values[cw]
