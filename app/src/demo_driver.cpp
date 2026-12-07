@@ -442,11 +442,13 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                             "wait:magnetic.node.0.card"}});
         steps_.push_back({"magnetic-multik-search-01-ranked-arms",
                           startMagnetic
-                              + QStringList{"open-project:" + qEnvironmentVariable("EDI_DEMO_MAGNETIC_PROJECT_HO"),
+                              + QStringList{"open-project:" + qEnvironmentVariable("EDI_DEMO_MAGNETIC_PROJECT_SEARCH"),
                                             experiment, "mainArea.tab.pattern", "sideBar.tab.tools",
-                                            "expand:group.k_search", "kSearch.mark", "wait:kSearch.x.0",
+                                            "expand:group.k_search", "kSearch.mark", "wait:kSearch.x.1",
                                             "kSearch.findK", "wait-enabled:kSearch.mode", "kSearch.mode", "choose:multi",
                                             "wait:chart.kVector.0"}});
+        steps_.push_back({"magnetic-multik-search-02-selected-arms",
+                          {"chart.kVectorPopup.analyse", "wait:magnetic.kChip.1", "wait:magnetic.node.0.card"}});
     }
     // The Analysis page's Extra fit groups of a fitted example: the fit result's flags as titled fields, the start
     // values as a read-only table, and a generated calculated table without hover tint. Run only when asked
