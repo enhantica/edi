@@ -660,7 +660,8 @@
     "app/src/irrep_label.hpp",
     "app/src/project_view_model.cpp",
     "app/tutorials/lessons/5.2.json",
-    "app/tutorials/lessons/5.3.json"
+    "app/tutorials/lessons/5.3.json",
+    "app/tutorials/lessons/5.7.json"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -1110,16 +1111,6 @@
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
-  },
-  {
-   "char": " ",
-   "code": "U+2003",
-   "font": "Edi Sans",
-   "sites": [
-    "app/qml/Pages/Structure/SymmetryModesGroup.qml"
-   ],
-   "drawn_by": "Edi Sans",
-   "weight": 400
   },
   {
    "char": "–",
@@ -1649,6 +1640,7 @@
     "app/tutorials/lessons/4.1.json",
     "app/tutorials/lessons/4.2.json",
     "app/tutorials/lessons/5.6.json",
+    "app/tutorials/lessons/5.7.json",
     "app/tutorials/lessons/6.5.json",
     "core/src/report_html.cpp"
    ],
