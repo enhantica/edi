@@ -4541,16 +4541,6 @@
       ]
     },
     {
-      "member": "Structure::mode_identity",
-      "type": "crysta::RowToken",
-      "not_storage": "session identity retained for Undo"
-    },
-    {
-      "member": "Structure::mode_parents",
-      "type": "std::map<std::string, crysta::RowToken>",
-      "not_storage": "the session's parent selections, kept for Undo and never saved"
-    },
-    {
       "member": "Structure::scattering_lengths_fm",
       "type": "detail::Written<std::map<std::string, double>>",
       "category": "_scattering_length"

@@ -147,8 +147,6 @@ NOT_MODEL = {
 NOT_STORAGE = {
     'ParametricFitStart::serial': "a pending scan edit's own number, in memory only: never saved",
     'Structure::geometry_source': 'what the stored geometry was computed from',
-    'Structure::mode_identity': 'session identity retained for Undo',
-    'Structure::mode_parents': "the session's parent selections, kept for Undo and never saved",
     'ExperimentBase::computed_source': 'what the computed categories were computed from',
     'ExperimentBase::carried_calculation': 'whether its file held calculated results',
     'ExperimentBase::description_chosen': 'whether the user may choose its description (ADR-0054)',
