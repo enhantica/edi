@@ -273,8 +273,8 @@ Row {
                             height: parent.height
                             verticalAlignment: Text.AlignVCenter
                             elide: Text.ElideMiddle
-                            font.family: EaStyle.Fonts.ptSansBold.name
-                            font.styleName: "Bold"
+                            font.family: EaStyle.Fonts.fontFamily
+                            font.bold: true
                             color: EaStyle.Colors.themeForegroundMinor
                             text: entry.groupTitle
                         }

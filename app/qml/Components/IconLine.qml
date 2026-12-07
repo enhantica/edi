@@ -118,9 +118,9 @@ Item {
                 // The drawn glyph's middle, from the piece's top (none measured: its baseline).
                 readonly property real inkMiddle: ink.tightBoundingRect.height > 0 ? baselineOffset + ink.tightBoundingRect.y + ink.tightBoundingRect.height / 2 : baselineOffset
 
-                // Bold by its own loader's family and its style, never by a weight (ADR-0015 §10).
-                font.family: isIcon ? resolvedIcon.family : modelData.bold ? EaStyle.Fonts.ptSansBold.name : EaStyle.Fonts.fontFamily
-                font.styleName: isIcon ? resolvedIcon.style : modelData.bold ? "Bold" : ""
+                font.family: isIcon ? resolvedIcon.family : EaStyle.Fonts.fontFamily
+                font.styleName: isIcon ? resolvedIcon.style : ""
+                font.bold: !isIcon && modelData.bold === true
                 font.pixelSize: isIcon ? line.iconPixelSize : line.pixelSize
                 color: modelData.color ?? line.textColor
                 // A piece with `factors` writes its agreement factors with their subscripts (FactorText).

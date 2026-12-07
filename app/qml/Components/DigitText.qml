@@ -40,7 +40,7 @@ Row {
     }
     TextMetrics {
         id: arrowInk
-        font.family: EaStyle.Fonts.encodeSansRegular.name
+        font.family: EaStyle.Fonts.fontFamily
         font.pixelSize: value.font.pixelSize
         text: "→"
     }
@@ -58,7 +58,7 @@ Row {
             // On the row's baseline; an arrow with its ink's middle on the digits' ink middle.
             y: arrow ? metrics.ascent + digitInk.tightBoundingRect.y + digitInk.tightBoundingRect.height / 2 - (baselineOffset + arrowInk.tightBoundingRect.y + arrowInk.tightBoundingRect.height / 2) : metrics.ascent - baselineOffset
             horizontalAlignment: Text.AlignHCenter
-            font.family: arrow ? EaStyle.Fonts.encodeSansRegular.name : value.font.family
+            font.family: arrow ? EaStyle.Fonts.fontFamily : value.font.family
             font.pixelSize: value.font.pixelSize
             color: value.color
             textFormat: Text.PlainText

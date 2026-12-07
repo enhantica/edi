@@ -519,8 +519,8 @@ Item {
     }
     FontMetrics {
         id: labelBold
-        font.family: EaStyle.Fonts.ptSansBold.name
-        font.styleName: "Bold"
+        font.family: EaStyle.Fonts.fontFamily
+        font.bold: true
         font.pixelSize: chart.em
     }
     // Which labels show: a short list of dataset indices, evenly spread with the shown dataset

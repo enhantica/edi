@@ -471,7 +471,7 @@ EaElements.StatusBar {
             // A scan fills the bar by its files (S3); a single fit, whose length is unknown, with stripes.
             indeterminate: !fitArea.scanning
             fraction: fitArea.scanning && bar.fit.scanTotal > 0 ? bar.fit.scanProcessed / bar.fit.scanTotal : 0
-            fontFamily: EaStyle.Fonts.ptMono.name
+            fontFamily: EaStyle.Fonts.monoFontFamily
             text: ApplicationInfo.statusProgressText()
 
             // A Joint fit's first round in full; the bar says it short.

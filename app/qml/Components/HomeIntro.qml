@@ -71,8 +71,8 @@ Item {
     readonly property real lineWidth: making.implicitWidth + diffraction.implicitWidth + middle.implicitWidth + boldEasy.advanceWidth
     TextMetrics {
         id: boldEasy
-        font.family: EaStyle.Fonts.baloo2SemiBold.name
-        font.styleName: "SemiBold"
+        font.family: EaStyle.Fonts.fontFamily
+        font.weight: Font.DemiBold
         font.pixelSize: intro.pixelSize
         text: easy.text
     }
@@ -157,8 +157,8 @@ Item {
     component Word: EaElements.Label {
         property bool bold: false
 
-        font.family: bold ? EaStyle.Fonts.baloo2SemiBold.name : EaStyle.Fonts.baloo2Regular.name
-        font.styleName: bold ? "SemiBold" : "Regular"
+        font.family: EaStyle.Fonts.fontFamily
+        font.weight: bold ? Font.DemiBold : Font.Normal
         font.pixelSize: intro.pixelSize
     }
 

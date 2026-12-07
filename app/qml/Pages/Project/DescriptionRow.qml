@@ -17,9 +17,8 @@ Row {
 
     EaElements.Label {
         width: AppSizes.descriptionNameColumnWidth
-        // PT Sans Bold, by its own loader's family and its style, never by a weight (ADR-0015 §10).
-        font.family: EaStyle.Fonts.ptSansBold.name
-        font.styleName: "Bold"
+        font.family: EaStyle.Fonts.fontFamily
+        font.bold: true
         text: row.label
     }
     Item {

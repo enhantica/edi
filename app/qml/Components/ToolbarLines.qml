@@ -153,7 +153,7 @@ Item {
                         EaElements.Label {
                             anchors.centerIn: parent
                             visible: buttonCopy.fontIcon === ""
-                            font.family: EaStyle.Fonts.ptSansBold.name
+                            font.family: EaStyle.Fonts.fontFamily
                             font.bold: true
                             font.pixelSize: EaStyle.Sizes.fontPixelSize * 1.15
                             color: entry.modelData.letterColor ?? EaStyle.Colors.themeForeground

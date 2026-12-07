@@ -73,7 +73,7 @@ Item {
         x: wordmark.nameX
         y: wordmark.markDiameter * 0.3859 - baselineOffset  // the baseline, as in the SVG
         // Each face by the family its own loader registered and by its style (ADR-0015 §10).
-        font.family: EaStyle.Fonts.baloo2Regular.name
+        font.family: EaStyle.Fonts.fontFamily
         font.styleName: "Regular"
         font.pixelSize: wordmark.namePixelSize
         text: ApplicationInfo.namePrefixForLogo
@@ -83,8 +83,8 @@ Item {
         id: suffix
         x: wordmark.nameX
         y: wordmark.markDiameter * 0.8198 - baselineOffset
-        font.family: EaStyle.Fonts.baloo2SemiBold.name
-        font.styleName: "SemiBold"
+        font.family: EaStyle.Fonts.fontFamily
+        font.weight: Font.DemiBold
         font.pixelSize: wordmark.namePixelSize
         text: ApplicationInfo.nameSuffixForLogo
     }

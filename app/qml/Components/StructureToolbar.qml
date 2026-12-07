@@ -158,7 +158,7 @@ Item {
 
         EaElements.Label {
             anchors.centerIn: parent
-            font.family: EaStyle.Fonts.ptSansBold.name
+            font.family: EaStyle.Fonts.fontFamily
             font.bold: true
             font.pixelSize: EaStyle.Sizes.fontPixelSize * 1.15
             color: axisButton.letterColor
