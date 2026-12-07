@@ -562,27 +562,30 @@ TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std:
                 std::set<std::string> owners;
                 for (std::size_t v = c; v < loop.values.size(); v += columns.size()) owners.insert(loop.values[v].text);
                 // The column links each row to its diffractogram (pdCIF: _pd_diffractogram.id, Text, compared as
-                // written): a link the file declares no diffractogram for owns nothing.
+                // written): a link names a diffractogram this block declares, by the same rule as the link, one
+                // stated scalar (never a list or table, an unquoted ? or .). Another block is another scope.
                 std::set<std::string> diffractograms;
+                const auto stated = [](const CifToken& value) {
+                    return !value.compound && (value.quoted || (value.text != "?" && value.text != "."));
+                };
                 const auto parent = [&](const CifToken& name) {
                     const std::string key = name_key(name.text);
                     return key == name_key("_pd_diffractogram.id") || key == name_key("_pd_diffractogram_id");
                 };
                 const auto collect = [&](const std::vector<CifItem>& items, const std::vector<CifLoop>& loops) {
                     for (const CifItem& item : items) {
-                        if (parent(item.name)) diffractograms.insert(item.value.text);
+                        if (parent(item.name) && stated(item.value)) diffractograms.insert(item.value.text);
                     }
                     for (const CifLoop& other : loops) {
                         for (std::size_t k = 0; k < other.columns.size(); ++k) {
                             if (!parent(other.columns[k])) continue;
                             for (std::size_t v = k; v < other.values.size(); v += other.columns.size()) {
-                                diffractograms.insert(other.values[v].text);
+                                if (stated(other.values[v])) diffractograms.insert(other.values[v].text);
                             }
                         }
                     }
                 };
-                collect(doc.preamble, {});
-                for (const CifBlock& any : doc.blocks) collect(any.items, any.loops);
+                collect(block.items, block.loops);
                 for (const std::string& owner : owners) {
                     if (!diffractograms.contains(owner)) {
                         fail(name + " " + owner + " links to a diffractogram the file does not declare (_pd_diffractogram.id)");
