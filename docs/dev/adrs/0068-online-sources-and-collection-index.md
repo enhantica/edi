@@ -104,3 +104,8 @@ no database server.
   from the collection when a step needs them.
 - The collection is `enhantica/edi-data` (GitHub raw as the built-in source, `data.easydiffraction.org` as the
   mirror); `tools/data/build_collection.py populate` writes its content from the examples and the tutorial files.
+
+## Amendment, 2026-12: button names
+
+The group buttons say what they load: Load structure and Load experiment (Load where the whole label does not fit).
+The Datasets group has one Load data button; Create experiment's sections use Load data and Load resolution.

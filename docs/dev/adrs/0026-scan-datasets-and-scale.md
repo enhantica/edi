@@ -188,3 +188,9 @@ for the fit, its `point` cell `fit`, and one `results_experiments.csv` row per e
 experiment's own `.edi` file. The record is never read back: the fitted values are the model in the `.edi` files. The
 scan readers treat such a record as no results, and a scan fit removes it before it starts. A dry run, from `edi fit`
 or Python, writes the record into its scratch folder, as it writes a scan's results.
+
+## Amendment, 2026-12: a scan is one experiment (ADR-0129)
+
+A scan, and a series of joint fits, is one experiment whose datasets are its files or runs: one row in the Experiments
+table with ×N, its datasets listed in the Datasets group, and a dataset selector above the chart in place of the point
+selector. A series with several banks keeps its bank selector.

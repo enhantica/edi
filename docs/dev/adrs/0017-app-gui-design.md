@@ -1552,3 +1552,13 @@ current, retaining the last block while hidden. On showing a page the binding re
 selection before its controls are used. QObject deletion clears a retained block; no snapshot owns it.
 The shared main-view selector and chart continue to follow the project directly. This extends the
 existing hidden-chart/hidden-text policy to the original sidebar trees; it adds no second selection store.
+
+## Amendment, 2026-12: experiments, datasets and selector lines (ADR-0129)
+
+The Experiments table lists one row per experiment: number, colour, Fit, Name, Type (tag chips), Datasets (×N in the
+fitting mode's chip, or Load… ▾ without data), Resolution and remove. A Datasets group under it lists the current
+experiment's datasets when it has several, with one Load data button. Above the chart an experiment selector and, for
+several datasets, a dataset selector replace the series' point selector (§7). A selector line repeats the table row's
+left part (§10): an experiment's ends with its ×N chip, the chips of an open list in one column. Short of room the box
+drops the chip, then the Fit slot, then the icon; the number and the name stay. Type cells end with the caret, show the
+row hover and "Change type", and open Type of <experiment> or Type of <structure>. Row buttons have no background.

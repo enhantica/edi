@@ -155,3 +155,11 @@ other lesson links to its App page in the docs.
 
 - Adding a tutorial is adding an entry to the manifest; a step's target must be an object name that exists in the app.
 - The player that plays the steps by emulated actions reads the same entries.
+
+## Amendment, 2026-12: the tag vocabulary and colours (E04-T80)
+
+Tags are short and lower case (fitting, simulation, single, joint, sequential, independent, crystal, magnetic, atom,
+mode, total, AI); people's names keep capitals (Bragg, Rietveld, Le Bail, Pawley). `tags.json` lists its families in page
+order, structure | experiment | analysis, and the Examples list shows each example's tags in that order. Each group has
+one colour: experiment type blue, structure rose, workflow green, AI grey. A family's default option is a tinted chip,
+any other option an outlined chip of the same colour; chip text keeps at least 4.5:1 contrast.
