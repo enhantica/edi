@@ -733,6 +733,7 @@ InstrumentFile read_gsas_prm(const std::string& path) {
 void write_instprm(const ExperimentBase& experiment, const std::string& path) {
     const PeakBase& peak = experiment.peak;
     const InstrumentBase& instrument = experiment.instrument;
+    check_instrument_readable(experiment, path);
     // GSAS-II has no resolution table (I9).
     if (peak.resolution_kind == "table") throw IoError("GSAS-II's .instprm holds no resolution table");
     std::ostringstream out;

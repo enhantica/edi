@@ -57,6 +57,8 @@ struct MagneticFormFactor;
 class Project;
 class ItemKey;
 struct Parameter;
+// ADR-0129: check the whole instrument table before an experiment enters a project.
+void check_resolution_table(const ExperimentBase& experiment, const std::string& where);
 // ADR-0020: the publication transaction, declared in edi/calculation.hpp.
 struct WorkSnapshot;
 struct WorkStamps;
@@ -2393,6 +2395,9 @@ class ItemVec final : public detail::KeyedBase {
                 keys.push_back(KeyTraits<T>::canonical(key.value()));
             }
             require_unique_ids(keys, KeyTraits<T>::category(), where);
+            if constexpr (std::is_same_v<T, BraggPdExperiment>) {
+                for (const Ptr& item : candidate) check_resolution_table(*item, where);
+            }
         } else {
             (void)candidate;
             (void)where;  // an unkeyed collection (the background) admits as it always did

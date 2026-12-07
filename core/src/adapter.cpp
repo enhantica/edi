@@ -6902,6 +6902,7 @@ crysta::BraggPdExperiment to_crysta_single_crystal(const ExperimentBase& e) {
 }
 
 crysta::BraggPdExperiment to_crysta_experiment(const ExperimentBase& e, bool for_relations) {
+    check_resolution_table(e, "experiment " + e.name.value());
     if (e.reflections) {
         return to_crysta_single_crystal(e);
     }

@@ -63,10 +63,11 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    instrument part loading it sets (peak type, laws, kind, calibration law, every instrument item and slot, the
    table), the items it leaves the experiment's own, and the items its lock lists. The profile is checked as a
    project's reader checks an experiment, with the same function its load runs (`check_instrument_readable`: the line
-   shifts' sum finite; the table kind exactly when there are knots, none under the crossover law; knots finite and
-   strictly ascending with a Gaussian width of at least 0; under the crossover law the polynomial quadratic and rates
-   0 and fixed). Loading swaps the profile into the experiment, after checking the result on a copy; nothing else
-   changes the experiment. Each instrument field has one role in the profile:
+   shifts' sum finite; under the crossover law the polynomial quadratic and rates are 0 and fixed). The SDK's
+   table rule also applies when a whole experiment enters the project, when it is calculated or fitted, and
+   when it is saved or exported. CW Gaussian FWHM is positive. TOF Gaussian variance and Lorentzian FWHM can
+   be zero. Loading swaps the checked profile into the experiment and preserves the other parts of the model.
+   Each instrument field has one role in the profile:
    - **Offset**: the 2θ, d→TOF and thermal zeros and the CW line shifts, where the sample sits in the beam. One the
      file states is taken, its free state the experiment's, never locked; one it does not (absent, `?` or `.`) stays
      the experiment's own, each shift on its own, so what the result holds is checked whole before it is taken.

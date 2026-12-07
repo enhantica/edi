@@ -5632,6 +5632,7 @@ NB_MODULE(_edi, m) {
                 return p.experiment();
             },
             [](edi::Project& p, const edi::BraggPdExperiment& incoming) {
+                edi::check_resolution_table(incoming, "Project.experiment");
                 // The single-block shortcut: an experiment made from code links nothing, so set here it links the
                 // project's only structure, as the blank link did (edi ADR-0079).
                 edi::BraggPdExperiment linked = incoming;

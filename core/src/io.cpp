@@ -9,6 +9,7 @@
 
 #include "edi/io.hpp"
 #include "crysta/dictionary_items.hpp"
+#include "crysta/resolution_table.hpp"
 #include "edi/data_load.hpp"
 
 #include "edi/project_import.hpp"
@@ -2276,6 +2277,10 @@ void read_instrument_resolution(const Block& block, ExperimentBase& experiment, 
         fail_schema(where, "tof-item-on-cw", "_instrument.calib_d_to_tof_law belongs to a time-of-flight experiment");
     }
     read_token(block, "peak.resolution_kind", "_peak.resolution_kind", experiment.peak.resolution_kind, where);
+    for (const auto& item : block.items) {
+        if (item.first.starts_with("_peak_table."))
+            fail_schema(where, "table-not-a-loop", "_peak_table is a loop of knots");
+    }
     // The ids are ordinal by default and then not written, so the loop is found by any of its columns. A block holds
     // one table loop, whose columns are the beam mode's (crysta's read_peak_table), so what is read is what is checked.
     const Loop* table = nullptr;
@@ -2290,8 +2295,10 @@ void read_instrument_resolution(const Block& block, ExperimentBase& experiment, 
             tof ? std::vector<std::string>{"d_spacing", "broad_gauss_variance", "broad_lorentz_fwhm", "rise_alpha", "decay_beta"}
                 : std::vector<std::string>{"two_theta", "broad_gauss_fwhm", "broad_lorentz_fwhm"};
         for (const std::string& tag : table->tags) {
-            const std::string name = tag.starts_with("_peak_table.") ? tag.substr(12) : tag;
-            if (name != "id" && name != "centre_shift" && std::find(required.begin(), required.end(), name) == required.end())
+            constexpr std::string_view prefix = "_peak_table.";
+            const auto name = std::string_view(tag).substr(tag.starts_with(prefix) ? prefix.size() : 0);
+            if (!tag.starts_with(prefix) ||
+                (name != "id" && name != "centre_shift" && std::find(required.begin(), required.end(), name) == required.end()))
                 fail_schema(where, "table-column", tag + " is not a column of a " +
                                                        (tof ? "time-of-flight" : "constant-wavelength") + " resolution table");
         }
@@ -2330,9 +2337,6 @@ void read_instrument_resolution(const Block& block, ExperimentBase& experiment, 
         } catch (const std::invalid_argument& error) {
             fail_domain(where, "duplicate-id", error.what());
         }
-    } else if (block_has_tag(block, "_peak_table.id") || block_has_tag(block, "_peak_table.two_theta") ||
-               block_has_tag(block, "_peak_table.d_spacing")) {
-        fail_schema(where, "table-not-a-loop", "_peak_table is a loop of knots");
     }
     if (const std::string* name = block.find("_instrument_file.name")) experiment.instrument_file_name = *name;
     if (const std::string* format = block.find("_instrument_file.format")) experiment.instrument_file_format = *format;
@@ -6968,6 +6972,16 @@ detail::DeferInstrumentCheck::DeferInstrumentCheck() : outer_(instrument_check_d
 detail::DeferInstrumentCheck::~DeferInstrumentCheck() { instrument_check_deferred = outer_; }
 detail::DeferInstrumentCheck* detail::DeferInstrumentCheck::current() { return instrument_check_deferred; }
 
+void check_resolution_table(const ExperimentBase& experiment, const std::string& where) {
+    const bool tof = experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
+    const bool table = experiment.peak.resolution_kind == "table";
+    const bool crossover = tof && experiment.instrument.calib_d_to_tof_law == "crossover";
+    if (const char* problem = crysta::detail::resolution_table_problem(
+            tof, table, crossover, experiment.peak_table, [](const auto& row) -> const PeakTableRow& { return *row; })) {
+        fail_domain(where, "resolution-table", problem);
+    }
+}
+
 void check_instrument_readable(const ExperimentBase& experiment, const std::string& where) {
     const auto refuse = [&](const char* kind, const std::string& why) { fail_domain(where, kind, why); };
     // A finite pair whose |SyCos| + |SySin| overflows makes every reflection centre non-finite; crysta refuses it at
@@ -6978,32 +6992,9 @@ void check_instrument_readable(const ExperimentBase& experiment, const std::stri
         refuse("line-shift-domain", "|_instrument.calib_sample_displacement| + |_instrument.calib_sample_transparency| "
                                     "overflows: the shifted reflection centres would not be finite");
     }
-    const bool tof = experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
-    const bool table = std::string(experiment.peak.resolution_kind) == "table";
-    const bool crossover = tof && std::string(experiment.instrument.calib_d_to_tof_law) == "crossover";
-    if (table && experiment.peak_table.empty())
-        refuse("resolution-table", "_peak.resolution_kind is table but no _peak_table rows are given");
-    if (!table && !experiment.peak_table.empty())
-        refuse("resolution-table", "_peak_table is given but _peak.resolution_kind is not table");
-    if (table && crossover)
-        refuse("resolution-table", "a resolution table has no crossover form; _instrument.calib_d_to_tof_law crossover "
-                                   "takes its rates from its own items");
-    double last = -std::numeric_limits<double>::infinity();
-    for (const auto& row : experiment.peak_table) {
-        std::vector<double> values = tof ? std::vector<double>{row->d_spacing.get(), row->broad_gauss_variance.get(),
-                                                               row->broad_lorentz_fwhm.get(), row->rise_alpha.get(),
-                                                               row->decay_beta.get()}
-                                         : std::vector<double>{row->two_theta.get(), row->broad_gauss_fwhm.get(),
-                                                               row->broad_lorentz_fwhm.get()};
-        values.push_back(row->centre_shift.get());
-        if (tof && (!std::isfinite(values[0]) || values[0] <= 0.))
-            refuse("resolution-table", "a TOF resolution knot needs a finite, positive d-spacing");
-        if (!std::all_of(values.begin(), values.end(), [](double x) { return std::isfinite(x); }) || values[1] < 0.)
-            refuse("resolution-table", "a _peak_table row holds a value that is not finite, or a negative Gaussian width");
-        if (!(values[0] > last)) refuse("resolution-table", "the _peak_table positions must ascend strictly");
-        last = values[0];
-    }
-    if (crossover) {
+    check_resolution_table(experiment, where);
+    if (experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT &&
+        experiment.instrument.calib_d_to_tof_law == "crossover") {
         const Parameter* const polynomial[] = {&experiment.instrument.calib_d_to_tof_quadratic,
                                                &experiment.peak.rise_alpha_0, &experiment.peak.rise_alpha_1,
                                                &experiment.peak.decay_beta_0, &experiment.peak.decay_beta_1};
