@@ -152,10 +152,18 @@ public:
 
     std::size_t count() const { return count_; }
 
+    double emitted_code(const Field& field) {
+        if (field.code != 0.) emitted_ordinals_.insert(code_ordinal(field.code));
+        return field.code;
+    }
+
     void check_written() const {
         for (const auto& [parameter, direction] : directions_) {
             if (!written_.contains(parameter)) {
                 unsupported("cannot write the refinement direction for " + direction.path);
+            }
+            if (!emitted_ordinals_.contains(direction.ordinal)) {
+                unsupported("the refinement direction for " + direction.path + " has no emitted FullProf code");
             }
         }
     }
@@ -169,6 +177,7 @@ private:
     std::map<const Parameter*, Direction> directions_;
     std::map<std::size_t, double> group_maximum_;
     std::set<const Parameter*> written_;
+    std::set<std::size_t> emitted_ordinals_;
 };
 
 void values(std::ostream& out, const std::vector<Field>& fields) {
@@ -180,13 +189,13 @@ void values(std::ostream& out, const std::vector<Field>& fields) {
     }
 }
 
-void pair_rows(std::ostream& out, std::string_view header, const std::vector<Field>& fields,
+void pair_rows(std::ostream& out, Codes& codes, std::string_view header, const std::vector<Field>& fields,
                std::string_view trailing = {}) {
     out << "! " << header << '\n';
     values(out, fields);
     out << trailing << '\n';
     for (const auto& field : fields) {
-        out << ' ' << field.code;
+        out << ' ' << codes.emitted_code(field);
     }
     out << '\n';
 }
@@ -495,7 +504,7 @@ void write_background(std::ostream& out, const Bank& bank, Codes& codes, std::si
             }
             previous = point->position.get();
             const auto intensity = codes.field(point->intensity);
-            out << previous << ' ' << intensity.value << ' ' << intensity.code << '\n';
+            out << previous << ' ' << intensity.value << ' ' << codes.emitted_code(intensity) << '\n';
         }
         return;
     }
@@ -517,7 +526,7 @@ void write_background(std::ostream& out, const Bank& bank, Codes& codes, std::si
         values(out, row);
         out << '\n';
         for (const auto& field : row) {
-            out << ' ' << field.code;
+            out << ' ' << codes.emitted_code(field);
         }
         out << '\n';
     }
@@ -525,7 +534,7 @@ void write_background(std::ostream& out, const Bank& bank, Codes& codes, std::si
 
 void write_calibration(std::ostream& out, const Bank& bank, Codes& codes, std::size_t index) {
     const auto& instrument = bank.model->instrument;
-    const auto field = [&](const Field& phase) { out << ' ' << phase.value << ' ' << phase.code; };
+    const auto field = [&](const Field& phase) { out << ' ' << phase.value << ' ' << codes.emitted_code(phase); };
     if (bank.tof()) {
         // Beside a resolution file the pcr's Dtt1 and Dtt2 are the corrections FullProf adds to the file's.
         const bool file = bank.res != 0;
@@ -558,7 +567,7 @@ void write_calibration(std::ostream& out, const Bank& bank, Codes& codes, std::s
             const auto term = [&](const OptionalParameter& correction, const OptionalParameter& own) {
                 return file ? codes.field(correction) : codes.field(own);
             };
-            pair_rows(out, "Zerot Dtt1t Dtt2t x-cross Width",
+            pair_rows(out, codes, "Zerot Dtt1t Dtt2t x-cross Width",
                       {codes.field(instrument.calib_d_to_tof_thermal_offset),
                        term(instrument.correction_calib_d_to_tof_thermal_linear, instrument.calib_d_to_tof_thermal_linear),
                        term(instrument.correction_calib_d_to_tof_thermal_reciprocal,
@@ -583,7 +592,7 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
     const auto* texture = texture_for(bank, structure);
     const auto field = [&codes](const auto& parameter) { return codes.field(parameter); };
     out << "!-------> Profile Parameters for Pattern # " << index << " ----> Phase # " << phase << '\n';
-    pair_rows(out, bank.tof() ? "Scale Extinc Bov Str1 Str2 Str3 Strain-Model"
+    pair_rows(out, codes, bank.tof() ? "Scale Extinc Bov Str1 Str2 Str3 Strain-Model"
                              : "Scale Shape1 Bov Str1 Str2 Str3 Strain-Model",
               {codes.field(link.scale, bank.intensity_scale / detail::fullprof_powder_scale_in_native_units(structure)),
                bank.tof() ? Field{0.} : field(peak.mixing_eta_0), {0.}, {0.}, {0.}, {0.}}, " 0");
@@ -595,13 +604,13 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
         const auto term = [&](const OptionalParameter& correction, const Parameter& own) {
             return file ? field(correction) : field(own);
         };
-        pair_rows(out, "Sigma-2 Sigma-1 Sigma-0 Sigma-Q Iso-GStrain Iso-GSize Ani-LSize Size-Model",
+        pair_rows(out, codes, "Sigma-2 Sigma-1 Sigma-0 Sigma-Q Iso-GStrain Iso-GSize Ani-LSize Size-Model",
                   {term(peak.correction_broad_gauss_sigma_2, peak.broad_gauss_sigma_2),
                    term(peak.correction_broad_gauss_sigma_1, peak.broad_gauss_sigma_1),
                    term(peak.correction_broad_gauss_sigma_0, peak.broad_gauss_sigma_0), {0.},
                    field(peak.broad_gauss_strain), field(peak.broad_gauss_size), {0.}},
                   " 0");
-        pair_rows(out, "Gamma-2 Gamma-1 Gamma-0 Iso-LorStrain Iso-LorSize",
+        pair_rows(out, codes, "Gamma-2 Gamma-1 Gamma-0 Iso-LorStrain Iso-LorSize",
                   {term(peak.correction_broad_lorentz_gamma_2, peak.broad_lorentz_gamma_2),
                    term(peak.correction_broad_lorentz_gamma_1, peak.broad_lorentz_gamma_1),
                    term(peak.correction_broad_lorentz_gamma_0, peak.broad_lorentz_gamma_0),
@@ -635,13 +644,13 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
         std::vector<Field> widths{u, term(peak.correction_broad_gauss_v, peak.broad_gauss_v),
                                   term(peak.correction_broad_gauss_w, peak.broad_gauss_w), x, y,
                                   tch ? field(peak.broad_gauss_size) : Field{0.}, {0.}};
-        pair_rows(out, "U V W X Y GauSiz LorSiz Size-Model", widths, " 0");
+        pair_rows(out, codes, "U V W X Y GauSiz LorSiz Size-Model", widths, " 0");
     }
     std::vector<Field> cell;
     for (const auto* parameter : structure.cell.parameters()) {
         cell.push_back(field(*parameter));
     }
-    pair_rows(out, "a b c alpha beta gamma", cell);
+    pair_rows(out, codes, "a b c alpha beta gamma", cell);
     if (bank.tof()) {
         const bool file = bank.res != 0;
         const auto rate = [&](const OptionalParameter& correction, const Parameter& own) {
@@ -652,25 +661,25 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
             return file ? field(correction) : field(own);
         };
         if (bank.npr == 10) {
-            pair_rows(out, "Pref1 Pref2 alph0 beta0 alph1 beta1 alphQ betaQ",
+            pair_rows(out, codes, "Pref1 Pref2 alph0 beta0 alph1 beta1 alphQ betaQ",
                       {{0.}, {0.}, time(peak.correction_rise_epithermal_0, peak.rise_epithermal_0),
                        time(peak.correction_decay_epithermal_0, peak.decay_epithermal_0),
                        time(peak.correction_rise_epithermal_1, peak.rise_epithermal_1),
                        time(peak.correction_decay_epithermal_1, peak.decay_epithermal_1), {0.}, {0.}});
-            pair_rows(out, "alph0t beta0t alph1t beta1t",
+            pair_rows(out, codes, "alph0t beta0t alph1t beta1t",
                       {time(peak.correction_rise_thermal_0, peak.rise_thermal_0),
                        time(peak.correction_decay_thermal_0, peak.decay_thermal_0),
                        time(peak.correction_rise_thermal_1, peak.rise_thermal_1),
                        time(peak.correction_decay_thermal_1, peak.decay_thermal_1)});
         } else {
-            pair_rows(out, "Pref1 Pref2 alph0 beta0 alph1 beta1 alphQ betaQ",
+            pair_rows(out, codes, "Pref1 Pref2 alph0 beta0 alph1 beta1 alphQ betaQ",
                       {{0.}, {0.}, rate(peak.correction_rise_alpha_0, peak.rise_alpha_0),
                        rate(peak.correction_decay_beta_0, peak.decay_beta_0),
                        rate(peak.correction_rise_alpha_1, peak.rise_alpha_1),
                        rate(peak.correction_decay_beta_1, peak.decay_beta_1), {0.}, {0.}});
         }
         const auto absorption = field(bank.model->absorption.abscor1);
-        out << "!Absorption correction parameters\n" << absorption.value << ' ' << absorption.code
+        out << "!Absorption correction parameters\n" << absorption.value << ' ' << codes.emitted_code(absorption)
             << " 0 0 ABS: ABSCOR1 ABSCOR2\n";
     } else {
         const auto low = codes.profile_pair(field(peak.asym_beba_a0), field(peak.asym_beba_b0), -1., 3., -1.);
@@ -689,7 +698,7 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
             shape.push_back(aperture_1);
             shape.push_back(aperture_2);
         }
-        pair_rows(out, "Pref1 Pref2 Asy1 Asy2 Asy3 Asy4 S_L D_L", shape);
+        pair_rows(out, codes, "Pref1 Pref2 Asy1 Asy2 Asy3 Asy4 S_L D_L", shape);
     }
 }
 
@@ -860,7 +869,7 @@ void write_atoms(std::ostream& out, Structure& structure, Codes& codes, bool mag
             out << " 0 0 " << (tensor ? 2 : 0) << " 0\n";
         }
         for (const auto& field : row) {
-            out << ' ' << field.code;
+            out << ' ' << codes.emitted_code(field);
         }
         out << '\n';
         if (moment_present) {
@@ -869,7 +878,7 @@ void write_atoms(std::ostream& out, Structure& structure, Codes& codes, bool mag
                 fields.push_back(codes.field(*parameter));
             }
             fields.resize(7, Field{0.});
-            pair_rows(out, "Rx Ry Rz Ix Iy Iz MagPh", fields);
+            pair_rows(out, codes, "Rx Ry Rz Ix Iy Iz MagPh", fields);
         }
         if (tensor) {
             const auto found = std::find_if(structure.atom_site_aniso.begin(), structure.atom_site_aniso.end(),
@@ -881,7 +890,7 @@ void write_atoms(std::ostream& out, Structure& structure, Codes& codes, bool mag
             for (const auto* parameter : (*found)->parameters()) {
                 beta.push_back(codes.field(*parameter));
             }
-            pair_rows(out, "beta11 beta22 beta33 beta12 beta13 beta23", beta);
+            pair_rows(out, codes, "beta11 beta22 beta33 beta12 beta13 beta23", beta);
         }
     }
 }
@@ -1143,14 +1152,14 @@ void write_single_crystal(Project& project, const fs::path& folder, Codes& codes
         << "0 0 0 0 0 0 1 " << first.dataset_weight << ' ' << threshold << " 0 " << job << " 0 0 0\n";
     write_atoms(out, structure, codes, magnetic);
     out << "!-------> Scale, Extinction and Cell Parameters for Pattern # 1\n";
-    pair_rows(out, "Sc1 Sc2 Sc3 Sc4 Sc5 Sc6", scales);
-    pair_rows(out, "Ext1 Ext2 Ext3 Ext4 Ext5 Ext6 Ext7 Ext-Model", extinction, anisotropic ? " 4" : " 1");
+    pair_rows(out, codes, "Sc1 Sc2 Sc3 Sc4 Sc5 Sc6", scales);
+    pair_rows(out, codes, "Ext1 Ext2 Ext3 Ext4 Ext5 Ext6 Ext7 Ext-Model", extinction, anisotropic ? " 4" : " 1");
     std::vector<Field> cell;
     for (const auto* parameter : structure.cell.parameters()) {
         cell.push_back(codes.field(*parameter));
     }
-    pair_rows(out, "a b c alpha beta gamma", cell);
-    pair_rows(out, "x-Lambda/2 optional terms", {{0.}, {0.}, {0.}, {0.}, {0.}});
+    pair_rows(out, codes, "a b c alpha beta gamma", cell);
+    pair_rows(out, codes, "x-Lambda/2 optional terms", {{0.}, {0.}, {0.}, {0.}, {0.}});
     out << "! 2Th1/TOF1 2Th2/TOF2 Pattern to plot\n0 89.9 1\n";
     codes.check_written();
     out.close();

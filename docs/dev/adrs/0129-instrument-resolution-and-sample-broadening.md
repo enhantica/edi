@@ -242,7 +242,9 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    beside a file a correction Y comes back as Lorentzian size, and without one the size comes back inside Y. The
    split changes and the pattern does not; the FullProf round trip checks that the re-imported pattern equals the
    exported one. Each of the CW columns U, X and Y carries at most one refinement direction. If two independent
-   free terms contribute to one column, export names the column and refuses the project. A pcr's refinement
+   free terms contribute to one column, export names the column and refuses the project. Every declared
+   refinement direction must still appear in a written codeword after the profile transformations.
+   A linked sum can cancel in one column if its code still appears elsewhere. A pcr's refinement
    code frees what it codes on every term, the crossover law's and the
    corrections included: what a fit can vary lists every engaged crossover term and correction, and a correction the
    file's load clears and the import restores keeps its code.
