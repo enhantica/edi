@@ -2,13 +2,6 @@
 # Linux nightly Python only. UTC expiries are exclusive.
 
 [[test]]
-nodeid = "tests/integration/py/test_cwl_rename_bytes.py::test_tch_rename_preserves_pre_change_regression_bytes[fcj-cwl-tch-pseudo-voigt-fcj]"
-owner = "slot B"
-reason = "Same AssertionError observed before the current Crysta pin."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
 nodeid = "tests/system/py/test_c11_t48_removed_source_references.py::test_c11_t48_removed_paths_have_no_static_product_source_references"
 owner = "slot B"
 reason = "Same AssertionError observed before the current Crysta pin."
