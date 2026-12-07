@@ -233,9 +233,10 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    A standalone instrument export writes a calibration snapshot in IRF, INSTPRM or CIF. Where a correction and
    the source law use the same basis, the snapshot includes their sum. Export names a correction the format
    cannot express, including a width correction on a lookup table or on a different angular basis.
-   A native experiment imported from a saved project's `experiments` directory also takes its local calibration
-   relations from that project's `analysis/analysis.edi`, with alias ids resolved against the receiving project.
-   Relations that depend on the source sample or other experiments stay with the source project.
+   A native experiment import adds a new name with the declarations in that experiment file. Project relations
+   are read when opening their native project. Instrument replacement, measurement swaps and cross-project
+   calibration transfer move to E04-T83. To fit another sample, export the standard's fitted instrument and
+   load it into a new experiment before loading the sample's observations.
 8. **FullProf.** A standalone IRF reads its heading's Res or IRESO declaration, including the
    equals and colon spellings. A pcr beside an `.irf` imports as the file, locked, plus the pcr's own terms: U and X are the
    strains, Y with LorSiz the Lorentzian size, GauSiz the Gaussian size, V and W the correction; the export writes
