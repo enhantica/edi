@@ -247,6 +247,8 @@ Quick Test tier failed on that warning.
 
 #### Characters PT Sans and PT Mono lack
 
+[ADR-0132](0132-text-fonts-with-built-in-fallback.md) records the font decision.
+
 The macOS FreeType engine still warned at startup when Qt searched its font database with bundled
 Noto substitutions. Edi Sans and Edi Mono put the missing outlines into each PT face at generation
 time. The host sets `QFont::NoFontMerging` on the application font so Qt uses the selected face.
