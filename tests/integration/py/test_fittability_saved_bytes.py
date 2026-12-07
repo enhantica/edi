@@ -34,6 +34,7 @@ from tests.fixtures.project_categories.historical_bytes import (
     native_edi_bytes,
     prior_digest,
 )
+from tests.fixtures.project_categories.profile_spelling import profile_schema_five
 
 ROOT = Path(__file__).resolve().parents[3]
 API = 'edi'
@@ -111,9 +112,28 @@ def test_main_saved_bytes_regression_pin(tmp_path, case, rule):
         assert saved.count(fixed) == 1, (
             'The saved unsupported Lorentzian coefficient has exactly one fixed spelling'
         )
-        # Restore only the historical flag in memory to compare every other saved byte to main.
+        # Reconstruct the frozen experiment format after checking the actual saved flag.
+        restored = profile_schema_five(
+            saved.replace(fixed, b'_instrument_profile.broad_lorentz_gamma_1 0.1()\n')
+        )
+        source = (ROOT / case / 'experiments/dream.edi').read_bytes().splitlines()
+        assert (
+            b'_edi.schema_version 3' in source and restored.count(b'_edi.schema_version 5\n') == 1
+        ), 'The regression compares a schema-six save to the exact schema-three experiment pin'
+        assert b'_microstructure.' not in saved, (
+            'The archived zero size and strain do not materialize active phase width rows'
+        )
+        for law, suffix in (('gauss', 'sigma_2'), ('lorentz', 'gamma_2')):
+            prefix = f'_peak.broad_{law}_'.encode()
+            fields = [prefix + kind + b' 0' for kind in (b'size', b'strain')]
+            assert all(field in source for field in fields), (
+                'Each restored historical width is an independently frozen fixed zero'
+            )
+            pattern = rb'(?m)^' + prefix + suffix.encode() + rb' [^\n]+\n'
+            restored, count = re.subn(pattern, rb'\g<0>' + b'\n'.join(fields) + b'\n', restored)
+            assert count == 1, 'The archived zero-width pair follows one saved profile anchor'
         actual['experiments/dream.edi'] = prior_digest(
-            saved.replace(fixed, b'_instrument_profile.broad_lorentz_gamma_1 0.1()\n'),
+            restored.replace(b'_edi.schema_version 5\n', b'_edi.schema_version 3\n', 1),
             REFERENCE['projects'][case][rule]['experiments/dream.edi'],
             name='experiments/dream.edi',
         )
