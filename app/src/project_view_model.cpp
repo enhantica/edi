@@ -4616,10 +4616,10 @@ bool ProjectViewModel::loadDatasets(ExperimentViewModel* experiment, const QList
         read(files.front().toLocalFile(), false);
     } else if (!asScan) {
         for (const QUrl& file : files) read(file.toLocalFile(), true);
-    } else if (project.experiments.size() != 1 || (!copy && !origins.isEmpty())) {
-        return now();
-    } else if (copy && files.size() == 1 && edi::nexus::has_hdf5_extension(files.front().toLocalFile().toStdString())) {
-        // One HDF5 file for a scan is a series: its own route copies it into the project and reads its points.
+    } else if (project.experiments.size() != 1 || (!copy && !origins.isEmpty()) ||
+               (copy && files.size() == 1 && edi::nexus::has_hdf5_extension(files.front().toLocalFile().toStdString()))) {
+        // Read now: several experiments, a linked download, or one HDF5 file, a series whose own route copies it
+        // into the project and reads its points.
         return now();
     } else if (!copy) {
         // A linked scan reads its first file in name order, where the files lie.
