@@ -443,7 +443,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"magnetic-multik-search-01-ranked-arms",
                           startMagnetic
                               + QStringList{"open-project:" + qEnvironmentVariable("EDI_DEMO_MAGNETIC_PROJECT_HO"),
-                                            experiment, "mainArea.tab.pattern", "sideBar.tab.extras",
+                                            experiment, "mainArea.tab.pattern", "sideBar.tab.tools",
                                             "expand:group.k_search", "kSearch.mark", "wait:kSearch.x.0",
                                             "kSearch.findK", "wait-enabled:kSearch.mode", "kSearch.mode", "choose:multi",
                                             "wait:chart.kVector.0"}});
