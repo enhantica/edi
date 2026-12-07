@@ -1057,7 +1057,7 @@ EaComponents.ApplicationWindow {
         }
         enterAccepts: true
         property bool zip: false
-        // A NeXus file (.h5, edi ADR-0130): one file like the .zip, through the same chooser. Desktop only for now.
+        // A NeXus file (.h5, edi ADR-0130): one file like the .zip, through the same chooser.
         property bool h5: false
         property bool copy: false
         // Measured data (edi ADR-0088 point 5): for a project that reads data from outside its folder, copied into the
@@ -1094,7 +1094,7 @@ EaComponents.ApplicationWindow {
             linkedData = Session.project.hasLinkedData();
             dataChoice = Session.project.presetSaveData();
             zip = asZip || !diskWritable;
-            h5 = asH5 && !WebFiles.available;
+            h5 = asH5;
             copy = asCopy || !diskWritable;
             accept();
         }
@@ -1140,7 +1140,6 @@ EaComponents.ApplicationWindow {
             }
             ChoiceRadioButton {
                 objectName: "saveAs.h5"
-                visible: !WebFiles.available
                 text: qsTr("NeXus file (.h5)")
                 checked: saveAsChoice.h5
                 onClicked: {

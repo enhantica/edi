@@ -23,8 +23,7 @@ interfaces:
 - app
 - python
 - cli
-interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. The web app does not save NeXus
-  files yet.
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands.
 learn:
 - Save a project as one NeXus (HDF5) file.
 - Open a project from a NeXus file and fit it.

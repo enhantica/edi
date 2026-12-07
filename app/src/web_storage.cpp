@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "web_storage.hpp"
+#include "web_files.hpp"
 
 #include "edi/project_archive.hpp"
 
@@ -374,7 +375,7 @@ EM_JS(int, edi_storage_install, (), {
             input.webkitdirectory = true;
             input.multiple = true;
         } else {
-            input.accept = ".zip,application/zip";
+            input.accept = ".zip,.h5,application/zip,application/x-hdf5";
         }
         input.addEventListener("cancel", () => {
             input.remove();
@@ -436,7 +437,7 @@ EM_JS(void, edi_storage_pick_open, (int job, const char* kind_utf8, const char* 
             return await S.openFolder(await showDirectoryPicker({id : "edi-project", mode : "readwrite"}), root);
         }
         const [handle] = await showOpenFilePicker(
-            {id : "edi-project", types : [ {description : "edi project archive", accept : {"application/zip" : [".zip"]}} ]});
+            {id : "edi-project", types : [ {description : "edi project archive", accept : {"application/zip" : [".zip"], "application/x-hdf5" : [".h5"]}} ]});
         const file = await handle.getFile();
         const path = root + "/" + file.name;
         FS.mkdirTree(root);
@@ -457,7 +458,7 @@ EM_JS(void, edi_storage_pick_save, (int job, const char* kind_utf8, const char* 
     const kind = UTF8ToString(kind_utf8);
     const suggested = UTF8ToString(suggested_utf8);
     const start = S.handles.get(UTF8ToString(start_utf8));
-    // Where the project is on the disk, else the user's documents; a .zip is offered under its name.
+    // Where the project is on the disk, else the user's documents; a .zip or a NeXus .h5 is offered under its name.
     const options = {id : "edi-project", startIn : start || "documents"};
     (async () => {
         let handle;
@@ -466,7 +467,8 @@ EM_JS(void, edi_storage_pick_save, (int job, const char* kind_utf8, const char* 
             handle = await showDirectoryPicker(options);
         } else {
             options.suggestedName = suggested;
-            options.types = [ {description : "Project archive", accept : {"application/zip" : [".zip"]}} ];
+            options.types = /\.h5$/i.test(suggested) ? [ {description : "NeXus project", accept : {"application/x-hdf5" : [".h5"]}} ]
+                                                       : [ {description : "Project archive", accept : {"application/zip" : [".zip"]}} ];
             handle = await showSaveFilePicker(options);
         }
         const key = S.key();
@@ -1080,8 +1082,8 @@ void WebStorage::write(const QString& key, const QString& kind, const QString& n
     }));
     if (kind == QStringLiteral("zip") && !recovery) {
         try {
-            const std::string bytes = edi::project_archive_bytes(folder.toStdString());
-            edi_storage_stage(job, "", bytes.data(), static_cast<int>(bytes.size()));
+            const QByteArray bytes = WebFiles::packAs(folder, name);
+            edi_storage_stage(job, "", bytes.constData(), static_cast<int>(bytes.size()));
         } catch (const std::exception& error) {
             finish(job, refusal(QString::fromUtf8(error.what())));
             return;

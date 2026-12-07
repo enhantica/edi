@@ -63,6 +63,9 @@ class WebFiles : public QObject {
     // under `directory`, with paths relative to its parent: one top-level folder named as the directory, made by
     // the unzip tool from those paths, as no folder entry is stored. Files are stored rw-r--r--.
     static QByteArray pack(const QString& directory);
+    // The project archive a place named `name` holds: a NeXus project when the name ends in .h5 (ADR-0130), else `pack`'s
+    // .zip. Throws the core's IoError.
+    static QByteArray packAs(const QString& directory, const QString& name);
     // An archive of the given files, each stored under its path (e.g. reports/<name>.html), in the order given.
     static QByteArray packFiles(const QList<QPair<QString, QByteArray>>& files);
     // Unpacks `archive` into the empty directory `target` and returns the project directory in it — the one

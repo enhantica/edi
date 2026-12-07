@@ -23,6 +23,7 @@
 #include "load_wait.hpp"
 #include "session.hpp"
 #include "structure_view_model.hpp"
+#include "web_files.hpp"
 
 // The load refuses, and its refusal attaches `file` (by name; empty for none).
 #define REFUSES(call, file)                                   \
@@ -359,6 +360,32 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         QVERIFY(!project->needsCollectionData());
         QVERIFY(!QDir(cache.path()).exists() || QDir(cache.path()).isEmpty());
+    }
+
+    // What the browser stores or downloads for a place named .h5 is a NeXus project holding the folder's files; any
+    // other name gets the .zip (ADR-0130).
+    void browserArchiveFollowsThePlaceName() {
+        const QString folder = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project");
+        const QByteArray h5 = WebFiles::packAs(folder, QStringLiteral("kept.H5"));
+        QCOMPARE(h5.left(4), QByteArray("\x89HDF", 4));
+        QCOMPARE(WebFiles::packAs(folder, QStringLiteral("kept.zip")).left(2), QByteArray("PK"));
+
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString file = root.filePath(QStringLiteral("kept.h5"));
+        QFile out(file);
+        QVERIFY(out.open(QIODevice::WriteOnly) && out.write(h5) == h5.size());
+        out.close();
+        const QString unpacked = QString::fromStdString(
+            edi::unpack_project_file(file.toStdString(), root.filePath(QStringLiteral("unpacked")).toStdString()));
+        QDirIterator files(folder, QDir::Files, QDirIterator::Subdirectories);
+        int count = 0;
+        while (files.hasNext()) {
+            const QString path = files.next();
+            QCOMPARE(bytes(QDir(unpacked).filePath(QDir(folder).relativeFilePath(path))), bytes(path));
+            ++count;
+        }
+        QVERIFY(count > 1);
     }
 
     // The same series saved as one NeXus file: the copy sits in the file's project collection and the reopened project

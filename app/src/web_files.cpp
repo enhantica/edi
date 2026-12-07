@@ -2,6 +2,7 @@
 #include "web_files.hpp"
 #include <limits>
 
+#include "edi/io.hpp"
 #include "edi/project_archive.hpp"
 
 #include <QDir>
@@ -9,6 +10,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QPointer>
+#include <QScopeGuard>
 #include <QStandardPaths>
 #include <cstdlib>
 #include <memory>
@@ -157,6 +159,21 @@ QByteArray WebFiles::pack(const QString& directory) {
     } catch (const std::exception&) {
         return {};
     }
+}
+
+QByteArray WebFiles::packAs(const QString& directory, const QString& name) {
+    if (name.endsWith(QStringLiteral(".h5"), Qt::CaseInsensitive)) {
+        // HDF5 writes a file, so the project is written to a temporary one and read back.
+        const std::string holder = edi::fresh_archive_directory("h5");
+        const auto release = qScopeGuard([&holder] { edi::remove_archive_directory(holder); });
+        const QString file = QDir(QString::fromStdString(holder)).filePath(QStringLiteral("project.h5"));
+        edi::write_project_archive(directory.toStdString(), file.toStdString());
+        QFile written(file);
+        if (!written.open(QIODevice::ReadOnly)) throw edi::IoError("cannot read the written " + file.toStdString());
+        return written.readAll();
+    }
+    const std::string bytes = edi::project_archive_bytes(directory.toStdString());
+    return QByteArray(bytes.data(), static_cast<qsizetype>(bytes.size()));
 }
 
 QByteArray WebFiles::packFiles(const QList<QPair<QString, QByteArray>>& files) {

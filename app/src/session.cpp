@@ -3292,9 +3292,13 @@ void Session::writeWebPlace(const WebPlace& place, const QString& folder, const 
         });
 }
 
-QString Session::downloadName() const {
-    const QString name = web_place_.name.isEmpty() ? folderNameFor(project_->name()) : web_place_.name;
-    return name.endsWith(QStringLiteral(".zip"), Qt::CaseInsensitive) ? name : name + QStringLiteral(".zip");
+// A .zip, or a NeXus .h5 (ADR-0130), named as the place the project was opened from or saved to.
+QString Session::downloadName(bool h5) const {
+    QString name = web_place_.name.isEmpty() ? folderNameFor(project_->name()) : web_place_.name;
+    for (const auto* suffix : {".zip", ".h5"}) {
+        if (name.endsWith(QLatin1String(suffix), Qt::CaseInsensitive)) name.chop(static_cast<qsizetype>(qstrlen(suffix)));
+    }
+    return name + (h5 ? QStringLiteral(".h5") : QStringLiteral(".zip"));
 }
 
 void Session::saveWebProjectAs(const QString& kind, bool copy, const QJSValue& tutorialOwnsSave) {
@@ -3345,7 +3349,10 @@ void Session::saveWebProjectAsWith(const SaveOperation& operation, const QString
     // checks its plan.
     SaveOperation waiting = operation;
     waiting.hold.reset();
-    WebStorage::instance()->pickSave(kind, downloadName(), web_place_.key, [this, before, kind, copy, busy, waiting, tutorialOwnsSave](
+    // A NeXus file is one file like the .zip: the same place kind, told apart by its name.
+    const bool h5 = kind == QStringLiteral("h5");
+    const QString placeKind = h5 ? QStringLiteral("zip") : kind;
+    WebStorage::instance()->pickSave(placeKind, downloadName(h5), web_place_.key, [this, before, kind = placeKind, copy, busy, waiting, tutorialOwnsSave](
                                                                                const WebStorageAnswer& answer) mutable {
         SaveOperation resumed = std::move(waiting);
         if (answer.ok && owns(resumed) && !hold(resumed)) {
@@ -3435,28 +3442,28 @@ void Session::noteWebProjectSaved(const QString& name, const QString& fingerprin
         emit webProjectSaved(name, fingerprint, static_cast<double>(generation));
 }
 
-void Session::downloadWebProject(const QJSValue& tutorialOwnsSave, const QString& tutorialDownloadName) {
+void Session::downloadWebProject(const QJSValue& tutorialOwnsSave, const QString& tutorialDownloadName, bool h5) {
     if (project_ == nullptr) {
         return;
     }
     // A copy, as a Save writes it, handed to the browser as a .zip: the project and the browser's storage are left as
     // they are (owner, 2026-10-25).
     const auto operation =
-        beginSave(true, true, [this, tutorialOwnsSave, tutorialDownloadName](const SaveOperation& answered) {
-            downloadWebProjectWith(answered, tutorialOwnsSave, tutorialDownloadName);
-        }, [this, tutorialOwnsSave, tutorialDownloadName] {
-            downloadWebProject(tutorialOwnsSave, tutorialDownloadName);
+        beginSave(true, true, [this, tutorialOwnsSave, tutorialDownloadName, h5](const SaveOperation& answered) {
+            downloadWebProjectWith(answered, tutorialOwnsSave, tutorialDownloadName, h5);
+        }, [this, tutorialOwnsSave, tutorialDownloadName, h5] {
+            downloadWebProject(tutorialOwnsSave, tutorialDownloadName, h5);
             return true;
         });
     if (!operation) {
         if (!last_error_.isEmpty()) emit webSaveFailed(last_error_);
         return;
     }
-    downloadWebProjectWith(*operation, tutorialOwnsSave, tutorialDownloadName);
+    downloadWebProjectWith(*operation, tutorialOwnsSave, tutorialDownloadName, h5);
 }
 
 void Session::downloadWebProjectWith(const SaveOperation& operation, const QJSValue& tutorialOwnsSave,
-                                      const QString& tutorialDownloadName) {
+                                      const QString& tutorialDownloadName, bool h5) {
     if (!owns(operation)) return;
     // The copy a Save writes, staged and checked as a Save's stage is, checked once more as the archive is made.
     Staged staged;
@@ -3467,17 +3474,16 @@ void Session::downloadWebProjectWith(const SaveOperation& operation, const QJSVa
     const std::string folder = staged.root.toStdString();
     const QString fingerprint = tutorialOwnsSave.isCallable() && hasProjectSetAside()
         ? webProjectFingerprint(staged.folder) : QString{};
+    const QString name = tutorialDownloadName.isEmpty() ? downloadName(h5) : folderNameFor(tutorialDownloadName);
     QByteArray archive;
     try {
-        const std::string bytes = edi::project_archive_bytes(staged.folder.toStdString());
-        archive = QByteArray(bytes.data(), static_cast<qsizetype>(bytes.size()));
+        archive = WebFiles::packAs(staged.folder, name);
     } catch (const std::exception& refusal) {
         edi::remove_archive_directory(folder);
         emit webSaveFailed(QString::fromUtf8(refusal.what()));
         return;
     }
     edi::remove_archive_directory(folder);
-    const QString name = tutorialDownloadName.isEmpty() ? downloadName() : folderNameFor(tutorialDownloadName);
     if (!WebFiles::download(archive, name)) {
         emit webSaveFailed(tr("The browser could not download %1").arg(name));
         return;

@@ -352,13 +352,13 @@ Popup {
         const run = panel.run;
         const step = panel.step;
         const visit = panel.projectChooserVisit;
-        const paired = /^menu-closed:project\.saveAs\.(folder|zip)$/.test(panel.current.check ?? "") && panel.checkClauses(panel.steps[step + 1]?.check).some(clause => clause.startsWith("saved-as:"));
+        const paired = /^menu-closed:project\.saveAs\.(folder|zip|h5)$/.test(panel.current.check ?? "") && panel.checkClauses(panel.steps[step + 1]?.check).some(clause => clause.startsWith("saved-as:"));
         const checks = panel.checkClauses(paired ? panel.steps[step + 1]?.check : panel.current.check);
         const name = checks.find(clause => clause.startsWith("saved-as:"))?.slice("saved-as:".length);
         if (!name)
             return null;
         return {
-            downloadName: name.endsWith(".zip") ? name : name + ".zip",
+            downloadName: /\.(zip|h5)$/.test(name) ? name : name + ".zip",
             ownsSave: () => panel.opened && panel.run === run && (panel.projectChooserVisit === visit || (paired && panel.projectSaveContinuation === visit + 1 && panel.projectChooserVisit === visit + 1 && panel.step === step + 1))
         };
     }
@@ -1699,7 +1699,7 @@ Popup {
         const previous = panel.steps[panel.step - 1];
         const fromChooser = panel.arrivedForward && /^menu-closed:project\.load\.(folder|zip)$/.test(previous?.check ?? "") && panel.checkClauses(panel.current?.check).some(clause => clause.startsWith("opened:"));
         panel.projectChooserContinuation = fromChooser ? panel.projectChooserVisit : -1;
-        const fromSave = panel.arrivedForward && /^menu-closed:project\.saveAs\.(folder|zip)$/.test(previous?.check ?? "") && panel.checkClauses(panel.current?.check).some(clause => clause.startsWith("saved-as:"));
+        const fromSave = panel.arrivedForward && /^menu-closed:project\.saveAs\.(folder|zip|h5)$/.test(previous?.check ?? "") && panel.checkClauses(panel.current?.check).some(clause => clause.startsWith("saved-as:"));
         panel.projectSaveContinuation = fromSave ? panel.projectChooserVisit : -1;
         if (!fromChooser)
             panel.projectAtStep = Session.projectGeneration();

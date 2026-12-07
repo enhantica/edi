@@ -250,12 +250,10 @@ SideBarGroup {
                     toolTip: qsTr("Save the project as a .zip of its folder")
                     onTriggered: AppState.saveAsFormatRequested(true, saveMenu.copy)
                 }
-                // One NeXus file (edi ADR-0130). The browser's build reads no HDF5 yet.
+                // One NeXus file (edi ADR-0130).
                 LoadMenuItem {
                     id: saveasNexusItem
                     objectName: "project.saveAs.h5"
-                    visible: !WebFiles.available
-                    height: visible ? implicitHeight : 0
                     labelWidth: saveMenu.labelWidth
                     hintRight: true
                     rightPadding: leftPadding
