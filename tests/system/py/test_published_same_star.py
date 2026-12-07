@@ -181,10 +181,16 @@ def check_imports(tmp_path, source, capture, irrep, observed):
     wanted_group = signed_keys(capture)
     wanted_basis = item(capture, '_parent_space_group.child_transform_Pp_abc')
     wanted_waves = waves(capture)
-    for route, structure in (
-        ('path', edi.StructureFactory.from_cif_path(source)),
-        ('text', edi.StructureFactory.from_cif_str(source.read_text())),
+    refusals = []
+    for route, read in (
+        ('path', lambda: edi.StructureFactory.from_cif_path(source)),
+        ('text', lambda: edi.StructureFactory.from_cif_str(source.read_text())),
     ):
+        try:
+            structure = read()
+        except edi.DomainValidationError as error:
+            refusals.append(f'{route}: {error}')
+            continue
         model = edi.Project.load(reference.project(tmp_path / f'import-{route}'))
         structure.name = 'cosio'
         model.structure = structure
@@ -207,6 +213,8 @@ def check_imports(tmp_path, source, capture, irrep, observed):
         assert moment(reopened.structure) == pytest.approx(observed), (
             'The native project reopens with the independently published moment'
         )
+
+    assert refusals == [], 'Both published file entrances admit the independently signed group'
 
 
 def add_selected(tmp_path, capture, parent, site, element, bns, amplitude):
@@ -231,13 +239,30 @@ def add_selected(tmp_path, capture, parent, site, element, bns, amplitude):
         'The added representative has an exact signed domain of the published class'
     )
     assert waves(actual) == wanted_waves, 'The added child retains every selected arm'
-    return stored, names[0], actual
+    return project, names[0], actual
 
 
-def check_reopened(tmp_path, stored, selected, bns, amplitude, observed, native):
-    reopened = edi.Project.load(stored)
+def bns_transform(block):
+    scalar = item(block, '_space_group_magn.transform_BNS_Pp_abc')
+    if scalar:
+        return scalar
+    kinds = rows(block, '_space_group_magn_transforms.source')
+    transforms = rows(block, '_space_group_magn_transforms.Pp_abc')
+    return next(
+        (transform for kind, transform in zip(kinds, transforms, strict=True) if kind == 'BNS'),
+        '',
+    )
+
+
+def check_reopened(tmp_path, project, selected, bns, amplitude, observed, native):
+    wanted_transform = bns_transform(native)
+    assert wanted_transform, 'The independently parsed selected EDI block gives its BNS frame'
+    if bns == '134.481':
+        assert wanted_transform.replace(' ', '') != 'a,b,c;0,0,0', (
+            'The selected LaSrFeO4 frame differs from the standard BNS cell'
+        )
     report = tmp_path / 'selected.cif'
-    reopened.report.save_cif(report)
+    project.report.save_cif(report)
     magnetic = next(
         (
             block
@@ -256,8 +281,29 @@ def check_reopened(tmp_path, stored, selected, bns, amplitude, observed, native)
         assert arm_strengths(block, waves(native), basis) == pytest.approx(
             observed[: len(waves(native))], rel=3e-6
         ), 'Each selected arm carries its independently derived published Fourier magnitude'
-    exported = edi.StructureFactory.from_cif_str(magnetic.as_string())
-    for structure in (reopened.structures[selected], exported):
+    count = item(magnetic, '_iso_magneticmode_number')
+    assert (count, bns_transform(magnetic)) == ('1', wanted_transform), (
+        'The independently parsed report declares one mode and the exact selected BNS transform'
+    )
+    assert len(rows(magnetic, '_iso_magneticmode_ID', '_iso_magneticmode.id')) == int(count), (
+        'The declaration counts every exported magnetic amplitude row'
+    )
+    magnetic_path = tmp_path / 'selected.mcif'
+    magnetic_path.write_text(magnetic.as_string())
+    from_path = edi.StructureFactory.from_cif_path(magnetic_path)
+    from_text = edi.StructureFactory.from_cif_str(magnetic.as_string())
+    written_moment = np.array([
+        gemmi.cif.as_number(
+            item(
+                native,
+                f'_atom_site_moment.crystalaxis_{axis}',
+                f'_atom_site_moment_crystalaxis_{axis}',
+            )
+        )
+        for axis in 'xyz'
+    ])
+    reopened = edi.Project.load(tmp_path / 'selected')
+    for structure in (reopened.structures[selected], from_path, from_text):
         values = [
             p.value
             for p in structure.parameters
@@ -265,6 +311,9 @@ def check_reopened(tmp_path, stored, selected, bns, amplitude, observed, native)
         ]
         assert values == pytest.approx([amplitude], rel=3e-6), (
             'The selected amplitude survives native and magnetic CIF reopen'
+        )
+        assert moment(structure) == pytest.approx(written_moment, rel=3e-6, abs=1e-8), (
+            'The reopened amplitude preserves the signed written moment components'
         )
         assert np.linalg.norm(moment(structure)) == pytest.approx(np.linalg.norm(observed)), (
             'The reopened amplitude reconstructs the independent moment norm'
@@ -293,7 +342,7 @@ def test_published_selection_embeds_and_round_trips_in_edi(tmp_path, route, case
         check_imports(tmp_path, source, capture, irrep, observed)
         return
     amplitude = float(2 * np.linalg.norm(observed))
-    stored, selected, native = add_selected(
+    project, selected, native = add_selected(
         tmp_path, capture, parent, site, element, bns, amplitude
     )
-    check_reopened(tmp_path, stored, selected, bns, amplitude, observed, native)
+    check_reopened(tmp_path, project, selected, bns, amplitude, observed, native)
