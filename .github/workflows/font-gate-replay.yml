@@ -17,8 +17,8 @@ env:
 
 jobs:
   native:
-    name: Display fonts · Linux
-    runs-on: ubuntu-24.04
+    name: Display fonts · macOS
+    runs-on: macos-15
     timeout-minutes: 75
     defaults:
       run:
@@ -26,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: 1fcc4de72f30ed5934b15e6a32a6272633ab9ab1
+          ref: c4b4a9102d0eaacc519ad0867429f959a77c0da9
       - uses: ./.github/actions/setup-pixi
         with:
           environments: app
@@ -34,7 +34,7 @@ jobs:
         with:
           github-token: ${{ github.token }}
           run-id: '47626962405'
-          name: edi-crysta-sdk-linux-64
+          name: edi-crysta-sdk-osx-arm64
           path: crysta-sdk-archives
       - id: ccache
         uses: ./.github/actions/ccache
