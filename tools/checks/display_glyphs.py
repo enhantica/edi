@@ -485,8 +485,19 @@ def icon_size_findings() -> list[str]:
             if size and shared_size.fullmatch(size[1].strip()):
                 in_table_row = any(start < match.start() < end for start, end in rows)
                 disclosure = 'Fonts.icon("fa-solid:caret-down")' in body
-                table_icon = (in_table_row and not disclosure) or path.name == 'TagChip.qml'
-                if table_icon and size[1].strip() != 'EaStyle.Sizes.mediumIconPixelSize':
+                if (
+                    path.name == 'TagChip.qml'
+                    and size[1].strip() != 'EaStyle.Sizes.smallIconPixelSize'
+                ):
+                    line = text.count('\n', 0, match.start()) + 1
+                    findings.append(
+                        f'{path.relative_to(ROOT)}:{line}: use Small for a tag chip icon'
+                    )
+                elif (
+                    in_table_row
+                    and not disclosure
+                    and size[1].strip() != 'EaStyle.Sizes.mediumIconPixelSize'
+                ):
                     line = text.count('\n', 0, match.start()) + 1
                     findings.append(
                         f'{path.relative_to(ROOT)}:{line}: use Medium for a table icon'
