@@ -154,7 +154,7 @@ in the same change — see `AGENTS.md` §ADRs.
 | [0127](0127-shared-icon-fonts.md) | Shared icon fonts for the app and website | Proposed | 🟡 | Medium | one SVG catalogue and glyph map for the three Edi families in Qt and Zensical, built in motif and pinned in edi |
 
 | [0128](0128-fast-dev-checks-and-full-ci.md) | Fast dev checks and full CI | Accepted | 🟡 | High | Build and test changed areas on Linux for dev changes; run the full matrix twice daily on dev and require strict release checks |
-| [0129](0129-experiments-hold-datasets.md) | Experiments hold datasets | Accepted | 🟡 | High | A dataset is an experiment block; an experiment is a named group of datasets declared in analysis.edi |
+| [0129](0129-experiments-hold-datasets.md) | Experiments hold datasets | Accepted | 🟡 | High | A dataset is a data_ block; an experiment is its file in experiments/, holding one block per dataset |
 
 New cross-cutting decisions that should also bind crysta are authored as **(shared)** and, once the
 Copier agent-OS template exists (ADR-0004), live in its shared-ADR range so `copier update`

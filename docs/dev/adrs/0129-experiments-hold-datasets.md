@@ -2,47 +2,45 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-07
-- **Implementation:** 🟡 Partially implemented: the model, the reader, Python and the app; the write waits for crysta's `_experiment` loop
+- **Implementation:** 🟡 Partially implemented: the model, the reader, Python and the app; the write waits for crysta's
+  saver of several blocks per experiment file
 - **Priority:** High
-- **Forward constraint (binding on new features):** a dataset is an experiment block; an experiment is a named group of
-  datasets declared in `analysis.edi`. A project without the declaration opens unchanged, one experiment per block.
-  Nothing may store an experiment's datasets anywhere else.
+- **Forward constraint (binding on new features):** a dataset is a `data_` block; an experiment is its file
+  `experiments/<experiment>.edi`, holding one block per dataset. Nothing may list an experiment's datasets anywhere else.
 
 ## Context
 
 A measurement setup often gives several patterns: the five bank pairs of WISH, the files of a scan, several runs of one
 instrument. edi stored each pattern as its own experiment block (its data, instrument calibration, peak shape and
-background), so the app listed a WISH measurement as five experiments, and a scan as one template experiment with its
-files. The owner's design of 2026-12-07 makes an experiment one setup holding one or more datasets: the Experiments table
-has a row per experiment with its dataset count, and a Datasets group lists the current experiment's datasets.
+background), one block per file, so the app listed a WISH measurement as five experiments, and a scan as one template
+experiment with its files. The owner's design of 2026-12-07 makes an experiment one setup holding one or more datasets:
+the Experiments table has a row per experiment with its dataset count, and a Datasets group lists the current
+experiment's datasets.
 
 Each bank still has its own calibration and peak shape, so a dataset keeps everything an experiment block holds today.
 Experiment sets (ADR-0087) tie parameters across experiments of a series point; they stay as they are.
 
 ## Decision
 
-1. **A dataset is an experiment block.** Its file, its parameters and every path naming it are unchanged
-   (`experiments/<dataset>.edi`, `<dataset>.instrument...`). crysta calculates and fits datasets as before.
-2. **An experiment groups datasets.** `analysis.edi` declares the groups in one loop, a row per dataset, keyed by the
-   dataset:
+1. **A dataset is a `data_` block** with everything an experiment block holds today. Its parameters keep their paths
+   (`<dataset>.instrument...`); crysta calculates and fits datasets as before.
+2. **An experiment is its file.** `experiments/<experiment>.edi` holds one `data_` block per dataset, in order:
 
    ```
-   loop_
-   _experiment.id
-   _experiment.datasets
-   wish wish_1_10
-   wish wish_2_9
+   data_wish_1_10
+   ...
+   data_wish_2_9
+   ...
    ```
 
-   A dataset belongs to at most one experiment. The experiments' order is the order of their first datasets among the
-   blocks; a block no row names is an experiment of its own, named as its block, holding that one dataset. An experiment's
-   name may not be the name of another experiment's dataset.
-3. **Older projects open unchanged.** A project without the loop is read as one experiment per block. Saving writes the
-   loop only when some experiment holds more than one dataset or is named apart from its dataset.
-4. **Reading is edi's, writing is crysta's** (ADR-0083): edi reads the loop with the rest of `analysis.edi`, and crysta's
-   writer saves it, as it saves `_experiment_set_member`.
-5. **Renames and removals follow the datasets**: renaming a dataset renames its row, removing one removes its row, and an
-   experiment whose datasets are all removed is gone.
+   The file's name is the experiment's name. There is no membership table or list (the owner chose this over a loop in
+   `analysis.edi`: with the points moving to HDF5 the files stay small, and a 1000-point × 100-bank sequential fit would
+   otherwise carry 100,000 membership rows).
+3. **Older projects open unchanged.** A file of one block is an experiment of one dataset, named by its block, as before.
+4. **Reading is edi's, writing is crysta's** (ADR-0083): edi's reader cuts an experiment file at each `data_` header and
+   records which file each block came from; crysta's saver writes each experiment's blocks into its one file.
+5. **Renames and removals follow the datasets**: renaming a dataset keeps it in its experiment; an experiment whose
+   datasets are all removed is gone.
 6. **Python**: `project.experiments` lists the experiments. A one-dataset experiment is its block, as before; a group is an
    `ExperimentGroup` with `name`, `datasets` (its blocks, in order) and the attributes of its first dataset.
    `project.experiments['<dataset>']` still finds a block by its dataset name.
@@ -51,12 +49,13 @@ Experiment sets (ADR-0087) tie parameters across experiments of a series point; 
 
 - The app shows one row per experiment and a Datasets group; the chart selectors pick an experiment, then a dataset.
 - Python code naming blocks keeps working; code counting `project.experiments` on a grouped project counts experiments.
-- The loop adds one more thing a rename or removal must keep in step.
+- A dataset's file is its experiment's, so tools that took one file per block read the experiment's file instead.
 
 ## Alternatives considered
 
 | Alternative | Verdict (why rejected / deferred) |
 |---|---|
-| One file per experiment holding every dataset's data and parameters | Rejected: every parameter path and crysta's experiment model would change, for no physics gain. |
+| A loop in `analysis.edi`, a row per dataset | Rejected by the owner: a membership row per dataset grows with every bank and point. |
+| A folder per experiment, a file per dataset | Rejected by the owner: more files with nothing gained over blocks in one file. |
+| A CIF 2.0 list of datasets per experiment | Rejected by the owner: still a membership list, and CIF 1 readers cannot read it. |
 | Reuse experiment sets (ADR-0087) for the grouping | Rejected: a set ties parameters through a template; a setup's datasets need no shared values. |
-| edi appends the loop after crysta's save | Rejected: edi does not write project files; crysta's writer is the one writer. |
