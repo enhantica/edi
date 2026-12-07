@@ -2,18 +2,15 @@
 # SPDX-License-Identifier: BSD-3-Clause
 r"""Every non-ASCII character the app can display, and the bundled font that draws it.
 
-Every character the app shows comes from a bundled font, at the face it is drawn with; none comes
-from the platform (edi ADR-0033). The app draws text in PT Sans and PT Mono, with the bundled Noto
-Sans and Noto Sans Mono substituted behind them for the characters they lack (the Greek letters,
-the subscripts; see engine_setup.cpp), and icons in Font Awesome Solid. A character no bundled font
-of the chain has sends Qt to the system's fonts; on macOS that search goes through FreeType and
-logs "Failed to create FreeType font engine". Legend marks are drawn shapes, not characters.
+The Edi Sans and Edi Mono faces carry the Noto glyphs that PT Sans and PT Mono lack.
+This keeps text in bundled fonts without runtime fallback (ADR-0015 §10). Legend marks
+are drawn shapes, and Font Awesome draws the interface icons.
 
 The census reads app and core string literals, the app's authored text resources, and display
 names from the linked crysta dictionary. --write regenerates data/display-glyphs.json from those
 sources and the font files. --check also checks the census against both sources and font files
 (edi ADR-0125).
-Each row records the character's source sites, font chain, and the face that has the glyph.
+Each row records the character's source sites and the face that has the glyph.
 An icon measure must use the font from the item drawing it, including an invisible Text measure.
 """
 
@@ -51,35 +48,24 @@ JSON_RESOURCES = (
 TEXT_RESOURCES = ('app/data/labels.tsv', 'data/changelog.md', 'CITATION.cff')
 GUI_COMPONENTS = Path('src/EasyApplication/Gui/Resources/Fonts')
 BASE_FONTS = ROOT / 'build/app/_deps/gui_components-src' / GUI_COMPONENTS
+EDI_FONTS = ROOT / 'app/resources/fonts'
 FONTS = {
-    'PT Sans': [
-        BASE_FONTS / 'PT_Sans/PTSans-Regular.ttf',
-        BASE_FONTS / 'PT_Sans/PTSans-Bold.ttf',
-        BASE_FONTS / 'PT_Sans/PTSans-Italic.ttf',
+    'Edi Sans': [
+        EDI_FONTS / 'PT_Sans/EdiSans-Regular.ttf',
+        EDI_FONTS / 'PT_Sans/EdiSans-Bold.ttf',
+        EDI_FONTS / 'PT_Sans/EdiSans-Italic.ttf',
+        EDI_FONTS / 'PT_Sans/EdiSans-BoldItalic.ttf',
     ],
-    'PT Mono': [BASE_FONTS / 'PT_Mono/PTMono-Regular.ttf'],
-    'Noto Sans': [ROOT / 'app/resources/fonts/Noto_Sans/NotoSans-Regular.ttf'],
-    'Noto Sans Light': [ROOT / 'app/resources/fonts/Noto_Sans/NotoSans-Light.ttf'],
-    'Noto Sans Mono': [ROOT / 'app/resources/fonts/Noto_Sans_Mono/NotoSansMono-Regular.ttf'],
+    'Edi Mono': [EDI_FONTS / 'PT_Mono/EdiMono-Regular.ttf'],
+    'Noto Sans Light': [EDI_FONTS / 'Noto_Sans/NotoSans-Light.ttf'],
     'Baloo 2': [
-        ROOT / 'app/resources/fonts/Baloo_2/Baloo2-Regular.ttf',
-        ROOT / 'app/resources/fonts/Baloo_2/Baloo2-SemiBold.ttf',
+        EDI_FONTS / 'Baloo_2/Baloo2-Regular.ttf',
+        EDI_FONTS / 'Baloo_2/Baloo2-SemiBold.ttf',
     ],
     'Encode Sans': [BASE_FONTS / 'Encode_Sans/EncodeSans-Regular.ttf'],
     'Font Awesome': [BASE_FONTS / 'FontAwesome/Font Awesome 5 Free-Solid-900.otf'],
 }
-# The fonts Qt tries in turn for a text in each family; the Noto fonts are substituted behind PT's
-# (engine_setup.cpp).
-CHAINS = {
-    'PT Sans': ['PT Sans', 'Noto Sans', 'Noto Sans Mono'],
-    'PT Mono': ['PT Mono', 'Noto Sans Mono'],
-    'Noto Sans': ['Noto Sans'],
-    'Noto Sans Light': ['Noto Sans Light'],
-    'Baloo 2': ['Baloo 2'],
-    'Encode Sans': ['Encode Sans'],
-    'Font Awesome': ['Font Awesome'],
-}
-# The sites drawn in other families than PT Sans alone: a path, or a path and one character in it.
+# The sites drawn in other families than Edi Sans: a path, or a path and one character in it.
 SITE_FONTS = {
     # These literals are drawn by labels that set the icon family.
     ('app/qml/Base/Gui/Elements/CheckIndicator.qml', '\uf00c'): ('Font Awesome',),
@@ -87,12 +73,10 @@ SITE_FONTS = {
     ('app/qml/Pages/Analysis/ParametersGroup.qml', '\uf0d7'): ('Font Awesome',),
     'app/qml/Components/HomeIntro.qml': ('Baloo 2',),
     'app/qml/Components/Wordmark.qml': ('Baloo 2',),
-    # The Wyckoff list, drawn in Noto Sans (AtomSitesGroup).
-    'app/src/structure_view_model.cpp': ('Noto Sans',),
     # The fit's status, its values drawn in PT Mono and its names and tooltips in PT Sans.
-    'app/qml/Components/StatusBar.qml': ('PT Sans', 'PT Mono'),
-    'app/qml/Globals/FitOutcomes.qml': ('PT Sans', 'PT Mono'),
-    'app/src/fit_view_model.cpp': ('PT Sans', 'PT Mono'),
+    'app/qml/Components/StatusBar.qml': ('Edi Sans', 'Edi Mono'),
+    'app/qml/Globals/FitOutcomes.qml': ('Edi Sans', 'Edi Mono'),
+    'app/src/fit_view_model.cpp': ('Edi Sans', 'Edi Mono'),
     # The fit's change arrow, split out of the status text and drawn by its own Text.
     ('app/qml/Components/StatusBar.qml', '\u2192'): ('Encode Sans',),
     ('app/src/fit_view_model.cpp', '\u2192'): ('Encode Sans',),
@@ -219,7 +203,7 @@ def cpp_strings(text: str) -> Iterator[str]:
 
 def fonts_of(relative: str, ch: str) -> tuple[str, ...]:
     """Return the bundled families used at a source site."""
-    return SITE_FONTS.get((relative, ch), SITE_FONTS.get(relative, ('PT Sans',)))
+    return SITE_FONTS.get((relative, ch), SITE_FONTS.get(relative, ('Edi Sans',)))
 
 
 def crysta_source() -> Path:
@@ -250,7 +234,7 @@ def dictionary_characters() -> set[str]:
 def declarations() -> Iterator[tuple[str, str, str]]:
     """Yield the source sites with non-ASCII text and their drawing fonts."""
     for ch in dictionary_characters():
-        yield DICTIONARY_SITE, ch, 'PT Sans'
+        yield DICTIONARY_SITE, ch, 'Edi Sans'
     sources = [ROOT / REPORT_SCRIPT]
     sources.extend(
         path
@@ -281,11 +265,11 @@ def declarations() -> Iterator[tuple[str, str, str]]:
         yield from json_characters(resource, relative)
     for relative in TEXT_RESOURCES:
         text = rich_text((ROOT / relative).read_text(encoding='utf-8'))
-        yield from ((relative, ch, 'PT Sans') for ch in set(text) if ord(ch) >= 128)
+        yield from ((relative, ch, 'Edi Sans') for ch in set(text) if ord(ch) >= 128)
 
 
 def json_characters(
-    value: object, relative: str, font: str = 'PT Sans'
+    value: object, relative: str, font: str = 'Edi Sans'
 ) -> Iterator[tuple[str, str, str]]:
     """Yield the characters of resource strings after JSON escapes have been decoded."""
     if isinstance(value, dict):
@@ -415,15 +399,13 @@ def configured_gui_components() -> Path | None:
     return Path(named) if named else None
 
 
-def drawn_by(ch: str, font: str, fonts: dict[str, dict]) -> str | None:
-    """The first font of the chain that has the character, or None."""
-    return next((name for name in CHAINS[font] if ord(ch) in fonts[name]['codes']), None)
-
-
 def resolved(entry: dict, fonts: dict[str, dict]) -> dict:
     """The font that draws the character and the weight of its face."""
-    drawn = drawn_by(entry['char'], entry['font'], fonts)
-    return {'drawn_by': drawn, 'weight': fonts[drawn]['weight'] if drawn else None}
+    family = entry['font']
+    face = fonts[family]
+    if ord(entry['char']) in face['codes']:
+        return {'drawn_by': family, 'weight': face['weight']}
+    return {'drawn_by': None, 'weight': None}
 
 
 def block(text: str, start: int) -> str:
@@ -522,15 +504,14 @@ def write(found: dict[str, dict], fonts: dict[str, dict]) -> int:
 def print_font_findings(rows: list[dict], metrics: list[dict]) -> int:
     """Report each missing glyph or copied icon font and count the findings."""
     findings = [
-        f'{row["code"]} {row["char"]!r} in no font of the {row["font"]} chain'
-        f' at {", ".join(row["sites"])}'
+        f'{row["code"]} {row["char"]!r} missing in {row["font"]} at {", ".join(row["sites"])}'
         for row in rows
         if row['drawn_by'] is None
     ]
     findings.extend(
         f'{site}: use the PT Sans separator \u203a or words in tutorial text'
         for row in rows
-        if row['char'] == '→' and row['font'] == 'PT Sans' and row['drawn_by'] != 'PT Sans'
+        if row['char'] == '→' and row['font'] == 'Edi Sans'
         for site in row['sites']
         if site == 'app/qml/Components/TutorialPanel.qml' or site.startswith('app/tutorials/')
     )

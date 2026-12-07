@@ -206,16 +206,14 @@ The app draws text only with fonts it bundles:
 
 | font | draws | bundled from |
 | --- | --- | --- |
-| PT Sans Regular and Bold | all text | gui-components, `Resources/Fonts/PT_Sans` |
-| PT Mono | the Text tabs | gui-components, `Resources/Fonts/PT_Mono` |
+| Edi Sans Regular, Bold, Italic and Bold Italic | ordinary text | edi, `app/resources/fonts/PT_Sans` |
+| Edi Mono Regular | the Text tabs and monospaced values | edi, `app/resources/fonts/PT_Mono` |
 | Encode Sans Regular | the fit summary arrow | gui-components, `Resources/Fonts/Encode_Sans` |
-| Noto Sans Regular | every character PT Sans lacks | edi, `app/resources/fonts/Noto_Sans` |
-| Noto Sans Mono Regular | every character PT Mono lacks | edi, `app/resources/fonts/Noto_Sans_Mono` |
-| Noto Sans Light | the large light main-area text: the placeholders and the project name | edi, `app/resources/fonts/Noto_Sans` |
+| Noto Sans Light and ExtraLight | the project name and the large placeholder text | edi, `app/resources/fonts/Noto_Sans` |
 | Baloo 2 Regular and SemiBold | the wordmark, on Home and in About | edi, `app/resources/fonts/Baloo_2` |
 | Font Awesome 5 Free Solid | the icons | gui-components, `Resources/Fonts/FontAwesome` |
 
-Encode Sans and Nunito are no longer bundled.
+Nunito is no longer bundled.
 
 edi's fonts carry their SIL Open Font License beside them (`OFL.txt`):
 
@@ -227,6 +225,11 @@ edi's fonts carry their SIL Open Font License beside them (`OFL.txt`):
 | `Baloo2-Regular.ttf` | `github.com/google/fonts`, `ofl/baloo2/Baloo2[wght].ttf` (`d47a6852…`), cut at weight 400 by fontTools' instancer | `d1b419a61ae4921e66451c53298881e63c7d0428b5335cea8fb479c05316d0cc` |
 | `Baloo2-SemiBold.ttf` | the same file, cut at weight 600 | `31d32080e5820a78d90160f6816fe792b6ffaa659dd2af853bb785e9a26599db` |
 
+The styled donors and the ExtraLight placeholder face are the unhinted TTFs from the official
+[Noto Sans 2.015](https://github.com/notofonts/latin-greek-cyrillic/releases/tag/NotoSans-v2.015)
+and [Noto Sans Mono 2.014](https://github.com/notofonts/latin-greek-cyrillic/releases/tag/NotoSansMono-v2.014)
+releases.
+
 How the app gets them:
 
 - `cmake/EdiGuiBase.cmake` compiles the base's and edi's font files into the module resources under
@@ -235,12 +238,12 @@ How the app gets them:
   replaces. The base's file loads Encode Sans and Nunito, and a loader without its file warns. The base's
   font set is fixed in that file, which is upstream issue easyscience/gui-components#54; edi switches back to
   the base's `Fonts.qml`, `AboutDialog` and one-line name when the base can take them (enhantica/edi#87). edi's keeps
-  every name the base's components read: `fontFamily` (PT Sans), `monoFontFamily` (PT Mono),
-  `secondFontFamily` (the base's large placeholder text, now Noto Sans Light), `thirdFontFamily` (Baloo 2)
+  every name the base's components read: `fontFamily` (Edi Sans), `monoFontFamily` (Edi Mono),
+  `secondFontFamily` (Noto Sans ExtraLight for the large placeholders), `thirdFontFamily` (Baloo 2)
   and `iconsFamily`. Serving the new faces under the old files' paths instead would bundle each face once
   per path, because `rcc` embeds a file once for every path it is listed under (measured: 2.08 MB of
   generated source for one Noto Sans path, 4.15 MB for two).
-- The host and the test runner make PT Sans the application font before any QML loads
+- The host and the test runner make Edi Sans the application font before any QML loads
   (`engine_setup.cpp`, `use_design_font()`).
 
 No QML or C++ names any other family. Without an application font, Qt falls back to its generic "Sans Serif".
@@ -249,42 +252,24 @@ Quick Test tier failed on that warning.
 
 #### Characters PT Sans and PT Mono lack
 
-PT Sans has no Greek letters. Its character map, read with fontTools, lacks 18 of the 28 non-ASCII
-characters in the app's sources: α β γ θ σ χ, the subscript digits ₀ and ₅ to ₉, and → ⇒ ≡ ⊆ █ ░. PT Mono
-lacks 14 of them: α β γ θ σ χ ₀ ₅ to ₉ ⇒ ⊆.
+[ADR-0132](0132-text-fonts-with-built-in-fallback.md) records the font decision.
 
-The fallback is per family, so no character the pages render comes from the platform and monospace text stays
-monospace (first the Greek letters, then every character, then per family):
+The macOS FreeType engine still warned at startup when Qt searched its font database with bundled
+Noto substitutions. Edi Sans and Edi Mono put the missing outlines into each PT face at generation
+time. The host sets `QFont::NoFontMerging` on the application font so Qt uses the selected face.
 
-- every character PT Sans lacks is drawn from the bundled Noto Sans;
-- every character PT Mono lacks is drawn from the bundled Noto Sans Mono.
+Edi Sans keeps the existing PT Sans glyphs and metrics in Regular, Bold, Italic and Bold Italic.
+The added glyphs come from the matching Noto Sans style or from Noto Sans Mono at the same weight.
+Edi Mono uses PT Mono and Noto Sans Mono Regular. The generator scales the added outlines and metrics to
+the receiving face's units per em. The bundled mono sources share a 600-unit digit advance at
+1000 units per em.
 
-`use_design_font()` makes each Noto font the substitute of its PT family (`QFont::insertSubstitution`). Qt
-puts a family's substitutes at the head of the fonts it tries for a glyph the family lacks, ahead of the
-platform's choices, and the substitution holds for every text in that family, including text whose QML sets
-`font.family`. Three other ways would not do this:
+The original PT files come from the pinned gui-components source in `cmake/EdiGuiBase.cmake`.
+The derived families use new names because the PT sources reserve their family names under the OFL.
+The original PT and Noto licence texts are in `app/resources/fonts/licenses/` and ship with the app.
 
-- the application's fallback font (`QFontDatabase::setApplicationFallbackFontFamilies`), because it is set per
-  script, not per family, so PT Mono text would get proportional Noto Sans;
-- a family list on the application font (`QFont::setFamilies`), because a QML `font.family` replaces a
-  font's family list;
-- a family list on each font, because a list's second family lost to another in the fallback-font
-  comparison.
-
-Measured on Linux (a check program with the app's setup):
-
-| text | α χ ₀ ₅ ₉ drawn by | μ, Latin drawn by |
-| --- | --- | --- |
-| PT Sans | Noto Sans | PT Sans |
-| PT Mono | Noto Sans Mono, the bundled file | PT Mono |
-
-The machine also has a system Noto Sans Mono of the same name. The font that drew PT Mono's ₀ carries the
-bundled file's `head` checksum (`c63e1fa7`), not the system file's (`665357bd`). A Greek-only fallback had left
-₀ to the platform: fontconfig drew it from the machine's own Noto Sans Mono in PT Mono text, and CoreText
-chooses its own.
-
-Noto Sans lacks → ⇒ ≡ ⊆ █ ░, which would still come from the platform; the pages render none of them
-(→ ⇒ ≡ ⊆ occur only in code comments, █ ░ only in the core's scan progress bar).
+Run `pixi run --locked -e font-tools build-fallback-fonts` to regenerate the five TTFs. The glyph
+census checks the resulting files and the bundled icon fonts (ADR-0033, ADR-0125).
 
 #### The wordmark
 

@@ -118,7 +118,7 @@ Item {
 
     FontMetrics {
         id: textMetrics
-        font.family: "Noto Sans"
+        font.family: EaStyle.Fonts.fontFamily
         font.pixelSize: EaStyle.Sizes.fontPixelSize
     }
     FontMetrics {
