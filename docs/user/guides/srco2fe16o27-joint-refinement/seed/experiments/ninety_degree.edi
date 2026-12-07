@@ -7,7 +7,7 @@ _experiment_type.radiation_probe "neutron"
 _experiment_type.scattering_type "bragg"
 
 _instrument.setup_twotheta_bank 90
-_instrument.calib_d_to_tof_offset -17
+_instrument.calib_d_to_tof_offset -17()
 _instrument.calib_d_to_tof_linear 34489.5
 _instrument.calib_d_to_tof_quadratic -3.447
 _instrument.calib_d_to_tof_reciprocal 0
@@ -20,45 +20,45 @@ loop_
 _background.id
 _background.order
 _background.coef
-1 0 0.5813(16)
-2 1 -0.2450(29)
-3 2 0.2040(26)
-4 3 -0.1041(24)
-5 4 0.0757(22)
-6 5 -0.0718(22)
-7 6 0.0079(20)
-8 7 -0.0472(20)
-9 8 -0.0171(17)
-10 9 -0.0384(17)
-11 10 -0.0078(11)
-12 11 -0.0201(11)
+1 0 0.58301(93)
+2 1 -0.2423(18)
+3 2 0.2065(17)
+4 3 -0.1037(16)
+5 4 0.0757(15)
+6 5 -0.0738(14)
+7 6 0.0064(13)
+8 7 -0.0498(13)
+9 8 -0.0187(11)
+10 9 -0.0406(11)
+11 10 -0.00868(68)
+12 11 -0.02130(68)
 
 loop_
 _linked_structure.structure_id
 _linked_structure.scale
 _linked_structure.weight_fraction
-CoFe2O4_Magnetic_0 0.07716(30) 0.06095983319961301(0.000235088776185244871)
-SrCo2Fe16O27_Magnetic_0 0.027019(26) 0.939040166800387(0.000235088776185244871)
+CoFe2O4_Magnetic_0 0.07732(26) 0.06105518093697677(0.000202167107105462307)
+SrCo2Fe16O27_Magnetic_0 0.027030(15) 0.9389448190630232(0.000202167107105462307)
 
 _peak.rise_alpha_0 0
 _peak.rise_alpha_1 2
 _peak.decay_beta_0 35
 _peak.decay_beta_1 0
 _peak.broad_gauss_sigma_0 60
-_peak.broad_gauss_sigma_1 1412
-_peak.broad_gauss_sigma_2 294.8
+_peak.broad_gauss_sigma_1 1412()
+_peak.broad_gauss_sigma_2 294.8()
 _peak.broad_gauss_size 0
 _peak.broad_gauss_strain 0
-_peak.broad_lorentz_gamma_0 2.0
-_peak.broad_lorentz_gamma_1 72.4
+_peak.broad_lorentz_gamma_0 2
+_peak.broad_lorentz_gamma_1 72.4()
 _peak.broad_lorentz_gamma_2 -7.63
 _peak.broad_lorentz_size 0
 _peak.broad_lorentz_strain 0
-_peak.cutoff_fwhm 10.0
+_peak.cutoff_fwhm 10
 _peak.type tof-jorgensen-von-dreele
 
 _absorption.type cylinder
-_absorption.abscor1 0.05657
+_absorption.abscor1 0.05657()
 
 _calculator.type crysta
 

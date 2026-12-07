@@ -7,13 +7,18 @@ supplementary archive. The archive SHA-256 is
 [Publication and supplement](https://doi.org/10.1107/S1600576723002133)
 
 `build_srco2fe16o27_superhrpd.py` reads the four published observation loops from the archive and converts each
-weight to the observation uncertainty, σ = 1/√w. The project uses all 173,149 observations. The named magnetic
-structures contain the nuclear atom parameters of the corresponding published phases. The free Co moment
-components are tied to 0.6 times their Fe partners.
+weight to the observation uncertainty, σ = 1/√w. The published and Edi weighted profile residuals in this guide
+are calculated on those same 173,149 observations.
 
-The `seed` directory records the experiment settings and the shared-phase model. The six independent TOF width
-coefficients were released in each bank. Terms for sample size and strain have the same powers of d and remained
-held during this instrument fit. The numerical peak cutoff is chosen by comparing fixed-cutoff forward
-calculations on the same weights. The high-angle start also uses a refined timing law and pulse rates and a
-12-term Chebyshev background. The released profile residuals and the Edi start residuals are from the same
-weighted Rwp formula on the deposited grid.
+The neutron banks link to the same pair of magnetic structures. Selected Co moment components are tied to 0.6
+times their Fe partners. The starting Fe7 magnitude is 4.9994 μB. The synchrotron links to nuclear copies of the
+two phases with identical site parameters and independent cells. The separate cell starts come from fitting the
+synchrotron data in GSAS-II, following the temperature treatment in the publication’s supplement. The
+crystallographic site letters identify the published coordinates in the Cmcm and I4₁/amd settings.
+
+The joint starting model incorporates the independently fitted TOF bank profiles. The Gaussian and Lorentzian
+sample broadening terms share powers of d with the effective instrument width terms. The model uses one
+coefficient for each such power per bank. The numerical peak cutoffs come from fixed-cutoff comparisons on
+the same observations. The synchrotron background ordinates and the two phase scales were fitted to the
+entire measured grid, using 20 fixed, geometrically spaced knot positions. A c-axis March–Dollase fit gave
+the hexaferrite texture ratio 0.97490. Each phase has one scale per bank.

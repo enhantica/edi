@@ -1,14 +1,17 @@
 data_CoFe2O4_Magnetic_0
 
+_space_group.name_h_m "I 41/a m d"
+_space_group.coord_system_code 2
+
 _space_group_magn.number_BNS 141.557
 
 _parent_space_group.name_H-M_alt "I 41/a m d"
 _parent_space_group.IT_number 141
 _parent_space_group.reference_setting 141:2
 
-_cell.length_a 5.92713
+_cell.length_a 5.92713()
 _cell.length_b 5.92713
-_cell.length_c 8.3749
+_cell.length_c 8.3749()
 _cell.angle_alpha 90
 _cell.angle_beta 90
 _cell.angle_gamma 90
@@ -24,11 +27,11 @@ _atom_site.multiplicity
 _atom_site.occupancy
 _atom_site.adp_iso
 _atom_site.adp_type
-Fe1T_1 Fe 0 0.25 0.375 . 4 1 0.113 Biso
-Co1T_1 Co 0 0.25 0.375 . 4 0 0.113 Biso
-Co2O_1 Co 0 0 0 . 8 0.243 0.64 Biso
-Fe2O_1 Fe 0 0 0 . 8 0.757 0.64 Biso
-O1_1 O 0 0.0109 0.7563 . 16 1 0 Biso
+Fe1T_1 Fe 0 0.25 0.375 b 4 1 0.113 Biso
+Co1T_1 Co 0 0.25 0.375 b 4 0 0.113 Biso
+Co2O_1 Co 0 0 0 c 8 0.243 0.64 Biso
+Fe2O_1 Fe 0 0 0 c 8 0.757 0.64 Biso
+O1_1 O 0 0.0109 0.7563 h 16 1 0 Biso
 
 loop_
 _atom_site_moment.label
@@ -39,10 +42,10 @@ _atom_site_moment.symmform
 _atom_site_moment.spherical_modulus
 _atom_site_moment.spherical_polar
 _atom_site_moment.spherical_azimuthal
-Fe1T_1 0 0 4.224(52) 0,0,Mz 4.224(0.0520000000054315348) 0(0) 0
+Fe1T_1 0 0 4.224() 0,0,Mz 4.224(0.0400000000041781101) 0(0) 0
 Co1T_1 0 0 2.5339 0,0,Mz 2.5339 0 0
-Co2O_1 0 -0.106(38) -2.863(19) 0,My,Mz 2.864961605327373(0.0190109087315258329) 177.87964379194577(0.751806478478847851) 270(0)
-Fe2O_1 0 -0.176(63) -4.772(31) 0,My,Mz 4.775244496358276(0.0316848478872370359) 177.8877852928523(0.75180648524309357) 270(0)
+Co2O_1 0 -0.106 -2.863 0,My,Mz 2.864961605327373(0.0147092107134440143) 177.87964379194577(0.584857436524373164) 270(0)
+Fe2O_1 0 -0.176() -4.772() 0,My,Mz 4.775244496358276(0.0245153511900432462) 177.8877852928523(0.584857441780659904) 270(0)
 
 _edi.schema_version 4
 
