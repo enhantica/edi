@@ -1,0 +1,22 @@
+{
+  "program": "FullProf 8.50",
+  "model_compatible": true,
+  "n_free": 22,
+  "banks": [
+    "pattern"
+  ],
+  "profiles": [
+    "fit.prf"
+  ],
+  "summary": "fit.sum",
+  "phases": [
+    "Ho2BaNiO5",
+    "magnetic Fourier phase"
+  ],
+  "profile_source": "hob_mk_bas_01.plt, numeric profile rows only, tab-separated",
+  "profile_source_sha256": "cf29ea06efcdcf73ada0a58857dde80fd27e31681a908f120ae031b094454abb",
+  "artifacts_sha256": {
+    "fit.prf": "8e313f6d05b404db175628ce6c9c7c07a722db017e14d7f2973d542a2cce9558",
+    "fit.sum": "b707f4be575422ba68ad5eb365a6353ecf7fe01314ebe06dc7b7e43a4b94512f"
+  }
+}

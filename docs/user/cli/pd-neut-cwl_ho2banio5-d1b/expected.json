@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "source": {
+    "pins": {
+      "commit": "66d91235f46467bd2b419bd4243f4463e41f487c",
+      "reason": "Edi first fit of this case, linked against crysta 553225746. See PROVENANCE.md.",
+      "kind": "measured"
+    },
+    "engine": "FullProf 8.50 (reference); edi (regression pins)",
+    "artifact": "fullprof/fit.out",
+    "provenance": "PROVENANCE.md"
+  },
+  "quantities": {
+    "n_free": {
+      "value": 16,
+      "kind": "regression-pin",
+      "tol_abs": 0,
+      "tol_rel": null
+    },
+    "n_points_fitted": {
+      "value": 400,
+      "kind": "reference",
+      "tol_abs": 0,
+      "tol_rel": null
+    },
+    "rwp": {
+      "value": 0.0552,
+      "kind": "reference",
+      "tol_abs": null,
+      "tol_rel": 0.05
+    },
+    "reduced_chi_square": {
+      "value": 45.61875654,
+      "kind": "regression-pin",
+      "tol_abs": 0.02,
+      "tol_rel": null
+    },
+    "param.Ho2BaNiO5_14_80.scale.value": {
+      "value": 3.713641875,
+      "kind": "reference",
+      "tol_abs": 0.081218875,
+      "tol_rel": null
+    },
+    "param.Ho2BaNiO5_14_80.iso_magneticmode.1.value.value": {
+      "value": -0.26228725693845517,
+      "kind": "reference",
+      "tol_abs": 2.575691010831236,
+      "tol_rel": null
+    },
+    "param.Ho2BaNiO5_14_80.iso_magneticmode.2.value.value": {
+      "value": -0.43943677004283205,
+      "kind": "reference",
+      "tol_abs": 0.23460956734373925,
+      "tol_rel": null
+    },
+    "param.Ho2BaNiO5_14_80.iso_magneticmode.3.value.value": {
+      "value": 25.510784622557633,
+      "kind": "reference",
+      "tol_abs": 0.20886332295127158,
+      "tol_rel": null
+    },
+    "param.Ho2BaNiO5_14_80.iso_magneticmode.4.value.value": {
+      "value": -1.00497996,
+      "kind": "reference",
+      "tol_abs": 2.5125242,
+      "tol_rel": null
+    },
+    "param.Ho2BaNiO5_14_80.iso_magneticmode.5.value.value": {
+      "value": 1.0258485,
+      "kind": "reference",
+      "tol_abs": 0.3656379,
+      "tol_rel": null
+    },
+    "param.Ho2BaNiO5_14_80.iso_magneticmode.6.value.value": {
+      "value": 2.6424214,
+      "kind": "reference",
+      "tol_abs": 0.182996482,
+      "tol_rel": null
+    }
+  }
+}

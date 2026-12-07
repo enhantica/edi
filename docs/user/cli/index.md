@@ -1,13 +1,13 @@
 ---
 title: Examples
 description: >-
-  The example catalogue: 24 complete projects, each fitted or calculated from the command line, opened in the app
+  The example catalogue: 25 complete projects, each fitted or calculated from the command line, opened in the app
   and worked through in a tutorial.
 ---
 
 # Examples
 
-Twenty-four complete projects, from a calculation without data to sequential fits of whole scans. Each is one project
+Twenty-five complete projects, from a calculation without data to sequential fits of whole scans. Each is one project
 you can use three ways: fit it from the command line, open it in the app from the Examples on the Home page, or work
 through its tutorial, which loads the same files.
 
@@ -35,6 +35,7 @@ differently and why.
 | [Magnetic structure: Co₂SiO₄, D20, 2.3 K](pd-neut-cwl_cosio-d20_2k/index.md) | Co₂SiO₄ [Pnma.1] · D20 @ ILL | [pd-neut-cwl_cosio-d20_2k](../tutorials/pd-neut-cwl_cosio-d20_2k.ipynb) |
 | [Type IV magnetic structure: NiO, D20, simulated pattern](pd-neut-cwl_nio-d20_synthetic/index.md) | NiO [C_c2/c] · D20 @ ILL, simulated | [pd-neut-cwl_nio-d20_synthetic](../tutorials/pd-neut-cwl_nio-d20_synthetic.ipynb) |
 | [Magnetic structure with two propagation vectors: CeB₆, D20](pd-neut-cwl_ceb6-d20/index.md) | CeB₆ [P_abam] · D20 @ ILL | [pd-neut-cwl_ceb6-d20](../tutorials/pd-neut-cwl_ceb6-d20.ipynb) |
+| [Magnetic symmetry-mode fit: Ho₂BaNiO₅, D1B](pd-neut-cwl_ho2banio5-d1b/index.md) | Ho₂BaNiO₅ [P_a2_1/c] · D1B @ ILL | [pd-neut-cwl_ho2banio5-d1b](../tutorials/pd-neut-cwl_ho2banio5-d1b.ipynb) |
 | [Rietveld fit: LiNiO₂, ECHIDNA](pd-neut-cwl_lmo-echidna/index.md) | LiNiO₂ [R-3m] · ECHIDNA @ ANSTO | [pd-neut-cwl_lmo-echidna](../tutorials/pd-neut-cwl_lmo-echidna.ipynb) |
 | [Rietveld fit: Y₂O₃, SPODI](pd-neut-cwl_y2o3-spodi/index.md) | Y₂O₃ [Ia-3] · SPODI @ FRM II | [pd-neut-cwl_y2o3-spodi](../tutorials/pd-neut-cwl_y2o3-spodi.ipynb) |
 | [Two-phase fit: YAlO₃ and Al₂O₃, SPODI](pd-neut-cwl_yalo3-al2o3-spodi/index.md) | YAlO₃ [Pbnm] / Al₂O₃ [R-3c] · SPODI @ FRM II | [pd-neut-cwl_yalo3-al2o3-spodi](../tutorials/pd-neut-cwl_yalo3-al2o3-spodi.ipynb) |

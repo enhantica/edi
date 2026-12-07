@@ -216,6 +216,7 @@ nav:
           - "Co₂SiO₄, D20, 2.3 K": user/cli/pd-neut-cwl_cosio-d20_2k/index.md
           - "NiO, D20, simulated": user/cli/pd-neut-cwl_nio-d20_synthetic/index.md
           - "CeB₆, D20": user/cli/pd-neut-cwl_ceb6-d20/index.md
+          - "Ho₂BaNiO₅, D1B": user/cli/pd-neut-cwl_ho2banio5-d1b/index.md
           - user/cli/pd-neut-cwl_lmo-echidna/index.md
           - user/cli/pd-neut-cwl_y2o3-spodi/index.md
           - "YAlO₃ and Al₂O₃, SPODI": user/cli/pd-neut-cwl_yalo3-al2o3-spodi/index.md
@@ -264,6 +265,7 @@ nav:
           - "Co₂SiO₄, D20, 2.3 K": user/tutorials/pd-neut-cwl_cosio-d20_2k.ipynb
           - "NiO, D20, simulated": user/tutorials/pd-neut-cwl_nio-d20_synthetic.ipynb
           - "CeB₆, D20": user/tutorials/pd-neut-cwl_ceb6-d20.ipynb
+          - "Ho₂BaNiO₅, D1B": user/tutorials/pd-neut-cwl_ho2banio5-d1b.ipynb
           - "Rietveld fit: LiNiO₂, ECHIDNA": user/tutorials/pd-neut-cwl_lmo-echidna.ipynb
           - "Rietveld fit: Y₂O₃, SPODI": user/tutorials/pd-neut-cwl_y2o3-spodi.ipynb
           - "YAlO₃ and Al₂O₃, SPODI": user/tutorials/pd-neut-cwl_yalo3-al2o3-spodi.ipynb

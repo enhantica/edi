@@ -429,6 +429,61 @@
         "docs/user/cli/pd-neut-cwl_ceb6-d20/project/structures/ceb6_55_360.edi"
       ]
     },
+    "pd-neut-cwl_ho2banio5-d1b": {
+      "samples": [
+        "Ho₂BaNiO₅ [P_a2_1/c]"
+      ],
+      "origin": "D1B @ ILL",
+      "detail": "Neutron powder diffraction · two arms of one propagation-vector star",
+      "values": {
+        "sampleForm": [
+          "powder"
+        ],
+        "beamMode": [
+          "constant wavelength"
+        ],
+        "probe": [
+          "neutron"
+        ],
+        "scatteringType": [
+          "bragg"
+        ],
+        "purpose": [
+          "refinement"
+        ],
+        "fittingMode": [
+          "single"
+        ],
+        "facilities": [
+          "ILL"
+        ],
+        "instruments": [
+          "D1B"
+        ],
+        "dimensionality": [
+          "1d"
+        ],
+        "polarisation": [
+          "unpolarised"
+        ],
+        "structure": [
+          "crystal",
+          "magnetic"
+        ]
+      },
+      "searchAliases": [
+        "pd-neut-cwl_ho2banio5-d1b",
+        "Ho₂BaNiO₅ [P_a2_1/c] · D1B @ ILL",
+        "Neutron powder diffraction · two arms of one propagation-vector star"
+      ],
+      "sources": [
+        "docs/user/cli/pd-neut-cwl_ho2banio5-d1b/project/project.edi",
+        "docs/user/cli/pd-neut-cwl_ho2banio5-d1b/project/analysis/analysis.edi",
+        "docs/user/cli/pd-neut-cwl_ho2banio5-d1b/project/experiments/pattern.edi",
+        "docs/user/cli/pd-neut-cwl_ho2banio5-d1b/project/structures/Ho2BaNiO5.edi",
+        "docs/user/cli/pd-neut-cwl_ho2banio5-d1b/project/structures/Ho2BaNiO5_14_80.edi"
+      ]
+    },
     "pd-neut-cwl_lmo-echidna": {
       "samples": [
         "LiNiO₂ [R-3m]"

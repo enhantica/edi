@@ -162,6 +162,12 @@ projects:
     follows-diffraction-lib: refine-cosio-d20
     executing: true
     user-facing: true
+  - id: pd-neut-cwl_ho2banio5-d1b
+    title: "Ho₂BaNiO₅ on D1B"
+    short-name: "Ho₂BaNiO₅"
+    follows-diffraction-lib: refine-cosio-d20
+    executing: true
+    user-facing: true
   - id: pd-neut-cwl_lmo-echidna
     title: "LiNiO₂ on ECHIDNA"
     short-name: "LiNiO₂"
