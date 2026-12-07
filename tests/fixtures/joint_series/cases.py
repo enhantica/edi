@@ -39,7 +39,7 @@ A La a Biso 0.17 0.23 0.31 1 0.3
 """
 
 
-def experiment(name, *, scale=2, wavelength=1.54, phases=('phase',)):
+def experiment(name, *, scale=2, wavelength=1.54, phases=('phase',), measured=True):
     text = f"""data_{name}
 _edi.schema_version 3
 _calculator.type crysta
@@ -69,11 +69,17 @@ _linked_structure.structure_id
 _linked_structure.scale
 """
     text += ''.join(f'{phase} {scale}()\n' for phase in phases)
+    if not measured:
+        return text + (
+            f'\n_data_range.two_theta_min {GRID[0]:.17g}\n'
+            f'_data_range.two_theta_max {GRID[-1]:.17g}\n'
+            f'_data_range.two_theta_step {GRID[1] - GRID[0]:.17g}\n'
+        )
     text += '\nloop_\n_data.two_theta\n_data.intensity_meas\n_data.intensity_meas_su\n'
     return text + ''.join(f'{x:.17g} 1 1\n' for x in GRID)
 
 
-def base_project(root, *, phases=('phase',)):
+def base_project(root, *, phases=('phase',), measured=True):
     root = Path(root)
     for directory in ('structures', 'experiments', 'analysis', 'scan'):
         (root / directory).mkdir(parents=True, exist_ok=True)
@@ -82,7 +88,10 @@ def base_project(root, *, phases=('phase',)):
         (root / 'structures' / f'{phase}.edi').write_text(structure(phase))
     for index, bank in enumerate(BANKS):
         (root / 'experiments' / f'{index}_{bank}.edi').write_text(
-            experiment(bank, scale=SCALES[0][index], wavelength=(1.54, 1.27)[index], phases=phases)
+            experiment(
+                bank, scale=SCALES[0][index], wavelength=(1.54, 1.27)[index],
+                phases=phases, measured=measured,
+            )
         )
     (root / 'analysis/analysis.edi').write_text(
         '_edi.schema_version 3\n_fitting_mode.type joint\n'
@@ -176,9 +185,9 @@ def relations(root, aliases, expressions):
     analysis.write_text(text)
 
 
-def ratio_covariance_project(root, engine, *, source):
+def ratio_covariance_project(root, engine, *, source, measured=True):
     """Equal ZMV phases: member scales t,t*v/u make w_beta = v/(u+v)."""
-    root = base_project(root, phases=('phase', 'other'))
+    root = base_project(root, phases=('phase', 'other'), measured=measured)
     for name in ('phase', 'other'):
         path = root / 'structures' / f'{name}.edi'
         path.write_text(structure(name, free=False))
@@ -256,11 +265,18 @@ def clear_free_flags(text):
     return re.sub(r'(?<=[\d.])\([^()\s]*\)', '', text)
 
 
-def calculation_covariance(project, parameters):
+def calculation_covariance(project, parameters, *, observations=None):
     start = np.array([p.value for p in parameters])
-    observations = np.concatenate([
-        np.asarray(project.experiments[b].data.intensity_meas) for b in BANKS
-    ])
+    if observations is None:
+        observations = {
+            bank: (
+                project.experiments[bank].data.intensity_meas,
+                project.experiments[bank].data.intensity_meas_su,
+            )
+            for bank in BANKS
+        }
+    counts = np.concatenate([observations[bank][0] for bank in BANKS])
+    weights = np.concatenate([observations[bank][1] for bank in BANKS])
 
     def calculated(vector):
         for parameter, value in zip(parameters, vector, strict=True):
@@ -270,9 +286,6 @@ def calculation_covariance(project, parameters):
             np.asarray(project.experiments[b].data.intensity_calc).copy() for b in BANKS
         ])
 
-    weights = np.concatenate([
-        np.asarray(project.experiments[b].data.intensity_meas_su) for b in BANKS
-    ])
     columns = []
     for index, value in enumerate(start):
         step = 1e-5 * max(abs(value), 0.01)
@@ -280,7 +293,7 @@ def calculation_covariance(project, parameters):
         upper[index] += step
         lower[index] -= step
         columns.append((calculated(upper) - calculated(lower)) / (2 * step) / weights)
-    residual = (calculated(start) - observations) / weights
+    residual = (calculated(start) - counts) / weights
     jacobian = np.array(columns).T
     chi_square = (residual @ residual) / (len(residual) - len(parameters))
     return np.linalg.inv(jacobian.T @ jacobian) * chi_square, chi_square

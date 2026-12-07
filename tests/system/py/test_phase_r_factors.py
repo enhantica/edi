@@ -2,7 +2,9 @@
 
 import math
 import re
+import shutil
 
+import gemmi
 import numpy as np
 import pytest
 
@@ -291,29 +293,34 @@ def test_phase_and_profile_results_follow_reload_and_changed_free_set_refit(tmp_
         assert_profile_rounding(project, tmp_path / 'saved', declared, constrained=False)
     loaded = ENGINE.Project.load(tmp_path / 'saved')
     assert_retained_metrics(text, record(loaded, tmp_path / 'reopened')[0])
-    if mode in {'sequential', 'independent'}:
-        for ledger in (tmp_path / 'saved/analysis').glob('*.csv'):
-            ledger.unlink()
-    loaded = ENGINE.Project.load(tmp_path / 'saved')
+    refit_input = shutil.copytree(tmp_path / 'saved', tmp_path / 'refit-input')
     changed = {name: observed.copy() for name, observed in observations.items()}
     for observed in changed.values():
         observed[masks[0][0]] += 0.13 * parts[0][masks[0][0]]
         observed[masks[1][1]] += 0.17 * parts[1][masks[1][1]]
-    for experiment in loaded.experiments:
-        experiment.background_terms[0].coef.free = False
-        experiment.data = ENGINE.PdCwlData(
-            two_theta=grid,
-            intensity_meas=changed[experiment.name],
-            intensity_meas_su=declared[experiment.name][:, 2],
-        )
+    for path in (refit_input / 'experiments').glob('*.edi'):
+        document = gemmi.cif.read_file(str(path))
+        block = document.sole_block()
+        for item in block:
+            if item.loop is not None and '_data.intensity_meas' in item.loop.tags:
+                item.erase()
+        data = block.init_loop('_data.', ['two_theta', 'intensity_meas', 'intensity_meas_su'])
+        for row in data_text(grid, changed[block.name], declared[block.name][:, 2]).splitlines():
+            data.add_row(row.split())
+        document.write_file(str(path))
     if mode in {'sequential', 'independent'}:
-        folder = tmp_path / 'saved/experiments/scan'
+        for ledger in (refit_input / 'analysis').glob('*.csv'):
+            ledger.unlink()
+        folder = refit_input / 'experiments/scan'
         assert folder.is_dir(), 'Saving a scan must retain the declared independent data files'
         for index in range(3):
             observed = changed['bank'].copy()
             if index != 1:
                 observed[masks[0][1]] += 0.19 * parts[0][masks[0][1]]
             (folder / f'{index}.dat').write_text('XYDATA\n' + data_text(grid, observed, sigma))
+    loaded = ENGINE.Project.load(refit_input)
+    for experiment in loaded.experiments:
+        experiment.background_terms[0].coef.free = False
     loaded.analysis.fit()
     latest, _ = record(loaded, tmp_path / 'refitted')
     declared = {

@@ -5,6 +5,7 @@ import re
 import shutil
 import subprocess
 
+import gemmi
 import pytest
 
 from tests.fixtures.tutorial_cases.command_line import (
@@ -37,14 +38,13 @@ def test_stage_fit_admission_preserves_the_catalogue_measurements(tmp_path, dama
             'Gate 5: the refusal control actually changes a measured coordinate'
         )
         path.write_text(changed)
+    elif damage == 'redirected-input':
+        path = next((project / 'experiments').glob('*.edi'))
+        document = gemmi.cif.read_file(str(path))
+        counts = document.sole_block().find_values('_data.intensity_meas')
+        counts[0] = str(float(counts[0]) + 11)
+        document.write_file(str(path))
     loaded = api().Project.load(project)
-    if damage == 'redirected-input':
-        measured = loaded.experiments[0].data
-        values = list(measured.intensity_meas)
-        values[0] += 11
-        measured.intensity_meas = values
-        loaded.save()
-        loaded = api().Project.load(project)
     with pytest.raises((TypeError, RuntimeError)) as caught:
         loaded.fit(case_gate_invalid_operand=True)
     expected = 'TypeError' if damage in {'unchanged', 'staged-model'} else 'FitPolicyViolation'

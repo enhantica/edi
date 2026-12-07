@@ -6,6 +6,7 @@ import math
 from pathlib import Path
 
 import edi as engine
+import gemmi
 import numpy as np
 import pytest
 
@@ -168,15 +169,32 @@ def test_each_parameter_moves_in_public_fit(name):
     # Before: off-corpus isolated self-data. After: the declared LiF corpus
     # with every other parameter fixed; the same single-column recovery
     # invariant remains, while independent FullProf gates own accuracy.
-    project = engine.Project.load(corpus_case_dir('lif-xray-s1') / 'project')
-    for owner in (project.experiment.instrument, project.experiment.peak):
+    source = corpus_case_dir('lif-xray-s1') / 'project'
+    project = engine.Project.load(source)
+    measured = project.experiment.name
+    axis = list(project.experiment.data.axis())
+    document = gemmi.cif.read_file(str(next((source / 'experiments').glob('*.edi'))))
+    block = document.sole_block()
+    block.name = 'synthetic'
+    for item in block:
+        if item.loop is not None and '_data.intensity_meas' in item.loop.tags:
+            item.erase()
+    project.experiments.add(engine.ExperimentFactory.from_cif_str(document.as_string()))
+    project.experiments.remove(measured)
+    bank = project.experiment
+    for owner in (bank.instrument, bank.peak):
         for parameter in owner.parameters:
             parameter.free = False
-    project.experiment.linked_structure.scale.free = False
+    bank.linked_structure.scale.free = False
     _set(project, 0.37, 41.0)
-    observed = _calculate(project)
-    project.experiment.data.intensity_meas = observed.tolist()
-    project.experiment.data.intensity_meas_su = [1.0] * len(observed)
+    # The fresh experiment's first observations provide the exact original grid
+    # for the synthetic fit witness. Calculate on the original project separately.
+    reference = engine.Project.load(source)
+    _set(reference, 0.37, 41.0)
+    observed = _calculate(reference)
+    bank.data = engine.PdCwlData(
+        two_theta=axis, intensity_meas=observed, intensity_meas_su=[1.0] * len(axis),
+    )
     parameter = _term(project, name)
     target = parameter.value
     parameter.value = target * 0.9

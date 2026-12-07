@@ -47,11 +47,15 @@ def check_point(model, root, row, banks, key, channel):
     observed = observe(model)
     selected = {bank['experiment']: bank for bank in banks if bank['point'] == key}
     model.analysis.fitting_mode = 'joint'
+    observations = {}
     for bank in cases.BANKS:
         data = np.loadtxt(root / selected[bank]['file_path'])
-        model.experiments[bank].data = engine.PdCwlData(
-            two_theta=data[:, 0], intensity_meas=data[:, 1], intensity_meas_su=data[:, 2]
+        np.testing.assert_array_equal(
+            model.experiments[bank].data.axis(),
+            data[:, 0],
+            err_msg='The live scan result and independent file use the same covariance grid',
         )
+        observations[bank] = data[:, 1], data[:, 2]
     parameters = [
         model.structures['phase'].cell.length_a,
         *[
@@ -60,7 +64,7 @@ def check_point(model, root, row, banks, key, channel):
         ],
     ]
     values = np.array([p.value for p in parameters])
-    covariance, _ = cases.calculation_covariance(model, parameters)
+    covariance, _ = cases.calculation_covariance(model, parameters, observations=observations)
     if channel in {'modulus', 'polar', 'azimuthal'}:
         return check_moments(observed, row, values, covariance, channel)
     return check_ratios(observed, selected, values, covariance, channel)

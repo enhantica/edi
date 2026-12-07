@@ -65,6 +65,10 @@ Item {
                 const menu = findChild(group, "experiments.instrumentMenu");
                 verify(menu !== null, "Inspect the production instrument menu");
                 const actions = Array.from({length: menu.count}, (_, i) => menu.itemAt(i));
+                const named = actions.filter(item => item && item.objectName.startsWith(
+                    "experiments.instrument.")).map(item => item.objectName).sort();
+                compare(named, ["experiments.instrument.export", "experiments.instrument.fromFile"],
+                        "Every published instrument menu action is initial load or exchange");
                 const load = actions.find(
                     item => item && item.objectName === "experiments.instrument.fromFile");
                 verify(load !== undefined, "Find the instrument-file action");

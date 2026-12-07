@@ -123,19 +123,18 @@ def test_second_wavelength_has_its_own_bragg_position_and_lorentz_factor(tmp_pat
     (path / 'structures').mkdir(parents=True)
     (path / 'experiments').mkdir()
     (path / 'structures/structure.edi').write_text(structure)
+    wavelengths = (1.54, 1.8, 1.9)
+    centres = {value: math.asin(value / 4) for value in wavelengths}
+    grid = [2 * math.degrees(centres[value]) for value in wavelengths]
     (path / 'experiments/experiment.edi').write_text(
         'data_experiment'
         + experiment
         + '\nloop_\n_data.two_theta\n_data.intensity_meas\n_data.intensity_meas_su\n'
-        + '10 0 1\n11 0 1\n'
+        + ''.join(f'{position:.17g} 0 1\n' for position in grid)
     )
     project = engine.Project.load(path)
     for wavelength in (1.9, 1.8, 1.9):
-        angles = [math.asin(value / 4) for value in (1.54, wavelength)]
-        grid = [2 * math.degrees(angle) for angle in angles]
-        project.experiment.data = engine.PdCwlData(
-            two_theta=grid, intensity_meas=[0.0, 0.0], intensity_meas_su=[1.0, 1.0]
-        )
+        angles = centres[1.54], centres[wavelength]
         set_doublet(project, ratio=0.375, wavelength=wavelength)
         actual = pattern(project)
         expected = (
@@ -144,7 +143,9 @@ def test_second_wavelength_has_its_own_bragg_position_and_lorentz_factor(tmp_pat
             / (math.sin(angles[1]) * math.sin(2 * angles[1]))
         )
         assert actual[0] > 0, 'The first-wavelength Bragg peak must remain nonzero'
-        assert actual[1] / actual[0] == pytest.approx(expected, rel=2e-10), (
+        assert actual[wavelengths.index(wavelength)] / actual[0] == pytest.approx(
+            expected, rel=2e-10
+        ), (
             'Each wavelength must use its own Bragg angle and CW Lorentz factor'
         )
 

@@ -241,17 +241,31 @@ def test_c09_t1_fit_fails_closed_on_malformed_models() -> None:
 
 def test_c09_t1_fit_fails_closed_on_empty_measured_data() -> None:
     import edi
+    import gemmi
 
-    project = edi.Project.load(_ncaf_project())
+    source = _ncaf_project()
+    project = edi.Project.load(source)
+    measured = project.experiment.name
+    path = next((source / 'experiments').glob('*.edi'))
+    document = gemmi.cif.read_file(str(path))
+    block = document.sole_block()
+    block.name = 'unmeasured'
+    for item in block:
+        if item.loop is not None and '_data.intensity_meas' in item.loop.tags:
+            item.erase()
+    for field, value in (('min', '2000'), ('max', '2400'), ('step', '20')):
+        block.set_pair(f'_data_range.time_of_flight_{field}', value)
+    project.experiments.add(edi.ExperimentFactory.from_cif_str(document.as_string()))
+    project.experiments.remove(measured)
     before = (
         project.experiment.peak.broad_gauss_sigma_2.value,
         project.experiment.peak.broad_gauss_sigma_2.uncertainty,
     )
     data = project.experiment.data
-    assert data is not None, 'the empty-data refusal witness must begin with model-owned data'
-    project.experiment.data = edi.PdTofData(
-        time_of_flight=[], intensity_meas=[], intensity_meas_su=[]
+    assert data is not None and len(data.axis()) > 0, (
+        'The empty-observation refusal requires an experiment with a calculation grid'
     )
+    assert not len(data.intensity_meas), 'The authored range contains no measured intensities'
     with pytest.raises(ValueError, match=r'(?i)(empty|measured|data)'):
         project.fit()
     assert (

@@ -10,6 +10,8 @@ import test_c13_t4_march as march
 
 from tests.fixtures.project_save.computed_columns import check as check_computed
 
+MEASUREMENT_REFUSAL = r'(?i)measured|observations|new experiment|already.*data'
+
 ROOT = Path(__file__).resolve().parents[3]
 CORPUS = Path(os.environ.get('EDI_CRYSTA_CORPUS_ROOT', ROOT / 'build/crysta-src/tests/fitting'))
 
@@ -26,16 +28,19 @@ def write_input(project, route):
         data = project.experiment.data
         values = list(getattr(data, name))
         values[0] += 0.25
-        setattr(data, name, values)
+        with pytest.raises((ValueError, RuntimeError), match=MEASUREMENT_REFUSAL):
+            setattr(data, name, values)
     elif route == 'structure-replacement':
         project.structure = edi.Project.load(CORPUS / 'si-sepd-s2/project').structure
     elif route == 'data-replacement':
         data = project.experiment.data
-        project.experiment.data = edi.PdTofData(
+        replacement = edi.PdTofData(
             time_of_flight=list(data.axis()),
             intensity_meas=list(data.intensity_meas),
             intensity_meas_su=list(data.intensity_meas_su),
         )
+        with pytest.raises((ValueError, RuntimeError), match=MEASUREMENT_REFUSAL):
+            project.experiment.data = replacement
     elif route == 'exclusions':
         project.experiment.excluded_regions = [(2000, 2100)]
     elif route == 'refused-cell':
@@ -88,20 +93,23 @@ def test_retained_category_rechecks_its_live_owner(tmp_path, route, category):
     )
 
 
-def test_mixed_bank_save_precedes_lazy_recalculation(tmp_path):
-    # This gate checks bank-local freshness, not NCAF physics. The existing
-    # three-point public project keeps both save/read rounds within the tier.
-    source = tmp_path / 'two-bank-input'
+def three_point_input(source):
     march._project(source, None)
-    original = (source / 'experiments/experiment.edi').read_text()
-    # The same zero background is explicit so the independent interpolation
-    # reference reaches authored anchors, without changing the Bragg witness.
-    original += (
+    experiment = source / 'experiments/experiment.edi'
+    text = experiment.read_text() + (
         '\n_background.type line-segment\nloop_\n_background.id\n'
         '_background.position\n_background.intensity\n'
         'left 0 0\nright 180 0\n'
     )
-    (source / 'experiments/experiment.edi').write_text(original)
+    experiment.write_text(text)
+    return text
+
+
+def test_mixed_bank_save_precedes_lazy_recalculation(tmp_path):
+    # The three-point inputs preserve the Bragg witness and give the independent
+    # background interpolation check explicit anchors on both banks.
+    source = tmp_path / 'two-bank-input'
+    original = three_point_input(source)
     assert original.startswith('data_experiment\n'), (
         'the two-bank control must duplicate the declared three-point bank exactly'
     )
@@ -143,7 +151,14 @@ def test_mixed_bank_save_precedes_lazy_recalculation(tmp_path):
 
 @pytest.mark.parametrize('route', ['parameter', 'measured', 'measured-su'])
 def test_equal_write_stales_before_read_then_recalculates(tmp_path, route):
-    project = edi.Project.load(CORPUS / 'si-sepd-s2/project')
+    if route == 'parameter':
+        project = edi.Project.load(CORPUS / 'si-sepd-s2/project')
+    else:
+        # Keep the save-and-reopen check within the integration budget. The
+        # non-equal measured-write cases below still use the full TOF corpus.
+        source = tmp_path / 'measured-input'
+        three_point_input(source)
+        project = edi.Project.load(source)
     project.analysis.calculate()
     if route == 'parameter':
         parameter = project.experiment.linked_structure.scale
@@ -151,13 +166,20 @@ def test_equal_write_stales_before_read_then_recalculates(tmp_path, route):
     else:
         name = 'intensity_meas' if route == 'measured' else 'intensity_meas_su'
         data = project.experiment.data
-        setattr(data, name, list(getattr(data, name)))
+        before = np.asarray(data.intensity_calc).copy()
+        with pytest.raises((ValueError, RuntimeError), match=MEASUREMENT_REFUSAL):
+            setattr(data, name, list(getattr(data, name)))
     assert '_data.intensity_calc' in saved_text(project, tmp_path / route), (
-        'Save renews held results after an equal dependency write before any non-UI read'
+        'Save retains current results after an equal dependency edit or measured-write refusal'
     )
     check_computed(tmp_path / route / 'saved', edi)
+    if route != 'parameter':
+        np.testing.assert_array_equal(
+            data.intensity_calc, before,
+            err_msg='An equal measured write preserves the current result',
+        )
     assert np.asarray(project.experiment.data.intensity_calc).size, (
-        ' an equal-write non-UI read recalculates rather than returns empty'
+        'An equal-write attempt leaves a usable non-UI calculated column'
     )
 
 
@@ -182,12 +204,17 @@ def test_edited_category_reads_current_or_raises(tmp_path, route, category):
     assert np.asarray(column(project, category)).size, (
         ' freshness witness begins with a published computed unit'
     )
+    before = np.asarray(column(project, category)).copy()
     write_input(project, route)
     if route == 'refused-cell':
         with pytest.raises((ValueError, RuntimeError), match=r'(?i)cell|calculat|invalid'):
             _ = column(project, category)
         return
     observed = np.asarray(column(project, category))
+    if route in {'measured', 'measured-su', 'data-replacement'}:
+        np.testing.assert_array_equal(
+            observed, before, err_msg='A refused observation write leaves its computed column current'
+        )
     assert observed.size, (
         ' an edited non-UI read computes current rows on this partly included grid'
     )
