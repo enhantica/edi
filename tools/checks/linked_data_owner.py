@@ -20,16 +20,39 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 GATED = ('core', 'lib', 'app', 'cli')
 SUFFIXES = {'.cpp', '.hpp', '.h', '.cc'}
-# The path itself: where these functions are defined, and the one module that calls them.
+# The path itself: each file that defines or calls these functions, and the ones it may name.
+# A name outside its file's list is a route around the path, as a call from any other file is.
 OWNERS = {
-    'core/src/linked_data.cpp',
-    'core/src/online_link.cpp',
-    'core/src/hdf5_blocks.cpp',
-    'core/src/adapter.cpp',
-    'core/include/edi/linked_data.hpp',
-    'core/include/edi/online_link.hpp',
-    'core/include/edi/hdf5_blocks.hpp',
-    'core/include/edi/scan.hpp',
+    'core/src/linked_data.cpp': {
+        'block_copy',
+        'enroll_blocks',
+        'prepare_files',
+        'prepare_scan',
+        'publish_file',
+        'publish_staged',
+        'serve_blocks',
+        'staging_file',
+    },
+    'core/src/online_link.cpp': {
+        'block_copy',
+        'enroll_blocks',
+        'prepare_files',
+        'publish_file',
+        'publish_staged',
+        'staging_file',
+    },
+    'core/include/edi/online_link.hpp': {
+        'block_copy',
+        'enroll_blocks',
+        'prepare_files',
+        'publish_file',
+        'publish_staged',
+        'staging_file',
+    },
+    'core/src/hdf5_blocks.cpp': {'serve_blocks'},
+    'core/include/edi/hdf5_blocks.hpp': {'serve_blocks'},
+    'core/src/adapter.cpp': {'prepare_scan', 'prepare_files'},
+    'core/include/edi/scan.hpp': {'prepare_scan'},
 }
 OWNED = (
     'serve_blocks',
@@ -41,23 +64,25 @@ OWNED = (
     'block_copy',
     'enroll_blocks',
 )
-CALL = re.compile(r'\b(' + '|'.join(OWNED) + r')\s*\(')
+# The name itself, not only a call: a reference to the function is a route as much as a call,
+# and a call whose parenthesis is on the next line is still a call.
+NAME = re.compile(r'\b(' + '|'.join(OWNED) + r')\b')
+PROSE = re.compile(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"', re.DOTALL)
 
 
-def code_of(line: str) -> str:
-    """The line without a trailing ``//`` comment, so prose naming a function is not a call."""
-    at = line.find('//')
-    return line if at < 0 else line[:at]
+def code_of(text: str) -> str:
+    """The text without comments and string literals, line breaks kept: prose is no call."""
+    return PROSE.sub(lambda m: '\n' * m.group(0).count('\n'), text)
 
 
 def calls(path: str, text: str) -> list[str]:
-    """Each call of an owned function in ``text``, as ``path:line: text``; none for an owner."""
-    if path in OWNERS:
-        return []
+    """Each use of an owned function ``path`` may not make, as ``path:line: text``."""
+    allowed = OWNERS.get(path, set())
+    lines = text.splitlines()
     found = []
-    for number, line in enumerate(text.splitlines(), 1):
-        if CALL.search(code_of(line)):
-            found.append(f'{path}:{number}: {line.strip()[:120]}')
+    for number, line in enumerate(code_of(text).splitlines(), 1):
+        if any(name not in allowed for name in NAME.findall(line)):
+            found.append(f'{path}:{number}: {lines[number - 1].strip()[:120]}')
     return found
 
 
@@ -81,16 +106,24 @@ def self_test() -> int:
         (planted, '    edi::online::publish_file(d, n, d, bytes);', 1),
         (planted, '    auto s = edi::nexus::serve_blocks (p, 1, 1, f);', 1),
         (planted, '    edi::prepare_scan(project, members, fetch);', 1),
+        (planted, '    auto prepare = &edi::prepare_scan;', 1),
+        (planted, '    run(edi::online::prepare_files);', 1),
+        (planted, '    edi::online::publish_staged\n        (d, n, s, staged);', 1),
         (planted, '    // prepare_scan( is named in a comment only', 0),
+        (planted, '    /* block_copy(d, n, 1);\n       staging_file(d, n); */ int x = 0;', 0),
+        (planted, '    log("prepare_scan(project) failed");', 0),
         (planted, '    edi::online::prepare_linked_data(project, files, t);', 0),
         ('core/src/linked_data.cpp', '    publish_file(d, n, d, bytes);', 0),
+        ('core/src/adapter.cpp', '    prepare_files(link, members, fetch);', 0),
+        ('core/src/adapter.cpp', '    edi::online::publish_file(d, n, d, bytes);', 1),
+        ('core/src/hdf5_blocks.cpp', '    auto c = block_copy(d, n, 1);', 1),
     ]
     failed = 0
-    for path, line, expected in cases:
-        if len(calls(path, line)) != expected:
+    for path, text, expected in cases:
+        if len(calls(path, text)) != expected:
             print(
-                f'linked_data_owner self-test: {path}: {line!r} '
-                f'gave {len(calls(path, line))}, not {expected}'
+                f'linked_data_owner self-test: {path}: {text!r} '
+                f'gave {len(calls(path, text))}, not {expected}'
             )
             failed += 1
     return 1 if failed else 0
