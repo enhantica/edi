@@ -1,0 +1,97 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Start on the Project page",
+          "text": "Before this: lessons 3.1 and 3.3. This lesson opens an example of its own. Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Search the examples",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco-hrpt**.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-cwl_lbco-hrpt"
+        },
+        {
+          "title": "Open the LBCO example",
+          "text": "Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it.",
+          "page": "project",
+          "target": "examples.open.pd-neut-cwl_lbco-hrpt",
+          "check": "example:pd-neut-cwl_lbco-hrpt"
+        },
+        {
+          "title": "Open the Save project as menu",
+          "text": "Click **Save project as**. The button opens a menu.",
+          "page": "project",
+          "target": "project.saveAs",
+          "tab": "basic",
+          "check": "menu:project.saveAs.h5"
+        },
+        {
+          "title": "Save as a NeXus file",
+          "text": "Choose **As NeXus file…**. A NeXus file is one HDF5 file that holds the whole project.",
+          "page": "project",
+          "target": "project.saveAs.h5",
+          "tab": "basic",
+          "check": "menu-closed:project.saveAs.h5"
+        },
+        {
+          "title": "Name the file lbco.h5",
+          "text": "In the file dialog that opens, save the file as `lbco.h5`. If a `lbco.h5` from an earlier run is there, choose another folder or replace the old file.",
+          "page": "project",
+          "tab": "basic",
+          "check": "saved-as:lbco.h5",
+          "target": ""
+        },
+        {
+          "title": "Check the new location",
+          "text": "**Location** now ends in **lbco.h5**: the project lives in that file, and **Save** writes to it.",
+          "page": "project",
+          "target": "project.location"
+        },
+        {
+          "title": "Open the Load project menu",
+          "text": "Click **Load project**. The button opens a menu.",
+          "page": "project",
+          "target": "project.load",
+          "tab": "basic",
+          "check": "menu:project.load.zip"
+        },
+        {
+          "title": "Open a project file",
+          "text": "Choose **Open project zip…**. Its file dialog lists `.zip` and `.h5` projects.",
+          "page": "project",
+          "target": "project.load.zip",
+          "tab": "basic",
+          "check": "menu-closed:project.load.zip"
+        },
+        {
+          "title": "Open lbco.h5",
+          "text": "In the file dialog that opens, pick **lbco.h5** and open it. **Location** reads the same file as before.",
+          "page": "project",
+          "check": "opened:lbco.h5",
+          "target": ""
+        },
+        {
+          "title": "Fit",
+          "text": "Open the **Analysis** page and press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the result",
+          "expectChi2": 1.3,
+          "text": "**Goodness-of-fit (reduced χ²)** is about 1.30, as the example gives from its folder: the NeXus file holds the same project. Press **Save** to write the fitted values back into `lbco.h5`.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        }
+      ]
+    }
+  ]
+}

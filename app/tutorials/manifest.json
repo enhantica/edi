@@ -448,6 +448,27 @@
       ]
     },
     {
+      "id": "lesson-3.13",
+      "title": "3.13. Save a project as a NeXus file",
+      "description": "Save a project as one NeXus file, open it again and fit it",
+      "project": "temporary",
+      "start": "aside",
+      "completion": [
+        "keep",
+        "discard"
+      ],
+      "stop": "restore-user-project",
+      "tour": "lessons/3.13.json",
+      "tags": [
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "fittingMode:single",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:constant wavelength"
+      ]
+    },
+    {
       "id": "lesson-4.1",
       "title": "4.1. Load reflections and set the experiment",
       "description": "Load single-crystal reflections and choose the ones the fit uses",

@@ -7,6 +7,7 @@
 3.4 3.5	The fitted start is shared, but reporting and correlation checks ask different questions and have distinct results.
 3.6 3.7 3.8 3.9 3.10 3.11	These lessons change one powder technique or data mode at a time, with its own inputs and expected results.
 3.12	Linking data by web address starts from the fitted example and adds one load, so it stays short.
+3.13	Saving as a NeXus file starts from the example and adds one save and one reopen, so it stays short.
 4.1 4.2 4.3	Loading reflections, fitting them and using time-of-flight data have distinct prepared starts and diagnostics.
 5.1 5.2 5.3 5.4 5.5 5.6	The magnetic examples isolate known models, k search, symmetry selection, candidate comparison and fits in different data modes.
 6.1 6.2 6.3 6.4	The examples test separate fit configurations: phases, datasets, detector banks and parameters shared across banks.
