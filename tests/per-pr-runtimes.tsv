@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-06T16:35:00Z
+# measured_utc = 2026-12-07T18:29:06Z
 #
-# Recorded from: carried measurements and focused selector collection
-# Collected tests: 276135; with a reported duration: 94854
+# Recorded from: measured test run (3 node(s) measured once, 197046 banked, 1 stale row(s) dropped)
+# Collected tests: 276135; with a reported duration: 94859
 # Module-scoped fixture costs recorded: 244
 #
 # Breaches are decided PER TIER against the table
@@ -188270,7 +188270,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_experiment_cif_refusal.p
 0.020	tests/integration/py/test_experiment_cif_refusal.py::test_project_experiment_cif_discovery_preserves_main_selection_and_refusal[upper-suffix-underscore]
 0.010	tests/integration/py/test_experiment_cif_refusal.py::test_project_experiment_cif_discovery_preserves_main_selection_and_refusal[upper-suffix-upper]
 0.010	tests/integration/py/test_experiment_cif_refusal.py::test_project_experiment_cif_discovery_preserves_main_selection_and_refusal[upper-suffix-wrapped-row]
-0.020	tests/integration/py/test_experiment_dataset_persistence.py::test_legacy_bundled_lif_opens_without_a_dataset_field
+0.020	tests/integration/py/test_experiment_dataset_persistence.py::test_legacy_bundled_lif_resaves_as_one_block
 UNMEASURED:failed-in-this-run	tests/integration/py/test_experiment_dataset_persistence.py::test_python_wish_experiment_retains_all_banks_after_save
 UNMEASURED:failed-in-this-run	tests/integration/py/test_experiment_descriptions.py::test_description_members_expose_the_effective_probe_defaults[neutron]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_experiment_descriptions.py::test_description_members_expose_the_effective_probe_defaults[xray]

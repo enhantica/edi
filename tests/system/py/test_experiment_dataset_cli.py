@@ -7,8 +7,9 @@ import sys
 import edi
 
 from tests.integration.py.test_experiment_dataset_persistence import (
+    BANKS,
     WISH,
-    assert_dataset_field,
+    assert_experiment_blocks,
     assert_wish,
 )
 
@@ -38,5 +39,5 @@ def test_cli_preserves_datasets_through_calculation_and_save(tmp_path):
     assert result.returncode == 0, (
         'The public CLI opens and saves the WISH setup: ' + result.stderr
     )
-    assert_dataset_field(destination)
+    assert_experiment_blocks(destination, 'wish', BANKS)
     assert_wish(edi.Project.load(destination))

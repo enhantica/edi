@@ -51,11 +51,31 @@ def assert_wish(project):
             )
 
 
-def assert_dataset_field(project_dir):
-    records = [project_dir / 'project.edi', *(project_dir / 'experiments').glob('*.edi')]
-    assert any(
-        re.search(r'(?m)^_experiment\.datasets(?:[ \t]|$)', path.read_text()) for path in records
-    ), 'The saved project declares its ownership in the _experiment.datasets field'
+def assert_experiment_blocks(project_dir, experiment_name, dataset_names):
+    experiment_file = project_dir / 'experiments' / f'{experiment_name}.edi'
+    assert sorted(experiment_file.parent.rglob('*.edi')) == [experiment_file], (
+        f'The project stores its one experiment in {experiment_file.name}'
+    )
+    document = gemmi.cif.read_file(str(experiment_file))
+    assert tuple(block.name for block in document) == dataset_names, (
+        f'{experiment_file.name} holds one data_ block for each dataset in order'
+    )
+    for path in project_dir.rglob('*.edi'):
+        assert not re.search(r'(?im)^[ \t]*_experiment\.datasets(?=\s|$)', path.read_text()), (
+            f'Saving datasets adds no membership field to {path.name}'
+        )
+    return document
+
+
+def cif_values(block, tag):
+    values = []
+    for raw in block.find_values(tag):
+        value = raw if raw in {'.', '?'} else gemmi.cif.as_string(raw)
+        try:
+            values.append(float(value))
+        except ValueError:
+            values.append(value)
+    return values
 
 
 def measured(experiment):
@@ -65,18 +85,15 @@ def measured(experiment):
 
 def test_python_wish_experiment_retains_all_banks_after_save(tmp_path):
     project = edi.Project.load(WISH)
-    assert_wish(project)
     destination = tmp_path / 'python-save'
     project.save_as(destination)
-    assert_dataset_field(destination)
+    assert_experiment_blocks(destination, 'wish', BANKS)
+    assert_wish(project)
     assert_wish(edi.Project.load(destination))
 
 
-def test_legacy_bundled_lif_opens_without_a_dataset_field(tmp_path):
-    assert not any(
-        re.search(r'(?m)^_experiment\.datasets(?:[ \t]|$)', path.read_text())
-        for path in LEGACY.rglob('*.edi')
-    ), 'The retained LiF example exercises the previous format'
+def test_legacy_bundled_lif_resaves_as_one_block(tmp_path):
+    original = assert_experiment_blocks(LEGACY, 'cu_ka', ('cu_ka',))
     project = edi.Project.load(LEGACY)
     assert [experiment.name for experiment in project.experiments] == ['cu_ka'], (
         'A legacy calculation-only project opens with its original experiment identity'
@@ -85,6 +102,16 @@ def test_legacy_bundled_lif_opens_without_a_dataset_field(tmp_path):
     assert not measured(experiment), 'Opening a legacy simulation adds no measured observations'
     destination = tmp_path / 'legacy-save'
     project.save_as(destination)
+    written = assert_experiment_blocks(destination, 'cu_ka', ('cu_ka',))
+    original_block = original.sole_block()
+    written_block = written.sole_block()
+    for item in original_block:
+        tags = [item.pair[0]] if item.pair else item.loop.tags
+        for tag in tags:
+            if tag != '_edi.schema_version':
+                assert cif_values(written_block, tag) == cif_values(original_block, tag), (
+                    f'The resaved legacy block preserves the authored {tag} values'
+                )
     reopened = edi.Project.load(destination)
     assert [experiment.name for experiment in reopened.experiments] == ['cu_ka'], (
         'The legacy calculation-only experiment keeps its identity after a modern save'
