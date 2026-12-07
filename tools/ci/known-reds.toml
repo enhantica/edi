@@ -394,34 +394,6 @@ reason = "Help and warnings fail the shared tooltip ownership checks."
 expires = 2026-12-13
 
 [[test]]
-nodeid = "tests/integration/py/test_ci_platform_shards.py::test_edi_reports_receive_every_shard_and_static_failure[Linux]"
-platforms = ["macOS", "Windows"]
-owner = "slot B"
-reason = "The CI report dependency check rejects the nightly-run condition."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/integration/py/test_ci_platform_shards.py::test_edi_reports_receive_every_shard_and_static_failure[Windows]"
-platforms = ["macOS", "Windows"]
-owner = "slot B"
-reason = "The CI report dependency check rejects the nightly-run condition."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/integration/py/test_ci_platform_shards.py::test_edi_reports_receive_every_shard_and_static_failure[macOS]"
-platforms = ["macOS", "Windows"]
-owner = "slot B"
-reason = "The CI report dependency check rejects the nightly-run condition."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/integration/py/test_ci_platform_shards.py::test_edi_shard_fanout_follows_changed_counts_in_the_one_table[macOS]"
-platforms = ["macOS", "Windows"]
-owner = "slot B"
-reason = "The shard fan-out check rejects the macOS routing condition."
-expires = 2026-12-13
-
-[[test]]
 nodeid = "tests/system/app/test_disabled_phase_projection.py::test_active_phase_projection_reaches_every_scientific_consumer"
 platforms = ["Linux"]
 owner = "slot B"
