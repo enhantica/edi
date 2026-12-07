@@ -33,7 +33,7 @@
         },
         {
           "title": "Read the symmetry modes",
-          "text": "**Symmetry modes** lists the magnetic modes of the parent group Pnma, grouped by irrep and direction. Find **m2(a)** under **mY1 (a)**. Its **Amplitude** starts at 14.21 μB.",
+          "text": "**Symmetry modes** lists the magnetic modes of the parent group Pnma, grouped by irrep and direction. Find **m2(a)** under **mY1 (a)**. Its **Amplitude** starts at 14.21 μB. The **mΓ3⁻ (a)** amplitudes stay at zero.",
           "page": "structure",
           "target": "symmetryModes.list",
           "tab": "basic"

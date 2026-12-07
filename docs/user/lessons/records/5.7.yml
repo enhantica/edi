@@ -121,12 +121,13 @@ steps:
   callouts:
   - title: Read the symmetry modes
     text: '**Symmetry modes** lists the magnetic modes of the parent group Pnma, grouped by irrep and direction.
-      Find **m2(a)** under **mY1 (a)**. Its **Amplitude** starts at 14.21 μB.'
+      Find **m2(a)** under **mY1 (a)**. Its **Amplitude** starts at 14.21 μB. The **mΓ3⁻ (a)** amplitudes stay at zero.'
     page: structure
     target: symmetryModes.list
     tab: basic
   explain: 'The magnetic group is P2₁''/c (BNS). The moments are described by 18 magnetic modes of the parent group Pnma,
-    from the irreps mY1 and mGM4-. Each amplitude is a size in μB, and the moments of the sites follow from the amplitudes.
+    from the irreps mY1, mGM4- and mGM3-. The mGM3- amplitudes stay at zero. Each amplitude is in μB, and the site
+    moments follow from the amplitudes.
     Mode 2, the second mY1 mode, starts at 14.21 μB.'
 - id: step-03
   action: Inspect the displacive modes.
