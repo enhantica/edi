@@ -48,6 +48,9 @@ EaElements.GroupBox {
         return after;
     }
 
+    property string titleHelp: ""
+    titleToolTip: pinHover.hovered ? "" : titleHelp
+
     // The name a pin is remembered by, between sessions.
     property string pinKey: objectName
     readonly property bool pinned: pinKey !== "" && Preferences.pinnedGroups.split(",").includes(pinKey)
