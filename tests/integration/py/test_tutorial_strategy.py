@@ -127,7 +127,7 @@ project.analysis.fit()
 for point in experiment.background:
     point.intensity.free = True
 project.analysis.fit()
-experiment.peak.broad_gauss_u.free = True
+experiment.instrument_profile.broad_gauss_u.free = True
 project.analysis.fit()
 """
 
@@ -165,14 +165,14 @@ def test_strategy_observer_refuses_each_withdrawn_or_non_cumulative_route(escape
         )
     elif escape == 'accepted-fixed':
         broken = GOOD.replace(
-            'experiment.peak.broad_gauss_u.free',
+            'experiment.instrument_profile.broad_gauss_u.free',
             'experiment.scale.free = False\nexperiment.instrument_profile.broad_gauss_u.free',
         )
     elif escape == 'reset-all':
         broken = GOOD.replace(
-            'experiment.peak.broad_gauss_u.free',
+            'experiment.instrument_profile.broad_gauss_u.free',
             'for parameter in project.free_parameters:\n    parameter.free = False\n'
-            'experiment.peak.broad_gauss_u.free',
+            'experiment.instrument_profile.broad_gauss_u.free',
         )
     elif escape == 'fix-free-between-fits':
         broken = GOOD + (
@@ -340,7 +340,7 @@ project.analysis.fit()
 def test_group_action_observer_keeps_actual_partial_groups_distinct_from_whole_groups():
     population = AppPopulation(type('Project', (), {'structures': [], 'experiments': []})())
     for label in ['U', 'V', 'W', 'X', 'Y']:
-        path = 'experiment.peak.' + label
+        path = 'experiment.instrument_profile.' + label
         population[path] = ('peak widths', 'bank')
         population.table_members[label] = {path}
     subset = '\n'.join('Tick **Free** for **' + label + '**.' for label in ['U', 'V', 'W', 'Y'])

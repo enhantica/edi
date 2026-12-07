@@ -15,13 +15,9 @@ PEAK_PARAMETERS = (
     'broad_gauss_sigma_0',
     'broad_gauss_sigma_1',
     'broad_gauss_sigma_2',
-    'broad_gauss_size',
-    'broad_gauss_strain',
     'broad_lorentz_gamma_0',
     'broad_lorentz_gamma_1',
     'broad_lorentz_gamma_2',
-    'broad_lorentz_size',
-    'broad_lorentz_strain',
     'rise_alpha_0',
     'rise_alpha_1',
     'decay_beta_0',
@@ -51,8 +47,12 @@ def _parameters(project: Any) -> list[tuple[str, Any]]:
         )
     experiment = project.experiment
     found.extend(
-        (f'experiment.peak.{name}', getattr(experiment.instrument_profile, name))
+        (f'experiment.instrument_profile.{name}', getattr(experiment.instrument_profile, name))
         for name in PEAK_PARAMETERS
+    )
+    found.extend(
+        (f'experiment.microstructure.{name}', getattr(experiment.microstructure[0], name))
+        for name in ('size_gauss', 'strain_gauss', 'size_lorentz', 'strain_lorentz')
     )
     found.extend(
         (f'experiment.instrument.{name}', getattr(experiment.instrument, name))

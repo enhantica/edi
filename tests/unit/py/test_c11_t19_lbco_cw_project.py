@@ -28,7 +28,7 @@ SHAPE_B_FREE_PATHS = {
     *COMMON_FREE_PATHS,
     *(f'structure.atom_sites[{label}].adp_iso' for label in ('La', 'Ba', 'Co', 'O')),
     *(
-        f'experiment.peak.{name}'
+        f'experiment.instrument_profile.{name}'
         for name in (
             'broad_gauss_u',
             'broad_gauss_v',

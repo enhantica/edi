@@ -34,7 +34,7 @@ profile='\n'.join(['_peak_profile.function tof_jorgensen_von_dreele',
 for file in (scratch/'experiments').glob('*.edi'):
     file.write_text(file.read_text().replace('_peak.type tof-jorgensen',profile))
 project=edi.Project.load(scratch)
-project.experiment.peak.broad_lorentz_gamma_0.value=0.37
+project.experiment.instrument_profile.broad_lorentz_gamma_0.value=0.37
 grid=np.linspace(21600.0,23780.0,149)
 values=calculate_on_grid(edi,project,grid)
 print(json.dumps({'lanes':lanes(),'calls':count(),'values':values.tolist()}))

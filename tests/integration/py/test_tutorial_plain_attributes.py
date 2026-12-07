@@ -168,12 +168,14 @@ def test_all_copyable_tutorial_and_docs_code_uses_explicit_attributes(surface):
         'import builtins as b\nb.getattr(experiment.peak, "u").free = True',
         'fetch = getattr\nfetch(experiment.peak, "u").free = True',
         'from builtins import getattr as fetch\nfetch(experiment.peak, "u").free = True',
-        'for name in ("u", "v"):\n    experiment.peak[name].free = True',
+        'for name in ("u", "v"):\n    experiment.instrument_profile[name].free = True',
         (
             'for name in ("u", "v"):\n    parameter = vars(experiment.peak)[name]\n'
             '    parameter.free = True'
         ),
-        ('names = ("u", "v")\nfor name in names:\n    experiment.peak[name].free = True'),
+        (
+            'names = ("u", "v")\nfor name in names:\n    experiment.instrument_profile[name].free = True'
+        ),
     ],
 )
 def test_plain_attribute_observer_refuses_dynamic_access_and_string_loop_escapes(escape):
