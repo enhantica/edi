@@ -1442,10 +1442,11 @@ void sync_atom_site_aniso(Structure& s) {
 void complete_atom_site_aniso(Structure& s) {
     const crysta::CellMetric metric = crysta::CellMetric::from_cell(completed_cell(s));
     // A type IV structure's tensors are tied by crysta's one completion (ADR-0137 B3, B8), not site by site.
-    std::optional<crysta::CompletedMagnetic> magnetic;
+    std::unique_ptr<crysta::CompletedMagnetic> magnetic;
     if (letter_source(s) == LetterSource::Magnetic) {
         try {
-            magnetic.emplace(crysta::complete_magnetic(to_crysta_structure(s)));
+            // NOLINTNEXTLINE(modernize-make-unique) — completion owns a non-movable structure.
+            magnetic.reset(new crysta::CompletedMagnetic(crysta::complete_magnetic(to_crysta_structure(s))));
         } catch (const std::exception&) {
             // a structure crysta refuses keeps its components; the edit that made it is refused elsewhere
         }
