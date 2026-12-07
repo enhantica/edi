@@ -45,7 +45,7 @@ def load(api, root):
             'limit',
             False,
             'experiments/bank.edi',
-            '_peak.asym_beba_limit',
+            '_instrument_profile.asym_bb_limit',
             '150(2)',
             150,
             2,
@@ -123,7 +123,7 @@ def test_descriptor_python_refusal_uses_shared_reason(api, tmp_path, case):
     parameter = (
         experiment.extinction.crystal_radius
         if case == 'radius'
-        else experiment.peak.asym_beba_limit
+        else experiment.instrument_profile.asym_bb_limit
     )
     with pytest.raises(ValueError, match=re.escape(DESCRIPTOR)):
         parameter.free = True

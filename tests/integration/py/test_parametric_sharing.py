@@ -90,7 +90,7 @@ def test_shared_group_round_trip_and_inactive_mode(tmp_path, path, free):
 @pytest.mark.parametrize('free_index', [0, 1], ids=['fixed-clicked', 'free-clicked'])
 def test_new_mixed_shared_group_keeps_any_free_and_the_clicked_value(tmp_path, free_index):
     project = engine.Project.load(cases.model(tmp_path / 'source'))
-    path = 'peak.broad_gauss_w'
+    path = 'instrument_profile.broad_gauss_w'
     members = [cases.parameter(project, bank, path) for bank in cases.BANKS]
     for index, member in enumerate(members):
         member.free = index == free_index
@@ -113,32 +113,39 @@ def test_loaded_group_preserves_selected_member(tmp_path):
     root = cases.model(tmp_path / 'source')
     first = root / 'experiments/0_zeta.edi'
     first.write_text(
-        first.read_text().replace('_peak.broad_gauss_w 0.15', '_peak.broad_gauss_w 0.45()')
+        first.read_text().replace(
+            '_peak.broad_gauss_w 0.15', '_instrument_profile.broad_gauss_w 0.45()'
+        )
     )
     third = root / 'experiments/2_third.edi'
     third.write_text(
-        third.read_text().replace('_peak.broad_gauss_w 0.15', '_peak.broad_gauss_w 0.85')
+        third.read_text().replace(
+            '_peak.broad_gauss_w 0.15', '_instrument_profile.broad_gauss_w 0.85'
+        )
     )
-    cases.append_shared(root, ['third.peak.broad_gauss_w'])
+    cases.append_shared(root, ['third.instrument_profile.broad_gauss_w'])
     project = engine.Project.load(root)
     project.save_as(tmp_path / 'saved')
     text = (tmp_path / 'saved/analysis/analysis.edi').read_text()
-    assert shared_group_names(text, 'peak.broad_gauss_w') == ['third.peak.broad_gauss_w'], (
-        'Saving a loaded group preserves exactly the persisted member name'
-    )
-    assert [project.experiments[bank].peak.broad_gauss_w.free for bank in cases.BANKS] == [
-        True
-    ] * 3, 'A mixed loaded group is free if any saved copy was free'
-    assert [project.experiments[bank].peak.broad_gauss_w.value for bank in cases.BANKS] == [
-        0.85
-    ] * 3, 'A mixed loaded group takes the persisted member value'
+    assert shared_group_names(text, 'instrument_profile.broad_gauss_w') == [
+        'third.instrument_profile.broad_gauss_w'
+    ], 'Saving a loaded group preserves exactly the persisted member name'
+    assert [
+        project.experiments[bank].instrument_profile.broad_gauss_w.free for bank in cases.BANKS
+    ] == [True] * 3, 'A mixed loaded group is free if any saved copy was free'
+    assert [
+        project.experiments[bank].instrument_profile.broad_gauss_w.value for bank in cases.BANKS
+    ] == [0.85] * 3, 'A mixed loaded group takes the persisted member value'
 
 
 def test_user_dependent_blocks_sharing_without_changing_constraints(tmp_path):
     root = cases.model(tmp_path / 'source')
     prior.relations(
         root,
-        [('dependent', 'zeta.peak.broad_gauss_w'), ('source', 'alpha.peak.broad_gauss_w')],
+        [
+            ('dependent', 'zeta.instrument_profile.broad_gauss_w'),
+            ('source', 'alpha.instrument_profile.broad_gauss_w'),
+        ],
         ['dependent = source * 2'],
     )
     analysis_file = root / 'analysis/analysis.edi'
@@ -153,9 +160,10 @@ def test_user_dependent_blocks_sharing_without_changing_constraints(tmp_path):
     baseline = (tmp_path / 'before' / analysis).read_bytes()
     for bank in cases.BANKS:
         with pytest.raises((ValueError, RuntimeError), match=r'constraint.*width_tie'):
-            project.experiments[bank].peak.broad_gauss_w.shared = True
+            project.experiments[bank].instrument_profile.broad_gauss_w.shared = True
         assert all(
-            not project.experiments[member].peak.broad_gauss_w.shared for member in cases.BANKS
+            not project.experiments[member].instrument_profile.broad_gauss_w.shared
+            for member in cases.BANKS
         ), 'A dependent member prevents sharing the entire group from any member'
 
     project.save_as(tmp_path / 'after')

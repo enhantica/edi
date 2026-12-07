@@ -145,7 +145,7 @@ def require_frozen_simulation_roundtrip(model, tmp_path):
 
 def require_profile_replacement_roundtrip(source, tmp_path):
     model = engine.Project.load(source)
-    assert hasattr(model.experiments[0].peak, 'mixing_eta_0'), (
+    assert hasattr(model.experiments[0].instrument_profile, 'mixing_eta_0'), (
         'The replacement for the retired combined profile must select Npr5 mixing'
     )
     first = observe(source, tmp_path / 'first')

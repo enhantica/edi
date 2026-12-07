@@ -326,10 +326,13 @@ def test_single_experiment_keeps_legacy_file_and_refuses_foreign_sidecar(tmp_pat
 
 def test_single_structure_cross_bank_equality_has_joint_free_count_and_covariance(tmp_path):
     root = cases.base_project(tmp_path / 'joint')
-    aliases = [('leader', 'zeta.peak.broad_gauss_w'), ('follower', 'alpha.peak.broad_gauss_w')]
+    aliases = [
+        ('leader', 'zeta.instrument_profile.broad_gauss_w'),
+        ('follower', 'alpha.instrument_profile.broad_gauss_w'),
+    ]
     cases.relations(root, aliases, ['follower = leader'])
     project = engine.Project.load(root)
-    project.experiments['zeta'].peak.broad_gauss_w.free = True
+    project.experiments['zeta'].instrument_profile.broad_gauss_w.free = True
     project.analysis.calculate()
     for bank_index, bank in enumerate(cases.BANKS):
         data = project.experiments[bank].data
@@ -346,8 +349,8 @@ def test_single_structure_cross_bank_equality_has_joint_free_count_and_covarianc
     assert len(free) == 4, (
         'One cell, two independent scales and one shared width make four independent columns'
     )
-    a = project.experiments['zeta'].peak.broad_gauss_w
-    b = project.experiments['alpha'].peak.broad_gauss_w
+    a = project.experiments['zeta'].instrument_profile.broad_gauss_w
+    b = project.experiments['alpha'].instrument_profile.broad_gauss_w
     assert b.value == a.value, 'An equality follower must have its leader value'
     assert b.uncertainty == a.uncertainty, (
         'An equality follower must have its leader joint propagated uncertainty'

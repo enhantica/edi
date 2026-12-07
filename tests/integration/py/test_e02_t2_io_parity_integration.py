@@ -35,13 +35,13 @@ PEAK_PARAMETER_NAMES = (
     'broad_gauss_sigma_0',
     'broad_gauss_sigma_1',
     'broad_gauss_sigma_2',
-    'broad_gauss_size',
-    'broad_gauss_strain',
+    'size_gauss',
+    'strain_gauss',
     'broad_lorentz_gamma_0',
     'broad_lorentz_gamma_1',
     'broad_lorentz_gamma_2',
-    'broad_lorentz_size',
-    'broad_lorentz_strain',
+    'size_lorentz',
+    'strain_lorentz',
 )
 INSTRUMENT_PARAMETER_NAMES = (
     'calib_d_to_tof_offset',
@@ -85,9 +85,9 @@ def _as_sequence(value: object) -> list[object]:
 
 def _peak_type_token(value: object) -> str:
     return {
-        'PeakProfileTypeEnum.TOF_JORGENSEN': 'tof-jorgensen',
-        'PeakProfileTypeEnum.TOF_JORGENSEN_VON_DREELE': 'tof-jorgensen-von-dreele',
-        'PeakProfileTypeEnum.CWL_TCH_PSEUDO_VOIGT': 'cwl-tch-pseudo-voigt',
+        'PeakProfileTypeEnum.TOF_JORGENSEN': 'tof_jorgensen',
+        'PeakProfileTypeEnum.TOF_JORGENSEN_VON_DREELE': 'tof_jorgensen_von_dreele',
+        'PeakProfileTypeEnum.CWL_TCH_PSEUDO_VOIGT': 'cwl_tch_pseudo_voigt',
     }[str(value)]
 
 
@@ -119,11 +119,15 @@ def _project_snapshot(project: object) -> dict[str, object]:
     for experiment in _as_sequence(project.experiments):
         name = str(experiment.name)
         prefix = f'experiments[{name}].'
-        metadata[prefix + 'peak.type'] = _peak_type_token(experiment.peak.type)
+        metadata[prefix + 'peak_profile.function'] = _peak_type_token(
+            experiment.peak_profile.function
+        )
         metadata[prefix + 'instrument.setup_twotheta_bank'] = float(
             experiment.instrument.setup_twotheta_bank.value
         )
-        metadata[prefix + 'peak.cutoff_fwhm'] = float(experiment.peak.cutoff_fwhm)
+        metadata[prefix + 'peak_profile.cutoff_widths'] = float(
+            experiment.peak_profile.cutoff_widths
+        )
         metadata[prefix + 'dataset_weight'] = float(experiment.dataset_weight)
         metadata[prefix + 'excluded_regions'] = [
             [float(start), float(end)] for start, end in experiment.excluded_regions
@@ -131,10 +135,10 @@ def _project_snapshot(project: object) -> dict[str, object]:
         parameters.extend(
             [
                 prefix + 'peak.' + parameter_name,
-                *_parameter_triplet(getattr(experiment.peak, parameter_name)),
+                *_parameter_triplet(getattr(experiment.instrument_profile, parameter_name)),
             ]
             for parameter_name in PEAK_PARAMETER_NAMES
-            if hasattr(experiment.peak, parameter_name)
+            if hasattr(experiment.instrument_profile, parameter_name)
         )
         parameters.extend(
             [

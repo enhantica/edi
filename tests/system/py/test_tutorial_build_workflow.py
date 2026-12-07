@@ -43,10 +43,10 @@ def test_structure_built_step_by_step_fits_without_blank_model_objects():
     experiment = project.experiments['hrpt']
     experiment.instrument.setup_wavelength = 1.494
     experiment.instrument.calib_twotheta_offset = 0.6
-    experiment.peak.broad_gauss_u = 0.1
-    experiment.peak.broad_gauss_v = -0.1
-    experiment.peak.broad_gauss_w = 0.1
-    experiment.peak.broad_lorentz_y = 0.1
+    experiment.instrument_profile.broad_gauss_u = 0.1
+    experiment.instrument_profile.broad_gauss_v = -0.1
+    experiment.instrument_profile.broad_gauss_w = 0.1
+    experiment.instrument_profile.broad_lorentz_y = 0.1
     assert hasattr(experiment.excluded_regions, 'create'), (
         'A code-built experiment must support app-style excluded regions'
     )

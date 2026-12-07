@@ -16,9 +16,9 @@ PROJECT = corpus_case_dir('ncaf-wish-3bank-s5') / 'project'
 KEY_ABSENT = FIXTURE / 'key_absent_project'
 TYPE_NONE = FIXTURE / 'type_none_project'
 LORENTZ_TAGS = (
-    '_peak.broad_lorentz_gamma_0',
-    '_peak.broad_lorentz_gamma_1',
-    '_peak.broad_lorentz_gamma_2',
+    '_instrument_profile.broad_lorentz_gamma_0',
+    '_instrument_profile.broad_lorentz_gamma_1',
+    '_instrument_profile.broad_lorentz_gamma_2',
     '_peak.broad_lorentz_size',
     '_peak.broad_lorentz_strain',
 )
@@ -61,9 +61,9 @@ def test_c09_t6_jvd_and_absorption_load_with_nontrivial_parameter_states() -> No
         'wish_5_6',
     ]
     for experiment in project.experiments:
-        assert experiment.peak.type == edi.PeakProfileTypeEnum.TOF_JORGENSEN_VON_DREELE, (
-            'the JVD project must retain its exact peak selector'
-        )
+        assert (
+            experiment.peak_profile.function == edi.PeakProfileTypeEnum.TOF_JORGENSEN_VON_DREELE
+        ), 'the JVD project must retain its exact peak selector'
         assert experiment.absorption.type == 'cylinder'
         assert experiment.absorption.abscor1 is not None
         assert not hasattr(experiment.absorption, 'abscor2'), (
@@ -76,19 +76,22 @@ def test_c09_t6_jvd_and_absorption_load_with_nontrivial_parameter_states() -> No
             'broad_lorentz_gamma_0',
             'broad_lorentz_gamma_1',
             'broad_lorentz_gamma_2',
-            'broad_lorentz_size',
-            'broad_lorentz_strain',
         ):
-            assert getattr(experiment.peak, field) is not None
+            assert getattr(experiment.instrument_profile, field) is not None
+
+        for field in ('size_lorentz', 'strain_lorentz'):
+            assert getattr(experiment.microstructure[0], field) is not None, (
+                'Each historical JvD sample width must be present on the linked phase'
+            )
 
     wish_2, wish_4, wish_5 = project.experiments
-    assert _triplet(wish_2.peak.broad_lorentz_gamma_1) == (
+    assert _triplet(wish_2.instrument_profile.broad_lorentz_gamma_1) == (
         1.6846,
         pytest.approx(0.001),
         True,
     )
-    assert _triplet(wish_4.peak.broad_lorentz_gamma_1) == (0.0, 0.0, False)
-    assert _triplet(wish_5.peak.broad_lorentz_gamma_1) == (0.0019, 0.0, False)
+    assert _triplet(wish_4.instrument_profile.broad_lorentz_gamma_1) == (0.0, 0.0, False)
+    assert _triplet(wish_5.instrument_profile.broad_lorentz_gamma_1) == (0.0019, 0.0, False)
     assert all(
         _triplet(experiment.absorption.abscor1) == (0.0, 1.0, True)
         for experiment in project.experiments
@@ -101,7 +104,7 @@ def test_c09_t6_jvd_requires_each_lorentzian_field(tmp_path: Path, tag: str) -> 
     line = next(
         line
         for line in source.read_text(encoding='utf-8').splitlines()
-        if line.startswith(tag + ' ')
+        if line.startswith(tag.replace('_instrument_profile.', '_peak.') + ' ')
     )
     malformed = _copy_with_replacement(tmp_path, old=line + '\n', new='')
     with pytest.raises(edi.IoError) as captured:
@@ -118,7 +121,10 @@ def test_c09_t6_pure_jorgensen_rejects_mixed_lorentzian_body(tmp_path: Path) -> 
         source=source,
         experiment='wish_5_6',
         old='_peak.type tof-jorgensen\n',
-        new='_peak.broad_lorentz_gamma_0 1.25\n_peak.type tof-jorgensen\n',
+        new=(
+            '_instrument_profile.broad_lorentz_gamma_0 1.25\n'
+            '_peak_profile.function tof_jorgensen\n'
+        ),
     )
     with pytest.raises(edi.IoError, match=r'(?i)(jorgensen|lorentz|mixed|peak)'):
         edi.Project.load(malformed)
@@ -129,7 +135,7 @@ def test_c09_t6_unknown_peak_selector_names_registration_contract(tmp_path: Path
         tmp_path,
         experiment='wish_5_6',
         old='_peak.type tof-jorgensen-von-dreele',
-        new='_peak.type unknown-profile',
+        new='_peak_profile.function unknown-profile',
     )
     with pytest.raises(edi.IoError) as captured:
         edi.Project.load(malformed)

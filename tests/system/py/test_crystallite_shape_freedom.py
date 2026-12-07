@@ -73,7 +73,7 @@ def _unrelated(project):
     return [
         (parameter.name, parameter.free)
         for parameter in project.parameters
-        if parameter.name not in TERMS | {'broad_gauss_size', 'broad_lorentz_size'}
+        if parameter.name not in TERMS | {'size_gauss', 'size_lorentz'}
     ]
 
 
@@ -83,7 +83,7 @@ def test_size_model_switch_starts_shape_parameters_fixed(tmp_path, setting):
     project = edi.Project.load(initial)
     row = _shape(project)
     before = _unrelated(project)
-    assert row.broad_lorentz_size.free and {free for _, free in before} == {True, False}, (
+    assert row.size_lorentz.free and {free for _, free in before} == {True, False}, (
         'The switch input has an active size flag and both free and fixed unrelated parameters.'
     )
     row.size_model = 'shape'

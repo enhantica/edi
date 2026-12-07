@@ -697,7 +697,7 @@ def test_loaded_settings_reject_comment_and_ignored_metadata_tokens(project_copy
     assert 'broad_gauss_sigma_1' in settings, (
         ' real peak parameters must appear as consumed tokens'
     )
-    assert 'tof-jorgensen-von-dreele' in settings, ' loaded type values must be exercise tokens'
+    assert 'tof_jorgensen_von_dreele' in settings, ' loaded type values must be exercise tokens'
 
 
 @pytest.mark.parametrize('replacement', ['7.25(1)', '5.0'])
@@ -706,11 +706,14 @@ def test_loaded_settings_preserve_value_and_refined_state(project_copy, replacem
     before = module.loaded_settings(project_copy)
     file = project_copy / 'experiments/sepd.edi'
     text = file.read_text()
-    assert '_peak.broad_gauss_sigma_1 5.0()' in text, (
+    assert '_instrument_profile.broad_gauss_sigma_1 5.0()' in text, (
         ' independent Si seed must have the declared starting parameter'
     )
     file.write_text(
-        text.replace('_peak.broad_gauss_sigma_1 5.0()', f'_peak.broad_gauss_sigma_1 {replacement}')
+        text.replace(
+            '_instrument_profile.broad_gauss_sigma_1 5.0()',
+            f'_instrument_profile.broad_gauss_sigma_1 {replacement}',
+        )
     )
     after = module.loaded_settings(project_copy)
     assert before['broad_gauss_sigma_1'] != after['broad_gauss_sigma_1'], (
@@ -744,8 +747,8 @@ def test_loaded_settings_keep_multiple_occurrences_distinguishable(project_copy,
     selected = first.parent / changed_file
     selected.write_text(
         selected.read_text().replace(
-            '_peak.broad_gauss_sigma_1 5.0()',
-            '_peak.broad_gauss_sigma_1 7.25(1)',
+            '_instrument_profile.broad_gauss_sigma_1 5.0()',
+            '_instrument_profile.broad_gauss_sigma_1 7.25(1)',
         )
     )
     after = module.loaded_settings(project_copy)

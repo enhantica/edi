@@ -77,7 +77,7 @@ def structure_document(setting, phase='phase', *, dilation=1.0):
 def _experiment(setting, shape, freedom, *, switch):
     experiment = """\
 data_pattern
-_edi.schema_version 5
+_edi.schema_version 6
 _experiment_type.sample_form powder
 _experiment_type.beam_mode 'constant wavelength'
 _experiment_type.radiation_probe xray
@@ -88,13 +88,13 @@ _scattering_source.xray_dispersion none
 _instrument.setup_wavelength 1.54056
 _instrument.setup_polarization_coefficient 0.5
 _instrument.setup_monochromator_twotheta 0
-_peak.type cwl-tch-pseudo-voigt
-_peak.broad_gauss_u 0.01
-_peak.broad_gauss_v 0
-_peak.broad_gauss_w 0.01
-_peak.broad_lorentz_x 0
-_peak.broad_lorentz_y 0
-_peak.cutoff_fwhm 20
+_peak_profile.function cwl_tch_pseudo_voigt
+_instrument_profile.broad_gauss_u 0.01
+_instrument_profile.broad_gauss_v 0
+_instrument_profile.broad_gauss_w 0.01
+_instrument_profile.broad_lorentz_x 0
+_instrument_profile.broad_lorentz_y 0
+_peak_profile.cutoff_widths 20
 _absorption.type none
 """
     # Instrument and phase scale provide both fixed and free survivors of a shape switch.
@@ -107,10 +107,10 @@ _absorption.type none
     }
     if switch:
         models.update(
-            broad_gauss_size='0',
-            broad_lorentz_size='0.25()',
-            broad_gauss_strain='0',
-            broad_lorentz_strain='0.01()',
+            size_gauss='0',
+            size_lorentz='0.25()',
+            strain_gauss='0',
+            strain_lorentz='0.01()',
         )
     experiment += cif_loop('microstructure', [models])
     if not switch:
@@ -205,15 +205,15 @@ WRITE_CASES = {
                 'structure_id': 'wide',
                 'size_model': 'isotropic',
                 'strain_model': 'none',
-                'broad_gauss_size': '0.012',
-                'broad_lorentz_size': '0.076',
+                'size_gauss': '0.012',
+                'size_lorentz': '0.076',
             },
             {
                 'structure_id': 'strained',
                 'size_model': 'none',
                 'strain_model': 'isotropic',
-                'broad_gauss_strain': '0.009',
-                'broad_lorentz_strain': '0.028',
+                'strain_gauss': '0.009',
+                'strain_lorentz': '0.028',
             },
             {
                 'structure_id': 'harmonic',

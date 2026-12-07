@@ -25,11 +25,11 @@ ABSORPTION_FIXTURE = ROOT / 'tests/fixtures/c09_t6_ncaf_5bank_absorption'
 CASES = FIXTURE / 'cases'
 MANIFEST = FIXTURE / 'manifest.json'
 CW_FIELDS = (
-    'peak.broad_gauss_u',
-    'peak.broad_gauss_v',
-    'peak.broad_gauss_w',
-    'peak.broad_lorentz_x',
-    'peak.broad_lorentz_y',
+    'instrument_profile.broad_gauss_u',
+    'instrument_profile.broad_gauss_v',
+    'instrument_profile.broad_gauss_w',
+    'instrument_profile.broad_lorentz_x',
+    'instrument_profile.broad_lorentz_y',
     'instrument.setup_wavelength',
     'instrument.calib_twotheta_offset',
 )
@@ -177,18 +177,18 @@ def test_c11_t4_forbidden_family_tags_name_selector_and_crossing_tag(
     """A family crossing is diagnostic at edi's boundary, not deferred to crysta."""
     crossings = {
         'cwl_with_tof_tag': (
-            'cwl-tch-pseudo-voigt',
+            'cwl_tch_pseudo_voigt',
             '_instrument.calib_d_to_tof_linear',
         ),
         'tof_with_cw_tag': (
-            'tof-jorgensen',
+            'tof_jorgensen',
             '_instrument.setup_wavelength',
         ),
     }
     for case, (peak_type, crossing_tag) in crossings.items():
         accepted, message = _classification(tmp_path / case, case)
         assert accepted is False
-        assert '_peak.type' in message
+        assert '_peak_profile.function' in message
         assert peak_type in message
         assert crossing_tag in message
 

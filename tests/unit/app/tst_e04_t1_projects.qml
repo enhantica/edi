@@ -216,7 +216,7 @@ TestCase {
                 verify(SettingsProof.key(show, Qt.Key_Return), "The text selector commits Everything through real input");
                 tryCompare(Preferences, "textShow", "everything", 1000, "Measured reflections appear under Everything");
             }
-            const field = frozen.singleCrystal ? (frozen.loops.refln ? "_refln.index_h" : "_experiment_type.sample_form") : "_peak.type";
+            const field = frozen.singleCrystal ? (frozen.loops.refln ? "_refln.index_h" : "_experiment_type.sample_form") : "_peak_profile.function";
             textVisible(field, "I19: Experiment Text is populated by the loaded category");
             click("sideBar.tab.basic");
             click("sideBar.tab.extras");

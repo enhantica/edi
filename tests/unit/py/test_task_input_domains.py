@@ -61,7 +61,7 @@ def test_each_catalogue_source_pair_is_exact_and_idempotent(case):
 @pytest.mark.parametrize(
     'change',
     [
-        b'\n_peak.cutoff_fwhm 1.25\n',
+        b'\n_peak_profile.cutoff_widths 1.25\n',
         b'\n_minimizer.descent fast_descent\n',
         b'\n_metadata.description "unrecorded input"\n',
     ],

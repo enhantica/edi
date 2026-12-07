@@ -55,43 +55,43 @@ SEEDED = [
 ]
 
 COMMON = """data_pattern
-_edi.schema_version 5
+_edi.schema_version 6
 _experiment_type.sample_form powder
 _experiment_type.radiation_probe neutron
 _experiment_type.scattering_type bragg
 _experiment_type.dimensionality 1d
 _calculator.type crysta
 _absorption.type none
-_peak.cutoff_fwhm 20
+_peak_profile.cutoff_widths 20
 """
 
 BEAMS = {
     'cw': """_experiment_type.beam_mode 'constant wavelength'
 _instrument.setup_wavelength 1.54056
 _instrument.calib_twotheta_offset 0.033
-_peak.type cwl-tch-pseudo-voigt
-_peak.broad_gauss_u 0.03
-_peak.broad_gauss_v 0
-_peak.broad_gauss_w 0.09
-_peak.broad_lorentz_x 0.016
-_peak.broad_lorentz_y 0.012
+_peak_profile.function cwl_tch_pseudo_voigt
+_instrument_profile.broad_gauss_u 0.03
+_instrument_profile.broad_gauss_v 0
+_instrument_profile.broad_gauss_w 0.09
+_instrument_profile.broad_lorentz_x 0.016
+_instrument_profile.broad_lorentz_y 0.012
 """,
     'tof': """_experiment_type.beam_mode time-of-flight
 _instrument.calib_d_to_tof_linear 7000
 _instrument.calib_d_to_tof_quadratic 0
 _instrument.calib_d_to_tof_offset 17
 _instrument.setup_twotheta_bank 90
-_peak.type tof-jorgensen-von-dreele
-_peak.rise_alpha_0 0.11
-_peak.rise_alpha_1 0
-_peak.decay_beta_0 0.067
-_peak.decay_beta_1 0
-_peak.broad_gauss_sigma_0 1600
-_peak.broad_gauss_sigma_1 0
-_peak.broad_gauss_sigma_2 0
-_peak.broad_lorentz_gamma_0 11
-_peak.broad_lorentz_gamma_1 0
-_peak.broad_lorentz_gamma_2 0
+_peak_profile.function tof_jorgensen_von_dreele
+_instrument_profile.rise_alpha_0 0.11
+_instrument_profile.rise_alpha_1 0
+_instrument_profile.decay_beta_0 0.067
+_instrument_profile.decay_beta_1 0
+_instrument_profile.broad_gauss_sigma_0 1600
+_instrument_profile.broad_gauss_sigma_1 0
+_instrument_profile.broad_gauss_sigma_2 0
+_instrument_profile.broad_lorentz_gamma_0 11
+_instrument_profile.broad_lorentz_gamma_1 0
+_instrument_profile.broad_lorentz_gamma_2 0
 """,
 }
 
@@ -125,14 +125,14 @@ def _rows(mode, phases, family, model, stage):
         row = {'structure_id': 'phase', 'size_model': 'none', 'strain_model': 'none'}
         row[f'{family}_model'] = current
         if current == 'isotropic' and seeded:
-            row['broad_lorentz_size'] = '0.14' if mode == 'cw' else '3.2'
+            row['size_lorentz'] = '0.14' if mode == 'cw' else '3.2'
         rows.append(row)
     if phases == 2:
         rows.append({
             'structure_id': 'spectator',
             'size_model': 'isotropic',
             'strain_model': 'none',
-            'broad_lorentz_size': '0.037' if mode == 'cw' else '0.61',
+            'size_lorentz': '0.037' if mode == 'cw' else '0.61',
         })
     text = cif_loop('microstructure', rows)
     if current == 'shape':

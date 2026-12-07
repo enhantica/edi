@@ -275,7 +275,7 @@ TestCase {
     function test_one_value_notifies_only_its_dependents() {
         const project = example(0);
         const parameterRows = rows(project.parameters);
-        const targetRow = parameterRows.findIndex(r => r.path === "experiment.peak.broad_gauss_u");
+        const targetRow = parameterRows.findIndex(r => r.path === "experiment.instrument_profile.broad_gauss_u");
         verify(targetRow >= 0, "I4: tested parameter exists");
         const target = parameterRows[targetRow].parameter;
         unrelatedParameter = project.currentStructure.cell.lengthA;
@@ -321,7 +321,7 @@ TestCase {
     function test_table_write_shares_parameter_identity() {
         const project = example(0);
         const table = rows(project.parameters);
-        const row = table.findIndex(r => r.path === "experiment.peak.broad_gauss_u");
+        const row = table.findIndex(r => r.path === "experiment.instrument_profile.broad_gauss_u");
         const parameter = table[row].parameter;
         const handle = Probe.watch(parameter);
         verify(Probe.writeRole(project.parameters, row, "value", 0.247), "I6: Analysis table supports value edits");
@@ -334,8 +334,8 @@ TestCase {
         const originalText = exp.text.text;
         const originalProfile = exp.peakType;
         const before = rows(exp.peak).map(r => [r.parameter.name, r.parameter.value, r.parameter.free]);
-        exp.peakType = "cwl-tch-pseudo-voigt-fcj";
-        ordered(fieldNames(exp.peakAsymmetry), ["asym_fcj_1", "asym_fcj_2"], "I17: FCJ fields engage");
+        exp.peakType = "cwl_tch_pseudo_voigt_fcj";
+        ordered(fieldNames(exp.peakAsymmetry), ["asym_fcj_sl", "asym_fcj_dl"], "I17: FCJ fields engage");
         rows(exp.peakAsymmetry).forEach(r => {
             compare(r.parameter.value, 0, "I17: new FCJ field uses loader default");
             verify(!r.parameter.free, "I17: new FCJ field starts fixed");
@@ -344,7 +344,7 @@ TestCase {
         ordered(rows(exp.peak).map(r => [r.parameter.name, r.parameter.value, r.parameter.free]), before, "I17: the TCH and FCJ round trip retains every shared value and free flag");
         tryVerify(() => exp.text.text.includes("_data.intensity_calc"), 5000, "I17: returning to TCH republishes its calculated writer text");
         compare(exp.text.text, originalText, "I17: the TCH and FCJ round trip restores Experiment Text byte for byte");
-        exp.peakType = "cwl-pseudo-voigt-berar-baldinozzi";
+        exp.peakType = "cwl_pseudo_voigt_berar_baldinozzi";
         ordered(fieldNames(exp.peakAsymmetry), Oracle.frozen.profiles[exp.peakType].slice(5), "I17: BeBa replaces FCJ");
         compare(rows(exp.peakAsymmetry)[4].parameter.value, 180, "I17: BeBa limit loader default");
         verify(!exp.text.text.includes("_peak.asym_fcj_"), "I17: disengaged fields disappear from persisted Text");
@@ -369,10 +369,10 @@ TestCase {
         ordered(rows(project.analysis.jointWeights).map(r => [r.experiment, r.weight]), [["hrpt", 1]], "Inactive joint weights remain in the model while their category and scan categories are hidden");
         project = example(1);
         exp = project.currentExperiment;
-        exp.peakType = "tof-jorgensen";
+        exp.peakType = "tof_jorgensen";
         const unused = rows(exp.peak).filter(r => !r.usedByProfile);
         ordered(unused.map(r => r.parameter.name), ["broad_lorentz_gamma_1"], "I15: free Lorentzian survives Jorgensen switch");
-        exp.peakType = "tof-pseudo-voigt";
+        exp.peakType = "tof_pseudo_voigt";
         ordered(rows(exp.peak).filter(r => !r.usedByProfile).map(r => r.parameter.name).sort(), ["decay_beta_0", "decay_beta_1"], "I15: free decay fields survive pseudo-Voigt switch");
         exp.absorptionType = "cylinder";
         ordered(fieldNames(exp.absorption), ["abscor1"], "I17/ADR-0123: TOF cylinder exposes exactly the live ABSCOR1 field");

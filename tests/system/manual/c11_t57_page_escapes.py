@@ -50,9 +50,9 @@ def exercise(kind):
                         if not key.startswith('broad_lorentz_')
                     }
                     data['peak'].update(
-                        type='tof-jorgensen',
-                        broad_gauss_size=0.0,
-                        broad_gauss_strain=0.0,
+                        type='tof_jorgensen',
+                        size_gauss=0.0,
+                        strain_gauss=0.0,
                         rise_alpha_0=0.1,
                         rise_alpha_1=0.0,
                         decay_beta_0=0.1,
@@ -62,14 +62,14 @@ def exercise(kind):
                     # The page now assigns mapped coefficients before its first
                     # assertion. Keep that typed interface and disable the
                     # correction at every reflection through its zero cutoff.
-                    data['peak'] = {**data['peak'], 'asym_beba_limit': 0.0}
+                    data['peak'] = {**data['peak'], 'asym_bb_limit': 0.0}
                 else:
                     data['peak'] = {
                         key: value
                         for key, value in data['peak'].items()
                         if not key.startswith('asym_')
                     }
-                    data['peak']['type'] = 'cwl-tch-pseudo-voigt'
+                    data['peak']['type'] = 'cwl_tch_pseudo_voigt'
                 text = (
                     '\n'.join(
                         [line for line in lines if not line.startswith('_peak.')]

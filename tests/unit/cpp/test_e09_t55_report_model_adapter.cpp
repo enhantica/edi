@@ -97,7 +97,8 @@ TEST_CASE("E09-T55 iteration and machine reports preserve engine-carried facts")
     const edi::IterationRecord iteration{4, 0.125, 1.5, 2250.0, 3};
     const std::string human = edi::iteration_line(iteration, 2.0);
     check_contains(human, "4", "an iteration row must carry the iteration number");
-    check_contains(human, "2.250", "an iteration row must convert elapsed milliseconds to seconds");
+    check_contains(human, "2.250",
+                   "an iteration row must convert elapsed milliseconds to seconds");
     check_contains(human, "12.50", "an iteration row must carry Rwp in percent");
     check_contains(human, "1.50", "an iteration row must carry reduced chi-square");
     check_contains(human, "25.0% ↓", "an iteration row must show change from the previous metric");
@@ -229,7 +230,7 @@ TEST_CASE("E09-T55 adapter conversion preserves values, uncertainties, freedom, 
 TEST_CASE("E09-T55 adapter conversion preserves the complete TOF experiment layout") {
     edi::BraggPdExperiment source;
     source.name = "bank-a";
-    source.peak.type = "tof-jorgensen-von-dreele";
+    source.peak.type = "tof_jorgensen_von_dreele";
     source.experiment_type.beam_mode = edi::BeamModeEnum::TIME_OF_FLIGHT;
     source.dataset_weight = 2.5;
     source.excluded_regions = edi::excluded_region_rows({{10.0, 20.0}});
@@ -265,7 +266,7 @@ TEST_CASE("E09-T55 adapter conversion preserves the complete TOF experiment layo
     CHECK_MESSAGE(converted.kind.get() == crysta::BeamModeEnum::TimeOfFlight,
                   "the adapter must retain the declared TOF beam family");
     CHECK_MESSAGE(
-        (converted.name == "bank-a" && converted.peak_type.get() == "tof-jorgensen-von-dreele"),
+        (converted.name == "bank-a" && converted.peak_type.get() == "tof_jorgensen_von_dreele"),
         "the adapter must retain bank identity and the exact profile selector");
     REQUIRE_MESSAGE(converted.peak.size() == 14,
                     "the TOF adapter must preserve all fourteen profile coefficients");
@@ -318,7 +319,7 @@ TEST_CASE("E09-T55 adapter conversion preserves CW layout and refuses incomplete
     const crysta::BraggPdExperiment converted = edi::detail::to_crysta_experiment(source);
     CHECK_MESSAGE(converted.kind.get() == crysta::BeamModeEnum::ConstantWavelength,
                   "the adapter must retain the declared CW beam family");
-    CHECK_MESSAGE(converted.peak_type.get() == "cwl-tch-pseudo-voigt",
+    CHECK_MESSAGE(converted.peak_type.get() == "cwl_tch_pseudo_voigt",
                   "an omitted CW selector must acquire the one implemented CW profile");
     REQUIRE_MESSAGE(converted.peak.size() == 5,
                     "the CW adapter must preserve exactly the U/V/W/X/Y profile layout");
@@ -338,7 +339,7 @@ TEST_CASE("E09-T55 adapter conversion preserves CW layout and refuses incomplete
         static_cast<void>(edi::detail::to_crysta_experiment(source));
     } catch (const std::invalid_argument& error) {
         raised = true;
-        check_contains(error.what(), "peak.broad_gauss_w",
+        check_contains(error.what(), "instrument_profile.broad_gauss_w",
                        "an incomplete CW model must name the missing required field");
     }
     CHECK_MESSAGE(raised, "an incomplete programmatic CW model must fail closed");

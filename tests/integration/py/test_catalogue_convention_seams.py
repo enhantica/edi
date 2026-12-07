@@ -91,7 +91,7 @@ def test_signed_zero_displacement_and_transparency_survive_the_cw_boundary():
 def test_tch_widths_and_fcj_lengths_retain_the_independent_units():
     case = 'pd-neut-cwl_lab6-11b-echidna_tch-fcj'
     experiment = loaded(case).experiment
-    peak = experiment.peak
+    peak = experiment.instrument_profile
     reference = record(pcr(case), r'^!\s+U\s+V')
     expected = [0.089876, -0.377516, 0.476188, 0, 0.052654]
     assert reference[:5] == pytest.approx(expected), 'FullProf supplies the TCH degree units'
@@ -109,10 +109,10 @@ def test_tch_widths_and_fcj_lengths_retain_the_independent_units():
     assert sample.size_model == 'isotropic' and peak.broad_lorentz_y.value == 0, (
         'FullProf TCH Y is a phase size and the instrument Y stays at zero'
     )
-    assert sample.broad_lorentz_size.value == pytest.approx(expected[4]), (
+    assert sample.size_lorentz.value == pytest.approx(expected[4]), (
         'The phase size retains the independent nonzero FullProf Y in degrees'
     )
-    assert [peak.asym_fcj_1.value, peak.asym_fcj_2.value] == [0.08, 0.08], (
+    assert [peak.asym_fcj_sl.value, peak.asym_fcj_dl.value] == [0.08, 0.08], (
         'The two FCJ length ratios must retain their separate nonzero meanings'
     )
 
@@ -123,10 +123,10 @@ def test_beba_map_is_exercised_at_the_nonzero_fitted_witness():
     assert fullprof[2:6] == pytest.approx([0.21542, 0.00305, -0.27811, 0.05563]), (
         'The BeBa map must be checked at the independent nonzero fitted values'
     )
-    peak = loaded(case).experiment.peak
+    peak = loaded(case).experiment.instrument_profile
     actual = [
         getattr(peak, field).value
-        for field in ['asym_beba_a0', 'asym_beba_b0', 'asym_beba_a1', 'asym_beba_b1']
+        for field in ['asym_bb_a0', 'asym_bb_b0', 'asym_bb_a1', 'asym_bb_b1']
     ]
     assert actual == pytest.approx([-0.22457, -0.00305, 0.11122, -0.05563]), (
         'BeBa coefficients must apply both the sign and the threefold term'

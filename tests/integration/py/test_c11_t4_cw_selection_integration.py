@@ -17,11 +17,11 @@ ABSORPTION_FIXTURE = ROOT / 'tests/fixtures/c09_t6_ncaf_5bank_absorption'
 CASES = FIXTURE / 'cases'
 MANIFEST = FIXTURE / 'manifest.json'
 CW_FIELDS = (
-    'peak.broad_gauss_u',
-    'peak.broad_gauss_v',
-    'peak.broad_gauss_w',
-    'peak.broad_lorentz_x',
-    'peak.broad_lorentz_y',
+    'instrument_profile.broad_gauss_u',
+    'instrument_profile.broad_gauss_v',
+    'instrument_profile.broad_gauss_w',
+    'instrument_profile.broad_lorentz_x',
+    'instrument_profile.broad_lorentz_y',
     'instrument.setup_wavelength',
     'instrument.calib_twotheta_offset',
 )

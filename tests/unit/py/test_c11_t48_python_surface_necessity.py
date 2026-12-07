@@ -92,13 +92,13 @@ PEAK_FIELDS = (
     'broad_gauss_sigma_0',
     'broad_gauss_sigma_1',
     'broad_gauss_sigma_2',
-    'broad_gauss_size',
-    'broad_gauss_strain',
+    'size_gauss',
+    'strain_gauss',
     'broad_lorentz_gamma_0',
     'broad_lorentz_gamma_1',
     'broad_lorentz_gamma_2',
-    'broad_lorentz_size',
-    'broad_lorentz_strain',
+    'size_lorentz',
+    'strain_lorentz',
     'broad_gauss_u',
     'broad_gauss_v',
     'broad_gauss_w',
@@ -156,7 +156,7 @@ def _expected_parameters(project: object) -> list[tuple[object, list[object]]]:
 
     experiment_parameters: list[object] = []
     for experiment in project.experiments:
-        peak = _present_parameters(experiment.peak, PEAK_FIELDS)
+        peak = _present_parameters(experiment.instrument_profile, PEAK_FIELDS)
         instrument = _present_parameters(experiment.instrument, INSTRUMENT_FIELDS)
         linked = [experiment.linked_structure.scale]
         absorption = _present_parameters(experiment.absorption, ('abscor1', 'mu_r'))
@@ -237,7 +237,8 @@ def _expected_project_free_flags(project: object, project_path: Path) -> list[bo
         flags.extend(
             _flag(experiment_flags, f'_peak.{name}')
             for name in PEAK_FIELDS
-            if hasattr(experiment.peak, name) and getattr(experiment.peak, name) is not None
+            if hasattr(experiment.instrument_profile, name)
+            and getattr(experiment.instrument_profile, name) is not None
         )
         flags.extend(
             _flag(experiment_flags, f'_instrument.{name}')

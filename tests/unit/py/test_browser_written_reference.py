@@ -27,7 +27,7 @@ def raw_control():
         'covariance': [0.04, 0, 0, 0.0009],
         'n_data': 23,
     }
-    paths = ['structure.cell.length_a', 'experiment.peak.broad_gauss_u']
+    paths = ['structure.cell.length_a', 'experiment.instrument_profile.broad_gauss_u']
     raw = {
         **fixture['native_start_and_finish'],
         'status': 'FitStatus.DONE',
@@ -44,7 +44,10 @@ def raw_control():
 def test_raw_reference_qualifies_every_value_su_global_and_exact_point_count():
     args = raw_control()
     selected = written.qualify_raw(*args)
-    assert selected == {0: 'structure.cell.length_a', 1: 'experiment.peak.broad_gauss_u'}, (
+    assert selected == {
+        0: 'structure.cell.length_a',
+        1: 'experiment.instrument_profile.broad_gauss_u',
+    }, (
         'Raw identity must use independent columns and owned named paths; '
         'never equal-value matching'
     )
@@ -130,7 +133,7 @@ def write_project(root, *, reverse=False):
     (root / 'project.edi').write_text('_edi.schema_version 3\n')
     (root / 'structures/s.edi').write_text('data_s\n_cell.length_a 3.25(2)\n')
     categories = [
-        '_peak.type cwl-tch\n',
+        '_peak_profile.function cwl-tch\n',
         '_instrument.calib_twotheta_offset 0.25(3)\n_instrument.type diffractometer\n',
         '_absorption.type empirical\n_absorption.abscor1 0.125(4)\n',
         'loop_\n_linked_structure.structure_id\n_linked_structure.scale\ns 2.50(5)\n',
@@ -229,8 +232,8 @@ def test_optional_absorption_requires_the_original_declared_bank_and_field(tmp_p
     fixture = {
         'scientific': {
             'structures/s.edi': [['_cell.length_a', '3.25']],
-            'experiments/b.edi': [['_peak.type', 'cwl-tch']],
-            'experiments/c.edi': [['_peak.type', 'cwl-tch']],
+            'experiments/b.edi': [['_peak_profile.function', 'cwl-tch']],
+            'experiments/c.edi': [['_peak_profile.function', 'cwl-tch']],
         },
         'native_precision_bindings': [],
     }

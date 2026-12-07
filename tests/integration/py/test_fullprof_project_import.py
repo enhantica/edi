@@ -323,8 +323,8 @@ def test_fullprof_single_fcj_parameter_maps_to_two_physical_apertures(tmp_path):
     (tmp_path / f'{stem}.pcr').write_text('\n'.join(lines) + '\n')
     copyfile(source / f'{stem}.dat', tmp_path / f'{stem}.dat')
 
-    peak = edi.Project.load(tmp_path / f'{stem}.pcr').experiments[0].peak
-    assert [peak.asym_fcj_1.value, peak.asym_fcj_2.value] == pytest.approx([0.08, 0.08]), (
+    peak = edi.Project.load(tmp_path / f'{stem}.pcr').experiments[0].instrument_profile
+    assert [peak.asym_fcj_sl.value, peak.asym_fcj_dl.value] == pytest.approx([0.08, 0.08]), (
         'One imported FullProf FCJ parameter maps to both physical apertures.'
     )
 
@@ -346,8 +346,8 @@ def test_fullprof_tof_size_direction_offsets_the_base_width(tmp_path):
     copyfile(source / 'fixed.dat', tmp_path / 'fixed.dat')
 
     project = edi.Project.load(tmp_path / 'fixed.pcr')
-    peak = project.experiments[0].peak
-    width, size = peak.broad_gauss_sigma_2, peak.broad_gauss_size
+    peak = project.experiments[0].instrument_profile
+    width, size = peak.broad_gauss_sigma_2, peak.size_gauss
     assert [width.value, size.value] == pytest.approx([8.5, 1.5]), (
         'The FullProf TOF size direction preserves the coupled base-width relation.'
     )

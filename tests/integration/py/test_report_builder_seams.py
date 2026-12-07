@@ -60,7 +60,7 @@ _fit_result.degrees_of_freedom 3
 _fit_result.covariance_available true
 _fit_result.exit_reason done
 _fit_result.prof_wr_factor 0.1
-_fit_result.profile_function cwl-tch-pseudo-voigt
+_fit_result.profile_function cwl_tch_pseudo_voigt
 _fit_result.background_function line-segment
 _fit_result.descent ladder
 loop_
@@ -167,17 +167,17 @@ _experiment_type.sample_form powder
 _experiment_type.beam_mode time-of-flight
 _experiment_type.radiation_probe neutron
 _experiment_type.scattering_type bragg
-_peak.type tof-jorgensen
-_peak.rise_alpha_0 0.1
-_peak.rise_alpha_1 0.2
-_peak.decay_beta_0 0.01
-_peak.decay_beta_1 0.02
-_peak.broad_gauss_sigma_0 0
-_peak.broad_gauss_sigma_1 0
-_peak.broad_gauss_sigma_2 15
+_peak_profile.function tof_jorgensen
+_instrument_profile.rise_alpha_0 0.1
+_instrument_profile.rise_alpha_1 0.2
+_instrument_profile.decay_beta_0 0.01
+_instrument_profile.decay_beta_1 0.02
+_instrument_profile.broad_gauss_sigma_0 0
+_instrument_profile.broad_gauss_sigma_1 0
+_instrument_profile.broad_gauss_sigma_2 15
 _peak.broad_gauss_size 0
 _peak.broad_gauss_strain 0
-_peak.cutoff_fwhm 20
+_peak_profile.cutoff_widths 20
 _instrument.setup_twotheta_bank 152.827
 _instrument.calib_d_to_tof_offset 100
 _instrument.calib_d_to_tof_linear 5000

@@ -51,7 +51,8 @@ def _parameters(project: Any) -> list[tuple[str, Any]]:
         )
     experiment = project.experiment
     found.extend(
-        (f'experiment.peak.{name}', getattr(experiment.peak, name)) for name in PEAK_PARAMETERS
+        (f'experiment.peak.{name}', getattr(experiment.instrument_profile, name))
+        for name in PEAK_PARAMETERS
     )
     found.extend(
         (f'experiment.instrument.{name}', getattr(experiment.instrument, name))

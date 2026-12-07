@@ -218,9 +218,9 @@ TEST_CASE("E09-T55 CW experiment reader requires every independently declared pr
         repo_root() / "tests/fixtures/c11_t4_cw_selection/cases/cwl_valid.edi";
     const std::string source = read_text(source_path);
     const std::vector<std::string> tags{
-        "_peak.broad_gauss_u",          "_peak.broad_gauss_v",
-        "_peak.broad_gauss_w",          "_peak.broad_lorentz_x",
-        "_peak.broad_lorentz_y",        "_instrument.calib_twotheta_offset",
+        "_instrument_profile.broad_gauss_u",   "_instrument_profile.broad_gauss_v",
+        "_instrument_profile.broad_gauss_w",   "_instrument_profile.broad_lorentz_x",
+        "_instrument_profile.broad_lorentz_y", "_instrument.calib_twotheta_offset",
         "_instrument.setup_wavelength",
     };
     for (const std::string& tag : tags) {
@@ -591,7 +591,7 @@ TEST_CASE("E09-T55 experiment schema mutations fail at their declared boundary")
     };
     const std::vector<std::pair<std::string, std::string>> refusals{
         {replace_one("_edi.schema_version 2", "_edi.schema_version 1"), "unsupported"},
-        {replace_one("_peak.broad_gauss_u", "_peak.not_a_real_tag"), "unknown tag"},
+        {replace_one("_instrument_profile.broad_gauss_u", "_peak.not_a_real_tag"), "unknown tag"},
         {replace_one("_background.type line-segment\n", ""), "explicit _background.type"},
         {replace_one("_background.type line-segment", "_background.type chebyshev"),
          "chebyshev background cannot contain line-segment fields"},
@@ -631,10 +631,10 @@ TEST_CASE("E09-T55 experiment schema mutations fail at their declared boundary")
     // This composite mutation retains a powder profile, background and pattern. It is not
     // a valid alternate single-crystal type: category admission must refuse before losing data.
     check_io_error([&] { static_cast<void>(edi::experiment_from_edi_text(alternates)); },
-                   "_peak.type on a single crystal",
+                   "_peak_profile.function on a single crystal",
                    "a single-crystal declaration must refuse the retained powder categories");
 
-    const std::vector<std::string> powder_tags{"_peak.type",
+    const std::vector<std::string> powder_tags{"_peak_profile.function",
                                                "_background.type",
                                                "_background_estimate.method",
                                                "_data.two_theta",
@@ -899,7 +899,7 @@ TEST_CASE("E09-T55 JVD selector requires every Lorentzian profile field") {
         "tests/fixtures/c09_t6_ncaf_5bank_absorption/expected/desired_writer/jvd_absorption/"
         "experiments/wish_2_9.edi";
     const std::string source = read_text(source_path);
-    const std::string tag = "_peak.broad_lorentz_gamma_0";
+    const std::string tag = "_instrument_profile.broad_lorentz_gamma_0";
     const std::size_t begin = source.find(tag + " ");
     REQUIRE_MESSAGE(begin != std::string::npos,
                     "the committed JVD fixture must carry the Lorentzian mutation seam");
@@ -921,8 +921,8 @@ TEST_CASE("E09-T55 live peak registration is idempotent and mode-specific") {
 
 TEST_CASE("E09-T55 refinement refuses a measured pattern wholly removed by exclusions") {
     TempTree input = temp_tree("excluded-fit-input");
-    std::filesystem::copy(repo_root() / "tests/fixtures/e02_t2_ncaf_5bank/project",
-                          input.path, std::filesystem::copy_options::recursive);
+    std::filesystem::copy(repo_root() / "tests/fixtures/e02_t2_ncaf_5bank/project", input.path,
+                          std::filesystem::copy_options::recursive);
     edi::Project project = edi::load_project(input.path.string());
     project.experiment().excluded_regions = edi::excluded_region_rows({{-1.0e9, 1.0e9}});
 

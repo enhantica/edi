@@ -13,15 +13,15 @@ TRIALS = {
         'scale': 'sepd.linked_structure.si.scale',
         'background': 'sepd.background.1.intensity',
         'calibration': 'sepd.instrument.calib_d_to_tof_linear',
-        'profile': 'sepd.peak.broad_gauss_sigma_1',
-        'asymmetry': 'sepd.peak.decay_beta_0',
+        'profile': 'sepd.instrument_profile.broad_gauss_sigma_1',
+        'asymmetry': 'sepd.instrument_profile.decay_beta_0',
         'adp': 'si.atom_site.Si.adp_iso',
     },
     'pd-xray-cwl_pbso4-lab': {
         'scale': 'lab.linked_structure.pbso4.scale',
         'background': 'lab.background.1.coef',
-        'profile': 'lab.peak.broad_gauss_w',
-        'asymmetry': 'lab.peak.asym_beba_a0',
+        'profile': 'lab.instrument_profile.broad_gauss_w',
+        'asymmetry': 'lab.instrument_profile.asym_bb_a0',
         'wavelength_ratio': 'lab.instrument.setup_wavelength_2_to_1_ratio',
         'adp': 'pbso4.atom_site.Pb.adp_iso',
         'coordinates': 'pbso4.atom_site.Pb.fract_x',
@@ -29,8 +29,11 @@ TRIALS = {
     'pd-neut-xray-cwl_pbso4-d1a-lab': {
         'scale': 'd1a.linked_structure.pbso4.scale',
         'background': ('d1a.background.1.intensity', 'lab.background.1.coef'),
-        'profile': ('d1a.peak.broad_gauss_w', 'lab.peak.broad_gauss_w'),
-        'asymmetry': ('d1a.peak.asym_beba_a0', 'lab.peak.asym_beba_a0'),
+        'profile': (
+            'd1a.instrument_profile.broad_gauss_w',
+            'lab.instrument_profile.broad_gauss_w',
+        ),
+        'asymmetry': ('d1a.instrument_profile.asym_bb_a0', 'lab.instrument_profile.asym_bb_a0'),
         'wavelength_ratio': 'lab.instrument.setup_wavelength_2_to_1_ratio',
         'adp': 'pbso4.atom_site.Pb.adp_iso',
         'coordinates': 'pbso4.atom_site.Pb.fract_x',
@@ -42,7 +45,10 @@ TRIALS = {
             'expt_n2.instrument.calib_d_to_tof_linear',
             'expt_s2.instrument.calib_d_to_tof_linear',
         ),
-        'profile': ('expt_n2.peak.broad_gauss_sigma_1', 'expt_s2.peak.broad_gauss_sigma_1'),
+        'profile': (
+            'expt_n2.instrument_profile.broad_gauss_sigma_1',
+            'expt_s2.instrument_profile.broad_gauss_sigma_1',
+        ),
         'adp': 'ferrite.atom_site.Fe.adp_iso',
     },
     'sc-neut-cwl_pr2nio4-5c2': {
@@ -194,9 +200,9 @@ def test_absent_parameter_groups_have_a_model_specific_stage_skip(tmp_path, case
             'The X-ray witness must have no active absorption model'
         )
     elif stage == 'asymmetry':
-        assert all(exp.peak.type.name == 'TOF_PSEUDO_VOIGT' for exp in project.experiments), (
-            'Both BEER banks must use the symmetric TOF profile'
-        )
+        assert all(
+            exp.peak_profile.function.name == 'TOF_PSEUDO_VOIGT' for exp in project.experiments
+        ), 'Both BEER banks must use the symmetric TOF profile'
     else:
         assert project.experiments[0].extinction.type == 'none', (
             'The CW reflection witness must have no active extinction model'

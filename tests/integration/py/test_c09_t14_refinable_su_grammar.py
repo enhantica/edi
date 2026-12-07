@@ -56,7 +56,7 @@ def _project_variant(tmp_path: Path, name: str, structure_token: str) -> Path:
 def _load_cell(tmp_path: Path, name: str, token: str) -> Any:
     return edi.Project.load(
         _project_variant(tmp_path, name, token)
-    ).experiment.peak.broad_gauss_sigma_0
+    ).experiment.instrument_profile.broad_gauss_sigma_0
 
 
 def _assert_parameter(
@@ -196,7 +196,9 @@ def test_c09_t14_empty_and_fixed_save_load_fixed_points_are_distinct(
     empty.save_as(empty_destination)
     empty_text = _experiment_path(empty_destination).read_text(encoding='utf-8')
     assert '_peak.broad_gauss_sigma_0 3.5()' in empty_text
-    empty_reloaded = edi.Project.load(empty_destination).experiment.peak.broad_gauss_sigma_0
+    empty_reloaded = edi.Project.load(
+        empty_destination
+    ).experiment.instrument_profile.broad_gauss_sigma_0
     assert empty_reloaded.uncertainty is None, 'empty uncertainty must round-trip as missing'
     assert empty_reloaded.free is True
 
@@ -205,7 +207,9 @@ def test_c09_t14_empty_and_fixed_save_load_fixed_points_are_distinct(
     fixed.save_as(fixed_destination)
     fixed_text = _experiment_path(fixed_destination).read_text(encoding='utf-8')
     assert '_peak.broad_gauss_sigma_0 3.5\n' in fixed_text
-    fixed_reloaded = edi.Project.load(fixed_destination).experiment.peak.broad_gauss_sigma_0
+    fixed_reloaded = edi.Project.load(
+        fixed_destination
+    ).experiment.instrument_profile.broad_gauss_sigma_0
     assert fixed_reloaded.uncertainty == 0.0, 'fixed uncertainty must round-trip as zero'
     assert fixed_reloaded.free is False
 
@@ -220,7 +224,7 @@ def test_c09_t14_decimal_su_save_load_preserves_reference_value_exactly(
 
     source = edi.Project.load(_project_variant(tmp_path, 'decimal-save-source', token))
     _assert_parameter(
-        source.experiment.peak.broad_gauss_sigma_0,
+        source.experiment.instrument_profile.broad_gauss_sigma_0,
         value_hex=case['value_hex'],
         esd_hex=case['esd_hex'],
         free=True,
@@ -239,8 +243,8 @@ def test_c09_t14_decimal_su_save_load_preserves_reference_value_exactly(
         'A legacy decimal bracket must save with the independent default two-s.u.-digit spelling'
     )
     for parameter in (
-        source.experiment.peak.broad_gauss_sigma_0,
-        edi.Project.load(destination).experiment.peak.broad_gauss_sigma_0,
+        source.experiment.instrument_profile.broad_gauss_sigma_0,
+        edi.Project.load(destination).experiment.instrument_profile.broad_gauss_sigma_0,
     ):
         _assert_parameter(parameter, value_hex=value.hex(), esd_hex=su.hex(), free=True)
 
@@ -258,7 +262,7 @@ def test_c09_t14_small_nonzero_su_never_serializes_as_zero(
     expected_esd: float,
 ) -> None:
     source = edi.Project.load(_project_variant(tmp_path, 'small-nonzero-source', token))
-    assert source.experiment.peak.broad_gauss_sigma_0.uncertainty == expected_esd, (
+    assert source.experiment.instrument_profile.broad_gauss_sigma_0.uncertainty == expected_esd, (
         'small nonzero source uncertainty must match the reference'
     )
 
@@ -275,7 +279,7 @@ def test_c09_t14_small_nonzero_su_never_serializes_as_zero(
     assert bracket_match.group(1)
     assert float(bracket_match.group(1)) != 0.0
 
-    restored = edi.Project.load(destination).experiment.peak.broad_gauss_sigma_0
+    restored = edi.Project.load(destination).experiment.instrument_profile.broad_gauss_sigma_0
     assert restored.uncertainty == expected_esd, (
         'small nonzero uncertainty must survive serialization exactly'
     )
@@ -288,7 +292,7 @@ def test_c09_t14_extreme_su_round_trips_through_decimal_fallback(
     source = edi.Project.load(
         _project_variant(tmp_path, 'extreme-su-source', f'100({decimal_su})')
     )
-    expected_esd = source.experiment.peak.broad_gauss_sigma_0.uncertainty
+    expected_esd = source.experiment.instrument_profile.broad_gauss_sigma_0.uncertainty
     assert expected_esd == 1e-40
 
     destination = tmp_path / 'extreme-su-destination'
@@ -305,7 +309,7 @@ def test_c09_t14_extreme_su_round_trips_through_decimal_fallback(
         'The writer uses fixed-point integer digits for the 1e-40 s.u., never decimal fallback'
     )
 
-    restored = edi.Project.load(destination).experiment.peak.broad_gauss_sigma_0
+    restored = edi.Project.load(destination).experiment.instrument_profile.broad_gauss_sigma_0
     assert restored.uncertainty == expected_esd, (
         'extreme uncertainty must survive decimal fallback exactly'
     )
@@ -339,7 +343,7 @@ def test_c09_t14_writer_tokens_always_reparse_bit_exactly(
 ) -> None:
     source_token = f'{value_token}({"" if su_token is None else su_token})'
     source = edi.Project.load(_project_variant(tmp_path, 'writer-matrix-source', source_token))
-    source_parameter = source.experiment.peak.broad_gauss_sigma_0
+    source_parameter = source.experiment.instrument_profile.broad_gauss_sigma_0
     before = (
         float(source_parameter.value).hex(),
         None
@@ -385,7 +389,7 @@ def test_c09_t14_writer_tokens_always_reparse_bit_exactly(
         saved_token,
     )
 
-    restored = edi.Project.load(destination).experiment.peak.broad_gauss_sigma_0
+    restored = edi.Project.load(destination).experiment.instrument_profile.broad_gauss_sigma_0
     assert (
         float(restored.value).hex(),
         None if restored.uncertainty is None else float(restored.uncertainty).hex(),

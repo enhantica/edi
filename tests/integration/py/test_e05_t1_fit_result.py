@@ -85,7 +85,7 @@ def projection(case):
         'covariance_available': 'true',
         'exit_reason': record['status'],
         'prof_wr_factor': record['rwp'],
-        'profile_function': 'cwl-tch-pseudo-voigt-fcj',
+        'profile_function': 'cwl_tch_pseudo_voigt_fcj',
         'background_function': declared_background(case),
     }
 
@@ -509,17 +509,17 @@ def test_materialized_stop_keeps_actual_cwl_profile_and_refuses_its_removal(tmp_
     assert scalars(text, '_experiment_type.')['_experiment_type.beam_mode'] == (
         'constant wavelength'
     ), 'The independently declared original CWL beam is retained rather than retagged'
-    assert scalars(text, '_peak.')['_peak.type'] == 'cwl-tch-pseudo-voigt', (
+    assert scalars(text, '_peak.')['_peak_profile.function'] == 'cwl_tch_pseudo_voigt', (
         'The actual saved profile must survive the synthetic background/data replacement'
     )
     assert edi.Project.load(str(target)) is not None, (
         'The complete real saved profile/calibration source loads before its typed adversary'
     )
     lines = text.splitlines()
-    profile = [line for line in lines if line.split()[:1] == ['_peak.type']]
+    profile = [line for line in lines if line.split()[:1] == ['_peak_profile.function']]
     assert len(profile) == 1, 'The normal writer supplies one actual profile declaration'
     experiment.write_text('\n'.join(line for line in lines if line not in profile) + '\n')
     with pytest.raises(
-        edi.DomainValidationError, match=r'_experiment_type\.beam_mode.*_peak\.type'
+        edi.DomainValidationError, match=r'_experiment_type\.beam_mode.*_peak_profile\.function'
     ):
         edi.Project.load(str(target))

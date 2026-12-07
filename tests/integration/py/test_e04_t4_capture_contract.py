@@ -330,7 +330,7 @@ VERIFIED_CAPTURES: dict[str, dict[str, object]] = {
             '9': 'the block selector (number, coloured '
             'icon, name) sits above the groups, '
             'under the tab bar, on Basic',
-            '18': 'Peak profile (cwl-tch-pseudo-voigt) has '
+            '18': 'Peak profile (cwl_tch_pseudo_voigt) has '
             'no subheading; its fields run U V W '
             'on one row and X Y on the next',
         },
@@ -344,7 +344,7 @@ VERIFIED_CAPTURES: dict[str, dict[str, object]] = {
             '9': 'the block selector (number, coloured '
             'icon, name) sits above the groups, '
             'under the tab bar, on Basic',
-            '18': 'Peak profile (cwl-tch-pseudo-voigt) has no '
+            '18': 'Peak profile (cwl_tch_pseudo_voigt) has no '
             'subheading; its fields run U V W on '
             'one row and X Y on the next',
             '24': 'the Messages item counts 1 not-viewed '
@@ -361,7 +361,7 @@ VERIFIED_CAPTURES: dict[str, dict[str, object]] = {
             '9': 'the block selector (number, coloured '
             'icon, name) sits above the groups, '
             'under the tab bar, on Basic',
-            '18': 'Peak profile (cwl-tch-pseudo-voigt) has no '
+            '18': 'Peak profile (cwl_tch_pseudo_voigt) has no '
             'subheading; its fields run U V W on '
             'one row and X Y on the next',
         },
@@ -375,7 +375,7 @@ VERIFIED_CAPTURES: dict[str, dict[str, object]] = {
             '9': 'the block selector (number, coloured '
             'icon, name) sits above the groups, '
             'under the tab bar, on Basic',
-            '18': 'Peak profile (cwl-tch-pseudo-voigt) has no '
+            '18': 'Peak profile (cwl_tch_pseudo_voigt) has no '
             'subheading; its fields run U V W on '
             'one row and X Y on the next',
         },
@@ -392,7 +392,7 @@ VERIFIED_CAPTURES: dict[str, dict[str, object]] = {
             'above the groups, under the '
             'tab bar, on Basic',
             '18': 'Peak profile '
-            '(cwl-tch-pseudo-voigt-fcj) '
+            '(cwl_tch_pseudo_voigt_fcj) '
             'has no subheading; its fields '
             'run U V W, then X Y, then '
             'asym fcj1 fcj2, a row per '
@@ -408,7 +408,7 @@ VERIFIED_CAPTURES: dict[str, dict[str, object]] = {
             '9': 'the block selector (number, coloured '
             'icon, name) sits above the groups, '
             'under the tab bar, on Basic',
-            '18': 'Peak profile (cwl-tch-pseudo-voigt) has no '
+            '18': 'Peak profile (cwl_tch_pseudo_voigt) has no '
             'subheading; its fields run U V W on '
             'one row and X Y on the next',
         },
@@ -422,7 +422,7 @@ VERIFIED_CAPTURES: dict[str, dict[str, object]] = {
             '9': 'the block selector (number, coloured '
             'icon, name) sits above the groups, '
             'under the tab bar, on Basic',
-            '18': 'Peak profile (cwl-tch-pseudo-voigt) has no '
+            '18': 'Peak profile (cwl_tch_pseudo_voigt) has no '
             'subheading; its fields run U V W on '
             'one row and X Y on the next',
         },
@@ -435,7 +435,7 @@ VERIFIED_CAPTURES: dict[str, dict[str, object]] = {
             'the experiment name, no word',
             '9': 'the block selector (number, coloured icon, name) sits above the '
             'groups, under the tab bar, on Basic',
-            '18': 'Peak profile (cwl-pseudo-voigt-berar-baldinozzi) has no subheading; '
+            '18': 'Peak profile (cwl_pseudo_voigt_berar_baldinozzi) has no subheading; '
             'its fields run U V W Eta0 Eta1 on one row, then A0 B0 A1 B1 AsyLim '
             'on the asymmetry row, AsyLim editable with no fit toggle',
         },
@@ -447,7 +447,7 @@ VERIFIED_CAPTURES: dict[str, dict[str, object]] = {
             'the experiment name, no word',
             '9': 'the block selector (number, coloured icon, name) sits above the '
             'groups, under the tab bar, on Basic',
-            '18': 'Peak profile (cwl-pseudo-voigt-berar-baldinozzi) has no subheading; '
+            '18': 'Peak profile (cwl_pseudo_voigt_berar_baldinozzi) has no subheading; '
             'its fields run U V W Eta0 Eta1 on one row, then A0 B0 A1 B1 AsyLim '
             'on the asymmetry row, AsyLim editable with no fit toggle; the chart '
             'shows a row of Bragg ticks for each of the two structures',
@@ -462,7 +462,7 @@ VERIFIED_CAPTURES: dict[str, dict[str, object]] = {
             '9': 'the block selector (number, coloured '
             'icon, name) sits above the groups, '
             'under the tab bar, on Basic',
-            '18': 'Peak profile (tof-jorgensen) has no '
+            '18': 'Peak profile (tof_jorgensen) has no '
             'subheading; its fields run a0 a1 b0 '
             'b1, then s0 s1 s2 size G strain G, '
             'with no Lorentzian row',
@@ -477,7 +477,7 @@ VERIFIED_CAPTURES: dict[str, dict[str, object]] = {
             '9': 'the block selector (number, coloured '
             'icon, name) sits above the groups, under '
             'the tab bar, on Basic',
-            '18': 'Peak profile (tof-pseudo-voigt) has no '
+            '18': 'Peak profile (tof_pseudo_voigt) has no '
             'subheading; its fields run s0 s1 s2 size '
             'G strain G, then g0 g1 g2 size L strain '
             'L; the rise and decay fields the profile '
@@ -497,7 +497,7 @@ VERIFIED_CAPTURES: dict[str, dict[str, object]] = {
             'coloured icon, name) sits above '
             'the groups, under the tab bar, on '
             'Basic',
-            '18': 'Peak profile (tof-jorgensen) has '
+            '18': 'Peak profile (tof_jorgensen) has '
             'no subheading; its fields run a0 '
             'a1 b0 b1, then s0 s1 s2 size G '
             'strain G, with no Lorentzian '
@@ -515,7 +515,7 @@ VERIFIED_CAPTURES: dict[str, dict[str, object]] = {
             'the groups, under the tab bar, on '
             'Basic',
             '18': 'Peak profile '
-            '(tof-jorgensen-von-dreele) has '
+            '(tof_jorgensen_von_dreele) has '
             'no subheading; its fields run a0 '
             'a1 b0 b1, then s0 s1 s2 size G '
             'strain G, then g0 g1 g2 size L '
@@ -533,7 +533,7 @@ VERIFIED_CAPTURES: dict[str, dict[str, object]] = {
             'the groups, under the tab bar, on '
             'Basic',
             '18': 'Peak profile '
-            '(tof-jorgensen-von-dreele) has '
+            '(tof_jorgensen_von_dreele) has '
             'no subheading; its fields run a0 '
             'a1 b0 b1, then s0 s1 s2 size G '
             'strain G, then g0 g1 g2 size L '
@@ -553,7 +553,7 @@ VERIFIED_CAPTURES: dict[str, dict[str, object]] = {
             'groups, under the tab bar, '
             'on Basic',
             '18': 'Peak profile '
-            '(tof-jorgensen-von-dreele) '
+            '(tof_jorgensen_von_dreele) '
             'has no subheading; its '
             'fields run a0 a1 b0 b1, '
             'then s0 s1 s2 size G '
@@ -571,7 +571,7 @@ VERIFIED_CAPTURES: dict[str, dict[str, object]] = {
             '9': 'the block selector (number, coloured '
             'icon, name) sits above the groups, under '
             'the tab bar, on Basic',
-            '18': 'Peak profile (tof-jorgensen-von-dreele) '
+            '18': 'Peak profile (tof_jorgensen_von_dreele) '
             'has no subheading; its fields run a0 a1 '
             'b0 b1, then s0 s1 s2 size G strain G, '
             'then g0 g1 g2 size L strain L, five '
@@ -587,7 +587,7 @@ VERIFIED_CAPTURES: dict[str, dict[str, object]] = {
             '9': 'the block selector (number, coloured '
             'icon, name) sits above the groups, under '
             'the tab bar, on Basic',
-            '18': 'Peak profile (tof-jorgensen-von-dreele) '
+            '18': 'Peak profile (tof_jorgensen_von_dreele) '
             'has no subheading; its fields run a0 a1 '
             'b0 b1, then s0 s1 s2 size G strain G, '
             'then g0 g1 g2 size L strain L, five '
@@ -601,7 +601,7 @@ VERIFIED_CAPTURES: dict[str, dict[str, object]] = {
             'experiment colour and the experiment name, no word',
             '9': 'the block selector (number, coloured icon, name) sits '
             'above the groups, under the tab bar, on Basic',
-            '18': 'Peak profile (cwl-tch-pseudo-voigt) has no subheading; '
+            '18': 'Peak profile (cwl_tch_pseudo_voigt) has no subheading; '
             'its fields run U V W on one row and X Y on the next',
             '15': 'a calculation-only experiment has "Calculation '
             'range" on Basic and no Measured data group',

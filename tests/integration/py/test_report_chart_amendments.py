@@ -64,7 +64,7 @@ _fit_result.degrees_of_freedom 3
 _fit_result.covariance_available false
 _fit_result.exit_reason done
 _fit_result.prof_wr_factor 0.1635
-_fit_result.profile_function cwl-tch-pseudo-voigt
+_fit_result.profile_function cwl_tch_pseudo_voigt
 _fit_result.background_function line-segment
 _fit_result.descent ladder
 """

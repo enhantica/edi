@@ -28,9 +28,9 @@ image._ZN6crysta26reset_jvd_simd_invocationsEv()
 scratch_owner=tempfile.TemporaryDirectory()
 scratch=Path(scratch_owner.name)/'project'
 shutil.copytree(sys.argv[1],scratch)
-profile='\n'.join(['_peak.type tof-jorgensen-von-dreele',
- '_peak.broad_lorentz_gamma_0 0.37', '_peak.broad_lorentz_gamma_1 0',
- '_peak.broad_lorentz_gamma_2 0', '_peak.broad_lorentz_size 0', '_peak.broad_lorentz_strain 0'])
+profile='\n'.join(['_peak_profile.function tof_jorgensen_von_dreele',
+ '_instrument_profile.broad_lorentz_gamma_0 0.37', '_instrument_profile.broad_lorentz_gamma_1 0',
+ '_instrument_profile.broad_lorentz_gamma_2 0'])
 for file in (scratch/'experiments').glob('*.edi'):
     file.write_text(file.read_text().replace('_peak.type tof-jorgensen',profile))
 project=edi.Project.load(scratch)

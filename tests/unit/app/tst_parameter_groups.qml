@@ -69,11 +69,11 @@ TestCase {
                 tag: "CW",
                 broad: ["broad_gauss_u", "broad_gauss_v", "broad_gauss_w", "broad_lorentz_x", "broad_lorentz_y"],
                 mix: ["mixing_eta_0", "mixing_eta_1"],
-                asym: ["asym_fcj_1", "asym_fcj_2", "asym_beba_a0", "asym_beba_b0", "asym_beba_a1", "asym_beba_b1"]
+                asym: ["asym_fcj_sl", "asym_fcj_dl", "asym_bb_a0", "asym_bb_b0", "asym_bb_a1", "asym_bb_b1"]
             },
             {
                 tag: "TOF",
-                broad: ["broad_gauss_sigma_0", "broad_gauss_sigma_1", "broad_gauss_sigma_2", "broad_gauss_size", "broad_gauss_strain", "broad_lorentz_gamma_0", "broad_lorentz_gamma_1", "broad_lorentz_gamma_2", "broad_lorentz_size", "broad_lorentz_strain"],
+                broad: ["broad_gauss_sigma_0", "broad_gauss_sigma_1", "broad_gauss_sigma_2", "size_gauss", "strain_gauss", "broad_lorentz_gamma_0", "broad_lorentz_gamma_1", "broad_lorentz_gamma_2", "size_lorentz", "strain_lorentz"],
                 mix: [],
                 asym: ["rise_alpha_0", "rise_alpha_1", "decay_beta_0", "decay_beta_1"]
             }
@@ -94,7 +94,7 @@ TestCase {
     function test_every_group_count_and_combined_filters() {
         append("structure", "cell", ["length_a", "length_b"]);
         append("structure", "atom_site", ["fract_x", "occupancy", "adp_iso"]);
-        append("experiment", "peak", ["broad_gauss_u", "mixing_eta_0", "rise_alpha_0", "asym_beba_a0"]);
+        append("experiment", "peak", ["broad_gauss_u", "mixing_eta_0", "rise_alpha_0", "asym_bb_a0"]);
         ["instrument", "background", "linked_structure", "absorption", "preferred_orientation", "scattering_source", "future_category"].forEach(category => append("experiment", category, ["one", "two"]));
         const groups = filter.categoryGroups;
         groups.forEach(group => {

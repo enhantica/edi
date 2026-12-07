@@ -50,7 +50,7 @@ if replacement:
     # ADR-0080 retires the TCH + BeBa subject whose historical bounds remain
     # in page_pins.json. Npr5 is independently gated by the profile family and
     # the real page's disabled-asymmetry escape, not by a repin of those bounds.
-    peak = project.experiment.peak
+    peak = project.experiment.instrument_profile
     assert type(peak).__name__ == 'CwlPseudoVoigtBerarBaldinozzi', (
         'The replacement page must select the owner-declared Npr5 BeBa shape'
     )

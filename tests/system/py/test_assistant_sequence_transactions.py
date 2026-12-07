@@ -8,8 +8,8 @@ import pytest
 from tests.fixtures.assistant_sequence.oracles import CASES
 
 LBCO = CASES / 'pd-neut-cwl_lbco-hrpt/project'
-X = 'experiment.peak.broad_lorentz_x'
-Y = 'experiment.peak.broad_lorentz_y'
+X = 'experiment.instrument_profile.broad_lorentz_x'
+Y = 'experiment.instrument_profile.broad_lorentz_y'
 
 
 # Real HRPT observations. The previous rollback window was 48 to 95 degrees.
@@ -33,7 +33,7 @@ def profile_project(destination, window=None):
 
 
 def peak_state(project):
-    peak = project.experiments[0].peak
+    peak = project.experiments[0].instrument_profile
     return tuple(
         (parameter.value, parameter.free)
         for parameter in (peak.broad_lorentz_x, peak.broad_lorentz_y)
@@ -101,7 +101,7 @@ def test_profile_rollback_retries_x_once_from_the_previous_state(tmp_path, windo
     witness = profile_project(tmp_path / 'witness', window)
     for parameter in witness.parameters:
         parameter.free = False
-    peak = witness.experiments[0].peak
+    peak = witness.experiments[0].instrument_profile
     peak.broad_lorentz_x.free = True
     _, reduced = ordinary_trial(witness)
     retained_x = peak.broad_lorentz_x.value
@@ -187,7 +187,7 @@ def dependent_displacement_project(destination, *, window=None):
     text = analysis.read_text(encoding='utf-8')
     text = text.replace(
         'biso_Ba lbco.atom_site.Ba.adp_iso\n',
-        'biso_Ba lbco.atom_site.Ba.adp_iso\nx hrpt.peak.broad_lorentz_x\n',
+        'biso_Ba lbco.atom_site.Ba.adp_iso\nx hrpt.instrument_profile.broad_lorentz_x\n',
     ).replace('biso_Ba = biso_La', 'biso_Ba = 0.00005 - 0.001 * x')
     analysis.write_text(text, encoding='utf-8')
     return edi.Project.load(destination)

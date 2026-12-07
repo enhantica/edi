@@ -7,8 +7,8 @@
 #include <tuple>
 #include <vector>
 
-#include "edi/report.hpp"
 #include "edi/model.hpp"
+#include "edi/report.hpp"
 
 TEST_CASE("CLI parameter tables use the dictionary format for each numeric category") {
     // Python format supplies these strings; the numbers are independent inputs.
@@ -31,7 +31,7 @@ TEST_CASE("CLI parameter tables use the dictionary format for each numeric categ
         {"experiment.instrument.calib_d_to_tof_linear", 7476.91234, "7.48e3"},
         {"experiment.linked_structures[phase].scale", 1234567.8, "1.23e6"},
         {"experiment.background[pA].intensity", .000012345678, "1.23e-5"},
-        {"experiment.peak.broad_gauss_u", .123456789, "0.12346"},
+        {"experiment.instrument_profile.broad_gauss_u", .123456789, "0.12346"},
         {"experiment.absorption.mu_r", .036123456, "0.0361"},
         {"experiment.preferred_orientation[phase].march_r", .923456, "0.9235"}};
     for (const auto& [path, value, expected] : cases) {
@@ -57,7 +57,8 @@ TEST_CASE("CLI parameter tables use the dictionary format for each numeric categ
 TEST_CASE("CLI parameter table scientific pairs keep the project uncertainty precision") {
     edi::Project project;
     project.su_rule = "iucr_19";
-    for (const auto& [value, su, shown, error] : std::vector<std::tuple<double, double, const char*, const char*>>{
+    for (const auto& [value, su, shown, error] :
+         std::vector<std::tuple<double, double, const char*, const char*>>{
              {1000.0, 2.01, "1.000e3", "0.003e3"},
              {-1000.0, 2.01, "-1.000e3", "0.003e3"},
              {.000999, .00000201, "9.99e-4", "0.03e-4"},
@@ -72,9 +73,11 @@ TEST_CASE("CLI parameter table scientific pairs keep the project uncertainty pre
         std::istringstream stream(text);
         const std::vector<std::string> tokens{std::istream_iterator<std::string>(stream),
                                               std::istream_iterator<std::string>()};
-        CHECK_MESSAGE(std::find(tokens.begin(), tokens.end(), shown) != tokens.end(),
-                      "Owner 7dea80601 CLI values keep the IUCr last place in scientific notation");
-        CHECK_MESSAGE(std::find(tokens.begin(), tokens.end(), error) != tokens.end(),
-                      "Owner 7dea80601 CLI uncertainties share the value power and retain IUCr rounding");
+        CHECK_MESSAGE(
+            std::find(tokens.begin(), tokens.end(), shown) != tokens.end(),
+            "Owner 7dea80601 CLI values keep the IUCr last place in scientific notation");
+        CHECK_MESSAGE(
+            std::find(tokens.begin(), tokens.end(), error) != tokens.end(),
+            "Owner 7dea80601 CLI uncertainties share the value power and retain IUCr rounding");
     }
 }

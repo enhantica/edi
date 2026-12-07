@@ -19,7 +19,9 @@ def load_route(route, text, path, holder):
     return holder.experiments[-1] if result is None else result
 
 
-@pytest.mark.parametrize(('token', 'group', 'field'), admission.DECLARATIONS)
+@pytest.mark.parametrize(
+    ('token', 'group', 'field'), admission.DECLARATIONS, ids=admission.DECLARATION_IDS
+)
 @pytest.mark.parametrize(
     ('shape', 'route'),
     [
@@ -88,25 +90,25 @@ def test_cif_nonzero_mixing_survives_import_without_default_substitution(
     directory = profiles.write_project(tmp_path / 'input', token)
     path = directory / 'experiments/bank.edi'
     text = admission.classic(path.read_text()).replace('data_bank\n', 'data_probe\n', 1)
-    prefix = '_easydiffraction_peak.' if spelling == 'classic' else '_peak.'
+    prefix = '_easydiffraction_peak.' if spelling == 'classic' else '_peak_profile.'
     text += f'\n{prefix}mixing_eta_0 .23\n{prefix}mixing_eta_1 .0031\n'
     if token == profiles.TOKENS[3]:
-        text += f'{prefix}asym_beba_limit 160\n'
+        text += f'{prefix}asym_bb_limit 160\n'
     project = engine.Project.load(directory)
     experiment = load_route(route, text, path, project)
     if experiment is None:
         experiment = project.experiments[-1]
-    intercept, slope = profiles.mixing_parameters(experiment.peak)
+    intercept, slope = profiles.mixing_parameters(experiment.peak_profile)
     np.testing.assert_array_equal(
         [intercept.value, slope.value],
         [0.23, 0.0031],
         err_msg='CIF import retains both supplied nonzero mixing coefficients exactly',
     )
     if token == profiles.TOKENS[3]:
-        assert experiment.peak.asym_beba_limit.value == 160, (
+        assert experiment.instrument_profile.asym_bb_limit.value == 160, (
             'CIF import retains the owner PCR limit value instead of substituting its default'
         )
-        assert not experiment.peak.asym_beba_limit.free, (
+        assert not experiment.instrument_profile.asym_bb_limit.free, (
             'CIF import keeps the independently classified limit setting fixed'
         )
 
@@ -114,28 +116,40 @@ def test_cif_nonzero_mixing_survives_import_without_default_substitution(
 @pytest.mark.parametrize(('source', 'target'), list(itertools.permutations(profiles.TOKENS, 2)))
 def test_every_directed_cw_switch_reshapes_slots_and_roundtrips(tmp_path, source, target):
     project = engine.Project.load(profiles.write_project(tmp_path / 'input', source))
-    old_peak = project.experiments[0].peak
     for field in admission.owned_fields(source):
-        parameter = getattr(old_peak, field)
+        parameter = getattr(admission.owner(project.experiments[0], field), field)
         parameter.value = (
-            160 if field == 'asym_beba_limit' else (0.0031 if field.endswith('_1') else 0.031)
+            160
+            if field == 'asym_bb_limit'
+            else (
+                0.0031
+                if field in {'asym_fcj_sl', 'mixing_eta_1', 'asym_bb_a1', 'asym_bb_b1'}
+                else 0.031
+            )
         )
         if field not in admission.SETTINGS:
             parameter.uncertainty = 0.001
             parameter.free = True
         else:
             parameter.free = False
-    old_peak.type = target
-    peak = project.experiments[0].peak
+    project.experiments[0].peak_profile.function = profiles.selector(target)
     expected = set(admission.owned_fields(target))
     for field in admission.FIELDS:
-        assert hasattr(peak, field) == (field in expected), (
+        assert (
+            getattr(admission.owner(project.experiments[0], field), field, None) is not None
+        ) == (field in expected), (
             'A directed CW switch must expose exactly the target profile slot groups'
         )
     for field in expected:
-        parameter = getattr(peak, field)
+        parameter = getattr(admission.owner(project.experiments[0], field), field)
         parameter.value = (
-            160 if field == 'asym_beba_limit' else (0.0031 if field.endswith('_1') else 0.031)
+            160
+            if field == 'asym_bb_limit'
+            else (
+                0.0031
+                if field in {'asym_fcj_sl', 'mixing_eta_1', 'asym_bb_a1', 'asym_bb_b1'}
+                else 0.031
+            )
         )
         if field not in admission.SETTINGS:
             parameter.uncertainty = 0.001
@@ -150,9 +164,9 @@ def test_every_directed_cw_switch_reshapes_slots_and_roundtrips(tmp_path, source
     record = (tmp_path / 'saved/experiments/bank.edi').read_text()
     for field in admission.FIELDS:
         assert (
-            ('_peak.' + field + ' ') in record
+            (profiles.tag(field) + ' ') in record
             if field in expected
-            else ('_peak.' + field + ' ') not in record
+            else (profiles.tag(field) + ' ') not in record
         ), 'Saving a switched profile must preserve exactly its target slot group population'
     reopened = engine.Project.load(tmp_path / 'saved')
     reopened.analysis.calculate()
@@ -162,14 +176,15 @@ def test_every_directed_cw_switch_reshapes_slots_and_roundtrips(tmp_path, source
         err_msg='Switch save/reload must retain every calculated sample',
     )
     for field in expected:
-        loaded = getattr(reopened.experiments[0].peak, field)
-        assert loaded.value == getattr(peak, field).value, (
-            'Switch save/reload retains every supplied target value including the fixed limit'
-        )
+        loaded = getattr(admission.owner(reopened.experiments[0], field), field)
+        assert (
+            loaded.value == getattr(admission.owner(project.experiments[0], field), field).value
+        ), 'Switch save/reload retains every supplied target value including the fixed limit'
         if field not in admission.SETTINGS:
-            assert loaded.uncertainty == getattr(peak, field).uncertainty, (
-                'Switch save/reload retains each supplied coefficient uncertainty'
-            )
+            assert (
+                loaded.uncertainty
+                == getattr(admission.owner(project.experiments[0], field), field).uncertainty
+            ), 'Switch save/reload retains each supplied coefficient uncertainty'
         assert loaded.free == (field not in admission.SETTINGS), (
             'Switch save/reload retains coefficient free-state '
             'and the independent fixed-limit contract'
@@ -182,12 +197,12 @@ def test_every_directed_cw_switch_reshapes_slots_and_roundtrips(tmp_path, source
 )
 def test_held_old_view_cannot_reengage_a_removed_slot(tmp_path, source, escape):
     project = engine.Project.load(profiles.write_project(tmp_path / 'input', source))
-    peak = project.experiments[0].peak
     field = admission.owned_fields(source)[0]
-    parameter = getattr(peak, field)
+    old_owner = admission.owner(project.experiments[0], field)
+    parameter = getattr(old_owner, field)
     parameter.value = 0.23
     previous = parameter.value
-    peak.type = profiles.TOKENS[0]
+    project.experiments[0].peak_profile.function = profiles.selector(profiles.TOKENS[0])
     assert not parameter.is_attached(), (
         'A removed optional peak slot reports the detached lifetime of ADR-0012'
     )
@@ -197,7 +212,7 @@ def test_held_old_view_cannot_reengage_a_removed_slot(tmp_path, source, escape):
 
     def escape_write():
         if escape == 'old-view':
-            getattr(peak, field).value = 0.37
+            getattr(old_owner, field).value = 0.37
         elif escape == 'cached-value':
             parameter.value = 0.37
         elif escape == 'cached-free':
@@ -207,12 +222,12 @@ def test_held_old_view_cannot_reengage_a_removed_slot(tmp_path, source, escape):
 
     with pytest.raises((ValueError, RuntimeError, AttributeError)):
         escape_write()
-    assert not hasattr(project.experiments[0].peak, field), (
+    assert getattr(admission.owner(project.experiments[0], field), field, None) is None, (
         'A retained view must not restore a foreign slot to the active profile'
     )
     project.analysis.calculate()
     project.save_as(tmp_path / 'saved')
-    assert '_peak.' + field not in (tmp_path / 'saved/experiments/bank.edi').read_text(), (
+    assert profiles.tag(field) not in (tmp_path / 'saved/experiments/bank.edi').read_text(), (
         'The adapter save must never discard a slot silently recreated by a retained view'
     )
 
@@ -228,9 +243,10 @@ def test_wrong_concrete_peak_view_cannot_add_foreign_slots(tmp_path):
         engine.CwlTchPseudoVoigt(project.experiments[0]).broad_lorentz_x.value = 0.37
     project.analysis.calculate()
     project.save_as(tmp_path / 'saved')
-    assert '_peak.broad_lorentz_x' not in (tmp_path / 'saved/experiments/bank.edi').read_text(), (
-        'A wrong concrete view must not create state the adapter silently discards'
-    )
+    assert (
+        '_instrument_profile.broad_lorentz_x'
+        not in (tmp_path / 'saved/experiments/bank.edi').read_text()
+    ), 'A wrong concrete view must not create state the adapter silently discards'
 
 
 @pytest.mark.parametrize(
@@ -242,26 +258,28 @@ def test_wrong_concrete_peak_view_cannot_add_foreign_slots(tmp_path):
     ]
     + [
         (profiles.TOKENS[3], field, 0.0)
-        for field in ('asym_beba_a0', 'asym_beba_b0', 'asym_beba_a1', 'asym_beba_b1')
+        for field in ('asym_bb_a0', 'asym_bb_b0', 'asym_bb_a1', 'asym_bb_b1')
     ]
-    + [(profiles.TOKENS[3], 'asym_beba_limit', 180.0)]
-    + [(profiles.TOKENS[5], field, 0.0) for field in ('asym_fcj_1', 'asym_fcj_2')],
+    + [(profiles.TOKENS[3], 'asym_bb_limit', 180.0)]
+    + [(profiles.TOKENS[5], field, 0.0) for field in ('asym_fcj_sl', 'asym_fcj_dl')],
 )
 def test_optional_profile_cell_clear_uses_declared_default(tmp_path, token, field, fallback):
     project = engine.Project.load(profiles.write_project(tmp_path / 'input', token))
-    peak = project.experiments[0].peak
-    held = getattr(peak, field)
-    held.value = 160 if field == 'asym_beba_limit' else 0.031
+    owner = admission.owner(project.experiments[0], field)
+    held = getattr(owner, field)
+    held.value = 160 if field == 'asym_bb_limit' else 0.031
     previous = held.value
-    setattr(peak, field, None)
+    setattr(owner, field, None)
     assert not held.is_attached(), 'Clearing an optional profile cell detaches its old handle'
     assert held.value == previous, (
         'A cleared optional profile handle retains its last readable value'
     )
     with pytest.raises((ValueError, RuntimeError)):
         held.value = previous + 0.001
-    assert getattr(peak, field) is None, 'An absent optional profile cell remains visibly absent'
-    width = peak.broad_gauss_w
+    assert getattr(admission.owner(project.experiments[0], field), field) is None, (
+        'An absent optional profile cell remains visibly absent'
+    )
+    width = project.experiments[0].instrument_profile.broad_gauss_w
     width.free = True
     assert any(item.value == width.value for item in project.free_parameters), (
         'Free selection admits optional absence and retains an actual free width coefficient'
@@ -276,7 +294,7 @@ def test_optional_profile_cell_clear_uses_declared_default(tmp_path, token, fiel
         restored.experiments[0].data.intensity_calc,
         err_msg='Optional defaults retain calculation bytes across save and reload',
     )
-    assert getattr(restored.experiments[0].peak, field).value == fallback, (
+    assert getattr(admission.owner(restored.experiments[0], field), field).value == fallback, (
         'Save and reload realize the independently declared default for the absent optional slot'
     )
 
@@ -284,9 +302,8 @@ def test_optional_profile_cell_clear_uses_declared_default(tmp_path, token, fiel
 @pytest.mark.parametrize('source', profiles.TOKENS)
 def test_cleared_cw_selector_conforms_to_the_default_tch_family(tmp_path, source):
     project = engine.Project.load(profiles.write_project(tmp_path / 'input', source))
-    old = project.experiments[0].peak
-    old.type = None
-    peak = project.experiments[0].peak
+    project.experiments[0].peak_profile.function = None
+    peak = project.experiments[0].instrument_profile
     assert isinstance(peak, engine.CwlTchPseudoVoigt), (
         'A cleared CW selector resolves to the concrete CW TCH default view'
     )
@@ -294,7 +311,7 @@ def test_cleared_cw_selector_conforms_to_the_default_tch_family(tmp_path, source
         'Clearing any CW selector conforms the required default TCH width block'
     )
     for field in set(admission.FIELDS) - set(admission.owned_fields(profiles.TOKENS[4])):
-        assert not hasattr(peak, field), (
+        assert not hasattr(admission.owner(project.experiments[0], field), field), (
             'Clearing a selector removes every foreign optional profile slot'
         )
     peak.broad_lorentz_x.value = 0.023
@@ -305,7 +322,7 @@ def test_cleared_cw_selector_conforms_to_the_default_tch_family(tmp_path, source
     before = np.asarray(project.experiments[0].data.intensity_calc).copy()
     project.save_as(tmp_path / 'saved')
     restored = engine.Project.load(tmp_path / 'saved')
-    assert isinstance(restored.experiments[0].peak, engine.CwlTchPseudoVoigt), (
+    assert isinstance(restored.experiments[0].instrument_profile, engine.CwlTchPseudoVoigt), (
         'A cleared CW selector saves and reloads as the same effective default family'
     )
     restored.analysis.calculate()
@@ -321,11 +338,11 @@ def test_fixed_beba_limit_flag_cannot_create_a_binding_fit_parameter(tmp_path):
         profiles.write_project(
             tmp_path / 'input',
             profiles.TOKENS[3],
-            extra='_peak.asym_beba_limit 160\n_peak.asym_beba_a0 .031\n',
+            extra='_instrument_profile.asym_bb_limit 160\n_instrument_profile.asym_bb_a0 .031\n',
         )
     )
-    peak = project.experiments[0].peak
-    limit = peak.asym_beba_limit
+    peak = project.experiments[0].instrument_profile
+    limit = peak.asym_bb_limit
     refusal = None
     try:
         limit.free = True
@@ -335,7 +352,7 @@ def test_fixed_beba_limit_flag_cannot_create_a_binding_fit_parameter(tmp_path):
         assert 'fixed' in refusal or 'limit' in refusal, (
             'A fixed-setting mutation refusal must identify the rejected contract'
         )
-    peak.asym_beba_a0.free = True
+    peak.asym_bb_a0.free = True
     free = list(project.free_parameters)
     assert all(item.value != 160 for item in free), (
         'Bindings never advertise the fixed nondefault BeBa limit as a fitted coefficient'
@@ -346,9 +363,9 @@ def test_fixed_beba_limit_flag_cannot_create_a_binding_fit_parameter(tmp_path):
     project.analysis.calculate()
     project.save_as(tmp_path / 'saved')
     restored = engine.Project.load(tmp_path / 'saved')
-    assert restored.experiments[0].peak.asym_beba_limit.value == 160, (
+    assert restored.experiments[0].instrument_profile.asym_bb_limit.value == 160, (
         'A fixed setting keeps its supplied nondefault value across persistence'
     )
-    assert not restored.experiments[0].peak.asym_beba_limit.free, (
+    assert not restored.experiments[0].instrument_profile.asym_bb_limit.free, (
         'A setting never changes from fitted at admission to silently fixed only after save'
     )

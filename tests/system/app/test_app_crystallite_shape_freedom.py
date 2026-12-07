@@ -223,8 +223,8 @@ def test_app_shape_edit_uses_only_independent_fixed_fields(shape_app_run, settin
             'structure_id',
             'size_model',
             'strain_model',
-            'broad_gauss_strain',
-            'broad_lorentz_strain',
+            'strain_gauss',
+            'strain_lorentz',
         }, 'Only the current isotropic strain provides width columns after the app shape switch.'
         columns = {'structure_id', 'shape', *allowed}
         if setting == 'orthorhombic' and shape == 'cylinder':

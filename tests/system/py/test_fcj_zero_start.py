@@ -20,9 +20,9 @@ def project_from(scratch, start, free):
     for parameter in project.parameters:
         if parameter.free:
             parameter.free = False
-    peak = project.experiments[0].peak
+    peak = project.experiments[0].instrument_profile
     for parameter, value, active in zip(
-        (peak.asym_fcj_1, peak.asym_fcj_2), start, free, strict=True
+        (peak.asym_fcj_sl, peak.asym_fcj_dl), start, free, strict=True
     ):
         parameter.value = value
         parameter.free = active
@@ -31,8 +31,8 @@ def project_from(scratch, start, free):
 
 
 def widths(project):
-    peak = project.experiments[0].peak
-    return (peak.asym_fcj_1.value, peak.asym_fcj_2.value)
+    peak = project.experiments[0].instrument_profile
+    return (peak.asym_fcj_sl.value, peak.asym_fcj_dl.value)
 
 
 def test_zero_fcj_start_reaches_the_nonzero_start_minimum(tmp_path):
@@ -104,7 +104,7 @@ def test_completed_fit_preserves_every_fixed_fcj_coefficient(tmp_path, start, fr
 
 
 def adjustment_values(log, index):
-    labels = (r'(?:S\s*/\s*L|S_L|asym_fcj_1)', r'(?:D\s*/\s*L|D_L|asym_fcj_2)')
+    labels = (r'(?:S\s*/\s*L|S_L|asym_fcj_sl)', r'(?:D\s*/\s*L|D_L|asym_fcj_dl)')
     number = r'(?<![\w.])[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?'
     values = []
     for line in log.splitlines():

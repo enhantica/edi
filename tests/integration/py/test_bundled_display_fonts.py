@@ -352,7 +352,7 @@ def test_profile_background_and_absorption_fields_have_distinct_icons():
     website_icons = json.loads((ROOT / 'website/icons.json').read_text())
 
     for category, group_icon, parameter_icon, parameters in (
-        ('peak', 'peak-profile', 'peak-width', ('broad_gauss_', 'broad_lorentz_')),
+        ('instrument_profile', 'peak-profile', 'peak-width', ('broad_gauss_', 'broad_lorentz_')),
         ('background', 'background', 'background-intensity', ('background.intensity',)),
         (
             'absorption',
@@ -362,7 +362,7 @@ def test_profile_background_and_absorption_fields_have_distinct_icons():
         ),
     ):
         for name in parameters:
-            table = widths if category == 'peak' else fields
+            table = widths if category == 'instrument_profile' else fields
             assert re.search(rf'"{re.escape(name)}"[:,] "ed:{parameter_icon}"', table), (
                 'Each parameter must reference its designated icon'
             )

@@ -148,7 +148,9 @@ project.analysis.fit()
 def test_strategy_observer_refuses_each_withdrawn_or_non_cumulative_route(escape):
     assert_strategy(observe(GOOD))
     if escape == 'profile-first':
-        broken = GOOD.replace('structure.cell.length_a', 'experiment.peak.broad_gauss_v')
+        broken = GOOD.replace(
+            'structure.cell.length_a', 'experiment.instrument_profile.broad_gauss_v'
+        )
     elif escape in {'two-new-blocks', 'upstream-excuse'}:
         broken = GOOD.replace(
             'for point in experiment.background:',
@@ -164,7 +166,7 @@ def test_strategy_observer_refuses_each_withdrawn_or_non_cumulative_route(escape
     elif escape == 'accepted-fixed':
         broken = GOOD.replace(
             'experiment.peak.broad_gauss_u.free',
-            'experiment.scale.free = False\nexperiment.peak.broad_gauss_u.free',
+            'experiment.scale.free = False\nexperiment.instrument_profile.broad_gauss_u.free',
         )
     elif escape == 'reset-all':
         broken = GOOD.replace(

@@ -59,29 +59,31 @@ def test_gsas_text_import_round_trips_settings_and_observations(tmp_path):
         'GSAS-II import and native reopen preserve converted profile parameters and '
         'measured observations.'
     )
-    assert experiment.peak.broad_gauss_u.free is True, (
+    assert experiment.instrument_profile.broad_gauss_u.free is True, (
         'GSAS-II import and native reopen preserve converted profile parameters and '
         'measured observations.'
     )
-    assert experiment.peak.broad_gauss_u.value == pytest.approx(
+    assert experiment.instrument_profile.broad_gauss_u.value == pytest.approx(
         354.031 * 8 * math.log(2) / 10000, abs=5e-7
     ), (
         'GSAS-II import and native reopen preserve converted profile parameters and '
         'measured observations.'
     )
-    assert experiment.peak.broad_lorentz_x.value == pytest.approx(0.05729578), (
+    assert experiment.instrument_profile.broad_lorentz_x.value == pytest.approx(0.05729578), (
         'GSAS-II import and native reopen preserve converted profile parameters and '
         'measured observations.'
     )
-    assert experiment.peak.broad_lorentz_y.value == pytest.approx(0.0109377643, abs=5e-8), (
+    assert experiment.instrument_profile.broad_lorentz_y.value == pytest.approx(
+        0.0109377643, abs=5e-8
+    ), (
         'GSAS-II import and native reopen preserve converted profile parameters and '
         'measured observations.'
     )
-    assert experiment.peak.asym_fcj_1.value == pytest.approx(0.001), (
+    assert experiment.instrument_profile.asym_fcj_sl.value == pytest.approx(0.001), (
         'GSAS-II import and native reopen preserve converted profile parameters and '
         'measured observations.'
     )
-    assert experiment.peak.asym_fcj_2.value == pytest.approx(0.001), (
+    assert experiment.instrument_profile.asym_fcj_dl.value == pytest.approx(0.001), (
         'GSAS-II import and native reopen preserve converted profile parameters and '
         'measured observations.'
     )
@@ -164,10 +166,10 @@ def test_gsas_cw_import_uses_native_parameter_metadata_before_save(tmp_path):
         'broad_gauss_w',
         'broad_lorentz_x',
         'broad_lorentz_y',
-        'asym_fcj_1',
-        'asym_fcj_2',
+        'asym_fcj_sl',
+        'asym_fcj_dl',
     ):
-        assert getattr(experiment.peak, field).name == field, (
+        assert getattr(experiment.instrument_profile, field).name == field, (
             'GSAS-II CW parameters retain their declared native names and units before saving.'
         )
 
@@ -261,14 +263,14 @@ def test_gsas_free_axial_aperture_is_one_parameter_after_save(tmp_path):
     project = edi.Project.load(source)
     project.save_as(tmp_path / 'saved')
     reopened = edi.Project.load(tmp_path / 'saved/project.edi')
-    peak = reopened.experiments['powder'].peak
-    assert peak.asym_fcj_1.value == peak.asym_fcj_2.value == 0.01, (
+    peak = reopened.experiments['powder'].instrument_profile
+    assert peak.asym_fcj_sl.value == peak.asym_fcj_dl.value == 0.01, (
         'A free GSAS-II axial aperture remains one independent parameter after native reopen.'
     )
-    assert peak.asym_fcj_1.free is True, (
+    assert peak.asym_fcj_sl.free is True, (
         'A free GSAS-II axial aperture remains one independent parameter after native reopen.'
     )
-    assert peak.asym_fcj_2.free is False, (
+    assert peak.asym_fcj_dl.free is False, (
         'A free GSAS-II axial aperture remains one independent parameter after native reopen.'
     )
     assert len(reopened.analysis.constraints) == 1, (

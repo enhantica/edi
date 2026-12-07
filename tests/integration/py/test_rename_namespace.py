@@ -32,7 +32,7 @@ def references(structure, experiment, *, compact=False):
     names = [
         structure + '.cell.length_a',
         experiment + '.instrument.setup_wavelength',
-        experiment + '.peak.broad_gauss_w',
+        experiment + '.instrument_profile.broad_gauss_w',
         experiment + '.background.left.intensity',
         experiment + '.absorption.mu_r',
         experiment + '.linked_structure.' + structure + '.scale',

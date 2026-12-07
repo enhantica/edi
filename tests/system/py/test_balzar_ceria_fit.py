@@ -30,7 +30,7 @@ def test_d1a_broadened_ceria_recovers_balzar_sizes(tmp_path, model):
         site.adp_iso.free = False
     gaussian_start = ('broad_lorentz_x', 'broad_lorentz_y')
     for name in gaussian_start:
-        parameter = getattr(gaussian.experiment.peak, name)
+        parameter = getattr(gaussian.experiment.instrument_profile, name)
         parameter.value = 0
         parameter.free = False
     gaussian_fit = gaussian.fit()
@@ -42,8 +42,8 @@ def test_d1a_broadened_ceria_recovers_balzar_sizes(tmp_path, model):
     for site in standard.structure.atom_sites:
         site.adp_iso.free = False
     for name in GENERATOR['INSTRUMENT_WIDTHS']:
-        getattr(standard.experiment.peak, name).value = getattr(
-            gaussian.experiment.peak, name
+        getattr(standard.experiment.instrument_profile, name).value = getattr(
+            gaussian.experiment.instrument_profile, name
         ).value
     for target, source in (
         (standard.structure.cell.length_a, gaussian.structure.cell.length_a),
@@ -64,8 +64,8 @@ def test_d1a_broadened_ceria_recovers_balzar_sizes(tmp_path, model):
     )
     sample = _load(tmp_path, f'd1a-{model}')
     for name in GENERATOR['INSTRUMENT_WIDTHS']:
-        instrument = getattr(sample.experiment.peak, name)
-        instrument.value = getattr(standard.experiment.peak, name).value
+        instrument = getattr(sample.experiment.instrument_profile, name)
+        instrument.value = getattr(standard.experiment.instrument_profile, name).value
         assert not instrument.free, 'The calibrated widths stay fixed in the sample fit'
     result = sample.fit()
     assert result.converged and result.iterations > 0, (
@@ -116,8 +116,8 @@ def test_measured_ceria_recovers_published_zero_strain_sizes(
     sample = _load(tmp_path, f'{beam}-{model}')
     width_names = GENERATOR['BIRMINGHAM_WIDTHS' if beam == 'birmingham' else 'HRPD_WIDTHS']
     for name in width_names:
-        parameter = getattr(sample.experiment.peak, name)
-        parameter.value = getattr(standard.experiment.peak, name).value
+        parameter = getattr(sample.experiment.instrument_profile, name)
+        parameter.value = getattr(standard.experiment.instrument_profile, name).value
         assert not parameter.free, f'{beam}: instrument widths stay fixed in the broadened fit'
     if beam == 'hrpd':
         sample.structure.cell.length_a.value = standard.structure.cell.length_a.value

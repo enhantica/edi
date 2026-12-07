@@ -91,7 +91,7 @@ def test_cryspy_import_preserves_instrument_profile_and_observation_values():
         'broad_lorentz_x': 'X',
         'broad_lorentz_y': 'Y',
     }.items():
-        assert getattr(experiment.peak, field).value == pytest.approx(
+        assert getattr(experiment.instrument_profile, field).value == pytest.approx(
             number(source, '_pd_instr_resolution_' + suffix)
         ), 'Cryspy profile coefficients retain their declared angular convention on import'
     for field, tag in {

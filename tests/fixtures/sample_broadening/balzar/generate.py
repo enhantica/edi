@@ -18,12 +18,12 @@ INSTRUMENT_WIDTHS = {
     'broad_gauss_w': '0.11',
     'broad_lorentz_x': '0.04',
     'broad_lorentz_y': '0.005',
-    'asym_fcj_1': '0.035',
-    'asym_fcj_2': '0.035',
+    'asym_fcj_sl': '0.035',
+    'asym_fcj_dl': '0.035',
 }
 STRUCTURE = """\
 data_ceria
-_edi.schema_version 5
+_edi.schema_version 6
 _cell.length_a 5.411()
 _cell.length_b 5.411
 _cell.length_c 5.411
@@ -52,8 +52,8 @@ loop_
 _microstructure.structure_id
 _microstructure.size_model
 _microstructure.strain_model
-_microstructure.broad_gauss_size
-_microstructure.broad_lorentz_size
+_microstructure.size_gauss
+_microstructure.size_lorentz
 ceria isotropic none 0.25() 0.25()
 """
 ELLIPSOID = """\
@@ -71,7 +71,7 @@ ceria ellipsoid 24() 1.2()
 """
 HEADER = """\
 data_d1a
-_edi.schema_version 5
+_edi.schema_version 6
 _experiment_type.sample_form powder
 _experiment_type.beam_mode 'constant wavelength'
 _experiment_type.radiation_probe neutron
@@ -81,8 +81,8 @@ _calculator.type crysta
 _scattering_source.neutron_scattering_length sears1992
 _instrument.setup_wavelength 1.91
 _instrument.calib_twotheta_offset 0()
-_peak.type cwl-tch-pseudo-voigt-fcj
-_peak.cutoff_fwhm 60
+_peak_profile.function cwl_tch_pseudo_voigt_fcj
+_peak_profile.cutoff_widths 60
 """
 OBSERVATION_HEADER = """\
 loop_
@@ -224,8 +224,8 @@ _instrument.setup_wavelength_2 1.5444
 _instrument.setup_wavelength_2_to_1_ratio 0.016
 _instrument.setup_monochromator_twotheta 26.57
 _instrument.calib_twotheta_offset 0()
-_peak.type cwl-tch-pseudo-voigt
-_peak.cutoff_fwhm 60
+_peak_profile.function cwl_tch_pseudo_voigt
+_peak_profile.cutoff_widths 60
 """
         widths = BIRMINGHAM_WIDTHS.items()
         rows = birmingham_rows(standard)
@@ -238,9 +238,9 @@ _peak.cutoff_fwhm 60
 _experiment_type.beam_mode 'time-of-flight'
 _experiment_type.radiation_probe neutron
 _scattering_source.neutron_scattering_length sears1992
-{geometry.format(free=free)}_peak.type tof-jorgensen-von-dreele
-_peak.rise_alpha_0 0
-_peak.cutoff_fwhm 12
+{geometry.format(free=free)}_peak_profile.function tof_jorgensen_von_dreele
+_instrument_profile.rise_alpha_0 0
+_peak_profile.cutoff_widths 12
 """
         widths = zip(HRPD_WIDTHS, coefficients, strict=True)
         rows = hrpd_rows(standard)
@@ -254,7 +254,7 @@ _peak.cutoff_fwhm 12
     )
     experiment = f"""\
 data_{beam}
-_edi.schema_version 5
+_edi.schema_version 6
 _experiment_type.sample_form powder
 _experiment_type.scattering_type bragg
 _experiment_type.dimensionality 1d

@@ -393,7 +393,7 @@ def test_loop_expectations_cover_fixture_bytes(source):
                 'Gate 3 retains the exact original retired-model input receipt'
             )
             assert re.search(
-                r'^_peak\.type\s+' + re.escape(replacement['after_selector']) + r'$',
+                r'^_peak_profile\.function\s+' + re.escape(replacement['after_selector']) + r'$',
                 path.read_text(),
                 re.MULTILINE,
             ), 'Gate 3 replacement input must declare the owner-selected Npr5 shape'

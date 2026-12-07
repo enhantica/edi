@@ -50,13 +50,13 @@ PROFILE_FIELDS = (
     'peak.broad_gauss_sigma_0',
     'peak.broad_gauss_sigma_1',
     'peak.broad_gauss_sigma_2',
-    'peak.broad_gauss_size',
-    'peak.broad_gauss_strain',
+    'peak.size_gauss',
+    'peak.strain_gauss',
     'peak.broad_lorentz_gamma_0',
     'peak.broad_lorentz_gamma_1',
     'peak.broad_lorentz_gamma_2',
-    'peak.broad_lorentz_size',
-    'peak.broad_lorentz_strain',
+    'peak.size_lorentz',
+    'peak.strain_lorentz',
 )
 
 

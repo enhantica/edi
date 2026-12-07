@@ -63,7 +63,7 @@ def test_c11_t40_schema_two_is_a_byte_fixed_point_except_last_modified(tmp_path:
     ), 'the fixed-point exception is specific: last_modified must advance strictly on re-save'
 
     all_text = '\n'.join(path.read_text(encoding='utf-8') for path in sorted(first.rglob('*.edi')))
-    assert '_edi.schema_version 5' in all_text, (
+    assert '_edi.schema_version 6' in all_text, (
         'The byte fixed point must declare the schema containing canonical microstructure rows'
     )
     reopened = edi.Project.load(first)
@@ -72,8 +72,15 @@ def test_c11_t40_schema_two_is_a_byte_fixed_point_except_last_modified(tmp_path:
     assert (sample.size_model, sample.strain_model) == ('isotropic', 'isotropic'), (
         'The schema-2 size and strain migrate to the linked phase as isotropic models'
     )
-    for field, value in widths.items():
-        assert f'_microstructure.{field}\n' in all_text and f'_peak.{field} ' not in all_text, (
+    fields = {
+        'broad_gauss_size': 'size_gauss',
+        'broad_lorentz_size': 'size_lorentz',
+        'broad_gauss_strain': 'strain_gauss',
+        'broad_lorentz_strain': 'strain_lorentz',
+    }
+    for old, value in widths.items():
+        field = fields[old]
+        assert f'_microstructure.{field}\n' in all_text and f'_peak.{old} ' not in all_text, (
             'Each migrated width is written as a phase-loop column instead of a peak scalar'
         )
         assert getattr(sample, field).value == float(value), (
@@ -112,7 +119,8 @@ def _parameters(project: Any) -> list[tuple[str, Any]]:
         )
     experiment = project.experiment
     found.extend(
-        (f'experiment.peak.{name}', getattr(experiment.peak, name)) for name in PEAK_PARAMETERS
+        (f'experiment.peak.{name}', getattr(experiment.instrument_profile, name))
+        for name in PEAK_PARAMETERS
     )
     found.extend(
         (f'experiment.instrument.{name}', getattr(experiment.instrument, name))

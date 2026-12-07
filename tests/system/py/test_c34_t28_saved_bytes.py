@@ -453,7 +453,7 @@ def test_save_matches_the_labelled_pre_move_regression_pin(tmp_path, case, recor
             'The replacement Npr5 PbSO4 model must reach a byte-exact save fixed point'
         )
         assert hasattr(
-            __import__('edi').Project.load(first).experiments[0].peak, 'mixing_eta_0'
+            __import__('edi').Project.load(first).experiments[0].instrument_profile, 'mixing_eta_0'
         ), 'The retired TCH plus asymmetry byte subject is replaced by the declared Npr5 model'
         return
     if case.startswith('repo:') and REFERENCE.hashes(source) != expected['input_sha256']:

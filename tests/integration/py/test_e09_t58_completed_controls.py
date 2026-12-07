@@ -46,7 +46,7 @@ def test_c09_t6_absent_and_explicit_none_share_one_canonical_regression_pin(
     for name, source in (('absent', KEY_ABSENT), ('explicit-none', TYPE_NONE)):
         project = edi.Project.load(source)
         experiment = project.experiments[0]
-        assert experiment.peak.type == edi.PeakProfileTypeEnum.TOF_JORGENSEN, (
+        assert experiment.peak_profile.function == edi.PeakProfileTypeEnum.TOF_JORGENSEN, (
             'the Jorgensen project must retain its exact peak selector'
         )
         assert experiment.absorption.type == 'none', (

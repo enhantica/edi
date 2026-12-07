@@ -8,9 +8,9 @@
 
 TEST_CASE("Assistant sequence applies the signed correlation boundary and priority") {
     using edi::fit_sequence_rules::correlation_drops;
-    const std::string x = "experiment.peak.broad_lorentz_x";
-    const std::string y = "experiment.peak.broad_lorentz_y";
-    const std::string z = "experiment.peak.broad_gauss_w";
+    const std::string x = "experiment.instrument_profile.broad_lorentz_x";
+    const std::string y = "experiment.instrument_profile.broad_lorentz_y";
+    const std::string z = "experiment.instrument_profile.broad_gauss_w";
     const std::vector<std::string> terms{x, y, z};
 
     for (const double correlation : {0.99, -0.99, 0.98, -0.98}) {

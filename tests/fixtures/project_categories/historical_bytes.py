@@ -12,6 +12,8 @@ import json
 import os
 from pathlib import Path
 
+from tests.fixtures.project_categories.profile_spelling import profile_schema_five
+
 
 def units(data):
     lines = data.splitlines(keepends=True)
@@ -189,6 +191,7 @@ def candidates(data, template=None, *, preferred=None):
 
 
 def prior_digest(data, expected, *, template=None, name=None):
+    data = profile_schema_five(data)
     if name is not None and name.endswith('.edi'):
         data = native_edi_bytes(data)
     digest = hashlib.sha256(data).hexdigest()

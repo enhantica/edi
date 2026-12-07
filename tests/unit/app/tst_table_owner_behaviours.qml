@@ -101,7 +101,7 @@ TestCase {
         open();
         pane("experiment", "basic");
         const peak = expand("peak");
-        const field = named(peak, "peak.type");
+        const field = named(peak, "peak_profile.function");
         const labels = Probe.rows(Session.project.currentExperiment.peakTypeOptions).map(row => row.label);
         verify(labels.length > 1 && labels.some(label => label.includes("-")), "The profile choices include nontrivial hyphenated names");
         verify(labels.every(label => !/[–—]/.test(label)), "All profile labels use plain hyphens");

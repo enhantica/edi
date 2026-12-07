@@ -196,7 +196,7 @@ def assert_launched_unit(call, selected, expected, project_id):
         assert call['experiments'].keys() == original.keys(), (
             'A project variant must retain every original experiment file'
         )
-        coefficients = {f'_peak.asym_beba_{item}' for item in ('a0', 'b0', 'a1', 'b1')}
+        coefficients = {f'_instrument_profile.asym_bb_{item}' for item in ('a0', 'b0', 'a1', 'b1')}
         found = 0
         for name, text in original.items():
             before = text.splitlines(keepends=True)

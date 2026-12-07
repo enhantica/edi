@@ -321,7 +321,7 @@ def _assert_component_preserving_edit(project, selector, model):
 def test_doublet_allows_a_representable_zero_width_conversion(tmp_path, directional):
     project = _doublet(tmp_path)
     row = project.experiments[0].microstructure['phase']
-    row.broad_lorentz_size.value = 0
+    row.size_lorentz.value = 0
     before = _components(project)
     flags = _free_names(project)
     for model in (directional, 'isotropic'):

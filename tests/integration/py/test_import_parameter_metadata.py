@@ -71,8 +71,8 @@ def test_gsas_parameters_keep_metadata_before_and_after_native_save(tmp_path):
             'broad_gauss_w',
             'broad_lorentz_x',
             'broad_lorentz_y',
-            'asym_fcj_1',
-            'asym_fcj_2',
+            'asym_fcj_sl',
+            'asym_fcj_dl',
         ),
     }.items():
         for field in fields:

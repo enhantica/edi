@@ -134,8 +134,8 @@ def test_magnetic_examples_share_cobalt_displacements_and_exclude_only_dead_cell
         '_minimizer.descent', []
     )
     model.analysis.calculate()
-    peak = model.experiment.peak
-    sample, detector = peak.asym_fcj_1, peak.asym_fcj_2
+    peak = model.experiment.instrument_profile
+    sample, detector = peak.asym_fcj_sl, peak.asym_fcj_dl
     assert sample.value == detector.value, 'The cobalt example uses equal axial apertures'
     if name.endswith('_2k'):
         assert descent == [], 'The single magnetic fit selects the default descent'

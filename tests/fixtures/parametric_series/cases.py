@@ -9,7 +9,11 @@ import numpy as np
 from tests.fixtures.joint_series import cases
 
 BANKS = ('zeta', 'alpha', 'third')
-PATHS = ('peak.broad_gauss_w', 'linked_structure.phase.scale', 'background.1.intensity')
+PATHS = (
+    'instrument_profile.broad_gauss_w',
+    'linked_structure.phase.scale',
+    'background.1.intensity',
+)
 SHARED_TAG = '_parametric_fit_shared.parameter_unique_name'
 START_TAGS = (
     '_parametric_fit_start.point',

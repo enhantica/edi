@@ -56,7 +56,7 @@ TestCase {
     }
     function members() {
         const rows = Probe.rows(Session.project.parameters);
-        const result = ["zeta", "alpha", "third"].map(bank => rows.find(row => row.parameter.blockName === bank && row.parameter.uid === "peak.broad_gauss_w"));
+        const result = ["zeta", "alpha", "third"].map(bank => rows.find(row => row.parameter.blockName === bank && row.parameter.uid === "instrument_profile.broad_gauss_w"));
         verify(result.every(row => row !== undefined), "All three independent experiments expose the same eligible profile parameter");
         return result.map(row => row.parameter);
     }
@@ -73,7 +73,7 @@ TestCase {
     }
     function shownGroup() {
         const visibleRows = findChild(table, "parameters.list").sourceModel;
-        return Probe.rows(visibleRows).filter(row => row.parameter.uid === "peak.broad_gauss_w")
+        return Probe.rows(visibleRows).filter(row => row.parameter.uid === "instrument_profile.broad_gauss_w")
             .map(row => row.parameter.blockName).sort();
     }
     function test_group_edits_and_undo() {
@@ -83,7 +83,7 @@ TestCase {
             parameter.value = 0.3 + index;
         });
         compare(shownGroup(), ["alpha", "third", "zeta"], "The Analysis table initially includes all distinct copies");
-        const uid = "peak.broad_gauss_w";
+        const uid = "instrument_profile.broad_gauss_w";
         const alpha = rowIndex("alpha", uid);
         const sharedBox = findChild(table, "parameters.shared." + alpha);
         verify(sharedBox && sharedBox.enabled, "The selected member has a usable Shared checkbox");
@@ -123,7 +123,7 @@ TestCase {
             parameter.free = index === 0;
             parameter.value = 0.3 + index;
         });
-        const row = rowIndex("alpha", "peak.broad_gauss_w");
+        const row = rowIndex("alpha", "instrument_profile.broad_gauss_w");
         const box = findChild(table, "parameters.shared." + row);
         verify(box && box.enabled, "The fixed middle copy has an actionable Shared checkbox");
         mouseClick(box, box.width / 2, box.height / 2);
@@ -153,7 +153,7 @@ TestCase {
         const analysis = SettingsProof.text(root, "analysis/analysis.edi");
         verify(SettingsProof.write(root, "analysis/analysis.edi", analysis +
             '\nloop_\n_alias.id\n_alias.parameter_unique_name\n' +
-            'dependent zeta.peak.broad_gauss_w\nsource alpha.peak.broad_gauss_w\n' +
+            'dependent zeta.instrument_profile.broad_gauss_w\nsource alpha.instrument_profile.broad_gauss_w\n' +
             'loop_\n_constraint.id\n_constraint.expression\nwidth_tie "dependent = source * 2"\n'),
             "The private project declares a named constraint on the first member");
         const experiment = SettingsProof.text(root, "experiments/2_third.edi");
@@ -167,13 +167,13 @@ TestCase {
         Preferences.analysisShowByConstraint = false;
         verify(!shownGroup().includes("zeta"), "Analysis initially hides the user-dependent copy");
         Preferences.analysisShowByConstraint = true;
-        const dependent = rowIndex("zeta", "peak.broad_gauss_w");
+        const dependent = rowIndex("zeta", "instrument_profile.broad_gauss_w");
         const value = findChild(table, "parameters.value." + dependent);
         verify(value !== null, "The shown dependent row has a real value cell");
         tryVerify(() => value.color.r > value.color.g && value.color.b > value.color.g,
             1000, "A displayed constrained value uses magenta");
         for (const bank of ["zeta", "alpha", "third"]) {
-            const index = rowIndex(bank, "peak.broad_gauss_w");
+            const index = rowIndex(bank, "instrument_profile.broad_gauss_w");
             const box = findChild(table, "parameters.shared." + index);
             verify(box && !box.enabled, "A dependent copy disables Shared for the whole group");
             verify(box.ToolTip.text.includes("width_tie"), "The disabled checkbox names the actual user constraint");

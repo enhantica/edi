@@ -107,11 +107,11 @@ TestCase {
     function test_cutoff_in_extras_peak() {
         open(); pane("experiment", "basic");
         const basic = group("peak");
-        verify(Review.find(basic, "peak.cutoff_fwhm") === null,
+        verify(Review.find(basic, "peak_profile.cutoff_widths") === null,
                "note 5: Basic peak does not display cutoff_fwhm");
         pane("experiment", "extras");
         const extra = group("peak");
-        const cutoff = Review.find(extra, "peak.cutoff_fwhm");
+        const cutoff = Review.find(extra, "peak_profile.cutoff_widths");
         verify(cutoff !== null && !cutoff.readOnly, "note 5: Extras peak exposes editable cutoff_fwhm");
     }
     function test_analysis_groups_fixed_and_untitled_data() {

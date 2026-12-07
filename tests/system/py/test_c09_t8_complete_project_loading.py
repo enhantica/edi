@@ -313,8 +313,8 @@ def test_c09_t8_unknown_dictionary_covered_tag_is_rejected(tmp_path: Path) -> No
     project = _copy_project(tmp_path)
     _replace_once(
         _experiment(project),
-        '_peak.type tof-jorgensen-von-dreele\n',
-        '_peak.type tof-jorgensen-von-dreele\n_peak.not_a_real_tag 1\n',
+        '_peak_profile.function tof_jorgensen_von_dreele\n',
+        '_peak_profile.function tof_jorgensen_von_dreele\n_peak.not_a_real_tag 1\n',
     )
     with pytest.raises(edi.IoError, match=r'(?i)(unknown|peak).*not_a_real_tag'):
         edi.Project.load(project)

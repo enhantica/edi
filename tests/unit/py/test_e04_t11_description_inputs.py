@@ -132,7 +132,9 @@ def test_full_experiment_source_guard_refuses_genuine_scientific_row_changes(
     )
     lines = raw.splitlines(keepends=True)
     if damage == 'profile':
-        line = next(line for line in lines if line.startswith(b'_peak.broad_gauss_u '))
+        line = next(
+            line for line in lines if line.startswith(b'_instrument_profile.broad_gauss_u ')
+        )
         changed = change_first_digit(raw, line)
     else:
         first = max(i for i, line in enumerate(lines) if line.startswith(b'_data.')) + 1
@@ -278,9 +280,11 @@ def test_catalogue_description_pairs_preserve_whole_newer_source(
         assert metadata_bytes.records(retained, fields) == {}, (
             'Required: catalogue description pairs preserve whole newer source.'
         )
-        assert metadata_bytes.records(retained, {'_peak.type'}) == metadata_bytes.records(
-            raw, {'_peak.type'}
-        ), 'Catalogue creation already owned its actual CWL/TOF profile spelling'
+        assert metadata_bytes.records(
+            retained, {'_peak_profile.function'}
+        ) == metadata_bytes.records(raw, {'_peak_profile.function'}), (
+            'Catalogue creation already owned its actual CWL/TOF profile spelling'
+        )
     assert metadata_bytes.remainder(raw, fields) == metadata_bytes.remainder(retained, fields), (
         'Required: catalogue description pairs preserve whole newer source.'
     )

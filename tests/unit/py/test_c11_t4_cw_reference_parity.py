@@ -74,11 +74,11 @@ def test_c11_t4_cw_required_registry_is_complete_against_pinned_dictionary(
         tag for family_tags in reference['dictionary']['families'].values() for tag in family_tags
     ]
     assert tags == [
-        '_peak.broad_gauss_u',
-        '_peak.broad_gauss_v',
-        '_peak.broad_gauss_w',
-        '_peak.broad_lorentz_x',
-        '_peak.broad_lorentz_y',
+        '_instrument_profile.broad_gauss_u',
+        '_instrument_profile.broad_gauss_v',
+        '_instrument_profile.broad_gauss_w',
+        '_instrument_profile.broad_lorentz_x',
+        '_instrument_profile.broad_lorentz_y',
         '_instrument.calib_twotheta_offset',
         '_instrument.setup_wavelength',
     ]

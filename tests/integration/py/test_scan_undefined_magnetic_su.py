@@ -70,9 +70,15 @@ def scan(root, bad=None):
         .replace(
             '_instrument.calib_twotheta_offset 0.29433', '_instrument.calib_twotheta_offset 0'
         )
-        .replace('_peak.broad_gauss_u 0.273213', '_peak.broad_gauss_u 0')
-        .replace('_peak.broad_gauss_v -0.587787', '_peak.broad_gauss_v 0')
-        .replace('_peak.broad_gauss_w 0.410988', '_peak.broad_gauss_w .04')
+        .replace(
+            '_instrument_profile.broad_gauss_u 0.273213', '_instrument_profile.broad_gauss_u 0'
+        )
+        .replace(
+            '_instrument_profile.broad_gauss_v -0.587787', '_instrument_profile.broad_gauss_v 0'
+        )
+        .replace(
+            '_instrument_profile.broad_gauss_w 0.410988', '_instrument_profile.broad_gauss_w .04'
+        )
     )
     points = ''.join(f'{54.5 + i * 0.05:.8f} {2 + i * 0.01:.8f} 1\n' for i in range(21))
     reference.project(

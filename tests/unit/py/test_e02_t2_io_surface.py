@@ -43,11 +43,11 @@ def _sample_project() -> edi.Project:
     for index, name in enumerate(('bank_a', 'bank_b')):
         experiment = edi.BraggPdExperiment()
         experiment.name = name
-        experiment.peak.type = 'tof-jorgensen'
+        experiment.peak_profile.function = 'tof_jorgensen'
         experiment.linked_structure.structure_id = 'demo'
         experiment.dataset_weight = 1.0
         experiment.instrument.setup_twotheta_bank.value = 90.0 + index
-        experiment.peak.cutoff_fwhm = 20.0
+        experiment.peak_profile.cutoff_widths = 20.0
         experiment.instrument.calib_d_to_tof_offset = edi.Parameter(2.5, 0.1, True)  # refined
         experiment.instrument.calib_d_to_tof_linear = edi.Parameter(5000.0, 0.1, True)
         experiment.linked_structure.scale = edi.Parameter(3.0, 0.01, True)
@@ -104,7 +104,7 @@ def test_edi_project_save_reload_is_a_representation_fixed_point(tmp_path: Path)
         assert _triplet(restored.linked_structure.scale) == _triplet(
             original.linked_structure.scale
         )
-        assert restored.peak.type == original.peak.type
+        assert restored.peak_profile.function == original.peak_profile.function
         assert (
             restored.instrument.setup_twotheta_bank.value
             == original.instrument.setup_twotheta_bank.value

@@ -43,15 +43,15 @@ def _model_parameters(project: object, source: Path) -> dict[str, list[float]]:
             'broad_gauss_sigma_0',
             'broad_gauss_sigma_1',
             'broad_gauss_sigma_2',
-            'broad_gauss_size',
-            'broad_gauss_strain',
+            'size_gauss',
+            'strain_gauss',
             'broad_lorentz_gamma_0',
             'broad_lorentz_gamma_1',
             'broad_lorentz_gamma_2',
-            'broad_lorentz_size',
-            'broad_lorentz_strain',
+            'size_lorentz',
+            'strain_lorentz',
         ):
-            record(f'{prefix}.peak.{field}', getattr(experiment.peak, field))
+            record(f'{prefix}.peak.{field}', getattr(experiment.instrument_profile, field))
         for field in (
             'calib_d_to_tof_offset',
             'calib_d_to_tof_linear',

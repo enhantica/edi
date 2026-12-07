@@ -52,7 +52,7 @@ TestCase {
                 [["microstructure", "Peak profile · Microstructure"]],
                 "A single microstructure group carries the owner's displayed name");
         compare(experiment.sizeModel, "isotropic", "The model switch begins from Isotropic");
-        const excluded = [...terms, "broad_gauss_size", "broad_lorentz_size"];
+        const excluded = [...terms, "size_gauss", "size_lorentz"];
         const before = preserved(project.parameters, excluded);
         verify(before.some(row => row[1]) && before.some(row => !row[1]),
                "The bystanders have both free and fixed parameters");

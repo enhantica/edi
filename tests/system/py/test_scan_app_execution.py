@@ -854,12 +854,14 @@ def authored_batch_scan(target, *, mode, count):
     fixed = (
         experiment
         .read_text()
-        .replace('_peak.broad_gauss_u 0.1()', '_peak.broad_gauss_u 0.12')
-        .replace('_peak.broad_gauss_v -0.02()', '_peak.broad_gauss_v -0.03')
-        .replace('_peak.broad_gauss_w 0.17()', '_peak.broad_gauss_w 0.15')
+        .replace('_peak.broad_gauss_u 0.1()', '_instrument_profile.broad_gauss_u 0.12')
+        .replace('_peak.broad_gauss_v -0.02()', '_instrument_profile.broad_gauss_v -0.03')
+        .replace('_peak.broad_gauss_w 0.17()', '_instrument_profile.broad_gauss_w 0.15')
     )
     if mode == 'joint':
-        fixed = fixed.replace('_peak.broad_gauss_w 0.15', '_peak.broad_gauss_w 0.26()')
+        fixed = fixed.replace(
+            '_peak.broad_gauss_w 0.15', '_instrument_profile.broad_gauss_w 0.26()'
+        )
     experiment.write_text(fixed)
     model = target / 'structures/phase.edi'
     model.write_text(model.read_text().replace('()', ''))
@@ -870,7 +872,7 @@ def authored_batch_scan(target, *, mode, count):
         '_sequential_fit.data_dir scan\n_sequential_fit.file_pattern p?.xy\n'
     )
     if mode == 'joint':
-        cases.append_shared(target, ['zeta.peak.broad_gauss_w'])
+        cases.append_shared(target, ['zeta.instrument_profile.broad_gauss_w'])
     x, y, sigma = np.loadtxt(fixture / 'scan/p0.xy').T
     for path in (target / 'scan').glob('*.xy'):
         path.unlink()
@@ -947,10 +949,12 @@ def test_joint_fit_projects_the_actual_iterate_slice_for_the_selected_bank(
     from tests.fixtures.parametric_series import cases as sharing  # noqa: PLC0415
 
     root = cases.generated_series(tmp_path / 'joint-banks', edi, mode='joint')
-    sharing.append_shared(root, ['zeta.peak.broad_gauss_w'])
+    sharing.append_shared(root, ['zeta.instrument_profile.broad_gauss_w'])
     experiment = root / 'experiments/0_zeta.edi'
     experiment.write_text(
-        experiment.read_text().replace('_peak.broad_gauss_w 0.15', '_peak.broad_gauss_w 0.17()')
+        experiment.read_text().replace(
+            '_peak.broad_gauss_w 0.15', '_instrument_profile.broad_gauss_w 0.17()'
+        )
     )
     if axis == 'd-constant':
         # Hold the later bank's positive phase scale so its accepted curve still varies.

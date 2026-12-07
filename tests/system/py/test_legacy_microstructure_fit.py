@@ -12,7 +12,8 @@ from tools.testing.fit_policy import generated_project
 
 FIXTURE = Path(__file__).resolve().parents[2] / 'fixtures/sample_broadening/legacy_fit'
 GENERATOR = generated_project(FIXTURE / 'generate.py')
-NATIVE_WIDTH = 'broad_lorentz_size'
+NATIVE_WIDTH = 'size_lorentz'
+HISTORICAL_WIDTH = 'broad_lorentz_size'
 
 
 def _load(tmp_path, case):
@@ -23,8 +24,8 @@ def _load(tmp_path, case):
 
 def _assert_relations(project):
     for model in project.experiment.microstructure:
-        gaussian_size = model.broad_gauss_size
-        gaussian_strain = model.broad_gauss_strain
+        gaussian_size = model.size_gauss
+        gaussian_strain = model.strain_gauss
         assert (
             gaussian_strain.user_constrained and gaussian_strain.value == 2 * gaussian_size.value
         ), 'Each phase has its own dependent Gaussian strain and the legacy scale relation'
@@ -37,7 +38,7 @@ def _assert_follower_refusal(refusal, case, leader):
     ], 'Loading may refuse only the named legacy follower-width arrangement in this experiment'
     message = refusal.diagnostics[0].message
     for detail in (
-        f'_peak.{NATIVE_WIDTH}',
+        f'_peak.{HISTORICAL_WIDTH}',
         'first linked structure is disabled',
         f"'{leader}' is enabled",
         'Enable the first link before migration',
@@ -111,10 +112,10 @@ def test_dormant_legacy_size_reopens_and_follows_the_remaining_phase(tmp_path):
     project.save_as(stored)
     reopened = edi.Project.load(stored)
     assert reopened.analysis.aliases['size'].parameter_unique_name == (
-        'sepd.microstructure.si.broad_lorentz_size'
+        'sepd.microstructure.si.size_lorentz'
     ), 'The dormant legacy size alias survives even when neither phase computes'
     analysis = (stored / 'analysis/analysis.edi').read_text()
-    assert 'sepd.si.broad_lorentz_size 0.4 0.05' in analysis, (
+    assert 'sepd.si.size_lorentz 0.4 0.05' in analysis, (
         'Saving the dormant group retains the renamed fit-result identity and start metadata'
     )
     reopened.experiment.linked_structures['second'].enabled = True
@@ -126,9 +127,8 @@ def test_dormant_legacy_size_reopens_and_follows_the_remaining_phase(tmp_path):
     reopened.save_as(migrated)
     remaining = edi.Project.load(migrated)
     assert remaining.analysis.aliases['size'].parameter_unique_name == (
-        'sepd.microstructure.second.broad_lorentz_size'
+        'sepd.microstructure.second.size_lorentz'
     ), 'Removing the naming phase migrates the saved alias to the remaining linked phase'
     assert (
-        'sepd.second.broad_lorentz_size 0.4 0.05'
-        in (migrated / 'analysis/analysis.edi').read_text()
+        'sepd.second.size_lorentz 0.4 0.05' in (migrated / 'analysis/analysis.edi').read_text()
     ), 'The saved fit-result identity follows the renamed group on reopening'

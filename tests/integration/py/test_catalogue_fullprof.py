@@ -354,15 +354,15 @@ def _assert_cosio_hold_y(case):
     assert row['source_commit'] == 'b9bdbf9a2', (
         'The one-driver free-count change belongs only to the declared Hold-Y scan edit'
     )
-    assert b'_peak.broad_lorentz_y 0.01()\n' in before and (
-        b'_peak.broad_lorentz_y 0.0114\n' in after
+    assert b'_instrument_profile.broad_lorentz_y 0.01()\n' in before and (
+        b'_instrument_profile.broad_lorentz_y 0.0114\n' in after
     ), 'The independent source transition removes exactly the one free Y driver'
     raw = (ROOT / name).read_bytes()
     task_inputs.previous_bytes(name, microstructure_inputs.previous_bytes(name, raw))
     project = edi.Project.load((ROOT / name).parent.parent)
     experiment = project.experiment
     phase = experiment.linked_structures[0].structure_id
-    width = experiment.microstructure[phase].broad_lorentz_size
+    width = experiment.microstructure[phase].size_lorentz
     assert width.value == 0.0114 and not width.free, (
         'The declared fixed scan width stays fixed as the phase Lorentzian size'
     )

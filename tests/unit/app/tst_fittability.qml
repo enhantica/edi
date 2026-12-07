@@ -108,15 +108,15 @@ TestCase {
     }
     function unusedTofInputs() {
         const errors = [];
-        for (const profile of ["tof-jorgensen", "tof-pseudo-voigt"]) {
+        for (const profile of ["tof_jorgensen", "tof_pseudo_voigt"]) {
             const source = Probe.repoUrl("docs/user/cli/pd-neut-tof_diamond-dream_basic/project");
             const copy = SettingsProof.copyProject(source);
             const file = "experiments/dream.edi";
-            const text = SettingsProof.text(copy, file).replace("_peak.type tof-jorgensen", "_peak.type " + profile);
+            const text = SettingsProof.text(copy, file).replace("_peak_profile.function tof_jorgensen", "_peak_profile.function " + profile);
             verify(SettingsProof.write(copy, file, text), "The TOF inventory witness changes only its declared profile");
             group.destroy();
             const table = open(copy);
-            const fields = profile === "tof-jorgensen" ? ["broad_lorentz_gamma_0", "broad_lorentz_gamma_1", "broad_lorentz_gamma_2", "broad_lorentz_size", "broad_lorentz_strain"] : ["rise_alpha_0", "rise_alpha_1", "decay_beta_0", "decay_beta_1"];
+            const fields = profile === "tof_jorgensen" ? ["broad_lorentz_gamma_0", "broad_lorentz_gamma_1", "broad_lorentz_gamma_2", "size_lorentz", "strain_lorentz"] : ["rise_alpha_0", "rise_alpha_1", "decay_beta_0", "decay_beta_1"];
             const filter = table.sourceModel;
             for (let i = 1; i <= 4; ++i)
                 filter.setShownGroup(i, i === 1);
@@ -207,7 +207,7 @@ TestCase {
                 project: "pd-neut-cwl_hs-hrpt",
                 block: "experiment:hrpt",
                 category: "peak",
-                field: "asym_beba_limit",
+                field: "asym_bb_limit",
                 reason: "a descriptor, never fitted"
             },
             {

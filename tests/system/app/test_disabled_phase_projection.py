@@ -42,7 +42,9 @@ def assistant_observations(binary, tmp_path, project):
         make(
             'add_relations',
             'append',
-            aliases=[{'id': 'visible_width', 'path': 'experiment.peak.broad_gauss_u'}],
+            aliases=[
+                {'id': 'visible_width', 'path': 'experiment.instrument_profile.broad_gauss_u'}
+            ],
             constraints=[],
         ),
         make('edit_relation', 'remove', id='zz_drop', operation='alias_remove'),
@@ -140,7 +142,7 @@ def assistant_violations(before, after, receipt):
         visible_width = next(
             (row for row in receipt['rows']['aliases'] if row['id'] == 'visible_width'), {}
         )
-        if not chosen or visible_width.get('parameter') != 'd20.peak.broad_gauss_u':
+        if not chosen or visible_width.get('parameter') != 'd20.instrument_profile.broad_gauss_u':
             violations.append(
                 'Assistant Append did not use the real selector for the requested target'
             )

@@ -208,7 +208,7 @@ def test_c11_t40_typed_axis_tokens_and_edi_defaults_are_presence_safe(tmp_path) 
     assert axes.scattering_type == edi.ScatteringTypeEnum.BRAGG, (
         'the explicit project must retain its Bragg scattering token'
     )
-    assert explicit.experiment.peak.type == edi.PeakProfileTypeEnum.TOF_JORGENSEN, (
+    assert explicit.experiment.peak_profile.function == edi.PeakProfileTypeEnum.TOF_JORGENSEN, (
         'the explicit TOF project must retain its exact peak selector'
     )
 

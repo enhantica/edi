@@ -51,7 +51,7 @@ def _project_path() -> Path:
     structure_text = '\n'.join(item.read_text(encoding='utf-8') for item in structures)
     experiment_text = '\n'.join(item.read_text(encoding='utf-8') for item in experiments)
     assert (
-        '_peak.type cwl-tch-pseudo-voigt' in experiment_text
+        '_peak_profile.function cwl_tch_pseudo_voigt' in experiment_text
         and '_instrument.setup_wavelength 1.494' in experiment_text
         and all(
             re.search(rf'^\s*{label}\s+{label}\s+', structure_text, re.MULTILINE)
@@ -72,10 +72,18 @@ def _free_paths(project: Any) -> set[str]:
             project.experiment.instrument.calib_twotheta_offset
         ),
         'experiment.linked_structure.scale': project.experiment.linked_structure.scale,
-        'experiment.peak.broad_gauss_u': project.experiment.peak.broad_gauss_u,
-        'experiment.peak.broad_gauss_v': project.experiment.peak.broad_gauss_v,
-        'experiment.peak.broad_gauss_w': project.experiment.peak.broad_gauss_w,
-        'experiment.peak.broad_lorentz_y': project.experiment.peak.broad_lorentz_y,
+        'experiment.instrument_profile.broad_gauss_u': (
+            project.experiment.instrument_profile.broad_gauss_u
+        ),
+        'experiment.instrument_profile.broad_gauss_v': (
+            project.experiment.instrument_profile.broad_gauss_v
+        ),
+        'experiment.instrument_profile.broad_gauss_w': (
+            project.experiment.instrument_profile.broad_gauss_w
+        ),
+        'experiment.instrument_profile.broad_lorentz_y': (
+            project.experiment.instrument_profile.broad_lorentz_y
+        ),
     }
     parameters.update({
         f'structure.atom_sites[{site.id}].adp_iso': site.adp_iso
@@ -116,9 +124,9 @@ def test_c11_t19_project_loads_complete_with_ruled_free_profile_shape() -> None:
     data = project.experiment.data
     assert data is not None
     assert len(data.two_theta) == len(data.intensity_meas) == len(data.intensity_meas_su) == 3098
-    assert project.experiment.peak.type == edi.PeakProfileTypeEnum.CWL_TCH_PSEUDO_VOIGT, (
-        'the CW project must retain its exact peak selector'
-    )
+    assert (
+        project.experiment.peak_profile.function == edi.PeakProfileTypeEnum.CWL_TCH_PSEUDO_VOIGT
+    ), 'the CW project must retain its exact peak selector'
     assert float(project.experiment.instrument.setup_wavelength.value) == 1.494
     assert _free_paths(project) == SHAPE_B_FREE_PATHS
 
@@ -162,9 +170,9 @@ def test_c11_t19_declared_nonpositive_caglioti_variance_still_names_uvw(
     shutil.copy2(CW_FIXTURE / 'structure.edi', project_path / 'structures/ncaf.edi')
     source = (CW_FIXTURE / 'cases/cwl_valid.edi').read_text(encoding='utf-8')
     for tag, value in (
-        ('_peak.broad_gauss_u', '0'),
-        ('_peak.broad_gauss_v', '0'),
-        ('_peak.broad_gauss_w', '-1'),
+        ('_instrument_profile.broad_gauss_u', '0'),
+        ('_instrument_profile.broad_gauss_v', '0'),
+        ('_instrument_profile.broad_gauss_w', '-1'),
     ):
         source = re.sub(rf'^{tag}\s+\S+$', f'{tag} {value}', source, flags=re.MULTILINE)
     (project_path / 'experiments/wish_5_6.edi').write_text(source, encoding='utf-8')
@@ -173,4 +181,4 @@ def test_c11_t19_declared_nonpositive_caglioti_variance_still_names_uvw(
     with pytest.raises(ValueError, match=r'.+') as raised:
         calculate_on_grid(edi, project)
     message = str(raised.value)
-    assert all(tag in message for tag in ('_peak.broad_gauss_u', '/v', '/w'))
+    assert all(tag in message for tag in ('_instrument_profile.broad_gauss_u', '/v', '/w'))

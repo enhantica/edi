@@ -44,7 +44,7 @@ void require_absorption_uses_public_value_cache_behavior(const edi::Project& sou
     edi::BraggPdExperiment experiment = source.experiment();
     experiment.absorption.abscor1 = edi::Parameter(0.0);
     experiment.absorption.type = "cylinder";
-    experiment.peak.type = "tof-jorgensen-von-dreele";
+    experiment.peak.type = "tof_jorgensen_von_dreele";
     crysta::Structure structure(
         edi::detail::to_crysta_cell(source.structure().cell),
         crysta::resolve_space_group(source.structure().space_group.name_h_m),

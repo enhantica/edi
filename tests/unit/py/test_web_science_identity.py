@@ -21,7 +21,7 @@ def reference():
             ['_atom_site.id', '_atom_site.fract_x', 'B', '0.75'],
         ],
         'experiments/bank.edi': [
-            ['_peak.type', 'cwl-tch-pseudo-voigt'],
+            ['_peak_profile.function', 'cwl_tch_pseudo_voigt'],
             ['_background.id', '_background.position', '_background.intensity', '1', '0', '4()'],
             ['_linked_structure.structure_id', '_linked_structure.scale', 'sample', '2()'],
             ['_instrument.calib_twotheta_offset', '0.3()'],

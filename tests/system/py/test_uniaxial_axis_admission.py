@@ -15,12 +15,12 @@ from tests.fixtures.shape_freedom.generate import cif_loop
 ROOT = Path(__file__).resolve().parents[2] / 'fixtures' / 'sample_broadening'
 BAD_AXIS = (ValueError, TypeError, RuntimeError, edi.IoError)
 DIRECTION = {
-    'zero': ((0, 0, 1), 'axis_l', (0, 0, 0)),
-    'oversized': ((0, 0, 1), 'axis_h', (1001, 0, 1)),
-    'fractional': ((0, 0, 1), 'axis_h', (0.5, 0, 1)),
-    'broken-orbit': ((1, 0, 1), 'axis_k', (1, 1, 1)),
-    'nonprincipal': ((0, 0, 1), 'axis_h', (1, 0, 1)),
-    'equivalent': ((0, 0, 1), 'axis_l', (0, 0, 1001)),
+    'zero': ((0, 0, 1), 'size_index_l', (0, 0, 0)),
+    'oversized': ((0, 0, 1), 'size_index_h', (1001, 0, 1)),
+    'fractional': ((0, 0, 1), 'size_index_h', (0.5, 0, 1)),
+    'broken-orbit': ((1, 0, 1), 'size_index_k', (1, 1, 1)),
+    'nonprincipal': ((0, 0, 1), 'size_index_h', (1, 0, 1)),
+    'equivalent': ((0, 0, 1), 'size_index_l', (0, 0, 1001)),
 }
 ENTRANCES = ('live', 'file', 'gsas', 'fullprof')
 
@@ -28,10 +28,12 @@ ENTRANCES = ('live', 'file', 'gsas', 'fullprof')
 def _native(root, axis):
     target = materialize(root, 'cw--monoclinic-b--1--size--uniaxial')
     path = target / 'experiments/pattern.edi'
-    row = dict(zip(('axis_h', 'axis_k', 'axis_l'), (str(i) for i in axis), strict=True))
-    row.update(structure_id='phase', size_model='uniaxial', axial_form='spheroid')
+    row = dict(
+        zip(('size_index_h', 'size_index_k', 'size_index_l'), (str(i) for i in axis), strict=True)
+    )
+    row.update(structure_id='phase', size_model='uniaxial', size_axial_form='spheroid')
     sizes = [
-        {'structure_id': 'phase', 'label': label, 'value': value}
+        {'structure_id': 'phase', 'basis_label': label, 'value': value}
         for label, value in (('D_perp', '0.043'), ('D_par', '0.017'))
     ]
     path.write_text(
@@ -85,7 +87,7 @@ def _row(project):
 
 def _axis(project):
     row = _row(project)
-    return row.axis_h, row.axis_k, row.axis_l
+    return row.size_index_h, row.size_index_k, row.size_index_l
 
 
 def _start(root, entrance, case):
@@ -93,7 +95,7 @@ def _start(root, entrance, case):
     root.mkdir()
     if entrance == 'live':
         project = edi.Project.load(_native(root, start))
-        index = ('axis_h', 'axis_k', 'axis_l').index(edited)
+        index = ('size_index_h', 'size_index_k', 'size_index_l').index(edited)
         setattr(_row(project), edited, axis[index])
         return project
     return edi.Project.load(SOURCES[entrance](root, axis))
@@ -113,7 +115,7 @@ def test_uniaxial_entrances_refuse_invalid_axes_before_use(tmp_path, entrance, c
     if entrance == 'live':
         initial, edited, invalid = DIRECTION[case]
         project = edi.Project.load(_native(tmp_path / 'initial', initial))
-        index = ('axis_h', 'axis_k', 'axis_l').index(edited)
+        index = ('size_index_h', 'size_index_k', 'size_index_l').index(edited)
         with pytest.raises(BAD_AXIS) as refused:
             setattr(_row(project), edited, invalid[index])
         assert _axis(project) == initial, 'A refused live edit preserves the previous axis.'
