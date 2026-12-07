@@ -12718,7 +12718,7 @@ MagneticCandidateGraph magnetic_candidate_graph(const Structure& parent, const s
         }
         for (std::size_t i = 0; i < out.nodes.size() && i < irreps.isotropy.size(); ++i) {
             for (const crysta::IsotropyEntry& entry : irreps.isotropy[i]) {
-                if (graph.selection.members.size() > 1 && entry.member != 0) continue;
+                if (engine->graph.selection.members.size() > 1 && entry.member != 0) continue;
                 std::string text = display_order_parameter(irreps, entry);
                 if (inactive.count(entry.irrep) != 0) {
                     text += " · inactive";
