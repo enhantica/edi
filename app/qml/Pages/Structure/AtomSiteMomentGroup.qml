@@ -135,6 +135,7 @@ Column {
                 significantDigits: 5
                 objectName: axisCell.cellName
                 enabled: axisCell.magnetic && !!item && refinable && !group.derivedFromModes
+                muteDisabledValue: group.derivedFromModes
                 item: axisCell.momentParameter ?? null
                 ToolTip.text: item !== null ? qsTr("%1, %2 (%3)").arg(item.shortName).arg(item.displayUnits).arg("_" + item.uid) : ""
                 helpToolTip: true

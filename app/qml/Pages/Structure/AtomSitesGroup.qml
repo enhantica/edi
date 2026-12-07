@@ -179,18 +179,21 @@ Column {
                 objectName: `atomSite.fractX.${row.index}`
                 item: row.fractX
                 enabled: refinable && !group.derivedFromModes
+                muteDisabledValue: group.derivedFromModes
             }
             ParameterCell {
                 columnAlignment: Text.AlignHCenter
                 objectName: `atomSite.fractY.${row.index}`
                 item: row.fractY
                 enabled: refinable && !group.derivedFromModes
+                muteDisabledValue: group.derivedFromModes
             }
             ParameterCell {
                 columnAlignment: Text.AlignHCenter
                 objectName: `atomSite.fractZ.${row.index}`
                 item: row.fractZ
                 enabled: refinable && !group.derivedFromModes
+                muteDisabledValue: group.derivedFromModes
             }
             // The Wyckoff position, chosen among the space group's: its multiplicity, letter and coordinates
             // (the owner, 2026-10-08). A letter the group does not know is shown as it is. A group with no list of
@@ -234,6 +237,7 @@ Column {
                 objectName: `atomSite.occupancy.${row.index}`
                 item: row.occupancy
                 enabled: refinable && !group.derivedFromModes
+                muteDisabledValue: group.derivedFromModes
             }
             EaComponents.ListViewButton {
                 horizontalAlignment: Text.AlignHCenter
