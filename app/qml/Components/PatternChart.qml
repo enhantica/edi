@@ -1067,7 +1067,7 @@ Item {
     }
 
     PaneTitle {
-        objectName: "chart.axis.y"
+        objectName: "chart.titleSlot.y"
         titleObjectName: "chart.title.y"
         pane: mainView
         fullText: controller.yTitle
@@ -1130,7 +1130,7 @@ Item {
         }
     }
     PaneTitle {
-        objectName: "chart.axis.residual"
+        objectName: "chart.titleSlot.residual"
         titleObjectName: "chart.title.residual"
         pane: residualView
         fullText: controller.residualTitle
