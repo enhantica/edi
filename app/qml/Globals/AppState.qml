@@ -148,13 +148,6 @@ QtObject {
     // An entry of an online collection loaded into the project: its kind and its id (the tutorial checks which).
     signal onlineEntryLoaded(string kind, string id)
     property bool tutorialRunning: false
-    // A tutorial callout can make room near a crowded strip of controls.
-    property string tutorialSpaceAt: ""
-    property real tutorialSpaceHeight: 0
-
-    function tutorialSpaceFor(bar) {
-        return tutorialSpaceAt === bar ? tutorialSpaceHeight : 0;
-    }
     // A replacement or a quit brought the user's set-aside project back, which ends the running tutorial.
     signal tutorialEnded
 

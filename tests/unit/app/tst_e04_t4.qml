@@ -104,7 +104,7 @@ TestCase {
     }
     function test_main_tabs_and_project_block_names() {
         open();
-        const expected = [["project", "description", "lbco_hrpt_s2", "archive"], ["structure", "view", "lbco", "layer-group"], ["experiment", "chart", "hrpt", "microscope"]];
+        const expected = [["project", "description", "lbco_hrpt_s2", "archive"], ["structure", "view", "lbco", "ed:structure"], ["experiment", "chart", "hrpt", "ed:experiment"]];
         expected.forEach(row => {
             pane(row[0], "basic");
             const tab = named(Ui.page(appWindow), "mainArea." + row[0] + ".tab." + row[1]);
@@ -336,7 +336,7 @@ TestCase {
         const linked = group("linked_structure");
         compare(linked.title, "Linked structures (1)", "idea 19: linked-structure loop title is plural");
         const icon = named(linked, "linkedStructure.color.0");
-        compare(icon.icon, "layer-group", "idea 20: linked row carries a structure icon");
+        compare(icon.icon, "ed:link-or-open-a-url", "The linked row uses the sidebar group icon");
         const linkedColor = String(icon.iconColor);
         pane("structure", "basic");
         const structures = group("structures");
@@ -348,13 +348,13 @@ TestCase {
         open();
         pane("structure", "basic");
         const structureIcon = named(group("structures"), "structures.color.0");
-        compare(structureIcon.icon, "layer-group", "idea 12: structure table has a datablock icon");
+        compare(structureIcon.icon, "ed:structure", "idea 12: structure table has a datablock icon");
         const structureColor = String(structureIcon.iconColor);
         // Before: one upstream orange shade. After: shared published structure palette.
         compare(structureColor.toLowerCase(), Approved.colours(Probe, Approved.getScheme(Preferences), "structures", Math.max(Session.project.structures.count, 1), Style.Colors.isDarkPalette)[0], "idea 12: first structure follows its published contrast-safe palette shade");
         pane("experiment", "basic");
         const experimentIcon = named(group("experiments"), "experiments.color.0");
-        compare(experimentIcon.icon, "microscope", "idea 12: experiment table has a datablock icon");
+        compare(experimentIcon.icon, "ed:experiment", "idea 12: experiment table has a datablock icon");
         // Before: one upstream blue shade. After: shared published experiment palette.
         compare(String(experimentIcon.iconColor).toLowerCase(), Approved.colours(Probe, Approved.getScheme(Preferences), "measured", Math.max(Session.project.experiments.count, 1), Style.Colors.isDarkPalette)[0], "idea 12: first experiment follows its published contrast-safe palette shade");
         verify(String(experimentIcon.iconColor) !== structureColor, "idea 12: structure and experiment colours are distinct");
@@ -364,7 +364,7 @@ TestCase {
         verify(occupancy !== undefined, "idea 12: independent .edi atom occupancy is represented");
         const helper = Qt.createQmlObject('import QtQuick; import edi.app; QtObject { function pieces(item) { return ParameterNames.segments(item); } }', appWindow);
         const pieces = helper.pieces(occupancy.parameter);
-        compare(pieces[0].icon, "layer-group", "idea 12: Analysis name starts with the datablock icon");
+        compare(pieces[0].icon, "ed:structure", "idea 12: Analysis name starts with the datablock icon");
         compare(String(pieces[0].color), structureColor, "idea 12: Analysis reuses the datablock colour");
         verify(pieces.some(piece => piece.icon === "atom") && pieces.some(piece => piece.icon === "fill"), "idea 12: atom occupancy name includes atom and occupancy icons");
         verify(pieces.some(piece => piece.text === occupancy.parameter.rowLabel), "idea 12: Analysis name includes its atom label");

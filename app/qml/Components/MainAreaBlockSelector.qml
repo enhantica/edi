@@ -38,15 +38,14 @@ Item {
     // goes back to a row of its own.
     readonly property real rowRoom: areaWidth - leftMargin - rightInset
     readonly property real sharedWidth: Math.floor(rowRoom - AppSizes.toolbarNaturalWidth - margin)
-    readonly property real tutorialSpace: current ? AppState.tutorialSpaceFor("blockSelectors") : 0
-    readonly property bool sharesRow: tutorialSpace === 0 && EaStyle.Sizes.sideBarBelow && AppSizes.toolbarNaturalWidth > 0 && sharedWidth >= EaStyle.Sizes.fontPixelSize * 30
+    readonly property bool sharesRow: EaStyle.Sizes.sideBarBelow && AppSizes.toolbarNaturalWidth > 0 && sharedWidth >= EaStyle.Sizes.fontPixelSize * 30
 
     // The chart's own margin above its toolbar, here also above the row (PatternChart.topMargin); on the left the
     // main area's margin (owner, 2026-10-05).
     readonly property real margin: EaStyle.Sizes.fontPixelSize
     readonly property real leftMargin: AppSizes.mainAreaMargin
     // The margin above the row and the row; the chart's own margin above its toolbar is the one below it.
-    readonly property real reservedHeight: visible && !sharesRow ? margin + height + tutorialSpace : 0
+    readonly property real reservedHeight: visible && !sharesRow ? margin + height : 0
 
     x: leftMargin
     y: tabBarHeight + margin

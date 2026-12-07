@@ -57,8 +57,9 @@ def _calls(parameters):
         DRIVER.tool_call('set_free', 'release-independent-adps', flags=flags(independent, True)),
         DRIVER.tool_call('run_fit', 'adp-fit'),
         DRIVER.tool_call('set_free', 'fix-independent-adps', flags=flags(independent, False)),
-        DRIVER.tool_call('save_project', 'save-result', destination='current'),
+        DRIVER.tool_call('save_project', 'save-open-trial', destination='current'),
         DRIVER.tool_call('run_fit', 'fit-before-background-followups'),
+        DRIVER.tool_call('save_project', 'save-result', destination='current'),
         DRIVER.tool_call(
             'edit_background',
             'position-background-ids',
@@ -147,9 +148,11 @@ def test_grouped_adp_flags_after_fit_and_relation(tmp_path, monkeypatch, show_ac
             'Grouped adp flags after fit and relation.',
             results[8],
         )
-        assert results[9]['committed'], ('Grouped adp flags after fit and relation.', results[9])
+        assert results[9]['status'] == 'refused' and not results[9]['committed'], results[9]
         assert results[10]['adopted'], 'Grouped adp flags after fit and relation.'
-        assert all(r['result']['success'] for r in actor.responses()), (
+        assert results[11]['committed'], ('Grouped adp flags after fit and relation.', results[11])
+        receipts = [row['result']['success'] for row in actor.responses()]
+        assert receipts == [index != 9 for index in range(len(calls))], (
             'Grouped adp flags after fit and relation.',
             results,
         )

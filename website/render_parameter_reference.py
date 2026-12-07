@@ -14,6 +14,7 @@ import subprocess
 from operator import itemgetter
 from pathlib import Path
 
+from icon_fonts import glyphs as edi_icon_glyphs
 from render_experiments import badge, replace
 
 ROOT = Path(__file__).resolve().parent
@@ -97,7 +98,7 @@ def icon(name: str, glyphs: dict, *, category: str = '') -> str:
         return ''
     value = glyphs.get(name)
     if value is None:
-        raise ValueError('Native icon has no exported Font Awesome glyph: ' + name)
+        raise ValueError('Native icon has no exported glyph: ' + name)
     marker = f' data-reference-category="{anchor(category)}"' if category else ''
     return f'<span class="ed-reference-icon"{marker} aria-hidden="true">&#{value};</span> '
 
@@ -259,7 +260,7 @@ def _gui_name(item: dict, lookup: dict, glyphs: dict, rules: list) -> str:
     if not item['parameter']:
         return label
     block_icon = (
-        'layer-group' if category in STRUCTURE else 'microscope' if category in EXPERIMENT else ''
+        'ed:structure' if category in STRUCTURE else 'microscope' if category in EXPERIMENT else ''
     )
     return (
         '<span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true">'
@@ -643,6 +644,7 @@ def render() -> None:
     paths = json.loads((ASSETS / 'python-paths.json').read_text())['paths']
     rules = json.loads((ASSETS / 'gui-parameter-icons.json').read_text())
     glyphs = json.loads((DOCS / 'assets/gui-icons/glyphs.json').read_text())
+    glyphs.update({f'ed:{name}': code for name, code in edi_icon_glyphs().items()})
     catalogue = json.loads((DOCS / 'physics/catalogue.json').read_text())
     scientific = {entry['id']: entry for entry in catalogue['parameters']}
     categories = sorted(dictionary['categories'], key=itemgetter('order'))

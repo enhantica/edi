@@ -39,14 +39,7 @@ EaComponents.ApplicationWindow {
     property real trafficLightsLeft: -1
     function setUpAppBar() {
         for (const row of [appBar.children[0], appBar.children[2]]) {
-            row.anchors.verticalCenterOffset = Qt.binding(() => {
-                // In the merged title bar the buttons sit clear of the system buttons.
-                const normal = window.mergedTitleBar ? 4 : 0;
-                if (!tutorialPanel.opened || !tutorialPanel.isWithin(tutorialPanel.placedTarget, row))
-                    return normal;
-                // Bring the button within reach of the arrow while leaving the card below the bar.
-                return Math.max(normal, (appBar.height - row.height) / 2 - tutorialPanel.arrowReach + 1);
-            });
+            row.anchors.verticalCenterOffset = Qt.binding(() => window.mergedTitleBar ? 4 : 0);
         }
         if (!mergedTitleBar || Qt.platform.os !== "osx")
             return;
@@ -176,7 +169,7 @@ EaComponents.ApplicationWindow {
             // Not while a save is running: the project takes no change until it is done (edi ADR-0069).
             enabled: Session.project !== null && Session.project.modified && !Session.project.saving
             highlighted: true
-            fontIcon: "save"
+            fontIcon: "ed:save"
             // A disabled control's tooltip says why and how to enable it (the owner, 2026-11-02).
             ToolTip.text: enabled ? qsTr("Save the project") : Session.project === null ? qsTr("No project to save: open or create one first") : Session.project.saving ? qsTr("Saving the project: Save is available again when it finishes") : qsTr("Nothing to save: the project has no unsaved changes")
             Accessible.name: qsTr("Save the project")
@@ -187,7 +180,7 @@ EaComponents.ApplicationWindow {
         EaElements.ToolButton {
             objectName: "appBar.button.undo"
             enabled: Session.project !== null && Session.project.canUndo
-            fontIcon: "undo"
+            fontIcon: "ed:undo"
             ToolTip.text: enabled ? qsTr("Undo the last change") : qsTr("Nothing to undo: edit the project, its aliases or constraints, or run a fit first")
             Accessible.name: qsTr("Undo the last change")
             onClicked: Session.project.undo()
@@ -196,14 +189,14 @@ EaComponents.ApplicationWindow {
             objectName: "appBar.button.redo"
             visible: !window.compactAppBar
             enabled: false
-            fontIcon: "redo"
+            fontIcon: "ed:redo"
             ToolTip.text: qsTr("Redo is not available yet")
             Accessible.name: qsTr("Redo the last undone change")
         },
         EaElements.ToolButton {
             objectName: "appBar.button.reset"
             visible: !window.compactAppBar
-            fontIcon: "backspace"
+            fontIcon: "ed:eraser"
             ToolTip.text: qsTr("Clear: close the project and start again")
             Accessible.name: ToolTip.text
             onClicked: ApplicationInfo.resetProjectAfterChanges()
@@ -283,7 +276,7 @@ EaComponents.ApplicationWindow {
             KeyNavigation.tab: window.assistantPanelVisible && window.assistantPanelShown ? window.assistantPanel.firstFocusItem : null
             objectName: "assistant.toggle"
             readonly property bool assistantSelected: ApplicationInfo.assistantAvailable && window.assistantPanelShown
-            fontIcon: assistantSelected ? "columns" : "robot"
+            fontIcon: assistantSelected ? "ed:sidebar-right" : "ed:assistant"
             contentItem: Item {
                 implicitWidth: Math.max(assistantRobot.implicitWidth, assistantColumns.implicitWidth)
                 implicitHeight: Math.max(assistantRobot.implicitHeight, assistantColumns.implicitHeight)
@@ -291,9 +284,11 @@ EaComponents.ApplicationWindow {
                     id: assistantRobot
                     anchors.centerIn: parent
                     visible: !assistantToggle.assistantSelected
-                    text: "robot"
-                    font.family: EaStyle.Fonts.iconsFamily
-                    font.pixelSize: assistantToggle.font.pixelSize * 1.25
+                    text: resolvedIcon.text
+                    readonly property var resolvedIcon: EaStyle.Fonts.icon("ed:assistant")
+                    font.family: resolvedIcon.family
+                    font.styleName: resolvedIcon.style
+                    font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
                     color: assistantToggle.foregroundColor()
                     Accessible.ignored: true
                 }
@@ -301,9 +296,11 @@ EaComponents.ApplicationWindow {
                     id: assistantColumns
                     anchors.centerIn: parent
                     visible: assistantToggle.assistantSelected
-                    text: "columns"
-                    font.family: EaStyle.Fonts.iconsFamily
-                    font.pixelSize: assistantToggle.font.pixelSize * 1.25
+                    text: resolvedIcon.text
+                    readonly property var resolvedIcon: EaStyle.Fonts.icon("ed:sidebar-right")
+                    font.family: resolvedIcon.family
+                    font.styleName: resolvedIcon.style
+                    font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
                     color: assistantToggle.foregroundColor()
                     Accessible.ignored: true
                 }
@@ -324,7 +321,7 @@ EaComponents.ApplicationWindow {
 
             objectName: "appBar.button.toolTips"
             visible: !window.compactAppBar
-            fontIcon: on ? "comment" : "comment-slash"
+            fontIcon: on ? "ed:tooltips-on" : "ed:tooltips-off"
             ToolTip.text: on ? qsTr("Turn tooltips off; right-click for their level and delay") : qsTr("Turn tooltips on; right-click for their level and delay")
             Accessible.name: on ? qsTr("Turn tooltips off") : qsTr("Turn tooltips on")
             onClicked: Preferences.toolTipLevel = on ? "Off" : Preferences.toolTipLastLevel
@@ -336,7 +333,7 @@ EaComponents.ApplicationWindow {
         },
         EaElements.ToolButton {
             objectName: "appBar.button.preferences"
-            fontIcon: "cog"
+            fontIcon: "ed:preferences"
             ToolTip.text: qsTr("Application preferences")
             Accessible.name: ToolTip.text
             // edi's own preferences dialog (AppPreferencesDialog; edi ADR-0017 §12), not the base's.
@@ -347,7 +344,7 @@ EaComponents.ApplicationWindow {
     appBarCentralTabs.contentData: [
         WorkflowTabButton {
             objectName: "appBar.tab.home"
-            fontIcon: "home"
+            fontIcon: "ed:home"
             text: qsTr("Home")
             ToolTip.text: qsTr("Home page")
         },
@@ -357,7 +354,7 @@ EaComponents.ApplicationWindow {
             page: projectLoader
             pageWanted: AppState.projectPageEnabled
             enabled: AppState.projectPageEnabled && !preparing
-            fontIcon: "archive"
+            fontIcon: "ed:project"
             text: qsTr("Project")
             ToolTip.text: qsTr("Project description page")
         },
@@ -367,7 +364,7 @@ EaComponents.ApplicationWindow {
             page: structureLoader
             pageWanted: AppState.structurePageEnabled
             enabled: AppState.structurePageEnabled && !preparing
-            fontIcon: "layer-group"
+            fontIcon: "ed:structure"
             text: qsTr("Structure")
             ToolTip.text: qsTr("Crystal structure page")
         },
@@ -377,7 +374,7 @@ EaComponents.ApplicationWindow {
             page: experimentLoader
             pageWanted: AppState.experimentPageReached
             enabled: AppState.experimentPageEnabled && !preparing
-            fontIcon: "microscope"
+            fontIcon: "ed:experiment"
             text: qsTr("Experiment")
             ToolTip.text: qsTr("Experimental settings and measured data page")
         },
@@ -387,7 +384,7 @@ EaComponents.ApplicationWindow {
             page: analysisLoader
             pageWanted: AppState.analysisPageReached
             enabled: AppState.analysisPageEnabled && !preparing
-            fontIcon: "calculator"
+            fontIcon: "ed:calculate"
             text: qsTr("Analysis")
             ToolTip.text: qsTr("Simulation and fitting page")
         },
@@ -397,7 +394,7 @@ EaComponents.ApplicationWindow {
             page: reportLoader
             pageWanted: AppState.reportPageReached
             enabled: AppState.reportPageEnabled && !preparing
-            fontIcon: "clipboard-list"
+            fontIcon: "ed:report"
             text: qsTr("Report")
             ToolTip.text: qsTr("Report of the work done")
         }
@@ -553,13 +550,6 @@ EaComponents.ApplicationWindow {
         }
     ]
 
-    // A compact app-bar target can need room just under the bar to keep the project heading or controls visible.
-    Binding {
-        target: homePage.SwipeView.view?.anchors ?? null
-        property: "topMargin"
-        value: AppState.tutorialSpaceFor("appBar")
-    }
-
     statusBar: StatusBar {
         id: appStatusBar
 
@@ -572,21 +562,24 @@ EaComponents.ApplicationWindow {
         onUpdateRequested: updateAvailableNotice.open()
     }
 
-    // The rare "Enjoying EasyDiffraction?" bar, just above the status bar (edi ADR-0063).
-    LikesBar {
-        id: likesBar
-
-        // At the window's bottom edge: standing on the status bar while it shows (its strip is the window's bottom
-        // statusBarHeight), at the very bottom while it is hidden (Home with no project), never over it.
+    // Clip the Likes bar's slide at the status bar, or at the bottom of Home while the status bar is hidden.
+    Item {
         parent: window.contentItem
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
+        anchors.fill: parent
         anchors.bottomMargin: appStatusBar.visible ? EaStyle.Sizes.statusBarHeight : 0
+        clip: true
         z: 50  // above the window's overlay hosts (the sidebar host is 20)
-        fit: Session.project ? Session.project.fit : null
-        tutorialRunning: AppState.tutorialRunning
-        survey: surveyBar
+
+        LikesBar {
+            id: likesBar
+
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            fit: Session.project ? Session.project.fit : null
+            tutorialRunning: AppState.tutorialRunning
+            survey: surveyBar
+        }
     }
     // The survey invitation, in the same place; never in the same session as the likes bar.
     SurveyBar {
@@ -961,11 +954,15 @@ EaComponents.ApplicationWindow {
         property bool restoring: false
         onAboutToShow: {
             ownerGeneration = Session.projectGeneration();
-            const yes = standardButton(Dialog.Yes);
+            const yes = standardButton(Dialog.Yes) as EaElements.Button;
             if (yes !== null) {
                 yes.text = qsTr("Close project");
                 yes.objectName = "unsavedChanges.close";
+                yes.fontIcon = "ed:close";
             }
+            const save = standardButton(Dialog.Save) as EaElements.Button;
+            if (save !== null)
+                save.fontIcon = "ed:save";
         }
         // Name the existing visible controls, as Save as names its real native OK button.
         Binding {
@@ -1029,9 +1026,12 @@ EaComponents.ApplicationWindow {
 
             EaElements.Label {
                 anchors.verticalCenter: parent.verticalCenter
-                font.family: EaStyle.Fonts.iconsFamily
+                readonly property var resolvedIcon: EaStyle.Fonts.icon("ed:messages")
+                font.family: resolvedIcon.family
+                font.styleName: resolvedIcon.style
+                font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
                 color: EaStyle.Colors.orange
-                text: "exclamation-triangle"
+                text: resolvedIcon.text
             }
             EaElements.Label {
                 id: unsavedText
@@ -1327,9 +1327,12 @@ EaComponents.ApplicationWindow {
             EaElements.Label {
                 objectName: "webStorageWarning.icon"
                 anchors.verticalCenter: parent.verticalCenter
-                font.family: EaStyle.Fonts.iconsFamily
+                readonly property var resolvedIcon: EaStyle.Fonts.icon("ed:messages")
+                font.family: resolvedIcon.family
+                font.styleName: resolvedIcon.style
+                font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
                 color: EaStyle.Colors.orange
-                text: "exclamation-triangle"
+                text: resolvedIcon.text
             }
             EaElements.Label {
                 objectName: "webStorageWarning.text"

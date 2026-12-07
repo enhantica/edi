@@ -26,7 +26,7 @@ SideBarGroup {
     onCollapsedChanged: SideBarGroups.setOpen(openKey, !collapsed, group)
     last: SideBarGroups.isLast(group)
     title: qsTr("Parameters shown")
-    icon: "filter"
+    icon: "ed:observed-reflections"
 
     component ShowBox: EaElements.CheckBox {
         width: group.boxWidth

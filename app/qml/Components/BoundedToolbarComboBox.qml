@@ -22,6 +22,8 @@ ToolbarComboBox {
     // The room the widest entry needs in the list, beside the list item's own padding; a box that draws its entries
     // itself sets it.
     property real widestEntryRoom: widestOf(box.model || [])
+    // Entries shown but not choosable now, by index; the box's tooltip says why, since a disabled entry takes no hover.
+    property var disabledEntries: []
 
     textFormat: Text.PlainText
     // The width the label needs, uncut: the label's own implicit width as it lays its plain text out (an estimate cut a
@@ -51,6 +53,7 @@ ToolbarComboBox {
         textFormat: Text.PlainText
         elide: Text.ElideMiddle
         text: box.textAt(index)
+        enabled: box.disabledEntries.indexOf(index) < 0
         highlighted: box.highlightedIndex === index
         hoverEnabled: box.hoverEnabled
 

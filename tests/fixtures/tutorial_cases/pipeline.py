@@ -153,3 +153,27 @@ def convert(root, *, require_outputs=False):
         timeout=30,
         check=False,
     )
+
+
+def render_lesson_pages(root):
+    for relative in ('docs/user/lessons', 'tools/docs'):
+        shutil.copytree(
+            ROOT / relative, root / relative, ignore=shutil.ignore_patterns('__pycache__')
+        )
+    return subprocess.run(
+        [
+            sys.executable,
+            '-c',
+            (
+                "import sys; from pathlib import Path; sys.path.insert(0, 'website'); "
+                'from render_lessons import render_lessons; '
+                "render_lessons(Path('docs/user/tutorials'))"
+            ),
+        ],
+        cwd=root,
+        env={**os.environ, 'EDI_DOCS_REF': 'main'},
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )

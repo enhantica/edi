@@ -28,7 +28,7 @@ SideBarGroup {
     collapsed: !SideBarGroups.isOpen(openKey, group)
     onCollapsedChanged: SideBarGroups.setOpen(openKey, !collapsed, group)
     title: Session.categoryTitle("structure_view")
-    icon: "palette"
+    icon: "ed:appearance"
     last: SideBarGroups.isLast(group)
 
     component Switch: EaElements.CheckBox {

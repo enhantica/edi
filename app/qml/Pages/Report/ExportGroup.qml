@@ -79,7 +79,7 @@ SideBarGroup {
 
     objectName: "group.reportExport"
     title: qsTr("Export")
-    icon: "download"
+    icon: "ed:download"
     // Folded or open as every group outside a Main tab's first (edi ADR-0017 §3); its pin keeps its name.
     readonly property string openKey: "Tools:report_export"
     collapsed: !SideBarGroups.isOpen(openKey, group)
@@ -181,7 +181,7 @@ SideBarGroup {
             objectName: "report.save"
             wide: true
             enabled: group.report !== null && !group.savePending && !group.saving && (group.report.writesHtml || group.report.writesPdf || group.report.writesCif)
-            fontIcon: "download"
+            fontIcon: "ed:download"
             text: qsTr("Save report")
             ToolTip.text: group.inBrowser ? qsTr("Download the ticked formats, one file or one zip of them") : qsTr("Write the ticked formats into the project's reports folder, inside its .zip when it is one")
             onClicked: group.saveReport()

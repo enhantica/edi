@@ -10,11 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-04T10:33:26Z
+# measured_utc = 2026-12-06T16:35:00Z
 #
-# Recorded from: merged banked runtime rows from both branches
-# Collected tests: 276029; with a reported duration: 94785
-# Module-scoped fixture costs recorded: 242
+# Recorded from: measured test run (1 node(s) measured once, 197033 banked, 0 stale row(s) dropped)
+# Collected tests: 276100; with a reported duration: 94848
+# Module-scoped fixture costs recorded: 243
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 276012
+# inventory_python = 276119
 # inventory_cpp = 17
-# inventory_measured = 196964
-# inventory_unmeasured = 79065
+# inventory_measured = 197043
+# inventory_unmeasured = 79093
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94104
+# inventory_pr_python = 94211
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -200,8 +200,8 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_assistant_trial_retirem
 0.000	tests/integration/app/test_c13_t2_gui.py::test_each_gui_boundary_actually_executes[test_separate_adp_table_and_isotropic_controls]
 0.000	tests/integration/app/test_c13_t2_gui.py::test_each_gui_boundary_actually_executes[test_space_group_name_and_number_choose_new_default]
 0.000	tests/integration/app/test_c13_t2_gui.py::test_gui_owner_decisions_pass_in_the_production_host
-UNMEASURED:failed-in-this-run	tests/integration/app/test_capture_data_import.py::test_capture_import_outcome_follows_its_own_read[import-data]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_capture_data_import.py::test_capture_import_outcome_follows_its_own_read[import-scan]
+0.004	tests/integration/app/test_capture_data_import.py::test_capture_import_outcome_follows_its_own_read[import-data]
+0.000	tests/integration/app/test_capture_data_import.py::test_capture_import_outcome_follows_its_own_read[import-scan]
 0.000	tests/integration/app/test_collection_downloads.py::test_a_cached_project_folder_is_reused_only_when_it_holds_a_plain_project[child-link]
 0.000	tests/integration/app/test_collection_downloads.py::test_a_cached_project_folder_is_reused_only_when_it_holds_a_plain_project[empty-folder]
 0.000	tests/integration/app/test_collection_downloads.py::test_a_cached_project_folder_is_reused_only_when_it_holds_a_plain_project[loose-file]
@@ -792,6 +792,9 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_scan_view_content.py::t
 0.470	tests/integration/app/test_selector_callers.py::test_declared_choice_writeback[minimizer.momentsNearZero-try_exact_zero-All]
 0.520	tests/integration/app/test_selector_callers.py::test_declared_choice_writeback[minimizer.momentsNearZero-try_exact_zero-Important]
 0.520	tests/integration/app/test_selector_callers.py::test_declared_choice_writeback[minimizer.momentsNearZero-try_exact_zero-Off]
+0.440	tests/integration/app/test_selector_callers.py::test_declared_choice_writeback[minimizer.stopRule-chi_square_change shift_su-All]
+0.850	tests/integration/app/test_selector_callers.py::test_declared_choice_writeback[minimizer.stopRule-chi_square_change shift_su-Important]
+0.470	tests/integration/app/test_selector_callers.py::test_declared_choice_writeback[minimizer.stopRule-chi_square_change shift_su-Off]
 0.460	tests/integration/app/test_selector_callers.py::test_declared_choice_writeback[minimizer.stopRule-chi_square_change-All]
 0.570	tests/integration/app/test_selector_callers.py::test_declared_choice_writeback[minimizer.stopRule-chi_square_change-Important]
 0.270	tests/integration/app/test_selector_callers.py::test_declared_choice_writeback[minimizer.stopRule-chi_square_change-Off]
@@ -1993,6 +1996,9 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_background_term_ids.py::
 0.000	tests/integration/py/test_browser_warning_confirmation.py::test_warning_confirmation_uses_supported_visual_observers[popup-hidden]
 0.000	tests/integration/py/test_browser_warning_confirmation.py::test_warning_confirmation_uses_supported_visual_observers[popup-native]
 0.000	tests/integration/py/test_browser_warning_confirmation.py::test_warning_confirmation_uses_supported_visual_observers[visual-observations]
+0.000	tests/integration/py/test_bundled_display_fonts.py::test_chart_icons_use_the_pattern_axis_outline[ed-light]
+0.000	tests/integration/py/test_bundled_display_fonts.py::test_chart_icons_use_the_pattern_axis_outline[ed-solid]
+0.000	tests/integration/py/test_bundled_display_fonts.py::test_chart_icons_use_the_pattern_axis_outline[ed-tech]
 0.000	tests/integration/py/test_bundled_display_fonts.py::test_cpp_adjacent_tokens_do_not_extend_hex_escapes_or_redecode_backslashes
 0.060	tests/integration/py/test_bundled_display_fonts.py::test_default_label_formatter_alphabet_has_no_missing_glyphs
 0.060	tests/integration/py/test_bundled_display_fonts.py::test_display_census_includes_literals_escapes_and_formatter_domain
@@ -2006,6 +2012,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_background_term_ids.py::
 0.000	tests/integration/py/test_bundled_display_fonts.py::test_each_recorded_display_site_has_a_real_glyph_in_its_rendering_face[PT Sans]
 0.020	tests/integration/py/test_bundled_display_fonts.py::test_font_reference_is_bound_to_packaged_bytes_and_archive
 0.000	tests/integration/py/test_bundled_display_fonts.py::test_legend_marks_are_geometry_not_displayed_characters
+0.030	tests/integration/py/test_bundled_display_fonts.py::test_profile_background_and_absorption_fields_have_distinct_icons
 0.000	tests/integration/py/test_bundled_display_fonts.py::test_structure_legend_uses_the_atom_table_icon_pipeline
 0.000	tests/integration/py/test_bundled_display_fonts.py::test_wyckoff_fraction_font_selection_reaches_the_actual_delegate
 0.000	tests/integration/py/test_c06_t8_descents.py::test_a_missing_surface_cannot_pass
@@ -2117,6 +2124,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_background_term_ids.py::
 0.030	tests/integration/py/test_c11_t41_fast_suite_contract.py::test_c11_t41_edi_hidden_unit_location_is_repo_declared_and_total
 0.080	tests/integration/py/test_c11_t41_fast_suite_contract.py::test_c11_t41_edi_uses_only_the_ruled_category_language_layout
 0.130	tests/integration/py/test_c11_t41_fast_suite_contract.py::test_c11_t41_two_pytest_workers_cannot_enter_the_shared_core_build
+0.410	tests/integration/py/test_c11_t41_fast_suite_contract.py::test_crysta_full_linux_keeps_all_runtime_balanced_coverage_shards
+0.020	tests/integration/py/test_c11_t41_fast_suite_contract.py::test_fast_app_witness_retains_the_required_app_checks_and_full_assistant_suite
 0.000	tests/integration/py/test_c11_t41_measurement_provenance.py::test_i5_a_partial_artifact_refuses_rather_than_zeroing
 0.000	tests/integration/py/test_c11_t41_measurement_provenance.py::test_i5_a_pre_f1_artifact_shape_is_refused
 0.000	tests/integration/py/test_c11_t41_measurement_provenance.py::test_i5_an_interrupted_artifact_holes_end_to_end
@@ -186849,16 +186858,19 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_dictionary_name_loading.
 0.080	tests/integration/py/test_e01_scaffold.py::test_ci_routes_surfaces_and_uses_strict_self_hosted_jobs
 0.120	tests/integration/py/test_e01_scaffold.py::test_core_and_lib_are_qt_free[core]
 0.030	tests/integration/py/test_e01_scaffold.py::test_core_and_lib_are_qt_free[lib]
+0.020	tests/integration/py/test_e01_scaffold.py::test_crysta_python_preparation_and_shards_build_the_edi_pin
 0.020	tests/integration/py/test_e01_scaffold.py::test_product_checkout_has_no_embedded_process_plane
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_e01_scaffold.py::test_surface_tree_matches_adr_0002
 0.000	tests/integration/py/test_e01_scaffold.py::test_verify_requires_core_build
 0.080	tests/integration/py/test_e02_t2_io_parity_integration.py::test_e02_t2_edi_save_reload_preserves_semantics
 0.080	tests/integration/py/test_e02_t2_io_parity_integration.py::test_e02_t2_save_as_replaces_the_complete_destination_without_stale_files
-0.060	tests/integration/py/test_e04_t11_ci_order.py::test_browser_source_changes_are_qualified_on_trusted_pull_requests[False]
-0.060	tests/integration/py/test_e04_t11_ci_order.py::test_browser_source_changes_are_qualified_on_trusted_pull_requests[True]
+0.200	tests/integration/py/test_e04_t11_ci_order.py::test_browser_work_is_full_only_even_when_browser_sources_change[False]
+0.200	tests/integration/py/test_e04_t11_ci_order.py::test_browser_work_is_full_only_even_when_browser_sources_change[True]
 0.000	tests/integration/py/test_e04_t11_ci_order.py::test_condition_observer_distinguishes_implicit_success_and_reporting[failure]
 0.000	tests/integration/py/test_e04_t11_ci_order.py::test_condition_observer_distinguishes_implicit_success_and_reporting[skipped]
 0.000	tests/integration/py/test_e04_t11_ci_order.py::test_condition_observer_distinguishes_implicit_success_and_reporting[success]
+0.010	tests/integration/py/test_e04_t11_ci_order.py::test_crysta_python_cache_restores_before_install_and_build
+0.020	tests/integration/py/test_e04_t11_ci_order.py::test_fast_assistant_witness_follows_the_current_app_build
 0.070	tests/integration/py/test_e04_t11_ci_order.py::test_full_ci_consumers_run_on_every_event_and_only_skip_core_only_repairs
 0.070	tests/integration/py/test_e04_t11_ci_order.py::test_later_jobs_report_after_core_and_native_results[failure-pull_request]
 0.060	tests/integration/py/test_e04_t11_ci_order.py::test_later_jobs_report_after_core_and_native_results[failure-push]
@@ -187121,17 +187133,22 @@ UNMEASURED:not-completed-in-this-run	tests/integration/py/test_e04_t1_app_contra
 0.010	tests/integration/py/test_e04_t2_build_contract.py::test_analysis_inputs_have_no_calculator_category
 0.510	tests/integration/py/test_e04_t2_build_contract.py::test_app_run_launches_existing_binary_without_build_or_network
 0.040	tests/integration/py/test_e04_t2_build_contract.py::test_app_run_missing_binary_is_one_line_hint
-0.140	tests/integration/py/test_e04_t2_build_contract.py::test_ci_job_names_state_area_and_platform_and_share_matrices
+0.610	tests/integration/py/test_e04_t2_build_contract.py::test_ci_job_names_state_area_and_platform_and_share_matrices
 0.100	tests/integration/py/test_e04_t2_build_contract.py::test_crysta_build_and_prefix_are_isolated_by_environment
+0.010	tests/integration/py/test_e04_t2_build_contract.py::test_crysta_compiler_cache_binds_pin_recipe_scope_and_attempt
 0.080	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_builds_once_and_recovery_is_change_scoped
-0.460	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[pull_request-False-Linux]
-0.430	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[pull_request-False-macOS]
-0.520	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[push-False-Linux]
-0.570	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[push-False-macOS]
-0.860	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[schedule-True-Linux]
-0.710	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[schedule-True-macOS]
-0.730	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[workflow_dispatch-True-Linux]
-0.760	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[workflow_dispatch-True-macOS]
+0.880	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[dev-push-Linux]
+0.530	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[main-push-Linux]
+0.480	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[main-push-macOS]
+0.530	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[manual-dev-Linux]
+0.470	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[manual-dev-macOS]
+0.570	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[release-dispatch-Linux]
+0.550	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[release-dispatch-macOS]
+0.520	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[release-pr-Linux]
+0.480	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[release-pr-macOS]
+0.530	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[scheduled-dev-Linux]
+0.460	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[scheduled-dev-macOS]
+0.870	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[task-pr-Linux]
 0.150	tests/integration/py/test_e04_t2_build_contract.py::test_dispatcher_preserves_explicit_and_inherited_build_identity[False]
 0.160	tests/integration/py/test_e04_t2_build_contract.py::test_dispatcher_preserves_explicit_and_inherited_build_identity[True]
 0.610	tests/integration/py/test_e04_t2_build_contract.py::test_dispatcher_skip_deps_keeps_checker_and_environment[False-options0]
@@ -187140,6 +187157,7 @@ UNMEASURED:not-completed-in-this-run	tests/integration/py/test_e04_t1_app_contra
 0.430	tests/integration/py/test_e04_t2_build_contract.py::test_dispatcher_skip_deps_keeps_checker_and_environment[True-options0]
 0.430	tests/integration/py/test_e04_t2_build_contract.py::test_dispatcher_skip_deps_keeps_checker_and_environment[True-options1]
 0.480	tests/integration/py/test_e04_t2_build_contract.py::test_dispatcher_skip_deps_keeps_checker_and_environment[True-options2]
+0.090	tests/integration/py/test_e04_t2_build_contract.py::test_fast_app_build_makes_the_assistant_witness_executable
 0.260	tests/integration/py/test_e04_t2_build_contract.py::test_full_sequence_builds_once_before_checks[app-gates]
 0.280	tests/integration/py/test_e04_t2_build_contract.py::test_full_sequence_builds_once_before_checks[app-verify]
 0.280	tests/integration/py/test_e04_t2_build_contract.py::test_full_sequence_builds_once_before_checks[merge-tasks]
@@ -187954,6 +187972,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_e05_t1_physical_domain.p
 0.060	tests/integration/py/test_e09_t58_project_only_fit_inputs.py::test_declared_exclusions_are_applied_without_a_regions_argument
 0.120	tests/integration/py/test_e09_t58_project_only_fit_inputs.py::test_public_fit_routes_reject_positional_and_keyword_data
 0.110	tests/integration/py/test_e09_t75_native_workflow.py::test_browser_diagnostics_wait_for_native_completion_without_requiring_native_test_success
+0.010	tests/integration/py/test_e09_t75_native_workflow.py::test_crysta_full_python_shards_wait_for_the_single_cache_producer
 0.060	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_every_default_native_consumer_waits_downloads_and_selects_artifact_mode[app]
 0.070	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_every_default_native_consumer_waits_downloads_and_selects_artifact_mode[audit]
 0.060	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_every_default_native_consumer_waits_downloads_and_selects_artifact_mode[cli-python]
@@ -187974,6 +187993,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_e05_t1_physical_domain.p
 0.060	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_explicit_restore_runs_between_exact_download_and_first_native_use[system-osx-arm64]
 0.060	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_one_unfiltered_native_matrix_uploads_the_prescribed_artifacts
 0.060	tests/integration/py/test_e09_t75_native_workflow.py::test_every_actual_native_artifact_reuser_waits_for_completed_producer
+0.160	tests/integration/py/test_e09_t75_native_workflow.py::test_fast_assistant_witness_uses_no_full_app_artifact
 0.010	tests/integration/py/test_e09_t75_native_workflow.py::test_native_action_refuses_foreign_optional_and_fallback_routes[cache]
 0.010	tests/integration/py/test_e09_t75_native_workflow.py::test_native_action_refuses_foreign_optional_and_fallback_routes[disabled]
 0.010	tests/integration/py/test_e09_t75_native_workflow.py::test_native_action_refuses_foreign_optional_and_fallback_routes[merge-multiple]
@@ -188991,6 +189011,12 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_gui_watchdog.py::test_ch
 0.015	tests/integration/py/test_historical_correlation_rename.py::test_removed_rows_keep_both_historical_endpoints_on_block_rename[shared-structure-term-switch-public]
 0.020	tests/integration/py/test_historical_correlation_rename.py::test_removed_rows_keep_both_historical_endpoints_on_block_rename[shared-structure-texture-remove-compact]
 0.016	tests/integration/py/test_historical_correlation_rename.py::test_removed_rows_keep_both_historical_endpoints_on_block_rename[shared-structure-texture-remove-public]
+0.000	tests/integration/py/test_icon_set.py::test_motif_sources_are_absent
+0.080	tests/integration/py/test_icon_set.py::test_qml_icon_references
+0.170	tests/integration/py/test_icon_set.py::test_qml_resolver_maps_every_glyph_in_each_style
+0.000	tests/integration/py/test_icon_set.py::test_report_icon_references
+0.000	tests/integration/py/test_icon_set.py::test_shipped_icon_fonts_equal_reference
+0.210	tests/integration/py/test_icon_set.py::test_website_icon_references
 0.120	tests/integration/py/test_import_parameter_metadata.py::test_fullprof_parameters_keep_metadata_before_and_after_native_save[pd-neut-cwl_pbso4_basic-pbso4.pcr]
 0.180	tests/integration/py/test_import_parameter_metadata.py::test_fullprof_parameters_keep_metadata_before_and_after_native_save[pd-neut-tof_si-sepd-fixed.pcr]
 0.390	tests/integration/py/test_import_parameter_metadata.py::test_fullprof_parameters_keep_metadata_before_and_after_native_save[pd-xray-cwl_lif_single-lif_single_unpolarized.pcr]
@@ -189094,6 +189120,27 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_issue_forms.py::test_iss
 UNMEASURED:failed-in-this-run	tests/integration/py/test_issue_forms.py::test_issue_form_validator_refuses_one_damaged_field[feedback-only-label]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_issue_forms.py::test_issue_form_validator_refuses_one_damaged_field[legacy-label]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_issue_forms.py::test_issue_ownership_policy_uses_the_project_column
+0.000	tests/integration/py/test_known_red_cadence.py::test_entries_without_platforms_refuse_before_test_selection
+0.000	tests/integration/py/test_known_red_cadence.py::test_expired_entries_refuse_before_test_selection[2026-12-05]
+0.000	tests/integration/py/test_known_red_cadence.py::test_expired_entries_refuse_before_test_selection[2026-12-06]
+0.120	tests/integration/py/test_known_red_cadence.py::test_fast_gate_requires_a_real_selected_result
+0.010	tests/integration/py/test_known_red_cadence.py::test_installers_only_qualify_the_trusted_release_pull_request[dev-topic-False-False]
+0.010	tests/integration/py/test_known_red_cadence.py::test_installers_only_qualify_the_trusted_release_pull_request[main-dev-False-True]
+0.010	tests/integration/py/test_known_red_cadence.py::test_installers_only_qualify_the_trusted_release_pull_request[main-dev-True-False]
+0.010	tests/integration/py/test_known_red_cadence.py::test_installers_only_qualify_the_trusted_release_pull_request[main-topic-False-False]
+0.270	tests/integration/py/test_known_red_cadence.py::test_registry_normalizes_only_exact_known_call_failures[nodes0-test_calls[old]-True-0-True-Linux]
+0.280	tests/integration/py/test_known_red_cadence.py::test_registry_normalizes_only_exact_known_call_failures[nodes1-test_calls-True-1-True-Linux]
+0.970	tests/integration/py/test_known_red_cadence.py::test_registry_normalizes_only_exact_known_call_failures[nodes2-test_calls[old]-True-1-False-Linux]
+0.340	tests/integration/py/test_known_red_cadence.py::test_registry_normalizes_only_exact_known_call_failures[nodes3-test_setup-True-1-False-Linux]
+0.270	tests/integration/py/test_known_red_cadence.py::test_registry_normalizes_only_exact_known_call_failures[nodes4-test_calls[old]-False-1-False-Linux]
+0.280	tests/integration/py/test_known_red_cadence.py::test_registry_normalizes_only_exact_known_call_failures[nodes5-test_calls[old]-True-1-False-macOS]
+0.020	tests/integration/py/test_known_red_cadence.py::test_strict_release_and_main_do_not_load_the_registry[pull_request-dev-None-inputs2-True]
+0.020	tests/integration/py/test_known_red_cadence.py::test_strict_release_and_main_do_not_load_the_registry[pull_request-main-None-inputs3-False]
+0.020	tests/integration/py/test_known_red_cadence.py::test_strict_release_and_main_do_not_load_the_registry[push--refs/heads/dev-inputs0-True]
+0.020	tests/integration/py/test_known_red_cadence.py::test_strict_release_and_main_do_not_load_the_registry[push--refs/heads/main-inputs1-False]
+0.020	tests/integration/py/test_known_red_cadence.py::test_strict_release_and_main_do_not_load_the_registry[workflow_dispatch--refs/heads/dev-inputs4-True]
+0.020	tests/integration/py/test_known_red_cadence.py::test_strict_release_and_main_do_not_load_the_registry[workflow_dispatch--refs/heads/dev-inputs5-True]
+0.020	tests/integration/py/test_known_red_cadence.py::test_strict_release_and_main_do_not_load_the_registry[workflow_dispatch--refs/heads/dev-inputs6-False]
 0.000	tests/integration/py/test_latp_reference.py::test_latp_reference_quantities_are_fullprof_values_not_scan_regression_pins
 UNMEASURED:failed-in-this-run	tests/integration/py/test_learning_path_ci.py::test_notebook_execution_is_a_required_step_of_notebook_ci
 UNMEASURED:failed-in-this-run	tests/integration/py/test_learning_path_ci.py::test_sidebar_tab_order_in_the_workflow_page
@@ -189389,6 +189436,12 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_pnma.py::test_p
 UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_pnma.py::test_pnma_magnetic_squared_factors_match_independent_sum[0]
 0.000	tests/integration/py/test_magnetic_pnma.py::test_reference_files_have_committed_hashes
 0.020	tests/integration/py/test_magnetic_pnma.py::test_zero_moments_preserve_the_nuclear_pattern_bitwise
+UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_returned_files.py::test_edi_reads_published_gsas_moment_units_once[SrCo2Fe16O27.mcif-expected0]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_returned_files.py::test_edi_reads_published_gsas_moment_units_once[SrCo2Fe16O27_Magnetic_0.cif-expected1]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_returned_files.py::test_edi_relation_cannot_address_a_held_column
+UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_returned_files.py::test_partial_family_survives_two_edi_reloads_without_held_handles[mixed]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_returned_files.py::test_partial_family_survives_two_edi_reloads_without_held_handles[pure]
+0.000	tests/integration/py/test_magnetic_returned_files.py::test_returned_inputs_keep_the_independent_capture_bytes
 0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_complete_operator_grammar_refuses[x+0junk-centering-factory]
 0.000	tests/integration/py/test_magnetic_review_boundaries.py::test_complete_operator_grammar_refuses[x+0junk-centering-project]
 0.000	tests/integration/py/test_magnetic_review_boundaries.py::test_complete_operator_grammar_refuses[x+0junk-operation-factory]
@@ -190189,12 +190242,38 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_token_readers.p
 0.000	tests/integration/py/test_metadata_transition_path_spelling.py::test_retained_seed_identity_and_byte_refusal_are_independent_of_host_paths[windows-string-si-sepd-s2]
 0.000	tests/integration/py/test_metadata_transition_path_spelling.py::test_retained_seed_identity_and_byte_refusal_are_independent_of_host_paths[windows-string-si-sepd-s5]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_model_concept_limits.py::test_user_concept_navigation_explains_model_preconditions_and_search_limits
+0.510	tests/integration/py/test_motif_sync.py::test_failed_backup_read_leaves_no_staging_or_changes
+0.510	tests/integration/py/test_motif_sync.py::test_failed_motif_sync_preserves_every_copy_and_the_pin[copy-destination]
+0.360	tests/integration/py/test_motif_sync.py::test_failed_motif_sync_preserves_every_copy_and_the_pin[pin]
+0.440	tests/integration/py/test_motif_sync.py::test_failed_motif_sync_preserves_every_copy_and_the_pin[publish-replace]
+0.390	tests/integration/py/test_motif_sync.py::test_failed_motif_sync_preserves_every_copy_and_the_pin[report-destination]
+0.670	tests/integration/py/test_motif_sync.py::test_failed_motif_sync_preserves_every_copy_and_the_pin[report-source]
+0.390	tests/integration/py/test_motif_sync.py::test_failed_restore_still_restores_other_outputs_and_cleans_staging
+0.870	tests/integration/py/test_motif_sync.py::test_fork_lint_checks_local_hashes_without_motif_access
+0.890	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/IconGlyphs.js]
+0.920	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/ed-light.ttf]
+0.880	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/ed-light.woff2]
+0.970	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/ed-solid.ttf]
+0.990	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/ed-solid.woff2]
+0.880	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/ed-tech.ttf]
+0.870	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/ed-tech.woff2]
+0.930	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/icons.json]
+0.890	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/report-icons.js]
+0.020	tests/integration/py/test_motif_sync.py::test_motif_lint_workflow_respects_token_boundary[pull_request-enhantica/edi-False-False-False]
+0.020	tests/integration/py/test_motif_sync.py::test_motif_lint_workflow_respects_token_boundary[pull_request-enhantica/edi-False-True-True]
+0.100	tests/integration/py/test_motif_sync.py::test_motif_lint_workflow_respects_token_boundary[pull_request-enhantica/edi-True-False-True]
+0.020	tests/integration/py/test_motif_sync.py::test_motif_lint_workflow_respects_token_boundary[push-contributor/edi-False-False-True]
+0.020	tests/integration/py/test_motif_sync.py::test_motif_lint_workflow_respects_token_boundary[push-enhantica/edi-False-False-False]
+0.020	tests/integration/py/test_motif_sync.py::test_motif_lint_workflow_respects_token_boundary[push-enhantica/edi-False-True-True]
+0.020	tests/integration/py/test_motif_sync.py::test_motif_lint_workflow_respects_token_boundary[workflow_dispatch-contributor/edi-False-False-True]
+0.020	tests/integration/py/test_motif_sync.py::test_motif_lint_workflow_respects_token_boundary[workflow_dispatch-enhantica/edi-False-True-True]
+0.360	tests/integration/py/test_motif_sync.py::test_motif_sync_updates_copies_and_pin_together
 0.000	tests/integration/py/test_multiphase_app_contract.py::test_linked_structure_rows_use_available_names_and_add_remove_disable_actions
 0.000	tests/integration/py/test_multiphase_app_contract.py::test_phase_capture_requires_real_shared_grouping[comment]
 0.000	tests/integration/py/test_multiphase_app_contract.py::test_phase_capture_requires_real_shared_grouping[quoted]
 0.000	tests/integration/py/test_multiphase_app_contract.py::test_phase_capture_requires_real_shared_grouping[raw]
 0.000	tests/integration/py/test_multiphase_app_contract.py::test_phase_capture_requires_real_shared_grouping[unused]
-0.000	tests/integration/py/test_multiphase_app_contract.py::test_shared_block_selector_has_bounded_square_icon_steps_and_file_labels
+0.890	tests/integration/py/test_multiphase_app_contract.py::test_shared_block_selector_has_bounded_square_icon_steps_and_file_labels
 0.000	tests/integration/py/test_multiphase_app_contract.py::test_structure_loading_is_not_capped_at_one_and_chart_retains_phase_identity
 0.010	tests/integration/py/test_multiphase_constraints.py::test_added_cubic_structure_keeps_symmetry_dependence
 0.010	tests/integration/py/test_multiphase_constraints.py::test_added_structure_geometry_applies_cross_phase_declarations[stored]
@@ -190677,10 +190756,12 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_nightly_and_branch_artif
 0.000	tests/integration/py/test_nightly_and_branch_artifacts.py::test_artifact_cleanup_admits_only_a_merged_requests_own_runs[short-runs]
 0.000	tests/integration/py/test_nightly_and_branch_artifacts.py::test_artifact_cleanup_admits_only_a_merged_requests_own_runs[unmerged]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_nightly_and_branch_artifacts.py::test_artifact_cleanup_admits_only_a_merged_requests_own_runs[unnamed-artifact]
-0.020	tests/integration/py/test_nightly_and_branch_artifacts.py::test_nightly_baseline_uses_parsed_order_and_complete_no_baseline
+UNMEASURED:failed-in-this-run	tests/integration/py/test_nightly_and_branch_artifacts.py::test_nightly_baseline_uses_parsed_order_and_complete_no_baseline[dev-dispatch]
+0.020	tests/integration/py/test_nightly_and_branch_artifacts.py::test_nightly_baseline_uses_parsed_order_and_complete_no_baseline[legacy-main-schedule]
 0.010	tests/integration/py/test_nightly_and_branch_artifacts.py::test_nightly_never_judges_unobserved_or_inconsistent_history[cap]
 0.010	tests/integration/py/test_nightly_and_branch_artifacts.py::test_nightly_never_judges_unobserved_or_inconsistent_history[current-identity]
 0.010	tests/integration/py/test_nightly_and_branch_artifacts.py::test_nightly_never_judges_unobserved_or_inconsistent_history[current-time]
+0.010	tests/integration/py/test_nightly_and_branch_artifacts.py::test_nightly_never_judges_unobserved_or_inconsistent_history[current-title]
 0.010	tests/integration/py/test_nightly_and_branch_artifacts.py::test_nightly_never_judges_unobserved_or_inconsistent_history[detail-head]
 0.010	tests/integration/py/test_nightly_and_branch_artifacts.py::test_nightly_never_judges_unobserved_or_inconsistent_history[detail-path]
 0.010	tests/integration/py/test_nightly_and_branch_artifacts.py::test_nightly_never_judges_unobserved_or_inconsistent_history[detail-time]
@@ -191053,6 +191134,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_provider_installer.py::t
 0.160	tests/integration/py/test_public_workflow_ownership.py::test_each_component_publication_refuses_a_foreign_or_bypassed_transport[foreign-run]
 0.160	tests/integration/py/test_public_workflow_ownership.py::test_each_component_publication_refuses_a_foreign_or_bypassed_transport[needs]
 0.160	tests/integration/py/test_public_workflow_ownership.py::test_each_component_publication_refuses_a_foreign_or_bypassed_transport[optional]
+0.520	tests/integration/py/test_public_workflow_ownership.py::test_multiline_crysta_guard_retains_the_fork_boundary
 0.170	tests/integration/py/test_public_workflow_ownership.py::test_reusable_workflow_allowance_refuses_unknown_or_missing_ownership[missing-producer]
 0.170	tests/integration/py/test_public_workflow_ownership.py::test_reusable_workflow_allowance_refuses_unknown_or_missing_ownership[not-callable]
 0.170	tests/integration/py/test_public_workflow_ownership.py::test_reusable_workflow_allowance_refuses_unknown_or_missing_ownership[other-local]
@@ -191680,7 +191762,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_report_storage.py::test_
 0.640	tests/integration/py/test_reset_and_required.py::test_reset_closes_the_project_and_returns_home
 0.280	tests/integration/py/test_reset_and_required.py::test_reset_observer_detects_wrong_destination_and_unclosed_project[open-project]
 0.290	tests/integration/py/test_reset_and_required.py::test_reset_observer_detects_wrong_destination_and_unclosed_project[project-page]
-0.160	tests/integration/py/test_reset_and_required.py::test_scan_rule_required_is_an_unlabelled_editable_icon_toggle
+0.320	tests/integration/py/test_reset_and_required.py::test_scan_rule_required_is_an_unlabelled_editable_icon_toggle
 0.000	tests/integration/py/test_retired_absorption_bytes.py::test_retired_source_projection_accepts_path_and_string_without_skipping_identity[Path-docs/user/cli/pd-neut-cwl_cosio-d20/project/analysis/analysis.edi]
 0.000	tests/integration/py/test_retired_absorption_bytes.py::test_retired_source_projection_accepts_path_and_string_without_skipping_identity[Path-docs/user/cli/pd-neut-cwl_cosio-d20_2k/project/analysis/analysis.edi]
 0.000	tests/integration/py/test_retired_absorption_bytes.py::test_retired_source_projection_accepts_path_and_string_without_skipping_identity[Path-docs/user/cli/pd-neut-cwl_cosio-d20_scan-162f/project/analysis/analysis.edi]
@@ -191885,9 +191967,9 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_report_storage.py::test_
 0.150	tests/integration/py/test_scan_app_contract.py::test_data_free_experiment_type_has_a_write_boundary[scatteringType]
 0.360	tests/integration/py/test_scan_app_contract.py::test_disabled_placeholders_and_load_data_are_present
 0.160	tests/integration/py/test_scan_app_contract.py::test_effective_consumers_reject_wrong_branches_and_disconnected_search[block-delegate]
-0.330	tests/integration/py/test_scan_app_contract.py::test_effective_consumers_reject_wrong_branches_and_disconnected_search[outcome-color]
-0.330	tests/integration/py/test_scan_app_contract.py::test_effective_consumers_reject_wrong_branches_and_disconnected_search[outcome-icon]
-0.340	tests/integration/py/test_scan_app_contract.py::test_effective_consumers_reject_wrong_branches_and_disconnected_search[outcome-word]
+0.670	tests/integration/py/test_scan_app_contract.py::test_effective_consumers_reject_wrong_branches_and_disconnected_search[outcome-color]
+0.600	tests/integration/py/test_scan_app_contract.py::test_effective_consumers_reject_wrong_branches_and_disconnected_search[outcome-icon]
+0.580	tests/integration/py/test_scan_app_contract.py::test_effective_consumers_reject_wrong_branches_and_disconnected_search[outcome-word]
 0.150	tests/integration/py/test_scan_app_contract.py::test_effective_consumers_reject_wrong_branches_and_disconnected_search[search-header]
 0.150	tests/integration/py/test_scan_app_contract.py::test_effective_consumers_reject_wrong_branches_and_disconnected_search[search-height]
 0.300	tests/integration/py/test_scan_app_contract.py::test_effective_consumers_reject_wrong_branches_and_disconnected_search[search-index]
@@ -191902,9 +191984,9 @@ UNMEASURED:not-completed-in-this-run	tests/integration/py/test_scan_app_contract
 0.600	tests/integration/py/test_scan_app_contract.py::test_long_parameter_pickers_use_shared_search_component[AliasesGroup]
 0.660	tests/integration/py/test_scan_app_contract.py::test_long_parameter_pickers_use_shared_search_component[ConstraintsGroup]
 0.000	tests/integration/py/test_scan_app_contract.py::test_messages_is_first_in_both_layout_and_width_inventory
-0.150	tests/integration/py/test_scan_app_contract.py::test_outcome_gate_rejects_a_different_results_word
+0.600	tests/integration/py/test_scan_app_contract.py::test_outcome_gate_rejects_a_different_results_word
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_scan_app_contract.py::test_qml_spans_ignore_comment_apostrophes_and_quoted_braces
-0.170	tests/integration/py/test_scan_app_contract.py::test_result_row_and_status_summary_share_outcome_presentation
+0.670	tests/integration/py/test_scan_app_contract.py::test_result_row_and_status_summary_share_outcome_presentation
 0.630	tests/integration/py/test_scan_app_contract.py::test_search_accepts_direct_field_and_state_compositions
 0.010	tests/integration/py/test_scan_app_contract.py::test_sidebar_tabs_have_requested_names
 0.150	tests/integration/py/test_scan_app_contract.py::test_simulation_range_fields_have_live_write_bindings[maximum]
@@ -191918,12 +192000,12 @@ UNMEASURED:not-completed-in-this-run	tests/integration/py/test_scan_app_contract
 0.000	tests/integration/py/test_scan_app_contract.py::test_type_selectors_live_in_explorer_and_follow_selected_row
 0.000	tests/integration/py/test_scan_app_contract.py::test_typed_status_producer_matches_the_shared_outcome_keys[actual]
 0.000	tests/integration/py/test_scan_app_contract.py::test_typed_status_producer_matches_the_shared_outcome_keys[wrongMAX]
-0.160	tests/integration/py/test_scan_app_contract.py::test_view_model_names_each_outcome_from_owner_table[failed]
-0.160	tests/integration/py/test_scan_app_contract.py::test_view_model_names_each_outcome_from_owner_table[maxIterations]
-0.150	tests/integration/py/test_scan_app_contract.py::test_view_model_names_each_outcome_from_owner_table[noStep]
-0.130	tests/integration/py/test_scan_app_contract.py::test_view_model_names_each_outcome_from_owner_table[stopped]
-0.130	tests/integration/py/test_scan_app_contract.py::test_view_model_names_each_outcome_from_owner_table[success]
-0.170	tests/integration/py/test_scan_app_contract.py::test_view_model_names_each_outcome_from_owner_table[superseded]
+0.550	tests/integration/py/test_scan_app_contract.py::test_view_model_names_each_outcome_from_owner_table[failed]
+0.620	tests/integration/py/test_scan_app_contract.py::test_view_model_names_each_outcome_from_owner_table[maxIterations]
+0.580	tests/integration/py/test_scan_app_contract.py::test_view_model_names_each_outcome_from_owner_table[noStep]
+0.590	tests/integration/py/test_scan_app_contract.py::test_view_model_names_each_outcome_from_owner_table[stopped]
+0.550	tests/integration/py/test_scan_app_contract.py::test_view_model_names_each_outcome_from_owner_table[success]
+0.550	tests/integration/py/test_scan_app_contract.py::test_view_model_names_each_outcome_from_owner_table[superseded]
 0.000	tests/integration/py/test_scan_extended_contract.py::test_empty_selectors_are_hidden_on_experiment_and_structure_pages
 0.010	tests/integration/py/test_scan_extended_contract.py::test_example_gate_rejects_swapped_names_with_matching_local_provenance[162]
 0.010	tests/integration/py/test_scan_extended_contract.py::test_example_gate_rejects_swapped_names_with_matching_local_provenance[324]
@@ -193118,23 +193200,23 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_table_and_about_contract
 0.000	tests/integration/py/test_table_byte_adaptations.py::test_stored_key_projection_retains_identity_values_order_and_inventory[missing]
 0.000	tests/integration/py/test_table_byte_adaptations.py::test_stored_key_projection_retains_identity_values_order_and_inventory[order]
 0.000	tests/integration/py/test_table_byte_adaptations.py::test_stored_key_projection_retains_identity_values_order_and_inventory[value]
-0.140	tests/integration/py/test_table_display.py::test_displayed_sequential_counts_consume_state_colours[0-0-completed-summary]
-0.160	tests/integration/py/test_table_display.py::test_displayed_sequential_counts_consume_state_colours[0-0-running]
-0.140	tests/integration/py/test_table_display.py::test_displayed_sequential_counts_consume_state_colours[0-3-completed-summary]
-0.140	tests/integration/py/test_table_display.py::test_displayed_sequential_counts_consume_state_colours[0-3-running]
-0.150	tests/integration/py/test_table_display.py::test_displayed_sequential_counts_consume_state_colours[7-0-completed-summary]
-0.130	tests/integration/py/test_table_display.py::test_displayed_sequential_counts_consume_state_colours[7-0-running]
-0.140	tests/integration/py/test_table_display.py::test_displayed_sequential_counts_consume_state_colours[7-3-completed-summary]
-0.160	tests/integration/py/test_table_display.py::test_displayed_sequential_counts_consume_state_colours[7-3-running]
+0.610	tests/integration/py/test_table_display.py::test_displayed_sequential_counts_consume_state_colours[0-0-completed-summary]
+0.620	tests/integration/py/test_table_display.py::test_displayed_sequential_counts_consume_state_colours[0-0-running]
+0.620	tests/integration/py/test_table_display.py::test_displayed_sequential_counts_consume_state_colours[0-3-completed-summary]
+0.730	tests/integration/py/test_table_display.py::test_displayed_sequential_counts_consume_state_colours[0-3-running]
+0.630	tests/integration/py/test_table_display.py::test_displayed_sequential_counts_consume_state_colours[7-0-completed-summary]
+0.580	tests/integration/py/test_table_display.py::test_displayed_sequential_counts_consume_state_colours[7-0-running]
+0.580	tests/integration/py/test_table_display.py::test_displayed_sequential_counts_consume_state_colours[7-3-completed-summary]
+0.590	tests/integration/py/test_table_display.py::test_displayed_sequential_counts_consume_state_colours[7-3-running]
 0.000	tests/integration/py/test_table_display.py::test_fullprof_comparison_projects_retain_verification_purpose[pd-neut-cwl_lab6-echidna_fcj-asymmetry]
 0.000	tests/integration/py/test_table_display.py::test_fullprof_comparison_projects_retain_verification_purpose[pd-neut-cwl_y2o3_beta-adp]
 0.000	tests/integration/py/test_table_display.py::test_fullprof_comparison_projects_retain_verification_purpose[pd-neut-tof_diamond-dream_basic]
 0.000	tests/integration/py/test_table_display.py::test_fullprof_comparison_projects_retain_verification_purpose[pd-neut-tof_fe_pseudo-voigt]
 0.000	tests/integration/py/test_table_display.py::test_fullprof_comparison_projects_retain_verification_purpose[pd-xray-cwl_lif_single]
-0.290	tests/integration/py/test_table_display.py::test_scan_consumer_gate_rejects_disconnected_or_coloured_zero_display[coloured-zero]
-0.280	tests/integration/py/test_table_display.py::test_scan_consumer_gate_rejects_disconnected_or_coloured_zero_display[unused-formatter]
+0.630	tests/integration/py/test_table_display.py::test_scan_consumer_gate_rejects_disconnected_or_coloured_zero_display[coloured-zero]
+0.650	tests/integration/py/test_table_display.py::test_scan_consumer_gate_rejects_disconnected_or_coloured_zero_display[unused-formatter]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_table_display.py::test_scientific_thresholds_and_signed_three_digit_values
-0.600	tests/integration/py/test_table_display.py::test_sequential_count_colours_follow_zero_and_nonzero_state
+0.640	tests/integration/py/test_table_display.py::test_sequential_count_colours_follow_zero_and_nonzero_state
 0.420	tests/integration/py/test_tsan_source_contract.py::test_sdk_tree_mismatch_refuses_even_with_an_intact_export[candidate]
 0.410	tests/integration/py/test_tsan_source_contract.py::test_sdk_tree_mismatch_refuses_even_with_an_intact_export[pinned]
 0.560	tests/integration/py/test_tsan_source_contract.py::test_worker_compiles_the_sdk_export_and_retains_only_safe_diagnostics[candidate-behind-configure]
@@ -193544,39 +193626,39 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_interface_subse
 0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_install_is_the_only_hidden_cell_and_buttons_are_not_notebook_content[sc-neut-cwl_tb2ti2o7-heidi_simulation]
 0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_install_is_the_only_hidden_cell_and_buttons_are_not_notebook_content[sc-neut-tof_taurine-senju]
 0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_notebook_source_inventory_covers_its_declared_python_cases
-0.010	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[pd-neut-cwl_cosio-d20]
-0.010	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[pd-neut-cwl_cosio-d20_2k]
-0.010	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[pd-neut-cwl_cosio-d20_scan-213f]
-0.010	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[pd-neut-cwl_hs-hrpt]
-0.010	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[pd-neut-cwl_lbco-hrpt]
-0.160	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[pd-neut-cwl_lbco_simulation]
-0.010	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[pd-neut-cwl_lmo-echidna]
-0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[pd-neut-cwl_y2o3-spodi]
-0.010	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[pd-neut-cwl_yalo3-al2o3-spodi]
-0.010	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[pd-neut-tof_cecoal-polaris]
-0.010	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[pd-neut-tof_ceo2-pearl]
-0.010	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[pd-neut-tof_ferrite-austenite-beer]
-0.010	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[pd-neut-tof_lbco-si-mcstas]
-0.010	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[pd-neut-tof_ncaf-wish]
-0.010	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[pd-neut-tof_si-sepd]
-0.010	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[pd-neut-xray-cwl_pbso4-d1a-lab]
-0.010	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[pd-xray-cwl_lam7o3-p021]
-0.010	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[pd-xray-cwl_latp-bm01_scan]
-0.010	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[pd-xray-cwl_pbso4-lab]
-0.010	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[sc-neut-cwl_cosio-heidi]
-0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[sc-neut-cwl_pr2nio4-5c2]
-0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[sc-neut-cwl_tb2ti2o7-heidi]
-0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[sc-neut-cwl_tb2ti2o7-heidi_simulation]
-0.010	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[sc-neut-tof_taurine-senju]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[pd-neut-cwl_cosio-d20]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[pd-neut-cwl_cosio-d20_2k]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[pd-neut-cwl_cosio-d20_scan-213f]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[pd-neut-cwl_hs-hrpt]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[pd-neut-cwl_lbco-hrpt]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[pd-neut-cwl_lbco_simulation]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[pd-neut-cwl_lmo-echidna]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[pd-neut-cwl_y2o3-spodi]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[pd-neut-cwl_yalo3-al2o3-spodi]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[pd-neut-tof_cecoal-polaris]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[pd-neut-tof_ceo2-pearl]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[pd-neut-tof_ferrite-austenite-beer]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[pd-neut-tof_lbco-si-mcstas]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[pd-neut-tof_ncaf-wish]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[pd-neut-tof_si-sepd]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[pd-neut-xray-cwl_pbso4-d1a-lab]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[pd-xray-cwl_lam7o3-p021]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[pd-xray-cwl_latp-bm01_scan]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[pd-xray-cwl_pbso4-lab]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[sc-neut-cwl_cosio-heidi]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[sc-neut-cwl_pr2nio4-5c2]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[sc-neut-cwl_tb2ti2o7-heidi]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[sc-neut-cwl_tb2ti2o7-heidi_simulation]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_notebook_contract.py::test_one_visible_font_derived_tag_cell_follows_the_case_title[sc-neut-tof_taurine-senju]
 0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_page_titles_are_unique_within_sections_and_the_single_font_is_unchanged
-0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_vector_tag_observer_refuses_each_visible_identity_escape[external-symbol]
-0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_vector_tag_observer_refuses_each_visible_identity_escape[extra-badge]
-0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_vector_tag_observer_refuses_each_visible_identity_escape[extra-icon]
-0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_vector_tag_observer_refuses_each_visible_identity_escape[missing-background]
-0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_vector_tag_observer_refuses_each_visible_identity_escape[missing-badge]
-0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_vector_tag_observer_refuses_each_visible_identity_escape[wrong-alt]
-0.010	tests/integration/py/test_tutorial_notebook_contract.py::test_vector_tag_observer_refuses_each_visible_identity_escape[wrong-glyph]
-0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_vector_tag_observer_refuses_each_visible_identity_escape[wrong-label]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_notebook_contract.py::test_vector_tag_observer_refuses_each_visible_identity_escape[external-symbol]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_notebook_contract.py::test_vector_tag_observer_refuses_each_visible_identity_escape[extra-badge]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_notebook_contract.py::test_vector_tag_observer_refuses_each_visible_identity_escape[extra-icon]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_notebook_contract.py::test_vector_tag_observer_refuses_each_visible_identity_escape[missing-background]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_notebook_contract.py::test_vector_tag_observer_refuses_each_visible_identity_escape[missing-badge]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_notebook_contract.py::test_vector_tag_observer_refuses_each_visible_identity_escape[wrong-alt]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_notebook_contract.py::test_vector_tag_observer_refuses_each_visible_identity_escape[wrong-glyph]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_notebook_contract.py::test_vector_tag_observer_refuses_each_visible_identity_escape[wrong-label]
 0.000	tests/integration/py/test_tutorial_observer_controls.py::test_category_navigation_is_inert_only_without_a_group_wide_parameter_action
 0.000	tests/integration/py/test_tutorial_observer_controls.py::test_cli_atomic_remainder_observes_independent_members_and_new_markers
 0.000	tests/integration/py/test_tutorial_observer_controls.py::test_cli_first_terms_scope_keeps_higher_coefficients_fixed_and_count_exact
@@ -194347,9 +194429,14 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_ui_gate_repair_models.py
 0.000	tests/integration/py/test_unified_native_packaging.py::test_shared_process_qualification_uses_outer_locked_python_and_exact_installed_wheel[macos]
 0.000	tests/integration/py/test_unified_native_packaging.py::test_shared_process_qualification_uses_outer_locked_python_and_exact_installed_wheel[windows]
 0.110	tests/integration/py/test_unified_native_packaging.py::test_wheel_carries_nested_runtime_notices_and_hashes_every_one_in_record
+0.210	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[pull_request-dev-None-False-False]
+0.200	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[pull_request-main-None-False-True]
+0.190	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[push--refs/heads/dev-False-False]
+0.250	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[push--refs/heads/main-False-True]
+0.190	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[workflow_dispatch--refs/heads/dev-False-True]
+0.190	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[workflow_dispatch--refs/heads/dev-True-True]
 0.080	tests/integration/py/test_wasm_ci_inputs.py::test_every_wasm_route_uses_shared_toolchain_and_compiler_caches_and_rejects_partial_restore
-0.070	tests/integration/py/test_wasm_ci_inputs.py::test_required_linux_wasm_compile_routes_through_sdk_build_and_exclusion_check[false]
-0.180	tests/integration/py/test_wasm_ci_inputs.py::test_required_linux_wasm_compile_routes_through_sdk_build_and_exclusion_check[true]
+0.350	tests/integration/py/test_wasm_ci_inputs.py::test_required_linux_wasm_compile_routes_through_sdk_build_and_exclusion_check
 0.000	tests/integration/py/test_wasm_ci_inputs.py::test_shared_cache_rejects_missing_save_wrong_identity_and_bypassed_validation
 0.090	tests/integration/py/test_wasm_ci_inputs.py::test_shared_cache_route_cannot_select_any_retired_operation[RESTORE]
 0.090	tests/integration/py/test_wasm_ci_inputs.py::test_shared_cache_route_cannot_select_any_retired_operation[]
@@ -194358,7 +194445,6 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_ui_gate_repair_models.py
 0.090	tests/integration/py/test_wasm_ci_inputs.py::test_shared_cache_route_cannot_select_any_retired_operation[save]
 0.090	tests/integration/py/test_wasm_ci_inputs.py::test_shared_cache_route_cannot_select_any_retired_operation[upload]
 0.110	tests/integration/py/test_wasm_ci_inputs.py::test_survey_browser_checks_run_after_the_shared_chrome_toolchain_is_installed
-0.060	tests/integration/py/test_wasm_ci_inputs.py::test_wasm_change_filter_covers_every_shared_build_input_and_rejects_omissions
 0.577	tests/integration/py/test_weight_fraction_app.py::test_linked_structure_table_displays_weight_fraction_without_an_editor
 0.200	tests/integration/py/test_weight_fraction_app.py::test_single_fraction_cell_renders_unity_and_preserves_multiphase_formatting
 0.020	tests/integration/py/test_weight_fraction_app.py::test_weight_fraction_role_and_menu_preserve_live_uncertainty_and_single_phase_unity
@@ -194539,6 +194625,12 @@ UNMEASURED:not-completed-in-this-run	tests/system/app/test_likes_feedback.py::te
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_likes_feedback.py::test_likes_bar_actions[h_opt_out_survives_a_new_bar_instance]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_likes_feedback.py::test_likes_bar_actions[i_preferences_offer_both_feedback_switches:likes]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_likes_feedback.py::test_likes_bar_actions[i_preferences_offer_both_feedback_switches:survey]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_k_set.py::test_magnetic_k_selection[all_l_arms_are_four_distinct_chips]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_k_set.py::test_magnetic_k_selection[chosen_order_uses_the_existing_start_selector]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_k_set.py::test_magnetic_k_selection[gamma_can_add_a_member_from_another_star]
+0.580	tests/system/app/test_magnetic_k_set.py::test_magnetic_k_selection[input_and_view_are_two_rendered_rows]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_k_set.py::test_magnetic_k_selection[two_arms_make_two_chips_and_issue_a_request]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_k_set.py::test_magnetic_k_selection[view_filter_keeps_the_request]
 0.550	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[a10_refusal_ignores_renamed_and_reused_parent_name]
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[a_setting_presets]
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[add_links_and_undo]
@@ -194591,11 +194683,11 @@ UNMEASURED:not-completed-in-this-run	tests/system/app/test_magnetic_structure_ty
 0.000	tests/system/app/test_monoclinic_sidebar.py::test_candidate_groups_follow_the_info_and_extra_order
 0.000	tests/system/app/test_monoclinic_sidebar.py::test_candidate_has_the_tabulated_and_operator_derived_symbols
 0.004	tests/system/app/test_monoclinic_sidebar.py::test_candidate_settings_are_right_handed_and_monoclinic
-0.070	tests/system/app/test_portrait_navigation_icons.py::test_section_icon_is_present_in_portrait_menu[About-/about/-True]
-0.090	tests/system/app/test_portrait_navigation_icons.py::test_section_icon_is_present_in_portrait_menu[Application-/application/-True]
-0.090	tests/system/app/test_portrait_navigation_icons.py::test_section_icon_is_present_in_portrait_menu[Home-/-False]
-0.070	tests/system/app/test_portrait_navigation_icons.py::test_section_icon_is_present_in_portrait_menu[Physics-/physics/-True]
-0.070	tests/system/app/test_portrait_navigation_icons.py::test_section_icon_is_present_in_portrait_menu[User guide-/user-guide/-True]
+0.080	tests/system/app/test_portrait_navigation_icons.py::test_section_icon_is_present_in_portrait_menu[About-/about/-True]
+0.080	tests/system/app/test_portrait_navigation_icons.py::test_section_icon_is_present_in_portrait_menu[Application-/application/-True]
+0.080	tests/system/app/test_portrait_navigation_icons.py::test_section_icon_is_present_in_portrait_menu[Home-/-False]
+0.080	tests/system/app/test_portrait_navigation_icons.py::test_section_icon_is_present_in_portrait_menu[Physics-/physics/-True]
+0.080	tests/system/app/test_portrait_navigation_icons.py::test_section_icon_is_present_in_portrait_menu[User guide-/user-guide/-True]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_post_release_stability.py::test_user_stability[a_series_survive_hover_and_analysis_switch]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_post_release_stability.py::test_user_stability[b_broken_relation_is_a_reportable_popup]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_post_release_stability.py::test_user_stability[d_asymmetric_unit_keeps_cobalt_sites]
@@ -194637,7 +194729,7 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_shown_press_hits.py::test_sh
 3.400	tests/system/app/test_stability_feedback.py::test_error_feedback_actions[c_unreadable_input_shows_location_and_attaches_file:experiment]
 3.400	tests/system/app/test_stability_feedback.py::test_error_feedback_actions[c_unreadable_input_shows_location_and_attaches_file:structure]
 2.050	tests/system/app/test_stability_feedback.py::test_error_feedback_actions[d_non_ascii_datablock_survives_load_save_and_reopen]
-UNMEASURED:failed-in-this-run	tests/system/app/test_stability_feedback.py::test_error_feedback_actions[e_survey_is_permanently_available]
+1.738	tests/system/app/test_stability_feedback.py::test_error_feedback_actions[e_survey_is_permanently_available]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_stability_feedback.py::test_error_feedback_actions[e_user_can_open_likes_from_home_despite_timing]
 3.440	tests/system/app/test_stability_feedback.py::test_error_feedback_actions[f_failed_send_offers_a_plain_text_report:no-answer]
 3.460	tests/system/app/test_stability_feedback.py::test_error_feedback_actions[f_failed_send_offers_a_plain_text_report:other-success-code]
@@ -194956,7 +195048,6 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_fit_sequence.py::te
 4.120	tests/system/py/test_assistant_fit_sequence.py::test_sequence_reports_stages_and_the_accepted_fit[sc-neut-cwl_pr2nio4-5c2]
 3.450	tests/system/py/test_assistant_fit_sequence.py::test_sequence_reports_stages_and_the_accepted_fit[sc-neut-tof_taurine-senju]
 1.140	tests/system/py/test_assistant_fit_sequence.py::test_stage_population_survives_each_later_release
-UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_fit_sequence.py::test_stages_keep_accepted_parameters_and_bound_the_objective
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_lifetime_reference.py::test_killed_app_leaves_no_connected_runtime_descendants[idle]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_lifetime_reference.py::test_killed_app_leaves_no_connected_runtime_descendants[streaming]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_presentation_reference.py::test_native_assistant_presentation_contract[downloadLinkUsesTheAboutLinkStyleInBothThemes]
@@ -264326,6 +264417,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_magnetic_token_consumer_inven
 0.030	tests/system/py/test_metadata_build_policy.py::test_metadata_permission_refuses_changed_work_before_building[transitive-compiler]
 0.030	tests/system/py/test_metadata_build_policy.py::test_metadata_permission_refuses_changed_work_before_building[unknown-command]
 0.020	tests/system/py/test_metadata_build_policy.py::test_metadata_permission_refuses_changed_work_before_building[unknown-target]
+1.050	tests/system/py/test_motif_sync_overlap.py::test_overlapping_motif_syncs_leave_one_complete_revision
 UNMEASURED:failed-in-this-run	tests/system/py/test_multiphase.py::test_disabled_link_is_retained_but_excluded_from_calculation_and_fit
 UNMEASURED:failed-in-this-run	tests/system/py/test_multiphase.py::test_phase_sum_is_linear_and_warm_edits_reach_only_their_phase
 0.010	tests/system/py/test_multiphase.py::test_single_phase_negative_biso_is_preserved_and_has_its_physical_effect
@@ -270638,10 +270730,11 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.1-10]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.1-11]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.1-12]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.1-13]
+UNMEASURED:over-bound-in-focused-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.1-13]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.1-14]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.1-16]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.1-15]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.1-17]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.1-18]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.1-1]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.1-2]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.1-3]
@@ -270690,9 +270783,9 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.2-19]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.2-1]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.2-20]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.2-21]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.2-22]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.2-23]
+UNMEASURED:over-bound-in-focused-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.2-21]
+UNMEASURED:over-bound-in-focused-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.2-22]
+UNMEASURED:over-bound-in-focused-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.2-23]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.2-24]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.2-25]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.2-26]
@@ -270713,6 +270806,12 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.2-3]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.2-40]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.2-41]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.2-42]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.2-43]
+2.827	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.2-44]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.2-45]
+3.318	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.2-46]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.2-47]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.2-4]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.2-6]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.2-7]
@@ -270874,7 +270973,7 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.9-7]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.9-8]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-4.1-10]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-4.1-11]
+UNMEASURED:over-bound-in-focused-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-4.1-11]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-4.1-12]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-4.1-13]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-4.1-14]
@@ -270888,9 +270987,10 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-4.1-21]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-4.1-22]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-4.1-23]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-4.1-25]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-4.1-24]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-4.1-26]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-4.1-27]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-4.1-28]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-4.1-2]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-4.1-3]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-4.1-5]
@@ -271318,10 +271418,11 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.1-10]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.1-11]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.1-12]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.1-13]
+UNMEASURED:over-bound-in-focused-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.1-13]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.1-14]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.1-16]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.1-15]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.1-17]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.1-18]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.1-1]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.1-2]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.1-3]
@@ -271368,22 +271469,27 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-19]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-1]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-20]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-21]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-22]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-23]
+UNMEASURED:over-bound-in-focused-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-21]
+UNMEASURED:over-bound-in-focused-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-22]
+3.000	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-23]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-24]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-25]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-27]
+2.390	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-26]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-28]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-29]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-31]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-33]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-34]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-36]
+3.980	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-35]
+4.640	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-36]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-38]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-39]
+3.830	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-39]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-3]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-40]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-41]
+4.020	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-42]
+2.000	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-44]
+2.930	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-45]
+1.850	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-46]
+4.550	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-47]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-4]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-6]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-7]
@@ -271539,7 +271645,7 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.9-7]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.9-8]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-4.1-10]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-4.1-11]
+UNMEASURED:over-bound-in-focused-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-4.1-11]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-4.1-12]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-4.1-13]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-4.1-14]
@@ -271549,12 +271655,13 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-4.1-18]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-4.1-19]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-4.1-1]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-4.1-21]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-4.1-20]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-4.1-22]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-4.1-23]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-4.1-25]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-4.1-24]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-4.1-26]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-4.1-27]
+2.430	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-4.1-28]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-4.1-2]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-4.1-3]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-4.1-5]
@@ -272318,19 +272425,19 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_screenshot_pages.py:
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_screenshot_pages.py::test_every_built_tutorial_image_resolves_to_webp[python/tutorials/cases/sc-neut-cwl_tb2ti2o7-heidi_simulation/index.html]
 0.080	tests/system/py/test_tutorial_screenshot_pages.py::test_every_built_tutorial_image_resolves_to_webp[python/tutorials/cases/sc-neut-tof_taurine-senju/index.html]
 0.110	tests/system/py/test_tutorial_screenshot_pages.py::test_every_built_tutorial_image_resolves_to_webp[python/tutorials/index.html]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_structure_toolbars.py::test_each_structure_view_has_the_separate_rightmost_save_image_group[notebook-crystal]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_structure_toolbars.py::test_each_structure_view_has_the_separate_rightmost_save_image_group[notebook-magnetic]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_structure_toolbars.py::test_each_structure_view_has_the_separate_rightmost_save_image_group[report-magnetic]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_structure_toolbars.py::test_every_app_view_reaches_a_save_image_control[CorrelationChart]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_structure_toolbars.py::test_every_app_view_reaches_a_save_image_control[EvolutionChart]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_structure_toolbars.py::test_every_app_view_reaches_a_save_image_control[PatternChart]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_structure_toolbars.py::test_every_app_view_reaches_a_save_image_control[ScanViewChart]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_structure_toolbars.py::test_every_app_view_reaches_a_save_image_control[SingleCrystalChart]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_structure_toolbars.py::test_every_app_view_reaches_a_save_image_control[StructureView]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_structure_toolbars.py::test_structure_controls_order_icons_and_magnetic_controls_match_qml[notebook-crystal]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_structure_toolbars.py::test_structure_controls_order_icons_and_magnetic_controls_match_qml[notebook-magnetic]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_structure_toolbars.py::test_structure_controls_order_icons_and_magnetic_controls_match_qml[report-crystal]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_structure_toolbars.py::test_structure_controls_order_icons_and_magnetic_controls_match_qml[report-magnetic]
+0.000	tests/system/py/test_tutorial_structure_toolbars.py::test_each_structure_view_has_the_separate_rightmost_save_image_group[notebook-crystal]
+0.000	tests/system/py/test_tutorial_structure_toolbars.py::test_each_structure_view_has_the_separate_rightmost_save_image_group[notebook-magnetic]
+0.000	tests/system/py/test_tutorial_structure_toolbars.py::test_each_structure_view_has_the_separate_rightmost_save_image_group[report-magnetic]
+0.010	tests/system/py/test_tutorial_structure_toolbars.py::test_every_app_view_reaches_a_save_image_control[CorrelationChart]
+0.000	tests/system/py/test_tutorial_structure_toolbars.py::test_every_app_view_reaches_a_save_image_control[EvolutionChart]
+0.000	tests/system/py/test_tutorial_structure_toolbars.py::test_every_app_view_reaches_a_save_image_control[PatternChart]
+0.150	tests/system/py/test_tutorial_structure_toolbars.py::test_every_app_view_reaches_a_save_image_control[ScanViewChart]
+0.160	tests/system/py/test_tutorial_structure_toolbars.py::test_every_app_view_reaches_a_save_image_control[SingleCrystalChart]
+0.000	tests/system/py/test_tutorial_structure_toolbars.py::test_every_app_view_reaches_a_save_image_control[StructureView]
+0.000	tests/system/py/test_tutorial_structure_toolbars.py::test_structure_controls_order_icons_and_magnetic_controls_match_qml[notebook-crystal]
+0.000	tests/system/py/test_tutorial_structure_toolbars.py::test_structure_controls_order_icons_and_magnetic_controls_match_qml[notebook-magnetic]
+0.000	tests/system/py/test_tutorial_structure_toolbars.py::test_structure_controls_order_icons_and_magnetic_controls_match_qml[report-crystal]
+0.000	tests/system/py/test_tutorial_structure_toolbars.py::test_structure_controls_order_icons_and_magnetic_controls_match_qml[report-magnetic]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_subset_catalogue.py::test_built_assistant_catalogue_rows_declare_their_distinct_interface_subsets[built-in]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_subset_catalogue.py::test_built_assistant_catalogue_rows_declare_their_distinct_interface_subsets[own]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_subset_catalogue.py::test_built_case_catalogue_uses_declared_interfaces_for_prefixes_and_dashes
@@ -275219,13 +275326,13 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_e11_t5_runtime_publicati
 0.000	tests/unit/py/test_operation_entry_census.py::test_public_entries_cannot_appear_outside_the_ownership_inventory[OnlineSearch]
 0.000	tests/unit/py/test_operation_entry_census.py::test_public_entries_cannot_appear_outside_the_ownership_inventory[OnlineSourcesModel]
 0.000	tests/unit/py/test_operation_entry_census.py::test_public_entries_cannot_appear_outside_the_ownership_inventory[ParameterItem]
-0.000	tests/unit/py/test_operation_entry_census.py::test_public_entries_cannot_appear_outside_the_ownership_inventory[ProjectViewModel]
+0.010	tests/unit/py/test_operation_entry_census.py::test_public_entries_cannot_appear_outside_the_ownership_inventory[ProjectViewModel]
 0.000	tests/unit/py/test_operation_entry_census.py::test_public_entries_cannot_appear_outside_the_ownership_inventory[Session]
 0.000	tests/unit/py/test_operation_entry_census.py::test_writable_properties_cannot_bypass_the_ownership_inventory[FitViewModel]
 0.000	tests/unit/py/test_operation_entry_census.py::test_writable_properties_cannot_bypass_the_ownership_inventory[OnlineSearch]
 0.000	tests/unit/py/test_operation_entry_census.py::test_writable_properties_cannot_bypass_the_ownership_inventory[OnlineSourcesModel]
 0.000	tests/unit/py/test_operation_entry_census.py::test_writable_properties_cannot_bypass_the_ownership_inventory[ParameterItem]
-0.090	tests/unit/py/test_operation_entry_census.py::test_writable_properties_cannot_bypass_the_ownership_inventory[ProjectViewModel]
+0.000	tests/unit/py/test_operation_entry_census.py::test_writable_properties_cannot_bypass_the_ownership_inventory[ProjectViewModel]
 0.000	tests/unit/py/test_operation_entry_census.py::test_writable_properties_cannot_bypass_the_ownership_inventory[Session]
 0.000	tests/unit/py/test_project_copy_reflection_status.py::test_copy_status_retains_both_thresholds[amplitude-cut-above]
 0.000	tests/unit/py/test_project_copy_reflection_status.py::test_copy_status_retains_both_thresholds[amplitude-observed-above]
@@ -276144,6 +276251,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 0.472	tests/system/app/test_c18_t5_magnetic_isotropy.py
 # module-cost: 136.195	tests/system/app/test_disabled_phase_projection.py
 # module-cost: 0.951	tests/system/app/test_likes_feedback.py
+# module-cost: 1.357	tests/system/app/test_magnetic_k_set.py
 # module-cost: 1.390	tests/system/app/test_magnetic_operator_workflow.py
 # module-cost: 1.325	tests/system/app/test_magnetic_structure_type_native.py
 # module-cost: 17.026	tests/system/app/test_monoclinic_sidebar.py
@@ -276298,7 +276406,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 9.913	tests/system/py/test_tutorial_dialog_scrolling.py
 # module-cost: 0.015	tests/system/py/test_tutorial_ferrite_fields.py
 # module-cost: 2.733	tests/system/py/test_tutorial_large_population_stages.py
-# module-cost: 4.919	tests/system/py/test_tutorial_navigation.py
+# module-cost: 8.243	tests/system/py/test_tutorial_navigation.py
 # module-cost: 0.250	tests/system/py/test_tutorial_ncaf_fields.py
 # module-cost: 56.909	tests/system/py/test_tutorial_notebook_build_modes.py
 # module-cost: 39.089	tests/system/py/test_tutorial_notebook_pipeline.py
@@ -276306,6 +276414,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 5.339	tests/system/py/test_tutorial_project_ownership.py
 # module-cost: 63.733	tests/system/py/test_tutorial_recipe_preservation.py
 # module-cost: 85.543	tests/system/py/test_tutorial_screenshot_pages.py
+# module-cost: 23.062	tests/system/py/test_tutorial_structure_toolbars.py
 # module-cost: 77.682	tests/system/py/test_tutorial_subset_catalogue.py
 # module-cost: 14.812	tests/system/py/test_user_action_logging.py
 # module-cost: 3.795	tests/system/py/test_visible_web_controls.py

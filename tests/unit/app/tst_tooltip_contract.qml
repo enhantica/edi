@@ -142,6 +142,12 @@ TestCase {
         settleAnimations();
         compare(JSON.stringify(shown()), JSON.stringify(wanted.slice().sort()), "ADR-0076: exactly the independently expected ordinary or warning text is shown: " + context);
     }
+    function expectData(wanted, context) {
+        verify(waitForPolish(control), "ADR-0102: layout completes before checking the data owner");
+        settleAnimations();
+        compare(JSON.stringify(shown()), JSON.stringify(wanted), "ADR-0102: exactly the expected immediate data tooltip is visible: " + context);
+        verify(popups().filter(tip => tip.visible).every(tip => tip.delay === 0), "ADR-0102: visible data tooltips have zero delay");
+    }
     function compositionRows() {
         const title = "A complete descriptive cell label";
         return [
@@ -265,7 +271,10 @@ TestCase {
         if (data.overflow)
             compare(control.overflows, true, "ADR-0076: the input witness really overflows");
         hover(false);
-        expect(data.level === "Off" ? [] : data.wanted, data.tag);
+        if (data.spec === "elided-label-no-help")
+            expectData(data.wanted, data.tag);
+        else
+            expect(data.level === "Off" ? [] : data.wanted, data.tag);
     }
     function test_explicit_full_text_data() {
         return Matrix.cases.explicit_full_text;
@@ -277,7 +286,10 @@ TestCase {
         control.ToolTip.text = data.withHelp ? help : "";
         hover(false);
         const text = [data.shortened ? data.fullText : "", data.withHelp ? help : ""].filter(x => x !== "").join("\n");
-        expect(text === "" ? [] : [text], data.tag);
+        if (data.kind === "C.ListViewLabel" && data.shortened && !data.withHelp)
+            expectData(text === "" ? [] : [text], data.tag);
+        else
+            expect(text === "" ? [] : [text], data.tag);
     }
     function test_number_label_data() {
         return Matrix.cases.number_label;
@@ -289,9 +301,9 @@ TestCase {
         Preferences.toolTipLevel = data.level;
         verify(waitForPolish(control), "ADR-0076: the number label completes its actual compaction layout");
         compare(control.shown !== control.number, data.width < 600, "ADR-0076: compact and unchanged number witnesses are distinguishable");
-        compare(control.truncated, data.width === 18, "ADR-0076: compact witnesses cover both fitting and elided display");
+        compare(control.elide, Text.ElideNone, "Numeric labels keep their complete numeric token without an ellipsis");
         hover(false);
-        expect(data.level === "Off" || data.width === 600 ? [] : ["123456789.123456"], data.tag);
+        expectData(data.width === 600 ? [] : ["123456789.123456"], data.tag);
     }
     function test_classification_data() {
         return Matrix.cases.classification;
@@ -306,7 +318,10 @@ TestCase {
         Preferences.toolTipLevel = data.level;
         hover(false);
         const wanted = data.level !== "Off" && (data.level === "All" || !data.self || !data.enabled);
-        expect(wanted ? [data.kind === "E.Slider" && data.enabled ? "Caller slider value" : data.enabled ? help : reason] : [], data.tag);
+        if (data.kind === "E.Slider" && data.enabled)
+            expectData(["Caller slider value"], data.tag);
+        else
+            expect(wanted ? [data.enabled ? help : reason] : [], data.tag);
     }
     function test_fixed_and_standalone_data() {
         return Matrix.cases.fixed_and_standalone;
@@ -345,16 +360,23 @@ TestCase {
         return Matrix.cases.base_warning_clearance;
     }
     function test_base_warning_clearance(data) {
-        make(data.kind, (data.kind === "E.ComboBox" ? 'model: ["First", "Second"];' : 'text: "Value";') + ' ToolTip.text: ' + JSON.stringify(help));
-        input("warned", true, "boolean");
+        const combo = data.kind === "E.ComboBox";
+        make(data.kind, (combo ? 'model: ["First", "Second"];' : 'text: "Value";') + ' ToolTip.text: ' + JSON.stringify(help));
+        if (combo)
+            input("toolTipWarning", refusal, "string");
+        else
+            input("warned", true, "boolean");
         if (data.focus) {
             control.forceActiveFocus();
             compare(control.activeFocus, true, "ADR-0076: warning clearance retains actual editor focus");
         }
         if (data.hovering)
             hover(data.focus);
-        expect([], data.tag + " warned");
-        control.warned = false;
+        expect(combo && data.hovering ? [refusal] : [], data.tag + " warned");
+        if (combo)
+            control.toolTipWarning = "";
+        else
+            control.warned = false;
         wait(0);
         const eligible = data.hovering && !(data.kind === "C.ListViewTextInput" && data.focus);
         expect(eligible ? [help] : [], data.tag + " cleared without leaving hover or focus");
@@ -364,15 +386,15 @@ TestCase {
     }
     function test_combo_open(data) {
         make("E.ComboBox", 'model: ["First", "Second"]; ToolTip.text: ' + JSON.stringify(help));
-        input("warned", data.warned, "boolean");
+        input("toolTipWarning", data.warned ? refusal : "", "string");
         hover(false);
-        expect(data.warned ? [] : [help], "closed combo");
+        expect(data.warned ? [refusal] : [help], "closed combo");
         control.popup.open();
         verify(SettingsProof.stepAnimationClock(1000), "ADR-0076: the actual selector list opens through its public popup API");
         compare(control.popup.visible, true, "ADR-0076: the selector list is genuinely open");
         wait(0);
         settleAnimations();
-        compare(JSON.stringify(shown()), "[]", "ADR-0076: an open selector list suppresses every ordinary popup");
+        compare(JSON.stringify(shown()), "[]", "ADR-0076: an open selector list suppresses both refusal and ordinary help");
     }
     function test_slider_value_data() {
         return Matrix.cases.slider_value;
@@ -386,7 +408,10 @@ TestCase {
         Preferences.toolTipLevel = data.level;
         hover(false);
         const text = !data.enabled ? reason : data.alias === "empty" ? "" : data.alias === "caller" ? "Caller slider value" : "3.25";
-        expect(data.level === "Off" || text === "" ? [] : [text], data.tag);
+        if (data.enabled)
+            expectData(text === "" ? [] : [text], data.tag);
+        else
+            expect(data.level === "Off" ? [] : [text], data.tag);
     }
     function test_value_field_data() {
         return Matrix.cases.value_field;
@@ -519,7 +544,16 @@ TestCase {
             const button = control.standardButton(standard);
             verify(button !== null && typeof button.fontIcon === "string" && button.fontIcon !== "", "ADR-0077: every actual standard footer button has an icon, including roles beyond the examples");
         }
-        const expected = [[DialogButtonBox.Ok, "check"], [DialogButtonBox.Yes, "check"], [DialogButtonBox.Apply, "check"], [DialogButtonBox.Cancel, "times"], [DialogButtonBox.No, "times"], [DialogButtonBox.Discard, "trash"], [DialogButtonBox.Reset, "undo"], [DialogButtonBox.Help, "question-circle"]];
+        const expected = [
+            [DialogButtonBox.Ok, "ed:confirm"],
+            [DialogButtonBox.Yes, "ed:confirm"],
+            [DialogButtonBox.Apply, "ed:confirm"],
+            [DialogButtonBox.Cancel, "ed:close"],
+            [DialogButtonBox.No, "ed:close"],
+            [DialogButtonBox.Discard, "ed:discard"],
+            [DialogButtonBox.Reset, "ed:undo"],
+            [DialogButtonBox.Help, "ed:question"]
+        ];
         for (const role of expected) {
             const button = control.standardButton(role[0]);
             verify(button !== null, "ADR-0077: the standard footer creates the actual button for every documented role");

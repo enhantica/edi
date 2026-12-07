@@ -71,7 +71,7 @@ Rectangle {
         text: "\uf00c"
 
         font.family: EaStyle.Fonts.iconsFamily
-        font.pixelSize: EaStyle.Sizes.fontPixelSize
+        font.pixelSize: EaStyle.Sizes.smallIconPixelSize
 
         scale: indicatorItem.checkState === Qt.Checked ? 1 : 0
         Behavior on scale {

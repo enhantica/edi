@@ -1,5 +1,5 @@
 ---
-icon: fa5/desktop
+icon: ed/graphics
 template: interface.html
 ---
 

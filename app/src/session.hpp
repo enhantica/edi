@@ -194,10 +194,9 @@ class Session : public QObject {
     qint64 exampleDownloadReceived() const { return example_download_received_; }
     qint64 exampleDownloadTotal() const { return example_download_total_; }
     QString examplesNotice() const;
-    /// The tutorials' files (lbco.cif, hrpt.xye) from the collection into a temporary folder of their own, for Next on
-    /// a step that loads one; tutorialFilesStaged brings the folder, tutorialFilesFailed the reason, each with the
-    /// request number returned here, so a reply is matched to the request that asked for it.
-    Q_INVOKABLE int stageTutorialFiles();
+    /// Make a temporary folder for a tutorial action. Include the collection inputs for a step that reads them.
+    /// tutorialFilesStaged brings the folder, tutorialFilesFailed the reason, each with the returned request number.
+    Q_INVOKABLE int stageTutorialFiles(bool includeInputs = true);
     /// The same files written where the user chose, or handed to the browser to download; tutorialFilesSaved or
     /// tutorialFilesFailed follows with the request number returned here.
     Q_INVOKABLE int saveTutorialFiles(const QUrl& folder);

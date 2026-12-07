@@ -98,7 +98,8 @@ Item {
             const preview = findChild(page, "report.preview");
             verify(preview !== null && waitForPolish(preview), "The actual preview applies included and excluded figure options");
             Ui.selectSidebarTab(test, page, "tools");
-            const group = findChild(page, "group.reportExport");
+            Ui.expandGroup(test, Probe, window, "group.reportExport");
+            const group = Ui.control(Probe, window, "group.reportExport");
             verify(group !== null, "The navigation witness reaches the production Export group");
             const actions = Render.descendants(group).filter(item => item.text === "Save report" && typeof item.clicked === "function");
             compare(actions.length, 1, "The actual Export group has exactly one Save report action");
@@ -126,8 +127,8 @@ Item {
             const modelBefore = JSON.stringify(preview.model);
             if (data.deferred) {
                 // Keep request and navigation in one input turn, before worker delivery.
-                project.currentStructure.cell.lengthA.value = 5.37;
-                compare(report.calculating, true, "The real parameter edit owes a calculation at the Save report boundary");
+                project.currentStructure.atomSites.duplicate(0);
+                compare(report.calculating, true, "The real atom-site duplication owes a calculation at the Save report boundary");
                 verify(action.enabled, "Save report remains enabled while its calculation is pending");
                 action.clicked();
                 compare(group.savePending, true, "The real Save report handler retains the calculation-deferred request");
@@ -150,14 +151,21 @@ Item {
             verify(!html.error && html.structures.length === 1 && html.experiments.length === 1, "The actual saved HTML retains the finished structure and experiment");
             if (data.deferred) {
                 verify(JSON.stringify(html) !== modelBefore, "The save witness changes its model instead of exporting the initial preview again");
-                verify(html.structures[0].categories.some(category => category.rows && category.rows.some(row => row.text && String(row.text).includes("5.37"))), "The actual exported structure contains the independently authored finished cell length");
+                const sites = html.structures[0].categories.find(category => category.id === "atom_site");
+                const rows = sites?.table?.rows;
+                compare(rows?.length, 3, "The saved template contains both fixture atom sites and the completed duplicate");
+                compare(Array.from(rows, row => row[0]), ["A", "B", "A_1"], "The saved template retains both fixture IDs and the duplicated atom ID");
+                compare(Array.from(rows[2]).slice(1), Array.from(rows[0]).slice(1), "The saved duplicate retains the original site's physical values");
             }
             const actual = data.pdf ? draws(SettingsProof.pdfFacts(SettingsProof.childUrl(location, pdfName))) : [];
             verify(publications.length > 0 && publications.every(row => !row.calculating && row.exists && !row.error), "Every current-row notification follows calculation completion and publication of a readable actual file");
             if (data.pdf)
                 verify(publications.some(row => row.format === "pdf") && publications.filter(row => row.format === "pdf").every(row => JSON.stringify(row.images) === JSON.stringify(actual)), "The PDF is marked current only with its final figure content already present, including at every row notification");
             const reference = JSON.parse(SettingsProof.repoText("tests/fixtures/report_evolution/reference.json"));
-            compare(actual.length, data.pdf && data.figures ? 2 + reference.names.length : 0, "The saved PDF draws the included structure, pattern and every authored evolution image, and draws no excluded figure");
+            const expectedSeries = [...reference.names, "fit_result.reduced_chi_square"];
+            if (data.figures)
+                compare(Array.from(html.evolution, series => series.name), expectedSeries, "The saved HTML includes each authored parameter series and the reduced chi-square series");
+            compare(actual.length, data.pdf && data.figures ? 2 + expectedSeries.length : 0, "The saved PDF draws the included structure, pattern and every authored evolution image, and draws no excluded figure");
             if (!data.pdf)
                 verify(!SettingsProof.fileFacts(location, pdfName).bytes, "The deferred HTML-only control creates no PDF");
             if (data.deferred) {

@@ -7,63 +7,63 @@ _fit_parameter.id
 _fit_parameter.start_value
 _fit_parameter.start_uncertainty
 _fit_parameter.start_tied
-structure.cell.length_a 10.604464906612922 0.00010296129218430475 .
+structure.cell.length_a 10.604448301217314 0.00010384117693281134 .
 structure.Y1.fract_x -0.03 0 .
 structure.O1.fract_x 0.39 0 .
 structure.O1.fract_y 0.15 0 .
 structure.O1.fract_z 0.38 0 .
-spodi.broad_gauss_u 0.03613764298616687 0.002666808347615519 .
-spodi.broad_gauss_v -0.07705941667231785 0.006054321137430902 .
-spodi.broad_gauss_w 0.13873540886788435 0.0028264990426985193 .
-spodi.calib_twotheta_offset -0.0442734274068276 0.001052374296777693 .
-spodi.y2o3.scale 0.1005899605685799 0.00034035349504163686 .
-spodi.background.1 9954.12 0 .
-spodi.background.2 8979 0 .
-spodi.background.3 8606.15 0 .
-spodi.background.4 8192.89 0 .
-spodi.background.5 7891.89 0 .
-spodi.background.6 7613.33 0 .
-spodi.background.7 7714.67 0 .
-spodi.background.8 7374.22 0 .
-spodi.background.9 7219.89 0 .
-spodi.background.10 7333.31 0 .
-spodi.background.11 7092.67 0 .
-spodi.background.12 7108.53 0 .
-spodi.background.13 6847.56 0 .
-spodi.background.14 6811.54 0 .
-spodi.background.15 6364.67 0 .
-spodi.background.16 6526.24 0 .
-spodi.background.17 6282 0 .
-spodi.background.18 6212.78 0 .
-spodi.background.19 6411.59 0 .
-spodi.background.20 6291.56 0 .
-spodi.background.21 6524.2 0 .
+spodi.broad_gauss_u 0.03688043652207651 0.0027025163173236017 .
+spodi.broad_gauss_v -0.0783311244155195 0.006124324656177855 .
+spodi.broad_gauss_w 0.13971087428148546 0.0028557557324652397 .
+spodi.calib_twotheta_offset -0.044304059573746286 0.0010596175526056196 .
+spodi.y2o3.scale 0.10093403920866331 0.0003427364194409569 .
+spodi.background.1 9972.25 0 .
+spodi.background.2 9657.14 0 .
+spodi.background.3 8620.74 0 .
+spodi.background.4 8528.71 0 .
+spodi.background.5 7746.33 0 .
+spodi.background.6 7750.85 0 .
+spodi.background.7 7380.29 0 .
+spodi.background.8 7217 0 .
+spodi.background.9 7379.46 0 .
+spodi.background.10 7065.57 0 .
+spodi.background.11 7239.13 0 .
+spodi.background.12 7115.76 0 .
+spodi.background.13 6792 0 .
+spodi.background.14 6861.52 0 .
+spodi.background.15 6610.57 0 .
+spodi.background.16 6416.16 0 .
+spodi.background.17 6341.43 0 .
+spodi.background.18 6565.16 0 .
+spodi.background.19 6235.14 0 .
+spodi.background.20 6362 0 .
+spodi.background.21 6511.25 0 .
 
 _fit_result.result_kind deterministic
 _fit_result.success true
 _fit_result.message done
 _fit_result.iterations 1
-_fit_result.fitting_time 0.099497
-_fit_result.reduced_chi_square 1.33527
+_fit_result.fitting_time 0.127324
+_fit_result.reduced_chi_square 1.33761
 _fit_result.objective_name chi_square
-_fit_result.objective_value 3308.79
+_fit_result.objective_value 3314.61
 _fit_result.n_data_points 2509
 _fit_result.n_parameters 70
 _fit_result.n_free_parameters 31
 _fit_result.degrees_of_freedom 2478
 _fit_result.covariance_available true
 _fit_result.exit_reason done
-_fit_result.prof_r_factor 0.0116863
-_fit_result.prof_wr_factor 0.0142274
+_fit_result.prof_r_factor 0.0117177
+_fit_result.prof_wr_factor 0.0142399
 _fit_result.prof_wr_expected 0.0123123
-_fit_result.prof_cr_factor 0.201514
-_fit_result.prof_cwr_factor 0.111542
+_fit_result.prof_cr_factor 0.20135
+_fit_result.prof_cwr_factor 0.111502
 _fit_result.profile_function cwl-tch-pseudo-voigt
 _fit_result.background_function line-segment
 _fit_result.descent auto
 _fit_result.stopping_rule chi_square_change
-_fit_result.stopping_value 0.00000000206842
-_fit_result.last_shift_su 0.00202248
+_fit_result.stopping_value 0.000000000546185
+_fit_result.last_shift_su 0.0010191
 
 loop_
 _fit_result_bank.experiment_id
@@ -74,14 +74,14 @@ _fit_result_bank.prof_r_factor
 _fit_result_bank.prof_wr_expected
 _fit_result_bank.prof_cr_factor
 _fit_result_bank.prof_cwr_factor
-spodi 2509 0.0142274 3308.79 0.0116863 0.0123123 0.201514 0.111542
+spodi 2509 0.0142399 3314.61 0.0117177 0.0123123 0.20135 0.111502
 
 loop_
 _fit_result_phase.experiment_id
 _fit_result_phase.structure_id
 _fit_result_phase.bragg_r_factor
 _fit_result_phase.f_r_factor
-spodi y2o3 0.0635824 0.0494793
+spodi y2o3 0.0587433 0.0448781
 
 loop_
 _fit_parameter_correlation.id
@@ -89,468 +89,468 @@ _fit_parameter_correlation.source_kind
 _fit_parameter_correlation.parameter_unique_name_i
 _fit_parameter_correlation.parameter_unique_name_j
 _fit_parameter_correlation.correlation
-1 deterministic y2o3.cell.length_a y2o3.atom_site.Y1.fract_x 0.00048
-2 deterministic y2o3.cell.length_a y2o3.atom_site.O1.fract_x 0.0023
-3 deterministic y2o3.cell.length_a y2o3.atom_site.O1.fract_y -0.0013
-4 deterministic y2o3.cell.length_a y2o3.atom_site.O1.fract_z 0.0047
-5 deterministic y2o3.cell.length_a spodi.linked_structure.y2o3.scale -0.0064
+1 deterministic y2o3.cell.length_a y2o3.atom_site.Y1.fract_x -0.0018
+2 deterministic y2o3.cell.length_a y2o3.atom_site.O1.fract_x 0.0018
+3 deterministic y2o3.cell.length_a y2o3.atom_site.O1.fract_y -0.0026
+4 deterministic y2o3.cell.length_a y2o3.atom_site.O1.fract_z 0.0018
+5 deterministic y2o3.cell.length_a spodi.linked_structure.y2o3.scale -0.0042
 6 deterministic y2o3.cell.length_a spodi.instrument.calib_twotheta_offset 0.85
-7 deterministic y2o3.cell.length_a spodi.peak.broad_gauss_u -0.0042
-8 deterministic y2o3.cell.length_a spodi.peak.broad_gauss_v 0.0040
-9 deterministic y2o3.cell.length_a spodi.peak.broad_gauss_w -0.0048
-10 deterministic y2o3.cell.length_a spodi.background.1.intensity -0.00012
-11 deterministic y2o3.cell.length_a spodi.background.2.intensity 0.0011
-12 deterministic y2o3.cell.length_a spodi.background.3.intensity -0.0038
-13 deterministic y2o3.cell.length_a spodi.background.4.intensity 0.0016
-14 deterministic y2o3.cell.length_a spodi.background.5.intensity 0.0015
-15 deterministic y2o3.cell.length_a spodi.background.6.intensity -0.0019
-16 deterministic y2o3.cell.length_a spodi.background.7.intensity 0.00067
-17 deterministic y2o3.cell.length_a spodi.background.8.intensity -0.00023
-18 deterministic y2o3.cell.length_a spodi.background.9.intensity 0.000051
-19 deterministic y2o3.cell.length_a spodi.background.10.intensity 0.00056
-20 deterministic y2o3.cell.length_a spodi.background.11.intensity -0.00077
-21 deterministic y2o3.cell.length_a spodi.background.12.intensity 0.00050
-22 deterministic y2o3.cell.length_a spodi.background.13.intensity -0.0017
-23 deterministic y2o3.cell.length_a spodi.background.14.intensity 0.0011
-24 deterministic y2o3.cell.length_a spodi.background.15.intensity -0.0031
-25 deterministic y2o3.cell.length_a spodi.background.16.intensity 0.0061
-26 deterministic y2o3.cell.length_a spodi.background.17.intensity -0.0015
-27 deterministic y2o3.cell.length_a spodi.background.18.intensity -0.014
-28 deterministic y2o3.cell.length_a spodi.background.19.intensity 0.019
-29 deterministic y2o3.cell.length_a spodi.background.20.intensity -0.013
+7 deterministic y2o3.cell.length_a spodi.peak.broad_gauss_u -0.0034
+8 deterministic y2o3.cell.length_a spodi.peak.broad_gauss_v 0.0034
+9 deterministic y2o3.cell.length_a spodi.peak.broad_gauss_w -0.0040
+10 deterministic y2o3.cell.length_a spodi.background.1.intensity -0.00044
+11 deterministic y2o3.cell.length_a spodi.background.2.intensity 0.0031
+12 deterministic y2o3.cell.length_a spodi.background.3.intensity -0.0048
+13 deterministic y2o3.cell.length_a spodi.background.4.intensity 0.0031
+14 deterministic y2o3.cell.length_a spodi.background.5.intensity -0.0034
+15 deterministic y2o3.cell.length_a spodi.background.6.intensity 0.0021
+16 deterministic y2o3.cell.length_a spodi.background.7.intensity -0.0010
+17 deterministic y2o3.cell.length_a spodi.background.8.intensity 0.00020
+18 deterministic y2o3.cell.length_a spodi.background.9.intensity 0.00014
+19 deterministic y2o3.cell.length_a spodi.background.10.intensity -0.00082
+20 deterministic y2o3.cell.length_a spodi.background.11.intensity 0.00011
+21 deterministic y2o3.cell.length_a spodi.background.12.intensity 0.00026
+22 deterministic y2o3.cell.length_a spodi.background.13.intensity -0.0024
+23 deterministic y2o3.cell.length_a spodi.background.14.intensity 0.00090
+24 deterministic y2o3.cell.length_a spodi.background.15.intensity -0.000098
+25 deterministic y2o3.cell.length_a spodi.background.16.intensity -0.0025
+26 deterministic y2o3.cell.length_a spodi.background.17.intensity 0.0061
+27 deterministic y2o3.cell.length_a spodi.background.18.intensity -0.0029
+28 deterministic y2o3.cell.length_a spodi.background.19.intensity 0.00074
+29 deterministic y2o3.cell.length_a spodi.background.20.intensity -0.0018
 30 deterministic y2o3.cell.length_a spodi.background.21.intensity 0.017
-31 deterministic y2o3.atom_site.Y1.fract_x y2o3.atom_site.O1.fract_x 0.018
-32 deterministic y2o3.atom_site.Y1.fract_x y2o3.atom_site.O1.fract_y 0.35
-33 deterministic y2o3.atom_site.Y1.fract_x y2o3.atom_site.O1.fract_z 0.11
+31 deterministic y2o3.atom_site.Y1.fract_x y2o3.atom_site.O1.fract_x 0.039
+32 deterministic y2o3.atom_site.Y1.fract_x y2o3.atom_site.O1.fract_y 0.34
+33 deterministic y2o3.atom_site.Y1.fract_x y2o3.atom_site.O1.fract_z 0.12
 34 deterministic y2o3.atom_site.Y1.fract_x spodi.linked_structure.y2o3.scale -0.18
-35 deterministic y2o3.atom_site.Y1.fract_x spodi.instrument.calib_twotheta_offset 0.000091
-36 deterministic y2o3.atom_site.Y1.fract_x spodi.peak.broad_gauss_u -0.043
-37 deterministic y2o3.atom_site.Y1.fract_x spodi.peak.broad_gauss_v 0.029
-38 deterministic y2o3.atom_site.Y1.fract_x spodi.peak.broad_gauss_w -0.025
-39 deterministic y2o3.atom_site.Y1.fract_x spodi.background.1.intensity 0.0066
-40 deterministic y2o3.atom_site.Y1.fract_x spodi.background.2.intensity 0.013
-41 deterministic y2o3.atom_site.Y1.fract_x spodi.background.3.intensity -0.027
-42 deterministic y2o3.atom_site.Y1.fract_x spodi.background.4.intensity 0.056
-43 deterministic y2o3.atom_site.Y1.fract_x spodi.background.5.intensity 0.015
-44 deterministic y2o3.atom_site.Y1.fract_x spodi.background.6.intensity 0.059
-45 deterministic y2o3.atom_site.Y1.fract_x spodi.background.7.intensity -0.051
-46 deterministic y2o3.atom_site.Y1.fract_x spodi.background.8.intensity 0.087
-47 deterministic y2o3.atom_site.Y1.fract_x spodi.background.9.intensity -0.010
-48 deterministic y2o3.atom_site.Y1.fract_x spodi.background.10.intensity 0.025
-49 deterministic y2o3.atom_site.Y1.fract_x spodi.background.11.intensity 0.0083
-50 deterministic y2o3.atom_site.Y1.fract_x spodi.background.12.intensity -0.027
-51 deterministic y2o3.atom_site.Y1.fract_x spodi.background.13.intensity 0.025
-52 deterministic y2o3.atom_site.Y1.fract_x spodi.background.14.intensity 0.10
-53 deterministic y2o3.atom_site.Y1.fract_x spodi.background.15.intensity -0.012
-54 deterministic y2o3.atom_site.Y1.fract_x spodi.background.16.intensity 0.070
-55 deterministic y2o3.atom_site.Y1.fract_x spodi.background.17.intensity -0.15
-56 deterministic y2o3.atom_site.Y1.fract_x spodi.background.18.intensity 0.043
-57 deterministic y2o3.atom_site.Y1.fract_x spodi.background.19.intensity 0.070
-58 deterministic y2o3.atom_site.Y1.fract_x spodi.background.20.intensity -0.0033
-59 deterministic y2o3.atom_site.Y1.fract_x spodi.background.21.intensity 0.015
-60 deterministic y2o3.atom_site.O1.fract_x y2o3.atom_site.O1.fract_y -0.60
-61 deterministic y2o3.atom_site.O1.fract_x y2o3.atom_site.O1.fract_z 0.19
+35 deterministic y2o3.atom_site.Y1.fract_x spodi.instrument.calib_twotheta_offset -0.0018
+36 deterministic y2o3.atom_site.Y1.fract_x spodi.peak.broad_gauss_u -0.044
+37 deterministic y2o3.atom_site.Y1.fract_x spodi.peak.broad_gauss_v 0.031
+38 deterministic y2o3.atom_site.Y1.fract_x spodi.peak.broad_gauss_w -0.027
+39 deterministic y2o3.atom_site.Y1.fract_x spodi.background.1.intensity -0.0044
+40 deterministic y2o3.atom_site.Y1.fract_x spodi.background.2.intensity 0.032
+41 deterministic y2o3.atom_site.Y1.fract_x spodi.background.3.intensity -0.031
+42 deterministic y2o3.atom_site.Y1.fract_x spodi.background.4.intensity 0.020
+43 deterministic y2o3.atom_site.Y1.fract_x spodi.background.5.intensity 0.054
+44 deterministic y2o3.atom_site.Y1.fract_x spodi.background.6.intensity -0.0086
+45 deterministic y2o3.atom_site.Y1.fract_x spodi.background.7.intensity 0.070
+46 deterministic y2o3.atom_site.Y1.fract_x spodi.background.8.intensity 0.0045
+47 deterministic y2o3.atom_site.Y1.fract_x spodi.background.9.intensity -0.015
+48 deterministic y2o3.atom_site.Y1.fract_x spodi.background.10.intensity 0.085
+49 deterministic y2o3.atom_site.Y1.fract_x spodi.background.11.intensity -0.084
+50 deterministic y2o3.atom_site.Y1.fract_x spodi.background.12.intensity 0.021
+51 deterministic y2o3.atom_site.Y1.fract_x spodi.background.13.intensity -0.012
+52 deterministic y2o3.atom_site.Y1.fract_x spodi.background.14.intensity 0.17
+53 deterministic y2o3.atom_site.Y1.fract_x spodi.background.15.intensity -0.040
+54 deterministic y2o3.atom_site.Y1.fract_x spodi.background.16.intensity 0.059
+55 deterministic y2o3.atom_site.Y1.fract_x spodi.background.17.intensity -0.040
+56 deterministic y2o3.atom_site.Y1.fract_x spodi.background.18.intensity 0.089
+57 deterministic y2o3.atom_site.Y1.fract_x spodi.background.19.intensity -0.10
+58 deterministic y2o3.atom_site.Y1.fract_x spodi.background.20.intensity 0.099
+59 deterministic y2o3.atom_site.Y1.fract_x spodi.background.21.intensity -0.040
+60 deterministic y2o3.atom_site.O1.fract_x y2o3.atom_site.O1.fract_y -0.59
+61 deterministic y2o3.atom_site.O1.fract_x y2o3.atom_site.O1.fract_z 0.20
 62 deterministic y2o3.atom_site.O1.fract_x spodi.linked_structure.y2o3.scale -0.075
-63 deterministic y2o3.atom_site.O1.fract_x spodi.instrument.calib_twotheta_offset 0.0024
-64 deterministic y2o3.atom_site.O1.fract_x spodi.peak.broad_gauss_u 0.053
+63 deterministic y2o3.atom_site.O1.fract_x spodi.instrument.calib_twotheta_offset 0.0020
+64 deterministic y2o3.atom_site.O1.fract_x spodi.peak.broad_gauss_u 0.052
 65 deterministic y2o3.atom_site.O1.fract_x spodi.peak.broad_gauss_v -0.036
-66 deterministic y2o3.atom_site.O1.fract_x spodi.peak.broad_gauss_w 0.015
-67 deterministic y2o3.atom_site.O1.fract_x spodi.background.1.intensity 0.0051
-68 deterministic y2o3.atom_site.O1.fract_x spodi.background.2.intensity 0.012
-69 deterministic y2o3.atom_site.O1.fract_x spodi.background.3.intensity -0.028
-70 deterministic y2o3.atom_site.O1.fract_x spodi.background.4.intensity 0.014
-71 deterministic y2o3.atom_site.O1.fract_x spodi.background.5.intensity 0.032
-72 deterministic y2o3.atom_site.O1.fract_x spodi.background.6.intensity -0.030
-73 deterministic y2o3.atom_site.O1.fract_x spodi.background.7.intensity 0.066
-74 deterministic y2o3.atom_site.O1.fract_x spodi.background.8.intensity -0.011
-75 deterministic y2o3.atom_site.O1.fract_x spodi.background.9.intensity -0.0035
-76 deterministic y2o3.atom_site.O1.fract_x spodi.background.10.intensity 0.033
-77 deterministic y2o3.atom_site.O1.fract_x spodi.background.11.intensity -0.015
-78 deterministic y2o3.atom_site.O1.fract_x spodi.background.12.intensity 0.00041
-79 deterministic y2o3.atom_site.O1.fract_x spodi.background.13.intensity 0.036
-80 deterministic y2o3.atom_site.O1.fract_x spodi.background.14.intensity -0.022
-81 deterministic y2o3.atom_site.O1.fract_x spodi.background.15.intensity 0.047
-82 deterministic y2o3.atom_site.O1.fract_x spodi.background.16.intensity 0.078
-83 deterministic y2o3.atom_site.O1.fract_x spodi.background.17.intensity -0.0072
-84 deterministic y2o3.atom_site.O1.fract_x spodi.background.18.intensity -0.072
-85 deterministic y2o3.atom_site.O1.fract_x spodi.background.19.intensity -0.079
-86 deterministic y2o3.atom_site.O1.fract_x spodi.background.20.intensity -0.075
-87 deterministic y2o3.atom_site.O1.fract_x spodi.background.21.intensity 0.049
-88 deterministic y2o3.atom_site.O1.fract_y y2o3.atom_site.O1.fract_z -0.25
-89 deterministic y2o3.atom_site.O1.fract_y spodi.linked_structure.y2o3.scale 0.17
-90 deterministic y2o3.atom_site.O1.fract_y spodi.instrument.calib_twotheta_offset -0.0013
-91 deterministic y2o3.atom_site.O1.fract_y spodi.peak.broad_gauss_u -0.095
+66 deterministic y2o3.atom_site.O1.fract_x spodi.peak.broad_gauss_w 0.016
+67 deterministic y2o3.atom_site.O1.fract_x spodi.background.1.intensity -0.0023
+68 deterministic y2o3.atom_site.O1.fract_x spodi.background.2.intensity 0.016
+69 deterministic y2o3.atom_site.O1.fract_x spodi.background.3.intensity -0.011
+70 deterministic y2o3.atom_site.O1.fract_x spodi.background.4.intensity 0.011
+71 deterministic y2o3.atom_site.O1.fract_x spodi.background.5.intensity -0.0046
+72 deterministic y2o3.atom_site.O1.fract_x spodi.background.6.intensity 0.041
+73 deterministic y2o3.atom_site.O1.fract_x spodi.background.7.intensity 0.0075
+74 deterministic y2o3.atom_site.O1.fract_x spodi.background.8.intensity -0.016
+75 deterministic y2o3.atom_site.O1.fract_x spodi.background.9.intensity 0.036
+76 deterministic y2o3.atom_site.O1.fract_x spodi.background.10.intensity -0.0091
+77 deterministic y2o3.atom_site.O1.fract_x spodi.background.11.intensity -0.014
+78 deterministic y2o3.atom_site.O1.fract_x spodi.background.12.intensity 0.0024
+79 deterministic y2o3.atom_site.O1.fract_x spodi.background.13.intensity 0.028
+80 deterministic y2o3.atom_site.O1.fract_x spodi.background.14.intensity 0.016
+81 deterministic y2o3.atom_site.O1.fract_x spodi.background.15.intensity -0.039
+82 deterministic y2o3.atom_site.O1.fract_x spodi.background.16.intensity 0.052
+83 deterministic y2o3.atom_site.O1.fract_x spodi.background.17.intensity 0.037
+84 deterministic y2o3.atom_site.O1.fract_x spodi.background.18.intensity 0.11
+85 deterministic y2o3.atom_site.O1.fract_x spodi.background.19.intensity -0.088
+86 deterministic y2o3.atom_site.O1.fract_x spodi.background.20.intensity -0.058
+87 deterministic y2o3.atom_site.O1.fract_x spodi.background.21.intensity 0.036
+88 deterministic y2o3.atom_site.O1.fract_y y2o3.atom_site.O1.fract_z -0.26
+89 deterministic y2o3.atom_site.O1.fract_y spodi.linked_structure.y2o3.scale 0.18
+90 deterministic y2o3.atom_site.O1.fract_y spodi.instrument.calib_twotheta_offset -0.0023
+91 deterministic y2o3.atom_site.O1.fract_y spodi.peak.broad_gauss_u -0.094
 92 deterministic y2o3.atom_site.O1.fract_y spodi.peak.broad_gauss_v 0.074
 93 deterministic y2o3.atom_site.O1.fract_y spodi.peak.broad_gauss_w -0.041
-94 deterministic y2o3.atom_site.O1.fract_y spodi.background.1.intensity 0.0021
-95 deterministic y2o3.atom_site.O1.fract_y spodi.background.2.intensity -0.0038
-96 deterministic y2o3.atom_site.O1.fract_y spodi.background.3.intensity 0.000031
-97 deterministic y2o3.atom_site.O1.fract_y spodi.background.4.intensity -0.027
-98 deterministic y2o3.atom_site.O1.fract_y spodi.background.5.intensity -0.044
-99 deterministic y2o3.atom_site.O1.fract_y spodi.background.6.intensity 0.027
-100 deterministic y2o3.atom_site.O1.fract_y spodi.background.7.intensity -0.061
-101 deterministic y2o3.atom_site.O1.fract_y spodi.background.8.intensity -0.013
-102 deterministic y2o3.atom_site.O1.fract_y spodi.background.9.intensity -0.027
-103 deterministic y2o3.atom_site.O1.fract_y spodi.background.10.intensity 0.025
-104 deterministic y2o3.atom_site.O1.fract_y spodi.background.11.intensity -0.00071
-105 deterministic y2o3.atom_site.O1.fract_y spodi.background.12.intensity -0.090
+94 deterministic y2o3.atom_site.O1.fract_y spodi.background.1.intensity -0.0020
+95 deterministic y2o3.atom_site.O1.fract_y spodi.background.2.intensity 0.015
+96 deterministic y2o3.atom_site.O1.fract_y spodi.background.3.intensity -0.023
+97 deterministic y2o3.atom_site.O1.fract_y spodi.background.4.intensity -0.029
+98 deterministic y2o3.atom_site.O1.fract_y spodi.background.5.intensity -0.0041
+99 deterministic y2o3.atom_site.O1.fract_y spodi.background.6.intensity -0.041
+100 deterministic y2o3.atom_site.O1.fract_y spodi.background.7.intensity -0.033
+101 deterministic y2o3.atom_site.O1.fract_y spodi.background.8.intensity -0.0063
+102 deterministic y2o3.atom_site.O1.fract_y spodi.background.9.intensity -0.0049
+103 deterministic y2o3.atom_site.O1.fract_y spodi.background.10.intensity 0.028
+104 deterministic y2o3.atom_site.O1.fract_y spodi.background.11.intensity -0.030
+105 deterministic y2o3.atom_site.O1.fract_y spodi.background.12.intensity -0.081
 106 deterministic y2o3.atom_site.O1.fract_y spodi.background.13.intensity 0.030
-107 deterministic y2o3.atom_site.O1.fract_y spodi.background.14.intensity -0.00080
-108 deterministic y2o3.atom_site.O1.fract_y spodi.background.15.intensity -0.074
-109 deterministic y2o3.atom_site.O1.fract_y spodi.background.16.intensity -0.029
-110 deterministic y2o3.atom_site.O1.fract_y spodi.background.17.intensity -0.093
-111 deterministic y2o3.atom_site.O1.fract_y spodi.background.18.intensity 0.040
-112 deterministic y2o3.atom_site.O1.fract_y spodi.background.19.intensity 0.076
-113 deterministic y2o3.atom_site.O1.fract_y spodi.background.20.intensity 0.044
-114 deterministic y2o3.atom_site.O1.fract_y spodi.background.21.intensity 0.027
-115 deterministic y2o3.atom_site.O1.fract_z spodi.linked_structure.y2o3.scale -0.0013
-116 deterministic y2o3.atom_site.O1.fract_z spodi.instrument.calib_twotheta_offset 0.0024
-117 deterministic y2o3.atom_site.O1.fract_z spodi.peak.broad_gauss_u 0.011
-118 deterministic y2o3.atom_site.O1.fract_z spodi.peak.broad_gauss_v -0.012
-119 deterministic y2o3.atom_site.O1.fract_z spodi.peak.broad_gauss_w 0.013
-120 deterministic y2o3.atom_site.O1.fract_z spodi.background.1.intensity 0.0056
-121 deterministic y2o3.atom_site.O1.fract_z spodi.background.2.intensity -0.0061
-122 deterministic y2o3.atom_site.O1.fract_z spodi.background.3.intensity -0.0040
-123 deterministic y2o3.atom_site.O1.fract_z spodi.background.4.intensity 0.028
-124 deterministic y2o3.atom_site.O1.fract_z spodi.background.5.intensity -0.0031
-125 deterministic y2o3.atom_site.O1.fract_z spodi.background.6.intensity -0.0096
-126 deterministic y2o3.atom_site.O1.fract_z spodi.background.7.intensity -0.10
-127 deterministic y2o3.atom_site.O1.fract_z spodi.background.8.intensity 0.11
-128 deterministic y2o3.atom_site.O1.fract_z spodi.background.9.intensity -0.0072
-129 deterministic y2o3.atom_site.O1.fract_z spodi.background.10.intensity -0.040
-130 deterministic y2o3.atom_site.O1.fract_z spodi.background.11.intensity -0.036
-131 deterministic y2o3.atom_site.O1.fract_z spodi.background.12.intensity 0.059
-132 deterministic y2o3.atom_site.O1.fract_z spodi.background.13.intensity -0.014
-133 deterministic y2o3.atom_site.O1.fract_z spodi.background.14.intensity 0.0087
-134 deterministic y2o3.atom_site.O1.fract_z spodi.background.15.intensity -0.083
-135 deterministic y2o3.atom_site.O1.fract_z spodi.background.16.intensity 0.16
-136 deterministic y2o3.atom_site.O1.fract_z spodi.background.17.intensity 0.010
-137 deterministic y2o3.atom_site.O1.fract_z spodi.background.18.intensity -0.15
-138 deterministic y2o3.atom_site.O1.fract_z spodi.background.19.intensity 0.026
-139 deterministic y2o3.atom_site.O1.fract_z spodi.background.20.intensity -0.013
-140 deterministic y2o3.atom_site.O1.fract_z spodi.background.21.intensity 0.053
-141 deterministic spodi.linked_structure.y2o3.scale spodi.instrument.calib_twotheta_offset -0.0062
-142 deterministic spodi.linked_structure.y2o3.scale spodi.peak.broad_gauss_u 0.0032
-143 deterministic spodi.linked_structure.y2o3.scale spodi.peak.broad_gauss_v 0.014
+107 deterministic y2o3.atom_site.O1.fract_y spodi.background.14.intensity 0.033
+108 deterministic y2o3.atom_site.O1.fract_y spodi.background.15.intensity -0.057
+109 deterministic y2o3.atom_site.O1.fract_y spodi.background.16.intensity -0.041
+110 deterministic y2o3.atom_site.O1.fract_y spodi.background.17.intensity -0.026
+111 deterministic y2o3.atom_site.O1.fract_y spodi.background.18.intensity -0.050
+112 deterministic y2o3.atom_site.O1.fract_y spodi.background.19.intensity -0.052
+113 deterministic y2o3.atom_site.O1.fract_y spodi.background.20.intensity 0.14
+114 deterministic y2o3.atom_site.O1.fract_y spodi.background.21.intensity -0.041
+115 deterministic y2o3.atom_site.O1.fract_z spodi.linked_structure.y2o3.scale -0.015
+116 deterministic y2o3.atom_site.O1.fract_z spodi.instrument.calib_twotheta_offset 0.00062
+117 deterministic y2o3.atom_site.O1.fract_z spodi.peak.broad_gauss_u 0.0098
+118 deterministic y2o3.atom_site.O1.fract_z spodi.peak.broad_gauss_v -0.011
+119 deterministic y2o3.atom_site.O1.fract_z spodi.peak.broad_gauss_w 0.010
+120 deterministic y2o3.atom_site.O1.fract_z spodi.background.1.intensity -0.0015
+121 deterministic y2o3.atom_site.O1.fract_z spodi.background.2.intensity 0.011
+122 deterministic y2o3.atom_site.O1.fract_z spodi.background.3.intensity -0.019
+123 deterministic y2o3.atom_site.O1.fract_z spodi.background.4.intensity 0.020
+124 deterministic y2o3.atom_site.O1.fract_z spodi.background.5.intensity 0.013
+125 deterministic y2o3.atom_site.O1.fract_z spodi.background.6.intensity -0.086
+126 deterministic y2o3.atom_site.O1.fract_z spodi.background.7.intensity 0.11
+127 deterministic y2o3.atom_site.O1.fract_z spodi.background.8.intensity -0.013
+128 deterministic y2o3.atom_site.O1.fract_z spodi.background.9.intensity -0.015
+129 deterministic y2o3.atom_site.O1.fract_z spodi.background.10.intensity -0.050
+130 deterministic y2o3.atom_site.O1.fract_z spodi.background.11.intensity 0.0012
+131 deterministic y2o3.atom_site.O1.fract_z spodi.background.12.intensity 0.054
+132 deterministic y2o3.atom_site.O1.fract_z spodi.background.13.intensity -0.024
+133 deterministic y2o3.atom_site.O1.fract_z spodi.background.14.intensity 0.023
+134 deterministic y2o3.atom_site.O1.fract_z spodi.background.15.intensity -0.014
+135 deterministic y2o3.atom_site.O1.fract_z spodi.background.16.intensity -0.070
+136 deterministic y2o3.atom_site.O1.fract_z spodi.background.17.intensity 0.062
+137 deterministic y2o3.atom_site.O1.fract_z spodi.background.18.intensity 0.16
+138 deterministic y2o3.atom_site.O1.fract_z spodi.background.19.intensity -0.082
+139 deterministic y2o3.atom_site.O1.fract_z spodi.background.20.intensity 0.029
+140 deterministic y2o3.atom_site.O1.fract_z spodi.background.21.intensity 0.034
+141 deterministic spodi.linked_structure.y2o3.scale spodi.instrument.calib_twotheta_offset -0.0042
+142 deterministic spodi.linked_structure.y2o3.scale spodi.peak.broad_gauss_u 0.0068
+143 deterministic spodi.linked_structure.y2o3.scale spodi.peak.broad_gauss_v 0.0098
 144 deterministic spodi.linked_structure.y2o3.scale spodi.peak.broad_gauss_w 0.12
-145 deterministic spodi.linked_structure.y2o3.scale spodi.background.1.intensity 0.0053
-146 deterministic spodi.linked_structure.y2o3.scale spodi.background.2.intensity -0.035
-147 deterministic spodi.linked_structure.y2o3.scale spodi.background.3.intensity -0.036
-148 deterministic spodi.linked_structure.y2o3.scale spodi.background.4.intensity -0.050
-149 deterministic spodi.linked_structure.y2o3.scale spodi.background.5.intensity -0.15
-150 deterministic spodi.linked_structure.y2o3.scale spodi.background.6.intensity -0.062
-151 deterministic spodi.linked_structure.y2o3.scale spodi.background.7.intensity -0.14
-152 deterministic spodi.linked_structure.y2o3.scale spodi.background.8.intensity -0.072
-153 deterministic spodi.linked_structure.y2o3.scale spodi.background.9.intensity -0.031
-154 deterministic spodi.linked_structure.y2o3.scale spodi.background.10.intensity -0.12
-155 deterministic spodi.linked_structure.y2o3.scale spodi.background.11.intensity -0.045
-156 deterministic spodi.linked_structure.y2o3.scale spodi.background.12.intensity -0.065
+145 deterministic spodi.linked_structure.y2o3.scale spodi.background.1.intensity -0.0040
+146 deterministic spodi.linked_structure.y2o3.scale spodi.background.2.intensity 0.028
+147 deterministic spodi.linked_structure.y2o3.scale spodi.background.3.intensity -0.093
+148 deterministic spodi.linked_structure.y2o3.scale spodi.background.4.intensity 0.0050
+149 deterministic spodi.linked_structure.y2o3.scale spodi.background.5.intensity -0.20
+150 deterministic spodi.linked_structure.y2o3.scale spodi.background.6.intensity -0.094
+151 deterministic spodi.linked_structure.y2o3.scale spodi.background.7.intensity -0.11
+152 deterministic spodi.linked_structure.y2o3.scale spodi.background.8.intensity -0.012
+153 deterministic spodi.linked_structure.y2o3.scale spodi.background.9.intensity -0.12
+154 deterministic spodi.linked_structure.y2o3.scale spodi.background.10.intensity -0.019
+155 deterministic spodi.linked_structure.y2o3.scale spodi.background.11.intensity -0.056
+156 deterministic spodi.linked_structure.y2o3.scale spodi.background.12.intensity -0.056
 157 deterministic spodi.linked_structure.y2o3.scale spodi.background.13.intensity -0.11
-158 deterministic spodi.linked_structure.y2o3.scale spodi.background.14.intensity -0.19
+158 deterministic spodi.linked_structure.y2o3.scale spodi.background.14.intensity -0.13
 159 deterministic spodi.linked_structure.y2o3.scale spodi.background.15.intensity -0.13
-160 deterministic spodi.linked_structure.y2o3.scale spodi.background.16.intensity -0.099
-161 deterministic spodi.linked_structure.y2o3.scale spodi.background.17.intensity 0.0025
-162 deterministic spodi.linked_structure.y2o3.scale spodi.background.18.intensity -0.092
-163 deterministic spodi.linked_structure.y2o3.scale spodi.background.19.intensity -0.10
-164 deterministic spodi.linked_structure.y2o3.scale spodi.background.20.intensity -0.032
-165 deterministic spodi.linked_structure.y2o3.scale spodi.background.21.intensity -0.042
-166 deterministic spodi.instrument.calib_twotheta_offset spodi.peak.broad_gauss_u -0.0043
-167 deterministic spodi.instrument.calib_twotheta_offset spodi.peak.broad_gauss_v 0.0046
-168 deterministic spodi.instrument.calib_twotheta_offset spodi.peak.broad_gauss_w -0.0059
-169 deterministic spodi.instrument.calib_twotheta_offset spodi.background.1.intensity -0.00021
-170 deterministic spodi.instrument.calib_twotheta_offset spodi.background.2.intensity 0.0015
-171 deterministic spodi.instrument.calib_twotheta_offset spodi.background.3.intensity -0.0050
-172 deterministic spodi.instrument.calib_twotheta_offset spodi.background.4.intensity 0.0020
-173 deterministic spodi.instrument.calib_twotheta_offset spodi.background.5.intensity 0.0024
-174 deterministic spodi.instrument.calib_twotheta_offset spodi.background.6.intensity -0.0027
-175 deterministic spodi.instrument.calib_twotheta_offset spodi.background.7.intensity 0.0016
-176 deterministic spodi.instrument.calib_twotheta_offset spodi.background.8.intensity -0.00088
-177 deterministic spodi.instrument.calib_twotheta_offset spodi.background.9.intensity 0.00058
-178 deterministic spodi.instrument.calib_twotheta_offset spodi.background.10.intensity 0.0016
-179 deterministic spodi.instrument.calib_twotheta_offset spodi.background.11.intensity -0.0015
-180 deterministic spodi.instrument.calib_twotheta_offset spodi.background.12.intensity 0.00060
-181 deterministic spodi.instrument.calib_twotheta_offset spodi.background.13.intensity 0.00089
-182 deterministic spodi.instrument.calib_twotheta_offset spodi.background.14.intensity 0.000012
-183 deterministic spodi.instrument.calib_twotheta_offset spodi.background.15.intensity -0.0014
-184 deterministic spodi.instrument.calib_twotheta_offset spodi.background.16.intensity 0.0033
-185 deterministic spodi.instrument.calib_twotheta_offset spodi.background.17.intensity -0.00075
-186 deterministic spodi.instrument.calib_twotheta_offset spodi.background.18.intensity -0.0091
-187 deterministic spodi.instrument.calib_twotheta_offset spodi.background.19.intensity 0.013
-188 deterministic spodi.instrument.calib_twotheta_offset spodi.background.20.intensity -0.0085
+160 deterministic spodi.linked_structure.y2o3.scale spodi.background.16.intensity -0.13
+161 deterministic spodi.linked_structure.y2o3.scale spodi.background.17.intensity -0.013
+162 deterministic spodi.linked_structure.y2o3.scale spodi.background.18.intensity -0.11
+163 deterministic spodi.linked_structure.y2o3.scale spodi.background.19.intensity -0.060
+164 deterministic spodi.linked_structure.y2o3.scale spodi.background.20.intensity -0.10
+165 deterministic spodi.linked_structure.y2o3.scale spodi.background.21.intensity -0.00035
+166 deterministic spodi.instrument.calib_twotheta_offset spodi.peak.broad_gauss_u -0.0036
+167 deterministic spodi.instrument.calib_twotheta_offset spodi.peak.broad_gauss_v 0.0040
+168 deterministic spodi.instrument.calib_twotheta_offset spodi.peak.broad_gauss_w -0.0050
+169 deterministic spodi.instrument.calib_twotheta_offset spodi.background.1.intensity -0.00058
+170 deterministic spodi.instrument.calib_twotheta_offset spodi.background.2.intensity 0.0042
+171 deterministic spodi.instrument.calib_twotheta_offset spodi.background.3.intensity -0.0063
+172 deterministic spodi.instrument.calib_twotheta_offset spodi.background.4.intensity 0.0048
+173 deterministic spodi.instrument.calib_twotheta_offset spodi.background.5.intensity -0.0051
+174 deterministic spodi.instrument.calib_twotheta_offset spodi.background.6.intensity 0.0039
+175 deterministic spodi.instrument.calib_twotheta_offset spodi.background.7.intensity -0.0017
+176 deterministic spodi.instrument.calib_twotheta_offset spodi.background.8.intensity 0.0010
+177 deterministic spodi.instrument.calib_twotheta_offset spodi.background.9.intensity 0.0010
+178 deterministic spodi.instrument.calib_twotheta_offset spodi.background.10.intensity -0.0026
+179 deterministic spodi.instrument.calib_twotheta_offset spodi.background.11.intensity 0.0015
+180 deterministic spodi.instrument.calib_twotheta_offset spodi.background.12.intensity -0.00070
+181 deterministic spodi.instrument.calib_twotheta_offset spodi.background.13.intensity 0.0011
+182 deterministic spodi.instrument.calib_twotheta_offset spodi.background.14.intensity -0.0013
+183 deterministic spodi.instrument.calib_twotheta_offset spodi.background.15.intensity 0.00035
+184 deterministic spodi.instrument.calib_twotheta_offset spodi.background.16.intensity -0.0014
+185 deterministic spodi.instrument.calib_twotheta_offset spodi.background.17.intensity 0.0029
+186 deterministic spodi.instrument.calib_twotheta_offset spodi.background.18.intensity -0.0012
+187 deterministic spodi.instrument.calib_twotheta_offset spodi.background.19.intensity 0.00020
+188 deterministic spodi.instrument.calib_twotheta_offset spodi.background.20.intensity -0.0012
 189 deterministic spodi.instrument.calib_twotheta_offset spodi.background.21.intensity 0.012
 190 deterministic spodi.peak.broad_gauss_u spodi.peak.broad_gauss_v -0.968
 191 deterministic spodi.peak.broad_gauss_u spodi.peak.broad_gauss_w 0.85
-192 deterministic spodi.peak.broad_gauss_u spodi.background.1.intensity 0.0020
-193 deterministic spodi.peak.broad_gauss_u spodi.background.2.intensity -0.0082
-194 deterministic spodi.peak.broad_gauss_u spodi.background.3.intensity -0.011
-195 deterministic spodi.peak.broad_gauss_u spodi.background.4.intensity 0.00084
-196 deterministic spodi.peak.broad_gauss_u spodi.background.5.intensity -0.016
-197 deterministic spodi.peak.broad_gauss_u spodi.background.6.intensity -0.0074
-198 deterministic spodi.peak.broad_gauss_u spodi.background.7.intensity 0.0046
+192 deterministic spodi.peak.broad_gauss_u spodi.background.1.intensity -0.0012
+193 deterministic spodi.peak.broad_gauss_u spodi.background.2.intensity 0.0088
+194 deterministic spodi.peak.broad_gauss_u spodi.background.3.intensity -0.026
+195 deterministic spodi.peak.broad_gauss_u spodi.background.4.intensity 0.011
+196 deterministic spodi.peak.broad_gauss_u spodi.background.5.intensity -0.032
+197 deterministic spodi.peak.broad_gauss_u spodi.background.6.intensity 0.0096
+198 deterministic spodi.peak.broad_gauss_u spodi.background.7.intensity 0.00071
 199 deterministic spodi.peak.broad_gauss_u spodi.background.8.intensity 0.0013
-200 deterministic spodi.peak.broad_gauss_u spodi.background.9.intensity 0.0031
-201 deterministic spodi.peak.broad_gauss_u spodi.background.10.intensity 0.0035
-202 deterministic spodi.peak.broad_gauss_u spodi.background.11.intensity 0.0023
-203 deterministic spodi.peak.broad_gauss_u spodi.background.12.intensity 0.0074
-204 deterministic spodi.peak.broad_gauss_u spodi.background.13.intensity 0.018
-205 deterministic spodi.peak.broad_gauss_u spodi.background.14.intensity 0.016
-206 deterministic spodi.peak.broad_gauss_u spodi.background.15.intensity 0.016
-207 deterministic spodi.peak.broad_gauss_u spodi.background.16.intensity 0.00072
-208 deterministic spodi.peak.broad_gauss_u spodi.background.17.intensity 0.0084
-209 deterministic spodi.peak.broad_gauss_u spodi.background.18.intensity -0.010
-210 deterministic spodi.peak.broad_gauss_u spodi.background.19.intensity -0.026
-211 deterministic spodi.peak.broad_gauss_u spodi.background.20.intensity -0.020
-212 deterministic spodi.peak.broad_gauss_u spodi.background.21.intensity -0.024
+200 deterministic spodi.peak.broad_gauss_u spodi.background.9.intensity 0.0067
+201 deterministic spodi.peak.broad_gauss_u spodi.background.10.intensity -0.0048
+202 deterministic spodi.peak.broad_gauss_u spodi.background.11.intensity 0.0088
+203 deterministic spodi.peak.broad_gauss_u spodi.background.12.intensity 0.0034
+204 deterministic spodi.peak.broad_gauss_u spodi.background.13.intensity 0.022
+205 deterministic spodi.peak.broad_gauss_u spodi.background.14.intensity 0.0014
+206 deterministic spodi.peak.broad_gauss_u spodi.background.15.intensity 0.021
+207 deterministic spodi.peak.broad_gauss_u spodi.background.16.intensity 0.0087
+208 deterministic spodi.peak.broad_gauss_u spodi.background.17.intensity 0.0041
+209 deterministic spodi.peak.broad_gauss_u spodi.background.18.intensity 0.0020
+210 deterministic spodi.peak.broad_gauss_u spodi.background.19.intensity 0.0052
+211 deterministic spodi.peak.broad_gauss_u spodi.background.20.intensity -0.055
+212 deterministic spodi.peak.broad_gauss_u spodi.background.21.intensity 0.0054
 213 deterministic spodi.peak.broad_gauss_v spodi.peak.broad_gauss_w -0.93
-214 deterministic spodi.peak.broad_gauss_v spodi.background.1.intensity -0.0023
-215 deterministic spodi.peak.broad_gauss_v spodi.background.2.intensity 0.0090
-216 deterministic spodi.peak.broad_gauss_v spodi.background.3.intensity 0.012
-217 deterministic spodi.peak.broad_gauss_v spodi.background.4.intensity -0.0022
-218 deterministic spodi.peak.broad_gauss_v spodi.background.5.intensity 0.021
-219 deterministic spodi.peak.broad_gauss_v spodi.background.6.intensity 0.0068
-220 deterministic spodi.peak.broad_gauss_v spodi.background.7.intensity -0.0022
-221 deterministic spodi.peak.broad_gauss_v spodi.background.8.intensity -0.0030
-222 deterministic spodi.peak.broad_gauss_v spodi.background.9.intensity -0.0028
-223 deterministic spodi.peak.broad_gauss_v spodi.background.10.intensity -0.0049
-224 deterministic spodi.peak.broad_gauss_v spodi.background.11.intensity -0.0032
-225 deterministic spodi.peak.broad_gauss_v spodi.background.12.intensity -0.0070
-226 deterministic spodi.peak.broad_gauss_v spodi.background.13.intensity -0.022
-227 deterministic spodi.peak.broad_gauss_v spodi.background.14.intensity -0.022
-228 deterministic spodi.peak.broad_gauss_v spodi.background.15.intensity -0.019
-229 deterministic spodi.peak.broad_gauss_v spodi.background.16.intensity -0.0073
-230 deterministic spodi.peak.broad_gauss_v spodi.background.17.intensity -0.0059
-231 deterministic spodi.peak.broad_gauss_v spodi.background.18.intensity 0.0044
-232 deterministic spodi.peak.broad_gauss_v spodi.background.19.intensity 0.015
-233 deterministic spodi.peak.broad_gauss_v spodi.background.20.intensity 0.015
-234 deterministic spodi.peak.broad_gauss_v spodi.background.21.intensity 0.019
-235 deterministic spodi.peak.broad_gauss_w spodi.background.1.intensity 0.0035
-236 deterministic spodi.peak.broad_gauss_w spodi.background.2.intensity -0.015
-237 deterministic spodi.peak.broad_gauss_w spodi.background.3.intensity -0.020
-238 deterministic spodi.peak.broad_gauss_w spodi.background.4.intensity -0.0011
-239 deterministic spodi.peak.broad_gauss_w spodi.background.5.intensity -0.057
-240 deterministic spodi.peak.broad_gauss_w spodi.background.6.intensity -0.016
-241 deterministic spodi.peak.broad_gauss_w spodi.background.7.intensity -0.027
-242 deterministic spodi.peak.broad_gauss_w spodi.background.8.intensity -0.0063
-243 deterministic spodi.peak.broad_gauss_w spodi.background.9.intensity -0.0026
-244 deterministic spodi.peak.broad_gauss_w spodi.background.10.intensity -0.017
-245 deterministic spodi.peak.broad_gauss_w spodi.background.11.intensity -0.0030
-246 deterministic spodi.peak.broad_gauss_w spodi.background.12.intensity -0.0024
-247 deterministic spodi.peak.broad_gauss_w spodi.background.13.intensity -0.000080
-248 deterministic spodi.peak.broad_gauss_w spodi.background.14.intensity -0.0047
-249 deterministic spodi.peak.broad_gauss_w spodi.background.15.intensity -0.000043
-250 deterministic spodi.peak.broad_gauss_w spodi.background.16.intensity -0.0053
-251 deterministic spodi.peak.broad_gauss_w spodi.background.17.intensity 0.0028
-252 deterministic spodi.peak.broad_gauss_w spodi.background.18.intensity -0.013
-253 deterministic spodi.peak.broad_gauss_w spodi.background.19.intensity -0.023
-254 deterministic spodi.peak.broad_gauss_w spodi.background.20.intensity -0.016
-255 deterministic spodi.peak.broad_gauss_w spodi.background.21.intensity -0.022
-256 deterministic spodi.background.1.intensity spodi.background.2.intensity -0.34
-257 deterministic spodi.background.1.intensity spodi.background.3.intensity 0.11
-258 deterministic spodi.background.1.intensity spodi.background.4.intensity -0.022
-259 deterministic spodi.background.1.intensity spodi.background.5.intensity 0.0054
-260 deterministic spodi.background.1.intensity spodi.background.6.intensity -0.0026
-261 deterministic spodi.background.1.intensity spodi.background.7.intensity -0.0013
-262 deterministic spodi.background.1.intensity spodi.background.8.intensity 0.00037
-263 deterministic spodi.background.1.intensity spodi.background.9.intensity -0.00041
-264 deterministic spodi.background.1.intensity spodi.background.10.intensity -0.00041
-265 deterministic spodi.background.1.intensity spodi.background.11.intensity -0.00051
-266 deterministic spodi.background.1.intensity spodi.background.12.intensity -0.00068
-267 deterministic spodi.background.1.intensity spodi.background.13.intensity -0.00015
-268 deterministic spodi.background.1.intensity spodi.background.14.intensity -0.00066
-269 deterministic spodi.background.1.intensity spodi.background.15.intensity -0.0012
-270 deterministic spodi.background.1.intensity spodi.background.16.intensity 0.0010
-271 deterministic spodi.background.1.intensity spodi.background.17.intensity -0.0012
-272 deterministic spodi.background.1.intensity spodi.background.18.intensity -0.0014
-273 deterministic spodi.background.1.intensity spodi.background.19.intensity -0.00034
-274 deterministic spodi.background.1.intensity spodi.background.20.intensity -0.00063
-275 deterministic spodi.background.1.intensity spodi.background.21.intensity 0.00054
-276 deterministic spodi.background.2.intensity spodi.background.3.intensity -0.32
-277 deterministic spodi.background.2.intensity spodi.background.4.intensity 0.068
-278 deterministic spodi.background.2.intensity spodi.background.5.intensity -0.013
-279 deterministic spodi.background.2.intensity spodi.background.6.intensity 0.0093
-280 deterministic spodi.background.2.intensity spodi.background.7.intensity 0.0056
-281 deterministic spodi.background.2.intensity spodi.background.8.intensity 0.0020
-282 deterministic spodi.background.2.intensity spodi.background.9.intensity 0.00076
-283 deterministic spodi.background.2.intensity spodi.background.10.intensity 0.0051
-284 deterministic spodi.background.2.intensity spodi.background.11.intensity 0.0016
-285 deterministic spodi.background.2.intensity spodi.background.12.intensity 0.0010
-286 deterministic spodi.background.2.intensity spodi.background.13.intensity 0.0046
-287 deterministic spodi.background.2.intensity spodi.background.14.intensity 0.0064
-288 deterministic spodi.background.2.intensity spodi.background.15.intensity 0.0049
-289 deterministic spodi.background.2.intensity spodi.background.16.intensity 0.0034
-290 deterministic spodi.background.2.intensity spodi.background.17.intensity -0.0016
-291 deterministic spodi.background.2.intensity spodi.background.18.intensity 0.0037
-292 deterministic spodi.background.2.intensity spodi.background.19.intensity 0.0031
-293 deterministic spodi.background.2.intensity spodi.background.20.intensity 0.00046
-294 deterministic spodi.background.2.intensity spodi.background.21.intensity 0.0021
-295 deterministic spodi.background.3.intensity spodi.background.4.intensity -0.21
-296 deterministic spodi.background.3.intensity spodi.background.5.intensity 0.065
-297 deterministic spodi.background.3.intensity spodi.background.6.intensity -0.020
-298 deterministic spodi.background.3.intensity spodi.background.7.intensity 0.0075
-299 deterministic spodi.background.3.intensity spodi.background.8.intensity 0.00053
-300 deterministic spodi.background.3.intensity spodi.background.9.intensity 0.0019
-301 deterministic spodi.background.3.intensity spodi.background.10.intensity 0.0034
-302 deterministic spodi.background.3.intensity spodi.background.11.intensity 0.0019
-303 deterministic spodi.background.3.intensity spodi.background.12.intensity 0.0039
-304 deterministic spodi.background.3.intensity spodi.background.13.intensity 0.0030
-305 deterministic spodi.background.3.intensity spodi.background.14.intensity 0.0053
-306 deterministic spodi.background.3.intensity spodi.background.15.intensity 0.0037
-307 deterministic spodi.background.3.intensity spodi.background.16.intensity 0.00053
-308 deterministic spodi.background.3.intensity spodi.background.17.intensity 0.0051
-309 deterministic spodi.background.3.intensity spodi.background.18.intensity 0.0038
-310 deterministic spodi.background.3.intensity spodi.background.19.intensity 0.0049
-311 deterministic spodi.background.3.intensity spodi.background.20.intensity 0.0040
-312 deterministic spodi.background.3.intensity spodi.background.21.intensity 0.00059
-313 deterministic spodi.background.4.intensity spodi.background.5.intensity -0.28
-314 deterministic spodi.background.4.intensity spodi.background.6.intensity 0.11
-315 deterministic spodi.background.4.intensity spodi.background.7.intensity -0.0073
-316 deterministic spodi.background.4.intensity spodi.background.8.intensity 0.013
-317 deterministic spodi.background.4.intensity spodi.background.9.intensity 0.00087
-318 deterministic spodi.background.4.intensity spodi.background.10.intensity 0.0024
-319 deterministic spodi.background.4.intensity spodi.background.11.intensity 0.0019
-320 deterministic spodi.background.4.intensity spodi.background.12.intensity 0.0059
-321 deterministic spodi.background.4.intensity spodi.background.13.intensity 0.0018
-322 deterministic spodi.background.4.intensity spodi.background.14.intensity 0.013
-323 deterministic spodi.background.4.intensity spodi.background.15.intensity 0.0051
-324 deterministic spodi.background.4.intensity spodi.background.16.intensity 0.0089
-325 deterministic spodi.background.4.intensity spodi.background.17.intensity -0.0044
-326 deterministic spodi.background.4.intensity spodi.background.18.intensity 0.0037
-327 deterministic spodi.background.4.intensity spodi.background.19.intensity 0.0057
-328 deterministic spodi.background.4.intensity spodi.background.20.intensity -0.000069
-329 deterministic spodi.background.4.intensity spodi.background.21.intensity -0.00024
-330 deterministic spodi.background.5.intensity spodi.background.6.intensity -0.35
-331 deterministic spodi.background.5.intensity spodi.background.7.intensity 0.055
-332 deterministic spodi.background.5.intensity spodi.background.8.intensity -0.00069
-333 deterministic spodi.background.5.intensity spodi.background.9.intensity 0.0082
-334 deterministic spodi.background.5.intensity spodi.background.10.intensity 0.019
-335 deterministic spodi.background.5.intensity spodi.background.11.intensity 0.0069
+214 deterministic spodi.peak.broad_gauss_v spodi.background.1.intensity 0.0014
+215 deterministic spodi.peak.broad_gauss_v spodi.background.2.intensity -0.010
+216 deterministic spodi.peak.broad_gauss_v spodi.background.3.intensity 0.029
+217 deterministic spodi.peak.broad_gauss_v spodi.background.4.intensity -0.014
+218 deterministic spodi.peak.broad_gauss_v spodi.background.5.intensity 0.039
+219 deterministic spodi.peak.broad_gauss_v spodi.background.6.intensity -0.010
+220 deterministic spodi.peak.broad_gauss_v spodi.background.7.intensity -0.0012
+221 deterministic spodi.peak.broad_gauss_v spodi.background.8.intensity -0.0015
+222 deterministic spodi.peak.broad_gauss_v spodi.background.9.intensity -0.0076
+223 deterministic spodi.peak.broad_gauss_v spodi.background.10.intensity 0.0037
+224 deterministic spodi.peak.broad_gauss_v spodi.background.11.intensity -0.0092
+225 deterministic spodi.peak.broad_gauss_v spodi.background.12.intensity -0.0031
+226 deterministic spodi.peak.broad_gauss_v spodi.background.13.intensity -0.026
+227 deterministic spodi.peak.broad_gauss_v spodi.background.14.intensity -0.0058
+228 deterministic spodi.peak.broad_gauss_v spodi.background.15.intensity -0.024
+229 deterministic spodi.peak.broad_gauss_v spodi.background.16.intensity -0.013
+230 deterministic spodi.peak.broad_gauss_v spodi.background.17.intensity -0.0046
+231 deterministic spodi.peak.broad_gauss_v spodi.background.18.intensity -0.0085
+232 deterministic spodi.peak.broad_gauss_v spodi.background.19.intensity -0.0067
+233 deterministic spodi.peak.broad_gauss_v spodi.background.20.intensity 0.041
+234 deterministic spodi.peak.broad_gauss_v spodi.background.21.intensity -0.0038
+235 deterministic spodi.peak.broad_gauss_w spodi.background.1.intensity -0.0024
+236 deterministic spodi.peak.broad_gauss_w spodi.background.2.intensity 0.017
+237 deterministic spodi.peak.broad_gauss_w spodi.background.3.intensity -0.049
+238 deterministic spodi.peak.broad_gauss_w spodi.background.4.intensity 0.022
+239 deterministic spodi.peak.broad_gauss_w spodi.background.5.intensity -0.085
+240 deterministic spodi.peak.broad_gauss_w spodi.background.6.intensity -0.0036
+241 deterministic spodi.peak.broad_gauss_w spodi.background.7.intensity -0.016
+242 deterministic spodi.peak.broad_gauss_w spodi.background.8.intensity 0.00024
+243 deterministic spodi.peak.broad_gauss_w spodi.background.9.intensity -0.016
+244 deterministic spodi.peak.broad_gauss_w spodi.background.10.intensity -0.0022
+245 deterministic spodi.peak.broad_gauss_w spodi.background.11.intensity -0.0037
+246 deterministic spodi.peak.broad_gauss_w spodi.background.12.intensity -0.0022
+247 deterministic spodi.peak.broad_gauss_w spodi.background.13.intensity 0.0011
+248 deterministic spodi.peak.broad_gauss_w spodi.background.14.intensity -0.0092
+249 deterministic spodi.peak.broad_gauss_w spodi.background.15.intensity 0.0021
+250 deterministic spodi.peak.broad_gauss_w spodi.background.16.intensity -0.0040
+251 deterministic spodi.peak.broad_gauss_w spodi.background.17.intensity 0.00033
+252 deterministic spodi.peak.broad_gauss_w spodi.background.18.intensity -0.0055
+253 deterministic spodi.peak.broad_gauss_w spodi.background.19.intensity -0.0020
+254 deterministic spodi.peak.broad_gauss_w spodi.background.20.intensity -0.045
+255 deterministic spodi.peak.broad_gauss_w spodi.background.21.intensity 0.0017
+256 deterministic spodi.background.1.intensity spodi.background.2.intensity -0.14
+257 deterministic spodi.background.1.intensity spodi.background.3.intensity 0.061
+258 deterministic spodi.background.1.intensity spodi.background.4.intensity -0.0076
+259 deterministic spodi.background.1.intensity spodi.background.5.intensity 0.0038
+260 deterministic spodi.background.1.intensity spodi.background.6.intensity -0.00028
+261 deterministic spodi.background.1.intensity spodi.background.7.intensity 0.00035
+262 deterministic spodi.background.1.intensity spodi.background.8.intensity 0.000054
+263 deterministic spodi.background.1.intensity spodi.background.9.intensity 0.00054
+264 deterministic spodi.background.1.intensity spodi.background.10.intensity -0.00026
+265 deterministic spodi.background.1.intensity spodi.background.11.intensity 0.00073
+266 deterministic spodi.background.1.intensity spodi.background.12.intensity 0.00028
+267 deterministic spodi.background.1.intensity spodi.background.13.intensity 0.00041
+268 deterministic spodi.background.1.intensity spodi.background.14.intensity -0.00027
+269 deterministic spodi.background.1.intensity spodi.background.15.intensity 0.0010
+270 deterministic spodi.background.1.intensity spodi.background.16.intensity 0.00030
+271 deterministic spodi.background.1.intensity spodi.background.17.intensity 0.000095
+272 deterministic spodi.background.1.intensity spodi.background.18.intensity -0.00030
+273 deterministic spodi.background.1.intensity spodi.background.19.intensity 0.0012
+274 deterministic spodi.background.1.intensity spodi.background.20.intensity -0.000037
+275 deterministic spodi.background.1.intensity spodi.background.21.intensity 0.000098
+276 deterministic spodi.background.2.intensity spodi.background.3.intensity -0.44
+277 deterministic spodi.background.2.intensity spodi.background.4.intensity 0.055
+278 deterministic spodi.background.2.intensity spodi.background.5.intensity -0.028
+279 deterministic spodi.background.2.intensity spodi.background.6.intensity 0.0020
+280 deterministic spodi.background.2.intensity spodi.background.7.intensity -0.0025
+281 deterministic spodi.background.2.intensity spodi.background.8.intensity -0.00039
+282 deterministic spodi.background.2.intensity spodi.background.9.intensity -0.0039
+283 deterministic spodi.background.2.intensity spodi.background.10.intensity 0.0019
+284 deterministic spodi.background.2.intensity spodi.background.11.intensity -0.0052
+285 deterministic spodi.background.2.intensity spodi.background.12.intensity -0.0020
+286 deterministic spodi.background.2.intensity spodi.background.13.intensity -0.0029
+287 deterministic spodi.background.2.intensity spodi.background.14.intensity 0.0019
+288 deterministic spodi.background.2.intensity spodi.background.15.intensity -0.0074
+289 deterministic spodi.background.2.intensity spodi.background.16.intensity -0.0022
+290 deterministic spodi.background.2.intensity spodi.background.17.intensity -0.00068
+291 deterministic spodi.background.2.intensity spodi.background.18.intensity 0.0021
+292 deterministic spodi.background.2.intensity spodi.background.19.intensity -0.0086
+293 deterministic spodi.background.2.intensity spodi.background.20.intensity 0.00027
+294 deterministic spodi.background.2.intensity spodi.background.21.intensity -0.00071
+295 deterministic spodi.background.3.intensity spodi.background.4.intensity -0.12
+296 deterministic spodi.background.3.intensity spodi.background.5.intensity 0.069
+297 deterministic spodi.background.3.intensity spodi.background.6.intensity -0.0022
+298 deterministic spodi.background.3.intensity spodi.background.7.intensity 0.0099
+299 deterministic spodi.background.3.intensity spodi.background.8.intensity 0.00045
+300 deterministic spodi.background.3.intensity spodi.background.9.intensity 0.013
+301 deterministic spodi.background.3.intensity spodi.background.10.intensity -0.0014
+302 deterministic spodi.background.3.intensity spodi.background.11.intensity 0.0099
+303 deterministic spodi.background.3.intensity spodi.background.12.intensity 0.0043
+304 deterministic spodi.background.3.intensity spodi.background.13.intensity 0.011
+305 deterministic spodi.background.3.intensity spodi.background.14.intensity 0.0046
+306 deterministic spodi.background.3.intensity spodi.background.15.intensity 0.016
+307 deterministic spodi.background.3.intensity spodi.background.16.intensity 0.010
+308 deterministic spodi.background.3.intensity spodi.background.17.intensity 0.0018
+309 deterministic spodi.background.3.intensity spodi.background.18.intensity 0.0034
+310 deterministic spodi.background.3.intensity spodi.background.19.intensity 0.013
+311 deterministic spodi.background.3.intensity spodi.background.20.intensity 0.0065
+312 deterministic spodi.background.3.intensity spodi.background.21.intensity 0.00092
+313 deterministic spodi.background.4.intensity spodi.background.5.intensity -0.40
+314 deterministic spodi.background.4.intensity spodi.background.6.intensity 0.10
+315 deterministic spodi.background.4.intensity spodi.background.7.intensity -0.024
+316 deterministic spodi.background.4.intensity spodi.background.8.intensity 0.0089
+317 deterministic spodi.background.4.intensity spodi.background.9.intensity -0.0056
+318 deterministic spodi.background.4.intensity spodi.background.10.intensity 0.0022
+319 deterministic spodi.background.4.intensity spodi.background.11.intensity -0.0029
+320 deterministic spodi.background.4.intensity spodi.background.12.intensity 0.0051
+321 deterministic spodi.background.4.intensity spodi.background.13.intensity -0.0059
+322 deterministic spodi.background.4.intensity spodi.background.14.intensity 0.0023
+323 deterministic spodi.background.4.intensity spodi.background.15.intensity -0.00020
+324 deterministic spodi.background.4.intensity spodi.background.16.intensity 0.00079
+325 deterministic spodi.background.4.intensity spodi.background.17.intensity -0.0012
+326 deterministic spodi.background.4.intensity spodi.background.18.intensity 0.0026
+327 deterministic spodi.background.4.intensity spodi.background.19.intensity -0.00072
+328 deterministic spodi.background.4.intensity spodi.background.20.intensity -0.0048
+329 deterministic spodi.background.4.intensity spodi.background.21.intensity -0.000018
+330 deterministic spodi.background.5.intensity spodi.background.6.intensity -0.23
+331 deterministic spodi.background.5.intensity spodi.background.7.intensity 0.089
+332 deterministic spodi.background.5.intensity spodi.background.8.intensity -0.017
+333 deterministic spodi.background.5.intensity spodi.background.9.intensity 0.028
+334 deterministic spodi.background.5.intensity spodi.background.10.intensity 0.0030
+335 deterministic spodi.background.5.intensity spodi.background.11.intensity 0.011
 336 deterministic spodi.background.5.intensity spodi.background.12.intensity 0.010
-337 deterministic spodi.background.5.intensity spodi.background.13.intensity 0.018
-338 deterministic spodi.background.5.intensity spodi.background.14.intensity 0.027
-339 deterministic spodi.background.5.intensity spodi.background.15.intensity 0.021
-340 deterministic spodi.background.5.intensity spodi.background.16.intensity 0.015
-341 deterministic spodi.background.5.intensity spodi.background.17.intensity 0.0015
-342 deterministic spodi.background.5.intensity spodi.background.18.intensity 0.013
-343 deterministic spodi.background.5.intensity spodi.background.19.intensity 0.013
-344 deterministic spodi.background.5.intensity spodi.background.20.intensity 0.0035
-345 deterministic spodi.background.5.intensity spodi.background.21.intensity 0.0069
-346 deterministic spodi.background.6.intensity spodi.background.7.intensity -0.077
-347 deterministic spodi.background.6.intensity spodi.background.8.intensity 0.036
-348 deterministic spodi.background.6.intensity spodi.background.9.intensity -0.0072
-349 deterministic spodi.background.6.intensity spodi.background.10.intensity 0.0081
-350 deterministic spodi.background.6.intensity spodi.background.11.intensity 0.0034
-351 deterministic spodi.background.6.intensity spodi.background.12.intensity 0.0022
-352 deterministic spodi.background.6.intensity spodi.background.13.intensity 0.0058
-353 deterministic spodi.background.6.intensity spodi.background.14.intensity 0.016
-354 deterministic spodi.background.6.intensity spodi.background.15.intensity 0.0057
-355 deterministic spodi.background.6.intensity spodi.background.16.intensity 0.0046
-356 deterministic spodi.background.6.intensity spodi.background.17.intensity -0.0071
-357 deterministic spodi.background.6.intensity spodi.background.18.intensity 0.011
-358 deterministic spodi.background.6.intensity spodi.background.19.intensity 0.011
-359 deterministic spodi.background.6.intensity spodi.background.20.intensity 0.0042
-360 deterministic spodi.background.6.intensity spodi.background.21.intensity 0.00040
-361 deterministic spodi.background.7.intensity spodi.background.8.intensity -0.34
-362 deterministic spodi.background.7.intensity spodi.background.9.intensity 0.11
-363 deterministic spodi.background.7.intensity spodi.background.10.intensity 0.0067
-364 deterministic spodi.background.7.intensity spodi.background.11.intensity 0.013
-365 deterministic spodi.background.7.intensity spodi.background.12.intensity 0.0028
-366 deterministic spodi.background.7.intensity spodi.background.13.intensity 0.021
-367 deterministic spodi.background.7.intensity spodi.background.14.intensity 0.018
-368 deterministic spodi.background.7.intensity spodi.background.15.intensity 0.032
-369 deterministic spodi.background.7.intensity spodi.background.16.intensity -0.0012
-370 deterministic spodi.background.7.intensity spodi.background.17.intensity 0.0072
-371 deterministic spodi.background.7.intensity spodi.background.18.intensity 0.021
-372 deterministic spodi.background.7.intensity spodi.background.19.intensity 0.0019
-373 deterministic spodi.background.7.intensity spodi.background.20.intensity 0.00068
-374 deterministic spodi.background.7.intensity spodi.background.21.intensity 0.0039
-375 deterministic spodi.background.8.intensity spodi.background.9.intensity -0.30
-376 deterministic spodi.background.8.intensity spodi.background.10.intensity 0.052
-377 deterministic spodi.background.8.intensity spodi.background.11.intensity -0.013
-378 deterministic spodi.background.8.intensity spodi.background.12.intensity 0.016
-379 deterministic spodi.background.8.intensity spodi.background.13.intensity 0.0025
-380 deterministic spodi.background.8.intensity spodi.background.14.intensity 0.021
-381 deterministic spodi.background.8.intensity spodi.background.15.intensity -0.0028
-382 deterministic spodi.background.8.intensity spodi.background.16.intensity 0.024
-383 deterministic spodi.background.8.intensity spodi.background.17.intensity -0.0065
-384 deterministic spodi.background.8.intensity spodi.background.18.intensity -0.0045
-385 deterministic spodi.background.8.intensity spodi.background.19.intensity 0.016
-386 deterministic spodi.background.8.intensity spodi.background.20.intensity 0.0028
-387 deterministic spodi.background.8.intensity spodi.background.21.intensity 0.0050
-388 deterministic spodi.background.9.intensity spodi.background.10.intensity -0.16
-389 deterministic spodi.background.9.intensity spodi.background.11.intensity 0.046
-390 deterministic spodi.background.9.intensity spodi.background.12.intensity -0.010
-391 deterministic spodi.background.9.intensity spodi.background.13.intensity 0.0037
-392 deterministic spodi.background.9.intensity spodi.background.14.intensity 0.0048
-393 deterministic spodi.background.9.intensity spodi.background.15.intensity 0.0063
-394 deterministic spodi.background.9.intensity spodi.background.16.intensity -0.00049
-395 deterministic spodi.background.9.intensity spodi.background.17.intensity 0.0038
-396 deterministic spodi.background.9.intensity spodi.background.18.intensity 0.0046
-397 deterministic spodi.background.9.intensity spodi.background.19.intensity 0.0013
-398 deterministic spodi.background.9.intensity spodi.background.20.intensity 0.0012
-399 deterministic spodi.background.9.intensity spodi.background.21.intensity -0.0023
-400 deterministic spodi.background.10.intensity spodi.background.11.intensity -0.25
-401 deterministic spodi.background.10.intensity spodi.background.12.intensity 0.087
-402 deterministic spodi.background.10.intensity spodi.background.13.intensity 0.0042
-403 deterministic spodi.background.10.intensity spodi.background.14.intensity 0.024
-404 deterministic spodi.background.10.intensity spodi.background.15.intensity 0.015
+337 deterministic spodi.background.5.intensity spodi.background.13.intensity 0.023
+338 deterministic spodi.background.5.intensity spodi.background.14.intensity 0.028
+339 deterministic spodi.background.5.intensity spodi.background.15.intensity 0.025
+340 deterministic spodi.background.5.intensity spodi.background.16.intensity 0.024
+341 deterministic spodi.background.5.intensity spodi.background.17.intensity 0.0026
+342 deterministic spodi.background.5.intensity spodi.background.18.intensity 0.024
+343 deterministic spodi.background.5.intensity spodi.background.19.intensity 0.0089
+344 deterministic spodi.background.5.intensity spodi.background.20.intensity 0.026
+345 deterministic spodi.background.5.intensity spodi.background.21.intensity -0.0010
+346 deterministic spodi.background.6.intensity spodi.background.7.intensity -0.26
+347 deterministic spodi.background.6.intensity spodi.background.8.intensity 0.080
+348 deterministic spodi.background.6.intensity spodi.background.9.intensity 0.0022
+349 deterministic spodi.background.6.intensity spodi.background.10.intensity 0.0096
+350 deterministic spodi.background.6.intensity spodi.background.11.intensity 0.0050
+351 deterministic spodi.background.6.intensity spodi.background.12.intensity 0.0020
+352 deterministic spodi.background.6.intensity spodi.background.13.intensity 0.013
+353 deterministic spodi.background.6.intensity spodi.background.14.intensity 0.0079
+354 deterministic spodi.background.6.intensity spodi.background.15.intensity 0.014
+355 deterministic spodi.background.6.intensity spodi.background.16.intensity 0.022
+356 deterministic spodi.background.6.intensity spodi.background.17.intensity -0.0028
+357 deterministic spodi.background.6.intensity spodi.background.18.intensity -0.0012
+358 deterministic spodi.background.6.intensity spodi.background.19.intensity 0.012
+359 deterministic spodi.background.6.intensity spodi.background.20.intensity -0.00074
+360 deterministic spodi.background.6.intensity spodi.background.21.intensity -0.00075
+361 deterministic spodi.background.7.intensity spodi.background.8.intensity -0.29
+362 deterministic spodi.background.7.intensity spodi.background.9.intensity 0.052
+363 deterministic spodi.background.7.intensity spodi.background.10.intensity -0.016
+364 deterministic spodi.background.7.intensity spodi.background.11.intensity 0.0045
+365 deterministic spodi.background.7.intensity spodi.background.12.intensity 0.014
+366 deterministic spodi.background.7.intensity spodi.background.13.intensity 0.0054
+367 deterministic spodi.background.7.intensity spodi.background.14.intensity 0.021
+368 deterministic spodi.background.7.intensity spodi.background.15.intensity 0.012
+369 deterministic spodi.background.7.intensity spodi.background.16.intensity 0.0073
+370 deterministic spodi.background.7.intensity spodi.background.17.intensity 0.0046
+371 deterministic spodi.background.7.intensity spodi.background.18.intensity 0.028
+372 deterministic spodi.background.7.intensity spodi.background.19.intensity -0.0030
+373 deterministic spodi.background.7.intensity spodi.background.20.intensity 0.015
+374 deterministic spodi.background.7.intensity spodi.background.21.intensity 0.0012
+375 deterministic spodi.background.8.intensity spodi.background.9.intensity -0.15
+376 deterministic spodi.background.8.intensity spodi.background.10.intensity 0.059
+377 deterministic spodi.background.8.intensity spodi.background.11.intensity -0.0071
+378 deterministic spodi.background.8.intensity spodi.background.12.intensity 0.0054
+379 deterministic spodi.background.8.intensity spodi.background.13.intensity -0.0020
+380 deterministic spodi.background.8.intensity spodi.background.14.intensity 0.0019
+381 deterministic spodi.background.8.intensity spodi.background.15.intensity 0.0036
+382 deterministic spodi.background.8.intensity spodi.background.16.intensity 0.0029
+383 deterministic spodi.background.8.intensity spodi.background.17.intensity -0.0022
+384 deterministic spodi.background.8.intensity spodi.background.18.intensity -0.0025
+385 deterministic spodi.background.8.intensity spodi.background.19.intensity 0.0048
+386 deterministic spodi.background.8.intensity spodi.background.20.intensity -0.0013
+387 deterministic spodi.background.8.intensity spodi.background.21.intensity -0.0011
+388 deterministic spodi.background.9.intensity spodi.background.10.intensity -0.37
+389 deterministic spodi.background.9.intensity spodi.background.11.intensity 0.058
+390 deterministic spodi.background.9.intensity spodi.background.12.intensity -0.019
+391 deterministic spodi.background.9.intensity spodi.background.13.intensity 0.027
+392 deterministic spodi.background.9.intensity spodi.background.14.intensity 0.0091
+393 deterministic spodi.background.9.intensity spodi.background.15.intensity 0.014
+394 deterministic spodi.background.9.intensity spodi.background.16.intensity 0.015
+395 deterministic spodi.background.9.intensity spodi.background.17.intensity 0.0058
+396 deterministic spodi.background.9.intensity spodi.background.18.intensity 0.014
+397 deterministic spodi.background.9.intensity spodi.background.19.intensity 0.0040
+398 deterministic spodi.background.9.intensity spodi.background.20.intensity 0.015
+399 deterministic spodi.background.9.intensity spodi.background.21.intensity 0.0022
+400 deterministic spodi.background.10.intensity spodi.background.11.intensity -0.14
+401 deterministic spodi.background.10.intensity spodi.background.12.intensity 0.049
+402 deterministic spodi.background.10.intensity spodi.background.13.intensity -0.013
+403 deterministic spodi.background.10.intensity spodi.background.14.intensity 0.018
+404 deterministic spodi.background.10.intensity spodi.background.15.intensity -0.0013
 405 deterministic spodi.background.10.intensity spodi.background.16.intensity 0.011
-406 deterministic spodi.background.10.intensity spodi.background.17.intensity -0.0064
-407 deterministic spodi.background.10.intensity spodi.background.18.intensity 0.012
-408 deterministic spodi.background.10.intensity spodi.background.19.intensity 0.011
-409 deterministic spodi.background.10.intensity spodi.background.20.intensity 0.0025
-410 deterministic spodi.background.10.intensity spodi.background.21.intensity 0.011
-411 deterministic spodi.background.11.intensity spodi.background.12.intensity -0.34
-412 deterministic spodi.background.11.intensity spodi.background.13.intensity 0.071
-413 deterministic spodi.background.11.intensity spodi.background.14.intensity -0.0070
-414 deterministic spodi.background.11.intensity spodi.background.15.intensity 0.014
-415 deterministic spodi.background.11.intensity spodi.background.16.intensity -0.0038
-416 deterministic spodi.background.11.intensity spodi.background.17.intensity 0.00021
-417 deterministic spodi.background.11.intensity spodi.background.18.intensity 0.011
-418 deterministic spodi.background.11.intensity spodi.background.19.intensity 0.0043
-419 deterministic spodi.background.11.intensity spodi.background.20.intensity 0.0025
-420 deterministic spodi.background.11.intensity spodi.background.21.intensity -0.0020
-421 deterministic spodi.background.12.intensity spodi.background.13.intensity -0.20
-422 deterministic spodi.background.12.intensity spodi.background.14.intensity 0.059
-423 deterministic spodi.background.12.intensity spodi.background.15.intensity -0.0085
-424 deterministic spodi.background.12.intensity spodi.background.16.intensity 0.013
-425 deterministic spodi.background.12.intensity spodi.background.17.intensity 0.011
-426 deterministic spodi.background.12.intensity spodi.background.18.intensity -0.00054
-427 deterministic spodi.background.12.intensity spodi.background.19.intensity 0.0038
-428 deterministic spodi.background.12.intensity spodi.background.20.intensity 0.0020
-429 deterministic spodi.background.12.intensity spodi.background.21.intensity -0.0028
-430 deterministic spodi.background.13.intensity spodi.background.14.intensity -0.22
-431 deterministic spodi.background.13.intensity spodi.background.15.intensity 0.093
-432 deterministic spodi.background.13.intensity spodi.background.16.intensity -0.0044
-433 deterministic spodi.background.13.intensity spodi.background.17.intensity -0.00066
-434 deterministic spodi.background.13.intensity spodi.background.18.intensity 0.0061
-435 deterministic spodi.background.13.intensity spodi.background.19.intensity 0.013
-436 deterministic spodi.background.13.intensity spodi.background.20.intensity 0.0021
-437 deterministic spodi.background.13.intensity spodi.background.21.intensity 0.014
-438 deterministic spodi.background.14.intensity spodi.background.15.intensity -0.30
-439 deterministic spodi.background.14.intensity spodi.background.16.intensity 0.10
-440 deterministic spodi.background.14.intensity spodi.background.17.intensity -0.033
+406 deterministic spodi.background.10.intensity spodi.background.17.intensity -0.0086
+407 deterministic spodi.background.10.intensity spodi.background.18.intensity -0.0024
+408 deterministic spodi.background.10.intensity spodi.background.19.intensity -0.0016
+409 deterministic spodi.background.10.intensity spodi.background.20.intensity 0.0039
+410 deterministic spodi.background.10.intensity spodi.background.21.intensity -0.0059
+411 deterministic spodi.background.11.intensity spodi.background.12.intensity -0.36
+412 deterministic spodi.background.11.intensity spodi.background.13.intensity 0.091
+413 deterministic spodi.background.11.intensity spodi.background.14.intensity -0.034
+414 deterministic spodi.background.11.intensity spodi.background.15.intensity 0.017
+415 deterministic spodi.background.11.intensity spodi.background.16.intensity 0.000075
+416 deterministic spodi.background.11.intensity spodi.background.17.intensity 0.0061
+417 deterministic spodi.background.11.intensity spodi.background.18.intensity 0.00067
+418 deterministic spodi.background.11.intensity spodi.background.19.intensity 0.014
+419 deterministic spodi.background.11.intensity spodi.background.20.intensity 0.00098
+420 deterministic spodi.background.11.intensity spodi.background.21.intensity 0.0039
+421 deterministic spodi.background.12.intensity spodi.background.13.intensity -0.22
+422 deterministic spodi.background.12.intensity spodi.background.14.intensity 0.082
+423 deterministic spodi.background.12.intensity spodi.background.15.intensity 0.0033
+424 deterministic spodi.background.12.intensity spodi.background.16.intensity 0.010
+425 deterministic spodi.background.12.intensity spodi.background.17.intensity -0.0013
+426 deterministic spodi.background.12.intensity spodi.background.18.intensity 0.010
+427 deterministic spodi.background.12.intensity spodi.background.19.intensity 0.0085
+428 deterministic spodi.background.12.intensity spodi.background.20.intensity -0.0050
+429 deterministic spodi.background.12.intensity spodi.background.21.intensity 0.00093
+430 deterministic spodi.background.13.intensity spodi.background.14.intensity -0.32
+431 deterministic spodi.background.13.intensity spodi.background.15.intensity 0.052
+432 deterministic spodi.background.13.intensity spodi.background.16.intensity -0.0028
+433 deterministic spodi.background.13.intensity spodi.background.17.intensity 0.010
+434 deterministic spodi.background.13.intensity spodi.background.18.intensity 0.013
+435 deterministic spodi.background.13.intensity spodi.background.19.intensity 0.00067
+436 deterministic spodi.background.13.intensity spodi.background.20.intensity 0.020
+437 deterministic spodi.background.13.intensity spodi.background.21.intensity 0.0015
+438 deterministic spodi.background.14.intensity spodi.background.15.intensity -0.11
+439 deterministic spodi.background.14.intensity spodi.background.16.intensity 0.069
+440 deterministic spodi.background.14.intensity spodi.background.17.intensity -0.015
 441 deterministic spodi.background.14.intensity spodi.background.18.intensity 0.027
-442 deterministic spodi.background.14.intensity spodi.background.19.intensity 0.024
-443 deterministic spodi.background.14.intensity spodi.background.20.intensity 0.0080
-444 deterministic spodi.background.14.intensity spodi.background.21.intensity 0.0045
-445 deterministic spodi.background.15.intensity spodi.background.16.intensity -0.24
-446 deterministic spodi.background.15.intensity spodi.background.17.intensity 0.075
-447 deterministic spodi.background.15.intensity spodi.background.18.intensity 0.0068
-448 deterministic spodi.background.15.intensity spodi.background.19.intensity 0.0057
-449 deterministic spodi.background.15.intensity spodi.background.20.intensity -0.00048
-450 deterministic spodi.background.15.intensity spodi.background.21.intensity -0.0019
-451 deterministic spodi.background.16.intensity spodi.background.17.intensity -0.29
-452 deterministic spodi.background.16.intensity spodi.background.18.intensity 0.044
-453 deterministic spodi.background.16.intensity spodi.background.19.intensity 0.0013
-454 deterministic spodi.background.16.intensity spodi.background.20.intensity 0.0023
-455 deterministic spodi.background.16.intensity spodi.background.21.intensity 0.018
-456 deterministic spodi.background.17.intensity spodi.background.18.intensity -0.22
+442 deterministic spodi.background.14.intensity spodi.background.19.intensity -0.010
+443 deterministic spodi.background.14.intensity spodi.background.20.intensity 0.025
+444 deterministic spodi.background.14.intensity spodi.background.21.intensity -0.0057
+445 deterministic spodi.background.15.intensity spodi.background.16.intensity -0.37
+446 deterministic spodi.background.15.intensity spodi.background.17.intensity 0.088
+447 deterministic spodi.background.15.intensity spodi.background.18.intensity -0.0091
+448 deterministic spodi.background.15.intensity spodi.background.19.intensity 0.029
+449 deterministic spodi.background.15.intensity spodi.background.20.intensity 0.0020
+450 deterministic spodi.background.15.intensity spodi.background.21.intensity 0.0011
+451 deterministic spodi.background.16.intensity spodi.background.17.intensity -0.23
+452 deterministic spodi.background.16.intensity spodi.background.18.intensity 0.041
+453 deterministic spodi.background.16.intensity spodi.background.19.intensity -0.0017
+454 deterministic spodi.background.16.intensity spodi.background.20.intensity 0.0094
+455 deterministic spodi.background.16.intensity spodi.background.21.intensity -0.0038
+456 deterministic spodi.background.17.intensity spodi.background.18.intensity -0.14
 457 deterministic spodi.background.17.intensity spodi.background.19.intensity 0.039
-458 deterministic spodi.background.17.intensity spodi.background.20.intensity -0.012
-459 deterministic spodi.background.17.intensity spodi.background.21.intensity -0.00029
-460 deterministic spodi.background.18.intensity spodi.background.19.intensity -0.20
-461 deterministic spodi.background.18.intensity spodi.background.20.intensity 0.069
-462 deterministic spodi.background.18.intensity spodi.background.21.intensity -0.033
-463 deterministic spodi.background.19.intensity spodi.background.20.intensity -0.26
-464 deterministic spodi.background.19.intensity spodi.background.21.intensity 0.11
-465 deterministic spodi.background.20.intensity spodi.background.21.intensity -0.38
+458 deterministic spodi.background.17.intensity spodi.background.20.intensity -0.014
+459 deterministic spodi.background.17.intensity spodi.background.21.intensity 0.0092
+460 deterministic spodi.background.18.intensity spodi.background.19.intensity -0.30
+461 deterministic spodi.background.18.intensity spodi.background.20.intensity 0.13
+462 deterministic spodi.background.18.intensity spodi.background.21.intensity -0.019
+463 deterministic spodi.background.19.intensity spodi.background.20.intensity -0.39
+464 deterministic spodi.background.19.intensity spodi.background.21.intensity 0.084
+465 deterministic spodi.background.20.intensity spodi.background.21.intensity -0.22

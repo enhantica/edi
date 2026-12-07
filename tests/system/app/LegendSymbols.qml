@@ -148,7 +148,7 @@ Item {
             let row = target(data);
             const key = row.key, original = signature(row), name = words(row);
             verify(original.length > 0 && name.length > 0, "Every entry starts with its own drawn symbol and nonempty name");
-            if (row.key.startsWith("bragg/")) verify(original.some(piece => piece.icon === "layer-group") && original.some(piece => piece.mark === "tick"), "Every Bragg entry includes both its structure icon and geometric tick");
+            if (row.key.startsWith("bragg/")) verify(original.some(piece => piece.icon === "ed:structure") && original.some(piece => piece.mark === "tick"), "Every Bragg entry includes both its structure icon and geometric tick");
             const reference = symbols(row).map(piece => ink(piece, piece.color));
             click(row);
             tryVerify(() => { row = entries().find(item => item.key === key); return row && row.hidden; }, 2000, "A real legend name click hides the requested curve");

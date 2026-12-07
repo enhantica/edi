@@ -8,6 +8,9 @@ from pathlib import Path
 from tests.fixtures.path_keys import repository_key
 
 HERE = Path(__file__).parent
+BEER_ANALYSIS = 'docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project/analysis/analysis.edi'
+BEER_SHARED_HASH = 'cafe1d09f75e0c207ed710cc3a318494739069cf459dcc3fb79d536a9e89e78c'
+BEER_ALIAS_HASH = 'a57e9cbd6f004250b5afcf93c012a03268f0371414110f76f5f2047980f39aa8'
 
 
 @functools.cache
@@ -15,8 +18,22 @@ def rows():
     return json.loads((HERE / 'example-inputs.json').read_text())['files']
 
 
+def _before_shared_beer(name, data):
+    # The Shared scale relations follow the default-budget edit in the BEER input.
+    if name != BEER_ANALYSIS or hashlib.sha256(data).hexdigest() != BEER_SHARED_HASH:
+        return data
+    row = rows()[BEER_ANALYSIS]
+    prior = row['before_text'].encode().replace(b'_minimizer.max_iterations 1000\n', b'', 1)
+    assert hashlib.sha256(prior).hexdigest() == row['after_sha256'] == BEER_ALIAS_HASH, (
+        'The BEER scale conversion recovers the complete archived alias source'
+    )
+    return prior
+
+
 def previous_bytes(name, data):
-    row = rows().get(repository_key(name))
+    name = repository_key(name)
+    data = _before_shared_beer(name, data)
+    row = rows().get(name)
     if row is None:
         return data
     before = row['before_text'].encode()
@@ -37,13 +54,16 @@ def previous_bytes(name, data):
 
 
 def composed_bytes(name, data):
-    row = rows().get(repository_key(name))
+    name = repository_key(name)
+    data = _before_shared_beer(name, data)
+    row = rows().get(name)
     if row is not None and hashlib.sha256(data).hexdigest() == row['after_sha256']:
         return previous_bytes(name, data)
     return data
 
 
 def previous_content(data):
+    data = _before_shared_beer(BEER_ANALYSIS, data)
     digest = hashlib.sha256(data).hexdigest()
     matches = [name for name, row in rows().items() if row['after_sha256'] == digest]
     return previous_bytes(matches[0], data) if matches else data

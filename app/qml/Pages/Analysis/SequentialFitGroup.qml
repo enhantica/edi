@@ -43,7 +43,7 @@ Column {
             anchors.bottom: parent.bottom
             width: height
             height: folderField.height - folderField.topInset
-            fontIcon: "folder-open"
+            fontIcon: "ed:open-folder"
             ToolTip.text: qsTr("Choose the folder of the scan's data files")
             showBackground: false
             onClicked: {

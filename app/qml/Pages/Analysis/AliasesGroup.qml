@@ -164,7 +164,7 @@ Column {
             EaComponents.ListViewButton {
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `alias.remove.${row.index}`
-                fontIcon: "minus-circle"
+                fontIcon: "ed:fit-skipped-or-superseded"
                 ToolTip.text: qsTr("Remove this alias")
                 onClicked: group.aliases.remove(row.index)
             }
@@ -191,14 +191,14 @@ Column {
             objectName: "aliases.append"
             enabled: group.aliases !== null && group.aliases.parameterNames.length > 0
             ToolTip.text: enabled ? qsTr("Append an alias for an offered parameter") : qsTr("No parameter is available for an alias")
-            fontIcon: "plus-circle"
+            fontIcon: "ed:add-an-item"
             text: buttons.wholeLabels ? qsTr("Append new alias") : qsTr("Append")
             onClicked: group.aliases.append()
         }
         EaElements.SideBarButton {
             objectName: "aliases.duplicate"
             enabled: table.currentIndex >= 0 || (group.aliases && group.aliases.count > 0)
-            fontIcon: "clone"
+            fontIcon: "ed:duplicate-an-item"
             text: buttons.wholeLabels ? qsTr("Duplicate selected alias") : qsTr("Duplicate")
             ToolTip.text: enabled ? "" : qsTr("Nothing to duplicate: add an alias first")
             onClicked: group.aliases.duplicate(Math.max(table.currentIndex, 0))

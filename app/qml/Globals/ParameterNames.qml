@@ -20,10 +20,114 @@ QtObject {
         return ApplicationInfo.nameBlockIcon(kind);
     }
 
-    // easydiffractionbeta's parameter icons (Logic/Calculators.py), by `.edi` item name or its prefix; none
-    // for a parameter the original had no icon for.
-    function parameterIcon(name) {
-        return ApplicationInfo.nameParameterIcon(name);
+    // The reviewed category icons are shared by sidebar groups and Analysis name segments.
+    readonly property var categoryIcons: ({
+            "absorption": "ed:absorption",
+            "alias": "ed:aliases",
+            "atom_site": "ed:atom-sites",
+            "atom_site_aniso": "ed:atomic-displacement",
+            "atom_site_moment": "ed:magnetic-moments",
+            "atom_type_scat": "ed:magnetic-form-factors",
+            "background": "ed:background",
+            "background_estimate": "ed:background",
+            "calculator": "ed:calculate",
+            "cell": "ed:cell",
+            "constraint": "ed:constraints",
+            "data": "ed:measured-data",
+            "data_calc": "ed:pattern",
+            "data_range": "ed:horizontal-resize",
+            "data_source": "ed:data-source",
+            "excluded_reflection": "ed:eraser",
+            "excluded_region": "ed:eraser",
+            "expanded_atom_site": "ed:atoms-in-the-cell",
+            "expanded_atom_site_moment": "ed:moments-in-the-cell",
+            "experiment_set": "ed:experiment-sets",
+            "experiment_set_member": "ed:experiment-set-members",
+            "experiment_type": "ed:experiment-type",
+            "extinction": "ed:extinction",
+            "extracted_intensity": "ed:extracted-intensities",
+            "fit_parameter": "ed:fit-start-values",
+            "fit_result": "ed:fit-converged",
+            "fit_result_bank": "ed:fit-converged",
+            "fit_result_phase": "ed:fit-converged",
+            "fitting_mode": "ed:fitting-mode",
+            "geom": "ed:bonds",
+            "geom_bond": "ed:bonds",
+            "instrument": "ed:instrument",
+            "joint_fit": "ed:joint-fit-weights",
+            "linked_structure": "ed:structure",
+            "magnetic_form_factor": "ed:magnetic-form-factors",
+            "metadata": "ed:project",
+            "minimizer": "ed:minimizer",
+            "parametric_fit_shared": "ed:link-or-open-a-url",
+            "parent_propagation_vector": "ed:propagation-vectors",
+            "parent_space_group": "ed:space-group",
+            "pd_calc": "ed:structure-contributions",
+            "pd_calc_overall": "ed:structure-contributions",
+            "peak": "ed:peak-profile",
+            "preferred_orientation": "ed:preferred-orientations",
+            "refine_ls": "ed:fitted-reflections",
+            "refln": "ed:parameters-in-this-fit",
+            "reflns": "ed:observed-reflections",
+            "report": "ed:report",
+            "report_file": "ed:report",
+            "scattering_length": "ed:scattering-lengths",
+            "scattering_source": "ed:scattering-source",
+            "sequential_fit": "ed:sequential-fit",
+            "sequential_fit_experiment": "ed:sequential-fit",
+            "sequential_fit_extract": "ed:observed-reflections",
+            "space_group": "ed:space-group",
+            "space_group_magn": "ed:magnetic-form-factors",
+            "space_group_magn_transforms": "ed:horizontal-resize",
+            "space_group_symop": "ed:horizontal-resize",
+            "space_group_symop_magn_centering": "ed:magnetic-centring-vectors",
+            "space_group_symop_magn_operation": "ed:horizontal-resize",
+            "structure_view": "ed:appearance",
+            "su_format": "ed:uncertainty"
+        })
+
+    function categoryIcon(category: string, fallback: string): string {
+        const source = category === "@atoms" ? "atom_site" : category === "@displacement" ? "atom_site_aniso" : category;
+        return categoryIcons[source] ?? fallback;
+    }
+
+    readonly property var fieldIcons: ({
+            "absorption.abscor1": "ed:absorption-parameter",
+            "absorption.mu_r": "ed:absorption-parameter",
+            "atom_site_moment.crystalaxis_x": "ed:magnetic-moments",
+            "atom_site_moment.crystalaxis_y": "ed:magnetic-moments",
+            "atom_site_moment.crystalaxis_z": "ed:magnetic-moments",
+            "background.coef": "ed:extracted-intensities",
+            "background.intensity": "ed:background-intensity",
+            "background.order": "ed:sequential-fit",
+            "background.origin": "ed:origin",
+            "background.position": "ed:position",
+            "background.x_max": "ed:x-max",
+            "background.x_min": "ed:x-min",
+            "extinction.coefficient": "ed:extinction",
+            "extinction.coefficient_11": "ed:coefficient-matrix",
+            "extinction.coefficient_12": "ed:coefficient-x12",
+            "extinction.coefficient_13": "ed:coefficient-x13",
+            "extinction.coefficient_22": "ed:coefficient-x22",
+            "extinction.coefficient_23": "ed:coefficient-x23",
+            "extinction.coefficient_33": "ed:coefficient-x33",
+            "extinction.crystal_radius": "ed:crystal-radius",
+            "extinction.domain_radius": "ed:domain-radius",
+            "extinction.mosaic_spread": "ed:mosaic-spread",
+            "linked_structure.scale": "ed:joint-fit-weights",
+            "magnetic_form_factor.j2_coefficient": "ed:magnetic-form-factors",
+            "magnetic_form_factor.j4_coefficient": "ed:magnetic-form-factors",
+            "magnetic_form_factor.j6_coefficient": "ed:magnetic-form-factors",
+            "preferred_orientation.index_h": "ed:bank-angle",
+            "preferred_orientation.index_k": "ed:bank-angle",
+            "preferred_orientation.index_l": "ed:bank-angle",
+            "preferred_orientation.march_r": "ed:aligned-orientations",
+            "preferred_orientation.march_random_fract": "ed:random-orientations"
+        })
+
+    // Match specific fields before the prefixes shared across groups.
+    function parameterIcon(name: string, category: string): string {
+        return fieldIcons[category + "." + name] ?? ApplicationInfo.nameParameterIcon(name);
     }
 
     // A parameter's full name, qualified by its datablock and, in a loop, its row: d20.peak.broad_gauss_v,
@@ -84,7 +188,8 @@ QtObject {
                 "color": String(AppColors.block(kind, 0))
             });
         }
-        const icon = Session.categoryIcon(parts[inBlock ? 1 : 0]);
+        const category = parts[inBlock ? 1 : 0];
+        const icon = names.categoryIcon(category, Session.categoryIcon(category));
         if (icon !== "")
             line.push({
                 "icon": icon,
@@ -111,7 +216,7 @@ QtObject {
         const parts = full.split(".");
         const name = parts[parts.length - 1];
         // The sibling's own name ends its line: its icon, when it has one, and its short name.
-        const line = names.segments(sibling).slice(0, names.parameterIcon(sibling.name) !== "" ? -2 : -1);
+        const line = names.segments(sibling).slice(0, names.parameterIcon(sibling.name, sibling.category) !== "" ? -2 : -1);
         return names.withFullName(line.concat([
             {
                 "text": Session.labelForms(`${parts[parts.length - 3]}.${name}`).longText || name

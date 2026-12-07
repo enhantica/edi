@@ -445,6 +445,31 @@
           "proof": "tests/system/py/test_browser_dataset_copy.py",
           "overloads": 1
         },
+        "applyDataLoad": {
+          "domain": "dataset-load",
+          "proof": "tests/integration/app/test_measured_data_options.py",
+          "overloads": 1
+        },
+        "applyDataLoadDefaults": {
+          "domain": "dataset-load",
+          "proof": "tests/integration/app/test_measured_data_options.py",
+          "overloads": 1
+        },
+        "dataLoadAnswer": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "essentialDraftRefusals": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "essentialValueRefusal": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
         "loadDataIntoNewExperiment": {
           "domain": "dataset-admission",
           "proof": "tests/system/py/test_linked_experiment_payloads.py",
@@ -751,6 +776,11 @@
           "bindings": 1,
           "domain": "held value",
           "proof": "tests/system/py/test_held_edit_settlement_truth.py"
+        },
+        "setAskDataLoadOptions": {
+          "bindings": 1,
+          "domain": "load choice",
+          "proof": "tests/integration/app/test_measured_data_options.py"
         },
         "setAuthors": {
           "bindings": 1,

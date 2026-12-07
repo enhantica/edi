@@ -1,4 +1,4 @@
-# :fa5-calculator: Calculate a project
+# :ed-calculate: Calculate a project
 
 `calc` predicts the data from the current model. It does not optimize parameters, and it can run a complete simulation project without measured observations.
 

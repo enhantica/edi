@@ -29,6 +29,7 @@ Item {
     height: parent ? parent.height : EaStyle.Sizes.tableRowHeight
 
     IconLine {
+        id: iconLine
         anchors.verticalCenter: parent.verticalCenter
         x: cell.horizontalAlignment === Text.AlignRight ? cell.width - width : cell.horizontalAlignment === Text.AlignLeft ? 0 : (cell.width - width) / 2
         segments: [

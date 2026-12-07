@@ -25,7 +25,7 @@ SideBarGroup {
 
     objectName: "group.reportContents"
     title: qsTr("Contents")
-    icon: "list"
+    icon: "ed:parameters-in-this-fit"
     collapsed: !SideBarGroups.isOpen(openKey, group)
     onCollapsedChanged: SideBarGroups.setOpen(openKey, !collapsed, group)
     last: SideBarGroups.isLast(group)

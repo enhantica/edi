@@ -32,6 +32,8 @@ from checks.gui_capture import validate_bundle
 from checks.gui_topics import validate_topics
 from contributors import load as load_contributors
 from contributors import with_contributors
+from icon_fonts import STYLES, write_icon_templates
+from icon_fonts import glyphs as edi_icon_glyphs
 from prepare_notebooks import PACKAGE_VERSION
 from render_downloads import render as render_downloads
 from render_experiments import render as render_experiments
@@ -578,9 +580,16 @@ def _check_icons(config_data: dict) -> None:
         *extra['tab_icons'].values(),
         *extra['page_icons'].values(),
     }
+    edi = edi_icon_glyphs()
+    explicit = {name for name in used if '/' in name}
+    used -= explicit
     for icons in extra['interface_icons'].values():
         for icon in icons:
-            if not icon.startswith(('simple/', 'fontawesome/brands/')):
+            if icon.startswith(('simple/', 'fontawesome/brands/')):
+                continue
+            if '/' in icon and not icon.startswith('fa5/'):
+                explicit.add(icon)
+            else:
                 used.add(icon.removeprefix('fa5/'))
     sources = [
         *(ROOT / 'surfaces/docs').rglob('*.md'),
@@ -592,11 +601,25 @@ def _check_icons(config_data: dict) -> None:
             r':(?:material|lucide|octicons|fontawesome-(?:solid|regular))-[a-z0-9-]+:', text
         )
         declared = re.search(r'\A---\n(?:.*\n)*?icon: (.+)\n(?:.*\n)*?---\n', text)
-        if foreign or (declared and not declared[1].startswith('fa5/')):
-            raise SystemExit(f'{source}: use a Font Awesome 5 icon (fa5), see ADR-0014')
+        if foreign:
+            raise SystemExit(f'{source}: use an Edi or Font Awesome 5 icon')
         used.update(re.findall(r':fa5-([a-z0-9-]+):', text))
+        explicit.update(
+            f'{family}/{name}'
+            for family, name in re.findall(r':(ed-solid|ed-light|ed-tech|ed)-([a-z0-9-]+):', text)
+        )
         if declared:
-            used.add(declared[1].removeprefix('fa5/'))
+            if declared[1].startswith('fa5/'):
+                used.add(declared[1].removeprefix('fa5/'))
+            else:
+                explicit.add(declared[1])
+    invalid = {
+        ref
+        for ref in explicit
+        if ref.partition('/')[0] not in STYLES or ref.partition('/')[2] not in edi
+    }
+    if invalid:
+        raise SystemExit(f'Unknown Edi icons: {sorted(invalid)}')
     if used - available:
         raise SystemExit(
             f'Missing fa5 icons, add to render_fa5_icons.py: {sorted(used - available)}'
@@ -1106,12 +1129,13 @@ def _feedback_dialog_texts(qml: str) -> dict:
         'close': close,
         'files': files,
         'contact': contact,
-        'message': one(
-            r'areaObjectName: "feedback\.text"[^}]*?placeholderText: qsTr\("([^"]+)"\)',
-            'the message prompt',
-        )
-        .group(1)
-        .replace(r'\n', ' '),  # the app's line break; the site's field wraps by itself
+        'message': json.loads(
+            one(
+                r'areaObjectName: "feedback\.text"[^}]*?'
+                r'placeholderText: qsTr\(("(?:[^"\\]|\\.)+")\)',
+                'the message prompt',
+            ).group(1)
+        ),
         'privacy': f'{privacy.group(1)} {privacy.group(2)}',
     }
 
@@ -1146,6 +1170,47 @@ def _write_feedback_form(built: Path) -> None:
 # A stylesheet or script with a hand-set version, in a configuration list or a template link.
 HAND_VERSION = re.compile(r'\.(?:css|js)(?:[\'"]\s*\|\s*url\s*\}\})?\?v=')
 ASSET_LINK = re.compile(r'(?P<attr>href|src)="(?P<url>[^"?#:]+\.(?:css|js))(?:\?v=[^"#]*)?"')
+ICON_CHARACTER = re.compile(r'(?:[\ue000-\uf8ff]|&(?:amp;)?#(?P<decimal>\d{5});)[ \t]*')
+PLAIN_NAV_TITLE = re.compile(
+    r'(?P<opening><title>|data-md-component="header-topic">\s*<span class="md-ellipsis">\s*'
+    r'|class="md-footer__title">\s*<span class="md-footer__direction">[^<]*</span>'
+    r'\s*<div class="md-ellipsis">\s*'
+    r'|class="md-footer__link md-footer__link--(?:prev|next)" aria-label=")'
+    r'(?P<title>[^<"]+)'
+)
+
+
+def _without_icon_characters(text: str) -> str:
+    """Drop icon font characters from text whose icon markup was stripped by Zensical."""
+
+    def replace(match: re.Match) -> str:
+        decimal = match['decimal']
+        if decimal is None or 0xE000 <= int(decimal) <= 0xF8FF:
+            return ''
+        return match[0]
+
+    return ICON_CHARACTER.sub(replace, text)
+
+
+def _clean_navigation_icons(built: Path) -> None:
+    """Keep stripped icon characters out of page titles, navigation labels and search."""
+    for page in built.rglob('*.html'):
+        text = page.read_text(encoding='utf-8')
+        changed = PLAIN_NAV_TITLE.sub(
+            lambda match: match['opening'] + _without_icon_characters(match['title']), text
+        )
+        if changed != text:
+            page.write_text(changed, encoding='utf-8')
+
+    search = built / 'search.json'
+    data = json.loads(search.read_text(encoding='utf-8'))
+    for item in data['items']:
+        item['title'] = _without_icon_characters(item['title']).strip()
+        item['text'] = _without_icon_characters(item['text'])
+        item['path'] = [_without_icon_characters(title).strip() for title in item['path']]
+    search.write_text(
+        json.dumps(data, ensure_ascii=False, separators=(',', ':')), encoding='utf-8'
+    )
 
 
 def _check_hand_versions(name: str) -> None:
@@ -1222,6 +1287,7 @@ def _build_concept(
             shutil.copyfile(source, built / 'assets' / source.name)
         _check_catalogue(built)
         _check_parameter_reference(built)
+        _clean_navigation_icons(built)
     _version_assets(built)
     assembled = output if name == 'surfaces' else output / name
     if assembled.exists() and name != 'surfaces':
@@ -1328,6 +1394,7 @@ def main() -> None:  # noqa: PLR0915 - the build, step by step
     args = parser.parse_args()
     if args.require_outputs and args.no_notebooks:
         parser.error('--require-outputs and --no-notebooks exclude each other')
+    write_icon_templates()
     _render_sources()
     if args.base_url:
         args.base_url = _normalized_base_url(parser, args.base_url)

@@ -5,7 +5,7 @@
 set -u
 style=(check format-check entity-path-check)
 policy=(weakref-policy tutorial-exclusions tutorial-code notebook-outputs wheel-packages report-pattern-panes
-        generated-regions category-census-check parameter-links-check issue-forms no-isodistort-check skill-ui-ids)
+        generated-regions motif-sync-test category-census-check parameter-links-check issue-forms no-isodistort-check skill-ui-ids)
 case "${1:-all}" in
     style) tasks=("${style[@]}") ;;
     policy) tasks=("${policy[@]}") ;;
@@ -31,6 +31,11 @@ if [ "${1:-all}" != style ]; then
         status=1
         failed+=(ci-shape)
     fi
+    if ! PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 pixi run --skip-deps python -m pytest --noconftest \
+        -o addopts= tests/fixtures/ci/check_cadence.py tests/fixtures/ci/check_workflow_conditions.py -q; then
+        status=1
+        failed+=(ci-cadence)
+    fi
     if ! "${with[@]}" tools/docs/app_builtin_tutorials.py --check; then
         status=1
         failed+=(built-in-tutorials)
@@ -49,6 +54,15 @@ if [ "${1:-all}" != style ]; then
         echo "lint: use secrets.CRYSTA_READ_KEY, not ENHANTICA_APP_KEY" >&2
         status=1
         failed+=(app-key-name)
+    fi
+fi
+# edi's icon copies against motif's build at the pinned commit (ADR-0127). A fork's pull request cannot read
+# motif, so CI sets MOTIF_OFFLINE there and only the pin's hashes are compared.
+if [ "${1:-all}" != style ]; then
+    if [ -n "${MOTIF_OFFLINE:-}" ]; then motif=(--offline); else motif=(); fi
+    if ! pixi run motif-check "${motif[@]}"; then
+        status=1
+        failed+=(motif-check)
     fi
 fi
 for task in "${tasks[@]}"; do

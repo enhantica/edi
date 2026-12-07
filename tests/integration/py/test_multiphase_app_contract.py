@@ -90,11 +90,12 @@ def test_phase_capture_requires_real_shared_grouping(decoy):
 def test_shared_block_selector_has_bounded_square_icon_steps_and_file_labels():
     selector = code('app/qml/Components/BlockSelector.qml')
     model = code('app/src/project_view_model.cpp')
-    assert 'arrow-circle-up' in selector and 'arrow-circle-down' in selector, (
-        'The shared selector must use the circled arrow style of Continue'
-    )
     buttons = re.findall(r'EaElements.SideBarButton\s*\{(.*?)\n    \}', selector, re.DOTALL)
     assert len(buttons) == 2, 'Both steps must use the regular sidebar button component'
+    assert all(
+        f'fontIcon: "ed:{glyph}"' in button
+        for button, glyph in zip(buttons, ('previous-experiment', 'next-experiment'), strict=True)
+    ), 'Previous and next must use the corresponding Motif step glyph'
     assert all(
         'width: EaStyle.Sizes.comboBoxHeight' in button
         and 'height: EaStyle.Sizes.comboBoxHeight' in button

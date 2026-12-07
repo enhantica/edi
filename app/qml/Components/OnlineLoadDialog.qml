@@ -63,24 +63,6 @@ AppDialog {
     width: Math.min(implicitWidth, parent ? Math.floor(parent.width * 0.95) : implicitWidth)
     contentHeight: column.implicitHeight
 
-    property real tutorialSpaceAfterRows: 0
-
-    function makeTutorialSpace(target, space) {
-        if (!parent || height + space + spacing > parent.height - 2 * EaStyle.Sizes.fontPixelSize)
-            return false;
-        for (let item = target; item; item = item.parent) {
-            if (item === results) {
-                tutorialSpaceAfterRows = space;
-                return true;
-            }
-        }
-        return false;
-    }
-
-    function clearTutorialSpace() {
-        tutorialSpaceAfterRows = 0;
-    }
-
     // Moves whenever the fields are rebuilt (a source change, the collection's values arriving), so each field reads
     // its options again.
     property int fieldsRevision: 0
@@ -344,11 +326,6 @@ AppDialog {
         // the kind's third field; for experiments and data Technique and Instrument; then Search and Clear, each as wide
         // as a column, and the search's message.
         readonly property real cellWidth: (width - 2 * EaStyle.Sizes.fontPixelSize) / 3
-        Item {
-            width: column.width
-            height: AppState.tutorialSpaceFor("onlineFields")
-            visible: height > 0
-        }
         Row {
             spacing: EaStyle.Sizes.fontPixelSize
             EaElements.ComboBox {
@@ -412,7 +389,7 @@ AppDialog {
                 objectName: "onlineLoad.search"
                 // Search and Clear share the first column (the owner, 2026-11-04).
                 width: (column.cellWidth - EaStyle.Sizes.fontPixelSize) / 2
-                fontIcon: "search"
+                fontIcon: "ed:search"
                 text: dialog.search.busy && dialog.selectedRow < 0 ? qsTr("Searching…") : qsTr("Search")
                 enabled: !dialog.search.busy && dialog.search.sourceId !== ""
                 ToolTip.text: qsTr("Search the selected source with the fields above; empty fields do not filter")
@@ -421,7 +398,7 @@ AppDialog {
             EaElements.SideBarButton {
                 objectName: "onlineLoad.clear"
                 width: (column.cellWidth - EaStyle.Sizes.fontPixelSize) / 2
-                fontIcon: "eraser"
+                fontIcon: "ed:eraser"
                 text: qsTr("Clear")
                 enabled: !dialog.search.busy
                 ToolTip.text: qsTr("Empty the fields and the results; the next search starts afresh")
@@ -455,7 +432,7 @@ AppDialog {
                     objectName: "onlineLoad.alternative"
                     visible: dialog.search.unreachable && dialog.search.alternativeId !== ""
                     width: parent.width
-                    fontIcon: "cloud-download-alt"
+                    fontIcon: "ed:updates"
                     text: qsTr("%1 cannot be reached: search %2").arg(dialog.search.sourceName).arg(dialog.search.alternativeName)
                     onClicked: {
                         dialog.search.useAlternative();
@@ -463,12 +440,6 @@ AppDialog {
                     }
                 }
             }
-        }
-
-        Item {
-            width: column.width
-            height: AppState.tutorialSpaceFor("onlineResults")
-            visible: height > 0
         }
 
         // The count above the table, for every search (the owner, 2026-11-04).
@@ -662,17 +633,11 @@ AppDialog {
             EaElements.Button {
                 id: retry
                 objectName: "onlineLoad.retry"
-                fontIcon: "redo"
+                fontIcon: "ed:retry"
                 visible: dialog.search.chunkError !== ""
                 text: qsTr("Retry")
                 onClicked: dialog.search.loadMore()
             }
-        }
-
-        Item {
-            width: column.width
-            height: dialog.tutorialSpaceAfterRows
-            visible: height > 0
         }
 
         // Close and Load, as the app's dialogs place their actions.
@@ -682,14 +647,14 @@ AppDialog {
             spacing: EaStyle.Sizes.fontPixelSize
             EaElements.Button {
                 objectName: "onlineLoad.close"
-                fontIcon: "times"
+                fontIcon: "ed:close"
                 text: qsTr("Close")
                 onClicked: dialog.close()
             }
             EaElements.Button {
                 objectName: "onlineLoad.load"
                 visible: dialog.selectedRows.length > 1
-                fontIcon: "cloud-download-alt"
+                fontIcon: "ed:updates"
                 enabled: dialog.canLoad
                 text: dialog.search.busy ? qsTr("Loading…") : qsTr("Load %1").arg(dialog.selectedRows.length)
                 ToolTip.text: dialog.kind === "structure" ? qsTr("Load the selected structure into the project") : dialog.kind === "experiment" ? qsTr("Open the selected experiment in the project, with the structures it links") : dialog.targetExperiment !== null ? qsTr("Load the selected pattern into %1").arg(dialog.targetExperiment.name) : qsTr("Create an experiment from the selected data")

@@ -242,8 +242,8 @@ void ParameterFilterModel::refresh() {
             });
             datablocks.append(key);
             datablock_groups.append(CategoryGroup{key, QStringLiteral("%1 (%2)").arg(row.block).arg(count),
-                                                  kind == QLatin1String("structure") ? QStringLiteral("layer-group")
-                                                                                     : QStringLiteral("microscope"),
+                                                  kind == QLatin1String("structure") ? QStringLiteral("ed:structure")
+                                                                                     : QStringLiteral("ed:experiment"),
                                                   false, static_cast<int>(count), kind, row.block});
         }
     }
@@ -281,7 +281,7 @@ void ParameterFilterModel::refresh() {
     add({}, tr("All categories"), {});
     for (const QString& kind : {QStringLiteral("structure"), QStringLiteral("experiment")}) {
         add(QLatin1Char('@') + kind, kind == QLatin1String("structure") ? tr("Structure") : tr("Experiment"),
-            kind == QLatin1String("structure") ? QStringLiteral("layer-group") : QStringLiteral("microscope"), true);
+            kind == QLatin1String("structure") ? QStringLiteral("ed:structure") : QStringLiteral("ed:experiment"), true);
         QStringList seen;
         for (const Row& row : scoped) {
             if (row.kind != kind || seen.contains(row.category)) continue;

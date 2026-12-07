@@ -23,7 +23,6 @@ EaComponents.SideBarColumn {
     // False on a page without Continue (Report), or while the Continue area is hidden: nothing is drawn over the
     // text view's bottom.
     property bool underContinue: AppState.continueAreaShown
-    readonly property real tutorialSpaceAboveView: shown ? AppState.tutorialSpaceFor("textView") : 0
 
     readonly property bool everything: Preferences.textShow === "everything"
     // Everything shows the whole file; Editable only the categories the user sets.
@@ -90,16 +89,11 @@ EaComponents.SideBarColumn {
     // width, from the top of the tab's view — under the tab bar, or under the shared block selector — down to
     // the sidebar's bottom, with no border of its own. Continue, a pill with its own background, floats over
     // it, and the text scrolls clear of it.
-    Item {
-        width: tab.width
-        height: tab.tutorialSpaceAboveView
-    }
-
     Rectangle {
         id: container
 
         width: tab.width
-        height: Math.max(AppSizes.textViewMinimumHeight, tab.height - tab.tutorialSpaceAboveView)
+        height: Math.max(AppSizes.textViewMinimumHeight, tab.height)
         color: EaStyle.Colors.textViewBackground
         Behavior on color {
             EaAnimations.ThemeChange {}
@@ -135,7 +129,7 @@ EaComponents.SideBarColumn {
                 objectName: "text.apply"
                 enabled: tab.editable && tab.dirty
                 alert: true
-                fontIcon: "check"
+                fontIcon: "ed:files-whose-fit-converged"
                 // What it does, or why it cannot: one text, which the button shows disabled too.
                 toolTip: tab.everything ? qsTr("Switch Show to Editable to edit the text") : !tab.dirty ? qsTr("Edit the text to apply it") : qsTr("Apply the edited text to the project")
                 onClicked: tab.applyEdit()
@@ -171,10 +165,6 @@ EaComponents.SideBarColumn {
         Item {
             id: textFrame
             anchors.fill: parent
-            anchors.topMargin: {
-                const space = tab.shown ? AppState.tutorialSpaceFor("textShow") : 0;
-                return space > 0 ? controls.y + controls.height + space : 0;
-            }
         }
         Flickable {
             id: textView

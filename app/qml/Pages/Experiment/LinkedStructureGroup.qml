@@ -94,7 +94,7 @@ Column {
             IconCell {
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `linkedStructure.color.${row.index}`
-                icon: "layer-group"
+                icon: ParameterNames.categoryIcon("linked_structure", "")
                 iconColor: AppColors.structure(row.colorIndex)
                 toolTip: qsTr("Calculated pattern color")
             }
@@ -204,7 +204,7 @@ Column {
             EaComponents.ListViewButton {
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `linkedStructure.enabled.${row.index}`
-                fontIcon: row.model.enabled ? "toggle-on" : "toggle-off"
+                fontIcon: row.model.enabled ? "ed:enable-an-item" : "ed:disable-an-item"
                 ToolTip.text: row.model.enabled ? qsTr("Disable this linked structure") : qsTr("Enable this linked structure")
                 onClicked: group.rows.setEnabled(row.index, !row.model.enabled)
             }
@@ -212,7 +212,7 @@ Column {
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `linkedStructure.remove.${row.index}`
                 enabled: group.rows !== null && group.rows.canRemove
-                fontIcon: "minus-circle"
+                fontIcon: "ed:fit-skipped-or-superseded"
                 ToolTip.text: qsTr("Remove this linked structure")
                 onClicked: group.rows.remove(row.index)
             }
@@ -233,7 +233,7 @@ Column {
             objectName: "linkedStructure.append"
             width: linkButtons.buttonWidth
             enabled: group.rows !== null && group.rows.canAppend
-            fontIcon: "plus-circle"
+            fontIcon: "ed:add-an-item"
             text: qsTr("Add linked structure")
             ToolTip.text: enabled ? "" : qsTr("Every structure of the project is linked already: create or load another on the Structure page")
             onClicked: group.rows.append()
@@ -249,7 +249,7 @@ Column {
                 objectName: "linkedStructure.estimate"
                 width: parent.width
                 enabled: group.rows !== null && linkButtons.measured
-                fontIcon: "magic"
+                fontIcon: "ed:estimate-automatically"
                 text: qsTr("Estimate")
                 ToolTip.text: linkButtons.measured ? qsTr("Scale the linked structures to the measured peak heights") : qsTr("Estimate needs measured data: load data into this experiment first")
                 onClicked: group.rows.estimateScale()

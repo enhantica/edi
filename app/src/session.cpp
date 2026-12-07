@@ -1853,7 +1853,7 @@ void Session::fetchTutorialFiles(const std::function<void(const QList<QPair<QStr
     (*step)(0);
 }
 
-int Session::stageTutorialFiles() {
+int Session::stageTutorialFiles(bool includeInputs) {
     // Each request stages into a folder of its own, written only while it is the current request: a late reply to an
     // earlier one can neither overwrite the files a newer one staged nor answer (edi ADR-0069 operations).
     auto operation = std::make_shared<TutorialFilesOperation>();
@@ -1864,7 +1864,7 @@ int Session::stageTutorialFiles() {
                                           .arg(operation->request));
     tutorial_staging_ = operation;
     // The reply always arrives after this returns, so the caller holds the request before any answer naming it.
-    fetchTutorialFiles([this, operation](const QList<QPair<QString, QByteArray>>& fetched, const QString& failure) {
+    const auto finish = [this, operation](const QList<QPair<QString, QByteArray>>& fetched, const QString& failure) {
         QMetaObject::invokeMethod(
             this,
             [this, operation, files = fetched, error = failure] {
@@ -1893,7 +1893,11 @@ int Session::stageTutorialFiles() {
                 emit tutorialFilesStaged(request, QUrl::fromLocalFile(folder));
             },
             Qt::QueuedConnection);
-    });
+    };
+    if (includeInputs)
+        fetchTutorialFiles(finish);
+    else
+        finish({}, {});
     return operation->request;
 }
 

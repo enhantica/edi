@@ -131,7 +131,7 @@ Column {
                             anchors.verticalCenter: parent.verticalCenter
                             segments: [
                                 {
-                                    "icon": row.fractX ? row.fractX.categoryIcon : "",
+                                    "icon": row.fractX ? ParameterNames.categoryIcon(row.fractX.category, row.fractX.categoryIcon) : "",
                                     "color": AppColors.element(row.typeSymbol)
                                 },
                                 {
@@ -157,7 +157,7 @@ Column {
                         contentItem: IconLine {
                             segments: [
                                 {
-                                    "icon": row.fractX ? row.fractX.categoryIcon : "",
+                                    "icon": row.fractX ? ParameterNames.categoryIcon(row.fractX.category, row.fractX.categoryIcon) : "",
                                     "color": AppColors.element(typeEntry.modelData)
                                 },
                                 {
@@ -230,7 +230,7 @@ Column {
             EaComponents.ListViewButton {
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `atomSite.remove.${row.index}`
-                fontIcon: "minus-circle"
+                fontIcon: "ed:fit-skipped-or-superseded"
                 ToolTip.text: qsTr("Remove this atom site")
                 onClicked: group.sites.remove(row.index)
             }
@@ -255,14 +255,14 @@ Column {
         EaElements.SideBarButton {
             id: appendButton
             objectName: "atomSites.append"
-            fontIcon: "plus-circle"
+            fontIcon: "ed:add-an-item"
             text: buttons.wholeLabels ? qsTr("Append new atom site") : qsTr("Append")
             onClicked: group.sites.append()
         }
         EaElements.SideBarButton {
             objectName: "atomSites.duplicate"
             enabled: table.currentIndex >= 0 || (group.sites && group.sites.count > 0)
-            fontIcon: "clone"
+            fontIcon: "ed:duplicate-an-item"
             text: buttons.wholeLabels ? qsTr("Duplicate selected atom site") : qsTr("Duplicate")
             ToolTip.text: enabled ? "" : qsTr("Nothing to duplicate: add an atom site first")
             onClicked: group.sites.duplicate(Math.max(table.currentIndex, 0))

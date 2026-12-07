@@ -14,11 +14,28 @@ import shutil
 from itertools import starmap
 from pathlib import Path
 
-from checks.gui_capture import validate_bundle
+import yaml
+from checks.gui_capture import local_file, read_json, validate_bundle
+from icon_fonts import STYLES
 from render_interfaces import screenshot_radius
 
 ROOT = Path(__file__).resolve().parent
 DOCS = ROOT / 'surfaces/docs'
+# Older capture sidecars record these controls with their former Font Awesome glyphs.
+CAPTURE_ICON_OVERRIDES = {
+    'project.create': 'add-an-item',
+    'project.load': 'upload',
+    'project.saveAs': 'save-project-as',
+    'structures.create': 'add-an-item',
+    'structures.load': 'upload',
+    'structures.duplicate': 'duplicate-an-item',
+    'experiments.create': 'add-an-item',
+    'experiments.load': 'upload',
+    'group.fit_result': 'fit-converged',
+    'group.fit_result_bank': 'fit-converged',
+    'group.fit_result_phase': 'fit-converged',
+    'report.save': 'download',
+}
 LABELS = {
     'appBar': (
         'Workflow navigation',
@@ -368,10 +385,15 @@ def region_path(parts: list[list[float]], inset: float = 1, radius: float = 4) -
     return ' '.join(commands) + ' Z'
 
 
-def gui_icon(item: dict) -> str:
+def gui_icon(target: str, item: dict) -> str:
     name = item.get('icon', '')
     if not name:
         return ''
+    prefix, _, slug = name.partition(':')
+    if prefix in STYLES:
+        return f':{prefix}-{slug}: '
+    if target in CAPTURE_ICON_OVERRIDES:
+        return f':ed-{CAPTURE_ICON_OVERRIDES[target]}: '
     glyphs = json.loads((DOCS / 'assets/gui-icons/glyphs.json').read_text())
     code = ord(name) if len(name) == 1 and 0xE000 <= ord(name) <= 0xF8FF else glyphs.get(name)
     if code is None:
@@ -504,7 +526,7 @@ def _interactive_figure(
             (
                 area_icon(highlight_area(meta, target, scene['page']))
                 if view == 'layout'
-                else gui_icon(item)
+                else gui_icon(target, item)
             )
             + html.escape(title),
             figure(
@@ -704,8 +726,8 @@ def guide_figures(
         titles = []
         for title, identity in scenes.items():
             meta = by_id[identity]['layout']
-            item = meta['items'][meta['highlights'][0]]
-            titles.append(gui_icon(item) + html.escape(title))
+            target = meta['highlights'][0]
+            titles.append(gui_icon(target, meta['items'][target]) + html.escape(title))
         figures = [viewer(list(zip(titles, figures, strict=True)))]
     return figures
 
@@ -995,20 +1017,15 @@ messages after importing data or when an operation is refused.
         )
     )
     gallery += (
-        '\n### :fa5-home: Home\n\nStart an analysis, learn the interface through '
+        '\n### :ed-home: Home\n\nStart an analysis, learn the interface through '
         'built-in tutorials, read about EasyDiffraction, open the documentation or get in '
         'touch.\n\n'
     )
     gallery += figure(by_id['01-home'], view='workflow', description='Home overview')
-    for name in ['project', 'structure', 'experiment', 'analysis', 'report']:
-        icon = {
-            'project': 'archive',
-            'structure': 'layer-group',
-            'experiment': 'microscope',
-            'analysis': 'calculator',
-            'report': 'clipboard-list',
-        }[name]
-        gallery += f'\n### :fa5-{icon}: {name.title()}\n'
+    config = yaml.load((ROOT / 'surfaces/mkdocs.yml').read_text(), Loader=yaml.BaseLoader)
+    for title, icon in config['extra']['workflow_icons'].items():
+        name = title.lower()
+        gallery += f'\n### :{icon.replace("/", "-")}: {title}\n'
         modes = [scene for scene in scenes if scene['page'] == name and scene['sidebar']]
         gallery += viewer(_page_panes(name, modes, by_id, manifest))
     (DOCS / 'application/workspace.md').write_text(
@@ -1071,13 +1088,14 @@ def load_scenes(folder: str) -> list[dict]:
 
 def copy_dark(bundle: Path, folder: str) -> None:
     """Keep only a dark bundle's images, with hashes for cache-busting and checks."""
-    manifest = json.loads((bundle / 'manifest.json').read_text())
+    manifest = read_json(bundle / 'manifest.json')
+    scenes = [scene for scene in manifest['scenes'] if scene['status'] == 'captured']
+    for scene in scenes:
+        read_json(local_file(bundle, scene['metadata']))
     target = DOCS / 'assets/gui' / folder / 'dark'
     target.mkdir(parents=True, exist_ok=True)
     hashes = {}
-    for scene in manifest['scenes']:
-        if scene['status'] != 'captured':
-            continue
+    for scene in scenes:
         data = (bundle / scene['image']).read_bytes()
         (target / scene['image']).write_bytes(data)
         hashes[scene['image']] = hashlib.sha256(data).hexdigest()

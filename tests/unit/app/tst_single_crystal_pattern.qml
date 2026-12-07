@@ -235,9 +235,9 @@ Item {
                 const icon = label.segments.find(part => part.icon !== undefined);
                 verify(icon !== undefined, "Each actual Bragg label exposes its powder structure or magnetic icon");
                 icons.push(icon.icon);
-                verify(Qt.colorEqual(icon.color, colours[icon.icon === "magnet" ? 1 : 0]), "The actual Bragg tick label uses its independently approved powder contribution colour");
+                verify(Qt.colorEqual(icon.color, colours[icon.icon === "ed:magnetic-form-factors" ? 1 : 0]), "The actual Bragg tick label uses its independently approved powder contribution colour");
             }
-            verify(icons.includes("layer-group") && (!data.magnetic || icons.includes("magnet")), "Actual Bragg rows distinguish nuclear and magnetic by the powder icons");
+            verify(icons.includes("ed:structure") && (!data.magnetic || icons.includes("ed:magnetic-form-factors")), "Actual Bragg rows distinguish nuclear and magnetic by the powder icons");
             verify(findChild(pattern, "chart.view.residual").visible, "Measured minus calculated has its own residual pane");
             const residual = Render.series(pattern).find(item => item.objectName === "chart.series.residual.bars.top" || item.objectName === "chart.series.resid.band.top");
             verify(residual !== undefined && residual.count > 0, "The residual is rendered as bars, including in calculated line mode");
@@ -300,7 +300,7 @@ Item {
             const rowFor = key => Render.descendants(legend).find(item => item.objectName === "chart.legend.entry" && item.visible && item.key === key);
             for (const key of keys) {
                 const entry = rowFor(key);
-                verify(entry.segments.some(part => part.icon === (entry.magnetic ? "magnet" : "layer-group")), "Each actual contribution legend row uses the powder structure or magnetic icon");
+                verify(entry.segments.some(part => part.icon === (entry.magnetic ? "ed:magnetic-form-factors" : "ed:structure")), "Each actual contribution legend row uses the powder structure or magnetic icon");
                 const area = contribution(reference.rows, entry.magnetic, true, "q");
                 verify(area !== undefined, "A contribution legend row has actual drawn contribution strokes before it is hidden");
                 click(entry);

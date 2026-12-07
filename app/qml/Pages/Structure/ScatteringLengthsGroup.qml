@@ -89,7 +89,7 @@ Column {
             EaComponents.ListViewButton {
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `scatteringLength.remove.${row.index}`
-                fontIcon: "minus-circle"
+                fontIcon: "ed:fit-skipped-or-superseded"
                 ToolTip.text: qsTr("Remove this scattering length")
                 onClicked: group.lengths.remove(row.index)
             }
@@ -99,7 +99,7 @@ Column {
     EaElements.SideBarButton {
         objectName: "scatteringLengths.append"
         wide: true  // the row to itself, as the original's append actions fill theirs
-        fontIcon: "plus-circle"
+        fontIcon: "ed:add-an-item"
         text: qsTr("Append a scattering length")
         onClicked: group.lengths.append()
     }

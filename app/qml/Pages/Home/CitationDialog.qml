@@ -24,20 +24,20 @@ InfoDialog {
         InfoDialog.InfoButton {
             objectName: "citation.doi"
             visible: (dialog.citation.doiUrl ?? "") !== ""
-            fontIcon: "external-link-alt"
+            fontIcon: "ed:external-link"
             text: qsTr("DOI")
             ToolTip.text: dialog.citation.doiUrl ?? ""
             onClicked: Qt.openUrlExternally(dialog.citation.doiUrl)
         },
         InfoDialog.InfoButton {
             objectName: "citation.copy.text"
-            fontIcon: "copy"
+            fontIcon: "ed:copy-to-clipboard"
             text: qsTr("Copy as text")
             onClicked: ApplicationInfo.copyText(dialog.citation.text ?? "")
         },
         InfoDialog.InfoButton {
             objectName: "citation.copy.bibtex"
-            fontIcon: "copy"
+            fontIcon: "ed:copy-to-clipboard"
             text: qsTr("Copy as BibTeX")
             onClicked: ApplicationInfo.copyText(dialog.citation.bibtex ?? "")
         }

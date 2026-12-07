@@ -160,7 +160,7 @@ Item {
         EaElements.SideBarButton {
             objectName: "home.start"
             anchors.horizontalCenter: parent.horizontalCenter
-            fontIcon: "rocket"
+            fontIcon: "ed:start"
             text: qsTr("Start")
             onClicked: AppState.open(AppState.Page.Project)
         }
@@ -182,26 +182,26 @@ Item {
 
                 IconLink {
                     objectName: "home.tutorials"
-                    fontIcon: "graduation-cap"
+                    fontIcon: "ed:tutorials"
                     text: qsTr("Tutorials")
                     onClicked: tutorialsDialog.open()
                 }
                 // A web page: the icon says it opens outside the app.
                 IconLink {
                     objectName: "home.documentation"
-                    fontIcon: "external-link-alt"
+                    fontIcon: "ed:external-link"
                     text: qsTr("Documentation")
                     onClicked: Qt.openUrlExternally(ApplicationInfo.docsUrl)
                 }
                 IconLink {
                     objectName: "home.changes"
-                    fontIcon: "bullhorn"
+                    fontIcon: "ed:whats-new"
                     text: qsTr("What's new")
                     onClicked: AppState.whatsNewRequested()
                 }
                 IconLink {
                     objectName: "home.cite"
-                    fontIcon: "quote-right"
+                    fontIcon: "ed:how-to-cite"
                     text: qsTr("How to cite")
                     onClicked: citationDialog.open()
                 }
@@ -213,27 +213,27 @@ Item {
 
                 IconLink {
                     objectName: "home.feedback"
-                    fontIcon: "comments"
+                    fontIcon: "ed:feedback"
                     text: qsTr("Help and feedback")
                     onClicked: AppState.feedbackRequested("feedback", "")
                 }
                 // The likes bar on demand, whatever its timing rule.
                 IconLink {
                     objectName: "home.likes"
-                    fontIcon: "heart"
+                    fontIcon: "ed:enjoying-easydiffraction"
                     text: qsTr("Enjoying %1?").arg(ApplicationInfo.name)
                     onClicked: AppState.likesRequested()
                 }
                 IconLink {
                     objectName: "home.survey"
-                    fontIcon: "external-link-alt"
+                    fontIcon: "ed:external-link"
                     text: qsTr("Take the user survey")
                     ToolTip.text: qsTr("About 10–15 minutes")
                     onClicked: Qt.openUrlExternally(ApplicationInfo.docsUrl + "about/survey/")
                 }
                 IconLink {
                     objectName: "home.about"
-                    fontIcon: "info-circle"
+                    fontIcon: "ed:info"
                     text: qsTr("About %1").arg(ApplicationInfo.name)
                     onClicked: EaGlobals.Vars.showAppAboutDialog = true
                 }

@@ -53,18 +53,11 @@ AppDialog {
     contentWidth: Math.max(listArea.width, agreementArea.width)
     // As wide as its tables and an em on each side (D1).
     leftPadding: EaStyle.Sizes.fontPixelSize
-    rightPadding: tutorialTrailingContentAtEdge ? EaStyle.Sizes.fontPixelSize / 2 : EaStyle.Sizes.fontPixelSize
+    rightPadding: leftPadding
     // From the content alone. The base also takes the title's and the buttons' widths, which follow the dialog's own
     // width, so a content width that changes as results arrive was a binding loop. Both are narrower than the tables.
     implicitWidth: contentWidth + leftPadding + rightPadding
     contentHeight: agreementArea.y + agreementArea.height
-
-    function makeTutorialSpace(target: Item, space: real): bool {
-        if (dialog.tutorialTrailingContentAtEdge || !target?.objectName.startsWith("fit.results.value."))
-            return false;
-        dialog.tutorialTrailingContentAtEdge = true;
-        return true;
-    }
 
     // The agreement factors (edi ADR-0045), below the summary: one column per factor, one row per dataset.
     readonly property FitAgreementModel agreement: dialog.results ? dialog.results.agreement : null
@@ -87,7 +80,7 @@ AppDialog {
         });
     }
     // A phase factor's structure header: its icon and the gap before the name.
-    readonly property real structureIconWidth: EaStyle.Sizes.fontPixelSize * 1.2
+    readonly property real structureIconWidth: EaStyle.Sizes.mediumIconPixelSize
     readonly property real structureIconSpacing: EaStyle.Sizes.fontPixelSize * 0.25
     function columnWidth(index) {
         return index >= 0 && index < columnWidths.length ? columnWidths[index] : 0;
@@ -140,7 +133,7 @@ AppDialog {
         EaElements.Button {
             objectName: "fit.results.evolution"
             visible: dialog.scan
-            fontIcon: "chart-line"
+            fontIcon: "ed:evolution"
             text: qsTr("Show evolution")
             DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
             onClicked: ApplicationInfo.fitResultsShowEvolution()
@@ -166,9 +159,12 @@ AppDialog {
             EaElements.Label {
                 id: outdatedIcon
                 anchors.verticalCenter: parent.verticalCenter
-                font.family: EaStyle.Fonts.iconsFamily
+                readonly property var resolvedIcon: EaStyle.Fonts.icon("ed:outdated-fit-result")
+                font.family: resolvedIcon.family
+                font.styleName: resolvedIcon.style
+                font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
                 color: EaStyle.Colors.orange
-                text: "history"
+                text: resolvedIcon.text
             }
             EaElements.Label {
                 id: outdatedText
@@ -282,8 +278,7 @@ AppDialog {
 
         readonly property bool shown: agreementTable.sourceModel !== null && agreementTable.sourceModel.count > 0
         // A long dataset list scrolls inside the table, so the dialog stays on the screen.
-        // Leave the summary and OK above the status bar when many banks fill a short window.
-        readonly property int maxRows: AppState.tutorialRunning && Window.window && Window.window.height <= 50 * EaStyle.Sizes.fontPixelSize && (dialog.agreement?.count ?? 0) >= 6 ? 3 : 8
+        readonly property int maxRows: 8
         readonly property real tableHeight: Math.min(agreementTable.contentHeight, agreementTable.headerItem ? agreementTable.headerItem.height + EaStyle.Sizes.tableRowHeight * maxRows : agreementTable.contentHeight)
 
         // The table at its full width: the dataset column sized as a text (ADR-0103 rule 4), each factor its own
@@ -292,15 +287,13 @@ AppDialog {
         // Any room beyond the natural table width belongs to the dataset column.
         readonly property real datasetColumnWidth: datasetWidth + Math.max(0, width - naturalWidth)
         readonly property real naturalWidth: AppSizes.iconOnlyColumnWidth + datasetWidth + dialog.columnWidths.reduce((sum, w) => sum + w, 0) + (dialog.factorColumns.length + 1) * EaStyle.Sizes.tableColumnSpacing + 2 * agreementTable.rowPadding + 2 * EaStyle.Sizes.borderThickness
-        // Scroll wider agreement tables. During a tutorial leave a side rail for the 12 em card and its arrow.
-        // Keep the summary table at its natural width so its labels and values remain visible.
+        // Scroll wider agreement tables.
         readonly property real widthCap: {
             if (!Window.window)
                 return naturalWidth;
             const em = EaStyle.Sizes.fontPixelSize;
             const available = Window.window.width - dialog.leftPadding - dialog.rightPadding;
-            const normal = Math.max(0, available - 4 * em);
-            return AppState.tutorialRunning ? Math.min(normal, Math.max(listArea.naturalWidth, available - 15 * em)) : normal;
+            return Math.max(0, available - 4 * em);
         }
         readonly property bool scrolls: naturalWidth > widthCap
 
@@ -409,7 +402,7 @@ AppDialog {
 
                                 IconCell {
                                     width: dialog.structureIconWidth
-                                    icon: "layer-group"
+                                    icon: "ed:structure"
                                     iconColor: factorHeader.modelData.place >= 0 ? AppColors.structure(factorHeader.modelData.place) : ""
                                 }
                                 EaComponents.ListViewLabel {
@@ -439,7 +432,7 @@ AppDialog {
                     // The global row keeps an empty icon cell, so its cells stay in the dataset rows' columns.
                     IconCell {
                         horizontalAlignment: Text.AlignHCenter
-                        icon: datasetRow.place >= 0 ? "microscope" : ""
+                        icon: datasetRow.place >= 0 ? "ed:experiment" : ""
                         iconColor: datasetRow.place >= 0 ? AppColors.experiment(datasetRow.place) : ""
                     }
                     EaComponents.ListViewLabel {

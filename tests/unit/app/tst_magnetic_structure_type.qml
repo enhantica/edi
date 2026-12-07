@@ -206,21 +206,17 @@ TestCase {
         const fields = [[".name_uni", "Name UNI", "Pnma.1"], [".number_og", "Number OG", "62.1.502"], [".name_og", "Name OG", "Pnma"], [".point_group_name_uni", "Point group name UNI", "mmm.1"], [".point_group_number_litvin", "Point group number Litvin", "8.1.24"]];
         verify(!Render.descendants(main).some(item => item.visible && fields.some(row => identifies(item, row[0]))), "Derived symbols have no duplicate fields under the Main BNS selector");
         const extra = groups("extras");
-        for (const owner of extra)
-            owner.collapsed = false;
-        verify(waitForPolish(app.contentItem), "Extra builds every derived-symbol field before discovery");
-        const owners = [];
+        verify(!extra.some(owner => owner.categoryId === "space_group_magn_symbols"),
+               "The magnetic symbol readouts appear only on Info");
+        const symbols = group("space_group_magn_symbols", "info");
+        verify(waitForPolish(symbols), "Info builds the magnetic symbol readouts before discovery");
         for (const row of fields) {
-            const matching = extra.filter(owner => Render.descendants(owner).some(item => item.visible && identifies(item, row[0])));
-            compare(matching.length, 1, "Extra displays each derived magnetic symbol once");
-            owners.push(matching[0]);
-            matching[0].collapsed = false;
-            Ui.scrollIntoView(matching[0]);
-            const control = field(matching[0], row[0], row[1]);
+            const matching = Render.descendants(symbols).filter(item => item.visible && identifies(item, row[0]));
+            compare(matching.length, 1, "The Info symbol group displays each independently witnessed field once");
+            const control = field(symbols, row[0], row[1]);
             compare(value(control), row[2], "Derived symbols agree with the independently authored ISODISTORT file");
             readOnly(control);
         }
-        verify(owners.every(owner => owner === owners[0]) && owners[0].categoryId !== "parent_space_group", "Derived magnetic symbols share their own Extra group");
     }
     function test_i_parent_is_always_on_extra() {
         openInput("magnetic");

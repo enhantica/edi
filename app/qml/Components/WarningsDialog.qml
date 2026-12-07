@@ -41,7 +41,7 @@ AppDialog {
     footer: EaElements.DialogButtonBox {
         EaElements.Button {
             objectName: "warnings.dismissAll"
-            fontIcon: "eye-slash"
+            fontIcon: "ed:assistant-activity-hidden"
             enabled: dialog.messages !== null && dialog.messages.count > 0
             text: qsTr("Dismiss all")
             ToolTip.text: enabled ? "" : qsTr("No messages to dismiss")
@@ -113,7 +113,7 @@ AppDialog {
                 IconCell {
                     horizontalAlignment: Text.AlignHCenter
                     objectName: `warnings.kind.${row.index}`
-                    icon: row.isError ? "times-circle" : row.isInformation ? "info-circle" : "exclamation-triangle"
+                    icon: row.isError ? "ed:fit-failed-or-was-refused" : row.isInformation ? "ed:info" : "ed:messages"
                     iconColor: String(row.isError ? EaStyle.Colors.red : row.isInformation ? EaStyle.Colors.themeForegroundMinor : EaStyle.Colors.orange)
                     toolTip: row.isError ? qsTr("Error") : row.isInformation ? qsTr("Information") : qsTr("Warning")
                 }
@@ -135,7 +135,7 @@ AppDialog {
                     // A one-line row's height, as in every other table, however tall the message wraps (owner record
                     // 2026-11-29: the small square button).
                     height: table.tableRowHeight
-                    fontIcon: "minus-circle"
+                    fontIcon: "ed:fit-skipped-or-superseded"
                     ToolTip.text: qsTr("Dismiss this message")
                     onClicked: ApplicationInfo.finishUiEvent(9, undefined)
                 }
@@ -155,6 +155,7 @@ AppDialog {
                 EaElements.Label {
                     anchors.verticalCenter: parent.verticalCenter
                     font.family: EaStyle.Fonts.iconsFamily
+                    font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
                     color: EaStyle.Colors.themeForegroundDisabled
                     text: "inbox"
                 }

@@ -106,8 +106,9 @@ def test_all_three_hosts_share_the_native_qualification_path():
     raw = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs']
     boundary(ci_jobs(raw))
     for event, base in CI_ROUTES:
+        fast = base == 'dev' or event == 'schedule'
         selected = ci_jobs(raw, event, base)
-        expected = {'Linux': PLATFORMS['Linux']} if base == 'dev' else PLATFORMS
+        expected = {'Linux': PLATFORMS['Linux']} if fast else PLATFORMS
         app_boundary(selected)
         route = ci_route(raw, event, base)
         runners = self_hosted_runners(selected['crysta-sdk'])
@@ -115,13 +116,28 @@ def test_all_three_hosts_share_the_native_qualification_path():
             'The SDK producer follows the consumer platform set on each CI route'
         )
         for name in ('crysta-sdk', 'crysta'):
-            assert selected[name]['with']['linux-only'] is (base == 'dev'), (
+            assert selected[name]['with']['linux-only'] is fast, (
                 'Both reusable workflows receive the route scope selected at the caller'
             )
-        for name in ('build-macos',):
-            assert active(selected[name], event, states={'changes': 'success'}, **route) is (
-                base != 'dev'
-            ), 'macOS static qualification follows the full platform routes'
+        for sdk in ('osx-arm64', 'win-64'):
+            os_key = 'macos' if sdk == 'osx-arm64' else 'windows'
+            states = {
+                'changes': 'success',
+                f'sdk-{os_key}': 'skipped' if fast else 'success',
+                f'build-{os_key}': 'skipped' if fast else 'success',
+                f'moc-{os_key}': 'skipped' if fast else 'success',
+            }
+            for key in (f'sdk-{os_key}', f'build-{os_key}', f'test-{os_key}', f'static-{os_key}'):
+                assert active(selected[key], event, states=states, **route) is (not fast), (
+                    f'{key} remains exclusive to the full platform routes'
+                )
+    for key in ('sdk-macos', 'sdk-windows'):
+        assert not active(
+            raw[key],
+            'push',
+            states={'changes': 'success'},
+            **ci_route(raw, 'push', ref='refs/heads/dev'),
+        ), 'Dev pushes cannot release macOS or Windows native prerequisites'
 
 
 def app_boundary(document):
@@ -177,7 +193,7 @@ def test_native_platform_omission_or_sibling_sdk_cannot_pass(name, damage):
         changed[key]['needs'] = ['changes', SDK_JOBS['linux-64']]
         with pytest.raises(
             AssertionError,
-            match='same-platform producer',
+            match='Native jobs depend only on source and their own build or SDK prerequisites',
         ):
             public_build_boundary(changed, name, 'win-64')
 

@@ -58,7 +58,7 @@ TestCase {
         const chips = ApplicationInfo.sourceKindTags(["structure", "data", "unknown", "project"]);
         compare(chips.length, 3);
         compare(chips[0].label, "Structures");
-        compare(chips[0].glyph, "layer-group");
+        compare(chips[0].glyph, "ed:structure");
         compare(chips[2].label, "Projects");
         compare(chips[2].glyph, "archive");
         for (let index = 0; index < chips.length; ++index) {

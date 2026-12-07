@@ -20,6 +20,19 @@ QtObject {
     id: preferences
 
     property bool dialogShown: false
+    property string iconStyle: "ed-solid"
+
+    function setIconStyle(style) {
+        iconStyle = style;
+        appearanceSettings.sync();
+        ApplicationInfo.storeSettings();
+    }
+
+    property Binding sharedIconStyle: Binding {
+        target: EaStyle.Fonts
+        property: "iconStyle"
+        value: EaStyle.Fonts.iconStyles.includes(preferences.iconStyle) ? preferences.iconStyle : "ed-solid"
+    }
     // The tab the dialog shows when it next opens, by name ("performance"); empty keeps the last one.
     property string dialogTab: ""
     property bool assistantShown: false
@@ -213,6 +226,7 @@ QtObject {
         location: EaGlobals.Vars.settingsFile
         category: "Appearance"
         property alias colourScheme: preferences.colourScheme
+        property alias iconStyle: preferences.iconStyle
         // After colourScheme: the settings load in this order, so the earlier patterns' choice wins once.
         property alias patternColourScheme: preferences.patternColourScheme
         property alias momentColours: preferences.momentColours

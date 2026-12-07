@@ -1,4 +1,4 @@
-# :fa5-archive: Files and output
+# :ed-project: Files and output
 
 The same complete project is used by the application, Python and Command line. Commands make their output destination explicit so you can retain an initial model and its result separately.
 

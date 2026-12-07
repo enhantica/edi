@@ -6,6 +6,8 @@ import subprocess
 from functools import cache
 from pathlib import Path
 
+import yaml
+
 from tests.fixtures.fast_chart_redraws.rendering import native_arguments
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -16,13 +18,12 @@ ORACLE = json.loads(
     .rstrip(';\n')
 )
 PROJECTS = ORACLE['projects']
+REGISTRY = yaml.safe_load((ROOT / 'docs/user/cli/projects.yml').read_text(encoding='utf-8'))
+VERIFICATION_IDS = {row['id'] for row in REGISTRY['projects'] if row.get('verification') is True}
 
 
 def is_verification(project):
-    # New fixtures have no retired purpose tag; only an explicit historical marker selects it.
-    return project['id'] not in ORACLE['app_ids'] and (
-        project['metadata'].get('_metadata.purpose') == 'verification'
-    )
+    return project['id'] not in ORACLE['app_ids'] and project['id'] in VERIFICATION_IDS
 
 
 PROJECT_CASES = [

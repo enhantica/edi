@@ -15,7 +15,7 @@ AppDialog {
     id: dialog
     objectName: "chart.findK.addedDialog"
 
-    // One entry per added structure, in the order of its groups: {name, symbol}.
+    // One entry per added structure, in the order of its groups: {name, symbol, fullOrder}.
     property var entries: []
     signal openStructure
 
@@ -52,6 +52,14 @@ AppDialog {
                 elide: Text.ElideRight
                 objectName: `chart.findK.added.${index}`
                 text: `${modelData.name} · ${modelData.symbol}`
+                // Chosen order only was asked, but this group is not the isotropy subgroup of an order parameter.
+                ToolTip.text: modelData.fullOrder
+                              ? qsTr("full order: this group has no order parameter to keep, so every mode is kept")
+                              : ""
+                ToolTip.visible: modelData.fullOrder && hover.hovered
+                HoverHandler {
+                    id: hover
+                }
             }
         }
     }
@@ -60,13 +68,13 @@ AppDialog {
     footer: EaElements.DialogButtonBox {
         EaElements.Button {
             objectName: "chart.findK.addedDialog.close"
-            fontIcon: "times"
+            fontIcon: "ed:close"
             text: qsTr("Close")
             DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
         }
         EaElements.Button {
             objectName: "chart.findK.openStructure"
-            fontIcon: "layer-group"
+            fontIcon: "ed:structure"
             text: qsTr("Open in Structure page")
             DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
             onClicked: {

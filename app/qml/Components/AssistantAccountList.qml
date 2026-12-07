@@ -25,7 +25,7 @@ Item {
     // The view model's accounts; a test gives its own list of the same fields. The table shows the listed ones.
     property var accounts: assistant ? assistant.accounts : []
     readonly property var shownAccounts: accounts.filter(entry => entry.listed !== false)
-    readonly property real signOutWidth: Math.ceil(Math.max(signOutMetrics.advanceWidth, removeMetrics.advanceWidth) + EaStyle.Sizes.fontPixelSize * 3)
+    readonly property real signOutWidth: Math.ceil(Math.max(signOutMetrics.advanceWidth, removeMetrics.advanceWidth) + EaStyle.Sizes.mediumIconPixelSize + 1.5 * EaStyle.Sizes.fontPixelSize)
 
     // Each provider's tag colour, light and dark.
     readonly property var providerInk: ({
@@ -194,6 +194,7 @@ Item {
                         border.color: radio.checked ? EaStyle.Colors.themeAccent : !radio.enabled ? EaStyle.Colors.themeForegroundDisabled : radio.hovered ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundMinor
                         Rectangle {
                             anchors.centerIn: parent
+                            anchors.alignWhenCentered: false
                             visible: radio.checked
                             width: Math.round(parent.width * 0.5)
                             height: width
@@ -251,8 +252,11 @@ Item {
                     }
                     EaElements.Label {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: "sign-out-alt"
-                        font.family: EaStyle.Fonts.iconsFamily
+                        readonly property var resolvedIcon: EaStyle.Fonts.icon("ed:sign-out")
+                        font.family: resolvedIcon.family
+                        font.styleName: resolvedIcon.style
+                        font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
+                        text: resolvedIcon.text
                         color: !signOut.enabled ? EaStyle.Colors.themeForegroundDisabled : signOut.hovered ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
                         Accessible.ignored: true
                     }

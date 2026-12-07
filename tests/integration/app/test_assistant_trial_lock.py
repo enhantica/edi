@@ -42,10 +42,11 @@ def trial_reason(error):
 
 
 def save_attempt(actor, command, **arguments):
-    # Seed a different diagnostic so a silent refusal cannot reuse the trial reason.
-    assert native.qml(actor, 'Session.saveAs("https://invalid.example/edi")') is False and (
-        'only local directories' in native.qml(actor, 'Session.lastError')
-    ), 'Required: the non-local control produces its own harmless Save diagnostic.'
+    native.qml(actor, 'Session.clearError()')
+    error = native.qml(actor, 'Session.lastError')
+    assert isinstance(error, str) and not error, (
+        'Each held Save must produce its own diagnostic from a cleared error state'
+    )
     saved = actor.command(command, **arguments)['reply']['saved']
     return {'saved': saved, 'error': native.qml(actor, 'Session.lastError')}
 
@@ -347,8 +348,8 @@ def test_fit_presentation_refuses_observer_edit_until_acceptance_settles(lock_ev
     assert not witness['running'] and attempt['before'] == attempt['value'] != MANUAL_VALUE, (
         'Required: the presentation observer cannot edit after running ends but before acceptance.'
     )
-    assert trial_reason(attempt['error']), (
-        'Required: the observer write is refused with the same actionable trial reason.'
+    assert attempt['error'] == 'The current project change is still being published', (
+        'Required: the observer write reports the fit presentation refusal.'
     )
     assert value(observed['accepted'], TRIAL_PATH) == attempt['before'], (
         'Required: the accepted project contains the actual Fit value.'

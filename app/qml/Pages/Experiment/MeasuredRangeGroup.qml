@@ -195,7 +195,7 @@ Column {
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `data.status.${row.index}`
                 // An excluded point shows a struck-out eye, not a minus that reads as a remove button.
-                icon: status === "incl" ? FitOutcomes.icon("success") : status === "excl" ? "eye-slash" : status === "failed" ? FitOutcomes.icon("failed") : ""
+                icon: status === "incl" ? FitOutcomes.icon("success") : status === "excl" ? "ed:assistant-activity-hidden" : status === "failed" ? FitOutcomes.icon("failed") : ""
                 iconColor: String(status === "incl" ? EaStyle.Colors.green : status === "failed" ? EaStyle.Colors.red : EaStyle.Colors.themeForegroundMinor)
                 ring: status === "pending"
                 toolTip: status === "incl" ? Session.optionLabel("data.calc_status", "incl") : status === "excl" ? qsTr("Excluded: left out of the calculation and the fit") : status === "pending" ? qsTr("Pending") : status === "failed" ? qsTr("Failed") : ""

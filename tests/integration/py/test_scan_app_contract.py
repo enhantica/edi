@@ -494,12 +494,12 @@ def test_follow_observer_rejects_disconnected_controls_and_unrelated_handlers():
 
 
 OUTCOMES = [
-    ('success', 'Success', 'check-circle', 'green'),
-    ('maxIterations', 'Max iterations', 'exclamation-circle', 'orange'),
-    ('noStep', 'No step', 'exclamation-circle', 'orange'),
-    ('stopped', 'Stopped', 'stop-circle', 'themeForegroundMinor'),
-    ('superseded', 'Superseded', 'minus-circle', 'themeForegroundMinor'),
-    ('failed', 'Failed', 'times-circle', 'red'),
+    ('success', 'Success', 'ed:fit-converged', 'green'),
+    ('maxIterations', 'Max iterations', 'ed:fit-reached-a-limit-or-did-not-converge', 'orange'),
+    ('noStep', 'No step', 'ed:fit-reached-a-limit-or-did-not-converge', 'orange'),
+    ('stopped', 'Stopped', 'ed:fit-stopped', 'themeForegroundMinor'),
+    ('superseded', 'Superseded', 'ed:fit-skipped-or-superseded', 'themeForegroundMinor'),
+    ('failed', 'Failed', 'ed:fit-failed-or-was-refused', 'red'),
 ]
 
 
@@ -579,6 +579,7 @@ def number_label_text(cell):
         'let shown=(' + property_value(label, 'shown') + ');'
         'let sized=(' + property_value(label, 'sized') + ');'
         'let displayedPixelSize=EaStyle.Sizes.fontPixelSize;'
+        'const fitDigits=(' + property_value(label, 'fitDigits') + ');'
         'const narrow=(' + property_value(label, 'narrow') + ');'
         # Exercise the extract header's text wiring at a supplied width.
         'const width=512,implicitWidth=200,leftPadding=5,rightPadding=5;'
@@ -590,7 +591,39 @@ def number_label_text(cell):
     )
 
 
-def assert_outcome_consumers(bar, label, dialog):
+def displayed_status_icon(label):
+    # This wiring probe follows the semantic reference through the label. The
+    # Motif resolver gate independently checks the rendered glyph and family.
+    return (
+        '(()=>{const resolvedIcon=('
+        + property_value(label, 'resolvedIcon')
+        + ');return ('
+        + property_value(label, 'text')
+        + ');})()'
+    )
+
+
+def outcome_result_expressions(dialog):
+    icon_cell = block(dialog, 'IconCell {')
+    value_name = 'fit.results.value.${row.index}'
+    assert control_type(dialog, value_name) == 'NumberLabel', (
+        'Outcomes: results render through the shared fitted value label'
+    )
+    fitted_number_label()
+    value_cell = item(dialog, value_name)
+    return (
+        '['
+        + ','.join([
+            property_value(icon_cell, 'icon'),
+            property_value(icon_cell, 'iconColor'),
+            property_value(value_cell, 'number'),
+            property_value(value_cell, 'color'),
+        ])
+        + ']'
+    )
+
+
+def observe_outcome_consumers(bar, label, *dialogs):
     summary = item(bar, 'statusBar.fit.outcome')
     require(
         summary,
@@ -600,25 +633,13 @@ def assert_outcome_consumers(bar, label, dialog):
     context = (
         outcome_functions(source('qml/Globals/FitOutcomes.qml'))
         + '\nconst FitOutcomes={word,icon,color,textColor};'
+        + 'EaStyle.Fonts={icon:reference=>({text:reference})};'
     )
     icon_label = object_id(label, 'iconLabel')
     value_label = object_id(label, 'value')
-    icon_cell = block(dialog, 'IconCell {')
-    value_name = 'fit.results.value.${row.index}'
-    assert control_type(dialog, value_name) == 'NumberLabel', (
-        'Outcomes: results render through the shared fitted value label'
-    )
-    fitted_number_label()
-    value_cell = item(dialog, value_name)
-    expressions = [
-        property_value(icon_cell, 'icon'),
-        property_value(icon_cell, 'iconColor'),
-        property_value(value_cell, 'number'),
-        property_value(value_cell, 'color'),
-    ]
     context += '\nconst keys=' + json.dumps([key for key, *_ in OUTCOMES]) + ';'
     display_expressions = [
-        property_value(icon_label, 'text'),
+        displayed_status_icon(icon_label),
         property_value(value_label, 'text'),
         property_value(icon_label, 'color'),
         property_value(value_label, 'color'),
@@ -627,30 +648,36 @@ def assert_outcome_consumers(bar, label, dialog):
         key + ':(' + property_value(summary, key) + ')'
         for key in ('keyIcon', 'valueText', 'iconColor', 'valueColor')
     )
-    for stale in (False, True):
-        rows = evaluate(
-            'keys.map(key=>{const bar={fit:{outcome:key,outOfDate:'
-            + str(stale).lower()
-            + '}};const outcome=('
-            + property_value(summary, 'outcome')
-            + ');const outdated=('
-            + property_value(summary, 'outdated')
-            + ');const row={outcome,icon:"fallback",value:"17"}; '
-            'const control={'
-            + assignments
-            + '}; return [['
-            + ','.join(display_expressions)
-            + '],['
-            + ','.join(expressions)
-            + ']];})',
-            context,
-        )
+    observed = evaluate(
+        '[false,true].map(stale=>keys.map(key=>{const bar={fit:{outcome:key,outOfDate:stale}};'
+        'const outcome=('
+        + property_value(summary, 'outcome')
+        + ');const outdated=('
+        + property_value(summary, 'outdated')
+        + ');const row={outcome,icon:"fallback",value:"17"}; '
+        'const control={'
+        + assignments
+        + '}; return [['
+        + ','.join(display_expressions)
+        + '],'
+        + ','.join(outcome_result_expressions(dialog) for dialog in dialogs)
+        + '];}))',
+        context,
+    )
+    return [
+        [[(row[0], row[index]) for row in rows] for rows in observed]
+        for index in range(1, len(dialogs) + 1)
+    ]
+
+
+def assert_outcome_observations(observed, bar, label, dialog):
+    for stale, rows in zip((False, True), observed, strict=True):
         for (_key, word, icon, color), (segments, overall) in zip(OUTCOMES, rows, strict=True):
             neutral = color == 'themeForegroundMinor'
             text_color = 'themeForeground' if neutral else color
             status_icon_color = 'statusBarIconForeground' if neutral else color
             expected = (
-                ['history', 'Outdated', 'orange', 'orange']
+                ['ed:outdated-fit-result', 'Outdated', 'orange', 'orange']
                 if stale
                 else [icon, word, status_icon_color, text_color]
             )
@@ -667,6 +694,11 @@ def assert_outcome_consumers(bar, label, dialog):
     assert not re.search(r'font\.underline:\s*true', bar + label + dialog), (
         'Outcomes: clickable summaries do not underline'
     )
+
+
+def assert_outcome_consumers(bar, label, dialog):
+    (observed,) = observe_outcome_consumers(bar, label, dialog)
+    assert_outcome_observations(observed, bar, label, dialog)
 
 
 def test_result_row_and_status_summary_share_outcome_presentation():
@@ -732,21 +764,22 @@ def status_item_declarations(text):
     return '\n'.join(declarations) + '\nfitArea.items=' + property_value(area, 'items') + ';'
 
 
-def status_item_results(text, fit):
+def status_item_results(text, fits):
     area = item(text, 'statusBar.fit')
     base = source('qml/Components/FitStatusItem.qml')
     labels = {name: object_id(base, name) for name in ('iconLabel', 'keyLabel', 'value')}
     context = (
         'String.prototype.arg=function(value){return this.replace(/%[1-9]/,String(value));};'
-        'const bar={keysFit:true,fit:' + json.dumps(fit) + '};const fitArea={};'
         'const qsTr=value=>value;const EaStyle={Colors:{green:"#009900",red:"#cc0000",'
         'orange:"#cc9900",themeForeground:"#111111",themeForegroundMinor:"#666666",'
-        'statusBarIconForeground:"#666666",statusBarTextForeground:"#666666"}};'
+        'statusBarIconForeground:"#666666",statusBarTextForeground:"#666666"},'
+        'Fonts:{icon:reference=>({text:reference})}};'
     )
     context += outcome_functions(source('qml/Globals/FitOutcomes.qml'), include_context=False)
     context += '\nconst FitOutcomes={word,icon,color,textColor};'
+    body = 'const bar={keysFit:true,fit};const fitArea={};'
     for name in ('running', 'scanning', 'summary', 'scanSummary'):
-        context += (
+        body += (
             'const '
             + name
             + '=('
@@ -757,17 +790,19 @@ def status_item_results(text, fit):
             + name
             + ';'
         )
-    context += status_item_declarations(text)
+    body += status_item_declarations(text)
     observed = (
         'fitArea.items.filter(item=>item.shown).map(control=>({'
         'key:(' + property_value(labels['keyLabel'], 'text') + '),'
         'key_shown:(' + property_value(labels['keyLabel'], 'visible') + '),'
         'value:(' + property_value(labels['value'], 'text') + '),'
-        'icon:(' + property_value(labels['iconLabel'], 'text') + '),'
+        'icon:(' + displayed_status_icon(labels['iconLabel']) + '),'
         'icon_color:(' + property_value(labels['iconLabel'], 'color') + '),'
         'value_color:(' + property_value(labels['value'], 'color') + ')}))'
     )
-    return evaluate(observed, context)
+    return evaluate(
+        json.dumps(fits) + '.map(fit=>{' + body + 'return ' + observed + ';})', context
+    )
 
 
 def assert_scan_status(text):
@@ -989,14 +1024,9 @@ def test_type_selectors_live_in_explorer_and_follow_selected_row():
 def test_data_free_experiment_type_has_a_write_boundary(axis):
     text = source('qml/Pages/Experiment/ExperimentTypeGroup.qml')
     control = item(text, 'experimentType.' + axis)
-    assert property_value(control, 'enabled') == 'row.editable', (
-        'Type wiring: every admitted axis is editable before measured data is loaded'
-    )
-    require(
-        text,
-        r'property bool editable:\s*experiment !== null && experiment\.calculationOnly',
-        'Type wiring: measured data locks every type selector',
-    )
+    enabled = property_value(control, 'enabled')
+    editable = property_value(text, 'editable')
+    availability = block(text, 'function canChoose(')
     require(
         control,
         r'onSelected:\s*token => row\.choose\("' + axis + r'",\s*token\)',
@@ -1007,6 +1037,26 @@ def test_data_free_experiment_type_has_a_write_boundary(axis):
     program = (
         """const Qt={binding:f=>f()}; let calls=[];
 const row={experimentIndex:3,project:{setExperimentType:(...args)=>calls.push(args)}};
+function canChoose(options, token) AVAILABILITY
+row.canChoose=canChoose;
+const empty={calculationOnly:true}, measured={calculationOnly:false};
+const states=[
+    [empty, [true], 1],
+    [empty, [true, false], 1],
+    [empty, [true, true], 2],
+    [measured, [true, true], 2],
+    [null, [true, true], 2],
+    [empty, null, 0],
+    [empty, [true, true], 0],
+];
+const availability=states.map(([experiment, choices, revision])=>{
+    row.editable=(EDITABLE);
+    const token='old';
+    const tokens=['old','chosen'];
+    const options=choices===null?null:{revision,count:choices.length,
+        tokenAt:index=>tokens[index],isEnabled:value=>choices[tokens.indexOf(value)]};
+    return (ENABLED);
+});
 const options={revision:0,isEnabled:()=>true,tokenAt:index=>['old','chosen','other'][index],
                indexOf:value=>['old','chosen','other'].indexOf(value)};
 const editorLife={alive:true}; let activation=null;
@@ -1016,12 +1066,20 @@ const Session={project:{lastError:''}};
 CHOOSER
 const selected=token=>choose(AXIS,token);
 (ACTIVATION)(1);
-console.log(JSON.stringify([calls,currentIndex]));"""
+console.log(JSON.stringify([availability,calls,currentIndex]));"""
+        .replace('AVAILABILITY', availability[availability.index('{') :])
+        .replace('EDITABLE', editable)
+        .replace('ENABLED', enabled)
         .replace('CHOOSER', chooser)
         .replace('AXIS', json.dumps(axis))
         .replace('ACTIVATION', activation)
     )
-    assert javascript(program) == [[[3, axis, 'chosen']], 0], (
+    observed, calls, current_index = javascript(program)
+    assert observed == [False, False, True, False, False, False, False], (
+        'ADR-0054: a data-free selector enables only with an available alternative in a ready '
+        'option model, and measured data locks the selector'
+    )
+    assert [calls, current_index] == [[[3, axis, 'chosen']], 0], (
         'Type wiring: activation forwards the selected experiment, axis '
         'and option token and restores its stored index'
     )
@@ -1252,7 +1310,6 @@ def test_effective_consumers_reject_wrong_branches_and_disconnected_search(chann
         for name in ('StatusBar.qml', 'FitStatusItem.qml', 'FitResultsDialog.qml')
     )
     if channel.startswith('outcome-'):
-        assert_outcome_consumers(bar, label, dialog)
         for old, new in [
             ('row.outcome !== "" ? FitOutcomes.icon', 'row.outcome === "" ? FitOutcomes.icon'),
             ('row.outcome !== "" ? FitOutcomes.color', 'row.outcome === "" ? FitOutcomes.color'),
@@ -1269,9 +1326,11 @@ def test_effective_consumers_reject_wrong_branches_and_disconnected_search(chann
                 'outcome-color': 'Outcomes: results retain the original outcome icon color',
                 'outcome-word': 'Outcomes: the result receives the complete original outcome word',
             }[channel]
+            actual, changed = observe_outcome_consumers(bar, label, dialog, mutated)
+            assert_outcome_observations(actual, bar, label, dialog)
             # Pytest appends the compared values after the assertion's diagnostic line.
             with pytest.raises(AssertionError, match=rf'\A{re.escape(diagnosis)}(?:\n|\Z)'):
-                assert_outcome_consumers(bar, label, mutated)
+                assert_outcome_observations(changed, bar, label, mutated)
     shared = source('qml/Components/SearchableComboBox.qml')
     for old, new in [
         ('control.searchText = text', 'control.searchText = ""'),

@@ -51,8 +51,11 @@ AppDialog {
 
             EaElements.Label {
                 anchors.verticalCenter: parent.verticalCenter
-                font.family: EaStyle.Fonts.iconsFamily
-                text: groupTitle.icon
+                readonly property var resolvedIcon: EaStyle.Fonts.icon(groupTitle.icon)
+                font.family: resolvedIcon.family
+                font.styleName: resolvedIcon.style
+                font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
+                text: resolvedIcon.text
             }
             EaElements.Label {
                 anchors.verticalCenter: parent.verticalCenter
@@ -80,9 +83,8 @@ AppDialog {
     component FieldSpinBox: EaElements.SpinBox {
         id: spin
 
-        // The right edge of a box's arrow, and its size.
+        // The right edge of the theme selector's arrow.
         readonly property real iconRight: themeBox.indicator.x + themeBox.indicator.width
-        readonly property real iconSize: EaStyle.Sizes.fontPixelSize * 0.8
 
         width: dialog.columnWidth
         height: dialog.rowHeight
@@ -110,7 +112,7 @@ AppDialog {
             height: spin.height
             verticalAlignment: Text.AlignVCenter
             font.family: EaStyle.Fonts.iconsFamily
-            font.pixelSize: spin.iconSize
+            font.pixelSize: EaStyle.Sizes.smallIconPixelSize
             text: "plus"
         }
         down.indicator: EaElements.Label {
@@ -118,7 +120,7 @@ AppDialog {
             height: spin.height
             verticalAlignment: Text.AlignVCenter
             font.family: EaStyle.Fonts.iconsFamily
-            font.pixelSize: spin.iconSize
+            font.pixelSize: EaStyle.Sizes.smallIconPixelSize
             text: "minus"
         }
     }
@@ -183,8 +185,7 @@ AppDialog {
 
     objectName: "preferences"
     tutorialAllowsEmptyArea: true
-    // Keep the outside controls within arrow reach while a card points into Preferences.
-    leftPadding: EaStyle.Sizes.fontPixelSize * (AppState.tutorialRunning ? 1 : 2)
+    leftPadding: EaStyle.Sizes.fontPixelSize * 2
     rightPadding: leftPadding
     visible: Preferences.dialogShown
     onClosed: ApplicationInfo.preferencesClosed()
@@ -216,27 +217,6 @@ AppDialog {
     // As tall as the tallest tab's rows need, so no tab's last row is cut.
     contentHeight: ApplicationInfo.preferenceContentHeight()
 
-    property real tutorialSpaceBelowTabs: 0
-
-    function makeTutorialSpace(target, space) {
-        for (let item = target; item; item = item.parent) {
-            if (item === bar) {
-                // The selected page stays usable while the card points into the tab bar.
-                const content = pages.currentItem;
-                const room = pages.availableHeight + tutorialSpaceBelowTabs;
-                if (!content || content.implicitHeight + space > room)
-                    return false;
-                tutorialSpaceBelowTabs = space;
-                return true;
-            }
-        }
-        return false;
-    }
-
-    function clearTutorialSpace() {
-        tutorialSpaceBelowTabs = 0;
-    }
-
     EaElements.TabBar {
         id: bar
 
@@ -254,37 +234,37 @@ AppDialog {
         EaElements.AppBarTabButton {
             width: bar.width / bar.count
             objectName: "preferences.tab.appearance"
-            fontIcon: "paint-brush"
+            fontIcon: "ed:appearance"
             text: qsTr("Appearance")
         }
         EaElements.AppBarTabButton {
             width: bar.width / bar.count
             objectName: "preferences.tab.interface"
-            fontIcon: "sliders-h"
+            fontIcon: "ed:interface"
             text: qsTr("Interface")
         }
         EaElements.AppBarTabButton {
             width: bar.width / bar.count
             objectName: "preferences.tab.projects"
-            fontIcon: "archive"
+            fontIcon: "ed:project"
             text: qsTr("Projects")
         }
         EaElements.AppBarTabButton {
             width: bar.width / bar.count
             objectName: "preferences.tab.performance"
-            fontIcon: "tachometer-alt"
+            fontIcon: "ed:performance"
             text: qsTr("Performance")
         }
         EaElements.AppBarTabButton {
             width: bar.width / bar.count
             objectName: "preferences.tab.updates"
-            fontIcon: "cloud-download-alt"
+            fontIcon: "ed:updates"
             text: qsTr("Updates")
         }
         EaElements.AppBarTabButton {
             width: bar.width / bar.count
             objectName: "preferences.tab.aiAssistance"
-            fontIcon: "robot"
+            fontIcon: "ed:assistant"
             text: qsTr("AI assistance")
             enabled: ApplicationInfo.assistantAvailable
             ToolTip.text: ApplicationInfo.assistantUnavailableReason
@@ -292,7 +272,7 @@ AppDialog {
         EaElements.AppBarTabButton {
             width: bar.width / bar.count
             objectName: "preferences.tab.advanced"
-            fontIcon: "cogs"
+            fontIcon: "ed:advanced"
             text: qsTr("Advanced")
         }
     }
@@ -301,7 +281,6 @@ AppDialog {
         id: pages
 
         anchors.top: bar.bottom
-        anchors.topMargin: dialog.tutorialSpaceBelowTabs
         anchors.bottom: parent.bottom
         anchors.left: parent.left
         anchors.right: parent.right
@@ -327,7 +306,7 @@ AppDialog {
             TabRow {
                 TabColumn {
                     GroupTitle {
-                        icon: "adjust"
+                        icon: "ed:general"
                         text: qsTr("General")
                     }
                     Field {
@@ -339,6 +318,15 @@ AppDialog {
                             model: [qsTr("Light"), qsTr("Dark"), qsTr("System")]
                             currentIndex: EaStyle.Colors.theme === EaStyle.Colors.DarkTheme ? 1 : EaStyle.Colors.theme === EaStyle.Colors.SystemTheme ? 2 : 0
                             onActivated: index => ApplicationInfo.preferenceActivated(index, 0)
+                        }
+                    }
+                    Field {
+                        label: qsTr("Icon style")
+                        FieldBox {
+                            objectName: "preferences.iconStyle"
+                            model: [qsTr("Solid"), qsTr("Light"), qsTr("Technical")]
+                            currentIndex: EaStyle.Fonts.iconStyles.indexOf(EaStyle.Fonts.iconStyle)
+                            onActivated: index => Preferences.setIconStyle(EaStyle.Fonts.iconStyles[index])
                         }
                     }
                     Field {
@@ -354,7 +342,7 @@ AppDialog {
                 }
                 TabColumn {
                     GroupTitle {
-                        icon: "cubes"
+                        icon: "ed:structure"
                         text: qsTr("Structure view")
                     }
                     Field {
@@ -379,7 +367,7 @@ AppDialog {
             }
             GroupTitle {
                 first: false
-                icon: "chart-area"
+                icon: "ed:charts"
                 text: qsTr("Charts")
             }
             TabRow {
@@ -457,7 +445,7 @@ AppDialog {
         TabRow {
             TabColumn {
                 GroupTitle {
-                    icon: "comment-dots"
+                    icon: "ed:tooltips"
                     text: qsTr("Tooltips")
                 }
                 Field {
@@ -488,7 +476,7 @@ AppDialog {
 
                 GroupTitle {
                     first: false
-                    icon: "calculator"
+                    icon: "ed:calculate"
                     text: qsTr("Fitting")
                 }
                 Field {
@@ -503,7 +491,7 @@ AppDialog {
                 }
                 GroupTitle {
                     first: false
-                    icon: "comments"
+                    icon: "ed:feedback"
                     text: qsTr("Feedback")
                 }
                 Field {
@@ -529,7 +517,7 @@ AppDialog {
             }
             TabColumn {
                 GroupTitle {
-                    icon: "columns"
+                    icon: "ed:sidebar-right"
                     text: qsTr("Sidebar")
                 }
                 Field {
@@ -553,7 +541,7 @@ AppDialog {
                 }
                 GroupTitle {
                     first: false
-                    icon: "file-alt"
+                    icon: "ed:text"
                     text: qsTr("Text tabs")
                 }
                 Field {
@@ -579,7 +567,7 @@ AppDialog {
             width: dialog.contentRowWidth
 
             GroupTitle {
-                icon: "archive"
+                icon: "ed:new-projects"
                 text: qsTr("New projects")
             }
             TabRow {
@@ -619,7 +607,7 @@ AppDialog {
             }
             GroupTitle {
                 first: false
-                icon: "globe"
+                icon: "ed:online-sources"
                 text: qsTr("Online sources")
             }
             DataTable {
@@ -750,14 +738,14 @@ AppDialog {
                         objectName: "preferences.online.source.enabled." + onlineRow.model.id
                         // Square, as in a one-line row, centred in the taller row.
                         height: EaStyle.Sizes.tableRowHeight
-                        fontIcon: onlineRow.model.enabled ? "toggle-on" : "toggle-off"
+                        fontIcon: onlineRow.model.enabled ? "ed:enable-an-item" : "ed:disable-an-item"
                         ToolTip.text: onlineRow.model.enabled ? qsTr("Leave this source out of the From web… popup") : qsTr("Offer this source in the From web… popup")
                         onClicked: Session.onlineSources.setEnabled(onlineRow.model.id, !onlineRow.model.enabled)
                     }
                     EaComponents.ListViewButton {
                         objectName: "preferences.online.source.remove." + onlineRow.model.id
                         height: EaStyle.Sizes.tableRowHeight
-                        fontIcon: "minus-circle"
+                        fontIcon: "ed:fit-skipped-or-superseded"
                         enabled: !onlineRow.builtin
                         ToolTip.text: onlineRow.builtin ? qsTr("A built-in source cannot be removed, only disabled") : qsTr("Remove this source")
                         onClicked: Session.onlineSources.remove(onlineRow.model.id)
@@ -767,7 +755,7 @@ AppDialog {
             FieldButton {
                 objectName: "preferences.online.sources.add"
                 text: qsTr("Add online source")
-                fontIcon: "plus-circle"
+                fontIcon: "ed:add-an-item"
                 ToolTip.text: qsTr("Add a collection to search: a URL holding an index.json and the files it names")
                 onClicked: Session.onlineSources.add()
             }
@@ -778,7 +766,7 @@ AppDialog {
         TabRow {
             TabColumn {
                 GroupTitle {
-                    icon: "microchip"
+                    icon: "ed:calculate"
                     text: qsTr("Calculation")
                 }
                 Field {
@@ -807,7 +795,7 @@ AppDialog {
             }
             TabColumn {
                 GroupTitle {
-                    icon: "desktop"
+                    icon: "ed:graphics"
                     text: qsTr("Graphics")
                 }
                 // How the Stacked view draws its lines: on the GPU, or painted, which is faster without one; Automatic
@@ -885,7 +873,7 @@ AppDialog {
                     objectName: "preferences.openMaintenanceTool"
                     visible: DesktopUpdates.managed
                     enabled: !DesktopUpdates.toolOpen
-                    fontIcon: "cogs"
+                    fontIcon: "ed:advanced"
                     text: DesktopUpdates.toolOpen ? qsTr("Maintenance Tool open") : qsTr("Open Maintenance Tool")
                     onClicked: dialog.maintenanceRequested()
                 }
@@ -912,7 +900,7 @@ AppDialog {
                 width: dialog.contentRowWidth
 
                 GroupTitle {
-                    icon: "book"
+                    icon: "ed:skill-sources"
                     text: qsTr("Skill sources")
                 }
                 DataTable {
@@ -964,7 +952,7 @@ AppDialog {
                         EaComponents.ListViewButton {
                             id: sourceEnabled
                             objectName: "preferences.ai.source.enabled." + sourceRow.sourceId
-                            fontIcon: sourceRow.model.enabled ? "toggle-on" : "toggle-off"
+                            fontIcon: sourceRow.model.enabled ? "ed:enable-an-item" : "ed:disable-an-item"
                             enabled: ApplicationInfo.assistantAvailable && sourceRow.original && !sourceRow.original.canCancel
                             ToolTip.text: sourceRow.model.enabled ? qsTr("Disable this skill source") : qsTr("Enable this skill source")
                             Accessible.name: ToolTip.text
@@ -984,7 +972,7 @@ AppDialog {
                         EaComponents.ListViewButton {
                             id: sourceRemove
                             objectName: "preferences.ai.source.remove." + sourceRow.sourceId
-                            fontIcon: "minus-circle"
+                            fontIcon: "ed:fit-skipped-or-superseded"
                             enabled: ApplicationInfo.assistantAvailable && !sourceRow.builtin && sourceRow.original && !sourceRow.original.canCancel
                             ToolTip.text: sourceRow.builtin ? qsTr("The built-in source cannot be removed") : qsTr("Remove this skill source")
                             Accessible.name: ToolTip.text
@@ -1005,14 +993,14 @@ AppDialog {
                     FieldButton {
                         objectName: "preferences.ai.sources.add"
                         text: qsTr("Add skill source")
-                        fontIcon: "plus-circle"
+                        fontIcon: "ed:add-an-item"
                         enabled: ApplicationInfo.assistantAvailable && !(aiPage.original ? aiPage.original.canCancel : false) && !(aiPage.original ? aiPage.original.skillSourceImporting : false)
                         onClicked: ApplicationInfo.preferenceBeginSourceSelection(false)
                     }
                     FieldButton {
                         objectName: "preferences.ai.sources.web"
                         text: (aiPage.original ? aiPage.original.skillSourceImporting : false) ? qsTr("Cancel web import") : qsTr("Add skills from web")
-                        fontIcon: (aiPage.original ? aiPage.original.skillSourceImporting : false) ? "times-circle" : "globe"
+                        fontIcon: (aiPage.original ? aiPage.original.skillSourceImporting : false) ? "ed:fit-failed-or-was-refused" : "ed:online-sources"
                         enabled: ApplicationInfo.assistantAvailable && !(aiPage.original ? aiPage.original.canCancel : false)
                         onClicked: ApplicationInfo.preferenceBeginSourceSelection(true)
                     }
@@ -1027,7 +1015,7 @@ AppDialog {
                 }
                 GroupTitle {
                     first: false
-                    icon: "microphone"
+                    icon: "ed:voice-input"
                     text: qsTr("Voice input")
                     visible: aiPage.voiceAvailable
                 }
@@ -1050,7 +1038,7 @@ AppDialog {
                 }
                 GroupTitle {
                     first: false
-                    icon: "life-ring"
+                    icon: "ed:support-and-history"
                     text: qsTr("Support and history")
                 }
                 TabRow {
@@ -1073,7 +1061,7 @@ AppDialog {
                                 height: dialog.rowHeight
                                 property bool copied: false
                                 text: copied ? qsTr("Copied") : qsTr("Copy connection details")
-                                fontIcon: copied ? "check" : "copy"
+                                fontIcon: copied ? "check" : "ed:copy-to-clipboard"
                                 contentItem: Item {
                                     implicitWidth: copyConnectionContent.implicitWidth
                                     Row {
@@ -1082,8 +1070,11 @@ AppDialog {
                                         spacing: AppSizes.unit * 0.5
                                         EaElements.Label {
                                             anchors.verticalCenter: parent.verticalCenter
-                                            text: copyConnection.fontIcon
-                                            font.family: EaStyle.Fonts.iconsFamily
+                                            readonly property var resolvedIcon: EaStyle.Fonts.icon(copyConnection.fontIcon)
+                                            font.family: resolvedIcon.family
+                                            font.styleName: resolvedIcon.style
+                                            font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
+                                            text: resolvedIcon.text
                                             color: copyConnection.copied ? EaStyle.Colors.themeAccent : EaStyle.Colors.themeForeground
                                             Accessible.ignored: true
                                         }
@@ -1113,7 +1104,7 @@ AppDialog {
                                 height: dialog.rowHeight
                                 property bool copied: false
                                 text: copied ? qsTr("Copied") : qsTr("Copy work report")
-                                fontIcon: copied ? "check" : "copy"
+                                fontIcon: copied ? "check" : "ed:copy-to-clipboard"
                                 contentItem: Item {
                                     implicitWidth: copyWorkReportContent.implicitWidth
                                     Row {
@@ -1122,8 +1113,11 @@ AppDialog {
                                         spacing: AppSizes.unit * 0.5
                                         EaElements.Label {
                                             anchors.verticalCenter: parent.verticalCenter
-                                            text: copyWorkReport.fontIcon
-                                            font.family: EaStyle.Fonts.iconsFamily
+                                            readonly property var resolvedIcon: EaStyle.Fonts.icon(copyWorkReport.fontIcon)
+                                            font.family: resolvedIcon.family
+                                            font.styleName: resolvedIcon.style
+                                            font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
+                                            text: resolvedIcon.text
                                             color: copyWorkReport.copied ? EaStyle.Colors.themeAccent : EaStyle.Colors.themeForeground
                                             Accessible.ignored: true
                                         }
@@ -1147,7 +1141,7 @@ AppDialog {
                             FieldButton {
                                 objectName: "preferences.ai.clearCachedHistory"
                                 text: (aiPage.original ? aiPage.original.cachedHistoryClearing : false) ? qsTr("Clearing cached chat history…") : qsTr("Clear cached chat history")
-                                fontIcon: "eraser"
+                                fontIcon: "ed:eraser"
                                 enabled: !(aiPage.original ? aiPage.original.canCancel : false) && !(aiPage.original ? aiPage.original.cachedHistoryClearing : false)
                                 ToolTip.text: qsTr("Clears only the saved chat display. Projects and sign-in are kept")
                                 onClicked: if (aiPage.original)
@@ -1180,7 +1174,7 @@ AppDialog {
         TabRow {
             TabColumn {
                 GroupTitle {
-                    icon: "bug"
+                    icon: "ed:troubleshooting"
                     text: qsTr("Troubleshooting")
                 }
                 Field {
@@ -1198,7 +1192,7 @@ AppDialog {
                     label: qsTr("Diagnostics")
                     FieldButton {
                         objectName: "preferences.diagnostics"
-                        fontIcon: "info-circle"
+                        fontIcon: "ed:info"
                         text: qsTr("Show diagnostics")
                         onClicked: diagnostics.open()
                     }
@@ -1206,7 +1200,7 @@ AppDialog {
             }
             TabColumn {
                 GroupTitle {
-                    icon: "file-alt"
+                    icon: "ed:settings-file"
                     text: qsTr("Settings file")
                 }
                 // A long path is cut in its middle, and the whole of it is the tooltip.
@@ -1231,7 +1225,7 @@ AppDialog {
                             visible: !WebFiles.available
                             width: (dialog.columnWidth - parent.spacing) / 2
                             height: dialog.rowHeight
-                            fontIcon: "folder-open"
+                            fontIcon: "ed:open-folder"
                             text: qsTr("Open folder")
                             onClicked: Qt.openUrlExternally(ApplicationInfo.folderOf(EaGlobals.Vars.settingsFile))
                         }
@@ -1239,7 +1233,7 @@ AppDialog {
                             objectName: "preferences.resetSettings"
                             width: WebFiles.available ? dialog.columnWidth : (dialog.columnWidth - parent.spacing) / 2
                             height: dialog.rowHeight
-                            fontIcon: "undo"
+                            fontIcon: "ed:undo"
                             text: qsTr("Reset to defaults")
                             onClicked: resetConfirm.open()
                         }

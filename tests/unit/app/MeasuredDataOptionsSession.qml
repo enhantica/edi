@@ -283,16 +283,17 @@ ExperimentWorkflowSession {
     }
 
     function check_refused_options() {
-        const project = restoreD20("all");
+        const project = restoreD20("all-uncalibrated");
         const before = snapshotOf(project);
         loadD20(project);
         const panel = options();
         compare(settled.count, 0, "Reading the data and showing the question does not settle the load");
-        const proposed = panel.question.regions[0];
-        verify(proposed !== undefined, "The D20 read proposes an exclusion for the refusal control");
-        verify(project.applyDataLoad({excludedRegions: true, background: true, scale: true,
-            regions: [{file: proposed.file, start: proposed.end, end: proposed.start}]}),
-            "The load boundary receives the invalid choices even when invoked outside the form");
+        const wavelength = "instrument.setup_wavelength";
+        verify(panel.essentials.some(field => field.item === wavelength),
+               "The reload asks for the missing D20 wavelength before changing the earlier data");
+        const invalid = project.dataLoadAnswer(wavelength, -1.87);
+        verify(project.applyDataLoad([invalid], true, true, true),
+               "The typed load boundary receives a negative wavelength even when called outside the form");
         compare(settled.count, 0, "Submitting choices returns before the terminal publication signal");
         tryCompare(settled, "count", 1, 5000, "A refused options transaction settles exactly once");
         compare(settled.signalArguments[0][1], false, "The settled outcome names the refused load");
@@ -329,9 +330,9 @@ ExperimentWorkflowSession {
     }
 
     function check_copied_series(data) {
-        const project = restoreD20();
+        const root = data.refuse ? inputs().prepared["series-uncalibrated"] : inputs().project;
+        const project = restoreD20(data.refuse ? "series-uncalibrated" : undefined);
         const before = snapshotOf(project);
-        const root = inputs().project;
         const copy = "scans/series/beam-1.xye";
         const source = "beam-1.xye";
         const receipts = [];
@@ -359,7 +360,7 @@ ExperimentWorkflowSession {
                 return;
             }
             const panel = options();
-            compare(panel.question.experiments.length, 2, "The series question covers both proposed experiments");
+            verify(panel.question.hasRegions, "The staged series offers the exclusion detected in the D20 member");
             compare(snapshotOf(project), before, "A staged series owns no live edit while the question is open");
             compare(receipts.length, 0, "A series with an open question is still unsettled");
             compare(SettingsProof.fileObservation(root, copy).exists, data.copy,
@@ -375,11 +376,12 @@ ExperimentWorkflowSession {
                 return;
             }
             if (data.refuse) {
-                const proposal = panel.question.regions[0];
-                verify(proposal !== undefined, "The copied D20 group identifies a proposal to invert");
-                verify(project.applyDataLoad({excludedRegions: true, background: false, scale: false,
-                    regions: [{file: proposal.file, start: proposal.end, end: proposal.start}]}),
-                    "The staged series can reach publication with a deliberately refused region");
+                const wavelength = "instrument.setup_wavelength";
+                verify(panel.essentials.some(field => field.item === wavelength),
+                       "The staged series asks for the missing wavelength");
+                const invalid = project.dataLoadAnswer(wavelength, -1.87);
+                verify(project.applyDataLoad([invalid], true, false, false),
+                       "The staged series receives a typed answer that calibration must refuse");
             } else {
                 answer(panel, "Cancel");
             }
@@ -455,8 +457,8 @@ ExperimentWorkflowSession {
                "The batch combines FullProf header calibration and a bare reflection list");
         const panel = options(true);
         compare(panel.essentials.length, 1, "The mixed batch asks once for the missing wavelength");
-        compare(panel.essentials[0].files, ["uncalibrated.hkl"],
-                "Only the file with no header is named by the wavelength question");
+        compare(panel.essentials[0].item, "instrument.setup_wavelength",
+                "The typed question identifies the missing calibration");
         const entry = findChild(panel.contentItem, "dataLoad.essential." + panel.essentials[0].item);
         verify(entry !== null, "The missing essential value is editable in the popup");
         compare(Number(entry.text), 1, "The new experiment starts with its prefilled placeholder value");
@@ -471,14 +473,24 @@ ExperimentWorkflowSession {
     function check_region_suggestion_unchecked() {
         const project = restoreD20("regions");
         const previous = valueOfStep(project.currentExperiment, "regions");
+        compare(previous.length, 2, "The D20 witness starts with two authored exclusions");
         loadD20(project);
         const panel = options();
-        verify(panel.question.regions.length > 0, "The D20 read detects a region before confirmation");
+        verify(panel.question.hasRegions, "The D20 read detects a region before confirmation");
         for (const edge of ["start", "end"]) {
             const field = findChild(panel.contentItem, "dataLoad.region.0." + edge);
             verify(!field || !field.visible, "A detected region has no editable " + edge + " input in the dialog");
         }
-        click(stepControl(panel, "regions"));
+        const regions = stepControl(panel, "regions");
+        tryVerify(() => {
+            settle();
+            return panel.opened && !isPolishScheduled(panel.contentItem) && Ui.exposed(regions.indicator);
+        }, 2000, "The open options dialog lays out the actual excluded-regions checkbox indicator");
+        app.update();
+        verify(waitForRendering(app.contentItem), "The checkbox position comes from the rendered popup");
+        click(regions.indicator);
+        compare(steps.map(step => stepControl(panel, step).checked), [false, true, true],
+                "Pointer input declines only automatic excluded regions before confirmation");
         answer(panel, "OK");
         waitForD20(project);
         compare(valueOfStep(project.currentExperiment, "regions"), previous,
@@ -537,7 +549,7 @@ ExperimentWorkflowSession {
         const note = findChild(panel.contentItem, "dataLoad.excludedRegions.note");
         verify(note && /noisy ends.*time-of-flight/i.test(note.text) && /sidebar.*Excluded regions/i.test(note.text),
                "The TOF explanation identifies noisy ends and the sidebar control");
-        verifyWishRegions(panel.question.regions);
+        verify(panel.question.hasRegions, "The initial WISH question reports that noisy ends were detected");
         answer(panel, "Cancel");
     }
 
@@ -707,10 +719,7 @@ ExperimentWorkflowSession {
         openMeasured(project, "batch");
         const panel = options();
         compare(project.experiments.count, before.count, "The pending batch publishes no experiment");
-        compare(panel.question.regions.length, 1, "The batch offers the beam proposal only for D20");
-        const proposal = panel.question.regions[0];
-        verify(proposal.file.endsWith("/d20.xye"),
-               "The suggested exclusion names the measured D20 file");
+        verify(panel.question.hasRegions, "The typed question reports a detected region for the batch");
         answer(panel, "OK");
         tryCompare(settled, "count", 1, 5000, "The two inputs settle as one batch");
         compare(project.experiments.count, before.count + 2,
@@ -728,15 +737,11 @@ ExperimentWorkflowSession {
         verify(beam && ordinary, "Each measured member matches its own first input observation");
         compare(ordinary.observed, [[18, 51, 3], [19, 61, 4], [20, 89, 6]],
                 "The ordinary member contains its complete three-row input");
-        const applied = Probe.rows(beam.experiment.excludedRegions);
-        compare(applied.length, 1, "The measured D20 member gets one exclusion");
-        compare([applied[0].start, applied[0].end], [proposal.start, proposal.end],
-                "The displayed proposal is applied to the measured file that supplied it");
+        directBeamRegion(beam.experiment);
         compare(Probe.rows(ordinary.experiment.excludedRegions).length, 0, "The ordinary member gets no beam region");
         verify(optionPanel() === undefined, "The second file does not prompt again");
         project.undo();
         compare(snapshotOf(project), before, "One Undo restores the whole pre-batch project selection");
-        verifyBeamInterval(applied[0]);
     }
 
     function check_apply_options_data() {
@@ -864,10 +869,9 @@ ExperimentWorkflowSession {
         panel.checkEssential("instrument.setup_wavelength_2_to_1_ratio", "0.5");
         verify(!panel.standardButton(Dialog.Ok).enabled && /second wavelength/i.test(panel.essentialsRefusal),
                "The dialog identifies the absent second wavelength and disables OK");
-        verify(project.applyDataLoad({essentials: [
-            {item: "instrument.setup_wavelength", value: 1.5406},
-            {item: "instrument.setup_wavelength_2_to_1_ratio", value: 0.5}
-        ], excludedRegions: false, background: false, scale: false}),
+        const answers = [project.dataLoadAnswer("instrument.setup_wavelength", 1.5406),
+                         project.dataLoadAnswer("instrument.setup_wavelength_2_to_1_ratio", 0.5)];
+        verify(project.applyDataLoad(answers, false, false, false),
                "The load transaction receives the same invalid pair when called directly");
         tryCompare(settled, "count", 1, 5000, "The attempted doublet load reports its outcome");
         compare(settled.signalArguments[0][1], false,
@@ -1005,7 +1009,7 @@ ExperimentWorkflowSession {
             }
         }
         if (data.crystal)
-            compare(panel.question.regions.length, 0, "Single-crystal data gets no region proposals through the caller");
+            verify(!panel.question.hasRegions, "Single-crystal data gets no region proposals through the caller");
         const fields = labels(panel);
         if (data.tof && data.crystal)
             verify(!fields.some(text => /^wavelength\b|\bDIFC\b/i.test(text)),

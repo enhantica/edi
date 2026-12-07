@@ -48,3 +48,9 @@ docs/dev/verification/*.ipynb
 # Vale style packages, fetched by `vale sync`
 .vale/styles/*
 !.vale/styles/config/
+
+# Font-backed Zensical icons, generated from the stable glyph map.
+/website/surfaces/overrides/.icons/ed/
+/website/surfaces/overrides/.icons/ed-solid/
+/website/surfaces/overrides/.icons/ed-light/
+/website/surfaces/overrides/.icons/ed-tech/

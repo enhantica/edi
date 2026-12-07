@@ -101,7 +101,11 @@ function(edi_gui_base_module target uri subdir)
     # `.pragma library` and edi builds them unmodified, so every importing document evaluates its own
     # copy, exactly as in the upstream module; stating the entry is what Qt asks for that choice.
     foreach(name IN LISTS ARG_SCRIPTS)
-        set(path "${EDI_GUI_BASE_DIR}/${subdir}/${name}.js")
+        if(name IN_LIST ARG_REPLACED)
+            set(path "${PROJECT_SOURCE_DIR}/app/qml/Base/${subdir}/${name}.js")
+        else()
+            set(path "${EDI_GUI_BASE_DIR}/${subdir}/${name}.js")
+        endif()
         set_source_files_properties("${path}" PROPERTIES QT_RESOURCE_ALIAS "${name}.js"
                                                          QT_QML_SKIP_QMLDIR_ENTRY FALSE)
         list(APPEND files "${path}")
@@ -117,7 +121,8 @@ endfunction()
 
 edi_gui_base_module(edi_gui_style EasyApplication.Gui.Style Gui/Style
     SINGLETONS Colors Fonts Sizes Times
-    REPLACED Fonts Sizes)
+    SCRIPTS IconGlyphs
+    REPLACED Fonts Sizes IconGlyphs)
 edi_gui_base_module(edi_gui_globals EasyApplication.Gui.Globals Gui/Globals
     SINGLETONS Vars)
 # Left out of Logic: Plotting.js, used only by the base's Charts, which edi does not build.
@@ -135,7 +140,8 @@ edi_gui_base_module(edi_gui_elements EasyApplication.Gui.Elements Gui/Elements
           MenuItem ParamComboBox Parameter ParamTextField RadioButton RemotePointer RunningLabel
           ScrollBar ScrollIndicator SideBarButton Slider SliderHandle SpinBox StatusBar
           StatusBarItem TabBar TabButton TextArea TextField TextInput ToolButton ToolTip ToolTipShadow
-    REPLACED Button CheckBox CheckIndicator ComboBox ParamTextField Slider TextInput ToolTip)
+    REPLACED AppBarTabButton Button CheckBox CheckIndicator ComboBox DialogButtonBox GroupBox MenuItem ParamTextField SideBarButton
+             Slider TabButton TextInput ToolButton ToolTip)
 # Left out of Components: BasicReport (QtWebEngine), GuideWindow and GuideWindowContainer (they need a
 # host `Gui.Globals` module), JsonListModel (the dict/JSON model edi does not use).
 edi_gui_base_module(edi_gui_components EasyApplication.Gui.Components Gui/Components
@@ -171,7 +177,11 @@ qt_add_resources(edi_gui_style "edi_fonts"
           "${PROJECT_SOURCE_DIR}/app/resources/fonts/Noto_Sans/NotoSans-Light.ttf"
           "${PROJECT_SOURCE_DIR}/app/resources/fonts/Noto_Sans_Mono/NotoSansMono-Regular.ttf"
           "${PROJECT_SOURCE_DIR}/app/resources/fonts/Baloo_2/Baloo2-Regular.ttf"
-          "${PROJECT_SOURCE_DIR}/app/resources/fonts/Baloo_2/Baloo2-SemiBold.ttf")
+          "${PROJECT_SOURCE_DIR}/app/resources/fonts/Baloo_2/Baloo2-SemiBold.ttf"
+          "${PROJECT_SOURCE_DIR}/app/resources/fonts/FontAwesome/Font Awesome 5 Free-Regular-400.otf"
+          "${PROJECT_SOURCE_DIR}/app/resources/fonts/Icons/ed-solid.ttf"
+          "${PROJECT_SOURCE_DIR}/app/resources/fonts/Icons/ed-light.ttf"
+          "${PROJECT_SOURCE_DIR}/app/resources/fonts/Icons/ed-tech.ttf")
 
 set(EDI_GUI_BASE_TARGETS edi_gui_style edi_gui_globals edi_gui_logic edi_gui_animations
     edi_gui_maintenance edi_gui_elements edi_gui_components)

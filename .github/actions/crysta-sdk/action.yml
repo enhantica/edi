@@ -9,11 +9,15 @@ inputs:
   diagnostic:
     description: Take the SDK of a manual run of another commit (crysta-diagnostic.yml), named so
     default: 'false'
+  already-ready:
+    description: A prerequisite job has already used this run's SDK for this platform
+    default: 'false'
 runs:
   using: composite
   steps:
     # Only this platform's SDK. The Tests jobs start once it is ready (ci.yml `sdk-*`), so there this finds it at once.
     - name: Wait for this platform's crysta SDK
+      if: inputs.already-ready != 'true'
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}

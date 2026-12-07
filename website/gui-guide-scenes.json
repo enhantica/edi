@@ -108,6 +108,7 @@
     "Start and inspect the fit": "13-analysis-basic",
     "Save the project and report": "guide-report-saved",
     "Inspect parameter correlations": "guide-analysis-correlations",
+    "Inspect scan views": "scan-analysis-stacked",
     "Read recorded fit statistics": {
       "Fit result": "joint-result",
       "Experiment fit result": "joint-experiment-results",
@@ -186,6 +187,7 @@
   "application/structure/propagation-vectors.md": {
     "Use this group": "group-propagation"
   },
+  "application/structure/symmetry-modes.md": {},
   "application/structure/magnetic-moments.md": {
     "Use this group": "group-moments"
   },

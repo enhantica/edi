@@ -26,9 +26,23 @@ def test_reusable_workflow_allowance_refuses_unknown_or_missing_ownership(damage
             if damage == 'other-local'
             else 'enhantica/edi/.github/workflows/crysta-sdk.yml@main'
         )
-    assert policy.public_token_findings(changed), (
-        'A local producer allowance cannot admit remote, absent, uncallable or unrelated authority'
+    assert 'ci.yml:crysta-sdk:unreviewed reusable workflow' in policy.public_token_findings(
+        changed
+    ), 'A local producer allowance cannot admit remote, absent, uncallable or unrelated authority'
+
+
+def test_multiline_crysta_guard_retains_the_fork_boundary():
+    job = dict(policy.workflows())['crysta.yml']['jobs']['python-full']
+    guard = job['if']
+    assert policy.nonfork(guard), 'Line breaks in the full Crysta guard preserve its protection'
+    authenticated = (
+        "github.event_name != 'pull_request' || "
+        '(github.event.pull_request.head.repo.full_name == github.repository && '
+        'github.event.pull_request.head.repo.fork == false)'
     )
+    relaxed = guard.replace(authenticated, "github.event_name != 'pull_request' || true", 1)
+    assert relaxed != guard, 'The control removes the guarded pull-request alternative'
+    assert not policy.nonfork(relaxed), 'A multiline guard still refuses unrestricted PR access'
 
 
 @pytest.mark.parametrize(

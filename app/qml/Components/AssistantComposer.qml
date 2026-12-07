@@ -529,15 +529,16 @@ Rectangle {
                         objectName: "assistant.queued.cancel." + queuedMessageRow.messageId
                         leftPadding: 0
                         rightPadding: 0
-                        fontIcon: "times"
+                        fontIcon: "ed:close"
                         implicitWidth: composer.actionSize
                         implicitHeight: queuedMessageLabel.implicitHeight
-                        font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.6
                         showBackground: false
                         contentItem: EaElements.Label {
-                            text: cancelQueuedButton.fontIcon
-                            font.family: EaStyle.Fonts.iconsFamily
-                            font.pixelSize: cancelQueuedButton.font.pixelSize * 1.25
+                            readonly property var resolvedIcon: EaStyle.Fonts.icon(cancelQueuedButton.fontIcon)
+                            font.family: resolvedIcon.family
+                            font.styleName: resolvedIcon.style
+                            text: resolvedIcon.text
+                            font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                             color: cancelQueuedButton.foregroundColor()
                             horizontalAlignment: Text.AlignLeft
                             verticalAlignment: Text.AlignVCenter
@@ -649,15 +650,16 @@ Rectangle {
                             id: removeFileButton
                             leftPadding: 0
                             rightPadding: 0
-                            fontIcon: "times"
+                            fontIcon: "ed:close"
                             implicitWidth: composer.actionSize
                             implicitHeight: selectedFileLabel.implicitHeight
-                            font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.6
                             showBackground: false
                             contentItem: EaElements.Label {
-                                text: removeFileButton.fontIcon
-                                font.family: EaStyle.Fonts.iconsFamily
-                                font.pixelSize: removeFileButton.font.pixelSize * 1.25
+                                readonly property var resolvedIcon: EaStyle.Fonts.icon(removeFileButton.fontIcon)
+                                font.family: resolvedIcon.family
+                                font.styleName: resolvedIcon.style
+                                text: resolvedIcon.text
+                                font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                                 color: removeFileButton.foregroundColor()
                                 horizontalAlignment: Text.AlignLeft
                                 verticalAlignment: Text.AlignVCenter
@@ -683,14 +685,14 @@ Rectangle {
             EaElements.ToolButton {
                 id: addFilesButton
                 objectName: "assistant.files.add"
-                fontIcon: "plus"
+                fontIcon: "fa-solid:plus"
+                smallIcon: true
                 Layout.minimumWidth: composer.actionSize
                 Layout.maximumWidth: composer.actionSize
                 Layout.minimumHeight: composer.actionSize
                 Layout.maximumHeight: composer.actionSize
                 implicitWidth: composer.actionSize
                 implicitHeight: composer.actionSize
-                font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.75
                 showBackground: false
                 background: Rectangle {
                     border.width: 0
@@ -716,18 +718,19 @@ Rectangle {
                 Layout.maximumHeight: composer.actionSize
                 leftPadding: AppSizes.unit * 0.75
                 rightPadding: leftPadding
-                fontIcon: "eye"
+                fontIcon: "fa-solid:eye"
                 text: qsTr("Show actions")
                 checkable: true
                 checked: composer.assistant.showActions
                 highlighted: checked
-                font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.75
                 contentItem: RowLayout {
                     spacing: AppSizes.unit * 0.4
                     EaElements.Label {
-                        text: showActionsControl.fontIcon
-                        font.family: EaStyle.Fonts.iconsFamily
-                        font.pixelSize: AppSizes.assistantControlIconSize
+                        readonly property var resolvedIcon: EaStyle.Fonts.icon(showActionsControl.fontIcon)
+                        font.family: resolvedIcon.family
+                        font.styleName: resolvedIcon.style
+                        text: resolvedIcon.text
+                        font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                         color: showActionsControl.checked ? EaStyle.Colors.themeAccent : showActionsControl.foregroundColor()
                         Accessible.ignored: true
                     }
@@ -816,9 +819,9 @@ Rectangle {
                 Layout.maximumHeight: composer.actionSize
                 implicitWidth: composer.actionSize
                 implicitHeight: composer.actionSize
-                font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.75
                 objectName: "assistant.previousUserMessage"
-                fontIcon: "chevron-up"
+                fontIcon: "ed:previous-message"
+                smallIcon: true
                 enabled: composer.hasPreviousUserMessage
                 background: Rectangle {
                     border.width: 0
@@ -842,9 +845,9 @@ Rectangle {
                 Layout.maximumHeight: composer.actionSize
                 implicitWidth: composer.actionSize
                 implicitHeight: composer.actionSize
-                font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.75
                 objectName: "assistant.nextUserMessage"
-                fontIcon: "chevron-down"
+                fontIcon: "ed:next-message"
+                smallIcon: true
                 enabled: composer.hasNextUserMessage
                 background: Rectangle {
                     border.width: 0
@@ -890,7 +893,6 @@ Rectangle {
                 Layout.maximumHeight: composer.actionSize
                 implicitWidth: composer.actionSize
                 implicitHeight: composer.actionSize
-                font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.75
                 readonly property bool listening: VoiceInput.state === VoiceInput.Listening
                 readonly property bool starting: VoiceInput.state === VoiceInput.Starting
                 readonly property bool recognising: VoiceInput.state === VoiceInput.Recognising
@@ -906,9 +908,11 @@ Rectangle {
                         anchors.fill: parent
                         visible: !voiceButton.starting
                         opacity: voiceButton.recognising ? 0.4 : 1
-                        text: voiceButton.fontIcon
-                        font.family: EaStyle.Fonts.iconsFamily
-                        font.pixelSize: voiceButton.font.pixelSize * 1.25
+                        readonly property var resolvedIcon: EaStyle.Fonts.icon(voiceButton.fontIcon)
+                        font.family: resolvedIcon.family
+                        font.styleName: resolvedIcon.style
+                        text: resolvedIcon.text
+                        font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
                         color: voiceButton.listening ? (EaStyle.Colors.isDarkPalette ? "black" : "white") : voiceButton.foregroundColor()
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
@@ -918,7 +922,7 @@ Rectangle {
                         id: voiceSpinner
                         objectName: "assistant.voiceSpinner"
                         anchors.centerIn: parent
-                        width: voiceButton.font.pixelSize * 1.25
+                        width: EaStyle.Sizes.mediumIconPixelSize
                         height: width
                         visible: voiceButton.starting
                         source: "../../resources/logo/AssistantSpinner.svg"
@@ -940,7 +944,7 @@ Rectangle {
                 KeyNavigation.tab: stopButton.visible ? stopButton : sendButton
                 KeyNavigation.backtab: nextUserButton
                 objectName: "assistant.voice"
-                fontIcon: "microphone"
+                fontIcon: "ed:voice-input"
                 // The state is never shown in words (the owner, 2026-11-28): only the accessible description names it.
                 text: voiceButton.listening ? qsTr("Stop and insert the text") : voiceButton.starting ? qsTr("Starting the microphone. Press to cancel") : qsTr("Voice input")
                 // Always shown: without the voice input component it opens the note on adding it, as the assistant's
@@ -958,7 +962,6 @@ Rectangle {
                 Layout.maximumHeight: composer.actionSize
                 implicitWidth: composer.actionSize
                 implicitHeight: composer.actionSize
-                font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.75
                 background: Rectangle {
                     border.width: 0
                     implicitWidth: composer.actionSize
@@ -970,9 +973,11 @@ Rectangle {
                     color: !stopButton.enabled ? composer.actionBackground : stopButton.hovered || stopButton.down || stopButton.visualFocus ? EaStyle.Colors.themeAccent : (EaStyle.Colors.isDarkPalette ? "white" : "black")
                 }
                 contentItem: EaElements.Label {
-                    text: stopButton.fontIcon
-                    font.family: EaStyle.Fonts.iconsFamily
-                    font.pixelSize: AppSizes.assistantStopIconSize
+                    readonly property var resolvedIcon: EaStyle.Fonts.icon(stopButton.fontIcon)
+                    font.family: resolvedIcon.family
+                    font.styleName: resolvedIcon.style
+                    text: resolvedIcon.text
+                    font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
                     color: stopButton.enabled ? (EaStyle.Colors.isDarkPalette ? "black" : "white") : stopButton.foregroundColor()
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
@@ -981,7 +986,7 @@ Rectangle {
                 KeyNavigation.tab: sendButton.visible ? sendButton : composer.toggleControl
                 KeyNavigation.backtab: voiceButton.visible ? voiceButton : nextUserButton
                 objectName: "assistant.stop"
-                fontIcon: "stop"
+                fontIcon: "ed:stop-assistant-work"
                 text: qsTr("Stop")
                 ToolTip.text: text
                 visible: composer.assistant.canCancel
@@ -997,7 +1002,6 @@ Rectangle {
                 Layout.maximumHeight: composer.actionSize
                 implicitWidth: composer.actionSize
                 implicitHeight: composer.actionSize
-                font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.75
                 background: Rectangle {
                     border.width: 0
                     implicitWidth: composer.actionSize
@@ -1006,9 +1010,11 @@ Rectangle {
                     color: !sendButton.enabled ? composer.actionBackground : sendButton.hovered || sendButton.down || sendButton.visualFocus ? EaStyle.Colors.themeAccent : (EaStyle.Colors.isDarkPalette ? "white" : "black")
                 }
                 contentItem: EaElements.Label {
-                    text: sendButton.fontIcon
-                    font.family: EaStyle.Fonts.iconsFamily
-                    font.pixelSize: sendButton.font.pixelSize * 1.25
+                    readonly property var resolvedIcon: EaStyle.Fonts.icon(sendButton.fontIcon)
+                    font.family: resolvedIcon.family
+                    font.styleName: resolvedIcon.style
+                    text: resolvedIcon.text
+                    font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                     color: sendButton.enabled ? (EaStyle.Colors.isDarkPalette ? "black" : "white") : sendButton.foregroundColor()
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
@@ -1017,7 +1023,7 @@ Rectangle {
                 KeyNavigation.tab: composer.toggleControl
                 KeyNavigation.backtab: stopButton.visible ? stopButton : voiceButton.visible ? voiceButton : nextUserButton
                 objectName: "assistant.send"
-                fontIcon: "arrow-up"
+                fontIcon: "fa-solid:arrow-up"
                 text: qsTr("Send")
                 ToolTip.text: text
                 highlighted: true

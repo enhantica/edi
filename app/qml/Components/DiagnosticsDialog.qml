@@ -25,7 +25,7 @@ InfoDialog {
     actions: [
         InfoDialog.InfoButton {
             objectName: dialog.objectNamePrefix + ".copy"
-            fontIcon: "copy"
+            fontIcon: "ed:copy-to-clipboard"
             text: qsTr("Copy as text")
             onClicked: ApplicationInfo.copyText(dialog.text)
         }

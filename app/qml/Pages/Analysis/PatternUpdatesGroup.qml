@@ -20,7 +20,7 @@ SideBarGroup {
     onCollapsedChanged: SideBarGroups.setOpen(openKey, !collapsed, group)
     last: SideBarGroups.isLast(group)
     title: qsTr("Pattern updates during a scan")
-    icon: "chart-line"
+    icon: "ed:pattern"
 
     EaElements.ComboBox {
         objectName: "analysis.patternUpdates"

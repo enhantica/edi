@@ -24,6 +24,7 @@
 #include "edi/categories.hpp"
 #include <QUrl>
 #include <functional>
+#include <utility>
 
 #include "app_build_info.hpp"
 #include "assistant_view_model.hpp"
@@ -36,10 +37,11 @@
 
 namespace edi_app {
 namespace {
-bool write_json(const QString& path, const QJsonObject& value) {
-    QSaveFile file(path);
-    const auto bytes = QJsonDocument(value).toJson(QJsonDocument::Indented);
-    return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.commit();
+bool contains_home_path(const QString& text) {
+    static const QRegularExpression path(
+        R"((?<![\w./\\-])(?:file:/+)?(?:[/\\]+(?:home|users|root)(?:[/\\]|$)|~[/\\]))",
+        QRegularExpression::CaseInsensitiveOption);
+    return path.match(text).hasMatch();
 }
 
 QString digest(const QString& path) {
@@ -60,6 +62,46 @@ Session* session_for(QQuickWindow& window) {
 
 }  // namespace
 
+QString DemoDriver::documentationText(QString text) const {
+    for (const auto& [directory, name] : {std::pair{output_dir_.absolutePath(), QStringLiteral("capture-output")},
+                                         std::pair{loaded_files_.path(), QStringLiteral("capture-projects")}}) {
+        if (directory.isEmpty()) continue;
+        text.replace(directory, name);
+        text.replace(QDir::toNativeSeparators(directory), name);
+    }
+    return text;
+}
+
+bool DemoDriver::writeDocumentationJson(const QString& filename, const QJsonObject& value) const {
+    bool safe = true;
+    const auto public_value = [&](const auto& visit, QJsonValue node) -> QJsonValue {
+        if (node.isString()) {
+            const auto text = documentationText(node.toString());
+            safe = safe && !contains_home_path(text);
+            return text;
+        }
+        if (node.isArray()) {
+            auto array = node.toArray();
+            for (auto item = array.begin(); item != array.end(); ++item) *item = visit(visit, *item);
+            return array;
+        }
+        if (node.isObject()) {
+            auto object = node.toObject();
+            for (auto item = object.begin(); item != object.end(); ++item) {
+                safe = safe && !contains_home_path(item.key());
+                item.value() = visit(visit, item.value());
+            }
+            return object;
+        }
+        return node;
+    };
+    const auto public_object = public_value(public_value, value).toObject();
+    if (!safe) return false;
+    QSaveFile file(output_dir_.filePath(filename));
+    const auto bytes = QJsonDocument(public_object).toJson(QJsonDocument::Indented);
+    return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.commit();
+}
+
 bool DemoDriver::loadDocumentationScript(const QString& path, QString* error) {
     const auto refuse = [error](const QString& why) { if (error) *error = why; return false; };
     if (!output_dir_.entryList({"*.png", "*.webp", "manifest.json"}, QDir::Files).isEmpty())
@@ -70,7 +112,9 @@ bool DemoDriver::loadDocumentationScript(const QString& path, QString* error) {
     QFile script(path);
     if (!script.open(QIODevice::ReadOnly)) return refuse("cannot open documentation script " + path);
     const auto bytes = script.readAll();
-    const auto declaration = engine.evaluate(QString::fromUtf8(bytes), path);
+    const auto source = QString::fromUtf8(bytes);
+    if (contains_home_path(source)) return refuse("documentation script contains a personal path");
+    const auto declaration = engine.evaluate(source, path);
     if (declaration.isError()) return refuse("documentation script: " + declaration.toString());
     const auto example = declaration.property("example").toString();
     const auto workflow_value = declaration.property("workflow");
@@ -433,7 +477,8 @@ bool DemoDriver::saveDocumentationFrame(const QString& path, QString* error) {
     if ((step.page == "report" || (step.page == "analysis" && step.fit_phase != "setup")) &&
         (!fit || fit->running() || (fit->results()->rowCount() == 0 && !documentation_simulation_) || results_open))
         return refuse("Analysis and Report captures require a completed fit and a closed results popup");
-    const auto collect = [this] {
+    bool visible_home_path = false;
+    const auto collect = [this, &visible_home_path] {
         QJsonObject items;
         // A popup (a menu, a dialog) is not an item: its content item, unnamed, is found by the popup's name.
         QHash<const QQuickItem*, QString> popup_names;
@@ -453,14 +498,18 @@ bool DemoDriver::saveDocumentationFrame(const QString& path, QString* error) {
             }
             auto name = item->objectName();
             if (name.isEmpty()) name = popup_names.value(item);
+            QString label;
+            if (!visible.isEmpty()) {
+                label = item->property("text").toString();
+                if (label.isEmpty()) label = item->property("title").toString();
+                visible_home_path = visible_home_path || contains_home_path(label);
+            }
             if (!name.isEmpty() && !visible.isEmpty()) {
                 if (items.contains(name)) {
                     items[name] = QJsonObject{{"ambiguous", true}};
                 } else {
-                    auto label = item->property("text").toString();
-                    if (label.isEmpty()) label = item->property("title").toString();
                     QJsonObject record{{"bounds", rect_json(bounds)}, {"visible_bounds", rect_json(visible)},
-                        {"enabled", item->isEnabled()}, {"label", label.left(256)}};
+                        {"enabled", item->isEnabled()}, {"label", documentationText(label).left(256)}};
                     auto icon = item->property("fontIcon").toString();
                     if (icon.isEmpty()) icon = item->property("keyIcon").toString();
                     const auto group_icon = item->property("icon");
@@ -488,9 +537,10 @@ bool DemoDriver::saveDocumentationFrame(const QString& path, QString* error) {
         return items;
     };
     const auto items = collect();
-    const auto frame = grab();
+    auto frame = grab();
     if (items != collect() || frame != previous_frame_)
         return refuse("the scene changed between its settled image and layout capture");
+    if (visible_home_path) return refuse("capture shows a personal path; use the neutral capture workspace");
     for (const auto& target : step.highlights) {
         if (!items.contains(target) || items.value(target).toObject().value("ambiguous").toBool())
             return refuse("required annotation target is missing or ambiguous: " + target);
@@ -508,6 +558,13 @@ bool DemoDriver::saveDocumentationFrame(const QString& path, QString* error) {
             if (entry.toObject().value("checked").toBool()) selected.append(entry.toObject().value("label").toString());
         if (selected != QStringList{step.sidebar}) return refuse("capture has the wrong sidebar selection");
     }
+    // A window grab can contain device pixels even when its image reports a ratio of 1.
+    const auto logical_size = window_.size();
+    if (frame.size() != logical_size) {
+        frame = frame.scaled(logical_size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        frame.setDevicePixelRatio(1);
+    }
+    if (!frame.save(path, "WEBP", 85)) return refuse("cannot save the capture image");
     QJsonObject state{{"page", step.page}, {"sidebar", step.sidebar}, {"sidebar_tabs", tabs},
         {"has_project", project != nullptr}, {"structures", project ? project->structureModels().size() : 0},
         {"experiments", project ? project->experimentModels().size() : 0},
@@ -525,14 +582,14 @@ bool DemoDriver::saveDocumentationFrame(const QString& path, QString* error) {
         {"gui_components_revision", EDI_APP_GUI_COMMIT}, {"script_sha256", documentation_script_},
         {"fit_phase", step.fit_phase}, {"state", state}, {"items", items}, {"highlights", QJsonArray::fromStringList(step.highlights)}};
     const auto sidecar = step.image + ".json";
-    if (!write_json(output_dir_.filePath(sidecar), metadata)) return refuse("cannot save capture metadata");
+    if (!writeDocumentationJson(sidecar, metadata)) return refuse("cannot save public capture metadata");
     documentation_scenes_.append(QJsonObject{{"id", step.image}, {"status", "captured"}, {"image", filename},
         {"metadata", sidecar}, {"description", step.description}, {"page", step.page}, {"sidebar", step.sidebar}});
     return saveDocumentationManifest("running") || refuse("cannot save the capture manifest");
 }
 
 bool DemoDriver::saveDocumentationManifest(const QString& status, const QString& error) {
-    return write_json(output_dir_.filePath("manifest.json"),
+    return writeDocumentationJson("manifest.json",
         QJsonObject{{"schema", 1}, {"status", status}, {"error", error}, {"example", documentation_example_}, {"workflow", documentation_workflow_}, {"fixture", documentation_fixture_}, {"dependencies", documentation_dependencies_},
             {"source_revision", QString::fromLatin1(edi::build_commit())},
             {"binary_sha256", digest(QCoreApplication::applicationFilePath())},

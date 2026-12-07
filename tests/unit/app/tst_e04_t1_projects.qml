@@ -12,6 +12,7 @@ TestCase {
     name: "E04T1ExistingProjects"
     when: windowShown
     property var appWindow
+    readonly property string typeIvExample: "pd-neut-cwl_nio-d20_synthetic"
     Component {
         id: application
         Main {}
@@ -26,6 +27,12 @@ TestCase {
     function appProjects() {
         // The frozen catalogue and declared app-only list select the expected set.
         return Oracle.frozen.projects.filter(p => Oracle.frozen.app_ids.includes(p.id));
+    }
+    function expectedAppIds() {
+        // The approved lesson 5.5 case follows the CoSiO4 2.3 K case in the public roster.
+        const ids = Oracle.frozen.app_ids.slice();
+        ids.splice(ids.indexOf("pd-neut-cwl_cosio-d20_2k") + 1, 0, typeIvExample);
+        return ids;
     }
     function init() {
         // A partial run can encounter Qt Graphs' first probe in any case.
@@ -53,20 +60,35 @@ TestCase {
     }
     function openExample(id) {
         click("appBar.tab.project");
-        click("sideBar.tab.basic");
+        const pane = Ui.selectSidebarTab(test, Ui.page(appWindow), "basic");
         Ui.expandGroup(test, Probe, appWindow, "group.examples");
-        tryVerify(() => visibleControl("examples.list") !== null, 2000, "The unfiltered catalogue is exposed after group expansion");
-        const list = visibleControl("examples.list");
-        compare(list.count, appProjects().length, "Every catalogue and declared app-only example reaches its row");
-        const index = Probe.rows(Session.examples).map(row => row.exampleId).indexOf(id);
-        verify(index >= 0, "The requested example retains its own catalogue identity: " + id);
+        let list, search;
+        tryVerify(() => {
+            list = Ui.find(pane, "examples.list", true);
+            search = Ui.find(pane, "examples.search", true);
+            return list !== null && search !== null;
+        }, 2000, "The selected Main pane materializes the example list and search after expansion");
+        compare(list.count, expectedAppIds().length, "Every catalogue and declared app-only example reaches its row");
+        verify(Probe.rows(Session.examples).some(row => row.exampleId === id), "The requested example is in the unfiltered catalogue: " + id);
+        Ui.scrollIntoView(search);
+        tryVerify(() => search.enabled && visibleControl("examples.search") === search && Ui.exposed(search), 2000, "Scrolling exposes the actual catalogue search field for input");
+        click("examples.search");
+        verify(SettingsProof.type(search, id), "Actual input searches for the registered example ID: " + id);
+        tryCompare(Session.examples, "searchText", id, 2000, "The catalogue applies the text typed into its search field");
+        let index = -1;
+        tryVerify(() => {
+            index = Probe.rows(Session.examples).map(row => row.exampleId).indexOf(id);
+            return index >= 0;
+        }, 2000, "The filtered catalogue still contains the exact registered ID: " + id);
         list.positionViewAtIndex(index, ListView.Contain);
         list.forceLayout();
-        tryVerify(() => list.itemAtIndex(index) !== null, 2000, "Positioning materializes the row with the requested identity: " + id);
+        tryVerify(() => list.itemAtIndex(index)?.exampleId === id, 2000, "Positioning materializes the matching catalogue row: " + id);
         const row = list.itemAtIndex(index);
-        compare(row.exampleId, id, "The materialized catalogue row belongs to the requested example");
         Ui.scrollIntoView(row);
-        tryVerify(() => visibleControl("examples.open." + id) !== null, 2000, "The requested example's own row is visible for real input: " + id);
+        tryVerify(() => {
+            const target = visibleControl("examples.open." + id);
+            return target !== null && target.exampleId === id && target.enabled && Ui.exposed(target);
+        }, 2000, "The matching catalogue row is visible and enabled for real input: " + id);
         click("examples.open." + id);
         // Rendering a frame does not prove that a deferred row press opened its
         // project. Observe the result, including identity, before reading it.
@@ -257,13 +279,31 @@ TestCase {
                 [frozen.loops.refln.length, Number(reflection.intensity_meas.value.toPrecision(6)), Number(reflection.intensity_meas_su.value.toPrecision(6))].forEach(value => verify(numbers.some(n => Math.abs(n - value) < 0.00005), "Preview reflection count, measured value and uncertainty agree with committed single-crystal data: " + name + " " + value));
             } else {
                 const reportRange = datasets.length ? datasets[selected[selected.length - 1]].range : frozen.range;
-                [reportRange[0], reportRange[1], reportRange[3]].map((value, index) => expected.series && index < 2 ? Number(value.toPrecision(3)) : value).forEach(value => verify(numbers.some(n => Math.abs(n - value) < 0.00005), "Preview Data endpoints and point count agree with committed data: " + name + " " + value + "; rendered cells=" + JSON.stringify(cellTexts)));
+                // The owner’s 2026-11-09 notation rule takes precedence outside [0.001, 1000).
+                // Inside it, the dictionary gives two places for TOF and three for 2θ.
+                const decimals = frozen.mode === "tof" ? 2 : 3;
+                const endpoints = reportRange.slice(0, 2).map(value => {
+                    const magnitude = Math.abs(value);
+                    return magnitude !== 0 && (magnitude < 0.001 || magnitude >= 1000)
+                        ? Number(value.toPrecision(3)) : Number(value.toFixed(decimals));
+                });
+                endpoints.concat(reportRange[3]).forEach(value => verify(numbers.some(n => Math.abs(n - value) < 0.00005), "Preview Data endpoints and point count agree with the display format of the committed data: " + name + " " + value + "; rendered cells=" + JSON.stringify(cellTexts)));
             }
         });
         verify(text.includes("crysta"), "The rendered Analysis software subsection names the effective engine");
     }
     function test_examples_registry_is_complete() {
-        same(Probe.rows(Session.examples).map(r => r.exampleId), appProjects().map(p => p.id), "The app contains exactly the catalogue and declared app-only cases");
+        same(Probe.rows(Session.examples).map(r => r.exampleId), expectedAppIds(), "The app contains exactly the approved catalogue and declared app-only cases in order");
+        openExample(typeIvExample);
+        const project = Session.project;
+        const structure = project.currentStructure;
+        const experiment = project.currentExperiment;
+        compare(structure.name, "nio", "The added catalogue row opens the authored NiO structure");
+        compare(structure.magneticGroup.number_bns, "15.90", "The supplied NiO input retains its type IV BNS group");
+        compare(experiment.name, "d20", "The catalogue example opens the authored D20 experiment");
+        tryCompare(experiment.measuredRange, "points", 1401, 5000, "The complete independently specified simulated pattern is present");
+        compare(experiment.measuredRange.minimum, 10, "The simulated pattern starts at its declared angle");
+        compare(experiment.measuredRange.maximum, 150, "The simulated pattern ends at its declared angle");
     }
     function test_every_example_opens_through_its_page_row_data() {
         return appProjects().map(p => ({

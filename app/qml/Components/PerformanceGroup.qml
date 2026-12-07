@@ -26,7 +26,7 @@ SideBarGroup {
     onCollapsedChanged: SideBarGroups.setOpen(openKey, !collapsed, group)
     last: SideBarGroups.isLast(group)
     title: qsTr("Performance")
-    icon: "tachometer-alt"
+    icon: "ed:performance"
 
     // The value on the left and, at the right end, a light link with the Preferences icon that opens that tab (the
     // owner, 2026-11-10: better than a link inside the sentence).
@@ -58,7 +58,7 @@ SideBarGroup {
             bottomInset: 0
             topPadding: 0
             bottomPadding: 0
-            fontIcon: "cog"
+            fontIcon: "ed:preferences"
             text: qsTr("Preferences")
             onClicked: Preferences.openPerformance()
             ToolTip.text: qsTr("Change it on the Performance tab of Preferences, for this computer")

@@ -12,6 +12,7 @@ from tests.integration.py.test_scan_app_contract import block
 
 ROOT = Path(__file__).resolve().parents[3]
 REFERENCE = json.loads((ROOT / 'tests/fixtures/display_fonts/cmaps.json').read_text())
+ICON_REFERENCE = json.loads((ROOT / 'tests/fixtures/icon_set/reference.json').read_text())
 # A lexer alternation consumes whole strings before comment markers inside them.
 TOKENS = re.compile(
     r'//[^\n]*|/\*[\s\S]*?\*/|R"([^ ()\\]*)\([\s\S]*?\)\1"'
@@ -330,7 +331,8 @@ def test_structure_legend_uses_the_atom_table_icon_pipeline():
     assert (
         'return ApplicationInfo.legendMarkPiece(mark, width, color);' in legend
         and 'mark.strictlyEquals(QJSValue(QStringLiteral("atom")))' in mark
-        and 'panelUsageWrite(f, record.value, "icon", QJSValue(QStringLiteral("atom")))' in mark
+        and 'panelUsageWrite(f, record.value, "icon", QJSValue(QStringLiteral("ed:atom-sites")))'
+        in mark
     ), 'The actual atom branch must produce the same icon segment consumed by the atom table'
     assert 'row.fractX.categoryIcon' in table and 'AppColors.element(row.typeSymbol)' in table, (
         'The parity witness must remain connected to the actual table element icon and colour'
@@ -338,6 +340,60 @@ def test_structure_legend_uses_the_atom_table_icon_pipeline():
     assert 'structureViewOptions.colorScheme' in colors, (
         'The table element colour must follow the selected structure-view scheme'
     )
+
+
+def test_profile_background_and_absorption_fields_have_distinct_icons():
+    names = (ROOT / 'app/qml/Globals/ParameterNames.qml').read_text()
+    categories = block(names, 'readonly property var categoryIcons:')
+    fields = block(names, 'readonly property var fieldIcons:')
+    native = (ROOT / 'app/src/app_info.cpp').read_text()
+    resolver = block(native, 'QJSValue ApplicationInfo::nameParameterIcon(')
+    widths = block(resolver, 'static constexpr std::pair<const char*, const char*> icons[]')
+    website_icons = json.loads((ROOT / 'website/icons.json').read_text())
+
+    for category, group_icon, parameter_icon, parameters in (
+        ('peak', 'peak-profile', 'peak-width', ('broad_gauss_', 'broad_lorentz_')),
+        ('background', 'background', 'background-intensity', ('background.intensity',)),
+        (
+            'absorption',
+            'absorption',
+            'absorption-parameter',
+            ('absorption.mu_r', 'absorption.abscor1'),
+        ),
+    ):
+        for name in parameters:
+            table = widths if category == 'peak' else fields
+            assert re.search(rf'"{re.escape(name)}"[:,] "ed:{parameter_icon}"', table), (
+                'Each parameter must reference its designated icon'
+            )
+        assert f'"{category}": "ed:{group_icon}"' in categories, (
+            'Each parameter category must keep its designated group icon'
+        )
+        expected = ICON_REFERENCE['glyphs']
+        group_codepoint = website_icons[group_icon]['codepoint']
+        parameter_codepoint = website_icons[parameter_icon]['codepoint']
+        assert (group_codepoint, parameter_codepoint) == (
+            expected[group_icon],
+            expected[parameter_icon],
+        ), 'The synced website must keep the registered category and parameter codepoints'
+        assert group_codepoint != parameter_codepoint, (
+            'A parameter icon must have a different codepoint from its group icon'
+        )
+
+
+@pytest.mark.parametrize('family', ['ed-solid', 'ed-light', 'ed-tech'])
+def test_chart_icons_use_the_pattern_axis_outline(family):
+    filename = f'{family}.ttf'
+    font = ROOT / 'app/resources/fonts/Icons' / filename
+    assert hashlib.sha256(font.read_bytes()).hexdigest() == ICON_REFERENCE['sha256'][filename], (
+        'The shipped font must be the pinned font whose contours were extracted'
+    )
+    contours = ICON_REFERENCE['chart_axes'][family]
+    pattern = contours['pattern']
+    assert pattern, 'The pinned Pattern glyph must have a visible axis contour'
+    for chart in ('measured-data', 'meas-vs-calc', 'evolution', 'full-range', 'included-range'):
+        contour = contours.get(chart)
+        assert contour == pattern, 'Each chart axis outline must match Pattern in its style'
 
 
 def test_cpp_adjacent_tokens_do_not_extend_hex_escapes_or_redecode_backslashes():

@@ -260,9 +260,9 @@ class AtomSiteMomentListModel : public RowTableModel {
     Q_INVOKABLE QStringList ions(int row, const QString& type = {}) const;
     // "none" removes the site's moment; an ion marks the site magnetic and sets its type's ion.
     Q_INVOKABLE void setIon(int row, const QString& ion);
-    // The row's moment in `form` ("crystal_axes", "cartesian" or "spherical"; edi ADR-0078): its three components,
-    // their s.u. (NaN where the components have none) and the modulus |M| with its s.u.; empty for a site without
-    // a moment.
+    // The moment in `form` (ADR-0078): three components, their s.u., the modulus and its s.u.,
+    // then the fitted-covariance flag, undetermined-component mask and uncertainty-input flag.
+    // An unavailable s.u. is NaN. A site without a moment returns an empty list.
     Q_INVOKABLE QList<double> components(int row, const QString& form) const;
     // Sets component `k` of the row's moment in `form`, the other two kept: the core converts it to crystal axes and
     // refuses a moment the site symmetry does not admit (edi::moment_edit); otherwise the free components are written

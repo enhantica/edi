@@ -1,6 +1,7 @@
 """Measured-data options through the production Qt load paths."""
 
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -99,11 +100,20 @@ def prepared_setups(project, before, links, grid):
         'auto-background': background + '_background_estimate.mode auto\n\n' + earlier,
         'scale': link_loop + earlier,
         'all': link_loop + regions + background + earlier,
+        'all-uncalibrated': link_loop + regions + background + earlier,
+        'series-uncalibrated': link_loop + grid,
         'order': link_loop + background + '_background_estimate.use_model subtract\n\n' + earlier,
     }.items():
         target = project.parent / kind
         shutil.copytree(project, target)
-        (target / 'experiments/d20.edi').write_text(before + setup, encoding='utf-8')
+        header = before
+        if kind.endswith('-uncalibrated'):
+            header = re.sub(
+                r'(?m)^_instrument\.setup_wavelength [^\n]+',
+                '_instrument.setup_wavelength ?',
+                before,
+            )
+        (target / 'experiments/d20.edi').write_text(header + setup, encoding='utf-8')
         prepared[kind] = target.as_uri()
     return prepared
 

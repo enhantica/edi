@@ -60,7 +60,7 @@ SideBarGroup {
 
     objectName: "group.experiments"
     title: qsTr("Experiments (%1)").arg(project ? project.experiments.count : 0)
-    icon: "microscope"
+    icon: "ed:experiment"
     last: SideBarGroups.isLast(group)
     // Open at the start, unlike the category groups (owner, 2026-10-05; edi ADR-0017 §3).
     collapsed: false
@@ -329,7 +329,7 @@ SideBarGroup {
                     horizontalAlignment: Text.AlignHCenter
                     objectName: `experiments.color.${row.index}`
                     // A scan's or a series' rows too, each in its colour as the selectors show it (the owner, 2026-11-17).
-                    icon: "microscope"
+                    icon: "ed:experiment"
                     iconColor: AppColors.experiment(row.index)
                     toolTip: qsTr("Measured pattern color")
                 }
@@ -423,7 +423,7 @@ SideBarGroup {
                             id: moreButton
                             objectName: `experiments.dataMore.${row.index}`
                             visible: !group.scan && row.experiment !== null && row.experiment.canLoadData
-                            fontIcon: "ellipsis-h"
+                            fontIcon: "ed:more-actions"
                             ToolTip.text: qsTr("Replace the measured data")
                             onClicked: group.openDataMenu(row.experiment, moreButton, true)
                         }
@@ -445,10 +445,12 @@ SideBarGroup {
                             anchors.right: parent.right
                             anchors.rightMargin: EaStyle.Sizes.fontPixelSize * 0.75
                             anchors.verticalCenter: parent.verticalCenter
-                            font.family: EaStyle.Fonts.iconsFamily
-                            font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.9
+                            readonly property var resolvedIcon: EaStyle.Fonts.icon("fa-solid:caret-down")
+                            font.family: resolvedIcon.family
+                            font.styleName: resolvedIcon.style
+                            font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                             color: loadDataButton.enabled ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundDisabled
-                            text: "caret-down"
+                            text: resolvedIcon.text
                         }
                         ToolTip.text: qsTr("Load measured data into %1 from a file, a folder of a series or the web").arg(row.name)
                         onClicked: group.openDataMenu(row.experiment, loadDataButton, false)
@@ -485,7 +487,7 @@ SideBarGroup {
                     horizontalAlignment: Text.AlignHCenter
                     objectName: `experiments.remove.${row.index}`
                     visible: !group.scan
-                    fontIcon: "minus-circle"
+                    fontIcon: "ed:fit-skipped-or-superseded"
                     ToolTip.text: qsTr("Remove this experiment")
                     onClicked: group.project.removeExperiment(row.index)
                 }
@@ -526,7 +528,7 @@ SideBarGroup {
                 objectName: "experiments.create"
                 width: buttons.buttonWidth
                 enabled: group.project !== null && group.project.canCreateExperiment
-                fontIcon: "plus-circle"
+                fontIcon: "ed:add-an-item"
                 text: buttons.wholeLabels ? qsTr("Create experiment") : qsTr("Create")
                 ToolTip.text: enabled ? qsTr("Add an experiment without data, to calculate its pattern or load data into") : qsTr("A scan project fits its one template experiment")
                 onClicked: group.project.createExperiment()
@@ -536,7 +538,7 @@ SideBarGroup {
                 objectName: "experiments.load"
                 width: buttons.buttonWidth
                 enabled: group.project !== null
-                fontIcon: "upload"
+                fontIcon: "ed:upload"
                 text: qsTr("Load")
 
                 // The menu's caret, from the icon font: the text fonts have no such character.
@@ -544,10 +546,12 @@ SideBarGroup {
                     anchors.right: parent.right
                     anchors.rightMargin: EaStyle.Sizes.fontPixelSize * 0.75
                     anchors.verticalCenter: parent.verticalCenter
-                    font.family: EaStyle.Fonts.iconsFamily
-                    font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.9
+                    readonly property var resolvedIcon: EaStyle.Fonts.icon("fa-solid:caret-down")
+                    font.family: resolvedIcon.family
+                    font.styleName: resolvedIcon.style
+                    font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                     color: loadButton.enabled ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundDisabled
-                    text: "caret-down"
+                    text: resolvedIcon.text
                 }
                 ToolTip.text: qsTr("Load a full experiment, with its type, data and parameters, from a file or from the web")
                 onClicked: loadMenu.open()
@@ -566,7 +570,7 @@ SideBarGroup {
                     }
                     LoadMenuItem {
                         objectName: "experiments.load.experimentFile"
-                        fontIcon: "file"
+                        fontIcon: "ed:settings-file"
                         text: qsTr("From file…")
                         hint: ".edi .cif"
                         toolTip: qsTr("Load experiments from .edi or CIF files, each with its type, data and parameters")
@@ -575,7 +579,7 @@ SideBarGroup {
                     }
                     LoadMenuItem {
                         objectName: "experiments.load.experimentWeb"
-                        fontIcon: "globe"
+                        fontIcon: "ed:online-sources"
                         text: qsTr("From web…")
                         hint: "EasyDiffraction"
                         toolTip: qsTr("Search EasyDiffraction's collection for a full experiment and open it")
@@ -589,7 +593,7 @@ SideBarGroup {
                 objectName: "experiments.duplicate"
                 width: buttons.buttonWidth
                 enabled: group.project !== null && group.project.canCreateExperiment && group.project.currentExperiment !== null
-                fontIcon: "clone"
+                fontIcon: "ed:duplicate-an-item"
                 text: buttons.wholeLabels ? qsTr("Duplicate experiment") : qsTr("Duplicate")
                 ToolTip.text: group.scan ? qsTr("A scan project fits its one template experiment") : qsTr("Add a copy of the selected experiment, with its data")
                 onClicked: group.project.duplicateExperiment()
@@ -635,7 +639,7 @@ SideBarGroup {
         LoadMenuItem {
             objectName: "experiments.load.dataFile"
             labelWidth: dataMenu.labelWidth
-            fontIcon: "file"
+            fontIcon: "ed:settings-file"
             text: qsTr("From file…")
             hint: ".xye .xy .dat .txt .csv · .int .hkl"
             toolTip: qsTr("One file, or several: several ask whether they are separate experiments, a scan or a series")
@@ -648,7 +652,7 @@ SideBarGroup {
         LoadMenuItem {
             objectName: "experiments.load.dataSeries"
             labelWidth: dataMenu.labelWidth
-            fontIcon: "clone"
+            fontIcon: "ed:duplicate-an-item"
             text: qsTr("Several files as a series…")
             hint: qsTr("Series of joint fits")
             toolTip: qsTr("Choose the files of every point: they are grouped by name, one experiment for each name pattern")
@@ -662,7 +666,7 @@ SideBarGroup {
             objectName: "experiments.load.dataFolder"
             labelWidth: dataMenu.labelWidth
             enabled: group.project !== null && !group.project.listingDatasetFolder
-            fontIcon: "folder-open"
+            fontIcon: "ed:open-folder"
             text: qsTr("Folder as a series…")
             hint: Session.optionLabel("fitting_mode.type", "sequential")
             toolTip: qsTr("Load every dataset in a folder, then choose Sequential in Analysis")
@@ -674,7 +678,7 @@ SideBarGroup {
         LoadMenuItem {
             objectName: "experiments.load.dataWeb"
             labelWidth: dataMenu.labelWidth
-            fontIcon: "globe"
+            fontIcon: "ed:online-sources"
             text: qsTr("From web…")
             hint: "EasyDiffraction"
             toolTip: qsTr("Search EasyDiffraction's collection for measured data")

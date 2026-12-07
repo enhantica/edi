@@ -128,7 +128,7 @@ Column {
             EaComponents.ListViewButton {
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `excludedRegion.remove.${row.index}`
-                fontIcon: "minus-circle"
+                fontIcon: "ed:fit-skipped-or-superseded"
                 ToolTip.text: qsTr("Remove this region")
                 onClicked: group.regions.remove(row.index)
             }
@@ -151,7 +151,7 @@ Column {
         EaElements.SideBarButton {
             objectName: "excludedRegions.append"
             width: regionButtons.buttonWidth
-            fontIcon: "plus-circle"
+            fontIcon: "ed:add-an-item"
             text: qsTr("Append new region")
             onClicked: group.regions.append()
         }
@@ -166,7 +166,7 @@ Column {
                 objectName: "excludedRegions.estimate"
                 width: parent.width
                 enabled: group.regions !== null && regionButtons.measured && regionButtons.detectable
-                fontIcon: "magic"
+                fontIcon: "ed:estimate-automatically"
                 text: qsTr("Estimate")
                 ToolTip.text: !regionButtons.detectable ? qsTr("Estimate finds regions in powder data only") : !regionButtons.measured ? qsTr("Estimate needs measured data: load data into this experiment first") : regionButtons.timeOfFlight ? qsTr("Exclude the noisy ends found in the measured time-of-flight data") : qsTr("Exclude the direct beam found at the lowest angles of the measured data")
                 onClicked: estimateNote.text = group.regions.estimate()

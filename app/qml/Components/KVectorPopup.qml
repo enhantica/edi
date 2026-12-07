@@ -41,21 +41,24 @@ AppDialog {
     }
     // The chosen k; the chart opens the analysis with it.
     // The chosen row: its k, and its rank in the search, by which the analysis names it to the project.
-    signal chosen(string k, int rank)
+    // A multi row also gives its members, possibly of several stars, which the analysis shows as chips; empty for one k.
+    signal chosen(string k, int rank, var members)
+    // k search: single ranks single propagation vectors, as before; multi adds the sets of the candidates' arms,
+    // across stars, that index more peaks than their parts (edi::magnetic_k_search).
+    property bool multi: false
+    function search() {
+        searching = true;
+        refusal = "";
+        rows = [];
+        project.findPropagationVectors(snapshot.id, multi);
+    }
     property bool searching: true
     property string refusal: ""
 
     title: qsTr("Possible propagation vectors")
-    // Give the arrow access to a full-width result row without changing padding for other targets.
-    leftPadding: EaStyle.Sizes.fontPixelSize * (AppState.tutorialRunning ? 1.5 : 2)
-    rightPadding: tutorialTrailingContentAtEdge ? EaStyle.Sizes.fontPixelSize / 2 : leftPadding
+    leftPadding: EaStyle.Sizes.fontPixelSize * 2
+    rightPadding: leftPadding
 
-    function makeTutorialSpace(target: Item, space: real): bool {
-        if (popup.tutorialTrailingContentAtEdge || !(target instanceof TableRow))
-            return false;
-        popup.tutorialTrailingContentAtEdge = true;
-        return true;
-    }
     // As tall as its rows, up to the height that keeps the navigation bar and the status bar clear, centred on the
     // window as the app's other dialogs are.
     readonly property real maximumHeight: parent ? parent.height - 2 * (EaStyle.Sizes.appBarHeight + EaStyle.Sizes.fontPixelSize) : AppSizes.unit * 34
@@ -65,7 +68,7 @@ AppDialog {
     // Centred on whole pixels by AppDialog, as the app's other dialogs are, so its text is sharp (owner, Retina).
     onClosed: destroy()
 
-    Component.onCompleted: project.findPropagationVectors(snapshot.id)
+    Component.onCompleted: search()
 
     Connections {
         target: popup.project
@@ -95,6 +98,22 @@ AppDialog {
     ColumnLayout {
         anchors.fill: parent
         spacing: AppSizes.groupContentSpacing
+
+        // The symmetry dialog's toolbar grammar: one `name: value` box.
+        BoundedToolbarComboBox {
+            objectName: "kSearch.mode"
+            enabled: !popup.searching
+            allocatedWidth: popup.availableWidth
+            baseToolTip: qsTr("Single: one propagation vector per row. Multi: also sets of several propagation vectors, from one star or several, that index more peaks together")
+            model: [qsTr("single"), qsTr("multi")]
+            closedTexts: [qsTr("k search: single"), qsTr("k search: multi")]
+            fitShown: true
+            shownIndex: popup.multi ? 1 : 0
+            onActivated: index => {
+                popup.multi = index === 1;
+                popup.search();
+            }
+        }
 
         EaElements.Label {
             Layout.fillWidth: true
@@ -189,7 +208,8 @@ AppDialog {
                 EaComponents.ListViewLabel {
                     horizontalAlignment: Text.AlignLeft
                     elide: Text.ElideRight
-                    text: `(${row.modelData.k})`
+                    // A multi row: its members, `;` between them (the cell's own tooltip gives them whole when cut).
+                    text: (row.modelData.members.length > 0 ? row.modelData.members : [row.modelData.k]).map(m => `(${m})`).join("; ")
                 }
                 EaComponents.ListViewLabel {
                     id: indexedCell
@@ -222,7 +242,7 @@ AppDialog {
                                     IconCell {
                                         width: Math.round(EaStyle.Sizes.fontPixelSize * 1.2)
                                         height: roleText.height
-                                        icon: roleRow.modelData.indexed ? "check-circle" : "times-circle"
+                                        icon: roleRow.modelData.indexed ? "ed:fit-converged" : "ed:fit-failed-or-was-refused"
                                         iconColor: String(roleRow.modelData.indexed ? EaStyle.Colors.green : EaStyle.Colors.red)
                                     }
                                     EaElements.Label {
@@ -277,8 +297,9 @@ AppDialog {
         }
         const k = rows[current].k;
         const rank = rows[current].rank;
+        const members = rows[current].members.slice();
         close();
-        chosen(k, rank);
+        chosen(k, rank, members);
     }
 
     // The app's dialog button row (DialogButtonBox), as every other dialog's: Cancel and the primary Analyse.
@@ -287,13 +308,13 @@ AppDialog {
         buttonLayout: DialogButtonBox.WinLayout
         EaElements.Button {
             objectName: "chart.kVectorPopup.cancel"
-            fontIcon: "times"
+            fontIcon: "ed:close"
             text: qsTr("Cancel")
             DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
         }
         EaElements.Button {
             objectName: "chart.kVectorPopup.analyse"
-            fontIcon: "magnet"
+            fontIcon: "ed:magnetic-form-factors"
             text: qsTr("Analyse")
             enabled: popup.current >= 0 && !popup.searching
             DialogButtonBox.buttonRole: DialogButtonBox.ApplyRole

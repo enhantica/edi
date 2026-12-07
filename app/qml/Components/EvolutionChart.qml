@@ -177,7 +177,7 @@ Item {
             readonly property var plain: chart.evolution !== null ? [qsTr("All experiments")].concat(chart.evolution.experiments) : []
             readonly property var entries: plain.map((name, i) => {
                 const colour = i === 0 ? "$ICON_COLOR" : String(AppColors.experiment(i - 1, chart.colors.isDarkPalette));
-                return `<font face="$ICONS_FAMILY" color="${colour}">microscope</font>&nbsp;&nbsp;${name}`;
+                return `<font face="$ICONS_FAMILY" color="${colour}" style="font-size:${EaStyle.Sizes.smallIconPixelSize}px">microscope</font>&nbsp;&nbsp;${name}`;
             })
             model: entries
             // The box measures the shown name and the icon, not the markup.
@@ -233,7 +233,7 @@ Item {
 
             ChartToolButton {
                 objectName: "evolution.toolbar.errorBars"
-                fontIcon: "arrows-alt-v"
+                fontIcon: checked ? "ed:uncertainty" : "ed:error-bars-hidden"
                 toolTip: qsTr("Show error bars")
                 enabled: chart.project !== null
                 checked: chart.project !== null && chart.project.evolutionErrorBars
@@ -241,7 +241,7 @@ Item {
             }
             ChartToolButton {
                 objectName: "evolution.toolbar.range"
-                fontIcon: "expand"
+                fontIcon: checked ? "ed:evolution-range-includes-error-bars" : "ed:full-range"
                 toolTip: qsTr("Fit the range to the error bars too")
                 enabled: chart.project !== null
                 checked: chart.project !== null && chart.project.evolutionRangeWithSu

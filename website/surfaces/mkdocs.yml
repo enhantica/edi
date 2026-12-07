@@ -37,6 +37,7 @@ extra_css:
   - assets/wordmark.css
   - assets/site-components.css
   - assets/experiment-tags.css
+  - assets/icon-fonts.css
   - assets/parameter-reference.css
   - assets/about/about.css
 extra_javascript:
@@ -49,11 +50,11 @@ extra_javascript:
   - assets/about/email-link.js
 extra:
   interface_icons:
-    Application: [fa5/desktop]
-    Web application: [fa5/globe]
-    Web app: [fa5/globe]
-    Desktop application: [fa5/desktop]
-    Desktop app: [fa5/desktop]
+    Application: [ed/graphics]
+    Web application: [ed/online-sources]
+    Web app: [ed/online-sources]
+    Desktop application: [ed/graphics]
+    Desktop app: [ed/graphics]
     Python: [simple/python]
     Command line: [fa5/terminal]
     Standalone executable: [fa5/terminal]
@@ -62,29 +63,32 @@ extra:
     Jupyter notebooks: [simple/jupyter]
   # The tabs and pages that have no icon of their own elsewhere: a tab's own page, and pages the build writes.
   tab_icons:
-    Home: home
+    Home: ed/home
     User guide: book-open
-    Physics: atom
-    About: info-circle
+    Physics: ed/atom-sites
+    About: ed/info
   page_icons:
-    What's new: bullhorn
+    What's new: ed/whats-new
+    Built-in assistant: ed/assistant
+    AI assistant: ed/assistant
   section_icons:
-    Getting started: rocket
-    Powder: chart-area
-    Single crystal: cube
-    Simulation: calculator
-    Multiple datasets: layer-group
-    Diffraction model: atom
-    Peak profiles: shapes
-    Corrections: sliders-h
-    Experiment model: microscope
-    Fitting: calculator
+    Getting started: ed/start
+    Learning path: ed/tutorials
+    Powder: ed/pattern
+    Single crystal: ed/cell
+    Simulation: ed/calculate
+    Multiple datasets: ed/structure
+    Diffraction model: ed/atom-sites
+    Peak profiles: ed/peak-profile
+    Corrections: ed/main
+    Experiment model: ed/instrument
+    Fitting: ed/calculate
   workflow_icons:
-    Project: archive
-    Structure: layer-group
-    Experiment: microscope
-    Analysis: calculator
-    Report: clipboard-list
+    Project: ed/project
+    Structure: ed/structure
+    Experiment: ed/experiment
+    Analysis: ed/calculate
+    Report: ed/report
 nav:
 - Home: index.md
 - User guide:
@@ -131,6 +135,7 @@ nav:
       - Atomic displacement: application/structure/atomic-displacement.md
       - Magnetic space group: application/structure/magnetic-space-group.md
       - Propagation vectors: application/structure/propagation-vectors.md
+      - Symmetry modes: application/structure/symmetry-modes.md
       - Magnetic moments: application/structure/magnetic-moments.md
       - Scattering lengths: application/structure/scattering-lengths.md
       - Magnetic form factors: application/structure/magnetic-form-factors.md

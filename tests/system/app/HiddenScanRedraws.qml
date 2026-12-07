@@ -9,6 +9,7 @@ import "../../unit/app/RenderedTable.js" as Render
 import "../../unit/app/UiInteraction.js" as Ui
 import "../../unit/app/ApprovedPalette.js" as Approved
 import "../../fixtures/scan_views/input.js" as Input
+import "../../unit/app/MeasuredLoad.js" as MeasuredLoad
 
 Item {
     Component {
@@ -73,7 +74,8 @@ Item {
             for (let index = 0; index < 2; ++index) {
                 const name = "observations-" + index + ".xy";
                 verify(SettingsProof.write(projectRoot, name, dataText(shape)), "The data-change stimulus writes independently specified measured points to a private file");
-                verify(Session.project.loadData(index, Qt.resolvedUrl(String(projectRoot) + "/" + name)), "Actual data loading replaces a joint experiment's measured points");
+                MeasuredLoad.run(this, app, Session.project, () =>
+                    verify(Session.project.loadData(index, Qt.resolvedUrl(String(projectRoot) + "/" + name)), "Actual data loading replaces a joint experiment's measured points"), {uncheck: ["excludedRegions"]});
             }
             tryVerify(() => !Session.project.calculating, 15000, "The real measured-data edit and its calculation settle before the hidden view is exposed");
             compare(Session.project.currentExperiment.pattern.count, 6, "Every actual reloaded experiment retains all six independently supplied positive measured knots");
@@ -147,7 +149,8 @@ Item {
             for (let index = 0; index < 2; ++index) {
                 const name = "request-" + index + ".xy";
                 verify(SettingsProof.write(projectRoot, name, dataText(shape)), "An inactive-request stimulus writes its independent latest measured points");
-                verify(Session.project.loadData(index, Qt.resolvedUrl(String(projectRoot) + "/" + name)), "The queued redraw comes from an actual measured-data replacement");
+                MeasuredLoad.run(this, app, Session.project, () =>
+                    verify(Session.project.loadData(index, Qt.resolvedUrl(String(projectRoot) + "/" + name)), "The queued redraw comes from an actual measured-data replacement"), {uncheck: ["excludedRegions"]});
             }
         }
         function requestWork(chart) {

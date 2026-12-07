@@ -57,6 +57,7 @@
 #include "edi/project_archive.hpp"
 #include "edi/scan.hpp"
 #include "experiment_view_model.hpp"
+#include "load_wait.hpp"
 #include "fit_view_model.hpp"
 #include "parameter_item.hpp"
 #include "pattern_model.hpp"

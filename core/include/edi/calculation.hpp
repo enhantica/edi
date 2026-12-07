@@ -60,9 +60,9 @@ struct WorkSnapshot {
 // What one calculation produced, for `publish`.
 struct CalculationResult {
     struct BackgroundUpdate {
-        std::size_t experiment;
-        std::uint64_t previous_inputs;
-        std::uint64_t previous_points;
+        std::size_t experiment = 0;
+        std::uint64_t previous_inputs = 0;
+        std::uint64_t previous_points = 0;
         BackgroundState estimate;
     };
 

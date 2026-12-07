@@ -402,14 +402,21 @@ Value browser_pattern(const ReportPattern& report, const std::vector<SeriesStyle
         Object shape{{"type", "rect"}, {"xref", "x"}, {"yref", "paper"}, {"x0", band.x_min}, {"x1", band.x_max}, {"y0", 0}, {"y1", 1}, {"line", Object{{"width", 0}}}, {"layer", "below"}};
         if (excluded) { shape.emplace_back("fillcolor", excluded->light); shape.emplace_back("opacity", excluded->opacity); } shapes.emplace_back(std::move(shape));
     }
-    // A tick row's label, a magnetic row's named as such: the app marks it with the magnet icon instead. The flag is
-    // not in the saved model, so a row is magnetic when a magnetic series has its colour.
+    // Older saved rows can identify their magnetic series by its colour.
     const auto magnetic_row = [&report](const BraggRowLabel& label) {
         return label.magnetic || std::any_of(report.presentation.series.begin(), report.presentation.series.end(), [&label](const PatternSeries& series) {
                    return series.kind == SeriesKind::BraggTicks && series.style == label.style && series.id.ends_with("/magnetic");
                });
     };
-    if (bragg) for (const BraggRowLabel& label : report.presentation.bragg_labels) annotations.emplace_back(Object{{"text", browser_colour(bragg_name(label.text, magnetic_row(label)), browser_style(styles, label.style))}, {"xref", "paper"}, {"yref", "y2"}, {"x", 0}, {"y", label.centre}, {"xanchor", "right"}, {"xshift", -6}, {"showarrow", false}});
+    if (bragg) {
+        for (const BraggRowLabel& label : report.presentation.bragg_labels) {
+            const bool magnetic = magnetic_row(label);
+            annotations.emplace_back(Object{{"text", browser_colour(bragg_name(label.text, magnetic), browser_style(styles, label.style))},
+                                            {"magnetic", magnetic}, {"xref", "paper"}, {"yref", "y2"},
+                                            {"x", 0}, {"y", label.centre}, {"xanchor", "right"}, {"xshift", -6},
+                                            {"showarrow", false}});
+        }
+    }
     const auto rows = std::count_if(report.presentation.series.begin(), report.presentation.series.end(), [](const PatternSeries& series) { return series.kind == SeriesKind::BraggTicks; });
     // The colour of each style key a read-out line names.
     Object readout_colours;

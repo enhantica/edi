@@ -16,6 +16,7 @@ from tests.integration.app.test_assistant_trial_retirement import MANUAL_VALUE, 
 from tests.system.py import test_e11_t5_dev_native_integration as native
 
 OTHER_PATH = 'experiments[bank].background[1].coef'
+FRESH_NAME = 'candidate-fresh'
 
 
 def value(record, path):
@@ -51,7 +52,7 @@ def disk_science(path):
     }
 
 
-def observe_ownership(folder, endpoint):  # noqa: PLR0914 - Keep the complete scenario receipt.
+def observe_ownership(folder, endpoint):
     actor = actor_in(folder, [[call('run_fit', 'fit-a')]])
     try:
         send(actor, 1)
@@ -68,6 +69,7 @@ def observe_ownership(folder, endpoint):  # noqa: PLR0914 - Keep the complete sc
         before = accepted
         disk_before = disk_science(project)
         undo = []
+        fault = None
         if endpoint.startswith('manual'):
             assert manual_value_edit(actor) == MANUAL_VALUE, (
                 'Required: the actual ordinary owner accepts the manual edit after fit A.'
@@ -105,20 +107,19 @@ def observe_ownership(folder, endpoint):  # noqa: PLR0914 - Keep the complete sc
                 **(
                     {'destination': mode}
                     if mode == 'current'
-                    else {'destination': mode, 'name': 'candidate-fresh'}
+                    else {'destination': mode, 'name': FRESH_NAME}
                 ),
             )
             submit_held(actor, [setup, save], 'candidate-save')
             restored = stop(actor)
         else:
             submit_held(actor, [setup], 'setup-b')
+            if endpoint == 'publication':
+                fault = actor.command('publication_fault')['reply']
             restored = stop(actor)
         wire = replies(actor)
         current_path = Path(actor.command('inspect')['ui']['project']['path'])
         disk_after = disk_science(project)
-        fresh = folder / 'candidate-fresh'
-        fresh_disk = disk_science(fresh)
-        fault = actor.command('publication_fault')['reply'] if endpoint == 'publication' else None
         if endpoint.startswith('manual') or endpoint == 'publication':
             for _ in range(4 if endpoint == 'manual-refuse' else 2):
                 actor.command('undo')
@@ -135,11 +136,9 @@ def observe_ownership(folder, endpoint):  # noqa: PLR0914 - Keep the complete sc
                 'fault': fault,
                 'disk_before': disk_before,
                 'disk_after': disk_after,
-                'fresh_disk': fresh_disk,
-                'fresh_exists': fresh.exists(),
+                'fresh_exists': (project / FRESH_NAME).exists(),
                 'current_path': str(current_path),
                 'original_path': str(project),
-                'fresh_path': str(fresh),
             },
         )
     finally:
@@ -196,6 +195,9 @@ def test_failed_publication_preserves_undo_when_stop_cannot_restore(ownership):
     assert result['fault']['hits'] and result['fault']['undo_seen'], (
         'Required: the injected postwrite failure reaches an already-owned Undo record.'
     )
+    assert result['fault']['edit_refusal_persistent'], (
+        'Required: the failed-edit publication fence is active before Stop.'
+    )
     assert value(result['restored'], OTHER_PATH) == 12.875, (
         'Required: this stopped restore was refused after the real candidate write.'
     )
@@ -213,12 +215,13 @@ def test_stopping_a_candidate_preserves_consistent_saved_science_and_location(ow
     assert result['disk_after'] == result['disk_before'], (
         'Required: the accepted folder contains no rejected trial values or results after Stop.'
     )
-    if result['fresh_exists']:
-        assert (
-            result['current_path'] == result['fresh_path']
-            and result['fresh_disk'] == result['disk_before']
-        ), 'Required: Save As contains accepted science matching the live project.'
-    else:
-        assert result['current_path'] == result['original_path'], (
-            'Required: when no fresh save is published, the accepted project retains its folder.'
-        )
+    assert not result['fresh_exists'] and result['current_path'] == result['original_path'], (
+        'Required: refused Save As creates no destination and leaves the project in its folder.'
+    )
+    save = result['wire']['candidate-save']
+    assert (
+        not save['success']
+        and save['value']['status'] == 'refused'
+        and not save['value']['saved']
+        and 'assistant is trying a change' in save['value']['message']
+    ), 'Required: Save reports the active trial refusal to the assistant.'

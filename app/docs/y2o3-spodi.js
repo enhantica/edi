@@ -9,7 +9,8 @@
             highlights: highlights || [], sidebar: sidebar || "", capture: captureImage !== false});
     }
     function tabs(prefix, page, description) {
-        const modes = [["basic", "Main"], ["extras", "Extra"], ["text", "Text"], ["settings", "Settings"]];
+        const modes = [["basic", "Main"], ["extras", "Extra"], ["info", "Info"],
+            ["text", "Text"], ["tools", "Tools"], ["settings", "Settings"]];
         modes.forEach(function (mode) {
             shot(prefix + "-" + mode[0], page, description + " — " + mode[1],
                 ["appBar.tab." + page, "if-enabled:sideBar.tab." + mode[0], "sideBar.tab." + mode[0]],

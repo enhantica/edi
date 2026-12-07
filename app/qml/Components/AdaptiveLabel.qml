@@ -89,7 +89,7 @@ EaComponents.ListViewLabel {
         anchors.verticalCenter: parent.verticalCenter
         x: label.horizontalAlignment === Text.AlignLeft ? label.leftPadding : label.horizontalAlignment === Text.AlignRight ? label.width - label.rightPadding - width : (label.width - width) / 2
         font.family: EaStyle.Fonts.iconsFamily
-        font.pixelSize: label.font.pixelSize
+        font.pixelSize: EaStyle.Sizes.smallIconPixelSize
         color: label.color
         text: label.icon
     }

@@ -1,4 +1,4 @@
-# :fa5-calculator: Calculate a pattern
+# :ed-calculate: Calculate a pattern
 
 A calculation predicts the data from the current model. It does not optimize the model parameters. Use it for a simulation, or to inspect the starting model before a fit.
 

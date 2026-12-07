@@ -21,7 +21,7 @@ appBar.tab.experiment	Experiment		microscope
 appBar.tab.home	Home		home
 appBar.tab.project	Project		archive
 appBar.tab.report	Report		clipboard-list
-appBar.tab.structure	Structure		layer-group
+appBar.tab.structure	Structure		gem
 assistant.accountDialog	Account		
 assistant.acknowledgeManagedSettings	I understand		check
 assistant.addAccount	Add account		plus-circle
@@ -216,7 +216,7 @@ cell.length_c	c		ruler
 change.error	The change was not made		
 chart.findK.addedDialog	Magnetic structures added		
 chart.findK.addedDialog.close	Close		times
-chart.findK.openStructure	Open in Structure page		layer-group
+chart.findK.openStructure	Open in Structure page		gem
 chart.kVectorPopup	Possible propagation vectors		
 chart.kVectorPopup.analyse	Analyse		magnet
 chart.kVectorPopup.cancel	Cancel		times
@@ -593,7 +593,7 @@ likes.yes	Yes		thumbs-up
 linkedStructure.append	Add linked structure		plus-circle
 linkedStructure.estimate	Estimate		magic
 linkedStructure.phaseRatiosShared	Share phase ratios		
-linked_structure	Linked structures		layer-group
+linked_structure	Linked structures		link
 linked_structure.enabled	Enabled		
 linked_structure.scale	Scale		weight
 linked_structure.structure_id	Structure		

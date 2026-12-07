@@ -136,6 +136,7 @@ class DemoDriver : public QObject {
     int pattern_reported_ = -1;
     // The tutorial and step whose card the replay has checked for covering what it names ("<id>/<step>").
     QString coverage_checked_;
+    QString layout_checked_, layout_problem_;
     bool fit_seen_running_ = false;
     void fail(const QString& message);
     void timed_fit_then(const std::function<void()>& next, int files, int stop_after);
@@ -172,6 +173,8 @@ class DemoDriver : public QObject {
     std::optional<bool> documentationAction(const QString& action);
     bool saveDocumentationFrame(const QString& path, QString* error);
     bool saveDocumentationManifest(const QString& status, const QString& error = {});
+    QString documentationText(QString text) const;
+    bool writeDocumentationJson(const QString& filename, const QJsonObject& value) const;
 
     QQuickWindow& window_;
     QDir output_dir_;
@@ -201,6 +204,7 @@ class DemoDriver : public QObject {
     int fit_runs_at_start_ = 0;  // the fits started when the last fit button press was issued
     QString trace_scenario_;
     int request_id_ = 0;
+    int navigation_request_ = 0;  // the latest issued dataset press owns the presentation
     // A measured step's action, open until the native state reaches what it asked for: then its state, the transition's
     // publication and the step itself are written, in that order and in the steps' order.
     struct Pending {

@@ -4,16 +4,21 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import io
+import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
+import sys
+import tarfile
 from pathlib import Path
 
 import pytest
 import yaml
 
-from tests.fixtures.e09_t75_workflow import active, download_attempts
+from tests.fixtures.e09_t75_workflow import active, download_attempts, expression_value
 from tests.fixtures.fast_ci.workflow import run_shell, workflow_shell
 from tests.fixtures.native_process import environment_bash
 from tests.fixtures.public_artifact_contract import CRYSTA_SDK_ARTIFACT
@@ -36,6 +41,7 @@ def expanded_identity(template, *, platform='linux-64', pin='a7' * 20, recipe='c
         'matrix.platform': platform,
         'needs.resolve.outputs.sha': pin,
         'needs.resolve.outputs.recipe': recipe,
+        'steps.toolchain.outputs.recipe': recipe,
     }.items():
         template = template.replace('${{ ' + name + ' }}', value)
     assert '${{' not in template, 'Producer identity cannot depend on another mutable context'
@@ -54,9 +60,10 @@ def current_run_download(action):
     assert (
         wait.get('env', {}).get('GH_TOKEN') == '${{ github.token }}'
         and f'crysta_sdk_wait.py "{selected["name"]}" "{platform}"' in wait.get('run', '')
-        and 'if' not in wait
+        and wait.get('if') == "inputs.already-ready != 'true'"
+        and action['inputs']['already-ready']['default'] == 'false'
         and not wait.get('continue-on-error')
-    ), 'SDK downloads wait for the same run and platform they select'
+    ), 'SDK downloads wait for the same run and platform unless readiness was already proved'
     assert not any('cache' in step.get('uses', '') for step in steps), (
         'A consumer uses its producer artifact rather than cache availability'
     )
@@ -103,7 +110,21 @@ def test_sdk_producer_serializes_platform_pin_and_recipe_without_cancelling_wait
     group = build['concurrency']['group']
     cache = next(step for step in build['steps'] if step.get('id') == 'cache')
     assert not cache['with'].get('restore-keys'), 'Another recipe cannot satisfy the exact cache'
-    for identity in (group, cache['with']['key']):
+    assert cache['with']['path'] == 'crysta-sdk-archives', (
+        'The platform cache restores the archive and its verification record together'
+    )
+    toolchain = next(step for step in build['steps'] if step.get('id') == 'toolchain')
+    assert toolchain['env'] == {
+        'RECIPE': '${{ needs.resolve.outputs.recipe }}',
+        'SDK_PLATFORM': '${{ matrix.platform }}',
+    }, 'The platform toolchain recipe extends the resolved source recipe on its own runner'
+    assert build['steps'].index(toolchain) < build['steps'].index(cache), (
+        'The cache key uses the toolchain recipe computed on the actual platform'
+    )
+    for identity, recipe_field in (
+        (group, 'needs.resolve.outputs.recipe'),
+        (cache['with']['key'], 'steps.toolchain.outputs.recipe'),
+    ):
         keys = [
             expanded_identity(identity),
             expanded_identity(identity, platform='osx-arm64'),
@@ -115,13 +136,164 @@ def test_sdk_producer_serializes_platform_pin_and_recipe_without_cancelling_wait
         for field in (
             'matrix.platform',
             'needs.resolve.outputs.sha',
-            'needs.resolve.outputs.recipe',
+            recipe_field,
         ):
-            changed = identity.replace('${{ ' + field + ' }}', 'constant')
-            assert changed != identity, 'The identity challenge reaches its declared dimension'
+            assert '${{ ' + field + ' }}' in identity, (
+                'The identity challenge reaches its declared dimension'
+            )
 
 
-def test_sdk_cold_and_warm_producers_publish_required_artifacts_only_after_success():
+def write_verified_archive(path, pin, platform, recipe, defect):
+    path.mkdir(parents=True)
+    tested = {'cpp_tier': {'passed': 3, 'total': 3}, 'corpus': {'passed': 7, 'total': 7}}
+    tree = '3b' * 20
+    manifest = json.dumps({
+        'source_sha': pin,
+        'source_tree': tree,
+        'platform': platform,
+        'tested': tested,
+    }).encode()
+    archive = path / f'crysta-sdk-{pin}-{platform}.tar.gz'
+    with tarfile.open(archive, 'w:gz') as package:
+        member = tarfile.TarInfo('share/crysta-sdk/manifest.json')
+        member.size = len(manifest)
+        package.addfile(member, io.BytesIO(manifest))
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    archive.with_name(archive.name + '.sha256').write_bytes(
+        f'{digest}  {archive.name}\n'.encode('ascii')
+    )
+    record = {
+        'sha': pin,
+        'tree': tree,
+        'platform': platform,
+        'archive_sha256': digest,
+        'cpp_tests': '3/3',
+        'corpus_cases': '7/7',
+        'recipe': recipe,
+        'run': 17,
+        'attempt': 2,
+        'job': f'crysta-sdk / crysta SDK · {platform}',
+    }
+    if defect == 'archive_sha256':
+        archive.write_bytes(b'changed archive')
+    elif defect:
+        record[defect] = {'sha': '5a' * 20, 'recipe': '6b' * 32, 'platform': 'linux-64'}[defect]
+    (path / f'crysta-sdk-{platform}.json').write_text(json.dumps(record), encoding='ascii')
+
+
+def observe_sdk_availability(steps, root):  # noqa: PLR0914 - independent workflow and archive inputs
+    pin, platform, recipe = 'a7' * 20, 'osx-arm64', 'c9' * 32
+    cached, earlier, reuse, have = (
+        next(step for step in steps if step.get('id') == name)
+        for name in ('cached', 'earlier', 'reuse', 'have')
+    )
+    coordinate = {
+        'SHA': '${{ needs.resolve.outputs.sha }}',
+        'RECIPE': '${{ steps.toolchain.outputs.recipe }}',
+        'SDK_PLATFORM': '${{ matrix.platform }}',
+    }
+    assert {key: cached['env'][key] for key in coordinate} == coordinate, (
+        'Cache verification uses the selected platform, pin and toolchain recipe'
+    )
+    assert {key: have['env'][key] for key in coordinate} == coordinate, (
+        'Downloaded archive verification uses the same platform, pin and toolchain recipe'
+    )
+    positions = [steps.index(step) for step in (cached, earlier, reuse, have)]
+    assert positions == sorted(positions), 'Cache verification precedes earlier-run fallback'
+    assert reuse['with'] == {
+        'name': 'edi-crysta-sdk-${{ matrix.platform }}',
+        'path': '${{ runner.temp }}/earlier-sdk',
+        'run-id': '${{ steps.earlier.outputs.run }}',
+        'github-token': '${{ github.token }}',
+    }, 'The fallback downloads the exact platform artifact from the indexed run'
+    assert earlier['env']['NAME'] == (
+        'edi-crysta-sdk-index-${{ matrix.platform }}-${{ needs.resolve.outputs.sha }}'
+        '-${{ steps.toolchain.outputs.recipe }}'
+    ), 'The earlier-run lookup uses the same platform, pin and toolchain recipe'
+
+    def run_step(step, world, env):
+        assert step['shell'] == 'bash', 'SDK archive verification runs in the declared Bash shell'
+        command = step['run'].replace(
+            'python3 ', shlex.quote(Path(sys.executable).as_posix()) + ' '
+        )
+        return subprocess.run(
+            [environment_bash(), '-e', '-c', command],
+            cwd=world,
+            env=env,
+            capture_output=True,
+            timeout=5,
+            check=False,
+        )
+
+    for index, (cache_defect, download_defect, expected) in enumerate((
+        ('', None, 'true'),
+        ('sha', '', 'true'),
+        (None, '', 'true'),
+        (None, 'recipe', 'false'),
+        ('platform', None, 'false'),
+        ('archive_sha256', None, 'false'),
+        (None, None, 'false'),
+        ('missing', None, 'false'),
+    )):
+        world = root / str(index)
+        tools = world / 'tools/ci'
+        tools.mkdir(parents=True)
+        for name in ('crysta_sdk.py', 'crysta_subject.py', 'crysta_sdk_record.py'):
+            shutil.copyfile(ROOT / 'tools/ci' / name, tools / name)
+        archives = world / 'crysta-sdk-archives'
+        earlier_dir = world / 'earlier-sdk'
+        output = world / 'output'
+        if cache_defect is not None and cache_defect != 'missing':
+            write_verified_archive(archives, pin, platform, recipe, cache_defect)
+        if download_defect is not None:
+            write_verified_archive(earlier_dir, pin, platform, recipe, download_defect)
+        env = {
+            **os.environ,
+            'SHA': pin,
+            'RECIPE': recipe,
+            'SDK_PLATFORM': platform,
+            'RUNNER_TEMP': world.as_posix(),
+            'GITHUB_OUTPUT': output.as_posix(),
+        }
+        outputs = {('cache', 'cache-hit'): str(cache_defect is not None).lower()}
+        outcome = 'skipped'
+        if active(cached, 'push', outputs=outputs):
+            verified = run_step(cached, world, env)
+            outcome = 'success' if verified.returncode == 0 else 'failure'
+        assert outcome == (
+            'skipped' if cache_defect is None else 'failure' if cache_defect else 'success'
+        ), f'The actual cache verifier checks the restored archive, including {cache_defect}'
+        outputs['cached', 'outcome'] = outcome
+        assert active(earlier, 'push', outputs=outputs, bindings={'inputs.diagnostic': False}) == (
+            outcome != 'success'
+        ), 'Only a missing or invalid archive looks up an earlier SDK'
+        assert not active(
+            earlier, 'push', outputs=outputs, bindings={'inputs.diagnostic': True}
+        ), 'Diagnostics cannot borrow an earlier ordinary SDK'
+        outputs['earlier', 'run'] = '17' if download_defect is not None else ''
+        assert active(reuse, 'push', outputs=outputs) == (download_defect is not None), (
+            'An earlier SDK is downloaded only after the index selects an actual run'
+        )
+        outputs['reuse', 'outcome'] = 'success' if download_defect is not None else 'skipped'
+        env.update({
+            name: str(expression_value(have['env'][name], 'push', outputs=outputs)).lower()
+            for name in ('CACHED', 'DOWNLOADED')
+        })
+        result = run_step(have, world, env)
+        assert result.returncode == 0 and output.read_text().splitlines() == [f'sdk={expected}'], (
+            'The actual availability step accepts only verified cache or downloaded bytes'
+        )
+        assert archives.is_dir() == (expected == 'true'), (
+            'Invalid archive bytes cannot remain in the cold builder output directory'
+        )
+        if download_defect is not None and expected == 'true':
+            assert (
+                not earlier_dir.exists() and (archives / f'crysta-sdk-{platform}.json').is_file()
+            ), 'A verified earlier archive replaces the cache directory before publication'
+        yield {**outputs, ('have', 'sdk'): expected}
+
+
+def test_sdk_cold_and_warm_producers_publish_required_artifacts_only_after_success(tmp_path):
     build = document(PRODUCER)['jobs']['build']
     steps = build['steps']
     package = next(step for step in steps if 'sdk-pack' in step.get('run', ''))
@@ -149,12 +321,11 @@ def test_sdk_cold_and_warm_producers_publish_required_artifacts_only_after_succe
     assert (
         store.index(check) < store.index(action) and action['with']['path'] == '${{ inputs.path }}'
     ), 'Cold and warm SDK publishers check the files delivered by the store action'
-    for hit, packed in [('false', True), ('true', False)]:
-        outputs = {('cache', 'cache-hit'): hit, ('have', 'sdk'): hit}
+    for outputs in observe_sdk_availability(steps, tmp_path):
         bindings = {'inputs.diagnostic': False}
-        assert (
-            active(package, 'workflow_dispatch', outputs=outputs, bindings=bindings) is packed
-        ), 'Only a cold cache requires the SDK packaging step'
+        assert active(package, 'workflow_dispatch', outputs=outputs, bindings=bindings) == (
+            outputs['have', 'sdk'] == 'false'
+        ), 'Missing or invalid archives rebuild, and verified archives skip packaging'
         assert active(upload, 'workflow_dispatch', outputs=outputs, bindings=bindings), (
             'A warm producer still exports qualified bytes for its own consumers'
         )
@@ -249,6 +420,9 @@ def test_sdk_producer_rejects_missing_empty_changed_and_misdirected_outputs(  # 
         },
         timeout=5,
     )
+    assert result.returncode != 97, (
+        'The source filter must open its fixture lists before checking the SDK output'
+    )
     assert (result.returncode == 0) == (name is None), (
         'The actual producer must reject missing, empty, corrupt or wrong-file '
         f'checksum transport: {platform} {name}'
@@ -259,7 +433,13 @@ def test_sdk_producer_rejects_missing_empty_changed_and_misdirected_outputs(  # 
 def test_sdk_recipe_invalidates_every_local_producer_build_input(tmp_path, changed):
     steps = document(PRODUCER)['jobs']['resolve']['steps']
     recipe = next(step['run'] for step in steps if step.get('id') == 'recipe')
-    added_inputs = ('tools/ci/crysta_sdk_record.py', 'tools/ci/crysta_subject.py')
+    added_inputs = (
+        '.github/actions/crysta-source/action.yml',
+        'tools/ci/pixi-launcher.sh',
+        'tools/ci/crysta_sdk_record.py',
+        'tools/ci/crysta_subject.py',
+        'tools/ci/crysta_fetch.py',
+    )
     for name in (*INPUTS, *added_inputs):
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)

@@ -10,6 +10,7 @@
 #include <QDirIterator>
 #include <QElapsedTimer>
 #include <QCryptographicHash>
+#include <QDebug>
 #include <QDir>
 #include <QEventLoop>
 #include <QFile>
@@ -17,6 +18,7 @@
 #include <QFontMetricsF>
 #include <QClipboard>
 #include <QGuiApplication>
+#include <QHash>
 #include <QJSValue>
 #include <QRegularExpression>
 #include <QJsonArray>
@@ -63,6 +65,7 @@
 #include "edi/threading.hpp"
 #include "fit_view_model.hpp"
 #include "experiment_view_model.hpp"
+#include "item_locator.hpp"
 #include "option_list_model.hpp"
 #include "parameter_item.hpp"
 #include "parameter_table_model.hpp"
@@ -128,6 +131,32 @@ QStringList open_cli_project(const QString& id) {
     return {QStringLiteral("appBar.tab.project"), QStringLiteral("open-cli-project:") + id};
 }
 
+void log_navigation_geometry(const QQuickWindow& window, const QString& name, const QQuickItem* target) {
+    const QQuickItem* page = nullptr;
+    for (const auto* tab : window.findChildren<QQuickItem*>()) {
+        if (tab->objectName().startsWith(QLatin1String("appBar.tab.")) && tab->property("checked").toBool()) {
+            page = qvariant_cast<QQuickItem*>(tab->property("page"));
+            qWarning() << "demo navigation page" << tab->objectName() << "bounds" << itemSceneRect(page)
+                       << "visible bounds" << visibleSceneRect(page);
+            break;
+        }
+    }
+    qWarning() << "demo navigation window" << window.size() << "device pixel ratio" << window.devicePixelRatio();
+    // The same name is used on several pages. Report every declared button and the clip rectangles in scene coordinates.
+    for (const auto* item : window.findChildren<QQuickItem*>(name)) {
+        QDebug log = qWarning();
+        log << "demo navigation target" << name << "selected by driver" << (item == target)
+            << "on checked page" << (page && page->isAncestorOf(item)) << "enabled" << item->isEnabled()
+            << "visible" << item->isVisible() << "bounds" << itemSceneRect(item) << "visible bounds" << visibleSceneRect(item);
+        for (auto* ancestor = item->parentItem(); ancestor != nullptr; ancestor = ancestor->parentItem()) {
+            if (ancestor->clip()) {
+                log << "clip" << ancestor->metaObject()->className() << ancestor->objectName()
+                    << ancestor->mapRectToScene(ancestor->clipRect());
+            }
+        }
+    }
+}
+
 }  // namespace
 
 // The copy goes through the engine's project output (ADR-0039), so it refuses to write over anything already there.
@@ -153,6 +182,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     const QString experiment = QStringLiteral("appBar.tab.experiment");
     const QString basic = QStringLiteral("sideBar.tab.basic");
     const QString extras = QStringLiteral("sideBar.tab.extras");
+    const QString settings = QStringLiteral("sideBar.tab.settings");
     // The read-only output groups (edi ADR-0118): measured data, a powder's reflections, the symmetry operators, the
     // atoms in the cell, the fit's start values and results.
     const QString info = QStringLiteral("sideBar.tab.info");
@@ -266,7 +296,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                                         + QStringList{"appBar.tab.structure", basic,
                                                                       "group.atom_site_aniso"}});
     steps_.push_back({"c13-02-adp-uani", {"atomSiteAdp.type.1", "choose:Uani"}});
-    steps_.push_back({"c13-03-adp-view", {extras, "group.appearance", "structure.appearance.atomView", "choose:adp"}});
+    steps_.push_back({"c13-03-adp-view", {settings, "expand:group.appearance", "structure.appearance.atomView", "choose:adp"}});
     steps_.push_back({"c13-04-space-group-name", {basic, "group.space_group", "spaceGroup.nameHM"}});
     // A name typed into the search field: red while it matches nothing, then a whole space group, whose
     // structure the view redraws.
@@ -883,7 +913,6 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     // The sidebar's pins, empty tabs and Performance row, the structure view's atom view names, in both themes (the
     // owner, 2026-11-10). Run only when asked (`--demo-only sidebar-`).
     if (only.startsWith(QLatin1String("sidebar-"))) {
-        const QString settings = QStringLiteral("sideBar.tab.settings");
         for (const QString& theme : {QStringLiteral("light"), QStringLiteral("dark")}) {
             const QString name = QStringLiteral("sidebar-") + theme + QStringLiteral("-");
             const QStringList open = theme == QLatin1String("light")
@@ -3091,6 +3120,13 @@ void DemoDriver::start() {
         fail(QStringLiteral("documentation output must not contain an earlier capture"));
         return;
     }
+    if (only_.startsWith(QLatin1String("tutorials-")) && !qEnvironmentVariableIsSet("EDI_DEMO_CHECK_LESSON_RESULTS")) {
+        QObject* panel = window_.findChild<QObject*>(QStringLiteral("tutorialPanel"));
+        if (panel == nullptr || !panel->setProperty("inspectLayout", true)) {
+            fail(QStringLiteral("cannot enable tutorial layout inspection"));
+            return;
+        }
+    }
     park_pointer();
     QTimer::singleShot(0, this, [this] { run_step(); });
 }
@@ -3278,8 +3314,10 @@ void DemoDriver::trace_issued(const Step&) {
     // The press's target is the selection it made, read from the model at once.
     const int dataset = trace_state().value(QStringLiteral("selection")).toInt();
     pending_.back().dataset = dataset;
-    if (!frame_watches_.isEmpty() && frame_watches_.last().request == pending_.back().request)
+    if (!frame_watches_.isEmpty() && frame_watches_.last().request == pending_.back().request) {
         frame_watches_.last().dataset = dataset;
+        navigation_request_ = pending_.back().request;
+    }
 }
 
 bool DemoDriver::trace_complete(int code) {
@@ -3350,6 +3388,7 @@ void DemoDriver::trace_watch() {
     // Both run on the render thread: they are dropped before quitting, so none can run while the driver goes away.
     trace_sync_ = connect(&window_, &QQuickWindow::afterSynchronizing, this, [this] {
         const QJsonObject displayed = trace_state();
+        const int selection = displayed.value(QStringLiteral("selection")).toInt();
         QJsonArray frames, presented;
         // One observation a swap, so the swap's render names one request: a press's first frame comes first (it must
         // be the first swap after the press); a settled frame waits for the next swap, which checks it again.
@@ -3364,7 +3403,8 @@ void DemoDriver::trace_watch() {
         QString buffers;
         if (chosen == nullptr) {
             for (FrameWatch& watch : frame_watches_) {
-                if (!watch.chart || !watch.presented || watch.settled || !watch.controller) continue;
+                if (watch.request != navigation_request_ || watch.dataset != selection ||
+                    !watch.chart || !watch.presented || watch.settled || !watch.controller) continue;
                 // Settled: the chart's current upload was made from the selected dataset's data, the series objects
                 // hold that upload now (read back from them), and every measured point they draw is a point of the
                 // selected data as the project holds it. The generation named is the one drawn.
@@ -3546,11 +3586,11 @@ void DemoDriver::trace_frame() {
     QJsonObject state = trace_state();
     const int selection = state.value(QStringLiteral("selection")).toInt();
     const QString native = trace_native_identity();
-    // A press's dataset is presented once the chart has uploaded data whose content is that dataset's, as the project
-    // holds it: an upload of anything else, or one made before the press, is not.
+    // Only the latest press can claim an upload, even if it returns to a dataset an earlier press selected.
     for (FrameWatch& watch : frame_watches_) {
-        if (watch.presented || !watch.controller || watch.dataset < 0) continue;
-        if (watch.native.isEmpty() && selection == watch.dataset) watch.native = native;
+        if (watch.request != navigation_request_ || watch.presented || !watch.controller ||
+            watch.dataset < 0 || selection != watch.dataset) continue;
+        if (watch.native.isEmpty()) watch.native = native;
         if (!watch.native.isEmpty() && watch.controller->traceGeneration() > watch.base &&
             watch.controller->traceIdentity() == watch.native && !watch.controller->traceUploadIdentity().isEmpty()) {
             watch.presented = true;
@@ -3578,7 +3618,7 @@ void DemoDriver::trace_frame() {
             const QQuickItem* button = pending.button ? pending.button.data() : find_held(pending.object, false);
             reached = button != nullptr && button->property("checked").toBool();
         } else if (pending.dataset >= 0) {
-            superseded = selection != pending.dataset;
+            superseded = pending.request != navigation_request_ || selection != pending.dataset;
             reached = superseded || !native.isEmpty();
         } else if (pending.before >= 0) {
             reached = selection != pending.before;
@@ -4759,8 +4799,9 @@ void DemoDriver::next_action() {
             run_step();
             return;
         }
-        // EDI_DEMO_NO_IMAGES: the checks alone, no frame saved (a long width series).
-        if (!steps_[current_].capture || qEnvironmentVariableIsSet("EDI_DEMO_NO_IMAGES")) {
+        // Result checks have no capture to save.
+        if (!steps_[current_].capture || qEnvironmentVariableIsSet("EDI_DEMO_NO_IMAGES") ||
+            qEnvironmentVariableIsSet("EDI_DEMO_CHECK_LESSON_RESULTS")) {
             ++current_;
             run_step();
             return;
@@ -4768,26 +4809,26 @@ void DemoDriver::next_action() {
         // Every documentation screenshot is WebP at quality 85 (owner record 2026-11-10); other captures stay PNG.
         const bool webp = documentation_;
         const QString path = output_dir_.filePath(steps_[current_].image + (webp ? QStringLiteral(".webp") : QStringLiteral(".png")));
-        // While traced, the image is written on a worker, so writing it is not the GUI thread's work.
-        bool saved = true;
-#if EDI_UI_INSTRUMENTATION
-        if (ui_trace_on() && !webp) {
-            // A copy of its own: the worker never shares image data with the GUI thread, which frees and replaces
-            // previous_frame_ while the image is written.
-            run_in_background([image = previous_frame_.copy(), path] { image.save(path); });
-        } else
-#endif
-        {
-            saved = webp ? previous_frame_.save(path, "WEBP", 85) : previous_frame_.save(path);
-        }
-        if (!saved) {
-            fail(QStringLiteral("cannot write %1").arg(path));
-            return;
-        }
         if (documentation_) {
             QString error;
             if (!saveDocumentationFrame(path, &error)) {
                 fail(error);
+                return;
+            }
+        } else {
+            // While traced, writing the image does not delay the GUI thread.
+            bool saved = true;
+#if EDI_UI_INSTRUMENTATION
+            if (ui_trace_on()) {
+                // The worker needs its own copy because the GUI thread replaces previous_frame_.
+                run_in_background([image = previous_frame_.copy(), path] { image.save(path); });
+            } else
+#endif
+            {
+                saved = previous_frame_.save(path);
+            }
+            if (!saved) {
+                fail(QStringLiteral("cannot write %1").arg(path));
                 return;
             }
         }
@@ -5047,6 +5088,54 @@ bool DemoDriver::tutorial_fit_check(QObject* panel, int step) {
     return true;
 }
 
+namespace {
+struct TutorialWidgetGeometry {
+    QString name;
+    QRectF rect;
+};
+
+using TutorialLayout = QHash<const QQuickItem*, TutorialWidgetGeometry>;
+
+TutorialLayout tutorial_layout(QQuickWindow& window, const QObject& panel) {
+    const auto* content = panel.property("contentItem").value<QQuickItem*>();
+    const auto* popup = content ? content->parentItem() : nullptr;
+    const auto* outline = panel.property("outlineBox").value<QQuickItem*>();
+    TutorialLayout layout;
+    const auto visit = [&](auto&& recurse, QQuickItem* item) -> void {
+        if (item == popup || item == outline || !item->isVisible()) return;
+        if (item->width() > 0 && item->height() > 0) {
+            QString name = item->objectName();
+            if (name.isEmpty()) name = QString::fromLatin1(item->metaObject()->className());
+            layout.insert(item, {name, item->mapRectToScene(QRectF(0, 0, item->width(), item->height()))});
+        }
+        for (auto* child : item->childItems()) recurse(recurse, child);
+    };
+    visit(visit, window.contentItem());
+    return layout;
+}
+
+QString tutorial_layout_difference(const TutorialLayout& hidden, const TutorialLayout& shown) {
+    for (auto it = hidden.cbegin(); it != hidden.cend(); ++it) {
+        const auto other = shown.constFind(it.key());
+        if (other == shown.cend()) return QStringLiteral("%1 disappeared when the card appeared").arg(it->name);
+        const QRectF& before = it->rect;
+        const QRectF& after = other->rect;
+        if (before.x() != after.x() || before.y() != after.y() ||
+            before.width() != after.width() || before.height() != after.height()) {
+            const auto describe = [](const QRectF& rect) {
+                return QStringLiteral("(%1, %2, %3 × %4)").arg(rect.x()).arg(rect.y()).arg(rect.width()).arg(rect.height());
+            };
+            return QStringLiteral("%1 changed geometry from %2 to %3 when the card appeared")
+                .arg(it->name, describe(before), describe(after));
+        }
+    }
+    for (auto it = shown.cbegin(); it != shown.cend(); ++it) {
+        if (!hidden.contains(it.key())) return QStringLiteral("%1 appeared along with the card").arg(it->name);
+    }
+    return {};
+}
+}  // namespace
+
 void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step, int waited_ms, int clicked_ms) {
     // A step that waits for a fit, a download or a save keeps Next off meanwhile; one that stays off this long cannot
     // be left by Next alone.
@@ -5100,9 +5189,10 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
         });
         return;
     }
+    const QString card = id + u'/' + QString::number(now);
     // Inspection measures the presented card. Result replay exercises the same controls
     // and checks the result without the additional time spent capturing every card.
-    if (!check_results && coverage_checked_ != id + u'/' + QString::number(now)) {
+    if (!check_results && coverage_checked_ != card) {
         const bool moving = panel->property("settling").toBool() || panel->property("revealing").toBool() ||
                             panel->property("starting").toBool();
         if (moving && waited_ms < 30000) {
@@ -5111,23 +5201,50 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
             });
             return;
         }
-        coverage_checked_ = id + u'/' + QString::number(now);
+        coverage_checked_ = card;
         QVariant problem;
         QString what;
         if (moving) {
+            panel->setProperty("inspectionCardHidden", false);
             what = QStringLiteral("the card did not settle");
-        } else if (panel->property("opacity").toDouble() < 1.0) {
-            what = QStringLiteral("the card was not fully opaque after Next");
         } else if (waited_ms < 1500) {
             coverage_checked_.clear();
             QTimer::singleShot(kPollMs, this, [this, next, step, waited_ms, clicked_ms] {
                 tutorial_next_then(next, step, waited_ms + kPollMs, clicked_ms);
             });
             return;
+        } else if (layout_checked_ != card) {
+            coverage_checked_.clear();
+            if (panel->property("opacity").toDouble() != 0.0) {
+                fail(QStringLiteral("the tutorial card appeared before its page geometry was measured"));
+                return;
+            }
+            const auto without_card = tutorial_layout(window_, *panel);
+            panel->setProperty("inspectionCardHidden", false);
+            QTimer::singleShot(kSettleIntervalMs, this, [this, next, step, waited_ms, clicked_ms, id, first, card,
+                                                       without_card, guard = QPointer<QObject>(panel)] {
+                QString difference = QStringLiteral("the step changed during its card geometry check");
+                if (guard && guard->property("step").toInt() == step)
+                    difference = tutorial_layout_difference(without_card, tutorial_layout(window_, *guard));
+                layout_checked_ = card;
+                layout_problem_ = difference;
+                std::fprintf(stderr, "edi_app --demo: card-layout %s %d %s\n", qPrintable(id), step + 1 - first,
+                             difference.isEmpty() ? "pass" : "fail");
+                if (!difference.isEmpty())
+                    std::fprintf(stderr, "edi_app --demo: card-layout difference: %s\n", qPrintable(difference));
+                tutorial_next_then(next, step, waited_ms + kSettleIntervalMs, clicked_ms);
+            });
+            return;
+        } else if (panel->property("opacity").toDouble() < 1.0) {
+            what = QStringLiteral("the card was not fully opaque after Next");
         } else if (!QMetaObject::invokeMethod(panel, "coverageProblem", Q_RETURN_ARG(QVariant, problem))) {
             what = QStringLiteral("could not check the card geometry");
         } else {
             what = problem.toString();
+            if (!layout_problem_.isEmpty()) {
+                if (!what.isEmpty()) what += QStringLiteral("; ");
+                what += layout_problem_;
+            }
             const auto measured = panel->property("inspectedControls").toString();
             std::fprintf(stderr, "edi_app --demo: card-protected %s %d %s\n", qPrintable(id), now + 1 - first,
                          qPrintable(measured));
@@ -5137,6 +5254,8 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
                              qPrintable(clamp));
         }
         // Next-only replay measures geometry but cannot exercise real account or outside assistant actions.
+        if (layout_checked_ != card)
+            std::fprintf(stderr, "edi_app --demo: card-layout %s %d unverified\n", qPrintable(id), now + 1 - first);
         const bool needs_assistant = id.startsWith(QLatin1String("lesson-7."));
         const char* result = !what.isEmpty() ? "fail" : needs_assistant ? "unverified" : "pass";
         std::fprintf(stderr, "edi_app --demo: card-check %s %d %s\n", qPrintable(id), now + 1 - first, result);
@@ -6755,10 +6874,15 @@ QQuickItem* DemoDriver::find_held(const QString& object_name, bool must_be_usabl
 }
 
 bool DemoDriver::click(const QString& object_name) {
-    QQuickItem* item = current_ < steps_.size() && steps_[current_].navigation != 0 ? find_held(object_name, true)
-                                                                                   : find(object_name, true);
+    const bool navigation = current_ < steps_.size() && steps_[current_].navigation != 0;
+    QQuickItem* item = navigation ? find_held(object_name, true) : find(object_name, true);
     // A click at an item off screen reaches nothing, so the run stops rather than capture an unchanged page.
     if (item == nullptr || !item->isVisible() || !item->isEnabled() || !on_screen(item)) {
+        if (navigation && item && item->isVisible() && item->isEnabled()) {
+            log_navigation_geometry(window_, object_name, item);
+            const QString capture = steps_[current_].image + QStringLiteral("-off-screen.png");
+            if (!grab().save(output_dir_.filePath(capture))) qWarning() << "demo could not save" << capture;
+        }
         fail(QStringLiteral("step %1: control '%2' is %3")
                  .arg(steps_[current_].image, object_name,
                       item == nullptr         ? QStringLiteral("missing")
@@ -6835,15 +6959,27 @@ void DemoDriver::park_pointer() {
 }
 
 void DemoDriver::settle_then(const std::function<void()>& next) {
-    if (replay_) {
+    if (replay_ || qEnvironmentVariableIsSet("EDI_DEMO_CHECK_LESSON_RESULTS")) {
         replay_settle_then(next, 0, 0);
         return;
+    }
+    QString page_tab;
+    QString sidebar_tab;
+    if (documentation_ && action_ > 0 && action_ < steps_[current_].actions.size()) {
+        const auto& actions = steps_[current_].actions;
+        const auto& previous = actions.at(action_ - 1);
+        const auto& upcoming = actions.at(action_);
+        const auto target = upcoming.startsWith(QLatin1String("if-enabled:")) ? upcoming.mid(11) : upcoming;
+        if (previous.startsWith(QLatin1String("appBar.tab.")) && target.startsWith(QLatin1String("sideBar.tab."))) {
+            page_tab = previous;
+            sidebar_tab = target;
+        }
     }
     settle_attempts_ = 0;
     preparing_attempts_ = 0;
     previous_frame_ = QImage();
     auto poll = std::make_shared<std::function<void()>>();
-    *poll = [this, next, poll] {
+    *poll = [this, next, poll, page_tab, sidebar_tab] {
         // A calculation in flight will change the page when it is published (edi ADR-0020): the frame is
         // settled only once the project has no calculation in flight or owed.
         QQmlEngine* engine = qmlEngine(window_.contentItem());
@@ -6871,7 +7007,15 @@ void DemoDriver::settle_then(const std::function<void()>& next) {
 #if EDI_UI_INSTRUMENTATION
         trace_measurement(false, compare, QStringLiteral("compare-images"));
 #endif
-        if (!calculating && !opening && !preparing && same) {
+        // The workflow view can still clip the new sidebar when two grabs match.
+        bool sidebar_ready = sidebar_tab.isEmpty();
+        if (!sidebar_ready && same) {
+            const auto* page = find(page_tab, false);
+            auto* control = find(sidebar_tab, false);
+            sidebar_ready = page && page->property("checked").toBool() &&
+                            control && control->isVisible() && on_screen(control);
+        }
+        if (!calculating && !opening && !preparing && same && sidebar_ready) {
             next();
             return;
         }
@@ -6891,6 +7035,7 @@ void DemoDriver::settle_then(const std::function<void()>& next) {
                      .arg(calculating ? QStringLiteral("a calculation is in flight")
                           : opening   ? QStringLiteral("an example is being fetched")
                           : preparing ? QStringLiteral("a workflow page is preparing")
+                          : same && !sidebar_ready ? sidebar_tab + QStringLiteral(" is outside the visible page")
                                       : QStringLiteral("the window kept changing")));
             return;
         }

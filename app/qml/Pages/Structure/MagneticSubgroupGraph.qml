@@ -142,8 +142,6 @@ Flickable {
     // A card's icon glyph, padded from its own ink box so the ink's centre is the item's centre: the pin and the eye
     // then share one centre line, and the pin turns about its ink (owner, 2026-11-29).
     // The glyphs are the same on every card, so they are measured once here.
-    // A card's icon, as tall as the card font's capital "P" with its top on the P's top (owner, 2026-11-29): the item
-    // is exactly the glyph's ink box, measured once per glyph here at the size that makes it that tall.
     component CardIcon: EaElements.Label {
         property rect ink
         property real lineAscent
@@ -154,50 +152,19 @@ Flickable {
         leftPadding: -ink.x
         topPadding: -(lineAscent + ink.y)
     }
-    // The capital P of a card's name: its height, and its top's distance from the card's top.
-    readonly property real capHeight: -nameMetrics.tightBoundingRect("P").y
-    readonly property int capTop: Math.round(cardMargin + nameMetrics.ascent + nameMetrics.tightBoundingRect("P").y)
-    // Each glyph measured at a reference size, then at the whole pixel size whose ink is the P's height.
-    // Each glyph is measured in the font of an item drawing it, never in a font built from the family alone, which
-    // can resolve another face of it (tools/checks/display_glyphs.py): these hidden labels draw the two glyphs, once at
-    // the reference size and once at the card size, and every measure and every card copies their fonts.
-    readonly property int iconReference: EaStyle.Sizes.fontPixelSize * 4
-    EaElements.Label {
-        id: pinReferenceGlyph
-        visible: false
-        font.family: EaStyle.Fonts.iconsFamily
-        font.pixelSize: graph.iconReference
-        text: "thumbtack"
-    }
-    EaElements.Label {
-        id: eyeReferenceGlyph
-        visible: false
-        font.family: EaStyle.Fonts.iconsFamily
-        font.pixelSize: graph.iconReference
-        text: "eye"
-    }
-    TextMetrics {
-        id: pinReference
-        font: pinReferenceGlyph.font
-        text: pinReferenceGlyph.text
-    }
-    TextMetrics {
-        id: eyeReference
-        font: eyeReferenceGlyph.font
-        text: eyeReferenceGlyph.text
-    }
+    readonly property real capMiddle: cardMargin + nameMetrics.ascent + nameMetrics.tightBoundingRect("P").y / 2
     EaElements.Label {
         id: pinGlyph
         visible: false
         font.family: EaStyle.Fonts.iconsFamily
-        font.pixelSize: Math.max(1, Math.round(graph.iconReference * graph.capHeight / Math.max(1, pinReference.tightBoundingRect.height)))
+        font.pixelSize: EaStyle.Sizes.smallIconPixelSize
         text: "thumbtack"
     }
     EaElements.Label {
         id: eyeGlyph
         visible: false
         font.family: EaStyle.Fonts.iconsFamily
-        font.pixelSize: Math.max(1, Math.round(graph.iconReference * graph.capHeight / Math.max(1, eyeReference.tightBoundingRect.height)))
+        font.pixelSize: EaStyle.Sizes.smallIconPixelSize
         text: "eye"
     }
     readonly property font pinFont: pinGlyph.font
@@ -786,7 +753,7 @@ Flickable {
                     }
                     visible: opacity > 0
                     x: parent.width - width - cardArea.iconGap
-                    y: graph.capTop
+                    y: Math.round(graph.capMiddle - height / 2)
                     rotation: on ? 0 : 45
                     color: node.chosen ? "white" : on ? EaStyle.Colors.themeAccent : pinArea.containsMouse ? EaStyle.Colors.themeForegroundHovered : node.textColor
                     text: "thumbtack"
@@ -831,7 +798,7 @@ Flickable {
                     }
                     visible: opacity > 0
                     x: pin.x - width - Math.round(cardArea.iconGap * 0.5)
-                    y: graph.capTop
+                    y: Math.round(graph.capMiddle - height / 2)
                     color: node.chosen ? "white" : eyeArea.containsMouse ? EaStyle.Colors.themeForegroundHovered : node.textColor
                     text: "eye"
                     MouseArea {

@@ -23,7 +23,7 @@ EaElements.Label {
     property double rotationStartedAt: 0
     property double variantSwitchDeadline: 0
     readonly property bool animating: working && EaStyle.Times.translationChange > 0
-    readonly property real iconExtent: AppSizes.assistantIndicatorExtent
+    readonly property real iconExtent: EaStyle.Sizes.smallIconPixelSize
     readonly property real rotationExtent: iconExtent
     leftPadding: rotationExtent + AppSizes.unit * 0.5
     // Use the rendered Label baseline, including its actual padding/alignment.
@@ -103,7 +103,7 @@ EaElements.Label {
                     y: -robotMetrics.tightBoundingRect.y - baselineOffset
                     text: "robot"
                     font.family: EaStyle.Fonts.iconsFamily
-                    font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.75 * 1.25
+                    font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                     color: EaStyle.Colors.themeAccent
                     Accessible.ignored: true
                 }

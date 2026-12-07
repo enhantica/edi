@@ -4,12 +4,14 @@ import QtQuick
 import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Elements as EaElements
 
-// A button of the likes and survey bars: an optional coloured icon and its text, 14 px, no side padding (the bar's one
-// gap is the space between items).
+// The likes and survey bars use Edi glyphs so their visible heights match. The bar supplies the spacing between items.
 EaElements.Button {
     id: choice
 
+    property string iconName: ""
     property color iconColor: foregroundColor()
+
+    fontIcon: iconName === "" ? "" : "ed:" + iconName
 
     height: 32
     font.pixelSize: 14
@@ -21,10 +23,12 @@ EaElements.Button {
         EaElements.Label {
             anchors.verticalCenter: parent.verticalCenter
             visible: choice.fontIcon !== ""
-            font.family: EaStyle.Fonts.iconsFamily
-            font.pixelSize: 14
+            readonly property var resolvedIcon: EaStyle.Fonts.icon(choice.fontIcon)
+            font.family: resolvedIcon.family
+            font.styleName: resolvedIcon.style
+            font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
             color: choice.iconColor
-            text: choice.fontIcon
+            text: resolvedIcon.text
         }
         EaElements.Label {
             anchors.verticalCenter: parent.verticalCenter

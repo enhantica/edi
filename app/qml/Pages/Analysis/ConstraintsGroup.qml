@@ -97,14 +97,14 @@ Column {
             EaComponents.ListViewButton {
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `constraint.enabled.${row.index}`
-                fontIcon: row.model.enabled ? "toggle-on" : "toggle-off"
+                fontIcon: row.model.enabled ? "ed:enable-an-item" : "ed:disable-an-item"
                 ToolTip.text: row.model.enabled ? qsTr("Disable this constraint") : qsTr("Enable this constraint")
                 onClicked: group.constraints.setEnabled(row.index, !row.model.enabled)
             }
             EaComponents.ListViewButton {
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `constraint.remove.${row.index}`
-                fontIcon: "minus-circle"
+                fontIcon: "ed:fit-skipped-or-superseded"
                 ToolTip.text: qsTr("Remove this constraint")
                 onClicked: group.constraints.remove(row.index)
             }
@@ -129,14 +129,14 @@ Column {
         EaElements.SideBarButton {
             id: appendButton
             objectName: "constraints.append"
-            fontIcon: "plus-circle"
+            fontIcon: "ed:add-an-item"
             text: buttons.wholeLabels ? qsTr("Append new constraint") : qsTr("Append")
             onClicked: group.constraints.append()
         }
         EaElements.SideBarButton {
             objectName: "constraints.duplicate"
             enabled: table.currentIndex >= 0 || (group.constraints && group.constraints.count > 0)
-            fontIcon: "clone"
+            fontIcon: "ed:duplicate-an-item"
             text: buttons.wholeLabels ? qsTr("Duplicate selected constraint") : qsTr("Duplicate")
             ToolTip.text: enabled ? "" : qsTr("Nothing to duplicate: add a constraint first")
             onClicked: group.constraints.duplicate(Math.max(table.currentIndex, 0))

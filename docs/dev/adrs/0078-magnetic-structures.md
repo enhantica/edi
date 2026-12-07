@@ -158,6 +158,8 @@ without computing any of them itself.
   records nothing). It lists the peaks the fit leaves unexplained, ticked by default, and ranks propagation vectors
   for the ticked ones by crysta's search. Only a buildable row can be chosen; it sets k. A row that needs more than
   24 parent cells, is underdetermined or incommensurate at this resolution says so.
+  On the experiment pattern, **Find k** applies the last pending plot tap before taking its search snapshot.
+  A double-click on the plot still resets the view.
 - **Find k at the command line.** `magnetic peaks` and `magnetic find-k` use the named powder
   bank. The forward calculation uses that bank and its linked phases, after applying any declared
   relations that supply their values. If the bank cannot calculate, measured peak marks still work

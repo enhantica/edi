@@ -25,7 +25,7 @@ PYTHONUTF8 = "1"
 # The crysta commit edi builds (edi ADR-0083): its CI packs that commit's SDK once per platform
 # (.github/workflows/crysta-sdk.yml) and every job and product uses it. `pixi run crysta-sdk-pin <sha>`
 # moves it.
-CRYSTA_COMMIT = "91659a51051209836a2edf619419c38cc3d77750"
+CRYSTA_COMMIT = "1b1f2b2b446bf1c3d6b7d6b54863f76c4533a727"
 # ONE ruff cache, outside every source and test tree. Same class as crysta's: ruff writes
 # `.ruff_cache` into the directory it is invoked from, and a stray cache can keep a RETIRED
 # directory alive after its tracked files are gone, tripping a layout gate on a folder that
@@ -39,6 +39,12 @@ RUFF_CACHE_DIR = '$PIXI_PROJECT_ROOT/build/.ruff_cache'
 # `tests/public` by 24 `__pycache__` files, so fixing ruff alone left CPython resurrecting them.
 PYTHONPYCACHEPREFIX = '$PIXI_PROJECT_ROOT/build/pycache'
 COVERAGE_FILE = '$PIXI_PROJECT_ROOT/build/.coverage'
+
+[target.win-64.activation.env]
+# Pixi activates under cmd.exe on Windows, where $PIXI_PROJECT_ROOT stays literal.
+RUFF_CACHE_DIR = '%PIXI_PROJECT_ROOT%\build\.ruff_cache'
+PYTHONPYCACHEPREFIX = '%PIXI_PROJECT_ROOT%\build\pycache'
+COVERAGE_FILE = '%PIXI_PROJECT_ROOT%\build\.coverage'
 
 [dependencies]
 python = "3.14.*"
@@ -250,6 +256,7 @@ installer-check = "pixi run --manifest-path tools/installer/pixi.toml python -m 
 # and runs each step on that build: app-verify (and the verify chains that include it) through pixi's shared
 # dependency, each CI app job through `pixi run --skip-deps` (as the owner corrected it on 2026-09-29).
 app-build = { cmd = ["bash", "tools/ci/app-build.sh"]  }
+app-configure = { cmd = "EDI_APP_CONFIGURE_ONLY=1 bash tools/ci/app-build.sh" }
 # moc for every app target, so clang-tidy can read each source that includes its own .moc (cpp-tidy).
 app-moc = { cmd = ["bash", "tools/ci/app-moc.sh"] }
 app-test-assistant-groups = { cmd = "bash tools/ci/app-test-target.sh assistant_real_owner_probe assistant-ui-probe/assistant_real_owner_probe && python -m pytest tests/fixtures/assistant_fixes/check_grouped_flags.py --noconftest -o addopts= -q", depends-on = ["app-build"] }
@@ -359,6 +366,13 @@ zensical = "==0.0.73"
 # --- lint / format -----------------------------------------------------------------
 check = "ruff check ."
 format-check = "ruff format --check ."
+# The icon set is built in enhantica/motif (ADR-0127): `motif-sync <commit>` copies that commit's build and pins it
+# in tools/motif/pin.json; `motif-check` fails when a copy differs from motif's build at the pinned commit
+# (`motif-check --offline`, for a fork's pull request, compares with the pin's hashes only).
+motif-sync = { cmd = ["python", "tools/motif/sync.py"] }
+motif-check = { cmd = ["python", "tools/motif/sync.py", "--check"] }
+# Without the root conftest: its fit-policy plugin imports edi, which lint never builds.
+motif-sync-test = { cmd = ["python", "-m", "pytest", "--noconftest", "-o", "addopts=", "-p", "no:cacheprovider", "-q", "tools/motif/test_sync.py"] }
 format = "ruff format ."
 # The CI lint job's checks, every one reported (tools/ci/lint.sh); the pre-push hook in .githooks runs it.
 lint = { cmd = ["bash", "tools/ci/lint.sh"] }
@@ -510,7 +524,9 @@ group-nightly-only = { depends-on = ["nightly-only-tests"] }
 group-weekly-only = { depends-on = ["weekly-only-tests"] }
 # Build dependencies keep their own activation. The Python checker needs the app environment for
 # Qt and the headless display tools, including when a CI shard supplies the builds with --skip-deps.
-group-app = { cmd = ["pixi", "run", "-e", "app", "--skip-deps", "python", "-m", "pytest", "tests/integration/app", "tests/system/app", "-q"], depends-on = ["core-build", { task = "app-build", environment = "app" }, { task = "onboarding-probes", environment = "app" }, { task = "onboarding-capture", environment = "app" }] }
+# The site theme's icon templates, which the portrait menu checks render (website/icon_fonts.py).
+icon-templates = "python website/icon_fonts.py"
+group-app = { cmd = ["pixi", "run", "-e", "app", "--skip-deps", "python", "-m", "pytest", "tests/integration/app", "tests/system/app", "-q"], depends-on = ["core-build", "icon-templates", { task = "app-build", environment = "app" }, { task = "onboarding-probes", environment = "app" }, { task = "onboarding-capture", environment = "app" }] }
 # The packed web app (wasm-build's zip): the given pytest files and the browser driver in each case, in this
 # environment (the tests import edi): tools/ci/wasm-check.sh.
 wasm-check = { cmd = ["bash", "tools/ci/wasm-check.sh"] }

@@ -22,8 +22,8 @@ unequal time, since a few files hold most of the run time.
 2. **Shards are balanced by committed test times**, never by file count: the longest tests first, each to the shard
    with the least time so far, a test without a time counted as the mean. crysta's shards read its
    `tests/per-pr-runtimes.tsv` (`tools/ci/crysta_pytest.py`).
-3. **Only the shard count differs per platform**, from one committed table, `tools/ci/ci-shards.json` (Linux 4,
-   Windows 3, macOS 2, WebAssembly 1), sized to the runners each platform has.
+3. **The shard count comes from one committed table**, `tools/ci/ci-shards.json` (Linux 4,
+   Windows 3, macOS 4, WebAssembly 1). The macOS static analysis still uses two parts.
 4. **Acceptance:** each platform's critical path, its build plus its slowest shard, is at most what it was before,
    measured on CI. The system tier stays nightly and release-only, in its own jobs.
 
@@ -33,21 +33,35 @@ unequal time, since a few files hold most of the run time.
   produce the test executables and the prerequisites those executables read. The store action checks
   the artifact for protected source before allowing an upload.
 - When a build of the exact checkout already exists, the producer looks it up through the repository's
-  Tests workflow across refs. It verifies the previous producer's run and attempt, checkout, SDK,
-  locked packages and executable bytes before using it. A missing or incompatible artifact takes the
-  fresh build route. The current producer binds the resulting artifact to its own attempt for its shards.
+  Tests workflow across refs. A successful producer can supply its artifact while its test shards
+  run. A retry can use an earlier attempt of its own run. It verifies the producer's run and attempt,
+  checkout, SDK, locked packages and executable bytes before using it. A missing or incompatible
+  artifact takes the fresh build route. The current producer binds the resulting artifact to its own
+  attempt for its shards.
   The Linux and macOS producers run QML lint with their generated modules. Reuse requires that lint
   passed on the earlier producer. The test shards receive the GUI-base fonts used by the glyph check.
+- A new dev head first produces its own app artifacts. Once its three desktop build jobs have
+  passed, dispatch `ci.yml` on dev with `replay_app_from=RUN/ATTEMPT` from that push while dev
+  still names the same commit. The separate replay restores and verifies each producer's app and SDK
+  on its platform. The replay has no build fallback and runs no other CI jobs.
 - `test · <platform> · k/N` restores the native and eligible app artifacts. The app test targets,
   standalone onboarding probes, qualified assistant runtimes and Linux desktop staging come from the
   producer. The assistant looks for the runtimes at the content-addressed paths compiled into the app
   executables. The transfer retains those paths and requires the runtime receipts and executable modes.
   The stale-toolchain recovery witness still configures and builds the host in the producer when its
   build driver changed.
-- The Linux and macOS system shards cache the app, test runner and assistant runtimes from the same
-  producer attempt. They check the runtime receipts and executable modes before the system tests.
+- The Linux and macOS system shards restore the same verified app artifact as the ordinary test
+  shards, from their platform's producer attempt. Its seven-day retention covers time spent waiting
+  for a runner. The artifact includes the app, test runner, assistant runtimes and the tutorial
+  transaction observer when built. Compiler and timing caches remain independent of this handoff.
 - The app's Python group runs in the app environment for its Qt and headless display tools. It
   imports the default environment's core build. CI uses the builds retained by the producer.
+  On pushes, nightlies and release dispatches, every Linux and macOS test shard runs a disjoint
+  slice of the group. Files stay whole so their tests share the same fixtures and run in
+  collection order. The weights use the logged setup, call and teardown times from
+  [run 47481655802](https://github.com/enhantica/edi/actions/runs/47481655802) first, then the
+  runtime bank for other tests. The platform report requires each slice to pass. The nightly
+  Qt Quick Test and image comparison still run once per platform.
 - Every desktop shard runs its pytest-split slice of the core suite. `tools/ci/core_durations.py`
   projects measured Python seconds from the committed `tests/per-pr-runtimes.tsv` through the same
   selectors the shard passes to pytest. It spreads module setup over that module's measured nodes.
@@ -66,10 +80,14 @@ unequal time, since a few files hold most of the run time.
   `Report` summarizes the whole run. The platform comparison uses hosted job start and end times
   from a qualifying run at this graph.
 
-Set timeouts for jobs and their long-running steps. The limits use twice the longest observed elapsed time, rounded up to a minute.
-The macOS static and system jobs reach the hosted runner ceiling under that calculation. The
-macOS system step expires first to leave time to upload diagnostics. A missing or unrepresentative
-sample keeps the existing limit until a comparable run is recorded.
+Give every job that runs on a runner a timeout. For a job with comparable durations on three
+successful dev or main runs, use about twice the median, rounded up to a minute. Allow enough
+room for a known slower success and for runner setup. Keep existing limits where a comparable
+sample is missing. For a new limit with sparse history, use the successful samples available
+or use the job's workload until the next successful runs provide timings.
+The macOS static and system limits stay below the hosted runner ceiling. The macOS system
+step expires first to leave time to upload diagnostics.
+The WebAssembly parallel-engine step has a fixed 20-minute limit.
 
 The static shards provide the regular analysis result. Task pull requests use the changed-file selection in ADR-0093.
 CI on `dev`, nightly CI and release CI use the full static inventory.
@@ -94,3 +112,38 @@ own in a shard must not depend on another test having run first.
 | One serial job per platform | Rejected by the owner: about 1.5–2 h instead of 37 min. |
 | Parts split by file | Rejected: one crysta file holds about a third of the time, so the parts stayed unequal. |
 | Times recorded on main as an artifact | Rejected for the split: a committed file reviews like code and needs no earlier run. |
+
+## macOS capacity
+
+On pushes to dev, the Linux `changes` job compares the committed input objects in
+`tools/ci/macos-ci.json` with those of completed dev attempts. Each of the build, App
+test and static groups can reuse its own previous pass. Its marker names that run,
+attempt and head. App or static work that needs the native artifact still triggers the
+native build. Crysta's macOS native and platform checks run when the Crysta inputs
+change. The full macOS Python and sanitizer cohorts run at night and for releases.
+
+On main, the nightly and Sunday schedules each compare with their own latest green
+run's tree. They defer while dev Tests is queued or running. The schedule check runs
+on Linux before any macOS jobs start.
+
+The owner may enable `EDI_MAC_MINI_ENABLED` after assigning the Mac mini to a runner
+group that permits edi and restricts access to the trusted workflow refs. Crysta's
+macOS C++ job can then use the mini for pushes, schedules and dispatches on dev
+and main. Pull requests, diagnostic runs and timing probes use hosted runners.
+The mini job uses its own workspace, job-local caches, capped build parallelism
+and cleanup.
+
+## Crysta Linux Python preparation
+
+The full Linux Python matrix waits for one compiler-cache producer. On a miss
+it runs the suite's existing dependency graph once, including the native test
+binaries and web observers needed by the nightly group. The lock, commit,
+runner family, preparation recipe and suite scope identify the checked cache.
+On an exact hit the producer installs only the locked cache tooling and hands on
+the existing objects. A run-local artifact supplies every shard before Pixi
+installs the editable module, including in diagnostic runs that save no cache.
+
+The 24 release and nightly shards retain the existing runtime-balanced Python
+selection and coverage command. Each shard has 24 minutes for its suite step
+and 30 minutes including setup. The cold producer has a separate limit and an
+unchanged pin can reuse a previous cache in GitHub's available cache scope.

@@ -13,11 +13,14 @@ from tests.fixtures.e09_t75_workflow import (
     ci_jobs,
     ci_route,
     download_attempts,
+    expression_value,
+    load_workflow,
     reached,
     require_reporting_step,
 )
 from tests.fixtures.native_process import environment_bash
 from tests.integration.py.ci_runner_contract import platform_job, self_hosted_runners
+from tests.integration.py.test_learning_path_ci import source_notebook_steps
 
 ROOT = Path(__file__).resolve().parents[3]
 CONSUMERS = ['audit', 'core', 'system', 'notebooks', 'cli-python', 'docs', 'app']
@@ -117,8 +120,11 @@ def require_public_job(job, name, platform, data):
     needs = job.get('needs')
     needs = [needs] if isinstance(needs, str) else needs
     producer = SDK_JOBS[platform] if name in DESKTOP else APP_JOBS[platform]
-    assert set(needs or []) == {'changes', producer}, (
-        'Only source resolution and the same-platform producer are job prerequisites'
+    expected_needs = {'changes', producer}
+    if name == 'audit':
+        expected_needs.add(SDK_JOBS[platform])
+    assert set(needs or []) == expected_needs, (
+        'Native jobs depend only on source and their own build or SDK prerequisites'
     )
     for core_only in (False, True):
         assert not active(
@@ -132,24 +138,37 @@ def require_public_job(job, name, platform, data):
         ), 'Every public SDK job refuses forks with either core-only input'
     for event, base in CI_ROUTES:
         for release in (False, True) if event == 'workflow_dispatch' else (False,):
-            route = ci_route(data, event, base)
-            route['bindings']['inputs.release'] = release
-            expected = not (
-                (name == 'system' and event != 'schedule' and not release)
-                or (name == 'app-wasm' and event == 'pull_request')
-                or (
-                    name in DESKTOP | {'static-macos'} and base == 'dev' and platform != 'linux-64'
-                )
-            )
-            for core_only in (False, True):
-                assert active(
-                    job,
+            for core_only in (
+                (False, True) if event == 'workflow_dispatch' and not release else (False,)
+            ):
+                route = ci_route(
+                    data,
                     event,
-                    **route,
-                    states={'changes': 'success', SDK_JOBS[platform]: 'success'},
-                    core_only=core_only,
-                ) == (expected and (not core_only or name in DESKTOP | {'system'})), (
-                    'Each public SDK job retains its round, release and core-only route'
+                    base,
+                    bindings={'inputs.release': release, 'inputs.core_only': core_only},
+                )
+                fast = base == 'dev' or event == 'schedule'
+                repair = core_only and event == 'workflow_dispatch'
+                if repair:
+                    expected = name in DESKTOP or name in {'cli-native', 'report-macos'}
+                elif fast:
+                    expected = name in DESKTOP and platform == 'linux-64'
+                else:
+                    expected = name != 'cli-native'
+                states = {
+                    'changes': 'success',
+                    SDK_JOBS[platform]: 'skipped'
+                    if fast and platform != 'linux-64'
+                    else 'success',
+                    APP_JOBS[platform]: 'success'
+                    if not fast or platform == 'linux-64'
+                    else 'skipped',
+                    'moc-linux': 'success',
+                    'moc-macos': 'success',
+                    'moc-windows': 'success',
+                }
+                assert active(job, event, **route, states=states) == expected, (
+                    f'{name}/{platform} follows the fast, full and core-only route'
                 )
     assert job.get('environment') == 'crysta-sdk', (
         'Public native builds must use the protected private SDK environment'
@@ -178,6 +197,8 @@ def require_public_steps(job, name, platform):
             assert all(selects_sdk(step, platform) for step in matching), (
                 'Every transfer selects the SDK or native artifact for its platform'
             )
+            if name == 'audit' and action == 'crysta-sdk':
+                require_audit_sdk_wait(matching[0], SDK_JOBS[platform])
     if name in NIGHTLY_MARKERS:
         require_nightly_work(job, NIGHTLY_MARKERS[name])
     builds = [
@@ -209,6 +230,31 @@ def require_public_steps(job, name, platform):
         'Each native build or restore finishes before the first public native use'
     )
     assert_first_public_use(name, build, steps[uses[0]], expected_condition)
+
+
+def require_audit_sdk_wait(transfer, readiness):
+    options = transfer['with']
+    assert set(options) == {'platform', 'already-ready'} and not transfer.get(
+        'continue-on-error'
+    ), 'The audit must still download the same-run SDK and propagate transfer failures'
+    action = yaml.safe_load((ROOT / '.github/actions/crysta-sdk/action.yml').read_text())
+    assert action['inputs']['already-ready']['default'] == 'false', (
+        'Consumers without a successful readiness prerequisite keep the SDK waiter'
+    )
+    steps = action['runs']['steps']
+    waiter = next(step for step in steps if 'crysta_sdk_wait.py' in step.get('run', ''))
+    downloads = download_attempts(steps)
+    assert steps.index(waiter) < steps.index(downloads[0]) and not waiter.get(
+        'continue-on-error'
+    ), 'The fallback readiness wait precedes download and propagates failures'
+    for outcome in ('success', 'failure', 'skipped', 'cancelled'):
+        ready = expression_value(options['already-ready'], 'push', states={readiness: outcome})
+        assert ready is (outcome == 'success'), (
+            'Only a successful SDK prerequisite for the audit platform can skip the duplicate wait'
+        )
+        assert active(waiter, 'push', bindings={'inputs.already-ready': str(ready).lower()}) is (
+            not ready
+        ), 'The SDK action runs the fallback wait for every other readiness outcome'
 
 
 def require_desktop_build(job, platform):
@@ -273,7 +319,13 @@ def require_desktop_shard(data, platform, area):
         'The restored native build precedes the desktop test in each shard'
     )
     use = uses[0]
-    bindings = {f'steps.shard.outputs.{selector}': 'true', 'inputs.core_only': False}
+    bindings = {
+        f'steps.shard.outputs.{selector}': 'true',
+        'inputs.core_only': False,
+        'needs.changes.outputs.mode': 'full',
+        'needs.changes.outputs.fast_core': 'false',
+        'needs.changes.outputs.fast_cli': 'false',
+    }
     require_reporting_step(use, 'build', bindings=bindings)
     assert not active(
         use,
@@ -319,6 +371,8 @@ def require_static_steps(data, key, platform):
 
 
 def require_nightly_work(job, marker_name):
+    if marker_name == NIGHTLY_MARKERS['docs']:
+        source_notebook_steps(job)
     nightly = {'if': job.get('env', {}).get('NIGHTLY', False)}
     markers = [step for step in job['steps'] if step.get('name') == marker_name]
     assert len(markers) == 1, 'A single skip receipt keeps the required check name'
@@ -347,8 +401,16 @@ def require_nightly_work(job, marker_name):
         ('workflow_dispatch', False),
         ('workflow_dispatch', True),
     ):
-        full = event == 'schedule' or release
-        enabled = active(nightly, event, bindings={'inputs.release': release})
+        full = event != 'pull_request'
+        mode = 'full' if full else 'fast'
+        enabled = active(
+            nightly,
+            event,
+            bindings={
+                'inputs.release': release,
+                'needs.changes.outputs.mode': mode,
+            },
+        )
         assert enabled == full, 'Only the nightly and release events enable the real work'
         selected = [
             step
@@ -356,7 +418,10 @@ def require_nightly_work(job, marker_name):
             if active(
                 step,
                 event,
-                outputs=outcomes,
+                outputs={
+                    **outcomes,
+                    ('notebook-collection', 'outcome'): 'success' if enabled else 'skipped',
+                },
                 bindings={
                     'env.NIGHTLY': str(enabled).lower(),
                     'inputs.release': release,
@@ -443,8 +508,8 @@ def public_system_app_route(job, platform, needed):
                 observed = active(
                     step, 'schedule', bindings={**inputs, 'matrix.platform': SDK_OS[platform]}
                 )
-                assert observed == (inputs[f'needs.{needed}.result'] != 'skipped'), (
-                    'Each system part uses its own app result, even when its sibling skips'
+                assert observed, (
+                    f'Full {needed} consumers must try their own cache even on a missed build'
                 )
 
 
@@ -464,6 +529,15 @@ def test_public_sdk_boundary_rejects_guard_and_core_only_escapes(condition):
     damaged = copy.deepcopy(data)
     damaged['audit']['if'] = condition
     with pytest.raises(AssertionError):
+        public_build_boundary(damaged, 'audit')
+    damaged = copy.deepcopy(data)
+    transfer = next(
+        step
+        for step in damaged['audit']['steps']
+        if step.get('uses') == './.github/actions/crysta-sdk'
+    )
+    transfer['with']['already-ready'] = '${{ true }}'
+    with pytest.raises(AssertionError, match='successful SDK prerequisite'):
         public_build_boundary(damaged, 'audit')
 
 
@@ -490,7 +564,7 @@ def test_public_system_boundary_proves_every_part_and_sdk(damage):
             if step.get('with', {}).get('key', '').startswith('edi-app-')
         )
         app_cache['if'] = "needs.build-linux.result != 'skipped'"
-        with pytest.raises(AssertionError, match='its own app result'):
+        with pytest.raises(AssertionError, match='must try their own cache'):
             public_build_boundary(damaged, 'system', 'osx-arm64')
         damaged = copy.deepcopy(data)
         damaged['system-macos']['env']['APP_ATTEMPT'] = (
@@ -536,7 +610,7 @@ def test_d6_one_unfiltered_native_matrix_uploads_the_prescribed_artifacts():
             for event, base in CI_ROUTES:
                 route = ci_route(data, event, base)
                 assert active(ready, event, **route) == (
-                    platform == 'linux-64' or base != 'dev'
+                    platform == 'linux-64' or (base != 'dev' and event != 'schedule')
                 ), 'Each SDK gate follows the same scope as its native build'
                 assert not active(ready, event, **route, cancelled=True), (
                     'A cancelled workflow cannot launch an SDK waiter'
@@ -797,7 +871,7 @@ def producer_boundary(job, *, checked=False):
     sdk = job.get('env', {}).get('PLATFORM_SDK', 'win-64')
     for step in (build, pack, upload):
         for event in ('pull_request', 'push', 'workflow_dispatch'):
-            bindings = {'needs.changes.outputs.full': 'true'} if checked else {}
+            bindings = {'needs.changes.outputs.mode': 'full'} if checked else {}
             states = {'changes': 'success', SDK_JOBS[sdk]: 'success'} if checked else None
             reached(job, event, bindings=bindings, states=states)
             reached(step, event)
@@ -1156,27 +1230,42 @@ def test_browser_diagnostics_wait_for_native_completion_without_requiring_native
         'changes',
         'build-webassembly',
     }, 'The WebAssembly build starts beside Linux and its tests wait for the browser artifact'
-    assert not active(producer, 'pull_request', states={'changes': 'success'}), (
-        'The browser producer requires owed inputs on a trusted pull request'
+    for key in (
+        'build-webassembly',
+        'test-webassembly',
+        'static-webassembly',
+        'report-webassembly',
+    ):
+        assert not active(
+            workflow[key],
+            'pull_request',
+            **ci_route(workflow, 'pull_request', 'dev'),
+            states={
+                'changes': 'success',
+                'build-webassembly': 'skipped',
+                'test-webassembly': 'skipped',
+            },
+        ), 'Fast pull requests cannot allocate any browser job'
+    full = ci_route(workflow, 'pull_request', 'main')
+    assert active(producer, 'pull_request', states={'changes': 'success'}, **full), (
+        'The release pull request selects the browser producer'
     )
-    assert active(producer, 'pull_request', states={'changes': 'success'}, wasm_build=True), (
-        'Owed WebAssembly inputs select the browser producer'
+    core = ci_route(workflow, 'workflow_dispatch', bindings={'inputs.core_only': True})
+    assert not active(producer, 'workflow_dispatch', states={'changes': 'success'}, **core), (
+        'The browser producer retains the explicit core-only selection'
     )
-    assert not active(
-        producer, 'pull_request', states={'changes': 'success'}, wasm_build=True, core_only=True
-    ), 'The browser producer retains the explicit core-only selection'
     states = {'changes': 'success', 'build-webassembly': 'success', 'build-linux': 'failure'}
-    assert active(browser, 'pull_request', states=states), (
+    assert active(browser, 'pull_request', states=states, **full), (
         'Native test failure after upload must still permit independent browser diagnostics'
     )
-    assert not active(browser, 'pull_request', states=states, cancelled=True), (
+    assert not active(browser, 'pull_request', states=states, cancelled=True, **full), (
         'A cancelled workflow must not launch independent browser diagnostics'
     )
-    assert not active(browser, 'pull_request', states=states, fork=True), (
+    assert not active(browser, 'pull_request', states=states, fork=True, **full), (
         'Native diagnostic independence must retain the trusted-repository boundary'
     )
     assert not active(
-        browser, 'pull_request', states={**states, 'build-webassembly': 'failure'}
+        browser, 'pull_request', states={**states, 'build-webassembly': 'failure'}, **full
     ), 'A failed browser producer must prevent its test job from starting'
     waiter = next(step for step in browser['steps'] if 'crysta_sdk_wait.py' in step.get('run', ''))
     assert "--job edi-native-linux-64 'build · Linux'" in waiter['run'], (
@@ -1202,3 +1291,84 @@ def test_native_reporting_requires_actual_build_and_retains_earlier_reds(escape)
         use['continue-on-error'] = True
     with pytest.raises(AssertionError):
         public_build_boundary(bad, 'native', 'linux-64')
+
+
+def test_crysta_full_python_shards_wait_for_the_single_cache_producer():
+    pipeline = load_workflow(ROOT / '.github/workflows/crysta.yml')['jobs']
+    assert {'python-full-cache', 'python-full'} <= pipeline.keys(), (
+        'The full Linux Python matrix needs a dedicated compiler cache producer'
+    )
+    prepare, shards = pipeline['python-full-cache'], pipeline['python-full']
+    assert prepare['needs'] == 'plan' and 'strategy' not in prepare, (
+        'The plan starts one cache producer independently of every shard'
+    )
+    assert set(shards['needs']) == {'plan', 'python-full-cache'}, (
+        'Every full Python shard waits for both the plan and the producer'
+    )
+    route = {
+        'needs.plan.outputs.rows': '["checks", "python-full", "seeded"]',
+        'needs.plan.outputs.skip': 'false',
+    }
+    event = 'workflow_dispatch'
+    assert active(prepare, event, bindings=route), 'A selected full plan starts preparation'
+    for outcome in ('success', 'failure', 'skipped', 'cancelled'):
+        assert active(shards, event, states={'python-full-cache': outcome}, bindings=route) is (
+            outcome == 'success'
+        ), 'Full Python consumes the successful preparation result'
+        assert not active(
+            shards, event, states={'plan': outcome}, cancelled=True, bindings=route
+        ), 'Cancellation stops the Python matrix even after a successful plan'
+    for outcome in ('failure', 'skipped'):
+        for job in (prepare, shards):
+            assert not active(job, event, states={'plan': outcome}, bindings=route), (
+                'A missing successful plan cannot launch Python work'
+            )
+    unchanged = {**route, 'needs.plan.outputs.skip': 'true'}
+    assert not active(prepare, event, bindings=unchanged), 'Unchanged plans skip preparation'
+    assert active(shards, event, states={'python-full-cache': 'skipped'}, bindings=unchanged), (
+        'An unchanged plan retains the shard marker without requiring a cache producer'
+    )
+    without_python = {**route, 'needs.plan.outputs.rows': '["checks", "python"]'}
+    for job in (prepare, shards):
+        assert not active(job, event, bindings=without_python), (
+            'The ordinary PR Python job cannot launch the full Python cache or matrix'
+        )
+        assert not active(job, 'pull_request', fork=True, bindings=route), (
+            'A fork cannot allocate the protected Crysta Python jobs'
+        )
+
+
+def test_fast_assistant_witness_uses_no_full_app_artifact():
+    data = jobs()
+    steps = data['build-linux']['steps']
+    previous, producer, pack = (
+        next(step for step in steps if step.get('id') == name)
+        for name in ('previous-app', 'apphost', 'app-artifact')
+    )
+    witness = next(
+        step
+        for step in steps
+        if step.get('name') == 'Check assistant UI witnesses before app artifact transfer'
+    )
+    outcomes = {
+        ('build', 'outcome'): 'success',
+        ('inputs', 'run'): 'true',
+        ('apphost', 'outcome'): 'success',
+    }
+    fast = ci_route(data, 'pull_request', 'dev')
+    assert active(producer, 'pull_request', outputs=outcomes, **fast), (
+        'The selected fast App route builds the executable set locally'
+    )
+    assert active(witness, 'pull_request', outputs=outcomes, **fast), (
+        'The assistant witness can run with only the local fast build'
+    )
+    for step in (previous, pack):
+        assert not active(step, 'pull_request', outputs=outcomes, **fast), (
+            'Fast App checks neither look up nor pack a full App artifact'
+        )
+        assert active(step, 'push', outputs=outcomes, **ci_route(data, 'push')), (
+            'The full route retains its qualified App reuse and packaging'
+        )
+    assert active(witness, 'push', outputs=outcomes, **ci_route(data, 'push')), (
+        'The full App producer keeps the same assistant witness before artifact transfer'
+    )
