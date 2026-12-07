@@ -24,6 +24,9 @@ using Serving = std::shared_ptr<const void>;
 [[nodiscard]] Serving serve_blocks(const std::string& path, std::uint64_t size, std::uint64_t block, BlockFetch fetch);
 /// Whether `path` is served. No HDF5 call, so any thread may ask.
 bool is_served(const std::string& path);
+/// The registration that answers reads of `path` now, by an id no other registration has had, or 0 when it is not
+/// served. What was read under one registration is not what another one serves. No HDF5 call.
+std::uint64_t serving_of(const std::string& path);
 /// The driver's id (an `hid_t`) for a served `path`, else -1. Registers the driver with libhdf5 the first time, so it
 /// is asked only on the HDF5 worker.
 std::int64_t block_driver_for(const std::string& path);

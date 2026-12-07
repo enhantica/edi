@@ -85,6 +85,12 @@ Serving serve_blocks(const std::string& path, std::uint64_t size, std::uint64_t 
 
 bool is_served(const std::string& path) { return served_for(path) != nullptr; }
 
+std::uint64_t serving_of(const std::string& path) {
+    const std::lock_guard guard(lock());
+    const auto found = served().find(path);
+    return found == served().end() || found->second.empty() ? 0 : found->second.back().first;
+}
+
 void begin_block_read(const std::string& path) {
     const auto one = served_for(path);
     if (one == nullptr) return;

@@ -685,6 +685,14 @@ static RowBlock read_block(const std::string& path, const Layout& layout, std::s
 
 namespace {
 
+// A sparse copy holds only the blocks fetched so far, the rest zeros: it is read only while served, rows kept from
+// an earlier read included.
+void refuse_unserved_sparse(const std::string& path) {
+    const std::string leaf = path.substr(path.find_last_of("/\\") + 1);
+    if (leaf.rfind(".blocks-", 0) == 0 && !is_served(path))
+        throw std::invalid_argument(path + " is a series read in blocks that is no longer served: prepare its data again");
+}
+
 // A read of a file served block by block runs again after fetching each block it needed and did not hold, also when
 // libhdf5 answered anyway (a probe turning a failed read into "absent"), so a missing block never reads as missing
 // metadata. A failed fetch is thrown as it is.
@@ -692,10 +700,7 @@ template <class Read>
 auto with_blocks(const std::string& path, Read&& read) {
     // Asked without libhdf5, which registers its driver on the HDF5 worker only.
     if (!is_served(path)) {
-        // A sparse copy holds only the blocks fetched so far, the rest zeros: it is read only while served.
-        const std::string leaf = path.substr(path.find_last_of("/\\") + 1);
-        if (leaf.rfind(".blocks-", 0) == 0)
-            throw std::invalid_argument(path + " is a series read in blocks that is no longer served: prepare its data again");
+        refuse_unserved_sparse(path);
         return read();
     }
     for (;;) {
@@ -754,9 +759,11 @@ Metadata metadata(const std::string& path, const Layout& layout) {
 namespace {
 
 // The blocks read last, so the next points of a series come from memory; a block is used only while its file is
-// unchanged, and kept only when the file did not change while it was read.
+// unchanged and served by the registration it was read under (none for a file read whole), and kept only when the
+// file did not change while it was read.
 struct KeptBlock {
     std::string path, signal, errors, norm, axis;
+    std::uint64_t serving = 0;
     std::optional<std::pair<std::uintmax_t, std::filesystem::file_time_type>> stamp;
     std::shared_ptr<const RowBlock> block;
 };
@@ -773,8 +780,8 @@ std::optional<std::pair<std::uintmax_t, std::filesystem::file_time_type>> stamp_
     return std::pair{size, written};
 }
 
-bool same_series(const KeptBlock& kept, const std::string& path, const Layout& layout) {
-    return kept.path == path && kept.signal == layout.signal && kept.errors == layout.errors &&
+bool same_series(const KeptBlock& kept, const std::string& path, const Layout& layout, std::uint64_t serving) {
+    return kept.path == path && kept.serving == serving && kept.signal == layout.signal && kept.errors == layout.errors &&
            kept.norm == layout.norm && kept.axis == layout.axis;
 }
 
@@ -784,20 +791,22 @@ Rows read_rows(const std::string& path, const Layout& layout, std::size_t point)
     if (point >= layout.points())
         throw std::invalid_argument("point " + std::to_string(point) + " is past the last of " +
                                     std::to_string(layout.points()) + " points");
+    refuse_unserved_sparse(path);
+    const std::uint64_t serving = serving_of(path);
     const auto stamp = stamp_of(path);
     std::shared_ptr<const RowBlock> block;
     if (stamp) {
         const std::lock_guard lock(kept_lock);
         for (const KeptBlock& kept : kept_blocks)
-            if (same_series(kept, path, layout) && kept.stamp == stamp && point >= kept.block->first &&
+            if (same_series(kept, path, layout, serving) && kept.stamp == stamp && point >= kept.block->first &&
                 point < kept.block->first + kept.block->count)
                 block = kept.block;
     }
     if (!block) {
         block = std::make_shared<const RowBlock>(with_blocks(path, [&] { return read_block(path, layout, point); }));
-        if (stamp && stamp_of(path) == stamp) {
+        if (stamp && stamp_of(path) == stamp && serving_of(path) == serving) {
             const std::lock_guard lock(kept_lock);
-            kept_blocks.push_front({path, layout.signal, layout.errors, layout.norm, layout.axis, stamp, block});
+            kept_blocks.push_front({path, layout.signal, layout.errors, layout.norm, layout.axis, serving, stamp, block});
             if (kept_blocks.size() > kKeptBlocks) kept_blocks.pop_back();
         }
     }
