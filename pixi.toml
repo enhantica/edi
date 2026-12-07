@@ -356,6 +356,7 @@ fonttools = "==4.63.0"
 
 [feature.font-tools.tasks]
 build-fallback-fonts = { cmd = ["python", "tools/fonts/build_fallback_fonts.py"] }
+check-fallback-fonts = { cmd = ["python", "tools/fonts/build_fallback_fonts.py", "--check"] }
 
 [environments]
 app = ["app"]

@@ -16,9 +16,11 @@ QtObject {
     property FontLoader ptSansBold: FontLoader {
         source: fonts.fontPath("PT_Sans", "EdiSans-Bold.ttf")
     }
-    // The italic face, for italic text such as a reference's authors: a platform without it (macOS) draws upright.
     property FontLoader ptSansItalic: FontLoader {
         source: fonts.fontPath("PT_Sans", "EdiSans-Italic.ttf")
+    }
+    property FontLoader ptSansBoldItalic: FontLoader {
+        source: fonts.fontPath("PT_Sans", "EdiSans-BoldItalic.ttf")
     }
     property FontLoader ptMono: FontLoader {
         source: fonts.fontPath("PT_Mono", "EdiMono-Regular.ttf")
@@ -46,6 +48,9 @@ QtObject {
     property FontLoader notoSansLight: FontLoader {
         source: fonts.fontPath("Noto_Sans", "NotoSans-Light.ttf")
     }
+    property FontLoader notoSansExtraLight: FontLoader {
+        source: fonts.fontPath("Noto_Sans", "NotoSans-ExtraLight.ttf")
+    }
     property FontLoader baloo2Regular: FontLoader {
         source: fonts.fontPath("Baloo_2", "Baloo2-Regular.ttf")
     }
@@ -57,7 +62,7 @@ QtObject {
     readonly property string fontFamily: ptSansRegular.name
     readonly property string fontSource: ptSansRegular.source
     readonly property string monoFontFamily: ptMono.name
-    readonly property string secondFontFamily: notoSansLight.name
+    readonly property string secondFontFamily: notoSansExtraLight.name
     readonly property string thirdFontFamily: baloo2Regular.name
     property string iconStyle: "ed-solid"
     readonly property var iconStyles: ["ed-solid", "ed-light", "ed-tech"]

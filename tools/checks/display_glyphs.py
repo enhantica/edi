@@ -54,6 +54,7 @@ FONTS = {
         EDI_FONTS / 'PT_Sans/EdiSans-Regular.ttf',
         EDI_FONTS / 'PT_Sans/EdiSans-Bold.ttf',
         EDI_FONTS / 'PT_Sans/EdiSans-Italic.ttf',
+        EDI_FONTS / 'PT_Sans/EdiSans-BoldItalic.ttf',
     ],
     'Edi Mono': [EDI_FONTS / 'PT_Mono/EdiMono-Regular.ttf'],
     'Noto Sans Light': [EDI_FONTS / 'Noto_Sans/NotoSans-Light.ttf'],

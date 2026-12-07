@@ -17,10 +17,14 @@ FreeType ([ADR-0015](0015-edi-app-stack.md#10-text-rendering-and-fonts)), startu
 ## Decision
 
 Ship Edi Sans and Edi Mono. The generator (`tools/fonts/build_fallback_fonts.py`) keeps the PT
-outlines and advances. For missing code points, Edi Sans takes glyphs from Noto Sans and then
-Noto Sans Mono. Edi Mono takes its missing glyphs from Noto Sans Mono. Turn off font merging so
-each platform draws the same bundled glyphs without using a system font. The glyph census fails
-when an authored display character is missing from the face that draws it.
+outlines and advances. Edi Sans uses the matching Noto Sans Regular, Bold, Italic or Bold Italic
+for missing glyphs. It takes any remaining symbols from Noto Sans Mono at the same weight. The
+Mono release has upright faces, so the generator slants those symbols to match PT in italic
+text. Edi Mono takes missing glyphs from Noto Sans Mono Regular.
+
+Turn off font merging and use shipped styles for text. The glyph census fails when an authored
+display character is missing from its face. `pixi run --locked -e font-tools check-fallback-fonts`
+checks that each committed face matches its original PT data and styled donors.
 
 The SIL Open Font License reserves the original PT family names. The derived faces use new names,
 and the PT and Noto licence texts ship with the app.

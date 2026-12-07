@@ -714,6 +714,10 @@ void AssistantMarkdown::formatPresentation() {
         cursor.setPosition(position); cursor.setPosition(position + length, QTextCursor::KeepAnchor);
         auto format = cursor.charFormat();
         format.setFontFamilies(mono_font.families()); format.setFontFixedPitch(true);
+        // Code spans use the bundled mono face, including inside emphasized text.
+        format.setFontStyleName(QStringLiteral("Regular"));
+        format.setFontWeight(QFont::Normal);
+        format.setFontItalic(false);
         format.clearProperty(QTextFormat::FontSizeAdjustment);
         if (mono_font.pixelSize() > 0) {
             format.clearProperty(QTextFormat::FontPointSize);
