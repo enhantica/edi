@@ -3189,6 +3189,9 @@ struct Structure : std::enable_shared_from_this<Structure> {
     // token, empty for Rietveld. Le Bail and Pawley take them from the measured pattern; the atoms are kept and
     // saved under every method. Changed through select_calc_method.
     detail::WrittenText calc_method;
+    // The symmetry-mode families chosen for the structure (`_edi_structure.mode_families`): tokens of displ, occ,
+    // strain and mag in that order; empty: none. Only the choice: changed through set_mode_families.
+    std::vector<std::string> mode_families;
     // ADR-0018: the row of the structure's own non-loop category (`_structure`).
     detail::CategoryRow table_row;
 
@@ -3242,6 +3245,7 @@ inline Structure::Structure(const Structure& other)
       scattering_lengths_fm(other.scattering_lengths_fm),
       view(other.view),
       calc_method(other.calc_method),
+      mode_families(other.mode_families),
       epoch(other.epoch),
       geom(other.geom),
       geometry(other.geometry),

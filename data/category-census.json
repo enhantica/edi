@@ -4562,6 +4562,11 @@
       "category": "_structure"
     },
     {
+      "member": "Structure::mode_families",
+      "type": "std::vector<std::string>",
+      "not_storage": "the chosen symmetry-mode families, read by hand as _edi_structure.mode_families"
+    },
+    {
       "member": "Structure::table_row",
       "type": "detail::CategoryRow",
       "part": "the row token of the object's non-loop categories"

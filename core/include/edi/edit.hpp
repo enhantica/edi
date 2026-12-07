@@ -1002,6 +1002,10 @@ class Edit {
             if (outcome) *outcome = std::move(done);
         });
     }
+    // The chosen symmetry-mode families (set_mode_families): only the choice, no parameter changes.
+    static Edit mode_families(Structure& structure, std::vector<std::string> families) {
+        return Edit([&structure, families = std::move(families)] { set_mode_families(structure, families); });
+    }
     // Crystal or Magnetic (set_structure_magnetic).
     static Edit structure_magnetic(Structure& structure, bool magnetic) {
         return Edit([&structure, magnetic] { set_structure_magnetic(structure, magnetic); });

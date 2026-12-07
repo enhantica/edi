@@ -1505,6 +1505,15 @@ Structure structure_from_block(const Block& block, const std::string& where) {
         }
     }
     structure.view = std::move(view);
+    // The chosen symmetry-mode families, absent or "." for none; an unknown family, or mag on a crystal, refuses.
+    // Read after the magnetic description, which mag needs.
+    if (const std::string* families = block.find("_edi_structure.mode_families")) {
+        try {
+            set_mode_families(structure, parse_mode_families(*families));
+        } catch (const std::exception& error) {
+            fail_domain(where, "mode-families", "_edi_structure.mode_families '" + *families + "': " + error.what());
+        }
+    }
     return structure;
 }
 

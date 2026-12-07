@@ -153,6 +153,9 @@ NOT_STORAGE = {
     'ExperimentBase::computed_source': 'what the computed categories were computed from',
     'ExperimentBase::carried_calculation': 'whether its file held calculated results',
     'ExperimentBase::description_chosen': 'whether the user may choose its description (ADR-0054)',
+    'Structure::mode_families': (
+        'the chosen symmetry-mode families, read by hand as _edi_structure.mode_families'
+    ),
     'Project::edits_': "the project's editor record",
     'Project::experiment_datasets': (
         'which experiment file holds each dataset block, saved as the file layout (ADR-0129)'

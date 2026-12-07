@@ -386,6 +386,14 @@ crysta::Structure to_crysta_structure(const Structure& s, bool type_mode_family 
                                  // How its intensities are calculated (edi ADR-0114), so crysta's
                                  // writer saves a method that is not Rietveld and no other.
                                  built.calc_method = s.calc_method.value();
+                                 // The chosen symmetry-mode families; a crysta SDK before the field does
+                                 // not save them.
+                                 const auto families = [&s](auto& target) {
+                                     if constexpr (requires { target.mode_families; }) {
+                                         target.mode_families = s.mode_families;
+                                     }
+                                 };
+                                 families(built);
                                  // The symmetry the host states (its saved site symmetry, else its
                                  // letters, else its coordinates as they stand) kept on the copy, for
                                  // every expansion, fit and save of it.
@@ -2617,6 +2625,36 @@ std::string transform_to_standard(const crysta::SpaceGroup& group) {
     return {};
 }
 }  // namespace
+
+namespace {
+constexpr std::array<const char*, 4> mode_family_order{"displ", "occ", "strain", "mag"};
+}  // namespace
+
+std::vector<std::string> parse_mode_families(const std::string& text) {
+    std::vector<std::string> families;
+    std::istringstream words(text);
+    for (std::string word; words >> word;) {
+        if (word != ".") families.push_back(word);
+    }
+    return families;
+}
+
+void set_mode_families(Structure& structure, const std::vector<std::string>& families) {
+    std::vector<std::string> ordered;
+    for (const char* known : mode_family_order) {
+        if (std::ranges::find(families, known) != families.end()) ordered.emplace_back(known);
+    }
+    for (const std::string& family : families) {
+        if (std::ranges::find(mode_family_order, family) == mode_family_order.end()) {
+            throw IoError("unknown symmetry-mode family '" + detail::printable_id(family) +
+                          "': the families are displ, occ, strain and mag");
+        }
+    }
+    if (std::ranges::find(ordered, "mag") != ordered.end() && !structure_magnetic(structure)) {
+        throw IoError("a crystal structure has no magnetic modes: make it magnetic first");
+    }
+    structure.mode_families = std::move(ordered);
+}
 
 void set_structure_magnetic(Structure& s, bool magnetic) {
     if (structure_magnetic(s) == magnetic) {

@@ -199,6 +199,11 @@ void convert_to_atom_based(Structure& structure, const std::string& type);
 // magnetic subgroup is chosen), or a Magnetic one Crystal with its family space group, its moments and other
 // magnetic data dropped. A refusal throws its reason and leaves the structure as it was.
 void set_structure_magnetic(Structure& structure, bool magnetic);
+// The structure's symmetry-mode families: each a known token (displ, occ, strain, mag), mag only on a magnetic
+// structure, stored in the fixed order; refuses otherwise and leaves the structure as it was.
+void set_mode_families(Structure& structure, const std::vector<std::string>& families);
+// The families as `_edi_structure.mode_families` holds them, read from its text ("." or empty: none).
+std::vector<std::string> parse_mode_families(const std::string& text);
 // A site's element (the owner, 2026-11-19): a moment the new element has no magnetic ion for goes, and a magnetic
 // form-factor row for an element no site has any more goes, so no ion of the former element stays offered or saved.
 void set_site_type(Structure& structure, AtomSite& site, const std::string& type_symbol);
