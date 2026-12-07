@@ -528,26 +528,6 @@ jobs:
           path: build/edi-app-artifact
           retention-days: 7
           if-no-files-found: error
-      # The system jobs use the app, its test runner and their qualified runtimes from this producer attempt.
-      # The observer has its own entry, so a failed one does not cost them the app.
-      - name: Keep the app and its test runner for the system jobs
-        if: ${{ !cancelled() && steps.app-artifact.outcome == 'success' && (needs.changes.outputs.mode == 'full') }}
-        uses: ./.github/actions/store
-        with:
-          path: &system-app-paths |
-            build/app/app/edi_app
-            build/app/app/edi_app_tests
-            build/app/app/edi_assistant_guard
-            build/app/app/assistant-runtime/*/runtime-*
-            build/app/app/claude-runtime/*/runtime-*
-            build/app/app/copilot-runtime/*/runtime-*
-          key: edi-app-${{ env.APP_PLATFORM }}-${{ github.run_id }}-${{ steps.app-artifact.outputs.attempt }}
-      - name: Keep the tutorial transaction observer for the system jobs
-        if: ${{ runner.os != 'Windows' && (!cancelled() && steps.observer.outcome == 'success') }}
-        uses: ./.github/actions/store
-        with:
-          path: build/tutorial-transactions
-          key: edi-observer-${{ env.APP_PLATFORM }}-${{ github.run_id }}
       # What the C++ static checks below must take from the compile commands of this full build.
       - name: List the files the static checks take from this build
         id: static-list
@@ -631,7 +611,7 @@ jobs:
         id: app-artifact
         if: ${{ needs.changes.outputs.mode == 'full' && !cancelled() && steps.inputs.outputs.run == 'true' && steps.shard.outputs.app == 'true' }}
         uses: actions/download-artifact@v4
-        with:
+        with: &same-run-app-archive
           name: edi-app-test-${{ env.APP_PLATFORM }}-${{ env.APP_ATTEMPT }}
           path: build/edi-app-artifact
       # Some app-group checks inspect the configured Qt and GUI source paths.
@@ -642,7 +622,7 @@ jobs:
       - name: Verify the restored app executable set
         id: apphost
         if: ${{ !cancelled() && steps.app-artifact.outcome == 'success' && (steps.shard.outputs.app_tiers != 'true' || steps.app-group-configure.outcome == 'success') }}
-        run: |
+        run: &verify-same-run-app |
           pixi run -e app --skip-deps bash tools/ci/build-crysta.sh
           pixi run -e app --skip-deps python tools/ci/app_test_artifact.py restore --attempt "$APP_ATTEMPT"
       - name: Check assistant UI witnesses after app artifact transfer
@@ -1377,11 +1357,11 @@ jobs:
     # System shards run at night and for releases (ADR-0121).
     if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-sdk
-    # The tests that drive the app run the app and its test runner the app job built (edi-app-<platform>), so no
-    # system job compiles them. Each platform waits for its own app job only (system-macos below).
+    # System shards can wait hours for a runner. Keep their inputs in the producer's run artifact (ADR-0121).
     needs: [changes, build-linux]
     env:
       APP_ATTEMPT: ${{ needs.build-linux.outputs.app_attempt }}
+      APP_PLATFORM: ${{ matrix.platform }}
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
     strategy:
       fail-fast: false
@@ -1429,28 +1409,13 @@ jobs:
       - *crysta-source
       - name: Build the native code
         run: pixi run core-build
-      # Each platform's app job keeps its app as soon as it is built. Whenever that job ran, each part restores its
-      # own platform's app, and a part whose app was never built fails here.
-      - name: Fetch the app and its test runner the app job built
-        uses: actions/cache/restore@v4
-        with:
-          path: *system-app-paths
-          key: edi-app-${{ matrix.platform }}-${{ github.run_id }}-${{ env.APP_ATTEMPT }}
-          fail-on-cache-miss: true
-      # Without it the tests that need it say so themselves.
-      - name: Fetch the tutorial transaction observer the app job built
-        uses: actions/cache/restore@v4
-        with:
-          path: build/tutorial-transactions
-          key: edi-observer-${{ matrix.platform }}-${{ github.run_id }}
-      - name: Make them executable
-        run: |
-          chmod +x build/app/app/edi_app build/app/app/edi_app_tests build/app/app/edi_assistant_guard
-          python3 tools/ci/app_test_artifact.py check-runtimes
-      # The app loads Qt and its other libraries from the app environment, which this job does not
-      # otherwise install.
-      - name: Install the app's environment
-        run: pixi install -e app
+      - name: Fetch this run's app executable set
+        id: app-artifact
+        uses: actions/download-artifact@v4
+        with: *same-run-app-archive
+      - name: Verify the restored app executable set
+        id: apphost
+        run: *verify-same-run-app
       - name: Restore the recorded test durations
         uses: actions/cache/restore@v4
         with:
@@ -1497,6 +1462,7 @@ jobs:
     needs: [changes, build-macos]
     env:
       APP_ATTEMPT: ${{ needs.build-macos.outputs.app_attempt }}
+      APP_PLATFORM: ${{ matrix.platform }}
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
     strategy:
       fail-fast: false
