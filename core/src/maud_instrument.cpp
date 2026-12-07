@@ -79,6 +79,8 @@ std::vector<Instrument> instruments(const Source& file) {
     const auto close_loop = [&]() {
         if (in_loop && loop_tags.empty() && loop_column > 0) {
             record_error("a loop has values and no column names", loop_line);
+        } else if (in_loop && loop_tags.empty()) {
+            record_error("a loop names no columns", loop_line);
         } else if (in_loop && !loop_tags.empty() && loop_column == 0) {
             record_error("the loop of " + loop_tags.front() + " has no values", loop_line);
         } else if (in_loop && !loop_tags.empty() && loop_column % loop_tags.size() != 0) {
