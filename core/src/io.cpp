@@ -3156,10 +3156,13 @@ static void refuse_ikeda_carpenter_rate_times(const BraggPdExperiment& experimen
     if (experiment.effective_beam_mode() != BeamModeEnum::TIME_OF_FLIGHT ||
         experiment.peak.type.value_or("") != kPeakTofIkedaCarpenter)
         return;
+    // Known once the grid is embedded, generated or read from the linked file; a supplied grid whose
+    // ends have no d under the calibration is refused, never taken as not known.
+    const bool grid_known = experiment.data.has_value() && experiment.data->time_of_flight.has_value() &&
+                            !experiment.data->time_of_flight->empty();
     double tof_min = std::numeric_limits<double>::quiet_NaN();
     double tof_max = tof_min;
-    if (experiment.data.has_value() && experiment.data->time_of_flight.has_value() &&
-        !experiment.data->time_of_flight->empty()) {
+    if (grid_known) {
         const auto [lo, hi] = std::minmax_element(experiment.data->time_of_flight->begin(),
                                                   experiment.data->time_of_flight->end());
         tof_min = *lo;
@@ -3170,7 +3173,8 @@ static void refuse_ikeda_carpenter_rate_times(const BraggPdExperiment& experimen
     if (const std::string domain = crysta::ikeda_carpenter_load_message(
             peak.rise_alpha_0.value, peak.rise_alpha_1.value, peak.decay_beta_0.value,
             instrument.setup_twotheta_bank.value, instrument.calib_d_to_tof_offset.value,
-            instrument.calib_d_to_tof_linear.value, instrument.calib_d_to_tof_quadratic.value, tof_min, tof_max);
+            instrument.calib_d_to_tof_linear.value, instrument.calib_d_to_tof_quadratic.value, grid_known,
+            tof_min, tof_max);
         !domain.empty())
         throw IoError(where + ": experiment '" + experiment.name + "': " + domain);
 }
