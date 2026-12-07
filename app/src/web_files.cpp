@@ -162,6 +162,19 @@ QByteArray WebFiles::pack(const QString& directory) {
 }
 
 QByteArray WebFiles::packAs(const QString& directory, const QString& name) {
+#if defined(Q_OS_WASM)
+    // The browser hands a download over whole, from memory: a project archive is held to the bound the web app's
+    // own data files have, refused before it is read back rather than exhausting the page's memory.
+    const auto bounded = [](qint64 bytes) {
+        if (!over_web_bound(bytes)) return;
+        const QString size = QString::number(static_cast<double>(bytes) / 1e6, 'f', 0);
+        const QString limit = QString::number(static_cast<double>(web_data_file_bytes) / 1e6, 'f', 0);
+        throw edi::IoError(tr("This project is %1 MB. The web app saves projects up to %2 MB; save it in the desktop "
+                              "app.").arg(size, limit).toStdString());
+    };
+#else
+    const auto bounded = [](qint64) {};
+#endif
     if (name.endsWith(QStringLiteral(".h5"), Qt::CaseInsensitive)) {
         // HDF5 writes a file, so the project is written to a temporary one and read back.
         const std::string holder = edi::fresh_archive_directory("h5");
@@ -170,9 +183,11 @@ QByteArray WebFiles::packAs(const QString& directory, const QString& name) {
         edi::write_project_archive(directory.toStdString(), file.toStdString());
         QFile written(file);
         if (!written.open(QIODevice::ReadOnly)) throw edi::IoError("cannot read the written " + file.toStdString());
+        bounded(written.size());
         return written.readAll();
     }
     const std::string bytes = edi::project_archive_bytes(directory.toStdString());
+    bounded(static_cast<qint64>(bytes.size()));
     return QByteArray(bytes.data(), static_cast<qsizetype>(bytes.size()));
 }
 
