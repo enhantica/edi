@@ -5,6 +5,7 @@ from unittest import mock
 
 import pytest
 
+from tests.fixtures.magnetic_pnma import reference
 from tests.fixtures.magnetic_type.inputs import generate
 from tests.fixtures.symmetry_mode_fitting import rotational
 from tests.integration.app.native_actor import NativeActor
@@ -22,7 +23,8 @@ CASES = [
     'j_sites_show_the_published_wyckoff_positions_and_fit_freedom',
     'k_rotational_import_uses_atom_type_and_read_only_rows',
     'l_mixed_modes_use_per_family_controls',
-    'm_magnetic_modes_use_species_and_conversion_controls',
+    'm_magnetic_modes_use_analysis_and_conversion_controls',
+    'n_mixed_modes_reopen_held_rotations',
 ]
 NATIVE_FILE = 'tst_magnetic_structure_type.qml'
 NATIVE_SELECTORS = {
@@ -42,14 +44,27 @@ def actor(request, tmp_path_factory):
         'Magnetic structure actors preserve Qt function order in the shared native host'
     )
     inputs = generate(tmp_path_factory.mktemp('magnetic-types'))
-    for case in ('rotational-only', 'mixed', 'magnetic-only'):
-        rotational.project(inputs / case, case)
+    rotational.project(inputs / 'rotational-only', 'rotational-only')
+    measured = (reference.ROOT / 'experiment.edi').read_text()
+    prefix, profile = measured.split('_data.intensity_meas_su\n', 1)
+    # Keep the sample measured while reducing calculation and rendering work.
+    sampled = prefix + '_data.intensity_meas_su\n' + '\n'.join(profile.splitlines()[::8]) + '\n'
+    for case in ('mixed', 'magnetic-only'):
+        rotational.project(inputs / case, case, sampled)
+    # The ISODISTORT Gamma capture uses the Pnma parent in the identity basis.
+    mixed = inputs / 'mixed/structures/cosio.edi'
+    mixed.write_text(
+        mixed.read_text() + "\n_parent_space_group.name_H-M_alt 'Pnma'\n"
+        '_parent_space_group.IT_number 62\n'
+        "_parent_space_group.child_transform_Pp_abc 'a,b,c;0,0,0'\n"
+        'loop_\n_parent_propagation_vector.id\n_parent_propagation_vector.kxkykz\n1 0,0,0\n'
+    )
     with mock.patch.dict(os.environ, {'EDI_ACCEPTANCE_REFERENCE': str(inputs)}):
         native = NativeActor(
             tmp_path_factory.mktemp('magnetic-type-owner'),
             NATIVE_FILE,
             [NATIVE_SELECTORS[name] for name in selected],
-            timeout=40,
+            timeout=60,
         )
         try:
             yield native

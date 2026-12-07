@@ -15,6 +15,12 @@ TestCase {
     when: windowShown
     property var app
     property string selector: ""
+    readonly property var rotationValues: [-.014, .030, .040, -.014, .030, .040, -.014, .030, .040, -.014]
+    SignalSpy {
+        id: modeRefusal
+        target: Session
+        signalName: "refused"
+    }
     Component {
         id: application
         Main {}
@@ -45,29 +51,39 @@ TestCase {
             app.destroy();
     }
     function openInput(name) {
-        verify(Session.openProject(SettingsProof.copyProject(Probe.referenceUrl(name))), "The app opens the independently authored " + name + " input");
+        openProject(SettingsProof.copyProject(Probe.referenceUrl(name)));
+    }
+    function openProject(location) {
+        verify(Session.openProject(location), "The application opens the captured or saved mode project");
         tryVerify(() => app.pagesWanted > 0 && app.pagesBuilt === app.pagesWanted, 10000, "The magnetic input's real workflow pages finish preparing");
         tryCompare(Session.project, "calculating", false, 15000, "The magnetic input calculation finishes before editing");
         Ui.click(test, Probe, app, "appBar.tab.structure");
-        Ui.click(test, Probe, app, "sideBar.tab.basic");
+        Ui.selectSidebarTab(test, Ui.page(app), "basic");
     }
     function groups(tier) {
-        Ui.click(test, Probe, app, "sideBar.tab." + tier);
+        Ui.selectSidebarTab(test, Ui.page(app), tier);
         verify(waitForPolish(app.contentItem), "The selected sidebar completes its category layout");
         return Render.descendants(Ui.page(app)).filter(item =>
             item.categoryId !== undefined && item.objectName === "group." + item.categoryId &&
             item.shown && Ui.inPane(Ui.target(item)));
     }
-    function group(id, tier = "basic") {
+    function group(id, tier = "basic", render = true) {
         const found = groups(tier).filter(item => item.categoryId === id);
         compare(found.length, 1, "The selected sidebar contains exactly one " + id + " group");
+        const owner = found[0];
+        if (!render && owner.collapsed) {
+            press(Ui.target(owner), false);
+            tryCompare(owner, "collapsed", false, 2000, "The mode group opens from its visible header");
+        }
         Ui.expandGroup(test, Probe, app, "group." + id);
-        return found[0];
+        return owner;
     }
-    function press(item) {
+    function press(item, render = true) {
         Ui.scrollIntoView(item);
-        app.update();
-        verify(waitForRendering(app.contentItem), "The pointer target finishes its rendered layout");
+        if (render) {
+            app.update();
+            verify(waitForRendering(app.contentItem), "The pointer target finishes its rendered layout");
+        }
         const point = Ui.clickPoint(item);
         verify(point && item.enabled, "A real visible enabled control receives the pointer");
         let inputDelay = 0;
@@ -75,8 +91,10 @@ TestCase {
             if (typeof parent.pressDelay === "number")
                 inputDelay = Math.max(inputDelay, parent.pressDelay + 1);
         mouseClick(item, point.x, point.y, undefined, undefined, inputDelay);
-        app.update();
-        verify(waitForRendering(app.contentItem), "The real pointer action produces its rendered result");
+        if (render) {
+            app.update();
+            verify(waitForRendering(app.contentItem), "The real pointer action produces its rendered result");
+        }
     }
     function typeChoice() {
         const table = findChild(Ui.page(app), "structures.list");
@@ -259,9 +277,9 @@ TestCase {
     }
 
     function checkModeBasedRotations() {
-        const owner = group("iso_rotationalmode");
+        const owner = group("iso_rotationalmode", "basic", false);
         const table = findChild(owner, "rotationalModes.list");
-        const expected = [-.014, .030, .040, -.014, .030, .040, -.014, .030, .040, -.014];
+        const expected = rotationValues;
         verify(table && table.count >= expected.length, "The rotational group includes every external row");
         for (let i = 0; i < expected.length; ++i) {
             table.positionViewAtIndex(i, ListView.Contain);
@@ -292,24 +310,115 @@ TestCase {
         return option;
     }
 
-    function freeModeRows() {
+    function modeRows() {
         return Probe.rows(Session.project.parameters).filter(row =>
-            row.category.startsWith("iso_") && row.parameter.free).map(row => row.path).sort();
+            /^iso_(magnetic|displacive|occupancy|strain)mode$/.test(row.category));
     }
 
-    function speciesControls(owner, prefix, species, expectedCount) {
-        const box = Render.descendants(owner).find(item =>
-            item.objectName.startsWith(prefix + ".species.") && item.text === species);
-        verify(box && box.visible, "The independently named species has a visible free and fix control");
-        compare(box.checkState, Qt.Unchecked, "The imported species starts fixed");
-        const before = freeModeRows();
-        press(box);
-        tryCompare(box, "checkState", Qt.Checked, 1000, "A pointer action frees the selected species");
-        const freed = freeModeRows().filter(path => !before.includes(path));
-        compare(freed.length, expectedCount, "The parameter table gains exactly the external species columns");
-        press(box);
-        tryCompare(box, "checkState", Qt.Unchecked, 1000, "A second pointer action fixes the same species");
-        compare(freeModeRows(), before, "Fixing that species restores the original parameter set");
+    function structureModeGroup(category) {
+        const owner = group(category, "basic", false);
+        verify(!Render.descendants(owner).some(item => item.visible &&
+                   (item.objectName.includes(".species.") || /\.free\.\d+$/.test(item.objectName) ||
+                    item.text === "Free")), "Structure leaves the mode Free controls to Analysis");
+    }
+
+    function analysisCell(table, path, column) {
+        const index = Probe.rows(table.sourceModel).findIndex(row => row.path === path);
+        verify(index >= 0, "The captured amplitude has a row in the rendered Analysis table");
+        table.positionViewAtIndex(index, ListView.Contain);
+        table.forceLayout();
+        let cell;
+        tryVerify(() => {
+            cell = Ui.find(table, "parameters." + column + "." + index, true);
+            return cell !== null;
+        }, 2000, "The selected Analysis amplitude exposes its actual " + column + " cell");
+        return cell;
+    }
+
+    function exerciseAnalysisAmplitude(parameters, table, kind, number, expected, familySize) {
+        const family = modeRows().filter(row => row.category === "iso_" + kind + "mode");
+        compare(family.length, familySize, "Analysis exposes all captured " + kind + " amplitudes");
+        const row = family.find(candidate => candidate.path.endsWith("[" + number + "].value"));
+        verify(row && row.parameter.fittable, "The independently numbered amplitude is fittable");
+        const item = row.parameter;
+        fuzzyCompare(item.value, expected, 1e-8, "Analysis starts at the signed external amplitude");
+        const siblings = () => modeRows().filter(other => other.path !== row.path)
+            .map(other => [other.path, other.parameter.value, other.parameter.free]).sort();
+        const unchanged = siblings();
+        const before = item.value;
+
+        press(analysisCell(table, row.path, "name"), false);
+        tryCompare(parameters, "selected", item, 2000, "Pointer selection addresses the expected amplitude");
+        compare(item.free, false, "The captured Analysis amplitude starts fixed");
+        press(analysisCell(table, row.path, "free"), false);
+        tryCompare(item, "free", true, 2000, "The actual Analysis checkbox frees only the selected amplitude");
+        compare(item.value, before, "Free preserves the selected numerical value");
+        compare(siblings(), unchanged, "Free preserves every other mode value and flag");
+
+        const slider = Ui.control(Probe, app, "parameters.slider");
+        verify(slider && slider.enabled, "The selected Analysis amplitude enables the actual slider");
+        Ui.scrollIntoView(slider);
+        verify(Ui.exposed(slider), "The Analysis slider is exposed for pointer input");
+        const from = slider.leftPadding + slider.availableWidth * slider.visualPosition;
+        const to = slider.leftPadding + slider.availableWidth * 0.62;
+        mouseDrag(slider, from, slider.height / 2, to - from, 0);
+        tryVerify(() => Math.abs(item.value - before) > 1e-6, 2000,
+                  "Dragging the actual Analysis slider changes the selected amplitude");
+        compare(item.free, true, "Slider input preserves the selected Free flag");
+        compare(siblings(), unchanged, "Slider input preserves every other mode value and flag");
+
+        const moved = item.value;
+        press(analysisCell(table, row.path, "free"), false);
+        tryCompare(item, "free", false, 2000, "The same Analysis checkbox fixes the adjusted amplitude");
+        compare(item.value, moved, "Fix preserves the adjusted value");
+        compare(siblings(), unchanged, "Fix preserves every other mode value and flag");
+    }
+
+    function analysisAmplitudes(witnesses) {
+        Ui.click(test, Probe, app, "appBar.tab.analysis", true);
+        Ui.selectSidebarTab(test, Ui.page(app), "basic");
+        Ui.expandGroup(test, Probe, app, "group.parameters");
+        const parameters = Ui.control(Probe, app, "group.parameters");
+        const table = Ui.control(Probe, app, "parameters.list");
+        verify(parameters && table && table.sourceModel, "Analysis exposes its production parameter table");
+        for (const witness of witnesses)
+            exerciseAnalysisAmplitude(parameters, table, ...witness);
+    }
+
+    function convertFamily(kind, description) {
+        group("iso_mode_type", "basic", false);
+        const option = familyChoice(kind);
+        verify(option.currentText !== description, "The " + kind + " family starts in the opposite representation");
+        const converted = () => {
+            const updated = findChild(Ui.page(app), "modeTypes." + kind + ".description");
+            return updated && updated.visible && updated.currentText === description;
+        };
+        modeRefusal.clear();
+        choose(option, description);
+        tryVerify(() => converted() || modeRefusal.count > 0, 2000,
+                  "The real Mode types choice publishes a conversion or a refusal");
+        const refusal = modeRefusal.count > 0 ? modeRefusal.signalArguments[0][0] : "";
+        verify(converted(), "Mode types converts " + kind + " to " + description + ". " + refusal);
+    }
+
+    function saveHeldRotations() {
+        const saved = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "held-rotations");
+        verify(Session.saveAs(saved), "The app writes the structure and its held rotations to disk");
+        const files = Object.keys(SettingsProof.projectBytes(saved))
+            .filter(name => /^structures\/[^/]+\.edi$/.test(name));
+        compare(files.length, 1, "The saved project contains the one converted structure file");
+        const lines = SettingsProof.text(saved, files[0]).split(/\r?\n/);
+        const header = lines.findIndex(line => /^_iso_rotationalmode[_.]value$/i.test(line.trim()));
+        verify(header >= 0, "The saved file retains its held rotational amplitude loop");
+        for (let i = 0; i < rotationValues.length; ++i) {
+            const row = lines[header + i + 1].trim().split(/\s+/);
+            compare(Number(row[0]), i + 1, "The file preserves the captured rotational mode ID");
+            compare(Number(row[row.length - 1]), rotationValues[i],
+                    "The saved Atom-based file retains the held signed rotational value");
+        }
+        verify(!/^\s*\d+\s/.test(lines[header + rotationValues.length + 1]),
+               "The saved rotational amplitude loop contains exactly the captured rows");
+        return saved;
     }
 
     function test_k_rotational_import_uses_atom_type_and_read_only_rows() {
@@ -324,38 +433,50 @@ TestCase {
         verify(!Probe.rows(Session.project.parameters).some(row =>
                    row.category === "iso_rotationalmode" && row.parameter.fittable),
                "The visible signed rotations remain outside the fittable parameter rows");
-        speciesControls(group("iso_displacivemode"), "distortionModes.displacive", "Si", 2);
-        speciesControls(group("iso_occupancymode"), "distortionModes.occupancy", "Si", 1);
-        group("iso_mode_type");
-        for (const kind of ["displacive", "occupancy", "strain"]) {
-            const option = familyChoice(kind);
-            compare(option.currentText, "Mode-based", "The captured " + kind + " family starts mode-based");
-            choose(option, "Atom-based");
-            if (kind !== "strain") {
-                tryCompare(familyChoice(kind), "currentText", "Atom-based", 2000,
-                           "Choosing Atom-based converts the selected " + kind + " family");
-            }
-        }
-        checkAtomBasedModeVisibility();
+        const saved = saveHeldRotations();
+        Session.closeProject();
+        openProject(saved);
+        checkModeBasedRotations();
+        // ISODISTORT's mixed CoSiO child supplies the signed amplitude, ID and family size.
+        const witnesses = [["displacive", 3, -.014, 11], ["occupancy", 3, -.014, 6], ["strain", 1, .030, 3]];
+        for (const witness of witnesses)
+            structureModeGroup("iso_" + witness[0] + "mode");
+        analysisAmplitudes(witnesses);
     }
 
-    function test_m_magnetic_modes_use_species_and_conversion_controls() {
+    function test_m_magnetic_modes_use_analysis_and_conversion_controls() {
         openInput("magnetic-only");
         compare(structureType(), "Mode-based", "The magnetic family controls the Structures Type");
-        Ui.expandGroup(test, Probe, app, "group.iso_magneticmode");
-        const owner = Ui.find(Ui.page(app), "group.iso_magneticmode", true);
-        verify(owner, "The magnetic mode controls are rendered on the Structure page");
-        speciesControls(owner, "symmetryModes", "Co", 4);
-        group("iso_mode_type");
-        choose(familyChoice("magnetic"), "Atom-based");
-        tryCompare(familyChoice("magnetic"), "currentText", "Atom-based", 2000,
-                   "The magnetic family converts through its own control");
+        structureModeGroup("iso_magneticmode");
+        // The algebraic CoSiO reference has four signed magnetic amplitude columns.
+        analysisAmplitudes([["magnetic", 2, 1.5, 4]]);
+        Ui.click(test, Probe, app, "appBar.tab.structure", true);
+        Ui.selectSidebarTab(test, Ui.page(app), "basic");
+        convertFamily("magnetic", "Atom-based");
         checkAtomBasedModeVisibility();
-        choose(familyChoice("magnetic"), "Mode-based");
-        tryCompare(familyChoice("magnetic"), "currentText", "Mode-based", 2000,
-                   "The magnetic family can be restored through the same actual control");
+        convertFamily("magnetic", "Mode-based");
         compare(structureType(), "Mode-based", "Restoring the magnetic family restores the Structures Type");
-        compare(groups("basic").filter(item => item.categoryId === "iso_magneticmode").length, 1,
-                "Restoring magnetic Mode-based type restores exactly one rendered magnetic group");
+        structureModeGroup("iso_magneticmode");
+    }
+
+    function test_n_mixed_modes_reopen_held_rotations() {
+        openInput("mixed");
+        const families = ["displacive", "occupancy", "strain"];
+        for (const kind of families) {
+            convertFamily(kind, "Atom-based");
+            verify(!modeRows().some(row => row.category === "iso_" + kind + "mode"),
+                   "Converting one family removes its Analysis amplitudes");
+        }
+        checkAtomBasedModeVisibility();
+        const saved = saveHeldRotations();
+        Session.closeProject();
+        openProject(saved);
+        checkAtomBasedModeVisibility();
+        for (const kind of families) {
+            convertFamily(kind, "Mode-based");
+            verify(modeRows().some(row => row.category === "iso_" + kind + "mode"),
+                   "Restoring one family returns its Analysis amplitudes");
+        }
+        checkModeBasedRotations();
     }
 }
