@@ -1414,18 +1414,6 @@ void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& fil
         source.experiment_type.effective_radiation_probe() != experiment.experiment_type.effective_radiation_probe()) {
         throw std::invalid_argument(file.name + " is an instrument for another radiation probe");
     }
-    // What the experiment becomes is checked whole, on a copy, before the experiment changes (the profile's kept
-    // items are the experiment's own, so only the result can show, say, two line shifts whose sum overflows).
-    {
-        BraggPdExperiment result(experiment);
-        swap_in(result, chosen->profile);
-        try {
-            check_instrument_readable(result, file.name);
-        } catch (const std::exception& error) {
-            throw std::invalid_argument(error.what());
-        }
-    }
-    swap_in(experiment, chosen->profile);
     std::vector<std::shared_ptr<InstrumentFileItem>> items;
     for (const auto& [tag, value] : chosen->profile.locked) {
         auto row = std::make_shared<InstrumentFileItem>();
@@ -1433,12 +1421,26 @@ void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& fil
         row->value = number(value);
         items.push_back(std::move(row));
     }
-    experiment.instrument_file_name = file.name;
-    experiment.instrument_file_format = file.format;
-    // The bank the file declares, a lone one included: its provenance does not depend on its siblings.
-    experiment.instrument_file_bank = chosen->name;
-    experiment.instrument_file_note = chosen->note;
-    experiment.instrument_file_locked = "yes";
+    const auto set_source = [&](ExperimentBase& target) {
+        target.instrument_file_name = file.name;
+        target.instrument_file_format = file.format;
+        target.instrument_file_bank = chosen->name;
+        target.instrument_file_note = chosen->note;
+        target.instrument_file_locked = "yes";
+    };
+    BraggPdExperiment result(experiment);
+    swap_in(result, chosen->profile);
+    set_source(result);
+    result.instrument_file_items.clear();
+    for (const auto& item : items) result.instrument_file_items.push_back(*item);
+    try {
+        check_experiment_replacement(experiment, result);
+    } catch (const std::exception& error) {
+        throw std::invalid_argument(file.name + ": cannot replace the instrument of '" + experiment.name +
+                                    "': " + error.what());
+    }
+    swap_in(experiment, chosen->profile);
+    set_source(experiment);
     experiment.instrument_file_items.assign(std::move(items));
 }
 

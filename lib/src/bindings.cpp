@@ -4275,34 +4275,7 @@ NB_MODULE(_edi, m) {
                 return out;
             },
             [](edi::ExperimentBase& self, nb::handle value) {
-                std::optional<edi::PdDataBase> incoming;
-                std::string file, path, collection, digest;
-                if (!value.is_none()) {
-                    const auto& data = nb::cast<const edi::PdDataBase&>(value);
-                    if (const auto* source = data.source.experiment();
-                        source && source->data && source->data->epoch.value() == data.source.node() &&
-                        data.axis() == source->data->axis() &&
-                        data.intensity_meas.get() == source->data->intensity_meas.get() &&
-                        data.intensity_meas_su.get() == source->data->intensity_meas_su.get()) {
-                        file = source->data_file;
-                        path = source->data_path;
-                        collection = source->collection_id;
-                        digest = source->data_digest;
-                        if (!path.empty()) {
-                            const auto* membership = source->peak.row.record();
-                            const auto* owner = membership && membership->owner ? membership->owner->host() : nullptr;
-                            path = edi::linked_data_file(owner ? owner->path : std::string(), path);
-                        }
-                    }
-                    incoming = data;
-                    incoming->clear_computed();
-                }
-                self.data_file = std::move(file);
-                self.data_path = std::move(path);
-                self.collection_id = std::move(collection);
-                self.data_digest = std::move(digest);
-                self.data = std::move(incoming);
-                self.refln.clear();
+                edi::assign_powder_data(self, value.is_none() ? nullptr : &nb::cast<const edi::PdDataBase&>(value));
             },
             nb::for_getter(nb::keep_alive<0, 1>()))
         // The reflections crysta computed, as the leaf matching the beam mode. The getter itself

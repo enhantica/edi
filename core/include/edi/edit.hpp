@@ -2133,24 +2133,7 @@ class Edit {
     static Edit load_data(Project& project, const ExperimentBase& experiment, BraggPdExperiment replacement) {
         auto next = std::make_shared<BraggPdExperiment>(std::move(replacement));
         return Edit(ResultOperation{}, [&project, &experiment, next] {
-            std::vector<ItemVec<BraggPdExperiment>::Ptr> all(project.experiments.begin(), project.experiments.end());
-            const auto found = std::find_if(all.begin(), all.end(), [&experiment](const auto& held) {
-                return held.get() == &experiment;
-            });
-            if (found == all.end()) {
-                throw std::invalid_argument("the experiment is not in the project");
-            }
-            const std::string key = KeyTraits<BraggPdExperiment>::canonical(next->name);
-            for (const auto& held : all) {
-                if (held.get() != &experiment && KeyTraits<BraggPdExperiment>::canonical(held->name) == key) {
-                    throw IoError("an experiment named '" + detail::printable_id(next->name) +
-                                  "' is already in the project");
-                }
-            }
-            auto inserted = std::make_shared<BraggPdExperiment>(*next);
-            *found = inserted;
-            project.experiments.assign(std::move(all));
-            return AppliedResult{nullptr, inserted.get()};
+            return AppliedResult{nullptr, replace_loaded_data(project, experiment, *next)};
         });
     }
     // The calculation grid of an experiment without measured data: `start` to `end` by `step`, as the

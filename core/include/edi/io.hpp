@@ -133,6 +133,16 @@ struct LoadedExperiments {
 LoadedExperiments load_experiment_edi_files(const Project& project, const std::vector<std::string>& paths,
                                             const WarningSink& on_warning = {});
 void add_loaded_experiments(Project& project, const LoadedExperiments& loaded);
+
+// Whole-project admission before publishing a prepared experiment, instrument or measurement change.
+void check_experiment_change(const Project& project);
+// Check the proposed replacement in the entire project. Detached experiments are checked on their own.
+void check_experiment_replacement(const ExperimentBase& experiment, const BraggPdExperiment& replacement);
+// Load or undo a data replacement, moving the experiment's references if the data supplied a new name.
+const BraggPdExperiment* replace_loaded_data(Project& project, const ExperimentBase& experiment,
+                                             const BraggPdExperiment& replacement);
+// Python assignment uses the same check and takes any valid link from the supplying data view.
+void assign_powder_data(ExperimentBase& experiment, const PdDataBase* data);
 // Add a loaded structure: refused when the project already holds one (edi persists one structure
 // per project — load_project reads one, save_project refuses more).
 void add_loaded_structure(Project& project, Structure structure);

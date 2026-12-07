@@ -1134,6 +1134,7 @@ def test_standalone_crossover_exports_thermal_calibration_corrections(tmp_path):
         native.CROSSOVER
         | native.sample_terms(True)
         | dict.fromkeys([*native.TOF_RATES, native.QUADRATIC], 0)
+        | {'_instrument.calib_d_to_tof_thermal_offset': 0}
     )
     project = native.make_project(native.cif_text(fields, {}), tof=True)
     file = _native_file(project, tmp_path / 'native')
@@ -1148,3 +1149,109 @@ def test_standalone_crossover_exports_thermal_calibration_corrections(tmp_path):
         values = _native_calibration(receiver, tmp_path / f'reopened-{suffix}')
         tag = '_instrument.calib_d_to_tof_thermal_linear'
         assert float(values[tag]) == pytest.approx(fields[tag] + 13)
+
+
+@pytest.mark.parametrize('kind', ['correction', 'base'])
+def test_instrument_replacement_refuses_an_affected_relation(tmp_path, kind):
+    source = _source(tmp_path / 'replacement.irf', 1)
+    if kind == 'correction':
+        standard = _linked_pcr_calibration(tmp_path)
+    else:
+        standard = _cw_project('neutron')
+        standard._aliases.create(id='width_v', param=standard.experiment.peak.broad_gauss_v)
+        standard._aliases.create(id='width_w', param=standard.experiment.peak.broad_gauss_w)
+        standard._constraints.create(expression='width_w = width_v + 0.027')
+    sample = _transfer(_native_file(standard, tmp_path / 'standard'))
+    sample.calculate()
+    before = _native_file(sample, tmp_path / 'before').read_text()
+    with pytest.raises(native.ERRORS, match=r'broad_gauss_[vw]'):
+        sample.experiment.load_instrument_file(str(source))
+    sample.calculate()
+    folder = tmp_path / 'after'
+    saved = _native_file(sample, folder)
+    assert saved.read_text() == before
+
+    cli = subprocess.run(
+        [_cli(), 'instrument', 'load', folder, sample.experiment.name, source],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    assert cli.returncode != 0 and re.search(r'broad_gauss_[vw]', cli.stderr)
+    assert saved.read_text() == before
+    reread = edi.Project.load(str(folder))
+    assert len(reread._constraints) == 1
+    reread.calculate()
+
+
+@pytest.mark.parametrize('irregular', [False, True])
+def test_assigning_measured_data_replaces_a_calculation_range(tmp_path, irregular):
+    project = _cw_project('neutron')
+    file = _native_file(project, tmp_path / 'grid')
+    text = re.sub(r'(?ms)^loop_\n(?=_data\.).*?(?=^loop_\n|^_[^ \n]+ |\Z)', '', file.read_text())
+    text += (
+        '\n_data_range.two_theta_min 55\n'
+        '_data_range.two_theta_max 100\n'
+        '_data_range.two_theta_step 0.25\n'
+    )
+    file.write_text(text)
+    project = edi.Project.load(str(tmp_path / 'grid'))
+    project.calculate()
+    data = project.experiment.data
+    axis = np.array(data.two_theta)
+    counts = np.asarray(data.intensity_calc) * 1.17
+    errors = 4 + np.arange(len(axis)) / 100
+    if irregular:
+        axis[3] += 0.02
+    experiment = project.experiment
+    experiment.data = edi.PdCwlData(
+        two_theta=axis, intensity_meas=counts, intensity_meas_su=errors
+    )
+    experiment.linked_structures[0].scale.free = True
+    folder = tmp_path / 'sample'
+    assert '_data_range.' not in _native_file(project, folder).read_text()
+    reread = edi.Project.load(str(folder))
+    np.testing.assert_allclose(reread.experiment.data.two_theta, axis)
+    np.testing.assert_allclose(reread.experiment.data.intensity_meas, counts)
+    np.testing.assert_allclose(reread.experiment.data.intensity_meas_su, errors)
+    _cli_run('instrument', 'lock', folder, reread.experiment.name)
+    _cli_run('fit', folder, '--cores', '1')
+
+
+def test_standalone_fullprof_refuses_the_thermal_offset_that_cif_keeps(tmp_path):
+    fields = (
+        native.CROSSOVER
+        | native.sample_terms(True)
+        | dict.fromkeys([*native.TOF_RATES, native.QUADRATIC], 0)
+    )
+    project = native.make_project(native.cif_text(fields, {}), tof=True)
+    tag = '_instrument.calib_d_to_tof_thermal_offset'
+    irf = tmp_path / 'calibrated.irf'
+    with pytest.raises(native.ERRORS, match=tag):
+        project.experiment.save_instrument_file(str(irf))
+    assert not irf.exists()
+
+    folder = tmp_path / 'standard'
+    _native_file(project, folder)
+    cli = subprocess.run(
+        [_cli(), 'instrument', 'save', folder, project.experiment.name, irf],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    assert cli.returncode != 0 and tag in cli.stderr
+    assert not irf.exists()
+
+    paired = tmp_path / 'paired'
+    result = _export(folder, paired)
+    assert result.returncode == 0, result.stderr
+    reread = edi.Project.load(str(paired / 'project.pcr'))
+    assert float(_native_calibration(reread, tmp_path / 'reopened-pair')[tag]) == fields[tag]
+
+    cif = tmp_path / 'calibrated.cif'
+    project.experiment.save_instrument_file(str(cif))
+    receiver = native.make_project(native.cif_text(fields | {tag: 0}, {}), tof=True)
+    receiver.experiment.load_instrument_file(str(cif))
+    assert float(_native_calibration(receiver, tmp_path / 'reopened')[tag]) == fields[tag]

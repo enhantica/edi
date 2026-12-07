@@ -4556,15 +4556,179 @@ LoadedExperiments load_experiment_edi_files(const Project& project,
     return loaded;
 }
 
+namespace {
+
+std::size_t experiment_index(const Project& project, const ExperimentBase& experiment) {
+    std::size_t index = 0;
+    for (const auto& member : project.experiments) {
+        if (member.get() == &experiment) return index;
+        ++index;
+    }
+    return index;
+}
+
+Project* experiment_project(const ExperimentBase& experiment) {
+    const auto* membership = experiment.peak.row.record();
+    auto* project = membership && membership->owner ? membership->owner->host() : nullptr;
+    return project && experiment_index(*project, experiment) < project->experiments.size() ? project : nullptr;
+}
+
+void check_experiment_measurement(const ExperimentBase& experiment) {
+    const std::string where = "experiment '" + experiment.name.value() + "': ";
+    const bool linked = !experiment.data_path.empty() || !experiment.collection_id.empty();
+    if (!experiment.data_path.empty() && !experiment.collection_id.empty()) {
+        throw IoError(where + "both _data_source.path and _data_source.collection_id name the measurements");
+    }
+    if (!experiment.data_digest.empty() && experiment.collection_id.empty()) {
+        throw IoError(where + "_data_source.digest has no _data_source.collection_id");
+    }
+    if (!experiment.data) return;
+    const auto& data = *experiment.data;
+    const bool constant_wavelength = experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH;
+    if (data.two_theta.has_value() != constant_wavelength || data.time_of_flight.has_value() == constant_wavelength) {
+        throw IoError(where + (constant_wavelength ? "observations need _data.two_theta" :
+                                                   "observations need _data.time_of_flight"));
+    }
+    const auto points = data.axis().size();
+    const auto counts = data.intensity_meas.get().size();
+    const auto uncertainties = data.intensity_meas_su.get().size();
+    if ((counts != 0 && counts != points) || (uncertainties != 0 && uncertainties != counts)) {
+        throw IoError(where + "_data.intensity_meas and _data.intensity_meas_su must match the measured axis");
+    }
+    if (experiment.calculation_only && (counts != 0 || linked)) {
+        throw IoError(where + "_data_range cannot hold observations or a measurement link");
+    }
+}
+
+}  // namespace
+
+void check_experiment_change(const Project& project) {
+    std::set<std::string> names;
+    for (const auto& experiment : project.experiments) {
+        const auto key = KeyTraits<BraggPdExperiment>::canonical(experiment->name);
+        if (!persistable_name(key) || !names.insert(key).second) {
+            throw IoError("experiment '" + experiment->name + "' needs a unique, savable name");
+        }
+        require_held_links(project, *experiment);
+        check_experiment_measurement(*experiment);
+        check_instrument_readable(*experiment, "experiment '" + experiment->name + "'");
+    }
+    if (project.aliases.empty() && project.constraints.empty()) return;
+
+    const ActiveView view(project);
+    std::set<std::string> aliases;
+    for (const auto& alias : project.aliases) {
+        const auto name = alias->parameter_unique_name.value();
+        if (!view.resolve(name)) {
+            throw IoError("alias '" + alias->id + "' names '" + name + "', which is not a parameter of this project");
+        }
+        aliases.insert(alias->id.value());
+    }
+    for (const auto& constraint : project.constraints) {
+        std::vector<std::string> references;
+        try {
+            references = detail::constraint_names(constraint->expression.value());
+        } catch (const std::invalid_argument& error) {
+            throw IoError("constraint '" + constraint->id + "': " + error.what());
+        }
+        for (const auto& alias : references) {
+            if (!aliases.contains(alias)) {
+                throw IoError("constraint '" + constraint->id + "' names unknown alias '" + alias + "'");
+            }
+        }
+    }
+    if (const std::string problem = relation_problem(project); !problem.empty()) throw IoError(problem);
+}
+
+namespace {
+
+void replace_on_trial(Project& trial, std::size_t index, const BraggPdExperiment& replacement) {
+    if (!replacement.data_path.empty() && replacement.data_path != trial.experiments[index]->data_path) {
+        const std::string root = !trial.path.empty() ? trial.path :
+                                 (!trial.scan_data_root.empty() ? trial.scan_data_root : ".");
+        const auto path = linked_data_file(root, replacement.data_path);
+        std::error_code error;
+        if (!std::filesystem::is_regular_file(path, error)) {
+            throw IoError("experiment '" + replacement.name + "': _data_source.path '" + path +
+                          "' does not name an available measurement file");
+        }
+    }
+    rename_experiment(trial, *trial.experiments[index], replacement.name.value());
+    trial.experiments.replace_at(index, std::make_shared<BraggPdExperiment>(replacement));
+    check_experiment_change(trial);
+}
+
+void install_powder_data(ExperimentBase& experiment, const ExperimentBase& source) {
+    experiment.data = source.data;
+    experiment.calculation_only = source.calculation_only;
+    experiment.data_file = source.data_file;
+    experiment.data_path = source.data_path;
+    experiment.collection_id = source.collection_id;
+    experiment.data_digest = source.data_digest;
+    experiment.refln.clear();
+}
+
+}  // namespace
+
+void check_experiment_replacement(const ExperimentBase& experiment, const BraggPdExperiment& replacement) {
+    if (const Project* project = experiment_project(experiment)) {
+        Project trial(*project);
+        replace_on_trial(trial, experiment_index(*project, experiment), replacement);
+    } else {
+        check_experiment_measurement(replacement);
+        check_instrument_readable(replacement, "experiment '" + replacement.name + "'");
+    }
+}
+
+const BraggPdExperiment* replace_loaded_data(Project& project, const ExperimentBase& experiment,
+                                             const BraggPdExperiment& replacement) {
+    const std::size_t index = experiment_index(project, experiment);
+    if (index == project.experiments.size()) throw IoError("the experiment is not in the project");
+    auto inserted = std::make_shared<BraggPdExperiment>(replacement);
+    Project trial(project);
+    replace_on_trial(trial, index, *inserted);
+    rename_experiment(project, *project.experiments[index], inserted->name.value());
+    project.experiments.replace_at(index, inserted);
+    return inserted.get();
+}
+
+void assign_powder_data(ExperimentBase& experiment, const PdDataBase* data) {
+    BraggPdExperiment replacement(experiment);
+    replacement.data_file.clear();
+    replacement.data_path.clear();
+    replacement.collection_id.clear();
+    replacement.data_digest.clear();
+    replacement.data.reset();
+    if (data) {
+        replacement.data = *data;
+        replacement.data->clear_computed();
+        if (const auto* source = data->source.experiment();
+            source && source->data && source->data->epoch.value() == data->source.node() &&
+            data->axis() == source->data->axis() && data->intensity_meas.get() == source->data->intensity_meas.get() &&
+            data->intensity_meas_su.get() == source->data->intensity_meas_su.get()) {
+            replacement.data_file = source->data_file;
+            replacement.collection_id = source->collection_id;
+            replacement.data_digest = source->data_digest;
+            if (!source->data_path.empty()) {
+                const Project* owner = experiment_project(*source);
+                replacement.data_path = linked_data_file(owner ? owner->path : std::string(), source->data_path);
+            }
+        }
+    }
+    if (!experiment.reflections) {
+        replacement.calculation_only = !data || data->intensity_meas.get().empty();
+    }
+    check_experiment_replacement(experiment, replacement);
+    install_powder_data(experiment, replacement);
+}
+
 void add_loaded_experiments(Project& project, const LoadedExperiments& loaded) {
     Project trial(project);
     for (const auto& experiment : loaded.experiments) add_loaded_experiment(trial, experiment);
     for (const auto& alias : loaded.aliases) trial.aliases.push_back(alias);
     for (const auto& constraint : loaded.constraints) trial.constraints.push_back(constraint);
-    if (!loaded.constraints.empty()) {
-        if (const std::string problem = relation_problem(trial); !problem.empty()) throw IoError(problem);
-        complete_relations(trial);
-    }
+    check_experiment_change(trial);
+    if (!loaded.constraints.empty()) complete_relations(trial);
     std::vector<ItemVec<BraggPdExperiment>::Ptr> experiments(project.experiments.begin(), project.experiments.end());
     for (std::size_t i = project.experiments.size(); i < trial.experiments.size(); ++i) {
         experiments.push_back(std::make_shared<BraggPdExperiment>(*trial.experiments[i]));
@@ -6547,6 +6711,7 @@ void save_project(const Project& project, const std::string& directory) {
     }
     for (const auto& experiment_item : project.experiments) {
         refuse_reserved_name(experiment_item->name, "experiment");
+        check_experiment_measurement(*experiment_item);
     }
     try {
         save_project_via_crysta(project, directory);

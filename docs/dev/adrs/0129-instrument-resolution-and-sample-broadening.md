@@ -73,6 +73,9 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    table rule also applies when a whole experiment enters the project, when it is calculated or fitted, and
    when it is saved or exported. CW Gaussian FWHM is positive. TOF Gaussian variance and Lorentzian FWHM can
    be zero. Loading swaps the checked profile into the experiment and preserves the other parts of the model.
+   Instrument replacement, measurement replacement and native experiment transfer check the resulting project before
+   publication. A replacement that would leave an alias naming a removed correction, or a constraint writing a
+   file-owned calibration, names the conflict and leaves the previous instrument in place.
    Each instrument field has one role in the profile:
    - **Offset**: the 2θ, d→TOF and thermal zeros and the CW line shifts, where the sample sits in the beam. One the
      file states is taken, its free state the experiment's, never locked; one it does not (absent, `?` or `.`) stays
@@ -271,7 +274,8 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    A linked sum can cancel in one column if its code still appears elsewhere. A pcr's refinement
    code frees what it codes on every term, the crossover law's and the
    corrections included: what a fit can vary lists every engaged crossover term and correction, and a correction the
-   file's load clears and the import restores keeps its code.
+   file's load clears and the import restores keeps its code. A standalone Res=6 IRF refuses a nonzero thermal offset.
+   Paired PCR/IRF writes it in PCR Zerot, and an instrument CIF writes the thermal-offset item.
 9. **GSAS, GSAS-II and MAUD.** GSAS-II `.instprm` is read and written, GSAS `.prm`/`.iparm` and MAUD's "Caglioti
    PV" instruments (`.par`, `.mdb`, or a MAUD CIF) are read. Units follow ADR-0097; a term edi has no place for is
    refused, never dropped. A zero offset the file states as the instrument's (GSAS, GSAS-II) is taken and left

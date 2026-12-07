@@ -2421,16 +2421,13 @@ bool ProjectViewModel::locateDataFile(ExperimentViewModel* experiment, const QUr
     const auto at = static_cast<std::size_t>(index);
     try {
         // The same experiment reading its file from the new place: its declarations stay, only the data is read.
-        auto located = std::make_shared<edi::BraggPdExperiment>(*next.experiments[at]);
+        edi::BraggPdExperiment located(*next.experiments[at]);
         attempt.reading(file.toLocalFile());
-        edi::read_linked_file(*located, file.toLocalFile().toStdString());
+        edi::read_linked_file(located, file.toLocalFile().toStdString());
         attempt.read();
-        located->data_path = declared_folder(project_->path, file.toLocalFile()).toStdString();
-        std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held;
-        held.reserve(next.experiments.size());
-        for (std::size_t i = 0; i < next.experiments.size(); ++i) held.push_back(i == at ? located : next.experiments[i]);
-        next.experiments.assign(std::move(held));
-        next.adopt_experiments();
+        located.data_path = declared_folder(project_->path, file.toLocalFile()).toStdString();
+        located.data_file = QFileInfo(file.toLocalFile()).fileName().toStdString();
+        edi::replace_loaded_data(next, *next.experiments[at], located);
     } catch (const std::exception& problem) {
         return refuse(tr("%1 could not be read: %2").arg(file.toLocalFile(), QString::fromUtf8(problem.what())));
     }
@@ -3011,6 +3008,12 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         plan.publish = [this, self, refuse, after = std::move(after), on_refused = std::move(on_refused)](
                            const LoadPlan& done, const LoadNotes& notes) {
             edi::Project& live = *project_;
+            try {
+                edi::check_experiment_change(*done.next);
+            } catch (const std::exception& problem) {
+                if (on_refused) on_refused();
+                return refuse(QString::fromUtf8(problem.what()));
+            }
             auto before = std::make_shared<const edi::Project>(live);
             const QString error = apply(edi::Edit::replace_project(live, edi::Project(*done.next)), true);
             if (!self || retired_) return false;
@@ -3069,18 +3072,12 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             attempt.read();
             if (const QString refusal = linkSource(read.experiment, files.front(), !read.more.empty()); !refusal.isEmpty())
                 return refuse(refusal);
-            std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held;
-            held.reserve(next.experiments.size() + read.more.size());
-            for (std::size_t i = 0; i < next.experiments.size(); ++i)
-                held.push_back(i == static_cast<std::size_t>(index) ? std::make_shared<edi::BraggPdExperiment>(read.experiment)
-                                                                    : next.experiments[i]);
-            for (auto& more : read.more) {
-                uniqueName(more);
-                held.push_back(std::make_shared<edi::BraggPdExperiment>(std::move(more)));
+            edi::replace_loaded_data(next, *next.experiments[static_cast<std::size_t>(index)], read.experiment);
+            if (!read.more.empty()) {
+                for (auto& more : read.more) uniqueName(more);
+                edi::add_loaded_experiments(next, {std::move(read.more), {}, {}});
+                next.fitting_mode = "joint";
             }
-            if (!read.more.empty()) next.fitting_mode = "joint";
-            next.experiments.assign(std::move(held));
-            next.adopt_experiments();
         } catch (const std::exception& problem) {
             return refuse(tr("%1 could not be loaded: %2").arg(fileName(files.front()), QString::fromUtf8(problem.what())));
         }
@@ -3211,9 +3208,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             attempt.reading(QDir(parent).filePath(names.front()));
             auto read = readDataFile(source, first, first, false);
             attempt.read();
-            std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> kept{std::make_shared<edi::BraggPdExperiment>(std::move(read.experiment))};
-            next.experiments.assign(std::move(kept));
-            next.adopt_experiments();
+            edi::replace_loaded_data(next, next.experiment(), read.experiment);
             next.sequential_fit.data_dir = declared_folder(project.path, parent).toStdString();
             next.fitting_mode = "single";  // a single fit until the user switches (the owner, 2026-11-04)
             next.sequential_fit.file_pattern = pattern.toStdString();
@@ -3286,9 +3281,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         attempt.reading(files.front().toLocalFile());
         auto read = readDataFile(source, first, first, false);
         attempt.read();
-        std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held{std::make_shared<edi::BraggPdExperiment>(std::move(read.experiment))};
-        next.experiments.assign(std::move(held));
-        next.adopt_experiments();
+        edi::replace_loaded_data(next, next.experiment(), read.experiment);
         next.sequential_fit.data_dir = folder.toStdString();
         if (next.path.empty()) next.scan_data_root = directory.toStdString();
         next.fitting_mode = "single";  // a single fit until the user switches (the owner, 2026-11-04)
@@ -3867,27 +3860,26 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
     plan.next = std::make_shared<edi::Project>(project);
     const bool several = !load.more.empty();
     try {
-        std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held(plan.next->experiments.begin(),
-                                                                    plan.next->experiments.end());
-        held[static_cast<std::size_t>(index)] = std::make_shared<edi::BraggPdExperiment>(load.experiment);
-        plan.produced.push_back(static_cast<std::size_t>(index));
+        const auto row = static_cast<std::size_t>(index);
+        edi::replace_loaded_data(*plan.next, *plan.next->experiments[row], load.experiment);
+        plan.produced.push_back(row);
         if (several) {
             std::set<std::string> taken;
             for (const auto& other : project.experiments)
                 if (other.get() != &experiment) taken.insert(folded_name(other->name));
             taken.insert(folded_name(load.experiment.name));
+            edi::LoadedExperiments extra;
             for (auto& more : load.more) {
                 std::string unique = more.name.value();
                 const std::string stem = unique;
                 for (int n = 2; taken.contains(folded_name(unique)); ++n) unique = stem + "_" + std::to_string(n);
                 taken.insert(folded_name(unique));
                 more.name = unique;
-                held.push_back(std::make_shared<edi::BraggPdExperiment>(std::move(more)));
-                plan.produced.push_back(held.size() - 1);
+                plan.produced.push_back(plan.next->experiments.size() + extra.experiments.size());
+                extra.experiments.push_back(std::move(more));
             }
+            edi::add_loaded_experiments(*plan.next, extra);
         }
-        plan.next->experiments.assign(std::move(held));
-        plan.next->adopt_experiments();
     } catch (const std::exception& refusal) {
         return refuse(QString::fromUtf8(refusal.what()));
     }
@@ -3902,6 +3894,7 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
             auto before = std::make_shared<const edi::Project>(live);
             QString error;
             try {
+                edi::check_experiment_change(*done.next);
                 const EditOutcome result =
                     applyEdit(edi::Edit::replace_project(live, edi::Project(*done.next), done.produced), true);
                 if (input && input->consumed) input->outcome = result;

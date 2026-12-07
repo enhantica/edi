@@ -954,6 +954,9 @@ void write_irf_file(const ExperimentBase& experiment, const std::string& path, b
             throw IoError("FullProf's crossover D2TOF holds the epithermal Dtt1 only; this experiment has a quadratic or "
                           "reciprocal epithermal term");
         }
+        if (standalone && crossover && held(instrument.calib_d_to_tof_thermal_offset) != 0.) {
+            throw IoError("a standalone FullProf Res=6 .irf cannot represent _instrument.calib_d_to_tof_thermal_offset");
+        }
         out << "  Instrumental resolution parameters for TOF written by EasyDiffraction\n";
         out << "! To be used with NPROF=" << (crossover ? 10 : 9) << " in FullProf (Res=" << (crossover ? 6 : 5) << ")\n";
         out << "NPROF   " << (crossover ? 10 : 9) << "\n";
