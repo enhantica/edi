@@ -25,7 +25,11 @@ TestCase {
         ["#009688", "#80cbc4"], ["#e91e63", "#f48fb1"],
         ["#4caf50", "#a5d6a7"], ["#03a9f4", "#81d4fa"], ["#795548", "#bcaaa4"]
     ]
-    readonly property var fonts: ["Edi Sans", "Edi Mono", "Edi Sans Light", "Edi Sans ExtraLight", "Baloo 2", "Font Awesome 5 Free"]
+    readonly property var fonts: [
+        "Edi Sans", "Edi Mono", "Edi Sans Light", "Edi Sans ExtraLight", "Baloo 2", "Encode Sans",
+        "Font Awesome 5 Free", "Font Awesome 5 Free Solid", "ED Stock Icons",
+        "ED Icons Solid", "ED Icons Light", "ED Icons Technical"
+    ]
     Component { id: application; Main {} }
     Component { id: textWitness; Text { text: "theme witness"; color: Style.Colors.themeForeground } }
     Component { id: plainFields; Column { TextField { text: "1" } } }

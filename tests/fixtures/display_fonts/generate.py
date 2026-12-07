@@ -98,6 +98,9 @@ def write_unbundled_face():
     font.setupNameTable({
         'familyName': 'Edi Test Unbundled',
         'styleName': 'Regular',
+        'uniqueFontIdentifier': 'Edi Test Unbundled Regular 1.0',
+        'fullName': 'Edi Test Unbundled Regular',
+        'version': 'Version 1.000',
         'psName': 'EdiTestUnbundled-Regular',
     })
     font.setupOS2(sTypoAscender=800, sTypoDescender=-200, usWinAscent=800, usWinDescent=200)

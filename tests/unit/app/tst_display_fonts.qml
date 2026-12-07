@@ -38,8 +38,8 @@ TestCase {
                 characters: "No structure" },
             { tag: "arrow", family: EaStyle.Fonts.encodeSansRegular.name, weight: 400, italic: false,
                 style: "", face: "Encode_Sans/EncodeSans-Regular.ttf", corpus: "Encode Sans" },
-            { tag: "icons", family: EaStyle.Fonts.iconsFamily, weight: 900, italic: false,
-                style: "Solid", face: "FontAwesome/Font Awesome 5 Free-Solid-900.otf", corpus: "Font Awesome" }
+            { tag: "icons", family: EaStyle.Fonts.iconsFamily, weight: 400, italic: false,
+                style: "", face: "FontAwesome/Font Awesome 5 Free-Solid-900.otf", corpus: "Font Awesome" }
         ];
     }
     function test_actual_shaping_uses_only_packaged_faces(data) {
