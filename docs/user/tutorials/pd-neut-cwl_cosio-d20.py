@@ -60,9 +60,9 @@ experiment = project.experiments['d20']
 # %%
 experiment.instrument.setup_wavelength = 1.87
 experiment.instrument.calib_twotheta_offset = 0
-experiment.peak.broad_gauss_u = 0.2
-experiment.peak.broad_gauss_v = -0.5
-experiment.peak.broad_gauss_w = 0.4
+experiment.instrument_profile.broad_gauss_u = 0.2
+experiment.instrument_profile.broad_gauss_v = -0.5
+experiment.instrument_profile.broad_gauss_w = 0.4
 for position in (8, 9, 10, 11, 12, 15, 25, 30, 50, 70, 90, 110, 130, 150):
     experiment.background.create(position=position, intensity=340)
 experiment.linked_structures.create(structure_id='cosio', scale=1)
@@ -124,9 +124,9 @@ project.display.pattern('d20')
 
 # %%
 for parameter in (
-    experiment.peak.broad_gauss_u,
-    experiment.peak.broad_gauss_v,
-    experiment.peak.broad_gauss_w,
+    experiment.instrument_profile.broad_gauss_u,
+    experiment.instrument_profile.broad_gauss_v,
+    experiment.instrument_profile.broad_gauss_w,
     experiment.microstructure['cosio'].broad_lorentz_size,
 ):
     parameter.free = True

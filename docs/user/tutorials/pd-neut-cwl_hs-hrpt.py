@@ -55,14 +55,14 @@ project.experiments.add_from_data_path(
 )
 experiment = project.experiments['hrpt']
 experiment.neutron_scattering_length = 'sears1992'
-experiment.peak.type = 'cwl-pseudo-voigt-berar-baldinozzi'
+experiment.peak_profile.function = 'cwl_pseudo_voigt_berar_baldinozzi'
 experiment.instrument.name = 'HRPT'
 experiment.instrument.facility = 'PSI'
-experiment.peak.broad_gauss_u = 0.1
-experiment.peak.broad_gauss_v = -0.2
-experiment.peak.broad_gauss_w = 0.2
-experiment.peak.mixing_eta_0 = 0.5
-experiment.peak.cutoff_fwhm = 8
+experiment.instrument_profile.broad_gauss_u = 0.1
+experiment.instrument_profile.broad_gauss_v = -0.2
+experiment.instrument_profile.broad_gauss_w = 0.2
+experiment.peak_profile.mixing_eta_0 = 0.5
+experiment.peak_profile.cutoff_widths = 8
 experiment.instrument.setup_wavelength = 1.89
 experiment.linked_structures.create(structure_id='hs', scale=0.5)
 experiment.background.create(position=4, intensity=460.0)
@@ -129,10 +129,10 @@ project.display.pattern('hrpt')
 
 # %%
 for parameter in (
-    experiment.peak.broad_gauss_u,
-    experiment.peak.broad_gauss_v,
-    experiment.peak.broad_gauss_w,
-    experiment.peak.mixing_eta_0,
+    experiment.instrument_profile.broad_gauss_u,
+    experiment.instrument_profile.broad_gauss_v,
+    experiment.instrument_profile.broad_gauss_w,
+    experiment.peak_profile.mixing_eta_0,
 ):
     parameter.free = True
 
@@ -183,10 +183,10 @@ project.display.pattern('hrpt')
 
 # %%
 for parameter in (
-    experiment.peak.asym_beba_a0,
-    experiment.peak.asym_beba_b0,
-    experiment.peak.asym_beba_a1,
-    experiment.peak.asym_beba_b1,
+    experiment.instrument_profile.asym_bb_a0,
+    experiment.instrument_profile.asym_bb_b0,
+    experiment.instrument_profile.asym_bb_a1,
+    experiment.instrument_profile.asym_bb_b1,
 ):
     parameter.free = True
 

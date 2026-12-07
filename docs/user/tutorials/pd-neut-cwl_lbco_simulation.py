@@ -53,14 +53,14 @@ project.experiments.create(
     scattering_type='bragg',
 )
 experiment = project.experiments['hrpt']
-experiment.peak.type = 'cwl-tch-pseudo-voigt'
+experiment.peak_profile.function = 'cwl_tch_pseudo_voigt'
 experiment.instrument.name = 'HRPT'
 experiment.instrument.facility = 'PSI'
 experiment.instrument.setup_wavelength = 1.494
-experiment.peak.broad_gauss_u = 0.1
-experiment.peak.broad_gauss_v = -0.1
-experiment.peak.broad_gauss_w = 0.1
-experiment.peak.cutoff_fwhm = 30
+experiment.instrument_profile.broad_gauss_u = 0.1
+experiment.instrument_profile.broad_gauss_v = -0.1
+experiment.instrument_profile.broad_gauss_w = 0.1
+experiment.peak_profile.cutoff_widths = 30
 experiment.data_range.two_theta_min = 10
 experiment.data_range.two_theta_max = 160
 experiment.data_range.two_theta_inc = 0.05

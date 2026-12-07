@@ -69,7 +69,7 @@ original could. Three facts shape the decision:
    the registry and the project directories disagree. Opening one extracts it to a session temporary
    directory and opens it through `load_project`, like any project directory.
 5. **Selectors offer only what edi supports.** Every category edi models whose type is selectable —
-   `_peak.type`, `_absorption.type`, `_background.type`, the `_scattering_source` items,
+   `_peak_profile.function`, `_absorption.type`, `_background.type`, the `_scattering_source` items,
    `_fitting_mode.type`, `_minimizer.type`, `_minimizer.descent` — is a combo box offering exactly the core's
    supported set for the block's type; a one-value set is a one-entry combo. The experiment type's four axes
    are shown as disabled combo boxes: the type is read-only. Each selection writes through one core function

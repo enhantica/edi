@@ -40,7 +40,9 @@ EXPERIMENT = {
     'data_range',
     'data',
     'instrument',
-    'peak',
+    'peak_profile',
+    'instrument_profile',
+    'instrument_profile_table',
     'background',
     'background_estimate',
     'absorption',
@@ -174,9 +176,9 @@ def _category_name(item: dict) -> str | None:
         'instrument.calib_twotheta_offset': 'Zero-point angular offset',
         'instrument.setup_wavelength_2': 'Secondary wavelength',
         'instrument.setup_wavelength_2_to_1_ratio': 'Secondary-to-primary intensity ratio',
-        'peak.mixing_eta_0': 'Pseudo-Voigt mixing intercept',
-        'peak.mixing_eta_1': 'Pseudo-Voigt mixing slope',
-        'peak.cutoff_fwhm': 'Peak calculation cutoff',
+        'peak_profile.mixing_eta_0': 'Pseudo-Voigt mixing intercept',
+        'peak_profile.mixing_eta_1': 'Pseudo-Voigt mixing slope',
+        'peak_profile.cutoff_widths': 'Peak calculation cutoff',
         'linked_structure.weight_fraction': 'Phase mass fraction',
         'preferred_orientation.march_r': 'March-Dollase coefficient',
         'preferred_orientation.march_random_fract': 'Randomly oriented fraction',
@@ -193,14 +195,14 @@ def _category_name(item: dict) -> str | None:
         return 'Coordinate-transform element ' + name.removeprefix('mat_')
     if item['category'] == 'atom_site_aniso' and name.startswith('adp_'):
         return 'Displacement tensor component ' + name.removeprefix('adp_')
-    if item['category'] == 'peak':
+    if item['category'] == 'instrument_profile':
         for prefix, title in {
             'rise_alpha_': 'Exponential rise coefficient',
             'decay_beta_': 'Exponential decay coefficient',
             'broad_gauss_': 'Gaussian broadening',
             'broad_lorentz_': 'Lorentzian broadening',
             'asym_fcj_': 'FCJ asymmetry',
-            'asym_beba_': 'Bérar-Baldinozzi asymmetry',
+            'asym_bb_': 'Bérar-Baldinozzi asymmetry',
         }.items():
             if name.startswith(prefix):
                 return title + ' ' + item['label']

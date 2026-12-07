@@ -14,7 +14,7 @@ L(\Delta;H)=\frac{2}{\pi H}\frac{1}{1+4(\Delta/H)^2}.$$
 
 $$pV(\Delta;H,\eta)=(1-\eta)G(\Delta;H)+\eta L(\Delta;H).$$
 
-Both components use the same $H$. `cwl-gaussian` uses $\eta=0$ and `cwl-lorentzian` uses $\eta=1$.
+Both components use the same $H$. `cwl_gaussian` uses $\eta=0$ and `cwl_lorentzian` uses $\eta=1$.
 
 ## Direct width and mixing {#eq-caglioti}
 
@@ -22,11 +22,11 @@ For Gaussian, Lorentzian and direct pseudo-Voigt types,
 
 $$H^2=U\tan^2\theta+V\tan\theta+W.$$
 
-`cwl-pseudo-voigt` additionally uses $\eta=\eta_0+\eta_1(2\theta)$ with $2\theta$ in degrees. `mixing_eta_1` is therefore per degree. An unphysical width or mixing choice is not repaired by interpreting the parameters as a different profile type.
+`cwl_pseudo_voigt` additionally uses $\eta=\eta_0+\eta_1(2\theta)$ with $2\theta$ in degrees. `mixing_eta_1` is therefore per degree. An unphysical width or mixing choice is not repaired by interpreting the parameters as a different profile type.
 
 ## Thompson–Cox–Hastings {#eq-tch}
 
-`cwl-tch-pseudo-voigt` derives a combined width and mixing from
+`cwl_tch_pseudo_voigt` derives a combined width and mixing from
 
 $$H_G^2=U\tan^2\theta+V\tan\theta+W,\qquad H_L=X\tan\theta+Y/\cos\theta.$$
 
@@ -40,7 +40,7 @@ $U,V,W$ have degree-squared units; $X,Y$ have degree units. Here X multiplies $\
 
 ## Bérar–Baldinozzi asymmetry {#eq-berar-baldinozzi}
 
-`cwl-pseudo-voigt-berar-baldinozzi` applies the direct pseudo-Voigt width/mixing with an empirical multiplicative factor. Let $z=\Delta/H$:
+`cwl_pseudo_voigt_berar_baldinozzi` applies the direct pseudo-Voigt width/mixing with an empirical multiplicative factor. Let $z=\Delta/H$:
 
 $$F_a(z)=2ze^{-z^2},\qquad F_b(z)=2(2z^2-3)F_a(z),$$
 
@@ -52,7 +52,7 @@ Parameters are `asym_beba_a0`, `asym_beba_b0`, `asym_beba_a1`, `asym_beba_b1` an
 
 ## Finger–Cox–Jephcoat asymmetry {#eq-fcj}
 
-`cwl-tch-pseudo-voigt-fcj` convolves the TCH core with an axial-divergence weight. Put $S_L=S/L$ and $D_L=D/L$, half the sample and detector heights divided by the diffractometer radius:
+`cwl_tch_pseudo_voigt_fcj` convolves the TCH core with an axial-divergence weight. Put $S_L=S/L$ and $D_L=D/L$, half the sample and detector heights divided by the diffractometer radius:
 
 $$\cos2\phi_{\min}=\cos2\theta_h\sqrt{1+(S_L+D_L)^2},\qquad
 \cos2\phi_{\rm infl}=\cos2\theta_h\sqrt{1+(S_L-D_L)^2}.$$

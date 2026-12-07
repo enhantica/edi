@@ -58,8 +58,8 @@ steps:
   - reveal:examples.open.pd-neut-cwl_hs-hrpt
   - examples.open.pd-neut-cwl_hs-hrpt
   python: "path = edi.download_data('pd-neut-cwl_hs-hrpt', destination='data')\nproject = edi.Project.load(path)\nexperiment\
-    \ = project.experiments['hrpt']\nasymmetry = (\n    experiment.peak.asym_beba_a0,\n    experiment.peak.asym_beba_b0,\n\
-    \    experiment.peak.asym_beba_a1,\n    experiment.peak.asym_beba_b1,\n)\n# Start from the fit before the asymmetry stage:\
+    \ = project.experiments['hrpt']\nasymmetry = (\n    experiment.instrument_profile.asym_bb_a0,\n    experiment.instrument_profile.asym_bb_b0,\n\
+    \    experiment.instrument_profile.asym_bb_a1,\n    experiment.instrument_profile.asym_bb_b1,\n)\n# Start from the fit before the asymmetry stage:\
     \ everything else fitted, asymmetry fixed at 0.\nfor parameter in asymmetry:\n    parameter.free = False\nproject.analysis.fit()\n\
     # The results table needs a notebook front end that shows HTML output, such as JupyterLab or VS Code,\n# and a network\
     \ connection, because it loads its library from the web.\nproject.display.fit.results()"
@@ -73,7 +73,7 @@ steps:
 
     perl -pi -e ''s/^(_peak\.asym_beba_[ab][01] \S+)\(\)$/$1/'' hs/experiments/hrpt.edi
 
-    grep ''^_peak.asym'' hs/experiments/hrpt.edi
+    grep ''^_instrument_profile.asym'' hs/experiments/hrpt.edi
 
     python -m edi fit hs'
   callouts:
@@ -146,8 +146,8 @@ steps:
   - app
   - python
   - cli
-  python: experiment.peak.show_supported()
-  cli: grep '^_peak.type' hs/experiments/hrpt.edi
+  python: experiment.peak_profile.show_supported()
+  cli: grep '^_peak_profile.function' hs/experiments/hrpt.edi
   callouts:
   - title: Open the Experiment page
     text: Open the **Experiment** page.
@@ -159,7 +159,7 @@ steps:
       and a long-tailed Lorentzian curve, with a correction for asymmetry at low angles. The box lists six shapes for constant-wavelength
       data; step 4 shows how to choose among them.'
     page: experiment
-    target: peak.type
+    target: peak_profile.function
     tab: basic
   explain: The experiment uses a pseudo-Voigt profile with Bérar–Baldinozzi asymmetry. In the Python list of supported profiles,
     an asterisk marks this one. The lesson keeps it, since its asymmetry terms are the ones it fits.
@@ -169,8 +169,8 @@ steps:
   - app
   - python
   - cli
-  python: "peak = experiment.peak\n# Gaussian width terms, in deg²\nfor parameter in (peak.broad_gauss_u, peak.broad_gauss_v,\
-    \ peak.broad_gauss_w):\n    print(parameter)\n# Lorentzian share of the shape, no unit\nprint(peak.mixing_eta_0)"
+  python: "peak = experiment.peak\n# Gaussian width terms, in deg²\nfor parameter in (instrument_profile.broad_gauss_u, instrument_profile.broad_gauss_v,\
+    \ instrument_profile.broad_gauss_w):\n    print(parameter)\n# Lorentzian share of the shape, no unit\nprint(peak_profile.mixing_eta_0)"
   cli: '# Gaussian width terms U, V, W in deg², then the Lorentzian share Eta0, no unit
 
     grep -E ''^_peak.(broad_gauss_[uvw]|mixing_eta_0) '' hs/experiments/hrpt.edi'
@@ -178,22 +178,22 @@ steps:
   - title: Read U
     text: '**U**, 0.2852 deg², makes the peaks wider as 2θ grows.'
     page: experiment
-    target: peak.broad_gauss_u
+    target: instrument_profile.broad_gauss_u
     tab: basic
   - title: Read V
     text: '**V**, −0.269 deg², adjusts the width between low and high 2θ. It is often negative.'
     page: experiment
-    target: peak.broad_gauss_v
+    target: instrument_profile.broad_gauss_v
     tab: basic
   - title: Read W
     text: '**W**, 0.3419 deg², sets the Gaussian peak width at low 2θ.'
     page: experiment
-    target: peak.broad_gauss_w
+    target: instrument_profile.broad_gauss_w
     tab: basic
   - title: Read Eta0
     text: '**Eta0**, 0.3974, sets the Lorentzian share of the peak shape: 0 is purely Gaussian, 1 purely Lorentzian.'
     page: experiment
-    target: peak.mixing_eta_0
+    target: peak_profile.mixing_eta_0
     tab: basic
   explain: 'U, V and W, in deg², set the Gaussian width and how it changes with 2θ. Eta0 has no unit: it is the Lorentzian
     share of the pseudo-Voigt shape, not a width. None of the four makes a peak asymmetric.'
@@ -233,7 +233,7 @@ steps:
       geometry. The lesson keeps the Bérar–Baldinozzi profile and fits its four terms.'
     page: experiment
     tab: basic
-    target: peak.type
+    target: peak_profile.function
   explain: 'Look at the low-angle side of the peak near 40° in 2θ, from 38.5° to 39.5°: the measured points lie above the
     calculated curve, by 38 counts on average. In a notebook, the chart loads its plotting library from the web, so it needs
     a network connection and a notebook that shows HTML output, such as JupyterLab. This tail decides the profile: a symmetric
@@ -250,7 +250,7 @@ steps:
 
     perl -pi -e ''s/^_peak\.asym_beba_[ab][01] \S+$/$&()/'' hs/experiments/hrpt.edi
 
-    grep ''^_peak.asym'' hs/experiments/hrpt.edi'
+    grep ''^_instrument_profile.asym'' hs/experiments/hrpt.edi'
   callouts:
   - title: Open the Analysis page
     text: Open the **Analysis** page.
@@ -285,7 +285,7 @@ steps:
   python: "project.analysis.fit()\nproject.display.fit.results()\nfor parameter in asymmetry:\n    print(parameter)"
   cli: 'python -m edi fit hs
 
-    grep ''^_peak.asym_beba_[ab]'' hs/experiments/hrpt.edi'
+    grep ''^_instrument_profile.asym_bb_[ab]'' hs/experiments/hrpt.edi'
   callouts:
   - title: Fit the asymmetry stage
     text: Press **Fit** in the status bar.
@@ -345,8 +345,8 @@ steps:
 results:
 - 'Baseline without asymmetry: 28 free parameters, reduced χ² 2.27, Rwp 5.45 %, mean residual 38 counts from 38.5° to 39.5°.'
 - 'With the asymmetry terms: 32 free parameters, reduced χ² 2.15, Rwp 5.30 %, mean residual 29 counts.'
-- 'The fitted terms, as the saved `hs/experiments/hrpt.edi` writes them: `_peak.asym_beba_a0 -0.159(27)`, `_peak.asym_beba_b0
-  -0.0424(44)`, `_peak.asym_beba_a1 0.009(62)` and `_peak.asym_beba_b1 0.0382(97)`.'
+- 'The fitted terms, as the saved `hs/experiments/hrpt.edi` writes them: `_instrument_profile.asym_bb_a0 -0.159(27)`, `_instrument_profile.asym_bb_b0
+  -0.0424(44)`, `_instrument_profile.asym_bb_a1 0.009(62)` and `_instrument_profile.asym_bb_b1 0.0382(97)`.'
 - A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters, points and rows match exactly.
 data:
 - Catalogue project `pd-neut-cwl_hs-hrpt` → `projects/pd-neut-cwl_hs-hrpt.zip`, 20 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).

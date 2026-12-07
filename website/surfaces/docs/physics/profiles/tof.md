@@ -18,11 +18,11 @@ Here $v_0,v_1,v_2$ denote the stored variance coefficients labelled σ₀², σ�
 
 ## Symmetric pseudo-Voigt {#tof-pseudo-voigt}
 
-`tof-pseudo-voigt` uses the [TCH width/mixing](cw.md#eq-tch), with $H_G,H_L$ in microseconds, and the symmetric unit-area pseudo-Voigt. It does not add the back-to-back exponential pulse.
+`tof_pseudo_voigt` uses the [TCH width/mixing](cw.md#eq-tch), with $H_G,H_L$ in microseconds, and the symmetric unit-area pseudo-Voigt. It does not add the back-to-back exponential pulse.
 
 ## Jorgensen pulse and profile {#eq-jorgensen}
 
-`tof-jorgensen` convolves a two-sided exponential pulse with a Gaussian. The rates are
+`tof_jorgensen` convolves a two-sided exponential pulse with a Gaussian. The rates are
 
 $$\alpha(d)=\alpha_0+\alpha_1/d,\qquad \beta(d)=\beta_0+\beta_1/d^4,$$
 
@@ -41,7 +41,7 @@ The normalisation already includes the Gaussian-convolution factors; do not reus
 
 ## Jorgensen–Von Dreele {#eq-jorgensen-von-dreele}
 
-`tof-jorgensen-von-dreele` adds the Lorentzian contribution through a common TCH width $H$ and mixing $\eta$:
+`tof_jorgensen_von_dreele` adds the Lorentzian contribution through a common TCH width $H$ and mixing $\eta$:
 
 $$\Omega=(1-\eta)\Omega_G+\eta\Omega_L.$$
 

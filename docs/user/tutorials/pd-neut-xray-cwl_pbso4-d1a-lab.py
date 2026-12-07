@@ -56,14 +56,14 @@ project.experiments.add_from_data_path(
 )
 d1a = project.experiments['d1a']
 d1a.neutron_scattering_length = 'sears1992'
-d1a.peak.type = 'cwl-pseudo-voigt-berar-baldinozzi'
+d1a.peak_profile.function = 'cwl_pseudo_voigt_berar_baldinozzi'
 d1a.instrument.name = 'D1A'
 d1a.instrument.facility = 'ILL'
-d1a.peak.broad_gauss_u = 0.2
-d1a.peak.broad_gauss_v = -0.5
-d1a.peak.broad_gauss_w = 0.4
-d1a.peak.mixing_eta_0 = 0.5
-d1a.peak.cutoff_fwhm = 30
+d1a.instrument_profile.broad_gauss_u = 0.2
+d1a.instrument_profile.broad_gauss_v = -0.5
+d1a.instrument_profile.broad_gauss_w = 0.4
+d1a.peak_profile.mixing_eta_0 = 0.5
+d1a.peak_profile.cutoff_widths = 30
 d1a.instrument.setup_wavelength = 1.91
 d1a.linked_structures.create(structure_id='pbso4', scale=1.5)
 d1a.background.create(position=11, intensity=200.0)
@@ -88,14 +88,14 @@ project.experiments.add_from_data_path(
 lab = project.experiments['lab']
 lab.xray_form_factor = 'it1992'
 lab.xray_dispersion = 'sasaki1989'
-lab.peak.type = 'cwl-pseudo-voigt-berar-baldinozzi'
+lab.peak_profile.function = 'cwl_pseudo_voigt_berar_baldinozzi'
 lab.background.type = 'chebyshev'
-lab.peak.broad_gauss_u = 0.02
-lab.peak.broad_gauss_v = -0.02
-lab.peak.broad_gauss_w = 0.008
-lab.peak.mixing_eta_0 = 0.5
-lab.peak.asym_beba_limit = 160
-lab.peak.cutoff_fwhm = 48
+lab.instrument_profile.broad_gauss_u = 0.02
+lab.instrument_profile.broad_gauss_v = -0.02
+lab.instrument_profile.broad_gauss_w = 0.008
+lab.peak_profile.mixing_eta_0 = 0.5
+lab.instrument_profile.asym_bb_limit = 160
+lab.peak_profile.cutoff_widths = 48
 lab.instrument.setup_wavelength = 1.54056
 lab.instrument.setup_wavelength_2 = 1.5444
 lab.instrument.setup_wavelength_2_to_1_ratio = 0.5
@@ -174,14 +174,14 @@ project.display.pattern('lab')
 
 # %%
 for parameter in (
-    d1a.peak.broad_gauss_u,
-    d1a.peak.broad_gauss_v,
-    d1a.peak.broad_gauss_w,
-    d1a.peak.mixing_eta_0,
-    lab.peak.broad_gauss_u,
-    lab.peak.broad_gauss_v,
-    lab.peak.broad_gauss_w,
-    lab.peak.mixing_eta_0,
+    d1a.instrument_profile.broad_gauss_u,
+    d1a.instrument_profile.broad_gauss_v,
+    d1a.instrument_profile.broad_gauss_w,
+    d1a.peak_profile.mixing_eta_0,
+    lab.instrument_profile.broad_gauss_u,
+    lab.instrument_profile.broad_gauss_v,
+    lab.instrument_profile.broad_gauss_w,
+    lab.peak_profile.mixing_eta_0,
 ):
     parameter.free = True
 
@@ -202,10 +202,10 @@ project.display.pattern('lab')
 
 # %%
 for parameter in (
-    d1a.peak.asym_beba_a0,
-    d1a.peak.asym_beba_b0,
-    d1a.peak.asym_beba_a1,
-    d1a.peak.asym_beba_b1,
+    d1a.instrument_profile.asym_bb_a0,
+    d1a.instrument_profile.asym_bb_b0,
+    d1a.instrument_profile.asym_bb_a1,
+    d1a.instrument_profile.asym_bb_b1,
 ):
     parameter.free = True
 
@@ -225,8 +225,8 @@ project.display.pattern('lab')
 # The laboratory pattern's first-order terms.
 
 # %%
-lab.peak.asym_beba_a0.free = True
-lab.peak.asym_beba_b0.free = True
+lab.instrument_profile.asym_bb_a0.free = True
+lab.instrument_profile.asym_bb_b0.free = True
 
 # %%
 project.analysis.fit()

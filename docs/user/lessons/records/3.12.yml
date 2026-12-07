@@ -251,7 +251,7 @@ steps:
 
     _microstructure_strain_coefficient.structure_id
 
-    _microstructure_strain_coefficient.label
+    _microstructure_strain_coefficient.basis_label
 
     _microstructure_strain_coefficient.value
 
@@ -286,8 +286,8 @@ steps:
     text: Enter `0` in **Lₑ** under the **Microstructure** table. Another strain model can be chosen only once both isotropic
       terms are 0 and fixed, so no width is dropped unseen.
     page: experiment
-    target: microstructure.broad_lorentz_strain
-    check: field:microstructure.broad_lorentz_strain=0
+    target: microstructure.strain_lorentz
+    check: field:microstructure.strain_lorentz=0
     tab: basic
   - title: Choose Stephens strain
     text: 'Choose **Stephens** in **Strain model**. Its six coefficients appear at 0: S400, S040, S004, S220, S202
@@ -397,8 +397,8 @@ steps:
   - title: Set Lₛ to 0
     text: Enter `0` in **Lₛ** under the **Microstructure** table.
     page: experiment
-    target: microstructure.broad_lorentz_size
-    check: field:microstructure.broad_lorentz_size=0
+    target: microstructure.size_lorentz
+    check: field:microstructure.size_lorentz=0
     tab: basic
   - title: Choose a crystallite shape
     text: 'Choose **Crystallite shape** in **Size model**. The **Form** column shows **Ellipsoid**, with its three lengths

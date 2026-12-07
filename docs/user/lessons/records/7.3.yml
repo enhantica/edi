@@ -124,7 +124,7 @@ steps:
     (PSI, constant-wavelength neutrons, 1.494 Å) with the structure in inputs/tutorial-lbco.cif.
     Use a single fit with structure id lbco and experiment id hrpt. Keep the structure in the CIF
     and keep every observation and its uncertainty from the XYE. Use the Thompson–Cox–Hastings
-    pseudo-Voigt profile (cwl-tch-pseudo-voigt), a cutoff of 30 FWHM and fixed X = 0. Set no
+    pseudo-Voigt profile (cwl_tch_pseudo_voigt), a cutoff of 30 FWHM and fixed X = 0. Set no
     absorption correction. Exclude 0–5° and 165–180° in 2θ. Use a manual line-segment background
     with fixed positions at 10°, 30°, 50°, 110° and 165° in 2θ.
     Free only the cell length a, the scale, the 2θ zero, U, V, W and Y, the five background
@@ -151,14 +151,14 @@ steps:
     experiment = project.experiments['hrpt']
     experiment.instrument.setup_wavelength = 1.494
     experiment.instrument.calib_twotheta_offset = 0.3
-    experiment.peak.type = 'cwl-tch-pseudo-voigt'
-    experiment.peak.cutoff_fwhm = 30
+    experiment.peak_profile.function = 'cwl_tch_pseudo_voigt'
+    experiment.peak_profile.cutoff_widths = 30
     experiment.excluded_regions.create(start=0, end=5)
     experiment.excluded_regions.create(start=165, end=180)
-    experiment.peak.broad_gauss_u = 0.08
-    experiment.peak.broad_gauss_v = -0.1
-    experiment.peak.broad_gauss_w = 0.1
-    experiment.peak.broad_lorentz_y = 0.08
+    experiment.instrument_profile.broad_gauss_u = 0.08
+    experiment.instrument_profile.broad_gauss_v = -0.1
+    experiment.instrument_profile.broad_gauss_w = 0.1
+    experiment.instrument_profile.broad_lorentz_y = 0.08
     experiment.linked_structures.create(structure_id='lbco', scale=9)
     for position in (10, 30, 50, 110, 165):
         experiment.background.create(position=position, intensity=160)
@@ -168,10 +168,10 @@ steps:
         structure.atom_sites[site].adp_iso.free = True
     experiment.linked_structures['lbco'].scale.free = True
     experiment.instrument.calib_twotheta_offset.free = True
-    experiment.peak.broad_gauss_u.free = True
-    experiment.peak.broad_gauss_v.free = True
-    experiment.peak.broad_gauss_w.free = True
-    experiment.peak.broad_lorentz_y.free = True
+    experiment.instrument_profile.broad_gauss_u.free = True
+    experiment.instrument_profile.broad_gauss_v.free = True
+    experiment.instrument_profile.broad_gauss_w.free = True
+    experiment.instrument_profile.broad_lorentz_y.free = True
     for point in experiment.background:
         point.intensity.free = True
     # La and Ba share one site: tie B iso of Ba to that of La
@@ -190,7 +190,7 @@ steps:
 
     and keep every observation and its uncertainty from the XYE. Use the Thompson–Cox–Hastings
 
-    pseudo-Voigt profile (cwl-tch-pseudo-voigt), a cutoff of 30 FWHM and fixed X = 0. Set no
+    pseudo-Voigt profile (cwl_tch_pseudo_voigt), a cutoff of 30 FWHM and fixed X = 0. Set no
 
     absorption correction. Exclude 0–5° and 165–180° in 2θ. Use a manual line-segment background
 
@@ -320,19 +320,19 @@ steps:
     _instrument.calib_twotheta_offset 0.3()
 
 
-    _peak.type cwl-tch-pseudo-voigt
+    _peak_profile.function cwl_tch_pseudo_voigt
 
-    _peak.broad_gauss_u 0.08()
+    _instrument_profile.broad_gauss_u 0.08()
 
-    _peak.broad_gauss_v -0.1()
+    _instrument_profile.broad_gauss_v -0.1()
 
-    _peak.broad_gauss_w 0.1()
+    _instrument_profile.broad_gauss_w 0.1()
 
-    _peak.broad_lorentz_x 0
+    _instrument_profile.broad_lorentz_x 0
 
-    _peak.broad_lorentz_y 0.08()
+    _instrument_profile.broad_lorentz_y 0.08()
 
-    _peak.cutoff_fwhm 30
+    _peak_profile.cutoff_widths 30
 
 
     loop_
@@ -678,15 +678,15 @@ steps:
         ))
     near('wavelength in Å', e.instrument.setup_wavelength.value, f.instrument.setup_wavelength.value, 0)
     near('2θ offset in degrees', e.instrument.calib_twotheta_offset.value, f.instrument.calib_twotheta_offset.value, 0.001)
-    check(f'peak type: {e.peak.type}', str(e.peak.type) == str(f.peak.type))
-    near('peak cutoff in FWHM', e.peak.cutoff_fwhm, f.peak.cutoff_fwhm, 0)
+    check(f'peak type: {e.peak_profile.function}', str(e.peak_profile.function) == str(f.peak_profile.function))
+    near('peak cutoff in FWHM', e.peak_profile.cutoff_widths, f.peak_profile.cutoff_widths, 0)
     check('absorption model', e.absorption.type == f.absorption.type)
     check('background model', e.background.type == f.background.type and
           e.background_estimate.mode == f.background_estimate.mode)
     for name, actual, expected, tolerance in (
-        ('U', e.peak.broad_gauss_u, f.peak.broad_gauss_u, 0.003),
-        ('V', e.peak.broad_gauss_v, f.peak.broad_gauss_v, 0.007),
-        ('W', e.peak.broad_gauss_w, f.peak.broad_gauss_w, 0.003),
+        ('U', e.instrument_profile.broad_gauss_u, f.instrument_profile.broad_gauss_u, 0.003),
+        ('V', e.instrument_profile.broad_gauss_v, f.instrument_profile.broad_gauss_v, 0.007),
+        ('W', e.instrument_profile.broad_gauss_w, f.instrument_profile.broad_gauss_w, 0.003),
     ):
         near(f'peak {name}', actual.value, expected.value, tolerance)
     # TCH X and Y open as the phase's Lorentzian strain and size
@@ -874,9 +874,9 @@ steps:
     fi
     near 'wavelength in Å' experiments/hrpt.edi _instrument.setup_wavelength 0
     near '2θ offset in degrees' experiments/hrpt.edi _instrument.calib_twotheta_offset 0.001
-    peak() { grep '^_peak.type' "$1/experiments/hrpt.edi"; }
+    peak() { grep '^_peak_profile.function' "$1/experiments/hrpt.edi"; }
     same 'peak type' peak
-    near 'peak cutoff in FWHM' experiments/hrpt.edi _peak.cutoff_fwhm 0
+    near 'peak cutoff in FWHM' experiments/hrpt.edi _peak_profile.cutoff_widths 0
     absorption() { grep '^_absorption\.type ' "$1/experiments/hrpt.edi"; }
     same 'absorption model' absorption
     background_model() {
@@ -884,18 +884,18 @@ steps:
            END {print type, (mode ? mode : "manual")}' "$1/experiments/hrpt.edi"
     }
     same 'background model' background_model
-    near 'peak U' experiments/hrpt.edi _peak.broad_gauss_u 0.003
-    near 'peak V' experiments/hrpt.edi _peak.broad_gauss_v 0.007
-    near 'peak W' experiments/hrpt.edi _peak.broad_gauss_w 0.003
+    near 'peak U' experiments/hrpt.edi _instrument_profile.broad_gauss_u 0.003
+    near 'peak V' experiments/hrpt.edi _instrument_profile.broad_gauss_v 0.007
+    near 'peak W' experiments/hrpt.edi _instrument_profile.broad_gauss_w 0.003
     # the Lorentzian strain and size: X and Y, or the phase's terms once edi has saved the file
     lorentz() {
       awk -v x="$2" -v t="$3" '
         /^loop_/ {n = 0; loop = 1; next}
         loop && /^_/ {col[++n] = $1; next}
         loop && !NF {loop = 0; next}
-        $1 == "_peak.broad_lorentz_" x {v = $2; sub(/\(.*/, "", v); sum += v}
+        $1 == "_instrument_profile.broad_lorentz_" x {v = $2; sub(/\(.*/, "", v); sum += v}
         loop && n && col[1] ~ /^_microstructure\./ {
-          for (i = 1; i <= n; i++) if (col[i] == "_microstructure.broad_lorentz_" t) {v = $i; sub(/\(.*/, "", v); sum += v}
+          for (i = 1; i <= n; i++) if (col[i] == "_microstructure." t "_lorentz") {v = $i; sub(/\(.*/, "", v); sum += v}
         }
         END {print "value", sum + 0}' "$1/experiments/hrpt.edi"
     }

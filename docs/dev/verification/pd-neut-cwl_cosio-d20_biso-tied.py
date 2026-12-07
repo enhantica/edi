@@ -132,13 +132,13 @@ def build_experiment(
     text = f"""data_d20
 _edi.schema_version 3
 _experiment_type.beam_mode "constant wavelength"
-_peak.type cwl-tch-pseudo-voigt
-_peak.cutoff_fwhm {FULLPROF_WDT}
-_peak.broad_gauss_u {u}
-_peak.broad_gauss_v {v}
-_peak.broad_gauss_w {w}
-_peak.broad_lorentz_x {lorentz_x}
-_peak.broad_lorentz_y {lorentz_y}
+_peak_profile.function cwl_tch_pseudo_voigt
+_peak_profile.cutoff_widths {FULLPROF_WDT}
+_instrument_profile.broad_gauss_u {u}
+_instrument_profile.broad_gauss_v {v}
+_instrument_profile.broad_gauss_w {w}
+_instrument_profile.broad_lorentz_x {lorentz_x}
+_instrument_profile.broad_lorentz_y {lorentz_y}
 _instrument.setup_wavelength {FULLPROF_WAVELENGTH}
 _instrument.calib_twotheta_offset {zero}
 loop_
@@ -247,7 +247,7 @@ experiment = tied.experiment
 experiment.instrument.calib_twotheta_offset.free = True
 experiment.linked_structure.scale.free = True
 for name in ('broad_gauss_u', 'broad_gauss_v', 'broad_gauss_w', 'broad_lorentz_y'):
-    getattr(experiment.peak, name).free = True
+    getattr(experiment.instrument_profile, name).free = True
 for point in experiment.background:
     point.intensity.free = True
 

@@ -1,6 +1,6 @@
 data_hrpt
 
-_edi.schema_version 3
+_edi.schema_version 6
 
 _experiment_type.sample_form powder
 _experiment_type.beam_mode "constant wavelength"
@@ -11,13 +11,13 @@ _experiment_type.polarisation unpolarised
 _instrument.name HRPT
 _instrument.facility PSI
 
-_peak.type cwl-tch-pseudo-voigt
-_peak.broad_gauss_u 0.08()
-_peak.broad_gauss_v -0.1()
-_peak.broad_gauss_w 0.1()
-_peak.broad_lorentz_x 0
-_peak.broad_lorentz_y 0
-_peak.cutoff_fwhm 30
+_peak_profile.function cwl_tch_pseudo_voigt
+_instrument_profile.broad_gauss_u 0.08()
+_instrument_profile.broad_gauss_v -0.1()
+_instrument_profile.broad_gauss_w 0.1()
+_instrument_profile.broad_lorentz_x 0
+_instrument_profile.broad_lorentz_y 0
+_peak_profile.cutoff_widths 30
 
 _instrument.setup_wavelength 1.494
 _instrument.calib_twotheta_offset 0.3()
@@ -38,8 +38,8 @@ loop_
 _microstructure.structure_id
 _microstructure.size_model
 _microstructure.strain_model
-_microstructure.broad_gauss_size
-_microstructure.broad_lorentz_size
+_microstructure.size_gauss
+_microstructure.size_lorentz
 lbco isotropic none 0 0.08()
 
 _background.type line-segment

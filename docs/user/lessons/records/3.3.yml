@@ -337,7 +337,7 @@ steps:
   - parameters.freeHeader
   - parameters.freeHeader.free
   - parameters.clearFilters
-  python: "for parameter in (\n    experiment.peak.broad_gauss_u,\n    experiment.peak.broad_gauss_v,\n    experiment.peak.broad_gauss_w,\n\
+  python: "for parameter in (\n    experiment.instrument_profile.broad_gauss_u,\n    experiment.instrument_profile.broad_gauss_v,\n    experiment.instrument_profile.broad_gauss_w,\n\
     \    experiment.microstructure['lbco'].broad_lorentz_size,\n):\n    parameter.free = True"
   cli: '# Free the peak widths U, V and W, and the phase''s Lorentzian size (the lbco row)
 
@@ -347,11 +347,11 @@ steps:
       loop && /^_/ {col[++n] = $1; print; next}
       loop && !NF {loop = 0}
       loop && col[1] == "_microstructure.structure_id" && $1 == "lbco" {
-        for (i = 1; i <= n; i++) if (col[i] == "_microstructure.broad_lorentz_size") $i = $i "()"
+        for (i = 1; i <= n; i++) if (col[i] == "_microstructure.size_lorentz") $i = $i "()"
       }
       {print}'' lbco/experiments/hrpt.edi > hrpt.edi && mv hrpt.edi lbco/experiments/hrpt.edi
 
-    grep -E ''^_peak.broad|^lbco isotropic'' lbco/experiments/hrpt.edi'
+    grep -E ''^_instrument_profile.broad|^lbco isotropic'' lbco/experiments/hrpt.edi'
   callouts:
   - title: Show the Peak profile parameters
     text: Choose **Peak profile** as the category filter above the **Parameters** table.
@@ -363,20 +363,20 @@ steps:
     text: Tick **Free** for **U**. U, V and W set the width of the bell-shaped (Gaussian) part of each peak and how it changes
       with 2θ.
     page: analysis
-    target: parameters.free@experiment.peak.broad_gauss_u
-    check: tick:experiment.peak.broad_gauss_u
+    target: parameters.free@experiment.instrument_profile.broad_gauss_u
+    check: tick:experiment.instrument_profile.broad_gauss_u
     tab: basic
   - title: Free V
     text: Tick **Free** for **V**.
     page: analysis
-    target: parameters.free@experiment.peak.broad_gauss_v
-    check: tick:experiment.peak.broad_gauss_v
+    target: parameters.free@experiment.instrument_profile.broad_gauss_v
+    check: tick:experiment.instrument_profile.broad_gauss_v
     tab: basic
   - title: Free W
     text: Tick **Free** for **W**.
     page: analysis
-    target: parameters.free@experiment.peak.broad_gauss_w
-    check: tick:experiment.peak.broad_gauss_w
+    target: parameters.free@experiment.instrument_profile.broad_gauss_w
+    check: tick:experiment.instrument_profile.broad_gauss_w
     tab: basic
   - title: Show the Peak profile · Microstructure parameters
     text: Choose **Peak profile · Microstructure** as the category filter above the **Parameters** table.

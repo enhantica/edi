@@ -70,15 +70,15 @@ project.experiments.add_from_data_path(
     scattering_type='bragg',
 )
 experiment = project.experiments['d20']
-experiment.peak.type = 'cwl-tch-pseudo-voigt'
+experiment.peak_profile.function = 'cwl_tch_pseudo_voigt'
 experiment.instrument.name = 'D20'
 experiment.instrument.facility = 'ILL'
 experiment.instrument.setup_wavelength = 1.87
 experiment.instrument.calib_twotheta_offset = 0
-experiment.peak.broad_gauss_u = 0.27
-experiment.peak.broad_gauss_v = -0.59
-experiment.peak.broad_gauss_w = 0.6
-experiment.peak.cutoff_fwhm = 8
+experiment.instrument_profile.broad_gauss_u = 0.27
+experiment.instrument_profile.broad_gauss_v = -0.59
+experiment.instrument_profile.broad_gauss_w = 0.6
+experiment.peak_profile.cutoff_widths = 8
 experiment.linked_structures.create(structure_id='nio', scale=0.07)
 experiment.microstructure.create(
     structure_id='nio', size_model='isotropic', broad_lorentz_size=0.02
@@ -102,7 +102,7 @@ project.display.pattern('d20')
 
 # %%
 experiment.linked_structures['nio'].scale.free = True
-experiment.peak.broad_gauss_w.free = True
+experiment.instrument_profile.broad_gauss_w.free = True
 
 # %%
 project.display.parameters.free()

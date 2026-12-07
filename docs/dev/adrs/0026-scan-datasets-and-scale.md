@@ -164,7 +164,7 @@ A series of joint fits (ADR-0088) fits each point jointly over several experimen
    conditions, then structure-level derived values.
 2. `analysis/results_experiments.csv`, one row per point and experiment: `point`, `experiment` (the datablock name),
    `file_path`, that experiment's own reduced χ², then each experiment parameter by its name without the datablock
-   (`peak.broad_gauss_sigma_2`, `linked_structure.ncaf.scale`), followers of a constraint included, then
+   (`instrument_profile.broad_gauss_sigma_2`, `linked_structure.ncaf.scale`), followers of a constraint included, then
    experiment-level derived values. A cell of a parameter an experiment does not have is empty.
 
 The two are joined by `point`. A point's experiment rows are written before its `results.csv` row, so a point is done

@@ -54,17 +54,17 @@ project.experiments.add_from_data_path(
 )
 experiment = project.experiments['polaris']
 experiment.neutron_scattering_length = 'sears1992'
-experiment.peak.type = 'tof-jorgensen-von-dreele'
+experiment.peak_profile.function = 'tof_jorgensen_von_dreele'
 experiment.absorption.type = 'cylinder'
 experiment.background.type = 'chebyshev'
 experiment.instrument.name = 'POLARIS'
 experiment.instrument.facility = 'ISIS'
-experiment.peak.cutoff_fwhm = 4.2
-experiment.peak.rise_alpha_1 = 0.2971
-experiment.peak.decay_beta_0 = 0.043085
-experiment.peak.decay_beta_1 = 0.002867
-experiment.peak.broad_gauss_sigma_1 = 40
-experiment.peak.broad_lorentz_gamma_1 = 5
+experiment.peak_profile.cutoff_widths = 4.2
+experiment.instrument_profile.rise_alpha_1 = 0.2971
+experiment.instrument_profile.decay_beta_0 = 0.043085
+experiment.instrument_profile.decay_beta_1 = 0.002867
+experiment.instrument_profile.broad_gauss_sigma_1 = 40
+experiment.instrument_profile.broad_lorentz_gamma_1 = 5
 experiment.instrument.setup_twotheta_bank = 145.0
 experiment.instrument.calib_d_to_tof_linear = 6176.03076
 experiment.instrument.calib_d_to_tof_quadratic = -1.92194
@@ -134,8 +134,8 @@ project.display.pattern('polaris')
 # ### Peak widths
 
 # %%
-experiment.peak.broad_gauss_sigma_1.free = True
-experiment.peak.broad_lorentz_gamma_1.free = True
+experiment.instrument_profile.broad_gauss_sigma_1.free = True
+experiment.instrument_profile.broad_lorentz_gamma_1.free = True
 
 # %%
 project.analysis.fit()

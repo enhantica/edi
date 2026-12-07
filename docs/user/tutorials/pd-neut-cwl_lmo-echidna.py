@@ -56,16 +56,16 @@ project.experiments.add_from_data_path(
 )
 experiment = project.experiments['echidna']
 experiment.neutron_scattering_length = 'sears1992'
-experiment.peak.type = 'cwl-tch-pseudo-voigt-fcj'
+experiment.peak_profile.function = 'cwl_tch_pseudo_voigt_fcj'
 experiment.absorption.type = 'cylinder-hewat'
 experiment.instrument.name = 'ECHIDNA'
 experiment.instrument.facility = 'ANSTO'
-experiment.peak.broad_gauss_u = 0.1
-experiment.peak.broad_gauss_v = -0.3
-experiment.peak.broad_gauss_w = 0.4
-experiment.peak.asym_fcj_1 = 0.08
-experiment.peak.asym_fcj_2 = 0.08
-experiment.peak.cutoff_fwhm = 12
+experiment.instrument_profile.broad_gauss_u = 0.1
+experiment.instrument_profile.broad_gauss_v = -0.3
+experiment.instrument_profile.broad_gauss_w = 0.4
+experiment.instrument_profile.asym_fcj_sl = 0.08
+experiment.instrument_profile.asym_fcj_dl = 0.08
+experiment.peak_profile.cutoff_widths = 12
 experiment.instrument.setup_wavelength = 1.6215
 experiment.instrument.calib_sample_displacement = 0
 experiment.instrument.calib_sample_transparency = 0
@@ -175,9 +175,9 @@ project.display.pattern('echidna')
 
 # %%
 for parameter in (
-    experiment.peak.broad_gauss_u,
-    experiment.peak.broad_gauss_v,
-    experiment.peak.broad_gauss_w,
+    experiment.instrument_profile.broad_gauss_u,
+    experiment.instrument_profile.broad_gauss_v,
+    experiment.instrument_profile.broad_gauss_w,
     experiment.microstructure['lmo'].broad_lorentz_size,
 ):
     parameter.free = True

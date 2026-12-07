@@ -162,11 +162,11 @@ steps:
   action: Inspect the common peak profile.
   python: |-
     # One peak profile for the whole experiment, shared by both phases
-    print(experiment.peak.type)
-    print('broad_gauss_u', experiment.peak.broad_gauss_u.value)
-    print('broad_gauss_v', experiment.peak.broad_gauss_v.value)
-    print('broad_gauss_w', experiment.peak.broad_gauss_w.value)
-    print('mixing_eta_0', experiment.peak.mixing_eta_0.value)
+    print(experiment.peak_profile.function)
+    print('broad_gauss_u', experiment.instrument_profile.broad_gauss_u.value)
+    print('broad_gauss_v', experiment.instrument_profile.broad_gauss_v.value)
+    print('broad_gauss_w', experiment.instrument_profile.broad_gauss_w.value)
+    print('mixing_eta_0', experiment.peak_profile.mixing_eta_0.value)
   cli: '# one set of peak widths for the whole experiment, shared by both phases
 
     grep ''^_peak\.'' yap/experiments/spodi.edi'
@@ -179,7 +179,7 @@ steps:
     text: This model uses one **Peak profile** for both phases. They share the instrument contribution. Different crystallite
       sizes or strain could give the phases different widths.
     page: experiment
-    target: group.peak
+    target: group.peak_profile
     tab: basic
 - id: step-06
   action: Read the cylinder absorption correction.

@@ -104,10 +104,10 @@ experiment = project.experiments['hrpt']
 # %%
 experiment.instrument.setup_wavelength = 1.494
 experiment.instrument.calib_twotheta_offset = 0.3
-experiment.peak.broad_gauss_u = 0.08
-experiment.peak.broad_gauss_v = -0.1
-experiment.peak.broad_gauss_w = 0.1
-experiment.peak.cutoff_fwhm = 30
+experiment.instrument_profile.broad_gauss_u = 0.08
+experiment.instrument_profile.broad_gauss_v = -0.1
+experiment.instrument_profile.broad_gauss_w = 0.1
+experiment.peak_profile.cutoff_widths = 30
 
 # %% [markdown]
 # A flat background of five points, and the two ends of the pattern left out of the fit.
@@ -179,9 +179,9 @@ project.display.pattern('hrpt')
 
 # %%
 for parameter in (
-    experiment.peak.broad_gauss_u,
-    experiment.peak.broad_gauss_v,
-    experiment.peak.broad_gauss_w,
+    experiment.instrument_profile.broad_gauss_u,
+    experiment.instrument_profile.broad_gauss_v,
+    experiment.instrument_profile.broad_gauss_w,
     experiment.microstructure['lbco'].broad_lorentz_size,
 ):
     parameter.free = True

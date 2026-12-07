@@ -254,7 +254,7 @@ steps:
 
     print(''Scale:'', experiment.linked_structures[''nio''].scale)
 
-    print(''W:'', experiment.peak.broad_gauss_w, ''degrees squared'')
+    print(''W:'', experiment.instrument_profile.broad_gauss_w, ''degrees squared'')
 
     print(''Moment (μB):'', moment.crystalaxis_x, moment.crystalaxis_y, moment.crystalaxis_z)
 
@@ -270,7 +270,7 @@ steps:
     END {if (!found) exit 1}''
     nio/experiments/d20.edi
 
-    grep ''^_peak.broad_gauss_w '' nio/experiments/d20.edi
+    grep ''^_instrument_profile.broad_gauss_w '' nio/experiments/d20.edi
 
     # Fitted moment: Mx, My, Mz, symmetry form, then its size in μB
 
@@ -316,7 +316,7 @@ steps:
   - title: Read the fitted width term
     text: The fitted **W** is 0.4093(7) degrees squared. The simulated pattern used 0.4100 degrees squared.
     page: analysis
-    target: parameters.value@experiment.peak.broad_gauss_w
+    target: parameters.value@experiment.instrument_profile.broad_gauss_w
     tab: basic
   - title: Show the Magnetic moments parameters
     text: Choose **Magnetic moments** as the category filter above the **Parameters** table.

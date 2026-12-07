@@ -55,14 +55,14 @@ project.experiments.add_from_data_path(
 lab = project.experiments['lab']
 lab.xray_form_factor = 'it1992'
 lab.xray_dispersion = 'sasaki1989'
-lab.peak.type = 'cwl-pseudo-voigt-berar-baldinozzi'
+lab.peak_profile.function = 'cwl_pseudo_voigt_berar_baldinozzi'
 lab.background.type = 'chebyshev'
-lab.peak.broad_gauss_u = 0.02
-lab.peak.broad_gauss_v = -0.02
-lab.peak.broad_gauss_w = 0.008
-lab.peak.mixing_eta_0 = 0.5
-lab.peak.asym_beba_limit = 160
-lab.peak.cutoff_fwhm = 48
+lab.instrument_profile.broad_gauss_u = 0.02
+lab.instrument_profile.broad_gauss_v = -0.02
+lab.instrument_profile.broad_gauss_w = 0.008
+lab.peak_profile.mixing_eta_0 = 0.5
+lab.instrument_profile.asym_bb_limit = 160
+lab.peak_profile.cutoff_widths = 48
 lab.instrument.setup_wavelength = 1.54056
 lab.instrument.setup_wavelength_2 = 1.5444
 lab.instrument.setup_wavelength_2_to_1_ratio = 0.5
@@ -145,10 +145,10 @@ project.display.pattern('lab')
 
 # %%
 for parameter in (
-    lab.peak.broad_gauss_u,
-    lab.peak.broad_gauss_v,
-    lab.peak.broad_gauss_w,
-    lab.peak.mixing_eta_0,
+    lab.instrument_profile.broad_gauss_u,
+    lab.instrument_profile.broad_gauss_v,
+    lab.instrument_profile.broad_gauss_w,
+    lab.peak_profile.mixing_eta_0,
 ):
     parameter.free = True
 
@@ -163,8 +163,8 @@ project.display.pattern('lab')
 # ### Peak asymmetry
 
 # %%
-lab.peak.asym_beba_a0.free = True
-lab.peak.asym_beba_b0.free = True
+lab.instrument_profile.asym_bb_a0.free = True
+lab.instrument_profile.asym_bb_b0.free = True
 
 # %%
 project.analysis.fit()

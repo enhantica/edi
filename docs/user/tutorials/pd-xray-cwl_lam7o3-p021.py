@@ -56,13 +56,13 @@ project.experiments.add_from_data_path(
 experiment = project.experiments['p021']
 experiment.xray_form_factor = 'it1992'
 experiment.xray_dispersion = 'sasaki1989'
-experiment.peak.type = 'cwl-tch-pseudo-voigt'
+experiment.peak_profile.function = 'cwl_tch_pseudo_voigt'
 experiment.instrument.name = 'P02.1'
 experiment.instrument.facility = 'PETRA III'
-experiment.peak.broad_gauss_u = 0.04
-experiment.peak.broad_gauss_v = -0.01
-experiment.peak.broad_gauss_w = 0.001
-experiment.peak.cutoff_fwhm = 30
+experiment.instrument_profile.broad_gauss_u = 0.04
+experiment.instrument_profile.broad_gauss_v = -0.01
+experiment.instrument_profile.broad_gauss_w = 0.001
+experiment.peak_profile.cutoff_widths = 30
 experiment.instrument.setup_wavelength = 0.207109
 experiment.excluded_regions.create(start=0, end=2)
 experiment.excluded_regions.create(start=15, end=20)
@@ -166,9 +166,9 @@ project.display.pattern('p021')
 
 # %%
 for parameter in (
-    experiment.peak.broad_gauss_u,
-    experiment.peak.broad_gauss_v,
-    experiment.peak.broad_gauss_w,
+    experiment.instrument_profile.broad_gauss_u,
+    experiment.instrument_profile.broad_gauss_v,
+    experiment.instrument_profile.broad_gauss_w,
     experiment.microstructure['lam7o3'].broad_lorentz_strain,
 ):
     parameter.free = True

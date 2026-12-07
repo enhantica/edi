@@ -60,14 +60,14 @@ project.experiments.add_from_data_path(
     scattering_type='bragg',
 )
 experiment = project.experiments['d20']
-experiment.peak.type = 'cwl-tch-pseudo-voigt-fcj'
+experiment.peak_profile.function = 'cwl_tch_pseudo_voigt_fcj'
 experiment.absorption.type = 'cylinder-hewat'
 experiment.instrument.name = 'D20'
 experiment.instrument.facility = 'ILL'
-experiment.peak.broad_gauss_u = 0.273527
-experiment.peak.broad_gauss_v = -0.589718
-experiment.peak.broad_gauss_w = 0.413007
-experiment.peak.cutoff_fwhm = 8
+experiment.instrument_profile.broad_gauss_u = 0.273527
+experiment.instrument_profile.broad_gauss_v = -0.589718
+experiment.instrument_profile.broad_gauss_w = 0.413007
+experiment.peak_profile.cutoff_widths = 8
 experiment.absorption.mu_r = 0.230
 experiment.instrument.setup_wavelength = 1.87
 experiment.instrument.calib_twotheta_offset = 0.29433
@@ -101,8 +101,8 @@ experiment.background.create(position=150, intensity=230.6987)
 # %%
 project.analysis.aliases.create(id='biso_Co1', param=structure.atom_sites['Co1'].adp_iso)
 project.analysis.aliases.create(id='biso_Co2', param=structure.atom_sites['Co2'].adp_iso)
-project.analysis.aliases.create(id='sl', param=experiment.peak.asym_fcj_1)
-project.analysis.aliases.create(id='dl', param=experiment.peak.asym_fcj_2)
+project.analysis.aliases.create(id='sl', param=experiment.instrument_profile.asym_fcj_sl)
+project.analysis.aliases.create(id='dl', param=experiment.instrument_profile.asym_fcj_dl)
 project.analysis.constraints.create(id='biso_Co2', expression='biso_Co2 = biso_Co1')
 project.analysis.constraints.create(id='dl', expression='dl = sl')
 
@@ -199,9 +199,9 @@ project.display.pattern('d20')
 
 # %%
 for parameter in (
-    experiment.peak.broad_gauss_u,
-    experiment.peak.broad_gauss_v,
-    experiment.peak.broad_gauss_w,
+    experiment.instrument_profile.broad_gauss_u,
+    experiment.instrument_profile.broad_gauss_v,
+    experiment.instrument_profile.broad_gauss_w,
     experiment.microstructure['cosio'].broad_lorentz_size,
 ):
     parameter.free = True
@@ -220,7 +220,7 @@ project.display.pattern('d20')
 # freed; the other follows it by the project's constraint.
 
 # %%
-experiment.peak.asym_fcj_1.free = True
+experiment.instrument_profile.asym_fcj_sl.free = True
 
 # %%
 project.analysis.fit()

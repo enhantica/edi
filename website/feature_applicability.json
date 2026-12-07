@@ -29,42 +29,42 @@
    ["single crystal", "constant wavelength", "neutron"],
    ["single crystal", "time-of-flight", "neutron"]
   ],
-  "peak.type=cwl-gaussian": [
+  "peak_profile.function=cwl_gaussian": [
    ["powder", "constant wavelength", "neutron"],
    ["powder", "constant wavelength", "xray"],
    ["single crystal", "constant wavelength", "neutron"]
   ],
-  "peak.type=cwl-pseudo-voigt": [
+  "peak_profile.function=cwl_pseudo_voigt": [
    ["powder", "constant wavelength", "neutron"],
    ["powder", "constant wavelength", "xray"],
    ["single crystal", "constant wavelength", "neutron"]
   ],
-  "peak.type=cwl-pseudo-voigt-berar-baldinozzi": [
+  "peak_profile.function=cwl_pseudo_voigt_berar_baldinozzi": [
    ["powder", "constant wavelength", "neutron"],
    ["powder", "constant wavelength", "xray"],
    ["single crystal", "constant wavelength", "neutron"]
   ],
-  "peak.type=cwl-tch-pseudo-voigt": [
+  "peak_profile.function=cwl_tch_pseudo_voigt": [
    ["powder", "constant wavelength", "neutron"],
    ["powder", "constant wavelength", "xray"],
    ["single crystal", "constant wavelength", "neutron"]
   ],
-  "peak.type=cwl-tch-pseudo-voigt-fcj": [
+  "peak_profile.function=cwl_tch_pseudo_voigt_fcj": [
    ["powder", "constant wavelength", "neutron"],
    ["powder", "constant wavelength", "xray"],
    ["single crystal", "constant wavelength", "neutron"]
   ],
-  "peak.type=tof-jorgensen": [
+  "peak_profile.function=tof_jorgensen": [
    ["powder", "time-of-flight", "neutron"],
    ["powder", "time-of-flight", "xray"],
    ["single crystal", "time-of-flight", "neutron"]
   ],
-  "peak.type=tof-jorgensen-von-dreele": [
+  "peak_profile.function=tof_jorgensen_von_dreele": [
    ["powder", "time-of-flight", "neutron"],
    ["powder", "time-of-flight", "xray"],
    ["single crystal", "time-of-flight", "neutron"]
   ],
-  "peak.type=tof-pseudo-voigt": [
+  "peak_profile.function=tof_pseudo_voigt": [
    ["powder", "time-of-flight", "neutron"],
    ["powder", "time-of-flight", "xray"],
    ["single crystal", "time-of-flight", "neutron"]

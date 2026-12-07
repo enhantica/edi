@@ -57,15 +57,15 @@ project.experiments.add_from_data_path(
 )
 experiment = project.experiments['spodi']
 experiment.neutron_scattering_length = 'sears1992'
-experiment.peak.type = 'cwl-pseudo-voigt-berar-baldinozzi'
+experiment.peak_profile.function = 'cwl_pseudo_voigt_berar_baldinozzi'
 experiment.absorption.type = 'cylinder-hewat'
 experiment.instrument.name = 'SPODI'
 experiment.instrument.facility = 'FRM II'
-experiment.peak.broad_gauss_u = 0.04
-experiment.peak.broad_gauss_v = -0.05
-experiment.peak.broad_gauss_w = 0.1
-experiment.peak.mixing_eta_0 = 0.1
-experiment.peak.asym_beba_limit = 160
+experiment.instrument_profile.broad_gauss_u = 0.04
+experiment.instrument_profile.broad_gauss_v = -0.05
+experiment.instrument_profile.broad_gauss_w = 0.1
+experiment.peak_profile.mixing_eta_0 = 0.1
+experiment.instrument_profile.asym_bb_limit = 160
 experiment.instrument.setup_wavelength = 1.54816
 experiment.absorption.mu_r = 0.0221
 experiment.excluded_regions.create(start=0, end=4)
@@ -160,10 +160,10 @@ project.display.pattern('spodi')
 
 # %%
 for parameter in (
-    experiment.peak.broad_gauss_u,
-    experiment.peak.broad_gauss_v,
-    experiment.peak.broad_gauss_w,
-    experiment.peak.mixing_eta_0,
+    experiment.instrument_profile.broad_gauss_u,
+    experiment.instrument_profile.broad_gauss_v,
+    experiment.instrument_profile.broad_gauss_w,
+    experiment.peak_profile.mixing_eta_0,
 ):
     parameter.free = True
 
@@ -181,10 +181,10 @@ project.display.pattern('spodi')
 
 # %%
 for parameter in (
-    experiment.peak.asym_beba_a0,
-    experiment.peak.asym_beba_b0,
-    experiment.peak.asym_beba_a1,
-    experiment.peak.asym_beba_b1,
+    experiment.instrument_profile.asym_bb_a0,
+    experiment.instrument_profile.asym_bb_b0,
+    experiment.instrument_profile.asym_bb_a1,
+    experiment.instrument_profile.asym_bb_b1,
 ):
     parameter.free = True
 

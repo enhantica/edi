@@ -34,7 +34,7 @@ remaining divergence argued in
 ## Decision
 
 1. **One vocabulary, leaf-identical across four surfaces.** The categorised object tree
-   (`experiment.peak.broad_gauss_sigma_0`, `structure.cell.length_a`, …) is the identity-path
+   (`experiment.instrument_profile.broad_gauss_sigma_0`, `structure.cell.length_a`, …) is the identity-path
    grammar verbatim; `.edi` items are the specs' canonical `edi_names[0]`; crysta's free-label
    leaves match edi's field leaves (crysta keeps its own namespacing — bank and site prefixes).
    The schema-2 `.edi` epoch carries the format half.

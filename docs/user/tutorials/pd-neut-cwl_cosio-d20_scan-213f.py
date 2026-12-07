@@ -60,16 +60,16 @@ project.experiments.add_from_data_path(
     scattering_type='bragg',
 )
 experiment = project.experiments['d20']
-experiment.peak.type = 'cwl-tch-pseudo-voigt-fcj'
+experiment.peak_profile.function = 'cwl_tch_pseudo_voigt_fcj'
 experiment.absorption.type = 'cylinder-hewat'
 experiment.instrument.name = 'D20'
 experiment.instrument.facility = 'ILL'
-experiment.peak.broad_gauss_u = 0.273527
-experiment.peak.broad_gauss_v = -0.589718
-experiment.peak.broad_gauss_w = 0.413007
-experiment.peak.asym_fcj_1 = 0.0619
-experiment.peak.asym_fcj_2 = 0.0619
-experiment.peak.cutoff_fwhm = 8
+experiment.instrument_profile.broad_gauss_u = 0.273527
+experiment.instrument_profile.broad_gauss_v = -0.589718
+experiment.instrument_profile.broad_gauss_w = 0.413007
+experiment.instrument_profile.asym_fcj_sl = 0.0619
+experiment.instrument_profile.asym_fcj_dl = 0.0619
+experiment.peak_profile.cutoff_widths = 8
 experiment.absorption.mu_r = 0.230
 experiment.instrument.setup_wavelength = 1.87
 experiment.instrument.calib_twotheta_offset = 0.29433
@@ -184,9 +184,9 @@ project.display.pattern('d20')
 # 2.3 K values, as do the form factor's j2 term.
 
 # %%
-experiment.peak.broad_gauss_u.free = True
-experiment.peak.broad_gauss_v.free = True
-experiment.peak.broad_gauss_w.free = True
+experiment.instrument_profile.broad_gauss_u.free = True
+experiment.instrument_profile.broad_gauss_v.free = True
+experiment.instrument_profile.broad_gauss_w.free = True
 
 # %%
 project.analysis.fit()

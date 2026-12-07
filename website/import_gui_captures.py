@@ -68,10 +68,10 @@ LABELS.update({
         'Wavelength',
         'Enter the wavelength used for this measurement, in ångströms.',
     ),
-    'peak.type': ('Profile', 'Choose the peak-shape model for this measurement.'),
-    'peak.broad_gauss_u': ('U', 'Set the starting Gaussian width coefficient U.'),
-    'peak.broad_gauss_v': ('V', 'Set the starting Gaussian width coefficient V.'),
-    'peak.broad_gauss_w': ('W', 'Set the starting Gaussian width coefficient W.'),
+    'peak_profile.function': ('Profile', 'Choose the peak-shape model for this measurement.'),
+    'instrument_profile.broad_gauss_u': ('U', 'Set the starting Gaussian width coefficient U.'),
+    'instrument_profile.broad_gauss_v': ('V', 'Set the starting Gaussian width coefficient V.'),
+    'instrument_profile.broad_gauss_w': ('W', 'Set the starting Gaussian width coefficient W.'),
     'background_estimate.n_points': (
         'Number of points',
         'Choose the number of background anchors before estimating the baseline.',
@@ -148,7 +148,7 @@ LABELS.update({
         'Instrument',
         'Inspect the measurement conditions and calibration parameters.',
     ),
-    'group.peak': (
+    'group.peak_profile': (
         'Peak profile · Instrument',
         'Choose the peak shape and edit its profile parameters.',
     ),
@@ -179,7 +179,7 @@ LABELS.update({
         'Pattern updates during a scan',
         'Choose how often the display updates while a scan is fitted.',
     ),
-    'peak.cutoff_fwhm': (
+    'peak_profile.cutoff_widths': (
         'Peak cutoff',
         'Set the peak calculation window in multiples of the full width at half maximum.',
     ),

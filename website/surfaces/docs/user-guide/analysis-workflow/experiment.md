@@ -41,7 +41,7 @@ An experiment is saved as one `.edi` data block. The example below is `experimen
 ```edi
 data_cu_ka
 
-_edi.schema_version 3
+_edi.schema_version 6
 
 _experiment_type.sample_form powder
 _experiment_type.beam_mode "constant wavelength"
@@ -54,12 +54,12 @@ _scattering_source.xray_dispersion sasaki1989
 _instrument.setup_wavelength 1.54056
 _instrument.calib_twotheta_offset 0.
 
-_peak.type cwl-tch-pseudo-voigt
-_peak.broad_gauss_u 0.048457
-_peak.broad_gauss_v -0.083053
-_peak.broad_gauss_w 0.04
-_peak.broad_lorentz_x 0.
-_peak.broad_lorentz_y 0.049268
+_peak_profile.function cwl_tch_pseudo_voigt
+_instrument_profile.broad_gauss_u 0.048457
+_instrument_profile.broad_gauss_v -0.083053
+_instrument_profile.broad_gauss_w 0.04
+_instrument_profile.broad_lorentz_x 0.
+_instrument_profile.broad_lorentz_y 0.049268
 
 _data_range.two_theta_min 10.
 _data_range.two_theta_max 150.

@@ -51,14 +51,14 @@ rows:
   X-ray powder: [pd, xray, cwl]
   Neutron single crystal: [sc, neut]
   2D Rietveld fitting: [pd]
-  Gaussian and Lorentzian: {types: [pd, cwl], code: {peak.type: cwl-gaussian}}
-  Pseudo-Voigt · direct width and mixing: {types: [pd, cwl], code: {peak.type: cwl-pseudo-voigt}}
-  Thompson–Cox–Hastings pseudo-Voigt: {types: [pd, cwl], code: {peak.type: cwl-tch-pseudo-voigt}}
-  Bérar–Baldinozzi asymmetry: {types: [pd, cwl], code: {peak.type: cwl-pseudo-voigt-berar-baldinozzi}}
-  Finger–Cox–Jephcoat axial asymmetry: {types: [pd, cwl], code: {peak.type: cwl-tch-pseudo-voigt-fcj}}
-  Jorgensen · Gaussian pulse convolution: {types: [pd, tof], code: {peak.type: tof-jorgensen}}
-  Jorgensen–Von Dreele · mixed profile: {types: [pd, tof], code: {peak.type: tof-jorgensen-von-dreele}}
-  Symmetric pseudo-Voigt: {types: [pd, tof], code: {peak.type: tof-pseudo-voigt}}
+  Gaussian and Lorentzian: {types: [pd, cwl], code: {peak_profile.function: cwl_gaussian}}
+  Pseudo-Voigt · direct width and mixing: {types: [pd, cwl], code: {peak_profile.function: cwl_pseudo_voigt}}
+  Thompson–Cox–Hastings pseudo-Voigt: {types: [pd, cwl], code: {peak_profile.function: cwl_tch_pseudo_voigt}}
+  Bérar–Baldinozzi asymmetry: {types: [pd, cwl], code: {peak_profile.function: cwl_pseudo_voigt_berar_baldinozzi}}
+  Finger–Cox–Jephcoat axial asymmetry: {types: [pd, cwl], code: {peak_profile.function: cwl_tch_pseudo_voigt_fcj}}
+  Jorgensen · Gaussian pulse convolution: {types: [pd, tof], code: {peak_profile.function: tof_jorgensen}}
+  Jorgensen–Von Dreele · mixed profile: {types: [pd, tof], code: {peak_profile.function: tof_jorgensen_von_dreele}}
+  Symmetric pseudo-Voigt: {types: [pd, tof], code: {peak_profile.function: tof_pseudo_voigt}}
   Gaussian and Lorentzian width terms: [pd, tof]
   Ikeda–Carpenter pulse profile: [pd, tof]
   Wavelength and CW zero offset: [cwl]

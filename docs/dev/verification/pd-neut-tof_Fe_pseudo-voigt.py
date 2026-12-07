@@ -1,7 +1,7 @@
 # %% [markdown]
 # # Fe — powder neutron TOF — pseudo-Voigt profile
 #
-# Verifies the simple **non-convoluted** time-of-flight pseudo-Voigt (`tof-pseudo-voigt`,
+# Verifies the simple **non-convoluted** time-of-flight pseudo-Voigt (`tof_pseudo_voigt`,
 # FullProf `Npr` = 7): the TCH pseudo-Voigt at the Bragg time of flight, with the
 # Jorgensen-Von Dreele Gaussian (`sigma_0..2`) and Lorentzian (`gamma_0..2`) widths, and no
 # back-to-back exponentials. The data are ferrite (BEER, ESS) on a 90° bank.
@@ -95,14 +95,14 @@ excluded_rows = '\n'.join(
 experiment = ExperimentFactory.from_cif_str(f"""data_fe
 _edi.schema_version 3
 _scattering_source.neutron_scattering_length sears1992
-_peak.type tof-pseudo-voigt
-_peak.cutoff_fwhm {FULLPROF_WDT}
-_peak.broad_gauss_sigma_0 {FULLPROF_SIGMA_0}
-_peak.broad_gauss_sigma_1 {FULLPROF_SIGMA_1}
-_peak.broad_gauss_sigma_2 {FULLPROF_SIGMA_2}
-_peak.broad_lorentz_gamma_0 {FULLPROF_GAMMA_0}
-_peak.broad_lorentz_gamma_1 {FULLPROF_GAMMA_1}
-_peak.broad_lorentz_gamma_2 {FULLPROF_GAMMA_2}
+_peak_profile.function tof_pseudo_voigt
+_peak_profile.cutoff_widths {FULLPROF_WDT}
+_instrument_profile.broad_gauss_sigma_0 {FULLPROF_SIGMA_0}
+_instrument_profile.broad_gauss_sigma_1 {FULLPROF_SIGMA_1}
+_instrument_profile.broad_gauss_sigma_2 {FULLPROF_SIGMA_2}
+_instrument_profile.broad_lorentz_gamma_0 {FULLPROF_GAMMA_0}
+_instrument_profile.broad_lorentz_gamma_1 {FULLPROF_GAMMA_1}
+_instrument_profile.broad_lorentz_gamma_2 {FULLPROF_GAMMA_2}
 _instrument.calib_d_to_tof_offset {FULLPROF_ZERO}
 _instrument.calib_d_to_tof_linear {FULLPROF_DTT1}
 _instrument.calib_d_to_tof_quadratic {FULLPROF_DTT2}
