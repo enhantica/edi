@@ -2865,7 +2865,10 @@ NB_MODULE(_edi, m) {
                 return reply;
             };
         }
-        edi::online::fill_linked_data(project, sources, python_transport(transport), range_transport);
+        // A series read in blocks stays served for this project until its next fill, so the fit that follows reads
+        // its points; the GIL guards the map.
+        static std::map<const edi::Project*, std::shared_ptr<const void>> serving;
+        serving[&project] = edi::online::fill_linked_data(project, sources, python_transport(transport), range_transport).serving;
     }, "project"_a, "sources"_a, "transport"_a, "ranges"_a = nb::none());
     m.def("_sha256_hex", [](const nb::bytes& bytes) { return edi::online::sha256_hex(std::string_view(bytes.c_str(), bytes.size())); },
           "bytes"_a);

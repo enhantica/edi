@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #pragma once
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
 #include "edi/online_fetch.hpp"
+#include "edi/online_link.hpp"
 
 namespace edi {
 class Project;
@@ -25,8 +27,44 @@ namespace edi::online {
 /// file that does not match its link. A web-linked HDF5 series with a block table (`blocks_digest`) is read block by
 /// block through `ranges` when the host serves ranges, each block checked against the table, and otherwise
 /// downloaded whole (I7).
-void fill_linked_data(Project& project, const std::vector<std::string>& sources, const Transport& transport,
-                      const RangeTransport& ranges = {});
+struct PreparedData;
+PreparedData fill_linked_data(Project& project, const std::vector<std::string>& sources, const Transport& transport,
+                              const RangeTransport& ranges = {});
+
+/// Where a collection entry's bytes come from: each interface reads collections its own way (the app also from its
+/// bundled examples), and everything after the bytes arrive is prepare_linked_data's. `file` gives the one file of
+/// entry `id` named `name` (empty: its only file); `members` lists a several-file entry; `member` reads one member.
+/// A reply that is not ok with `outage` set means the source could not be reached.
+struct CollectionFile {
+    Reply reply;
+    std::string name;  // the file's name in the entry, which the cache keeps it under
+};
+struct CollectionReader {
+    std::function<CollectionFile(const std::string& id, const std::string& name)> file;
+    std::function<std::vector<ListedFile>(const std::string& id)> members;
+    std::function<MemberReply(const std::string& id, const ListedFile& member)> member;
+};
+/// The reader of the collections at `sources` (an index, then each entry's files), through `transport`.
+CollectionReader collection_reader(const std::vector<std::string>& sources, const Transport& transport);
+
+/// What prepare_linked_data left each linked experiment reading from: `files[i]`, the verified cache file experiment
+/// `i` was read from (empty when it links none, or holds its data and its copy has gone), `scan_folder` a linked scan's
+/// verified folder, `series_file` a linked HDF5 series' file (whole, or the sparse copy it is served from).
+struct PreparedData {
+    std::vector<std::string> files;
+    std::string scan_folder;
+    std::string series_file;
+    bool served = false;
+    std::shared_ptr<const void> serving;  // keeps a series read in blocks served; hold it while reading its points
+};
+
+/// The one way linked data reaches a fit, a view, a load or a copy (ADR-0130), whatever the interface: every call
+/// checks what the cache holds against the project's links, whether or not the experiment already holds its data,
+/// fetches what is missing or no longer matches (by range for a series with a block table), keeps it in the cache,
+/// and prepares it (each experiment's data, the scan's folder, the series' template). `files` reads the collections,
+/// `transport` web addresses, `ranges` byte ranges. Throws as fill_linked_data does.
+PreparedData prepare_linked_data(Project& project, const CollectionReader& files, const Transport& transport,
+                                 const RangeTransport& ranges = {});
 
 /// A web-linked HDF5 series served block by block from its sparse copy in the cache (I7): `path` to read it at, and
 /// `no_ranges`, set once the host answers a range request with anything but that range, after which the caller reads
@@ -34,13 +72,22 @@ void fill_linked_data(Project& project, const std::vector<std::string>& sources,
 struct ServedSeries {
     std::string path;
     std::shared_ptr<bool> no_ranges;
+    std::shared_ptr<const void> serving;  // the path is served while this lives (nexus::serve_blocks)
 };
 /// Serves `experiment`'s linked series (its `_data_source.url`, `digest` and `blocks_digest`) from the cache entry's
 /// sparse copy named `name`, given the text of its block table: each block a read needs comes from the copy while it
 /// matches the table, else through `ranges`, checked against the table before HDF5 sees it and written back into the
-/// copy. Nothing when the table does not belong to the link. The serving lasts until nexus::stop_serving.
+/// copy. Nothing when the table does not belong to the link. The serving lasts while the answer's `serving` lives.
 std::optional<ServedSeries> serve_series_blocks(const BraggPdExperiment& experiment, const std::string& name,
                                                 const std::string& text, const RangeTransport& ranges);
+
+/// What a load route or Download has just fetched, kept in the cache by the same path (ADR-0130). keep_fetched_file
+/// copies `local` into the entry of `digest` as `name`, checked against the digest, and answers where it is kept;
+/// keep_fetched_series also keeps a web-linked series' block table and answers its digest for the link;
+/// keep_fetched_files keeps a scan's files, each checked against `members` and the list against the link.
+std::string keep_fetched_file(const std::string& digest, const std::string& name, const std::string& local);
+std::string keep_fetched_series(const std::string& digest, const std::string& name, const std::string& kept);
+std::string keep_fetched_files(const DataLink& link, std::vector<ListedFile> members, const MemberFetch& fetch);
 
 /// The name a web-linked file is kept under in its cache entry: the experiment's data file name, else the address's
 /// last segment, else `data`. Every interface keeps and looks it up by this one name.

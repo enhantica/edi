@@ -4,7 +4,10 @@
 
 #include <QObject>
 
+#include <chrono>
+#include <functional>
 #include <memory>
+#include <string>
 
 #include "edi/online_fetch.hpp"
 
@@ -40,6 +43,16 @@ class RangeFetcher : public QObject {
     // Any other read there (a fit in the single-thread browser build) gets an answer that the source cannot be
     // reached now, an ordinary error, instead of an exception it does not expect.
     void setWaitable(bool waitable);
+
+    // Any other request that must start on the GUI thread (a collection read, a whole file), made blocking the same
+    // way: `begin` runs there and calls its argument once with the answer. A read on another thread waits for it, up
+    // to `wait`; a read on the GUI thread gets RangePending and asks again after rangeArrived(), when the answer kept
+    // under `key` is taken. Null when it cannot be asked (closed, not waitable, or no answer in time). Like the
+    // transport, it may outlive this object.
+    using Answered = std::function<void(std::shared_ptr<const void>)>;
+    using Await = std::function<std::shared_ptr<const void>(
+        const std::string& key, const std::function<void(Answered)>& begin, std::chrono::milliseconds wait)>;
+    Await awaiter();
 
    signals:
     void rangeArrived();

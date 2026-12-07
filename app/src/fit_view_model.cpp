@@ -626,6 +626,12 @@ void FitViewModel::discardNativePreparation(std::uint64_t token) noexcept {
     if (native_completion_serial_ == token && !nativeRunning()) native_completion_ = {};
 }
 void FitViewModel::startNative(std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt) {
+    // This entrance starts at once and cannot wait for a download: a project whose linked data is not here refuses.
+    // It fits single and joint fits only, whose data was checked when it was read into the project.
+    if (owner_.needsCollectionData()) {
+        emit refused(tr("Download the project's linked data before this fit"));
+        return;
+    }
     if (!attempt) attempt = beginAttempt();
     const auto token = prepareNativeCompletion(std::move(completion), attempt);
     const QPointer<FitViewModel> self(this);
@@ -643,14 +649,17 @@ void FitViewModel::startNativeSequence(edi::FitSequenceOptions options,
 
 void FitViewModel::start() {
     const QPointer<FitViewModel> self(this);
+    // Set only by the preparation this start asked for, and taken here, so every other start prepares again.
+    const bool prepared = std::exchange(data_prepared_, false);
     // With nothing free there is nothing to fit: refused before it starts, so it never reports Failed.
     if (!native_completion_ && !running_ && !project_.anything_to_fit()) {
         emit refused(tr("Select at least one free parameter"));
         return;
     }
-    // Data from a data collection that is not here yet is downloaded first (edi ADR-0069); the fit starts when it has
-    // arrived, unless something else started or the project changed meanwhile (the fetch's own operation).
-    if (!native_completion_ && owner_.needsCollectionData()) {
+    // Linked data is prepared first, every time (edi ADR-0069, ADR-0130): downloaded when it is not here, and checked
+    // again when it is, so a file changed in the cache since never reaches the fit. The fit starts once that is
+    // done, unless something else started or the project changed meanwhile (the fetch's own operation).
+    if (!native_completion_ && !prepared && owner_.hasOnlineLinks()) {
         if (waiting_for_data_) return;  // one wait at a time
         const auto waiting = ++collection_wait_;
         const quint64 revision = owner_.revision();
@@ -671,7 +680,9 @@ void FitViewModel::start() {
                 emit self->refused(tr("The project changed while its data was downloaded: start the fit again"));
                 return;
             }
-            if (!self->owner_.needsCollectionData()) self->start();
+            if (self->owner_.needsCollectionData()) return;
+            self->data_prepared_ = true;
+            self->start();
         });
         return;
     }

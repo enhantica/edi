@@ -12,6 +12,7 @@
 #include "run_log.hpp"
 
 #include <QtConcurrent/QtConcurrentRun>
+#include <QThread>
 #include <QThreadPool>
 #include <QFutureWatcher>
 #include <QCoreApplication>
@@ -41,6 +42,7 @@
 #include <limits>
 #include <string_view>
 #include <algorithm>
+#include <chrono>
 #include <iterator>
 #include <numeric>
 #include <memory>
@@ -246,13 +248,6 @@ QString collection_cache_file(const edi::ExperimentBase& experiment) {
     }
 }
 
-// Whether `bytes` are the file the experiment names (its SHA-256 digest); an experiment naming none takes any.
-bool digest_matches(const edi::ExperimentBase& experiment, const QByteArray& bytes) {
-    return experiment.data_digest.empty() ||
-           QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex() ==
-               QByteArray::fromStdString(experiment.data_digest).toLower();
-}
-
 // The source a linked experiment downloads its one file from: its collection entry, else its web address (ADR-0130),
 // an HDF5 series' whole file included. Empty for an experiment that downloads nothing that way: no such link, or a
 // linked scan's template.
@@ -281,10 +276,7 @@ QString link_downloaded(edi::BraggPdExperiment& bank, const CollectionOrigin& or
     if (size_error) return QCoreApplication::translate("ProjectViewModel", "%1 could not be read: choose Copy data into the project").arg(shown);
     try {
         const std::string digest = origin.digest.isEmpty() ? edi::online::file_sha256(local) : origin.digest.toLower().toStdString();
-        const std::string name = shown.toStdString();
-        const std::string staged = edi::online::staging_file(digest, name);
-        std::filesystem::copy_file(local, staged, std::filesystem::copy_options::overwrite_existing);
-        edi::online::publish_staged(digest, name, digest, staged);
+        edi::online::keep_fetched_file(digest, shown.toStdString(), local);
         bank.data_url = origin.url.toStdString();
         bank.data_digest = digest;
         bank.data_bytes = static_cast<std::uint64_t>(bytes);
@@ -302,20 +294,6 @@ bool fill_from_file(edi::BraggPdExperiment& experiment, const QString& file) {
         return true;
     } catch (const std::exception&) {
         return false;
-    }
-}
-
-// The verified copy of a linked file the app fetched before, if the shared cache still holds it (edi ADR-0069,
-// ADR-0130). Read only when the data is needed (a fit, Download), never when the project opens (I4).
-std::optional<std::string> cached_copy(const edi::ExperimentBase& experiment) {
-    if (!edi::online::is_digest(experiment.data_digest)) return std::nullopt;
-    try {
-        const std::string name = cached_name(experiment);
-        auto cached = edi::online::cached_file(experiment.data_digest, name, experiment.data_digest);
-        if (!cached) cached = edi::online::adopt_legacy(experiment.data_digest, name);
-        return cached;
-    } catch (const std::exception&) {
-        return std::nullopt;
     }
 }
 
@@ -640,7 +618,8 @@ ProjectViewModel::~ProjectViewModel() {
     // A load still reading finishes in the background; its result finds this object gone and only cleans up.
     if (pending_load_) pending_load_->cancelled->store(true);
     pending_load_.reset();
-    if (!served_series_.empty()) edi::nexus::stop_serving(served_series_);
+    serving_.reset();
+    edi::online::hold_cache_entries(this, {});
     // No delivery after this: the fit and the preview first, then the worker, which waits for the job in flight.
     if (fit_ != nullptr) {
         fit_->close();
@@ -2275,6 +2254,9 @@ QString ProjectViewModel::includeDataInto(edi::Project& written, const QString& 
             edi::online::clear_data_link(experiment);
             experiment.data_path = (folder + QLatin1Char('/') + QString::fromStdString(leaf)).toStdString();
             experiment.data_member = member;
+            // The copy keeps the identity of the content it holds, which was just checked (P11), as a series copied
+            // in when it was loaded does.
+            experiment.data_digest = copied;
             series_copies.push_back(target);
             continue;
         }
@@ -2673,13 +2655,11 @@ void ProjectViewModel::completeServedSeries(std::function<void(const QString&)> 
         const std::string name = edi::online::linked_cache_name(*series);
         std::string whole;
         try {
-            const std::string staged = edi::online::staging_file(digest, name);
-            std::filesystem::copy_file(path, staged, std::filesystem::copy_options::overwrite_existing);
-            whole = edi::online::publish_staged(digest, name, digest, staged);
+            whole = edi::online::keep_fetched_file(digest, name, path);
         } catch (const std::exception& error) {
             return fail(QString::fromUtf8(error.what()));
         }
-        edi::nexus::stop_serving(path);
+        serving_.reset();
         served_series_.clear();
         for (std::size_t i = 0; i < project_->experiments.size(); ++i) {
             if (project_->experiments[i].get() != series) continue;
@@ -2688,81 +2668,6 @@ void ProjectViewModel::completeServedSeries(std::function<void(const QString&)> 
         if (done) done({});
     };
     (*attempt)();
-}
-
-bool ProjectViewModel::fillSeriesInBlocks(const edi::ExperimentBase* target, const BlocksDone& done) {
-    const auto index_of = [this](const edi::ExperimentBase* wanted) -> std::optional<std::size_t> {
-        for (std::size_t i = 0; i < project_->experiments.size(); ++i)
-            if (project_->experiments[i].get() == wanted) return i;
-        return std::nullopt;
-    };
-    const std::optional<std::size_t> found = index_of(target);
-    if (!found) return false;
-    const edi::BraggPdExperiment& experiment = *project_->experiments[*found];
-    if (experiment.data_member.empty() || experiment.data_url.empty() || experiment.data_blocks_digest.empty())
-        return false;
-    if (range_fetcher_ == nullptr) range_fetcher_ = new RangeFetcher(this);
-    const std::string name = edi::online::linked_cache_name(experiment);
-    const QPointer<ProjectViewModel> self(this);
-    // With the table's text: serve the sparse copy, then read the template, fetching each block it needs as it asks.
-    const auto serve = [this, self, target, name, index_of, done](const std::string& text) {
-        if (!self || retired_) return;
-        const std::optional<std::size_t> now = index_of(target);
-        if (!now) return done(false, false, tr("The experiment the data was for is no longer in the project"));
-        const std::optional<edi::online::ServedSeries> served =
-            edi::online::serve_series_blocks(*project_->experiments[*now], name, text, range_fetcher_->transport());
-        if (!served) return done(false, true, {});
-        auto attempt = std::make_shared<std::function<void()>>();
-        *attempt = [this, self, target, name, served = *served, index_of, done, attempt] {
-            if (!self || retired_) return;
-            const std::optional<std::size_t> at = index_of(target);
-            if (!at) {
-                edi::nexus::stop_serving(served.path);
-                return done(false, false, tr("The experiment the data was for is no longer in the project"));
-            }
-            bool filled = false;
-            range_fetcher_->setWaitable(true);
-            const auto unwait = qScopeGuard([this] { range_fetcher_->setWaitable(false); });
-            try {
-                filled = fillCollectionData(*at, QString::fromStdString(served.path));
-            } catch (const RangePending&) {
-                // A block is on its way: read again when it is here.
-                auto once = std::make_shared<QMetaObject::Connection>();
-                *once = connect(range_fetcher_, &RangeFetcher::rangeArrived, this, [once, attempt] {
-                    QObject::disconnect(*once);
-                    (*attempt)();
-                });
-                return;
-            }
-            if (filled) {
-                served_series_ = served.path;
-                return done(true, false, {});
-            }
-            edi::nexus::stop_serving(served.path);
-            project_->linked_series_file.clear();
-            if (*served.no_ranges) return done(false, true, {});
-            done(false, false, tr("%1 could not be read in blocks").arg(QString::fromStdString(name)));
-        };
-        (*attempt)();
-    };
-    // The table: from the cache when this computer enrolled the address, else from beside the file on its host.
-    if (const std::optional<std::string> cached =
-            edi::online::cached_file(experiment.data_digest, name + ".blocks", experiment.data_blocks_digest)) {
-        QFile file(QString::fromStdString(*cached));
-        if (file.open(QIODevice::ReadOnly)) {
-            serve(file.readAll().toStdString());
-            return true;
-        }
-    }
-    QString address = QString::fromStdString(experiment.data_url);
-    if (const qsizetype query = address.indexOf(QRegularExpression(QStringLiteral("[?#]"))); query >= 0) address.truncate(query);
-    fetch_url(this, table_network_, QUrl(address + QStringLiteral(".blocks")),
-              [self, serve, done](const QByteArray& bytes, const QString& error, bool) {
-                  if (!self) return;
-                  if (!error.isEmpty()) return done(false, true, {});  // no table there: the file is read whole
-                  serve(bytes.toStdString());
-              });
-    return true;
 }
 
 void ProjectViewModel::publishFilledData() {
@@ -2837,120 +2742,207 @@ void ProjectViewModel::fetchCollectionData(std::function<void(const QString&)> d
     const QPointer<ProjectViewModel> self(this);
     fetchCollectionFor({collectionTargets(), [self, done = std::move(done)](const QString& error) {
                             if (!self || self->retired_) return;
-                            edi::Project& project = self->scan_template_ ? *self->scan_template_ : *self->project_;
-                            // A linked series' cached file is checked again too, for the same reason: a copy that
-                            // changed goes, and the series is read again from its source.
-                            if (const edi::BraggPdExperiment* series = edi::hdf5_series_experiment(project);
-                                error.isEmpty() && series != nullptr && !project.linked_series_file.empty() &&
-                                (!series->collection_id.empty() || !series->data_url.empty()) &&
-                                project.linked_series_file != self->served_series_) {
-                                std::string found;
-                                try {
-                                    found = edi::online::file_sha256(project.linked_series_file);
-                                } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): unreadable fails the match
-                                }
-                                if (found != QString::fromStdString(series->data_digest).toLower().toStdString()) {
-                                    const std::string stale = project.linked_series_file;
-                                    std::error_code ignored;
-                                    std::filesystem::remove(stale, ignored);
-                                    // The template and the live project may both hold the copy: neither keeps it
-                                    // or the series it was read into.
-                                    for (edi::Project* held : {self->scan_template_ ? &*self->scan_template_ : nullptr,
-                                                               self->project_.get()}) {
-                                        if (held == nullptr || held->linked_series_file != stale) continue;
-                                        held->linked_series_file.clear();
-                                        for (const auto& experiment : held->experiments)
-                                            if (!experiment->data_member.empty()) experiment->data.reset();
-                                    }
-                                    self->fetchCollectionData(done);
-                                    return;
-                                }
-                            }
-                            if (!error.isEmpty() || edi::linked_scan_experiment(project) == nullptr) {
-                                if (done) done(error);
-                                return;
-                            }
-                            // The scan's files are checked again before every fit: the fit lists their folder, so
-                            // a file changed or added there since it was last checked must not reach it.
-                            project.linked_scan_folder.clear();
-                            if (self->scan_template_) self->project_->linked_scan_folder.clear();
-                            self->prepareLinkedScan(done);
+                            if (done) done(error);
                         }});
 }
 
-namespace {
-struct NeedsDownload {};
-}  // namespace
+bool ProjectViewModel::hasOnlineLinks() const {
+    const edi::Project& project = scan_template_ ? *scan_template_ : *project_;
+    return edi::linked_scan_experiment(project) != nullptr ||
+           std::any_of(project.experiments.begin(), project.experiments.end(),
+                       [](const auto& experiment) { return !download_source(*experiment).empty(); });
+}
 
 bool ProjectViewModel::linkedScanPending() const {
     const edi::Project& project = scan_template_ ? *scan_template_ : *project_;
     return edi::linked_scan_experiment(project) != nullptr && project.linked_scan_folder.empty();
 }
 
-std::optional<QString> ProjectViewModel::prepareLinkedScanFromCache() {
-    if (!linkedScanPending()) return QString();
-    edi::Project& target = scan_template_ ? *scan_template_ : *project_;
-    try {
-        edi::prepare_scan(
-            target, []() -> std::vector<edi::online::ListedFile> { throw NeedsDownload{}; },
-            [](const edi::online::ListedFile&) { return edi::online::MemberReply{}; });
-    } catch (const NeedsDownload&) {
-        return std::nullopt;
-    } catch (const std::exception& refusal) {
-        return QString::fromUtf8(refusal.what());
-    }
-    if (scan_template_) project_->linked_scan_folder = target.linked_scan_folder;
-    return QString();
+namespace {
+// What the app's collection and scan fetchers answer, kept for the core path's blocking reads.
+struct FetchedBytes {
+    QByteArray bytes;
+    QString error;
+};
+struct FetchedScan {
+    std::shared_ptr<const edi_app::ScanFiles> files;
+    QString error;
+};
+// A whole file or a collection read may take a while; a block has its own bound in the range reader.
+constexpr std::chrono::minutes kWholeWait{30};
+}  // namespace
+
+void ProjectViewModel::prepareLinkedData(const std::function<void(const QString& error, bool filled)>& done) {
+    if (range_fetcher_ == nullptr) range_fetcher_ = new RangeFetcher(this);
+    const edi::Project& target = scan_template_ ? *scan_template_ : *project_;
+    // What it runs for: the experiments by identity and link, so a project edited meanwhile is not filled from them.
+    std::vector<std::pair<const edi::ExperimentBase*, std::string>> ran;
+    for (const auto& experiment : target.experiments)
+        ran.emplace_back(experiment.get(), download_source(*experiment) + '\x1f' + experiment->data_digest);
+    auto copy = std::make_shared<edi::Project>(target);
+    const QPointer<ProjectViewModel> self(this);
+    const RangeFetcher::Await await = range_fetcher_->awaiter();
+    // The bytes come from the app's own readers, started on the GUI thread; everything after is the core's.
+    edi::online::CollectionReader reader;
+    reader.file = [self, await](const std::string& id, const std::string& name) {
+        edi::online::CollectionFile out;
+        const std::string own = QFileInfo(QString::fromStdString(name)).fileName().toStdString();
+        out.name = edi::admitted_name(own) ? own : std::string("data");
+        const auto answer = std::static_pointer_cast<const FetchedBytes>(await(
+            "file\x1f" + id, [self, id](const RangeFetcher::Answered& answered) {
+                if (!self || !self->collection_fetcher_) {
+                    answered(std::make_shared<const FetchedBytes>(FetchedBytes{{}, tr("The data collections are not available")}));
+                    return;
+                }
+                self->collection_fetcher_(QString::fromStdString(id), [answered](const QByteArray& bytes, const QString& error) {
+                    answered(std::make_shared<const FetchedBytes>(FetchedBytes{bytes, error}));
+                });
+            }, kWholeWait));
+        if (answer == nullptr || !answer->error.isEmpty()) {
+            out.reply.error = answer ? answer->error.toStdString() : id + ": no answer in time";
+            out.reply.outage = true;
+            return out;
+        }
+        out.reply.ok = true;
+        out.reply.bytes.assign(answer->bytes.constData(), static_cast<std::size_t>(answer->bytes.size()));
+        return out;
+    };
+    // The scan's files arrive together: listed once, then each member taken from that answer.
+    auto scan = std::make_shared<std::shared_ptr<const FetchedScan>>();
+    const auto scan_of = [self, await, scan](const std::string& id) -> const FetchedScan& {
+        if (*scan == nullptr) {
+            *scan = std::static_pointer_cast<const FetchedScan>(await(
+                "scan\x1f" + id, [self, id](const RangeFetcher::Answered& answered) {
+                    if (!self || !self->scan_files_fetcher_) {
+                        answered(std::make_shared<const FetchedScan>(FetchedScan{nullptr, tr("The data collections are not available")}));
+                        return;
+                    }
+                    self->scan_files_fetcher_(QString::fromStdString(id),
+                                              [answered](std::shared_ptr<const ScanFiles> files, const QString& error) {
+                                                  answered(std::make_shared<const FetchedScan>(FetchedScan{std::move(files), error}));
+                                              });
+                }, kWholeWait));
+            if (*scan == nullptr) *scan = std::make_shared<const FetchedScan>(FetchedScan{nullptr, tr("no answer in time")});
+        }
+        return **scan;
+    };
+    reader.members = [scan_of](const std::string& id) {
+        const FetchedScan& fetched = scan_of(id);
+        if (fetched.files == nullptr || !fetched.error.isEmpty())
+            throw edi::online::Unreachable(id + ": " + (fetched.error.isEmpty() ? std::string("not available") : fetched.error.toStdString()));
+        return fetched.files->members;
+    };
+    reader.member = [scan_of](const std::string& id, const edi::online::ListedFile& member) {
+        edi::online::MemberReply reply;
+        const FetchedScan& fetched = scan_of(id);
+        if (fetched.files == nullptr) {
+            reply.error = fetched.error.toStdString();
+            reply.outage = true;
+        } else if (const auto found = fetched.files->bytes.find(member.name); found != fetched.files->bytes.end()) {
+            reply.ok = true;
+            reply.bytes = found->second;
+        } else {
+            reply.error = "it was not downloaded";
+        }
+        return reply;
+    };
+    // A web address through the same reader: the session's fetcher reads http(s) addresses itself.
+    const edi::online::Transport transport = [reader](const std::string& url) {
+        return reader.file(url, std::string()).reply;
+    };
+    const edi::online::RangeTransport ranges = range_fetcher_->transport();
+    const QPointer<RangeFetcher> fetcher(range_fetcher_);
+    // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the lambda; the analyzer does not follow libc++'s release of it
+    edi_app::run_in_background([self, copy, ran, reader, transport, ranges, fetcher, done] {
+        edi::online::PreparedData prepared;
+        QString error;
+        bool pending = false;
+        {
+            // On the GUI thread (the single-thread browser build) a read that is not here yet comes back as
+            // RangePending, and the whole preparation runs again once it has come: what it checked is kept.
+            const bool gui = QThread::currentThread() == QCoreApplication::instance()->thread();
+            if (gui && fetcher) fetcher->setWaitable(true);
+            const auto unwait = qScopeGuard([gui, fetcher] {
+                if (gui && fetcher) fetcher->setWaitable(false);
+            });
+            try {
+                prepared = edi::online::prepare_linked_data(*copy, reader, transport, ranges);
+            } catch (const RangePending&) {
+                pending = true;
+            } catch (const edi::online::Unreachable& problem) {
+                error = tr("The linked data could not be downloaded: %1").arg(QString::fromUtf8(problem.what()));
+            } catch (const std::exception& problem) {
+                error = QString::fromUtf8(problem.what());
+            }
+        }
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, ran, prepared, error, pending, fetcher, done] {
+            if (!self || self->retired_) return;
+            if (pending) {
+                if (!fetcher) return done(tr("The project is closed"), false);
+                auto once = std::make_shared<QMetaObject::Connection>();
+                *once = QObject::connect(fetcher, &RangeFetcher::rangeArrived, self, [self, once, done] {
+                    QObject::disconnect(*once);
+                    if (self && !self->retired_) self->prepareLinkedData(done);
+                });
+                return;
+            }
+            if (!error.isEmpty()) return done(error, false);
+            bool filled = false;
+            const QString refused = self->applyPreparedData(ran, prepared, filled);
+            if (!self || self->retired_) return;
+            done(refused, filled);
+        }, Qt::QueuedConnection);
+    });
 }
 
-void ProjectViewModel::prepareLinkedScan(std::function<void(const QString&)> done) {
-    if (const std::optional<QString> cached = prepareLinkedScanFromCache()) {
-        if (cached->isEmpty()) publishPreparedScan();
-        if (done && !retired_) done(*cached);
-        return;
+QString ProjectViewModel::applyPreparedData(const std::vector<std::pair<const edi::ExperimentBase*, std::string>>& ran,
+                                            const edi::online::PreparedData& prepared, bool& filled) {
+    edi::Project& target = scan_template_ ? *scan_template_ : *project_;
+    QString changed = tr("The project changed while its data was downloaded");
+    if (target.experiments.size() != ran.size() || prepared.files.size() != ran.size()) return changed;
+    for (std::size_t i = 0; i < ran.size(); ++i) {
+        const edi::ExperimentBase& now = *target.experiments[i];
+        if (&now != ran[i].first || download_source(now) + '\x1f' + now.data_digest != ran[i].second) return changed;
     }
-    const edi::BraggPdExperiment& scan = *edi::linked_scan_experiment(scan_template_ ? *scan_template_ : *project_);
-    if (!scan_files_fetcher_) {
-        if (done) done(tr("The data collections are not available"));
-        return;
+    // A series served block by block stays served from its sparse copy while this project holds the handle; one
+    // read whole needs no serving.
+    serving_ = prepared.serving;
+    served_series_ = prepared.served ? prepared.series_file : std::string();
+    // Held while this project is open, so cache upkeep and Clear in Preferences keep what it reads from.
+    std::vector<std::string> digests;
+    for (const auto& experiment : target.experiments) digests.push_back(experiment->data_digest);
+    edi::online::hold_cache_entries(this, digests);
+    for (edi::Project* held : {&target, project_.get()}) {
+        held->linked_series_file = prepared.series_file;
+        held->linked_scan_folder = prepared.scan_folder;
     }
-    // A collection entry, or a folder's web address (P4, P5).
-    const QString id = QString::fromStdString(scan.collection_id.empty() ? scan.data_url : scan.collection_id);
-    const std::string digest = scan.data_digest;
-    const QPointer<ProjectViewModel> self(this);
-    scan_files_fetcher_(id, [self, id, digest, done](const std::shared_ptr<const ScanFiles>& files, const QString& error) {
-        if (!self || self->retired_) return;
-        const auto tell = [&](const QString& outcome) {
-            if (done) done(outcome);
-        };
-        if (!error.isEmpty()) return tell(tr("%1 could not be downloaded: %2").arg(id, error));
-        if (!self->linkedScanPending()) return tell({});  // another request prepared it meanwhile
-        edi::Project& target = self->scan_template_ ? *self->scan_template_ : *self->project_;
-        const edi::BraggPdExperiment* now = edi::linked_scan_experiment(target);
-        if (now->collection_id != id.toStdString() || now->data_digest != digest)
-            return tell(tr("The project changed while its data was downloaded"));
+    // The scan was prepared on a copy: the template experiment here reads its dataset from the prepared folder, as
+    // a copied scan's does.
+    if (const edi::BraggPdExperiment* scan = edi::linked_scan_experiment(target);
+        scan != nullptr && !prepared.scan_folder.empty() && target.experiments.size() == 1 &&
+        !target.sequential_fit.template_file.empty() && !edi::holds_measured_data(*scan)) {
         try {
-            edi::prepare_scan(
-                target, [files] { return files->members; },
-                [files](const edi::online::ListedFile& member) {
-                    edi::online::MemberReply reply;
-                    if (const auto found = files->bytes.find(member.name); found != files->bytes.end()) {
-                        reply.ok = true;
-                        reply.bytes = found->second;
-                    } else {
-                        reply.error = "it was not downloaded";
-                    }
-                    return reply;
-                });
+            edi::set_scan_template_file(target, target.sequential_fit.template_file);
         } catch (const std::exception& refusal) {
-            return tell(QString::fromUtf8(refusal.what()));
+            return QString::fromUtf8(refusal.what());
         }
-        if (self->scan_template_) self->project_->linked_scan_folder = target.linked_scan_folder;
-        self->publishPreparedScan();
-        // Publishing emits signals whose handlers may delete the view model.
-        if (self.isNull() || self->retired_) return;
-        tell({});
-    });
+    }
+    for (std::size_t i = 0; i < ran.size() && i < project_->experiments.size(); ++i) {
+        if (prepared.files[i].empty() || edi::holds_measured_data(*project_->experiments[i])) continue;
+        if (!fillCollectionData(i, QString::fromStdString(prepared.files[i])))
+            return tr("%1 could not be read").arg(QString::fromStdString(download_source(*project_->experiments[i])));
+        filled = true;
+    }
+    const QPointer<ProjectViewModel> self(this);
+    if (!prepared.scan_folder.empty()) {
+        publishPreparedScan();
+        filled = false;  // published already
+    } else if (filled) {
+        publishFilledData();
+        filled = false;
+    }
+    if (!self || retired_) return {};
+    return {};
 }
 
 void ProjectViewModel::publishPreparedScan() {
@@ -2980,11 +2972,6 @@ void ProjectViewModel::fetchCollectionFor(CollectionWaiter waiter) {
         (covered ? collection_waiters_ : collection_later_).push_back(std::move(waiter));
         return;
     }
-    // What is still to be filled: a target that already holds its data is not fetched again.
-    std::vector<CollectionTarget> unfilled;
-    for (const CollectionTarget& target : waiter.targets)
-        if (!collectionTargetsFilled({target})) unfilled.push_back(target);
-    auto wanted = std::make_shared<std::vector<CollectionTarget>>(unfilled);
     collection_fetch_targets_ = waiter.targets;
     collection_waiters_.push_back(std::move(waiter));
     collection_fetching_ = true;
@@ -3021,69 +3008,12 @@ void ProjectViewModel::fetchCollectionFor(CollectionWaiter waiter) {
             fetchCollectionFor(std::move(next));
         }
     };
-    auto filledAny = std::make_shared<bool>(false);
-    auto step = std::make_shared<std::function<void()>>();
-    *step = [this, current, wanted, step, settle, filledAny] {
+    // Every request runs the one preparation, even when each target already holds its data: the cache is checked
+    // again, and a copy changed since is fetched again before anything reads it.
+    prepareLinkedData([current, settle](const QString& error, bool filled) {
         if (!current()) return;
-        if (wanted->empty()) return settle({}, true);
-        const CollectionTarget next = wanted->front();
-        wanted->erase(wanted->begin());
-        // From the shared cache when it still holds the verified file: nothing is downloaded again.
-        const auto waiting = std::find_if(project_->experiments.begin(), project_->experiments.end(),
-                                          [&next](const auto& each) { return each.get() == next.experiment; });
-        if (waiting != project_->experiments.end()) {
-            if (const std::optional<std::string> cached = cached_copy(**waiting);
-                cached && fillCollectionData(static_cast<std::size_t>(waiting - project_->experiments.begin()),
-                                             QString::fromStdString(*cached))) {
-                *filledAny = true;
-                return (*step)();
-            }
-        }
-        const auto fetch_whole = [this, current, next, step, settle, filledAny] {
-        if (!collection_fetcher_) return settle(tr("The data collections are not available"), *filledAny);
-        collection_fetcher_(next.id, [this, current, next, step, settle, filledAny](const QByteArray& bytes,
-                                                                                     const QString& error) {
-            if (!current()) return;  // another project: this one fills nothing
-            // The target itself, wherever it is now; changed or gone, it is not filled.
-            const auto found = std::find_if(project_->experiments.begin(), project_->experiments.end(),
-                                            [&next](const auto& held) { return held.get() == next.experiment; });
-            if (found == project_->experiments.end() || QString::fromStdString(download_source(**found)) != next.id ||
-                QString::fromStdString((*found)->data_digest) != next.digest)
-                return settle(tr("The project changed while its data was downloaded"), *filledAny);
-            const auto index = static_cast<std::size_t>(found - project_->experiments.begin());
-            const auto& experiment = **found;
-            if (!error.isEmpty()) return settle(tr("%1 could not be downloaded: %2").arg(next.id, error), *filledAny);
-            if (!digest_matches(experiment, bytes))
-                return settle(tr("%1 is not the file the project names: its digest differs").arg(next.id), *filledAny);
-            QString file;
-            try {
-                file = QString::fromStdString(edi::online::publish_file(experiment.data_digest, cached_name(experiment),
-                                                                        experiment.data_digest,
-                                                                        std::string_view(bytes.constData(), static_cast<std::size_t>(bytes.size()))));
-            } catch (const std::exception&) {
-                return settle(tr("%1 could not be kept in the app's cache").arg(next.id), *filledAny);
-            }
-            if (!fillCollectionData(index, file)) return settle(tr("%1 could not be read").arg(next.id), *filledAny);
-            *filledAny = true;
-            (*step)();
-        });
-        };
-        // A web-linked series with a block table reads only the blocks it needs (ADR-0130 §5); without one, or from a
-        // host that serves no ranges, it is read whole.
-        if (fillSeriesInBlocks(next.experiment, [current, step, settle, filledAny, fetch_whole](
-                                                    bool filled, bool read_whole, const QString& error) {
-                if (!current()) return;
-                if (filled) {
-                    *filledAny = true;
-                    return (*step)();
-                }
-                if (read_whole) return fetch_whole();
-                settle(error, *filledAny);
-            }))
-            return;
-        fetch_whole();
-    };
-    (*step)();
+        settle(error, filled);
+    });
 }
 
 void ProjectViewModel::downloadCollectionData() {
@@ -3553,15 +3483,30 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         return std::nullopt;
     }();
     if (series) {
-        if (copy && project.path.empty())
-            return refuse(tr("%1 holds a series of %2 patterns: save the project first to copy it in, or choose Keep "
-                             "linked").arg(fileName(files.front())).arg(series->points()));
         if (base.experiments.size() != 1)
             return refuse(tr("A scan fits one experiment; this project holds %1. Keep only the template experiment to "
                              "load a series").arg(base.experiments.size()));
+        // Copied into an unsaved project: kept under its working data folder, made now if it has none, as a copied
+        // folder scan is; the first save moves it with the project.
+        std::string copyRoot = project.path;
+        std::string freshRoot;
+        if (copy && copyRoot.empty()) {
+            copyRoot = project.scan_data_root;
+            if (copyRoot.empty()) {
+                try {
+                    freshRoot = edi::fresh_archive_directory("scan-data");
+                } catch (const std::exception& problem) {
+                    return refuse(tr("%1 could not be copied: %2").arg(fileName(files.front()), QString::fromUtf8(problem.what())));
+                }
+                copyRoot = freshRoot;
+            }
+        }
+        const auto dropFresh = qScopeGuard([&freshRoot] {
+            if (!freshRoot.empty()) edi::remove_archive_directory(freshRoot);
+        });
         QString scanFolder = QStringLiteral("scans/") + QString::fromStdString(source.name.value());
-        if (!project.path.empty()) {
-            const QDir root(QString::fromStdString(project.path));
+        if (!copyRoot.empty()) {
+            const QDir root(QString::fromStdString(copyRoot));
             for (int n = 2; root.exists(scanFolder); ++n)
                 scanFolder = QStringLiteral("scans/%1_%2").arg(QString::fromStdString(source.name.value())).arg(n);
         }
@@ -3574,12 +3519,13 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             if (copy) {
                 // Copied into the project (P11): the file under scans/<name>/, read from there as a local series; a
                 // download keeps the digest its link was checked against.
-                const std::filesystem::path folder = std::filesystem::path(project.path) / scanFolder.toStdString();
+                const std::filesystem::path folder = std::filesystem::path(copyRoot) / scanFolder.toStdString();
                 const std::string leaf = std::filesystem::path(path).filename().string();
                 std::filesystem::create_directories(folder);
                 std::filesystem::copy_file(path, folder / leaf, std::filesystem::copy_options::overwrite_existing);
                 if (!origins.isEmpty()) read.experiment.data_digest = origins.front().digest.toStdString();
                 read.experiment.data_path = scanFolder.toStdString() + "/" + leaf;
+                if (project.path.empty()) next.scan_data_root = copyRoot;
             } else if (origins.isEmpty()) {
                 read.experiment.data_path = declared_folder(project.path, files.front().toLocalFile()).toStdString();
             } else {
@@ -3590,16 +3536,11 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
                 const std::string digest = read.experiment.data_digest;
                 const bool web = !read.experiment.data_url.empty();
                 const std::string name = web ? edi::online::linked_cache_name(read.experiment) : cached_name(read.experiment);
-                std::optional<std::string> cached = edi::online::cached_file(digest, name, digest);
-                if (!cached) {
-                    const std::string staged = edi::online::staging_file(digest, name);
-                    std::filesystem::copy_file(path, staged, std::filesystem::copy_options::overwrite_existing);
-                    cached = edi::online::publish_staged(digest, name, digest, staged);
-                }
-                next.linked_series_file = *cached;
+                const std::string cached = edi::online::keep_fetched_file(digest, name, path);
+                next.linked_series_file = cached;
                 // The one full download enrols the address for reads in blocks: its table goes beside the file and
                 // the link names it (ADR-0130 §5), so a later read fetches only the blocks a fit asks for.
-                if (web) read.experiment.data_blocks_digest = edi::online::enroll_blocks(digest, name, *cached);
+                if (web) read.experiment.data_blocks_digest = edi::online::keep_fetched_series(digest, name, cached);
             }
             read.experiment.data_member = series->signal;
             std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> kept{std::make_shared<edi::BraggPdExperiment>(std::move(read.experiment))};
@@ -3615,6 +3556,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         }
         const auto count = static_cast<qlonglong>(series->points());
         const QString name = fileName(files.front());
+        freshRoot.clear();  // the project now keeps it
         return stage(std::move(next), {0}, {path},
                      [this, self, count, name] {
                          if (self && !retired_) qCInfo(lcApp, "%lld patterns linked as a series from %s", count, qPrintable(name));
@@ -3786,7 +3728,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             link.digest = edi::online::file_list_digest(members);
             link.bytes = static_cast<long long>(total);
             link.file_count = static_cast<long long>(members.size());
-            folder = edi::online::prepare_files(link, members, [&downloaded](const edi::online::ListedFile& member) {
+            folder = edi::online::keep_fetched_files(link, members, [&downloaded](const edi::online::ListedFile& member) {
                 edi::online::MemberReply reply;
                 std::ifstream in(downloaded.at(member.name), std::ios::binary);
                 reply.bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());

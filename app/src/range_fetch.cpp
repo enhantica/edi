@@ -45,6 +45,8 @@ struct RangeFetcher::State {
     std::mutex lock;
     std::map<Key, edi::online::RangeReply> answers;  // for reads on the GUI thread, taken when asked again
     std::set<Key> pending;
+    std::map<std::string, std::shared_ptr<const void>> awaited;  // the same for await()
+    std::set<std::string> awaiting;
     bool waitable = false;  // read and written on the owner's thread only
 
     // Runs on the owner's thread.
@@ -117,6 +119,46 @@ RangeFetcher::~RangeFetcher() {
 }
 
 void RangeFetcher::setWaitable(bool waitable) { state_->waitable = waitable; }
+
+RangeFetcher::Await RangeFetcher::awaiter() {
+    return [state = state_](const std::string& key, const std::function<void(Answered)>& begin,
+                            std::chrono::milliseconds wait) -> std::shared_ptr<const void> {
+    if (QThread::currentThread() == state->thread) {
+        {
+            const std::lock_guard guard(state->lock);
+            if (const auto found = state->awaited.find(key); found != state->awaited.end()) {
+                std::shared_ptr<const void> answer = std::move(found->second);
+                state->awaited.erase(found);
+                return answer;
+            }
+            if (!state->waitable) return nullptr;
+            if (!state->awaiting.insert(key).second) throw RangePending{};
+        }
+        begin([state, key](std::shared_ptr<const void> answer) {
+            {
+                const std::lock_guard guard(state->lock);
+                state->awaiting.erase(key);
+                state->awaited[key] = std::move(answer);
+            }
+            if (state->owner) emit state->owner->rangeArrived();
+        });
+        throw RangePending{};
+    }
+    // Another thread waits for the GUI thread to ask. An answer arriving after the wait ended is dropped.
+    auto promise = std::make_shared<std::promise<std::shared_ptr<const void>>>();
+    auto once = std::make_shared<std::once_flag>();
+    std::future<std::shared_ptr<const void>> future = promise->get_future();
+    const QPointer<RangeFetcher> owner = state->owner;
+    if (owner == nullptr) return nullptr;
+    const bool queued = QMetaObject::invokeMethod(owner, [begin, promise, once] {
+        begin([promise, once](std::shared_ptr<const void> answer) {
+            std::call_once(*once, [&] { promise->set_value(std::move(answer)); });
+        });
+    }, Qt::QueuedConnection);
+    if (!queued || future.wait_for(wait) != std::future_status::ready) return nullptr;
+    return future.get();
+    };
+}
 
 edi::online::RangeTransport RangeFetcher::transport() {
     return [state = state_](const std::string& url, std::uint64_t first, std::uint64_t last) {

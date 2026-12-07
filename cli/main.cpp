@@ -107,8 +107,9 @@ void fit(const std::string& source, const std::string& output, bool dry,
     auto project = edi::load_project(source, [](const std::string& warning) {
         std::cerr << "edi fit: " << warning << '\n';
     });
-    // Linked collection data is read from the shared cache, or downloaded once (ADR-0130).
-    edi::online::fill_linked_data(
+    // Linked collection data is read from the shared cache, or downloaded once (ADR-0130). A series read in blocks
+    // stays served while `prepared` lives, through the fit.
+    const edi::online::PreparedData prepared = edi::online::fill_linked_data(
         project, edi::online::sources_for("", "EDI_COLLECTION", edi::online::default_collection_sources()),
         edi_cli::fetch, edi_cli::fetch_range);
     const bool from_archive = project.path.empty();

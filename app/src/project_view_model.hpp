@@ -23,6 +23,7 @@
 #include "data_load_values.hpp"
 #include "magnetic_values.hpp"
 #include "edi/io.hpp"
+#include "edi/linked_data.hpp"
 #include <atomic>
 #include <functional>
 #include <map>
@@ -842,6 +843,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString pendingCollectionData() const;
     /// Whether an experiment's data comes from a data collection and is not here yet (edi ADR-0069).
     bool needsCollectionData() const;
+    // Whether any experiment links its data to a collection entry or a web address: a fit then prepares it first,
+    // every time (ADR-0130).
+    bool hasOnlineLinks() const;
     /// Fetches that data, from the app's cache or else the collection, checks each file's digest and fills the
     /// experiments; `done` gets empty or why not. Each call is an operation of its own: a later one, or the project's
     /// retirement, keeps an earlier one from filling or answering.
@@ -1920,13 +1924,18 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     RangeFetcher* range_fetcher_ = nullptr;
     QNetworkAccessManager* table_network_ = nullptr;
     std::string served_series_;
+    std::shared_ptr<const void> serving_;  // keeps served_series_ served (nexus::serve_blocks)
     // A linked scan whose files are not in the data cache yet (ADR-0130).
     bool linkedScanPending() const;
-    // Prepare a linked scan from the data cache with no network: nullopt when its files must be downloaded, else
-    // empty (prepared, or nothing to prepare) or why it was refused.
-    std::optional<QString> prepareLinkedScanFromCache();
-    // Prepare it, downloading its files when the cache does not hold them; `done` gets empty or why not.
-    void prepareLinkedScan(std::function<void(const QString&)> done);
+    // The app's one way to its linked data (ADR-0130): edi::online::prepare_linked_data, the path the command line and
+    // Python take, run off the GUI thread on a copy of the project and then applied to it. Every call checks the
+    // cache again, whatever the project already holds; `done` hears why not (empty on success) and whether anything
+    // was filled.
+    void prepareLinkedData(const std::function<void(const QString& error, bool filled)>& done);
+    // Applies what prepare_linked_data left the copy reading from, if the experiments it ran for are still the
+    // project's, with the same links; else why not.
+    QString applyPreparedData(const std::vector<std::pair<const edi::ExperimentBase*, std::string>>& ran,
+                              const edi::online::PreparedData& prepared, bool& filled);
     // The scan lists its datasets from the prepared folder, and the template shows the data it took.
     void publishPreparedScan();
     quint64 collection_fetch_ = 0;  // the collection data fetch under way: only it fills or answers
@@ -1956,12 +1965,6 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // whose digest was checked; whether it filled.
     QString collectionCacheFile(const edi::ExperimentBase& experiment) const;
     bool fillCollectionData(std::size_t index, const QString& file);
-    // Fills experiment `target`, a web-linked HDF5 series with a block table, by reading only the blocks its template
-    // needs; a fit reads the rest as it goes. False when it has no table to read in blocks. Otherwise `done` hears
-    // `filled`, or `whole` when the table does not match or the host serves no ranges (the caller then reads the
-    // file whole), or the error.
-    using BlocksDone = std::function<void(bool filled, bool whole, const QString& error)>;
-    bool fillSeriesInBlocks(const edi::ExperimentBase* target, const BlocksDone& done);
     // Fetches every block of the series read in blocks that is not here yet, checks the whole file against its
     // digest and keeps it in the cache as the whole file, which the series then reads: what Download, a save that
     // copies the series and a fit that cannot wait for the network (the single-thread browser build) need. `done`

@@ -100,6 +100,23 @@ they are needed.
    NeXus layer, and opens as a `.zip` project does (ADR-0052). Save as embeds linked data per link kind through
    ADR-0088's "Measured data" row.
 
+9. **One path to linked data.** `edi::online::prepare_linked_data` (`core/include/edi/linked_data.hpp`) is the only
+   code that serves a series in blocks, prepares a linked scan's folder or writes the cache. Each interface brings
+   only its bytes: a `CollectionReader` for collection entries (the app's also reads its bundled examples), a
+   transport for web addresses and one for ranges. Every fit start, view, Download and copy calls it, in the app as
+   on the command line and in Python, whether or not the project already holds its data:
+   - a cached file, a folder's member list or a series is checked again on each call, and anything changed is
+     fetched again before a reader sees it;
+   - a single pattern already in memory keeps it when its copy has gone, since nothing reads that file again;
+   - a series read in blocks is served while the caller holds the handle `serve_blocks` returns, and a sparse copy
+     nothing serves is never opened as an ordinary file.
+
+   The app runs it off the GUI thread on a copy of the project and applies the result. The single-thread web build
+   runs it on the page's thread, where a read that has not arrived ends the run, which starts again once it has.
+   An open project holds its cache entries (`hold_cache_entries`), so upkeep and Clear keep them. Load routes keep
+   what they fetched through `keep_fetched_file`, `keep_fetched_series` and `keep_fetched_files`, the same checks.
+   `tools/checks/linked_data_owner.py` refuses a call of the serving, scan or cache functions anywhere else.
+
 ## Consequences
 
 - A project can stay small while its data lives on the web, and still opens offline once its data is cached.

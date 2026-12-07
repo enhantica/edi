@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <filesystem>
 #include <fstream>
 #include <map>
 #include <memory>
@@ -57,7 +58,7 @@ std::optional<ServedSeries> serve_series_blocks(const BraggPdExperiment& experim
     std::string copy = block_copy(digest, name, table->bytes);
     // Set when the host answers a range request with anything but that range: the file is then read whole.
     auto no_ranges = std::make_shared<bool>(false);
-    nexus::serve_blocks(copy, table->bytes, table->block,
+    nexus::Serving serving = nexus::serve_blocks(copy, table->bytes, table->block,
                         [copy, table, no_ranges, ranges, url = experiment.data_url,
                          who = experiment.name](std::uint64_t index) -> std::string {
         if (index >= table->blocks.size()) throw std::invalid_argument(url + ": block " + std::to_string(index) + " is past the file");
@@ -87,7 +88,7 @@ std::optional<ServedSeries> serve_series_blocks(const BraggPdExperiment& experim
         out.write(answer.reply.bytes.data(), static_cast<std::streamsize>(count));
         return answer.reply.bytes;
     });
-    return ServedSeries{copy, no_ranges};
+    return ServedSeries{copy, no_ranges, std::move(serving)};
 }
 
 namespace {
@@ -98,8 +99,8 @@ namespace {
 // the table before libhdf5 sees it. Only what is read is fetched: the layout here, then the points a fit, a view or
 // a template read asks for, in their own order, so a canceled or resumed fit fetches nothing it does not read.
 // Nothing, so the caller reads the file whole, when no table matches or the host does not serve the first range asked.
-std::optional<std::string> read_blocks(const BraggPdExperiment& experiment, const std::string& name,
-                                       const Transport& transport, const RangeTransport& ranges) {
+std::optional<ServedSeries> read_blocks(const BraggPdExperiment& experiment, const std::string& name,
+                                        const Transport& transport, const RangeTransport& ranges) {
     const std::string& digest = experiment.data_digest;
     const std::string table_name = name + ".blocks";
     std::string text;
@@ -123,11 +124,12 @@ std::optional<std::string> read_blocks(const BraggPdExperiment& experiment, cons
     try {
         nexus::layout(served->path);
     } catch (...) {
-        nexus::stop_serving(served->path);
-        if (*served->no_ranges) return std::nullopt;
+        const bool whole = *served->no_ranges;
+        served.reset();  // its handle goes, so the copy is no longer served
+        if (whole) return std::nullopt;
         throw;
     }
-    return served->path;
+    return served;
 }
 
 // A scan linked by a folder's web address (P4, P5: a GitHub folder at its commit, or a folder an HTTP server lists):
@@ -200,6 +202,21 @@ void prepare_web_scan(Project& project, const BraggPdExperiment& scan, const Tra
 
 }  // namespace
 
+std::string keep_fetched_file(const std::string& digest, const std::string& name, const std::string& local) {
+    if (const std::optional<std::string> held = cached_file(digest, name, digest)) return *held;
+    const std::string staged = staging_file(digest, name);
+    std::filesystem::copy_file(local, staged, std::filesystem::copy_options::overwrite_existing);
+    return publish_staged(digest, name, digest, staged);
+}
+
+std::string keep_fetched_series(const std::string& digest, const std::string& name, const std::string& kept) {
+    return enroll_blocks(digest, name, kept);
+}
+
+std::string keep_fetched_files(const DataLink& link, std::vector<ListedFile> members, const MemberFetch& fetch) {
+    return prepare_files(link, std::move(members), fetch);
+}
+
 std::string linked_cache_name(const BraggPdExperiment& experiment) {
     std::string name = experiment.data_file;
     if (name.empty() || !admitted_name(name)) {
@@ -210,8 +227,75 @@ std::string linked_cache_name(const BraggPdExperiment& experiment) {
     return admitted_name(name) ? name : std::string("data");
 }
 
-void fill_linked_data(Project& project, const std::vector<std::string>& sources, const Transport& transport,
-                      const RangeTransport& ranges) {
+CollectionReader collection_reader(const std::vector<std::string>& sources, const Transport& transport) {
+    // The index is read once, and only for a file the cache lacks.
+    auto index = std::make_shared<std::optional<Index>>();
+    // read_index puts the source that answered first; the files are then read from there too.
+    auto bases = std::make_shared<std::vector<std::string>>(sources);
+    const auto entry_of = [index, bases, transport](const std::string& id) -> const Entry& {
+        if (!*index) *index = parse_index(read_index(*bases, transport));
+        const Entry* entry = find(**index, id);
+        if (entry == nullptr || entry->files.empty())
+            throw std::invalid_argument("which the collection does not list");
+        return *entry;
+    };
+    CollectionReader reader;
+    reader.file = [entry_of, bases, transport](const std::string& id, const std::string& own) {
+        const Entry& entry = entry_of(id);
+        // An entry of several files: the experiment's own file, by its name.
+        auto listed = entry.files.begin();
+        if (entry.files.size() > 1) {
+            listed = std::find_if(entry.files.begin(), entry.files.end(), [&](const File& f) {
+                return !own.empty() && (f.path == own || f.path.ends_with("/" + own));
+            });
+            if (listed == entry.files.end())
+                throw std::invalid_argument("which does not list its file '" + own + "'");
+        }
+        CollectionFile out;
+        out.name = file_name(*listed);
+        File file = *listed;
+        file.sha256.clear();  // the link's digest decides, checked by the caller
+        try {
+            out.reply.bytes = read_through(FileRead(*bases, file), transport);
+            out.reply.ok = true;
+        } catch (const Unreachable& error) {
+            out.reply.error = error.what();
+            out.reply.outage = true;
+        }
+        return out;
+    };
+    reader.members = [entry_of](const std::string& id) { return entry_members(entry_of(id)); };
+    reader.member = [entry_of, bases, transport](const std::string& id, const ListedFile& member) {
+        MemberReply reply;
+        const Entry& listed = entry_of(id);
+        const auto file = std::find_if(listed.files.begin(), listed.files.end(), [&](const File& f) {
+            return f.path == member.name || f.path.ends_with("/" + member.name);
+        });
+        if (file == listed.files.end()) {
+            reply.error = "the collection entry does not list it";
+            return reply;
+        }
+        try {
+            reply.bytes = read_through(FileRead(*bases, *file), transport);
+            reply.ok = true;
+        } catch (const Unreachable& error) {
+            reply.error = error.what();
+            reply.outage = true;
+        } catch (const std::exception& error) {
+            reply.error = error.what();
+        }
+        return reply;
+    };
+    return reader;
+}
+
+PreparedData fill_linked_data(Project& project, const std::vector<std::string>& sources, const Transport& transport,
+                              const RangeTransport& ranges) {
+    return prepare_linked_data(project, collection_reader(sources, transport), transport, ranges);
+}
+
+PreparedData prepare_linked_data(Project& project, const CollectionReader& files, const Transport& transport,
+                                 const RangeTransport& ranges) {
     // Once this read is done, however it ends, the cache is held to its limit; this project's entries stay.
     struct HoldCache {
         const Project& project;
@@ -230,165 +314,116 @@ void fill_linked_data(Project& project, const std::vector<std::string>& sources,
             }
         }
     } const hold{project};
-    std::optional<Index> index;
-    std::vector<std::string> bases = sources;
+    PreparedData prepared;
+    prepared.files.resize(project.experiments.size());
     std::string unreachable;
-    for (auto& held : project.experiments) {
-        BraggPdExperiment& experiment = *held;
-        if (holds_measured_data(experiment)) continue;
-        // A linked scan's template reads its data from the scan's prepared files (prepare_scan). A linked HDF5 series
-        // fetches its whole file like a single linked file, checked against the digest; the HDF5 reader then reads
-        // its points from there.
+    const auto note = [&unreachable](const std::string& what) { unreachable += (unreachable.empty() ? "" : "; ") + what; };
+    for (std::size_t at = 0; at < project.experiments.size(); ++at) {
+        BraggPdExperiment& experiment = *project.experiments[at];
+        // A linked scan's template reads its data from the scan's prepared files (prepare_scan).
         if (experiment.data_file_count && *experiment.data_file_count > 1) continue;
-        if (!experiment.data_member.empty() && experiment.collection_id.empty() && experiment.data_url.empty())
-            continue;
-        if (!experiment.data_url.empty()) {
-            if (!is_digest(experiment.data_digest))
-                throw std::invalid_argument("experiment '" + experiment.name +
-                                            "' links a web address without a SHA-256 digest");
-            // The cache is keyed by the digest; the name is the file's own, else the address's last segment.
-            const std::string name = linked_cache_name(experiment);
-            const bool held_before = cache_has_entry(experiment.data_digest);
-            std::optional<std::string> path = cached_file(experiment.data_digest, name, experiment.data_digest);
-            if (!path && ranges && !experiment.data_member.empty() && !experiment.data_blocks_digest.empty()) {
-                try {
-                    path = read_blocks(experiment, name, transport, ranges);
-                } catch (const Unreachable& error) {
-                    unreachable += (unreachable.empty() ? "" : "; ") + experiment.data_url + ": " + error.what();
-                    continue;
-                }
-            }
-            if (!path) {
-                const Reply reply = transport(experiment.data_url);
-                if (!reply.ok) {
-                    if (!reply.outage)
-                        throw std::invalid_argument("experiment '" + experiment.name + "': " + experiment.data_url +
-                                                    ": " + reply.error);
-                    unreachable += (unreachable.empty() ? "" : "; ") + experiment.data_url + ": " +
-                                   (held_before ? std::string(kDamaged) : std::string()) + reply.error;
-                    continue;
-                }
-                if (sha256_hex(reply.bytes) != lower_digest(experiment.data_digest))
-                    throw std::invalid_argument("experiment '" + experiment.name + "': the data at " +
-                                                experiment.data_url + " no longer matches the SHA-256 checksum the project saved");
-                path = publish_file(experiment.data_digest, name, experiment.data_digest, reply.bytes);
-            }
-            if (!experiment.data_member.empty()) project.linked_series_file = *path;
-            read_linked_file(experiment, *path);
-            continue;
-        }
-        if (experiment.collection_id.empty()) continue;
+        const bool web = !experiment.data_url.empty();
+        if (!web && experiment.collection_id.empty()) continue;
+        const std::string what = web ? experiment.data_url : experiment.collection_id;
         if (!is_digest(experiment.data_digest))
-            throw std::invalid_argument("experiment '" + experiment.name +
-                                        "' links a collection entry without a SHA-256 digest");
-        std::optional<std::string> path;
+            throw std::invalid_argument("experiment '" + experiment.name + "' links " +
+                                        (web ? "a web address" : "a collection entry") + " without a SHA-256 digest");
+        // A series' points are read from its file after this, so its copy is checked every time; a single file's data
+        // is read here once, so an experiment that holds it keeps it when the copy has gone.
+        const bool series = !experiment.data_member.empty();
+        const bool held = holds_measured_data(experiment);
         const bool held_before = cache_has_entry(experiment.data_digest);
-        // The file's own name comes with the project; the index is read only for a file the cache lacks.
-        if (!experiment.data_file.empty() && admitted_name(experiment.data_file)) {
-            path = cached_file(experiment.data_digest, experiment.data_file, experiment.data_digest);
-            if (!path) path = adopt_legacy(experiment.data_digest, experiment.data_file);
-        } else {
-            path = adopt_legacy(experiment.data_digest, std::string());
+        const std::string name = web ? linked_cache_name(experiment) : experiment.data_file;
+        std::optional<std::string> path;
+        if (!name.empty() && admitted_name(name)) path = cached_file(experiment.data_digest, name, experiment.data_digest);
+        if (!path && !web) path = adopt_legacy(experiment.data_digest, admitted_name(name) ? name : std::string());
+        if (!path && held && !series) continue;
+        if (!path && series && web && ranges && !experiment.data_blocks_digest.empty()) {
+            try {
+                if (std::optional<ServedSeries> served = read_blocks(experiment, name, transport, ranges)) {
+                    path = served->path;
+                    prepared.served = true;
+                    prepared.serving = served->serving;
+                }
+            } catch (const Unreachable& error) {
+                note(what + ": " + error.what());
+                continue;
+            }
         }
         if (!path) {
-            try {
-                if (!index) index = parse_index(read_index(bases, transport));
-            } catch (const Unreachable& error) {
-                unreachable += (unreachable.empty() ? "" : "; ") + experiment.collection_id + ": " +
-                               (held_before ? std::string(kDamaged) : std::string()) + error.what();
-                continue;
-            }
-            const Entry* entry = find(*index, experiment.collection_id);
-            if (entry == nullptr || entry->files.empty())
-                throw std::invalid_argument("experiment '" + experiment.name + "' links the collection entry '" +
-                                            experiment.collection_id + "', which the collection does not list");
-            // An entry of several files: the experiment's own file, by its name.
-            auto listed = entry->files.begin();
-            if (entry->files.size() > 1) {
-                const std::string& own = experiment.data_file;
-                listed = std::find_if(entry->files.begin(), entry->files.end(), [&](const File& f) {
-                    return !own.empty() && (f.path == own || f.path.ends_with("/" + own));
-                });
-                if (listed == entry->files.end())
+            Reply reply;
+            std::string keep = name;
+            if (web) {
+                reply = transport(experiment.data_url);
+            } else {
+                CollectionFile file;
+                try {
+                    file = files.file(experiment.collection_id, experiment.data_file);
+                } catch (const Unreachable& error) {
+                    note(what + ": " + (held_before ? std::string(kDamaged) : std::string()) + error.what());
+                    continue;
+                } catch (const std::invalid_argument& error) {
                     throw std::invalid_argument("experiment '" + experiment.name + "' links the collection entry '" +
-                                                experiment.collection_id + "', which does not list its file '" +
-                                                own + "'");
+                                                what + "', " + error.what());
+                }
+                reply = std::move(file.reply);
+                keep = file.name;
             }
-            File file = *listed;
-            file.sha256 = experiment.data_digest;  // the link's digest decides, not the index's
-            std::string bytes;
-            try {
-                bytes = read_through(FileRead(bases, file), transport);
-            } catch (const Unreachable& error) {
-                unreachable += (unreachable.empty() ? "" : "; ") + experiment.collection_id + ": " +
-                               (held_before ? std::string(kDamaged) : std::string()) + error.what();
+            if (!reply.ok) {
+                if (!reply.outage) throw std::invalid_argument("experiment '" + experiment.name + "': " + what + ": " + reply.error);
+                note(what + ": " + (held_before ? std::string(kDamaged) : std::string()) + reply.error);
                 continue;
             }
-            path = publish_file(experiment.data_digest, file_name(file), experiment.data_digest, bytes);
+            if (sha256_hex(reply.bytes) != lower_digest(experiment.data_digest))
+                throw std::invalid_argument("experiment '" + experiment.name + "': the data at " + what +
+                                            " no longer matches the SHA-256 checksum the project saved");
+            path = publish_file(experiment.data_digest, keep, experiment.data_digest, reply.bytes);
         }
-        if (!experiment.data_member.empty()) project.linked_series_file = *path;
-        read_linked_file(experiment, *path);
+        prepared.files[at] = *path;
+        if (series) {
+            project.linked_series_file = *path;
+            prepared.series_file = *path;
+        } else {
+            read_linked_file(experiment, *path);
+        }
     }
     if (!unreachable.empty()) throw Unreachable("linked data not available offline: " + unreachable);
-    // A linked scan's files (P4): from the cache when it holds exactly them, else from the collection entry's file
-    // list, each checked against its digest and the list against the link's.
+    // A linked scan's files (P4): from the cache when it holds exactly them, else from the collection entry's or the
+    // folder's file list, each checked against its digest and the list against the link's. Checked again every time,
+    // so a file changed or added in the folder since never reaches the fit.
     if (const BraggPdExperiment* scan = linked_scan_experiment(project)) {
+        project.linked_scan_folder.clear();
         if (scan->collection_id.empty()) {
             prepare_web_scan(project, *scan, transport);
-            prepare_hdf5_series(project);
-            return;
-        }
-        const std::string id = scan->collection_id;
-        const bool held_before = cache_has_entry(scan->data_digest);
-        const Entry* entry = nullptr;
-        const auto entry_of = [&]() -> const Entry& {
-            if (entry != nullptr) return *entry;
-            if (!index) index = parse_index(read_index(bases, transport));
-            entry = find(*index, id);
-            if (entry == nullptr)
-                throw std::invalid_argument("experiment '" + scan->name + "' links the collection entry '" + id +
-                                            "', which the collection does not list");
-            return *entry;
-        };
-        try {
-        prepare_scan(
-            project, [&] { return entry_members(entry_of()); },
-            [&](const ListedFile& member) {
-                MemberReply reply;
-                const Entry& listed = entry_of();
-                const auto file = std::find_if(listed.files.begin(), listed.files.end(), [&](const File& f) {
-                    return f.path == member.name || f.path.ends_with("/" + member.name);
-                });
-                if (file == listed.files.end()) {
-                    reply.error = "the collection entry does not list it";
-                    return reply;
+        } else {
+            const std::string id = scan->collection_id;
+            const bool held_before = cache_has_entry(scan->data_digest);
+            try {
+                prepare_scan(
+                    project, [&] { return files.members(id); },
+                    [&](const ListedFile& member) { return files.member(id, member); });
+            } catch (const std::invalid_argument& error) {
+                const std::string text = error.what();
+                if (!text.starts_with("which ")) throw;
+                throw std::invalid_argument("experiment '" + scan->name + "' links the collection entry '" + id + "', " + text);
+            } catch (const Unreachable& error) {
+                std::string damage = held_before ? std::string(kDamaged) : std::string();
+                if (held_before) {
+                    const std::vector<std::string> damaged = damaged_members(data_link(*scan));
+                    if (!damaged.empty()) {
+                        std::string names;
+                        for (const auto& each : damaged) names += (names.empty() ? "" : ", ") + each;
+                        damage = "the data cache's copy of " + names + " does not match its SHA-256 checksum, and ";
+                    }
                 }
-                try {
-                    reply.bytes = read_through(FileRead(bases, *file), transport);
-                    reply.ok = true;
-                } catch (const Unreachable& error) {
-                    reply.error = error.what();
-                    reply.outage = true;
-                } catch (const std::exception& error) {
-                    reply.error = error.what();
-                }
-                return reply;
-            });
-        } catch (const Unreachable& error) {
-            std::string damage = held_before ? std::string(kDamaged) : std::string();
-            if (held_before) {
-                const std::vector<std::string> damaged = damaged_members(data_link(*scan));
-                if (!damaged.empty()) {
-                    std::string names;
-                    for (const auto& name : damaged) names += (names.empty() ? "" : ", ") + name;
-                    damage = "the data cache's copy of " + names + " does not match its SHA-256 checksum, and ";
-                }
+                throw Unreachable("linked data not available offline: " + id + ": " + damage + error.what());
             }
-            throw Unreachable("linked data not available offline: " + id + ": " + damage + error.what());
         }
+        prepared.scan_folder = project.linked_scan_folder;
     }
     // An HDF5 series' template point, from the file the project links.
     prepare_hdf5_series(project);
+    return prepared;
 }
 
 }  // namespace edi::online
