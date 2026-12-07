@@ -51,13 +51,6 @@ reason = "The Structure toolbar fails its saved visibility check."
 expires = 2026-12-13
 
 [[test]]
-nodeid = "tests/integration/app/test_tooltip_ownership.py::test_help_has_one_element_owner_and_refusal_priority"
-platforms = ["Linux", "macOS"]
-owner = "slot B"
-reason = "Help and warnings fail the shared tooltip ownership checks."
-expires = 2026-12-13
-
-[[test]]
 nodeid = "tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[find_k_table_analyse_add_stays_on_pattern]"
 platforms = ["Linux"]
 owner = "slot B"

@@ -249,16 +249,7 @@ Row {
                     elide: row.lineFor ? Text.ElideLeft : Text.ElideMiddle
                 }
             }
-            Loader {
-                active: entry.hovered && row.lineFor !== null && entryLine.fullWidth > entryLine.maximumWidth + 0.5
-                anchors.fill: parent
-                sourceComponent: Component {
-                    EaElements.ToolTip {
-                        text: entry.text
-                        requested: entry.hovered
-                    }
-                }
-            }
+            ToolTip.text: row.lineFor !== null && entryLine.fullWidth > entryLine.maximumWidth + 0.5 ? entry.text : ""
             // The title is no entry: it takes the clicks on it.
             Loader {
                 active: entry.titleHeight > 0
