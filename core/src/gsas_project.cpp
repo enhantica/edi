@@ -889,9 +889,9 @@ void tie_axial_apertures(Project& project, const BraggPdExperiment& experiment,
     const auto prefix = "gsas_fcj_" + std::to_string(index) + "_";
     for (int aperture : {1, 2}) {
         ParameterAlias alias;
-        const auto suffix = std::to_string(aperture);
-        alias.id = prefix + suffix;
-        alias.parameter_unique_name = experiment.name.value() + ".peak.asym_fcj_" + suffix;
+        const char* item = aperture == 1 ? "asym_fcj_sl" : "asym_fcj_dl";
+        alias.id = prefix + std::to_string(aperture);
+        alias.parameter_unique_name = experiment.name.value() + ".instrument_profile." + item;
         project.aliases.push_back(alias);
     }
     ParameterConstraint relation;
