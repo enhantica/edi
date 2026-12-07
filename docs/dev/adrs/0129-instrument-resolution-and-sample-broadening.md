@@ -132,7 +132,8 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    follow the columns. The bank's own `TOFRG` (µs)
    and `D2TOF` (d to µs) place an unstated axis as d when the knots reach `TOFRG` through `D2TOF`, and as µs
    when they reach it directly. `NPROF` says neither, since CrysFML's reader skips it. Only a d table becomes a bank.
-   Explicit declarations must agree, and an unstated axis needs unambiguous placement. Outside a declared d table
+   Explicit declarations must agree, and an unstated axis needs unambiguous placement. A d table's knots are
+   finite, positive d-spacings in strictly ascending order on load and export. Outside a declared d table
    the engine holds the nearest endpoint and warns for the painted reflections. edi's writer heads its table by d
    and states its row count after the list keyword,
    so a table it writes, standalone or beside a PCR, reopens without `TOFRG`. A PCR export names every bank's
@@ -178,11 +179,12 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    is refused, never merged by power, and a term id is a Code (one word, matched without regard to case) naming one row. Where the loop has a key
    column, every cell of it is one stated scalar: a CIF 2.0 list or table (as the lexer reads it, so a CIF 1.1 bare
    `{t1}` is a scalar), or an unquoted `?` or `.`, is refused. A block owns its stated scalar `_pd_diffractogram.id`
-   records. An omitted `_audit_dataset.id` leaves those keys local. A stated dataset key must be a unique Word
-   within its block. A grouped block contributes its keys to each declared dataset independently. A shared
-   calibration's link must resolve to one key in each of its datasets with parent records present. At least one
-   must resolve in the file. The calibration stays in the selected instrument block. A loop
-   with no link column belongs to its block's one diffractogram. A block declares each name once, as an item or a loop
+   record. This parent is a single stated Text item, checked even for an implicit link. A calibration with
+   neither link nor parent is also accepted. An omitted `_audit_dataset.id` leaves the key local. A stated
+   dataset key must be a unique Word within its block. A grouped block contributes its parent key to each
+   dataset independently. An explicit link needs a local match and is ambiguous if its key occurs twice in one
+   dataset. Other parent IDs in a dataset can coexist with the target in a companion file. The coefficients
+   stay in the selected instrument block. A block declares each name once, as an item or a loop
    column, two spellings of one item (a name and its alias) counting as one, checked on its own text before any loop
    is mapped. A CIF 2.0 file keeps its heading first, so its lists read as they did. An
    item named twice is refused before an unset occurrence could be dropped. A CIF block must name `_peak.type` and state every resolution term its
@@ -244,7 +246,8 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    depends on it (10–150° by 0.02° without a pattern). The range, step and direction are the instrument's own
    data set's: the innermost MAUD object enclosing the instrument other than its instrument object, within its data block (an instrument with no
    enclosing object owns its block), skipping every object that holds another instrument; a measured loop ends at
-   the next object marker. An owner without its end marker is refused, and so is a range or scan in a data set two
+   the next object marker. An enclosing data-set object has one Instrument assignment even after the Instrument
+   child's close or a flat close. An owner without its end marker is refused, and so is a range or scan in a block two
    instruments share outside data-set objects of their own (two device tokens on one line included), wherever in
    the data set the scan lies, since nothing says whose it is. Each end of a range is the nearest before the
    instrument, else the first after it. In a file of several instruments, one whose data set or conversion fails is refused only when
