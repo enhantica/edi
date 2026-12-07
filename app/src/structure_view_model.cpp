@@ -1349,8 +1349,9 @@ StructureViewModel::StructureViewModel(const SavedFile& saved, edi::Structure& s
                           [saved, &structure] { return saved.discovered(std::filesystem::path(edi::entity_path("", "structure", structure.name)).generic_string()); })),
       calc_method_options_(new OptionListModel(this)) {
     categories_->setHidden(hidden_categories(structure_));
-    categories_->setCategories(shown_categories(structure_), [this] { return text_->discoveryText().toStdString(); },
-                               [this] { return edi::calculated_categories(structure_); });
+    categories_->setCategories(
+        shown_categories(structure_), [this] { return text_->discoveryText().toStdString(); },
+        [this] { return edi::calculated_categories(structure_); });
     syncAtomTypes();
     syncCalcMethod();
     captureScene();
@@ -1741,8 +1742,9 @@ void StructureViewModel::sync() {
     emit bondsChanged();
     syncCalcMethod();
     categories_->setHidden(hidden_categories(structure_));
-    categories_->setCategories(shown_categories(structure_), [this] { return text_->discoveryText().toStdString(); },
-                               [this] { return edi::calculated_categories(structure_); });
+    categories_->setCategories(
+        shown_categories(structure_), [this] { return text_->discoveryText().toStdString(); },
+        [this] { return edi::calculated_categories(structure_); });
 }
 
 void StructureViewModel::syncCalcMethod() {
