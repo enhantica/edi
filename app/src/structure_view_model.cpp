@@ -1028,15 +1028,17 @@ QString SymmetryModeListModel::setAmplitude(int row, double value) {
     QString refusal;
     const QVariant index = get(row, QStringLiteral("modeIndex"));
     const int p = index.isValid() ? index.toInt() : -1;
-    if (p < 0 || static_cast<std::size_t>(p) >= modes_.size()) {
+    edi::ModeAmplitude* amplitude =
+        p >= 0 && static_cast<std::size_t>(p) < modes_.size()
+            ? magnetic_amplitude(structure_, static_cast<std::size_t>(p))
+            : nullptr;
+    if (amplitude == nullptr) {
         refusal = tr("This row has no amplitude to edit");
     } else if (!std::isfinite(value)) {
         refusal = tr("Not a number");
-    } else if (edi::ModeAmplitude* amplitude = magnetic_amplitude(structure_, static_cast<std::size_t>(p))) {
+    } else {
         // The amplitude is a parameter: the moments follow it, as after a fit.
         refusal = editor_.apply(edi::Edit::mode_amplitude(structure_, *amplitude, value), false);
-    } else {
-        refusal = tr("This row has no amplitude to edit");
     }
     refusal = plain_refusal(refusal);
     if (refusal != refusal_) {

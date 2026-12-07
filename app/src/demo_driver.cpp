@@ -812,7 +812,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         capture("rotational", {"fold:group.iso_strainmode", "expand:group.iso_rotationalmode"});
     } else if (only.startsWith(QLatin1String("modes-"))) {
         const QString imported = "open-project:" + qEnvironmentVariable("EDI_DEMO_IMPORT_PROJECT");
-        const auto both = [this](const QString& id, QStringList actions) {
+        const auto both = [this](const QString& id, const QStringList& actions) {
             steps_.push_back({id + "-light", QStringList{"platform:light", "theme:light"} + actions});
             steps_.push_back({id + "-dark", {"platform:dark", "theme:dark"}});
         };
