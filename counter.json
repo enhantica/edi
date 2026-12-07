@@ -24,12 +24,6 @@
  ],
  "blocked": false,
  "day": "2026-12-07",
- "lease": {
-  "attempt": 1,
-  "host": "visa-prod-2937",
-  "run": "local",
-  "until": "2026-12-07T00:14:24Z"
- },
  "transactions": [
   {
    "attempt": 1,
