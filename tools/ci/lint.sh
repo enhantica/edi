@@ -64,6 +64,10 @@ if [ "${1:-all}" != style ]; then
         status=1
         failed+=(motif-check)
     fi
+    if ! pixi run --locked -e font-tools check-fallback-fonts; then
+        status=1
+        failed+=(check-fallback-fonts)
+    fi
 fi
 for task in "${tasks[@]}"; do
     if ! pixi run "$task"; then

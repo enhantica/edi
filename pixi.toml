@@ -362,10 +362,19 @@ cpp-cppcheck = { cmd = ["bash", "tools/ci/cpp-cppcheck.sh"] }
 [feature.h5tools.dependencies]
 hdf5 = { version = "2.2.*", build = "nompi_*" }
 
+[feature.font-tools.dependencies]
+python = "3.14.*"
+fonttools = "==4.63.0"
+
+[feature.font-tools.tasks]
+build-fallback-fonts = { cmd = ["python", "tools/fonts/build_fallback_fonts.py"] }
+check-fallback-fonts = { cmd = ["python", "tools/fonts/build_fallback_fonts.py", "--check"] }
+
 [environments]
 # The default environment carries the crysta SDK's runtime ABI (feature sdk-abi).
 default = ["sdk-abi"]
 app = ["app"]
+font-tools = { features = ["font-tools"], no-default-feature = true }
 cpp-lint = { features = ["cpp-lint"], no-default-feature = true }
 h5tools = { features = ["h5tools"], no-default-feature = true }
 

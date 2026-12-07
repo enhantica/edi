@@ -25,6 +25,7 @@ AppDialog {
 
     // A bottom-row button: background-less, an icon before its text.
     component InfoButton: EaElements.Button {
+        fontIcon: "ed:info"
         DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
     }
 

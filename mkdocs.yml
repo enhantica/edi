@@ -166,6 +166,7 @@ nav:
           - "ADR-0128 Fast dev checks and full CI": dev/adrs/0128-fast-dev-checks-and-full-ci.md
           - "ADR-0130 Copy or link online data": dev/adrs/0130-copy-or-link-online-data.md
           - "ADR-0131 One HDF5 build for every platform": dev/adrs/0131-one-hdf5-build-for-every-platform.md
+          - "ADR-0132 Text fonts with built-in fallback": dev/adrs/0132-text-fonts-with-built-in-fallback.md
           - dev/adrs/template.md
       - Design:
           - dev/design/api-types.md
