@@ -13,6 +13,8 @@ CASES = ('HoBaCuO-HT_y0modes', 'HoBaCuO-LT_y0modes')
 ACTIVE_FACTORS = ('Rp', 'Rwp', 'Rexp', 'Chi2')
 ALL_INCLUDED = 'RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS'
 HT_UNRESTRAINED = Path('FullProf-8.50/HoBaCuO-HT_y0modes-unrestrained.out')
+HT_SYMMETRIC_CONTROL = Path('Sequential-Modes/HoBaCuO-HT_y0modes-symmetric.pcr')
+HT_SYMMETRIC_OUTPUT = Path('FullProf-8.50/HoBaCuO-HT_y0modes-symmetric.out')
 
 
 def half_printed_step(token):
@@ -126,6 +128,34 @@ def all_included_residual(output):
     return int(dof[1]), row[1].split()[4]
 
 
+def ht_symmetric_control(control):
+    """Prepare a matched TCH comparison with no axial apertures or linear restraints."""
+    for before, after, count in (
+        (b'   0   1   6  -4   0   1', b'   0   1   0  -4   0   1', 1),
+        (b' 20  0.02  1.00  1.00  1.00  1.00', b'5000  0.02 0.01 0.01 0.01 0.01', 1),
+        (b'0.01550  0.00000', b'0.00000  0.00000', 2),
+    ):
+        if control.count(before) != count:
+            msg = 'The HT control does not have the original restraints, cycles and FCJ apertures'
+            raise ValueError(msg)
+        control = control.replace(before, after)
+    start = control.index(b'!  Set of  6 linear restraints:')
+    end = control.index(b'!  2Th1/TOF1', start)
+    return control[:start] + control[end:]
+
+
+def symmetric_aperture_rows(output):
+    rows = re.findall(
+        r'^ *=> Further shape parameters \(S_L and D_L\):[ \t]+([\d.]+)[ \t]+([\d.]+)[ \t]*$',
+        output,
+        re.MULTILINE,
+    )
+    if len(rows) != 2 or any(float(cell) != 0 for row in rows for cell in row):
+        msg = 'The FullProf output must print both phases with S_L and D_L zero'
+        raise ValueError(msg)
+    return rows
+
+
 def ht_unrestrained_chi2(restrained, unrestrained):
     dof, _ = all_included_residual(restrained)
     control_dof, _ = all_included_residual(unrestrained)
@@ -175,7 +205,9 @@ def wanted_table(root, case):
     ]
     ht_chi2 = None
     if case == CASES[0]:
-        ht_chi2 = ht_unrestrained_chi2(output, (root / HT_UNRESTRAINED).read_text())
+        symmetric = (root / HT_SYMMETRIC_OUTPUT).read_text()
+        symmetric_aperture_rows(symmetric)
+        ht_chi2 = ht_unrestrained_chi2(output, symmetric)
     rows += [
         f'{key}\t{value:.17g}\t{margin:.17g}\t-1'
         for key, value, margin in (*phase_targets(summary), *agreement_targets(summary, ht_chi2))
@@ -183,7 +215,7 @@ def wanted_table(root, case):
     return '\n'.join(rows) + '\n'
 
 
-def save_unrestrained_excerpt(path):
+def save_unrestrained_excerpt(path, *, symmetric=False):
     output = path.read_text()
     if 'Strong DIVERGENCE' in output or 'GENERAL LINEAR RESTRAINTS' in output:
         msg = 'The FullProf control output must finish without linear restraints or divergence'
@@ -202,12 +234,19 @@ def save_unrestrained_excerpt(path):
     excerpt = convergence[0].strip('\n') + '\n\n' + factors
     restrained = (ROOT / f'FullProf-8.50/{CASES[0]}.out').read_text()
     ht_unrestrained_chi2(restrained, excerpt)
-    (ROOT / HT_UNRESTRAINED).write_text(
+    if symmetric:
+        apertures = symmetric_aperture_rows(output)
+        lines = [
+            f' => Further shape parameters (S_L and D_L):   {sl}   {dl}' for sl, dl in apertures
+        ]
+        excerpt = '\n'.join(lines) + '\n\n' + excerpt
+    destination = HT_SYMMETRIC_OUTPUT if symmetric else HT_UNRESTRAINED
+    (ROOT / destination).write_text(
         '\n'.join(line.rstrip() for line in excerpt.splitlines()).rstrip() + '\n'
     )
 
 
-def freeze(source, run, ht_unrestrained_output=None):
+def freeze(source, run, ht_unrestrained_output=None, ht_symmetric_output=None):
     for directory in ('Sequential-Modes', 'Data-D1B', 'FullProf-8.50'):
         (ROOT / directory).mkdir(exist_ok=True)
     originals = {}
@@ -238,6 +277,10 @@ def freeze(source, run, ht_unrestrained_output=None):
             (ROOT / 'FullProf-8.50' / name).write_bytes((run / name).read_bytes())
     if ht_unrestrained_output is not None:
         save_unrestrained_excerpt(ht_unrestrained_output)
+    if ht_symmetric_output is not None:
+        ht = (ROOT / f'Sequential-Modes/{CASES[0]}.pcr').read_bytes()
+        (ROOT / HT_SYMMETRIC_CONTROL).write_bytes(ht_symmetric_control(ht))
+        save_unrestrained_excerpt(ht_symmetric_output, symmetric=True)
     for case in CASES:
         (ROOT / f'{case}.tsv').write_text(wanted_table(ROOT, case))
     manifest = {
@@ -257,5 +300,6 @@ if __name__ == '__main__':
     parser.add_argument('source', type=Path)
     parser.add_argument('run', type=Path)
     parser.add_argument('--ht-unrestrained-output', type=Path)
+    parser.add_argument('--ht-symmetric-output', type=Path)
     args = parser.parse_args()
-    freeze(args.source, args.run, args.ht_unrestrained_output)
+    freeze(args.source, args.run, args.ht_unrestrained_output, args.ht_symmetric_output)

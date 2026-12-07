@@ -46,7 +46,7 @@ void check_summary_value(double observed, const Target& expected) {
 }
 
 void check_agreement(const edi::FitResultRecord& fit,
-                     const std::map<std::string, Target>& targets) {
+                     const std::map<std::string, Target>& targets, bool compare_chi2) {
     const std::map<std::string, std::optional<double>> values{
         {"Rp", fit.prof_r_factor},
         {"Rwp", fit.prof_wr_factor},
@@ -54,6 +54,7 @@ void check_agreement(const edi::FitResultRecord& fit,
         {"Chi2", fit.reduced_chi_square},
     };
     for (const auto& [label, value] : values) {
+        if (label == "Chi2" && !compare_chi2) continue;
         CAPTURE(label);
         REQUIRE_MESSAGE(value.has_value(), "The fit exposes each all-included agreement factor");
         check_summary_value(*value * (label == "Chi2" ? 1 : 100),
@@ -110,7 +111,24 @@ void check_phases(const edi::Project& project, const std::map<std::string, Targe
     }
 }
 
-void fit_d1b(const std::string& name, std::size_t mode_count) {
+void check_symmetric_ht_chi2(const std::filesystem::path& path,
+                            const std::map<std::string, Target>& targets) {
+    auto project = edi::load_project(path.string());
+    REQUIRE_MESSAGE(project.experiments.size() == 1,
+                    "The symmetric HT control retains its observed bank");
+    REQUIRE_MESSAGE(project.experiment().peak.type.value_or("") == "cwl-tch-pseudo-voigt",
+                    "The HT chi-square comparison fits the symmetric TCH profile without FCJ");
+    const auto result = project.fit();
+    REQUIRE_MESSAGE((result.iterations > 0 && result.converged),
+                    "The symmetric HT fit reaches convergence after evaluating the observed bank");
+    const auto& fit = project.fit_result;
+    REQUIRE_MESSAGE(fit.reduced_chi_square.has_value(), "The converged symmetric fit exposes Chi2");
+    CHECK_MESSAGE(fit.degrees_of_freedom == targets.at("agreement.dof").value,
+                  "Both symmetric fits count the same all-included degrees of freedom");
+    check_summary_value(*fit.reduced_chi_square, targets.at("agreement.Chi2"));
+}
+
+void fit_d1b(const std::string& name, std::size_t mode_count, bool symmetric_chi2 = false) {
     const auto root =
         std::filesystem::path(__FILE__).parent_path() / "../../fixtures/symmetry_mode_fitting/d1b";
     const auto targets = d1b_targets(root / (name + ".tsv"));
@@ -130,13 +148,16 @@ void fit_d1b(const std::string& name, std::size_t mode_count) {
     CHECK_MESSAGE(result.converged, "The D1B fit reaches its convergence criterion");
     check_modes(*project.structures[0], targets, mode_count);
     check_phases(project, targets);
-    check_agreement(project.fit_result, targets);
+    check_agreement(project.fit_result, targets, !symmetric_chi2);
+    if (symmetric_chi2) {
+        check_symmetric_ht_chi2(root / "Sequential-Modes" / (name + "-symmetric.pcr"), targets);
+    }
 }
 
 }  // namespace
 
 TEST_CASE("D1B high-temperature mode fit reaches the FullProf summary") {
-    fit_d1b("HoBaCuO-HT_y0modes", 36);
+    fit_d1b("HoBaCuO-HT_y0modes", 36, true);
 }
 
 TEST_CASE("D1B low-temperature mode fit reaches the FullProf summary") {

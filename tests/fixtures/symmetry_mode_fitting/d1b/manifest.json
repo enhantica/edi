@@ -5,11 +5,13 @@
     "Sequential-Modes/HoBaCuO-LT_y0modes.pcr": "e9d00bbe228afc23321d8fed88f91d7da2c633cc97edb8904a5db9fc6b7b9fc6"
   },
   "files": {
+    "Sequential-Modes/HoBaCuO-HT_y0modes-symmetric.pcr": "d49687cac2ef05930e8684a8349bce06dac8f14747c79f8273841b6af4b94a92",
     "Sequential-Modes/HoBaCuO-HT_y0modes.pcr": "138b8ba8daeb93c5d690d3adf74ddb0cb963a87fe0cf44ecaaffa796339e43d6",
     "Sequential-Modes/HoBaCuO-LT_y0modes.pcr": "bc4120c7f635f2eab2fcb8e6e178f54620d2a32b53205219657538bdf32beeff",
     "Sequential-Modes/hkl2_1.hkl": "6ac2fb89b5b812bd368ec619199cbfd057228caae1a42e8c8005441ab7cc8706",
     "Data-D1B/hog_14.dat": "dbd69be8727efbe9ad2651d15e84aa3f14568678a23032c86baeeeed9ef41807",
     "Data-D1B/hog_62.dat": "a21542bdd744c700e93a57edf00167e4c714c9840d23055f15756f798c4904dd",
+    "FullProf-8.50/HoBaCuO-HT_y0modes-symmetric.out": "19b430dd3f233b1fd59c300aac9aa1803f29f38710235790db11fe9f7ff74a7b",
     "FullProf-8.50/HoBaCuO-HT_y0modes-unrestrained.out": "11e40f0aef638b5c49c9a2a8ae729d1f626c750da935c0c0e617b57e04b69e80",
     "FullProf-8.50/HoBaCuO-HT_y0modes.fit.log": "c2d5b9552a5996ad2c6c78621c439c818baac607ad096750f26a170d14fcbd4a",
     "FullProf-8.50/HoBaCuO-HT_y0modes.out": "c8e16b74bf56056bfd306bededc2267ebd0852b5baa5dea8fc7c5f245b9dd07f",

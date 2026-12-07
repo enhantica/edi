@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-07T11:25:34Z
+# measured_utc = 2026-12-07T14:42:46Z
 #
-# Recorded from: focused WISH profile, reference custody and cadence replay
-# Collected tests: 276153; with a reported duration: 94865
+# Recorded from: Focused serial D1B symmetric reference custody replay
+# Collected tests: 276155; with a reported duration: 94865
 # Module-scoped fixture costs recorded: 245
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 276136
+# inventory_python = 276138
 # inventory_cpp = 17
-# inventory_measured = 197054
+# inventory_measured = 197056
 # inventory_unmeasured = 79099
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94228
+# inventory_pr_python = 94230
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -186762,6 +186762,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_cwl_family.py::test_supp
 0.000	tests/integration/py/test_cwl_rename_bytes.py::test_windows_absence_requires_its_actual_build_failure_and_no_reference[reference]
 0.000	tests/integration/py/test_cwl_rename_bytes.py::test_windows_absence_requires_its_actual_build_failure_and_no_reference[source]
 0.000	tests/integration/py/test_cwl_rename_bytes.py::test_windows_absence_requires_its_actual_build_failure_and_no_reference[unchanged]
+0.000	tests/integration/py/test_d1b_fullprof_reference.py::test_frozen_d1b_targets_are_derived_from_the_captured_fullprof_summaries[HT]
+0.000	tests/integration/py/test_d1b_fullprof_reference.py::test_frozen_d1b_targets_are_derived_from_the_captured_fullprof_summaries[LT]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_datablock_rename.py::test_datablock_alias_rename_saves_and_reopens[experiment-hrpt-experiment1-hrpt.instrument.calib_twotheta_offset]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_datablock_rename.py::test_datablock_alias_rename_saves_and_reopens[structure-lbco-structure1-lbco.atom_site.La.adp_iso]
 0.030	tests/integration/py/test_default_structure_rename.py::test_literal_structure_key_keeps_public_cells_and_stable_fit_ids[False]
