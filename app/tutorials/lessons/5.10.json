@@ -1,0 +1,68 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Start on the Project page",
+          "text": "Click **Start**. Have the extracted `hexaferrite_superhrpd` folder ready.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Open Load project",
+          "text": "Click **Load project**.",
+          "page": "project",
+          "target": "project.load",
+          "check": "menu:project.load.folder",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the fitted project",
+          "text": "Choose **Open project folder…** and select `hexaferrite_superhrpd`, the folder containing `project.edi`.",
+          "page": "project",
+          "target": "project.load.folder",
+          "check": "opened-local:hexaferrite_superhrpd",
+          "tab": "basic"
+        },
+        {
+          "title": "Open Structure",
+          "text": "Click **Structure** to see the neutron and synchrotron versions of the two phases.",
+          "page": "project",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Read the structures",
+          "text": "All three neutron banks use the same magnetic hexaferrite and spinel phases. The synchrotron pattern uses their nuclear structures with independent cells for the temperature difference.",
+          "page": "structure",
+          "target": "group.structures",
+          "tab": "basic"
+        },
+        {
+          "title": "Open Analysis",
+          "text": "Click **Analysis** to work on all four patterns together.",
+          "page": "structure",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Fit the four patterns",
+          "text": "Click **Fit**. The pre-refined model is a starting point for the repeat fit.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the joint result",
+          "text": "Compare the fitted joint Rwp, about 6.65%, with 6.95% from the released TOPAS curves. The low-angle neutron residual has the largest remaining difference.",
+          "page": "analysis",
+          "target": "fit.results.list",
+          "check": "results-closed",
+          "expectChi2": 3.01
+        }
+      ]
+    }
+  ]
+}

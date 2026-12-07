@@ -268,6 +268,7 @@ nav:
           - "NiO, D20, simulated": user/tutorials/pd-neut-cwl_nio-d20_synthetic.ipynb
           - "CeB₆, D20": user/tutorials/pd-neut-cwl_ceb6-d20.ipynb
           - "Ho₂BaNiO₅, D1B": user/tutorials/pd-neut-cwl_ho2banio5-d1b.ipynb
+          - "W-type hexaferrite, SuperHRPD and PETRA III": user/tutorials/pd-neut-tof-xray-cwl_srco2fe16o27-superhrpd.ipynb
           - "Rietveld fit: LiNiO₂, ECHIDNA": user/tutorials/pd-neut-cwl_lmo-echidna.ipynb
           - "Rietveld fit: Y₂O₃, SPODI": user/tutorials/pd-neut-cwl_y2o3-spodi.ipynb
           - "YAlO₃ and Al₂O₃, SPODI": user/tutorials/pd-neut-cwl_yalo3-al2o3-spodi.ipynb

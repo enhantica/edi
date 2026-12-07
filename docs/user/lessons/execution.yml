@@ -496,6 +496,25 @@
         - '^ho2-one\.txt:n_free=14$'
         - '^ho2-one\.txt:rwp=0\.0549'
 
+
+'5.10':
+  app:
+    checkpoints: [step-03]
+  python:
+    result:
+      step-01:
+        - '^Fitting mode: joint$'
+      step-02:
+        - '^Hexaferrite BNS: 63\.464$'
+      step-03:
+        - '^Joint Rwp: 6\.6[0-9]%$'
+  cli:
+    commands: [step-01, step-02, step-03]
+    result:
+      step-03:
+        - '^status=done$'
+        - '^rwp=0\.066[0-9]'
+
 '6.1':
   app:
     checkpoints: [step-07, step-11]

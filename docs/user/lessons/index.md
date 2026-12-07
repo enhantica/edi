@@ -57,6 +57,7 @@ The learning path, section by section. Each lesson also runs in the app, from **
 | 5.7. Fit by symmetry modes | Advanced |
 | 5.8. Fit CeB₆ with two propagation vectors | Advanced |
 | 5.9. Fit two arms of the Ho₂BaNiO₅ star | Advanced |
+| 5.10. Refine four patterns for a W-type hexaferrite | Advanced |
 
 ## 6. Several phases and datasets
 

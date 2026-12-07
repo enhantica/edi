@@ -249,4 +249,4 @@ results:
 - Setting Ho mode 1 and Ni mode 4 to zero leaves the other arm and gives Rwp about 5.49% again.
 data:
 - '[Measured D1B data, amplitudes and FullProf comparison](https://github.com/enhantica/edi/blob/main/docs/user/cli/pd-neut-cwl_ho2banio5-d1b/PROVENANCE.md)'
-next: '6.1'
+next: '5.10'

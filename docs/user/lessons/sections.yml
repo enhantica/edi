@@ -46,6 +46,7 @@ sections:
   - '5.7'
   - '5.8'
   - '5.9'
+  - '5.10'
 - id: 6
   title: Several phases and datasets
   lessons:
