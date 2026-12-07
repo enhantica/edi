@@ -44,6 +44,7 @@
 #include "edi/presentation.hpp"
 #include "edi/scan.hpp"
 #include "adapter_test_access.hpp"  // edi::detail conversion seam (core/src only; test-only, not installed)
+#include "moment_edit.hpp"
 #include "number_token.hpp"
 #include "canonical_encoding.hpp"
 #include "assistant_project_io.hpp"  // edi-only logic: core/src-private, never installed
@@ -502,6 +503,66 @@ void check_magnetic_operations(const Structure& structure, const std::string& wh
     }
 }
 
+namespace {
+bool has_kept_modes(const Structure& structure) {
+    return !structure.magnetic->mode_family_refused &&
+           std::ranges::any_of(structure.magnetic->kept_iso, [](const auto& declaration) {
+               return std::ranges::find(declaration.names, "_iso_magneticmode_ID") != declaration.names.end();
+           });
+}
+
+std::string mode_amplitude_refusal(const Project& trial) {
+    for (const auto& structure : trial.structures) {
+        if (!has_kept_modes(*structure)) continue;
+        try {
+            const crysta::Structure engine = to_crysta_structure(*structure);
+            const auto amplitudes = crysta::symmetry_mode_values(engine).amplitudes;
+            if (std::ranges::any_of(amplitudes, [](const auto& mode) {
+                    return !std::isfinite(mode.second) || std::abs(mode.second) > crysta::kMaxAmplitude;
+                })) {
+                return "This edit would put a magnetic mode amplitude outside the file limit of ±" +
+                       std::to_string(static_cast<int>(crysta::kMaxAmplitude)) + " μB";
+            }
+            // The writer derives amplitudes again from the moments as written. Check that
+            // spelling too, since rounding a moment can cross the reader's limit.
+            const auto saved = block_edi_text(trial, BlockKind::STRUCTURE, structure->name.value());
+            if (!has_kept_modes(structure_from_edi_text(saved))) {
+                return "The magnetic mode family would not reopen with the moment rounded for saving";
+            }
+        } catch (const std::exception& error) {
+            return std::string("The edited magnetic mode family cannot be saved: ") + error.what();
+        }
+    }
+    return {};
+}
+}  // namespace
+
+void detail::check_moment_value_writes(Project& project, const std::vector<std::pair<Parameter*, double>>& writes) {
+    if (!std::ranges::any_of(writes, [](const auto& write) {
+            const ParameterSpec* spec = write.first->spec;
+            return spec != nullptr && std::string_view(spec->category) == "atom_site_moment";
+        }) ||
+        !std::ranges::any_of(project.structures, [](const auto& structure) { return has_kept_modes(*structure); })) {
+        return;
+    }
+    Project trial = project;
+    const auto live = named_slots(project);
+    const auto copied = named_slots(trial);
+    for (const auto& [parameter, value] : writes) {
+        const auto source = std::ranges::find(live, parameter, &NamedSlot::parameter);
+        if (source == live.end()) {
+            throw std::invalid_argument("The edited parameter is not in this project");
+        }
+        assign_value(*copied.at(static_cast<std::size_t>(source - live.begin())).parameter, value);
+    }
+    if (!apply_relations(trial)) {
+        throw std::invalid_argument("The constraints cannot hold with this value");
+    }
+    if (const std::string refusal = mode_amplitude_refusal(trial); !refusal.empty()) {
+        throw std::invalid_argument(refusal);
+    }
+}
+
 MomentEdit moment_edit(const Project& project, const Structure& s, const AtomSiteMoment& moment,
                        const std::string& form, std::size_t k, double value) {
     MomentEdit out;
@@ -631,7 +692,10 @@ MomentEdit moment_edit(const Project& project, const Structure& s, const AtomSit
                                    : std::string("A constraint on this moment or its cell does not allow this edit");
         return out;
     }
-    out.writes = std::move(writes);
+    out.refusal = mode_amplitude_refusal(trial);
+    if (out.refusal.empty()) {
+        out.writes = std::move(writes);
+    }
     return out;
 }
 

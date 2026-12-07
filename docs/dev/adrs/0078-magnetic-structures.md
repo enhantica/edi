@@ -51,6 +51,8 @@ without computing any of them itself.
   that depends on it shows an undefined s.u., and a missing correlation withholds the s.u. it would need rather than
   falling back to uncorrelated propagation. A component no fitted parameter moves contributes nothing; a component
   tied by symmetry or set by a constraint takes its s.u. from the parameters it follows, whatever its free flag says.
+  A direct edit of a moment with an imported mode basis must keep the regenerated amplitudes within
+  crysta's file limit and preserve the typed basis through save and reopen.
 - **Form factors.** The moments table chooses each site's ion, shared by its atom type. The Magnetic form factors group
   on Extra has one row per magnetic atom type: the type and its ion, read only; the
   approximation, ⟨j0⟩ alone, the dipole ⟨j0⟩ + C₂⟨j2⟩ or beyond the dipole up to ⟨j6⟩; and the coefficients it uses,
