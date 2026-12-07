@@ -896,7 +896,7 @@ class Edit {
     // instrument lock set or cleared (lock_instrument, unlock_instrument_file).
     static Edit instrument_file(ExperimentBase& experiment, std::shared_ptr<const InstrumentFile> file, std::string bank) {
         return Edit([&experiment, file = std::move(file), bank = std::move(bank)] {
-            apply_instrument_file(experiment, *file, bank);
+            load_initial_instrument(experiment, *file, bank);
         });
     }
     static Edit instrument_lock(ExperimentBase& experiment, bool locked) {
@@ -2079,14 +2079,6 @@ class Edit {
         });
     }
 
-    static Edit add_experiments(Project& project, LoadedExperiments loaded) {
-        auto batch = std::make_shared<LoadedExperiments>(std::move(loaded));
-        return Edit([&project, batch] {
-            require_scan_template(project, project.experiments.size() + batch->experiments.size());
-            add_loaded_experiments(project, *batch);
-        });
-    }
-
     // A new experiment without measured data (simulation_experiment) added at the end: its name is checked
     // against the project's. It may join experiments with measured data: a fit skips it.
     static Edit create_experiment(Project& project, BraggPdExperiment experiment) {
@@ -2133,7 +2125,24 @@ class Edit {
     static Edit load_data(Project& project, const ExperimentBase& experiment, BraggPdExperiment replacement) {
         auto next = std::make_shared<BraggPdExperiment>(std::move(replacement));
         return Edit(ResultOperation{}, [&project, &experiment, next] {
-            return AppliedResult{nullptr, replace_loaded_data(project, experiment, *next)};
+            std::vector<ItemVec<BraggPdExperiment>::Ptr> all(project.experiments.begin(), project.experiments.end());
+            const auto found = std::find_if(all.begin(), all.end(), [&experiment](const auto& held) {
+                return held.get() == &experiment;
+            });
+            if (found == all.end()) {
+                throw std::invalid_argument("the experiment is not in the project");
+            }
+            const std::string key = KeyTraits<BraggPdExperiment>::canonical(next->name);
+            for (const auto& held : all) {
+                if (held.get() != &experiment && KeyTraits<BraggPdExperiment>::canonical(held->name) == key) {
+                    throw IoError("an experiment named '" + detail::printable_id(next->name) +
+                                  "' is already in the project");
+                }
+            }
+            auto inserted = std::make_shared<BraggPdExperiment>(*next);
+            *found = inserted;
+            project.experiments.assign(std::move(all));
+            return AppliedResult{nullptr, inserted.get()};
         });
     }
     // The calculation grid of an experiment without measured data: `start` to `end` by `step`, as the
@@ -2204,37 +2213,6 @@ class Edit {
                 kept.erase(found);
             }
             require_scan_template(project, kept.size());
-            std::vector<ItemVec<ParameterAlias>::Ptr> aliases;
-            std::set<std::string> removed;
-            for (const auto& alias : project.aliases) {
-                const auto& name = alias->parameter_unique_name.value();
-                const bool gone = std::any_of(experiments.begin(), experiments.end(), [&](const auto* experiment) {
-                    return name.starts_with(experiment->name.value() + ".");
-                });
-                if (gone) removed.insert(alias->id.value());
-                else aliases.push_back(alias);
-            }
-            if (!removed.empty()) {
-                std::vector<ItemVec<ParameterConstraint>::Ptr> constraints;
-                for (const auto& constraint : project.constraints) {
-                    const auto& expression = constraint->expression.value();
-                    const auto contains = [&](const std::string& id) {
-                        const auto identifier = [](char c) {
-                            return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
-                        };
-                        for (auto at = expression.find(id); at != std::string::npos;
-                             at = expression.find(id, at + id.size())) {
-                            const bool left = at == 0 || !identifier(expression[at - 1]);
-                            const auto end = at + id.size();
-                            if (left && (end == expression.size() || !identifier(expression[end]))) return true;
-                        }
-                        return false;
-                    };
-                    if (std::none_of(removed.begin(), removed.end(), contains)) constraints.push_back(constraint);
-                }
-                project.constraints.assign(std::move(constraints));
-                project.aliases.assign(std::move(aliases));
-            }
             project.experiments.assign(std::move(kept));
         });
     }

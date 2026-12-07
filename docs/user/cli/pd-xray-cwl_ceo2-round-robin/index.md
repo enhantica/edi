@@ -14,11 +14,8 @@ Le Mans laboratory diffractometer: Cu Kα1 and Kα2 with a graphite monochromato
 
 The project holds both: the experiment **standard** (structure **annealed**) and the experiment **sample** (structure
 **broadened**). Each powder has its own structure, so a joint fit of the two shares no parameter. The tutorial fits
-the standard's instrument widths, exports them as `lemans.irf`, loads that file into the sample, where it is locked,
+the standard's instrument widths, exports them as `lemans.irf`, loads that file into a fresh sample experiment before its first observations,
 and fits only the sample's size terms. The size they give is compared with the round robin's in `PROVENANCE.md`.
-A project edi saved needs no file: the tutorial also loads the standard's experiment into a new project, swaps in the
-sample's pattern, locks the instrument and fits the same size terms (lesson 3.13, step 8).
-
 The app lists it as **CeO₂ [Fm-3m] · Laboratory X-ray**.
 
 ## Run it
@@ -31,17 +28,10 @@ The project as saved fits the standard's calibration (the sample's parameters ar
 the sample with the instrument file, is the fixture
 [`pd-xray-cwl_ceo2-round-robin_sample`](../pd-xray-cwl_ceo2-round-robin_sample/README.md).
 
-The same without a file, from the fitted project's standard (the native route):
-
-```bash
-python -c "import easydiffraction as edi; a = edi.Project.load('ceo2'); b = edi.Project(name='ceo2_native'); b.structures.add_from_edi_path('ceo2/structures/annealed.edi'); b.experiments.add_from_edi_path('ceo2/experiments/standard.edi'); e = b.experiments['standard']; e.data = a.experiments['sample'].data; e.peak.broad_lorentz_size = 0.1; e.peak.broad_gauss_size = 0.03; e.peak.broad_lorentz_size.free = True; e.peak.broad_gauss_size.free = True; b.save_as('ceo2_native')"
-python -m edi instrument lock ceo2_native standard
-python -m edi fit ceo2_native
-python -m edi instrument unlock ceo2_native standard
-```
-
-`python -m edi instrument` also loads an instrument file into an experiment (`load PROJECT EXPERIMENT FILE [--bank N]`)
-and writes one (`save PROJECT EXPERIMENT FILE`), as the native `edi instrument` command does.
+To set up an instrument from a file, use `python -m edi instrument load PROJECT EXPERIMENT FILE [--bank N]`
+while the new experiment holds a calculation grid. Load its first observations after the instrument.
+Use `instrument save` to export the calibration, and `instrument lock` or `instrument unlock` to control
+refinement of an experiment's current instrument. The native `edi instrument` commands work the same way.
 
 ## What is checked
 

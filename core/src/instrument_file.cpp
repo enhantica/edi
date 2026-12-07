@@ -148,18 +148,34 @@ bool polynomial_only(const std::string& tag) {
 }
 
 std::vector<const Parameter*> calibration_slots(BraggPdExperiment& source, bool include_widths) {
+    const bool tof = source.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
+    const bool crossover = tof && std::string(source.instrument.calib_d_to_tof_law) == "crossover";
     std::vector<const Parameter*> used;
     const Category peak = peak_category(source), instrument = instrument_category(source);
     if (include_widths) {
         for (const CategoryField& field : peak.fields) {
             if (field.used_by_profile) used.push_back(field.parameter);
         }
+        // The optional TCH constant is carried by the profile even though the Experiment page omits it.
+        if (!tof && source.peak.broad_lorentz_z) used.push_back(&*source.peak.broad_lorentz_z);
     }
     for (const CategoryField& field : peak.asymmetry) {
         if (field.used_by_profile) used.push_back(field.parameter);
     }
     for (const CategoryField& field : instrument.fields) {
         if (field.used_by_profile) used.push_back(field.parameter);
+    }
+    if (crossover) {
+        for (const auto& slot : detail::peak_resolution_slots()) {
+            if (slot.family == detail::ResolutionFamily::Crossover && source.peak.*slot.field) {
+                used.push_back(&*(source.peak.*slot.field));
+            }
+        }
+        for (const auto& slot : detail::instrument_resolution_slots()) {
+            if (slot.family == detail::ResolutionFamily::Crossover && source.instrument.*slot.field) {
+                used.push_back(&*(source.instrument.*slot.field));
+            }
+        }
     }
     return used;
 }
@@ -1401,6 +1417,18 @@ void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& fil
         source.experiment_type.effective_radiation_probe() != experiment.experiment_type.effective_radiation_probe()) {
         throw std::invalid_argument(file.name + " is an instrument for another radiation probe");
     }
+    // What the experiment becomes is checked whole, on a copy, before the experiment changes (the profile's kept
+    // items are the experiment's own, so only the result can show, say, two line shifts whose sum overflows).
+    {
+        BraggPdExperiment result(experiment);
+        swap_in(result, chosen->profile);
+        try {
+            check_instrument_readable(result, file.name);
+        } catch (const std::exception& error) {
+            throw std::invalid_argument(error.what());
+        }
+    }
+    swap_in(experiment, chosen->profile);
     std::vector<std::shared_ptr<InstrumentFileItem>> items;
     for (const auto& [tag, value] : chosen->profile.locked) {
         auto row = std::make_shared<InstrumentFileItem>();
@@ -1408,27 +1436,27 @@ void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& fil
         row->value = number(value);
         items.push_back(std::move(row));
     }
-    const auto set_source = [&](ExperimentBase& target) {
-        target.instrument_file_name = file.name;
-        target.instrument_file_format = file.format;
-        target.instrument_file_bank = chosen->name;
-        target.instrument_file_note = chosen->note;
-        target.instrument_file_locked = "yes";
-    };
-    BraggPdExperiment result(experiment);
-    swap_in(result, chosen->profile);
-    set_source(result);
-    result.instrument_file_items.clear();
-    for (const auto& item : items) result.instrument_file_items.push_back(*item);
-    try {
-        check_experiment_replacement(experiment, result);
-    } catch (const std::exception& error) {
-        throw std::invalid_argument(file.name + ": cannot replace the instrument of '" + experiment.name +
-                                    "': " + error.what());
-    }
-    swap_in(experiment, chosen->profile);
-    set_source(experiment);
+    experiment.instrument_file_name = file.name;
+    experiment.instrument_file_format = file.format;
+    // The bank the file declares, a lone one included: its provenance does not depend on its siblings.
+    experiment.instrument_file_bank = chosen->name;
+    experiment.instrument_file_note = chosen->note;
+    experiment.instrument_file_locked = "yes";
     experiment.instrument_file_items.assign(std::move(items));
+}
+
+bool can_load_instrument_file(const ExperimentBase& experiment) {
+    return can_load_initial_measurements(experiment) && experiment.instrument_file_name.empty() &&
+           experiment.instrument_file_items.empty() && !is_instrument_locked(experiment) &&
+           experiment.peak.resolution_kind != "table";
+}
+
+void load_initial_instrument(ExperimentBase& experiment, const InstrumentFile& file, const std::string& bank) {
+    if (!can_load_instrument_file(experiment)) {
+        throw std::invalid_argument("experiment '" + experiment.name +
+                                    "': load an instrument file into a new experiment before loading measurements");
+    }
+    apply_instrument_file(experiment, file, bank);
 }
 
 void write_instrument_file(const ExperimentBase& experiment, const std::string& path, const std::string& format) {

@@ -48,23 +48,17 @@ broadened = project.structures['broadened']
 # %% [markdown]
 # ## Define the experiments
 #
-# Load both experiments from EasyDiffraction's collection, each with its measured pattern: the
-# standard and the sample. Both describe the same diffractometer: the Cu K-alpha 1 and 2
-# wavelengths, the graphite monochromator, the TCH pseudo-Voigt profile and a Chebyshev background.
+# Load the measured standard from the collection. Read the sample's setup and observations
+# separately so the new experiment can load the instrument file first.
 
 # %%
 path = edi.download_data('pd-xray-cwl_ceo2-round-robin-standard', destination='data')
 project.experiments.add_from_edi_path(path)
 path = edi.download_data('pd-xray-cwl_ceo2-round-robin-sample', destination='data')
-project.experiments.add_from_edi_path(path)
 standard = project.experiments['standard']
-sample = project.experiments['sample']
-
-# %% [markdown]
-# Two experiments are fitted jointly. The parameters left fixed decide which one a fit changes.
-
-# %%
-project.analysis.fitting_mode = 'joint'
+sample_source = edi.ExperimentFactory.from_cif_path(path)
+setup, _, _ = Path(path).read_text(encoding='utf-8').partition('\nloop_\n_data.two_theta\n')
+sample = edi.ExperimentFactory.from_cif_str(setup)
 
 # %%
 project.display.pattern('standard')
@@ -117,6 +111,9 @@ print(Path('lemans.irf').read_text(encoding='utf-8'))
 
 # %%
 sample.load_instrument_file('lemans.irf')
+sample.data = sample_source.data
+project.experiments.add(sample)
+project.analysis.fitting_mode = 'joint'
 print(sample.instrument_file, sample.instrument_locked)
 
 # %% [markdown]
@@ -180,31 +177,5 @@ project.report.save_html('pd-xray-cwl_ceo2-round-robin.html')
 project.save_as('pd-xray-cwl_ceo2-round-robin')
 
 # %% [markdown]
-# ## The same without a file: the standard's own experiment
-#
-# A project edi saved needs no instrument file. Load its standard's experiment into a new project,
-# give it the sample's measured pattern in place of its own, and lock its instrument: the fit then
-# refines only the sample's terms and leaves every instrument value as the standard's fit left it.
-# The sample is CeO₂ too, so the standard's structure serves.
-
-# %%
-native = edi.Project(name='ceo2-native')
-native.structures.add_from_edi_path('pd-xray-cwl_ceo2-round-robin/structures/annealed.edi')
-native.experiments.add_from_edi_path('pd-xray-cwl_ceo2-round-robin/experiments/standard.edi')
-swapped = native.experiments['standard']
-swapped.data = sample.data
-swapped.instrument_locked = True
-swapped.peak.broad_lorentz_size = 0.1
-swapped.peak.broad_gauss_size = 0.03
-for parameter in [swapped.peak.broad_lorentz_size, swapped.peak.broad_gauss_size]:
-    parameter.free = True
-
-# %%
-native.analysis.fit()
-native.display.fit.results()
-
-# %% [markdown]
-# Unlocking lets a calibration fit vary the instrument parameters again.
-
-# %%
-swapped.instrument_locked = False
+# Lock and Unlock control the instrument terms in the current experiment. Unlocking makes those
+# terms available for refinement again.

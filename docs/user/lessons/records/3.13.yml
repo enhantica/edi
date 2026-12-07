@@ -23,8 +23,7 @@ interfaces:
 - app
 - python
 - cli
-interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands; the CLI exports and loads the
-  instrument file with one line of Python each.
+interfaces_note: The App shows instrument setup. Python and CLI also run the worked sample fit.
 learn:
 - Fit the instrument on a standard and save it as an instrument file.
 - Load the instrument file for a sample, locked, and fit only the sample's terms.
@@ -135,46 +134,61 @@ steps:
     tab: basic
   explain: The file holds the fitted U, V, W, X and Y, the two wavelengths with their ratio and the monochromator.
 - id: step-04
-  action: Load the instrument file for the sample, locked.
+  action: Load the instrument file into a fresh sample experiment.
   interfaces:
   - app
   - python
   - cli
-  python: "sample.load_instrument_file('lemans.irf')\nprint(sample.instrument_file, sample.instrument_locked)"
-  cli: python -c "import easydiffraction as edi; p = edi.Project.load('ceo2'); p.experiments['sample'].load_instrument_file('lemans.irf');
-    p.save()"
+  python: |
+    from pathlib import Path
+
+    project.save_as('ceo2_work')
+    sample_file = Path('ceo2_work/experiments/sample.edi')
+    setup = sample_file.read_text(encoding='utf-8').partition('\nloop_\n_data.two_theta\n')[0]
+    fresh_sample = edi.ExperimentFactory.from_cif_str(setup)
+    fresh_sample.load_instrument_file('lemans.irf')
+    fresh_sample.data = sample.data
+    del project.experiments['sample']
+    project.experiments.add(fresh_sample)
+    sample = fresh_sample
+  cli: |
+    python - <<'PY'
+    from pathlib import Path
+
+    import easydiffraction as edi
+
+    project = edi.Project.load('ceo2')
+    sample_file = Path('ceo2/experiments/sample.edi')
+    setup = sample_file.read_text(encoding='utf-8').partition('\nloop_\n_data.two_theta\n')[0]
+    sample = edi.ExperimentFactory.from_cif_str(setup)
+    sample.load_instrument_file('lemans.irf')
+    sample.data = project.experiments['sample'].data
+    del project.experiments['sample']
+    project.experiments.add(sample)
+    project.save()
+    PY
   callouts:
-  - title: Select the sample
-    text: Select the **sample** row in **Experiments**.
+  - title: Create a fresh experiment
+    text: Click **Create experiment**. Use **Powder**, **X-ray** and **Constant wavelength** for the new row.
     page: experiment
-    target: experiments.list
-    check: current:experiments.list=1
+    target: experiments.create
     tab: basic
-  - title: Open the sample's instrument menu
-    text: Click **Load instrument…** in the **Instrument file** cell of **sample**.
+  - title: Load the instrument
+    text: In the new row, click **Load instrument…**, choose **From file…** and open `lemans.irf`.
     page: experiment
-    target: experiments.loadInstrument.1
-    check: menu:experiments.instrument.fromFile
-    tab: basic
-  - title: Load the instrument file
-    text: Choose **From file…** and open `lemans.irf`. The cell now reads **lemans.irf**, and the sample's instrument
-      values are the file's.
-    page: experiment
-    target: experiments.instrument.fromFile
-    check: menu-closed:experiments.instrument.fromFile;instrument-file:lemans.irf
+    target: experiments.loadInstrument.2
     tab: basic
   - title: See the instrument locked
-    text: 'Expand **Peak profile · Instrument**: U, V, W, X and Y show the file''s values, read only, and **Lock** reads
-      **Locked**. A fit leaves them as the file gives them.'
+    text: In **Peak profile · Instrument**, **Lock** reads **Locked**. Use **Load data…** to give the experiment its first observations.
     page: experiment
     target: peak.instrumentLock
+    check: token:peak.instrumentLock=locked
     tab: basic
-  explain: Locked values cannot be freed until the lock is set to **Unlocked**. The sample keeps the standard's
-    instrument however the fit goes.
+  explain: The fresh experiment takes the instrument before its first observations. To run the worked sample fit in the App,
+    open the supplied calibrated sample project `pd-xray-cwl_ceo2-round-robin_sample`.
 - id: step-05
   action: Fix the standard and free the sample's terms.
   interfaces:
-  - app
   - python
   - cli
   python: "for parameter in project.free_parameters:\n    parameter.free = False\nfor parameter in [\n    sample.peak.broad_lorentz_size,\n\
@@ -185,117 +199,15 @@ steps:
     'free', False) for q in p.free_parameters]; [setattr(q, 'free', True) for q in [s.peak.broad_lorentz_size, s.peak.broad_gauss_size,
     s.linked_structures['broadened'].scale, s.instrument.calib_twotheta_offset, p.structures['broadened'].cell.length_a,
     *[t.coef for t in s.background_terms]]]; p.save()"
-  callouts:
-  - title: Open the Analysis page
-    text: Open the **Analysis** page.
-    page: experiment
-    target: appBar.tab.analysis
-    check: page:analysis
-  - title: Open the Free column menu
-    text: Click the **Free** column header of the **Parameters** table.
-    page: analysis
-    target: parameters.freeHeader
-    check: free-menu
-    tab: basic
-  - title: Fix every parameter
-    text: Choose **Fixed · all**. The standard has done its job; the next steps free the sample's terms.
-    page: analysis
-    target: parameters.freeHeader.fixed
-    check: free-choice:fixed:All categories
-    tab: basic
-  - title: Show the sample's parameters
-    text: Choose **sample** as the datablock filter above **Parameters**.
-    page: analysis
-    target: parameters.datablock
-    check: pick:parameters.datablock=sample
-    tab: basic
-  - title: Show the Background parameters
-    text: Choose **Background** as the category filter above **Parameters**.
-    page: analysis
-    target: parameters.category
-    check: pick:parameters.category=Background
-    tab: basic
-  - title: Open the Free column menu
-    text: Click the **Free** column header of the **Parameters** table.
-    page: analysis
-    target: parameters.freeHeader
-    check: free-menu
-    tab: basic
-  - title: Free the sample's background
-    text: Choose **Free · all**.
-    page: analysis
-    target: parameters.freeHeader.free
-    check: free-choice:free:Background:sample
-    tab: basic
-  - title: Show all the sample's parameters
-    text: Choose **All categories** as the category filter.
-    page: analysis
-    target: parameters.category
-    check: pick:parameters.category=All categories
-    tab: basic
-  - title: Free Size L
-    text: Tick **Free** for **Size L**, the Lorentzian width the crystallite size adds.
-    page: analysis
-    target: parameters.free@experiments.sample.peak.broad_lorentz_size
-    check: tick:experiments.sample.peak.broad_lorentz_size
-    tab: basic
-  - title: Free Size G
-    text: Tick **Free** for **Size G**, the square of its Gaussian width.
-    page: analysis
-    target: parameters.free@experiments.sample.peak.broad_gauss_size
-    check: tick:experiments.sample.peak.broad_gauss_size
-    tab: basic
-  - title: Free the scale
-    text: Tick **Free** for **broadened Scale**, the sample's scale.
-    page: analysis
-    target: parameters.free@experiments.sample.linked_structures.broadened.scale
-    check: tick:experiments.sample.linked_structures.broadened.scale
-    tab: basic
-  - title: Free the zero
-    text: Tick **Free** for the sample's **2θ offset**.
-    page: analysis
-    target: parameters.free@experiments.sample.instrument.calib_twotheta_offset
-    check: tick:experiments.sample.instrument.calib_twotheta_offset
-    tab: basic
-  - title: Show the sample's structure
-    text: Choose **broadened** as the datablock filter, the sample's structure.
-    page: analysis
-    target: parameters.datablock
-    check: pick:parameters.datablock=broadened
-    tab: basic
-  - title: Free the sample's cell
-    text: Tick **Free** for **a** of **broadened**.
-    page: analysis
-    target: parameters.free@structures.broadened.cell.length_a
-    check: tick:structures.broadened.cell.length_a
-    tab: basic
-  explain: U, V, W, X and Y of the sample cannot be ticked while the instrument is locked. Eleven parameters are free.
+  explain: U, V, W, X, Y and Z stay fixed while the instrument is locked. Eleven sample parameters are free.
 - id: step-06
   action: Fit the sample.
   interfaces:
-  - app
   - python
   - cli
   python: "project.analysis.fit()\nproject.display.fit.results()\nproject.display.pattern('sample')"
   cli: python -m edi fit ceo2
-  callouts:
-  - title: Run the sample's fit
-    text: Press **Fit** in the status bar.
-    page: analysis
-    target: statusBar.fit.button
-    check: fit-done
-  - title: Read the sample's result
-    expectChi2: 9.38
-    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 9.38, both
-      patterns now described by the standard's instrument.
-    page: analysis
-    target: fit.results.list
-  - title: Close the fit results
-    text: Close the results with **OK** in the dialog.
-    page: analysis
-    target: fit.results.ok
-    check: results-closed
-  explain: The fit changes only the sample's terms. Size L ends near 0.150° and Size G near 0.0418°².
+  explain: The fit changes the sample terms. Size L ends near 0.150° and Size G near 0.0418°².
 - id: step-07
   action: Turn the size terms into a crystallite size.
   interfaces:
@@ -311,215 +223,21 @@ steps:
     with the standard''s strain, and between 216 Å and 227 Å on the others (D. Balzar et al., J. Appl. Cryst. 37, 911
     (2004), Table 4).'
 - id: step-08
-  action: Do the same without a file, from the standard's own experiment.
+  action: Unlock the instrument for another calibration fit.
   interfaces:
   - app
   - python
   - cli
-  python: "project.save_as('ceo2_calibrated')\nnative = edi.Project(name='ceo2_native')\nnative.structures.add_from_edi_path('ceo2_calibrated/structures/annealed.edi')\n\
-    native.experiments.add_from_edi_path('ceo2_calibrated/experiments/standard.edi')\nswapped = native.experiments['standard']\n\
-    swapped.data = sample.data\nswapped.instrument_locked = True\nswapped.peak.broad_lorentz_size = 0.1\nswapped.peak.broad_gauss_size\
-    \ = 0.03\nswapped.peak.broad_lorentz_size.free = True\nswapped.peak.broad_gauss_size.free = True\nnative.analysis.fit()\n\
-    native.display.fit.results()\nswapped.instrument_locked = False"
-  cli: 'python -c "import easydiffraction as edi; a = edi.Project.load(''ceo2''); b = edi.Project(name=''ceo2_native'');
-    b.structures.add_from_edi_path(''ceo2/structures/annealed.edi''); b.experiments.add_from_edi_path(''ceo2/experiments/standard.edi'');
-    e = b.experiments[''standard'']; e.data = a.experiments[''sample''].data; e.peak.broad_lorentz_size = 0.1; e.peak.broad_gauss_size
-    = 0.03; e.peak.broad_lorentz_size.free = True; e.peak.broad_gauss_size.free = True; b.save_as(''ceo2_native'')"
-
-    python -m edi instrument lock ceo2_native standard
-
-    python -m edi fit ceo2_native
-
-    python -m edi instrument unlock ceo2_native standard'
+  python: sample.instrument_locked = False
+  cli: python -m edi instrument unlock ceo2 sample
   callouts:
-  - title: Open the Project page
-    text: Open the **Project** page.
-    page: analysis
-    target: appBar.tab.project
-    check: page:project
-  - title: Open the Save project as menu
-    text: Click **Save project as** on the **Main** tab. The button opens a menu.
-    page: project
-    target: project.saveAs
-    tab: basic
-    check: menu:project.saveAs.folder
-  - title: Save as a project folder
-    text: Choose **As project folder…**. In a browser that cannot write a folder, choose **As project zip…**.
-    page: project
-    target: project.saveAs.folder
-    tab: basic
-    check: menu-closed:project.saveAs.folder
-  - title: Name it ceo2_calibrated
-    text: In the file dialog that opens, save the project as a new folder named `ceo2_calibrated`. Its
-      `experiments/standard.edi` holds the standard's fitted instrument. In a browser the project downloads as
-      `ceo2_calibrated.zip`; unzip it to open its files below.
-    page: project
-    tab: basic
-    check: saved-as:ceo2_calibrated
-  - title: Create a new project
-    text: Click **Create a new project**.
-    page: project
-    target: project.create
-    check: creating
-  - title: Name the project ceo2_native
-    text: Enter `ceo2_native` in **Short name · Folder**.
-    page: project
-    target: createProject.name
-    check: text:createProject.name=ceo2_native
-  - title: Create the empty project
-    text: Click **OK** to create the project.
-    page: project
-    target: createProject.accept
-    check: project
-  - title: Open the Structure page
-    text: Open the **Structure** page.
-    page: project
-    target: appBar.tab.structure
-    check: page:structure
-  - title: Open the Load menu
-    text: In **Structures**, click **Load**. The button opens a menu.
-    page: structure
-    target: structures.load
-    tab: basic
-    check: menu:structures.load.file
-  - title: Choose From file
-    text: Choose **From file…**.
-    page: structure
-    target: structures.load.file
-    tab: basic
-    check: menu-closed:structures.load.file
-  - title: Open annealed.edi
-    text: In the file dialog, open `structures/annealed.edi` in the `ceo2_calibrated` folder you saved (in a browser,
-      the unzipped download). The sample is CeO₂ too, so the standard's structure serves.
-    page: structure
-    tab: basic
-    check: saved-structure:ceo2_calibrated/structures/annealed.edi
-  - title: Open the Experiment page
-    text: Open the **Experiment** page.
-    page: structure
-    target: appBar.tab.experiment
-    check: page:experiment
-  - title: Open the Load menu
-    text: In **Experiments**, click **Load**. The button opens a menu.
-    page: experiment
-    target: experiments.load
-    tab: basic
-    check: menu:experiments.load.experimentFile
-  - title: Choose Full experiment From file
-    text: Under **Full experiment**, choose **From file…**.
-    page: experiment
-    target: experiments.load.experimentFile
-    tab: basic
-    check: menu-closed:experiments.load.experimentFile
-  - title: Open standard.edi
-    text: In the file dialog, open `experiments/standard.edi` in the same `ceo2_calibrated` folder. The **standard**
-      row arrives with the standard's pattern and its fitted instrument, every value as saved.
-    page: experiment
-    tab: basic
-    check: saved-experiment:ceo2_calibrated/experiments/standard.edi
-  - title: Open the Data file menu
-    text: Click the file name in the **Data file** cell of **standard**. The selector opens a menu.
-    page: experiment
-    target: experiments.dataMore.0
-    check: menu:experiments.load.dataWeb
-    tab: basic
-  - title: Choose From the web
-    text: Choose **From the web…**.
-    page: experiment
-    target: experiments.load.dataWeb
-    check: web-dialog:data
-  - title: Enter the data ID
-    text: Enter `pd-xray-cwl_ceo2-round-robin-sample-data` in the **ID** field, the sample's measured pattern. The **Source** is already
-      **EasyDiffraction Database**.
-    page: experiment
-    target: onlineLoad.field.id
-    check: field:onlineLoad.field.id=pd-xray-cwl_ceo2-round-robin-sample-data
-  - title: Search the collection
-    text: Press **Search**.
-    page: experiment
-    target: onlineLoad.search
-    check: web-search:data:pd-xray-cwl_ceo2-round-robin-sample-data
-  - title: Load the result row
-    text: Click the row named **CeO₂ [Fm-3m]** to load the sample's pattern into **standard**, in place of the
-      standard's.
-    page: experiment
-    target: onlineLoad.row.0
-    check: load-options:data:pd-xray-cwl_ceo2-round-robin-sample-data
-  - title: Load with the proposed options
-    text: When **Load measured data** opens, keep the values it shows, the experiment's own, and click **OK**.
-    page: experiment
-    target: dataLoad.options.ok
-    check: web-row:data:pd-xray-cwl_ceo2-round-robin-sample-data=standard
-  - title: Lock the instrument
-    text: In **Peak profile · Instrument**, set **Lock** to **Locked**. U, V, W, X and Y keep the standard's fitted
-      values and become read only; the 2θ offset is not locked.
-    page: experiment
-    target: peak.instrumentLock
-    check: token:peak.instrumentLock=locked;adopted
-    tab: basic
-  - title: Open the Analysis page
-    text: Open the **Analysis** page.
-    page: experiment
-    target: appBar.tab.analysis
-    check: page:analysis
-  - title: Start Size L
-    text: Enter **0.1** as the value of **Size L**.
-    page: analysis
-    target: parameters.value@experiments.standard.peak.broad_lorentz_size
-    check: param:peak.broad_lorentz_size=0.1
-    tab: basic
-  - title: Start Size G
-    text: Enter **0.03** as the value of **Size G**.
-    page: analysis
-    target: parameters.value@experiments.standard.peak.broad_gauss_size
-    check: param:peak.broad_gauss_size=0.03
-    tab: basic
-  - title: Free Size L
-    text: Tick **Free** for **Size L**.
-    page: analysis
-    target: parameters.free@experiments.standard.peak.broad_lorentz_size
-    check: tick:experiments.standard.peak.broad_lorentz_size
-    tab: basic
-  - title: Free Size G
-    text: Tick **Free** for **Size G**.
-    page: analysis
-    target: parameters.free@experiments.standard.peak.broad_gauss_size
-    check: tick:experiments.standard.peak.broad_gauss_size
-    tab: basic
-  - title: Run the fit
-    text: Press **Fit** in the status bar. The locked instrument stays out of the fit; the size terms and what the
-      standard left free besides the instrument, such as its scale and background, are fitted to the sample.
-    page: analysis
-    target: statusBar.fit.button
-    check: fit-done
-  - title: Close the fit results
-    text: Close the results with **OK** in the dialog.
-    page: analysis
-    target: fit.results.ok
-    check: results-closed
-  - title: Open the Experiment page
-    text: Open the **Experiment** page.
-    page: analysis
-    target: appBar.tab.experiment
-    check: page:experiment
-  - title: Check the standard's instrument
-    text: Every instrument value `standard.edi` brought, U, V, W, X, Y and the wavelength among them, is still locked at
-      its saved value, through the data swap and the sample's fit. The 2θ offset is not locked.
-    page: experiment
-    target: peak.instrumentLock
-    tab: basic
-    check: adopted
   - title: Unlock the instrument
-    text: Set **Lock** back to **Unlocked**. The instrument keeps its values, none is locked any more, and a calibration
-      fit can vary them again.
+    text: In **Peak profile · Instrument**, set **Lock** to **Unlocked**. The instrument keeps its values and becomes available for refinement.
     page: experiment
     target: peak.instrumentLock
-    check: token:peak.instrumentLock=unlocked;released
+    check: token:peak.instrumentLock=unlocked
     tab: basic
-  explain: A project edi saved needs no instrument file. Its standard's experiment, loaded into a new project, keeps the fitted
-    instrument; with the sample's pattern in place of its own and the instrument locked, the fit refines only the sample's
-    terms and leaves every instrument value as the standard's fit left it. Unlocking lets a calibration fit vary them
-    again.
+  explain: Lock and Unlock control which instrument terms a fit may vary in the current experiment.
 results:
 - 'Calibration: **Success**, 14 free parameters, reduced χ² 16.79 with the sample not yet calibrated.'
 - 'Sample: **Success**, 11 free parameters, reduced χ² 9.38 over both patterns, Size L 0.1502° and Size G 0.04178°², volume-weighted

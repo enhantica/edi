@@ -364,8 +364,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     actions = instrument.add_subparsers(dest='action', required=True, metavar='ACTION')
     for name, text in (
-        ('load', 'take an instrument file\'s instrument part, locked, and save the project'),
-        ('save', "write the experiment's instrument as a .irf or .instprm file"),
+        ('load', "load and lock a new experiment's instrument before its first observations"),
+        ('save', "write the experiment's instrument as an IRF, INSTPRM or CIF"),
         ('lock', "lock the experiment's own instrument and save the project"),
         ('unlock', "unlock the experiment's instrument and save the project"),
     ):

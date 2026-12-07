@@ -1755,8 +1755,13 @@ static void def_collection_views(nb::module_& m) {
     experiments_view.def(
         "add_from_edi_path",
         [](ExperimentsView& self, const std::filesystem::path& edi_path) {
-            const auto loaded = edi::load_experiment_edi_files(*self.owner, {edi_path.string()}, warn_python);
-            edi::add_loaded_experiments(*self.owner, loaded);
+            nb::object built = nb::module_::import_("edi").attr("ExperimentFactory").attr(
+                "from_cif_path")(edi_path);
+            auto item = nb::cast<std::shared_ptr<edi::BraggPdExperiment>>(built);
+            // An import into the project: its links are checked before anything changes.
+            edi::require_held_links(*self.owner, *item);
+            const std::string key = self.key_of(*item);
+            self.set_item(key, std::move(item));
         },
         "edi_path"_a,
         "Add an experiment from an .edi file (upstream Experiments.add_from_edi_path).");
@@ -4274,8 +4279,17 @@ NB_MODULE(_edi, m) {
                 nb::cast<edi::PdDataBase&>(out).source.link(self, self.data->epoch.value());
                 return out;
             },
-            [](edi::ExperimentBase& self, nb::handle value) {
-                edi::assign_powder_data(self, value.is_none() ? nullptr : &nb::cast<const edi::PdDataBase&>(value));
+            [](edi::ExperimentBase& self, std::optional<edi::PdDataBase> incoming) {
+                if (!edi::can_load_initial_measurements(self)) {
+                    throw std::invalid_argument("experiment '" + self.name +
+                                                "': create a new experiment for new measured data");
+                }
+                if (incoming) {
+                    incoming->clear_computed();
+                    self.calculation_only = incoming->intensity_meas.get().empty();
+                }
+                self.data = std::move(incoming);
+                self.refln.clear();
             },
             nb::for_getter(nb::keep_alive<0, 1>()))
         // The reflections crysta computed, as the leaf matching the beam mode. The getter itself
@@ -4375,10 +4389,10 @@ NB_MODULE(_edi, m) {
             "load_instrument_file",
             [](edi::ExperimentBase& self, const std::string& path, const nb::object& bank) {
                 const std::string chosen = bank.is_none() ? std::string() : nb::str(bank).c_str();
-                edi::apply_instrument_file(self, edi::read_instrument_file(path), chosen);
+                edi::load_initial_instrument(self, edi::read_instrument_file(path), chosen);
             },
             "path"_a, "bank"_a = nb::none(),
-            "Take the instrument part of an instrument file, locked; bank names one bank of a multi-bank file.")
+            "Load and lock the instrument of a new experiment. Use bank to select one bank of a multi-bank file.")
         .def(
             "save_instrument_file",
             [](const edi::ExperimentBase& self, const std::string& path) {

@@ -59,23 +59,18 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    table and no law fields. An old project's TCH X and Y move to each phase's Isotropic terms when it loads, and
    its instrument X, Y and Z are then 0. Both groups lay out as the other sidebar groups do (ADR-0017): the same
    selector rows, field grid, captions and states, and no extra notes.
-7. **Instrument sources.** There is no instrument file of edi's own and no "Save as instrument file". A user with
-   the standard's `.edi` loads it as an experiment in the new project and replaces its data with "Data file ▾"; Lock
-   then fixes every instrument parameter and the fit refines only the sample. "Instrument file ▾" is for users without
-   `.edi` files: other programs' files and a CIF with an instrument block, of which it takes only the instrument part
+7. **Instrument sources.** Use "Load instrument…" to set up a new experiment before loading its observations.
+   The supported sources are other programs' files and a CIF with an instrument block, of which edi takes only the instrument part
    (its beam mode and probe must match; the peak type, laws, `role: instrument` items, table and calibration law),
-   recorded and locked as in item 3. Every instrument file states the whole resolution and replaces it, corrections
-   included, a CIF too, and every format takes one path. Reading a bank works out, once, its **profile**: the
+   recorded and locked as in item 3. Every instrument file states the whole resolution and every format takes one path.
+   Reading a bank works out, once, its **profile**: the
    instrument part loading it sets (peak type, laws, kind, calibration law, every instrument item and slot, the
    table), the items it leaves the experiment's own, and the items its lock lists. The profile is checked as a
    project's reader checks an experiment, with the same function its load runs (`check_instrument_readable`: the line
    shifts' sum finite; under the crossover law the polynomial quadratic and rates are 0 and fixed). The SDK's
    table rule also applies when a whole experiment enters the project, when it is calculated or fitted, and
    when it is saved or exported. CW Gaussian FWHM is positive. TOF Gaussian variance and Lorentzian FWHM can
-   be zero. Loading swaps the checked profile into the experiment and preserves the other parts of the model.
-   Instrument replacement, measurement replacement and native experiment transfer check the resulting project before
-   publication. A replacement that would leave an alias naming a removed correction, or a constraint writing a
-   file-owned calibration, names the conflict and leaves the previous instrument in place.
+   be zero. Loading applies the checked profile to the new experiment and preserves its other settings.
    Each instrument field has one role in the profile:
    - **Offset**: the 2θ, d→TOF and thermal zeros and the CW line shifts, where the sample sits in the beam. One the
      file states is taken, its free state the experiment's, never locked; one it does not (absent, `?` or `.`) stays

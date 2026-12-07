@@ -435,7 +435,7 @@ SideBarGroup {
                         x: AppSizes.tableCellMargin
                         anchors.verticalCenter: parent.verticalCenter
                         height: parent.height * 0.85
-                        text: qsTr("Load instrument…")
+                        text: group.canLoadInstrument(row.experiment) ? qsTr("Load instrument…") : qsTr("Instrument…")
                         rightPadding: loadInstrumentCaret.width + EaStyle.Sizes.fontPixelSize * 1.25
                         EaElements.Label {
                             id: loadInstrumentCaret
@@ -449,13 +449,11 @@ SideBarGroup {
                             color: loadInstrumentButton.enabled ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundDisabled
                             text: resolvedIcon.text
                         }
-                        ToolTip.text: qsTr("Load %1's instrument resolution from another program's file: FullProf, GSAS, GSAS-II, MAUD or a CIF").arg(row.name)
+                        ToolTip.text: qsTr("Instrument file options for %1").arg(row.name)
                         onClicked: group.openInstrumentMenu(row.experiment, loadInstrumentButton)
                     }
                 }
-                // The data's file: the experiment's own `.edi`, which holds its data, or a scan dataset's file with
-                // "template" after the template's; Load data… ▾ without data, the file and ⋯ to replace it with data
-                // (the owner, 2026-11-16). A series' row: its summary.
+                // A new experiment can load data; a measured experiment shows the current file.
                 Item {
                     id: fileCell
 
@@ -471,7 +469,6 @@ SideBarGroup {
 
                         EaComponents.ListViewLabel {
                             objectName: `experiments.file.${row.index}`
-                            visible: !dataSelector.visible
                             width: Math.min(implicitWidth, fileCell.width - 2 * AppSizes.tableCellMargin - (templateTag.visible ? templateTag.width + parent.spacing : 0))
                             height: parent.height
                             horizontalAlignment: Text.AlignLeft
@@ -490,16 +487,6 @@ SideBarGroup {
                             // In the accent, as the run selectors show it (the owner, 2026-11-17).
                             color: EaStyle.Colors.themeAccent
                             text: qsTr("Start")
-                        }
-                        // The file as a selector, "d20.edi ▾": replace the data with another file, folder or collection entry.
-                        TableFileSelector {
-                            id: dataSelector
-                            objectName: `experiments.dataMore.${row.index}`
-                            visible: !group.scan && row.experiment !== null && row.experiment.canLoadData
-                            height: parent.height
-                            maxWidth: fileCell.width - 2 * AppSizes.tableCellMargin
-                            file: row.file
-                            onClicked: group.openDataMenu(row.experiment, dataSelector, true)
                         }
                     }
                     // Load data… ▾ in an empty experiment's cell (the owner, 2026-11-16).
@@ -527,7 +514,7 @@ SideBarGroup {
                             text: resolvedIcon.text
                         }
                         ToolTip.text: qsTr("Load measured data into %1 from a file, a folder of a series or the web").arg(row.name)
-                        onClicked: group.openDataMenu(row.experiment, loadDataButton, false)
+                        onClicked: group.openDataMenu(row.experiment, loadDataButton)
                     }
                 }
                 // What the scan's extract rules take from the dataset, with their units.
@@ -680,19 +667,24 @@ SideBarGroup {
         instrumentMenu.target = experiment;
         instrumentMenu.popup(anchor, 0, anchor.height);
     }
+    function canLoadInstrument(experiment) {
+        return experiment !== null && experiment.canLoadData && experiment.instrumentFile === "" && experiment.instrumentLock !== "locked" && !experiment.resolutionTable;
+    }
     EaElements.Menu {
         id: instrumentMenu
         objectName: "experiments.instrumentMenu"
         property ExperimentViewModel target: null
-        readonly property bool loaded: target !== null && target.instrumentFile !== ""
+        readonly property bool canLoad: group.canLoadInstrument(target)
         bottomPadding: 0
         width: dataMenu.width
         LoadMenuHeader {
             first: true
-            text: instrumentMenu.loaded ? qsTr("Replace instrument file") : qsTr("Instrument file")
+            visible: instrumentMenu.canLoad
+            text: qsTr("Instrument file")
         }
         LoadMenuItem {
             objectName: "experiments.instrument.fromFile"
+            visible: instrumentMenu.canLoad
             labelWidth: dataMenu.labelWidth
             fontIcon: "ed:settings-file"
             text: qsTr("From file…")
@@ -711,6 +703,7 @@ SideBarGroup {
         }
         // Any instrument exports, a fitted one as well as a loaded one: a standard's calibration is saved this way.
         LoadMenuHeader {
+            first: !instrumentMenu.canLoad
             text: qsTr("Export instrument")
         }
         LoadMenuItem {
@@ -830,16 +823,14 @@ SideBarGroup {
     }
 
     // One Load data menu for every row (the owner, 2026-11-16): the same choices as before, into the row's experiment.
-    function openDataMenu(experiment, anchor, replacing) {
+    function openDataMenu(experiment, anchor) {
         dataMenu.target = experiment;
-        dataMenu.replacing = replacing;
         dataMenu.popup(anchor, 0, anchor.height);
     }
     EaElements.Menu {
         id: dataMenu
         objectName: "experiments.load.dataMenu"
         property ExperimentViewModel target: null
-        property bool replacing: false
         bottomPadding: 0
         // As wide as its widest item, never the row's cell: every label and hint shows whole (LoadMenuItem's
         // implicitWidth; a Menu's own does not follow its items').
@@ -862,7 +853,7 @@ SideBarGroup {
 
         LoadMenuHeader {
             first: true
-            text: dataMenu.replacing ? qsTr("Replace measured data") : Session.categoryTitle("data")
+            text: Session.categoryTitle("data")
         }
         LoadMenuItem {
             objectName: "experiments.load.dataFile"

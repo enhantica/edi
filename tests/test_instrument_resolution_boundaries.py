@@ -36,11 +36,13 @@ def test_invalid_resolution_table_is_refused_at_load(
         edi.ExperimentFactory.from_cif_str(text)
 
     law = native.TOF_LAW if tof else native.CW_LAW
-    receiver = native.make_project(native.cif_text(law | native.sample_terms(tof), {}), tof=tof)
+    receiver = edi.ExperimentFactory.from_cif_str(
+        native.cif_text(law | native.sample_terms(tof), {})
+    )
     source = tmp_path / 'instrument.cif'
     source.write_text(text, encoding='utf-8')
     with pytest.raises(native.ERRORS, match=diagnostic):
-        receiver.experiments['bank'].load_instrument_file(str(source))
+        receiver.load_instrument_file(str(source))
 
 
 @pytest.mark.parametrize('item', ['diffractogram_id', 'id', 'coeff_su'])
@@ -56,10 +58,9 @@ def test_pdcif_calibration_items_belong_to_the_coefficient_rows(tmp_path, item, 
         + f'{key} bank\n',
         encoding='utf-8',
     )
-    project = native.make_project(
-        native.cif_text(native.TOF_LAW | native.sample_terms(True), {}), tof=True
+    bank = edi.ExperimentFactory.from_cif_str(
+        native.cif_text(native.TOF_LAW | native.sample_terms(True), {})
     )
-    bank = project.experiments['bank']
     before = bank.instrument.calib_d_to_tof_linear.value
     with pytest.raises(native.ERRORS, match=re.escape(key)):
         bank.load_instrument_file(str(source))

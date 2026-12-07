@@ -125,24 +125,9 @@ BraggPdExperiment load_experiment_edi_file(const std::string& path);
 // A batch, checked as a whole before anything is added: every file as above, each name unique
 // against the project and within the batch, and each linked structure one the project holds. The
 // first refusal names its file.
-struct LoadedExperiments {
-    std::vector<BraggPdExperiment> experiments;
-    std::vector<ParameterAlias> aliases;
-    std::vector<ParameterConstraint> constraints;
-};
-LoadedExperiments load_experiment_edi_files(const Project& project, const std::vector<std::string>& paths,
-                                            const WarningSink& on_warning = {});
-void add_loaded_experiments(Project& project, const LoadedExperiments& loaded);
-
-// Whole-project admission before publishing a prepared experiment, instrument or measurement change.
-void check_experiment_change(const Project& project);
-// Check the proposed replacement in the entire project. Detached experiments are checked on their own.
-void check_experiment_replacement(const ExperimentBase& experiment, const BraggPdExperiment& replacement);
-// Load or undo a data replacement, moving the experiment's references if the data supplied a new name.
-const BraggPdExperiment* replace_loaded_data(Project& project, const ExperimentBase& experiment,
-                                             const BraggPdExperiment& replacement);
-// Python assignment uses the same check and takes any valid link from the supplying data view.
-void assign_powder_data(ExperimentBase& experiment, const PdDataBase* data);
+std::vector<BraggPdExperiment> load_experiment_edi_files(const Project& project,
+                                                         const std::vector<std::string>& paths,
+                                                         const WarningSink& on_warning = {});
 // Add a loaded structure: refused when the project already holds one (edi persists one structure
 // per project — load_project reads one, save_project refuses more).
 void add_loaded_structure(Project& project, Structure structure);
@@ -268,6 +253,8 @@ std::string linked_data_file(const std::string& project_root, const std::string&
 /// Whether the experiment holds its measured data now: a powder its pattern, a single crystal reflection rows (its
 /// list is there even when empty). A linked experiment that does not is waiting for its file.
 bool holds_measured_data(const BraggPdExperiment& experiment);
+// First observations can replace a calculation grid. A file or collection link already declares observations.
+bool can_load_initial_measurements(const ExperimentBase& experiment);
 /// Reads the linked file at `path` into `experiment` as its measured data, its declarations kept: a powder's pattern
 /// or a single crystal's reflections. Throws IoError when it cannot be read, or holds several datasets (a FullProf
 /// file's codes), which are copied into the project as separate experiments instead.

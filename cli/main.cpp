@@ -376,8 +376,8 @@ int main(int argc, char** argv) {
                     }
                     edi::save_project_as(project, project.path);
                 } else if (load) {
-                    edi::apply_instrument_file(*experiment, edi::read_instrument_file(argv[5]),
-                                               argc == 8 ? std::string(argv[7]) : std::string());
+                    edi::load_initial_instrument(*experiment, edi::read_instrument_file(argv[5]),
+                                                 argc == 8 ? std::string(argv[7]) : std::string());
                     edi::save_project_as(project, project.path);
                 } else {
                     const auto format = edi::instrument_format_for(argv[5]);

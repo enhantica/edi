@@ -80,6 +80,9 @@ InstrumentFile read_instrument_file(const std::string& path);
 // and left free; FullProf's is not instrumental and is not taken. `bank` may be empty only for a one-bank file. Refuses a beam-mode or probe
 // mismatch and a bank the file does not hold.
 void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& file, const std::string& bank = {});
+// User setup takes one instrument file before the experiment acquires observations or calibration provenance.
+bool can_load_instrument_file(const ExperimentBase& experiment);
+void load_initial_instrument(ExperimentBase& experiment, const InstrumentFile& file, const std::string& bank = {});
 // Writes the experiment's instrument part with the named format's writer: exactly the instrument items, without
 // standard uncertainties or free flags (a calibration, not a fit state).
 void write_instrument_file(const ExperimentBase& experiment, const std::string& path, const std::string& format);
