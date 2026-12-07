@@ -11,6 +11,8 @@ from pathlib import Path
 ROOT = Path(__file__).with_name('d1b')
 CASES = ('HoBaCuO-HT_y0modes', 'HoBaCuO-LT_y0modes')
 ACTIVE_FACTORS = ('Rp', 'Rwp', 'Rexp', 'Chi2')
+ALL_INCLUDED = 'RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS'
+HT_UNRESTRAINED = Path('FullProf-8.50/HoBaCuO-HT_y0modes-unrestrained.out')
 
 
 def half_printed_step(token):
@@ -113,8 +115,32 @@ def phase_targets(summary):
     return rows
 
 
-def agreement_targets(summary):
-    section = summary.split('RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS', 1)[1]
+def all_included_residual(output):
+    section = output.split(ALL_INCLUDED, 1)[1]
+    section = section.split('RELIABILITY FACTORS FOR POINTS WITH BRAGG CONTRIBUTIONS', 1)[0]
+    dof = re.search(r'N-P\+C:\s*(\d+)', section)
+    row = re.search(r'Residual\s+Condition[^\S\n]*\n([^\n]+)', section)
+    if dof is None or row is None:
+        msg = 'The FullProf output has no all-included residual or degrees of freedom'
+        raise ValueError(msg)
+    return int(dof[1]), row[1].split()[4]
+
+
+def ht_restraint_margin(restrained, unrestrained):
+    penalty = re.search(r'(?m)^\s*LR=.*=\s+([\d.E+-]+)', restrained)
+    dof, with_restraints = all_included_residual(restrained)
+    control_dof, without_restraints = all_included_residual(unrestrained)
+    if penalty is None or float(penalty[1]) <= 0 or dof <= 0 or dof != control_dof:
+        msg = 'The restraint comparison needs a positive penalty and matching degrees of freedom'
+        raise ValueError(msg)
+    # Compare the fits to capture the effect of reoptimizing after removing the penalty.
+    difference = float(with_restraints) - float(without_restraints)
+    print_margin = half_printed_step(with_restraints) + half_printed_step(without_restraints)
+    return max(0, difference + print_margin) / dof
+
+
+def agreement_targets(summary, ht_margin):
+    section = summary.split(ALL_INCLUDED, 1)[1]
     matches = re.search(
         r'Rp:\s+([\d.]+)\s+Rwp:\s+([\d.]+)\s+Rexp:\s+([\d.]+)\s+Chi2:\s+([\d.]+)',
         section,
@@ -125,7 +151,8 @@ def agreement_targets(summary):
         raise ValueError(msg)
     yield 'agreement.dof', int(counts[1]), 0
     for name, value in zip(ACTIVE_FACTORS, matches.groups(), strict=True):
-        yield f'agreement.{name}', float(value), tolerance(value)
+        margin = tolerance(value) + (ht_margin if name == 'Chi2' else 0)
+        yield f'agreement.{name}', float(value), margin
 
 
 def wanted_table(root, case):
@@ -136,14 +163,31 @@ def wanted_table(root, case):
         f'{key}\t{value:.17g}\t{margin:.17g}\t{int(free)}'
         for key, value, margin, free in mode_targets(control, summary, output)
     ]
+    ht_margin = 0
+    if case == CASES[0]:
+        ht_margin = ht_restraint_margin(output, (root / HT_UNRESTRAINED).read_text())
     rows += [
         f'{key}\t{value:.17g}\t{margin:.17g}\t-1'
-        for key, value, margin in (*phase_targets(summary), *agreement_targets(summary))
+        for key, value, margin in (*phase_targets(summary), *agreement_targets(summary, ht_margin))
     ]
     return '\n'.join(rows) + '\n'
 
 
-def freeze(source, run):
+def save_unrestrained_excerpt(path):
+    output = path.read_text()
+    if 'Strong DIVERGENCE' in output or 'GENERAL LINEAR RESTRAINTS' in output:
+        msg = 'The FullProf control output must finish without linear restraints or divergence'
+        raise ValueError(msg)
+    start = output.index(ALL_INCLUDED)
+    end = output.index('Conventional Rietveld', start)
+    excerpt = output[output.rfind('\n', 0, start) + 1 : output.rfind('\n', start, end)]
+    all_included_residual(excerpt)
+    (ROOT / HT_UNRESTRAINED).write_text(
+        '\n'.join(line.rstrip() for line in excerpt.splitlines()).rstrip() + '\n'
+    )
+
+
+def freeze(source, run, ht_unrestrained_output=None):
     for directory in ('Sequential-Modes', 'Data-D1B', 'FullProf-8.50'):
         (ROOT / directory).mkdir(exist_ok=True)
     originals = {}
@@ -168,6 +212,8 @@ def freeze(source, run):
         msg = 'The as-run external reflection file differs from the original hkl2.hkl'
         raise ValueError(msg)
     (ROOT / 'Sequential-Modes/hkl2_1.hkl').write_bytes(reflection)
+    if ht_unrestrained_output is not None:
+        save_unrestrained_excerpt(ht_unrestrained_output)
     for case in CASES:
         for suffix in ('sum', 'out', 'fit.log'):
             name = f'{case}.{suffix}'
@@ -189,5 +235,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source', type=Path)
     parser.add_argument('run', type=Path)
+    parser.add_argument('--ht-unrestrained-output', type=Path)
     args = parser.parse_args()
-    freeze(args.source, args.run)
+    freeze(args.source, args.run, args.ht_unrestrained_output)

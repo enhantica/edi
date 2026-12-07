@@ -57,10 +57,43 @@ the printing allowance. Both phases use primitive settings and the fully
 occupied neutron model uses the same scale convention as FullProf.
 
 The agreement check uses the all-included least-squares `Rp`, `Rwp`, `Rexp`
-and `Chi2` rows, with the printed rounding interval of 0.005 in their displayed
-units. The number of degrees of freedom must match exactly. For example, the
-two summaries report least-squares `Rwp` of 1.69% and 1.81% and `Chi2` of 3.86
-and 4.48, respectively.
+and `Chi2` rows. The number of degrees of freedom must match exactly. Each
+printed factor has a rounding allowance of 0.005 in its displayed units.
+The HT `Chi2` allowance also includes the change in diffraction residual when
+FullProf fits without its six linear restraints.
+
+The restrained `.out` reports a diffraction residual of 1347 over 349 degrees
+of freedom and a restraint penalty `LR` of 0.00166. With the same observations,
+reflection list and starting values, FullProf reports 1346 over 349 without
+the restraints. The penalty is evaluated at the restrained solution. The paired
+residuals measure the effect of removing the penalty and fitting again. Both
+residuals are printed to the nearest integer, so the extra allowance covers
+`(1347 - 1346 + 0.5 + 0.5) / 349`. The HT comparison remains centered at the
+printed 3.86 with a total allowance of 0.010730659. The LT comparison remains
+centered at 4.48 with an allowance of 0.005.
+
+### Reproduce the HT allowance
+
+Make two copies of the corrected HT control in separate run directories. Retain
+the referenced observation and reflection files. On both copies, set `NCY`
+to 500, `Eps` to 0.001 and the four relaxation factors to 0.10. On one copy,
+set `NLI` to zero and remove the six linear-restraint records and their
+coefficients before the plot range. Run both copies with the same command
+above. The default steps diverged when the restraints were removed. The
+relaxed restrained fit reproduced the original residual and penalty, and the
+unrestrained run printed the same integer residual at both 100 and 500 cycles.
+The 500-cycle unrestrained run reached the cycle limit and printed its final
+values before the final-output error. The allowance uses that reported
+difference at the precision of the diffraction residuals.
+
+The capture used the FullProf 8.50 executable with SHA-256
+`ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6`.
+The unrestrained input SHA-256 is
+`e4b7eb80b34fceb52d47ae856793191cbe9f9d11f522a7391d7ebf6e3d91c372`,
+and its full output SHA-256 is
+`64c6645e082064388b9557ac4defccb310a0c8d846885277d897cf477b314b16`.
+The fixture stores the all-included output excerpt. Pass the full unrestrained
+output to the generator with `--ht-unrestrained-output` to regenerate the excerpt.
 
 Recreate the fixture from the extracted archive and the saved runs using
 `python tests/fixtures/symmetry_mode_fitting/capture_d1b.py EXTRACTED_CW ALL_FITS`.
