@@ -1,0 +1,66 @@
+_minimizer.max_iterations 12
+
+_fitting_mode.type joint
+
+loop_
+_alias.id
+_alias.parameter_unique_name
+m_SrCo2Fe16O27_Fe1_y SrCo2Fe16O27_Magnetic_0.atom_site_moment.Fe1.crystalaxis_y
+m_SrCo2Fe16O27_Co1_y SrCo2Fe16O27_Magnetic_0.atom_site_moment.Co1.crystalaxis_y
+m_SrCo2Fe16O27_Fe1_z SrCo2Fe16O27_Magnetic_0.atom_site_moment.Fe1.crystalaxis_z
+m_SrCo2Fe16O27_Co1_z SrCo2Fe16O27_Magnetic_0.atom_site_moment.Co1.crystalaxis_z
+m_SrCo2Fe16O27_Fe2_y SrCo2Fe16O27_Magnetic_0.atom_site_moment.Fe2.crystalaxis_y
+m_SrCo2Fe16O27_Co2_y SrCo2Fe16O27_Magnetic_0.atom_site_moment.Co2.crystalaxis_y
+m_SrCo2Fe16O27_Fe2_z SrCo2Fe16O27_Magnetic_0.atom_site_moment.Fe2.crystalaxis_z
+m_SrCo2Fe16O27_Co2_z SrCo2Fe16O27_Magnetic_0.atom_site_moment.Co2.crystalaxis_z
+m_SrCo2Fe16O27_Fe3_1_x SrCo2Fe16O27_Magnetic_0.atom_site_moment.Fe3_1.crystalaxis_x
+m_SrCo2Fe16O27_Co3_1_x SrCo2Fe16O27_Magnetic_0.atom_site_moment.Co3_1.crystalaxis_x
+m_SrCo2Fe16O27_Fe3_1_y SrCo2Fe16O27_Magnetic_0.atom_site_moment.Fe3_1.crystalaxis_y
+m_SrCo2Fe16O27_Co3_1_y SrCo2Fe16O27_Magnetic_0.atom_site_moment.Co3_1.crystalaxis_y
+m_SrCo2Fe16O27_Fe3_1_z SrCo2Fe16O27_Magnetic_0.atom_site_moment.Fe3_1.crystalaxis_z
+m_SrCo2Fe16O27_Co3_1_z SrCo2Fe16O27_Magnetic_0.atom_site_moment.Co3_1.crystalaxis_z
+m_SrCo2Fe16O27_Fe3_2_y SrCo2Fe16O27_Magnetic_0.atom_site_moment.Fe3_2.crystalaxis_y
+m_SrCo2Fe16O27_Co3_2_y SrCo2Fe16O27_Magnetic_0.atom_site_moment.Co3_2.crystalaxis_y
+m_SrCo2Fe16O27_Fe3_2_z SrCo2Fe16O27_Magnetic_0.atom_site_moment.Fe3_2.crystalaxis_z
+m_SrCo2Fe16O27_Co3_2_z SrCo2Fe16O27_Magnetic_0.atom_site_moment.Co3_2.crystalaxis_z
+m_SrCo2Fe16O27_Fe4_y SrCo2Fe16O27_Magnetic_0.atom_site_moment.Fe4.crystalaxis_y
+m_SrCo2Fe16O27_Co4_y SrCo2Fe16O27_Magnetic_0.atom_site_moment.Co4.crystalaxis_y
+m_SrCo2Fe16O27_Fe4_z SrCo2Fe16O27_Magnetic_0.atom_site_moment.Fe4.crystalaxis_z
+m_SrCo2Fe16O27_Co4_z SrCo2Fe16O27_Magnetic_0.atom_site_moment.Co4.crystalaxis_z
+m_SrCo2Fe16O27_Fe5_2_y SrCo2Fe16O27_Magnetic_0.atom_site_moment.Fe5_2.crystalaxis_y
+m_SrCo2Fe16O27_Co5_2_y SrCo2Fe16O27_Magnetic_0.atom_site_moment.Co5_2.crystalaxis_y
+m_SrCo2Fe16O27_Fe5_2_z SrCo2Fe16O27_Magnetic_0.atom_site_moment.Fe5_2.crystalaxis_z
+m_SrCo2Fe16O27_Co5_2_z SrCo2Fe16O27_Magnetic_0.atom_site_moment.Co5_2.crystalaxis_z
+m_CoFe2O4_Fe2O_1_y CoFe2O4_Magnetic_0.atom_site_moment.Fe2O_1.crystalaxis_y
+m_CoFe2O4_Co2O_1_y CoFe2O4_Magnetic_0.atom_site_moment.Co2O_1.crystalaxis_y
+m_CoFe2O4_Fe2O_1_z CoFe2O4_Magnetic_0.atom_site_moment.Fe2O_1.crystalaxis_z
+m_CoFe2O4_Co2O_1_z CoFe2O4_Magnetic_0.atom_site_moment.Co2O_1.crystalaxis_z
+
+loop_
+_constraint.id
+_constraint.expression
+m_SrCo2Fe16O27_Co1_y "m_SrCo2Fe16O27_Co1_y = 0.6 * m_SrCo2Fe16O27_Fe1_y"
+m_SrCo2Fe16O27_Co1_z "m_SrCo2Fe16O27_Co1_z = 0.6 * m_SrCo2Fe16O27_Fe1_z"
+m_SrCo2Fe16O27_Co2_y "m_SrCo2Fe16O27_Co2_y = 0.6 * m_SrCo2Fe16O27_Fe2_y"
+m_SrCo2Fe16O27_Co2_z "m_SrCo2Fe16O27_Co2_z = 0.6 * m_SrCo2Fe16O27_Fe2_z"
+m_SrCo2Fe16O27_Co3_1_x "m_SrCo2Fe16O27_Co3_1_x = 0.6 * m_SrCo2Fe16O27_Fe3_1_x"
+m_SrCo2Fe16O27_Co3_1_y "m_SrCo2Fe16O27_Co3_1_y = 0.6 * m_SrCo2Fe16O27_Fe3_1_y"
+m_SrCo2Fe16O27_Co3_1_z "m_SrCo2Fe16O27_Co3_1_z = 0.6 * m_SrCo2Fe16O27_Fe3_1_z"
+m_SrCo2Fe16O27_Co3_2_y "m_SrCo2Fe16O27_Co3_2_y = 0.6 * m_SrCo2Fe16O27_Fe3_2_y"
+m_SrCo2Fe16O27_Co3_2_z "m_SrCo2Fe16O27_Co3_2_z = 0.6 * m_SrCo2Fe16O27_Fe3_2_z"
+m_SrCo2Fe16O27_Co4_y "m_SrCo2Fe16O27_Co4_y = 0.6 * m_SrCo2Fe16O27_Fe4_y"
+m_SrCo2Fe16O27_Co4_z "m_SrCo2Fe16O27_Co4_z = 0.6 * m_SrCo2Fe16O27_Fe4_z"
+m_SrCo2Fe16O27_Co5_2_y "m_SrCo2Fe16O27_Co5_2_y = 0.6 * m_SrCo2Fe16O27_Fe5_2_y"
+m_SrCo2Fe16O27_Co5_2_z "m_SrCo2Fe16O27_Co5_2_z = 0.6 * m_SrCo2Fe16O27_Fe5_2_z"
+m_CoFe2O4_Co2O_1_y "m_CoFe2O4_Co2O_1_y = 0.6 * m_CoFe2O4_Fe2O_1_y"
+m_CoFe2O4_Co2O_1_z "m_CoFe2O4_Co2O_1_z = 0.6 * m_CoFe2O4_Fe2O_1_z"
+
+loop_
+_joint_fit.experiment_id
+_joint_fit.weight
+high_angle 1
+low_angle 1
+ninety_degree 1
+sxrd 1
+
+_edi.schema_version 3

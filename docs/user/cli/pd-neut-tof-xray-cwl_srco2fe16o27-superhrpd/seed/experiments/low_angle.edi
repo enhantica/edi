@@ -1,0 +1,55 @@
+#\#CIF_2.0
+data_low_angle
+
+_experiment_type.sample_form "powder"
+_experiment_type.beam_mode "time-of-flight"
+_experiment_type.radiation_probe "neutron"
+_experiment_type.scattering_type "bragg"
+
+_instrument.setup_twotheta_bank 30
+_instrument.calib_d_to_tof_offset -23
+_instrument.calib_d_to_tof_linear 11665
+_instrument.calib_d_to_tof_quadratic -0.7808
+_instrument.calib_d_to_tof_reciprocal 0
+
+_background.type chebyshev
+_background.x_min 8088
+_background.x_max 100007.99872
+
+loop_
+_background.id
+_background.order
+_background.coef
+1 0 0.5532(14)
+2 1 -0.1466(19)
+3 2 0.0076(16)
+
+loop_
+_linked_structure.structure_id
+_linked_structure.scale
+_linked_structure.weight_fraction
+CoFe2O4_Magnetic_0 0.05386(35) 0.06137566083443513(0.000381358771331493458)
+SrCo2Fe16O27_Magnetic_0 0.018724(29) 0.9386243391655649(0.000381358771331493458)
+
+_peak.rise_alpha_0 0
+_peak.rise_alpha_1 0.3
+_peak.decay_beta_0 18
+_peak.decay_beta_1 0
+_peak.broad_gauss_sigma_0 -700
+_peak.broad_gauss_sigma_1 2797
+_peak.broad_gauss_sigma_2 4.1
+_peak.broad_gauss_size 0
+_peak.broad_gauss_strain 0
+_peak.broad_lorentz_gamma_0 29.7
+_peak.broad_lorentz_gamma_1 -47.5
+_peak.broad_lorentz_gamma_2 13.18
+_peak.broad_lorentz_size 0
+_peak.broad_lorentz_strain 0
+_peak.cutoff_fwhm 20
+_peak.type tof-jorgensen-von-dreele
+
+_absorption.type none
+
+_calculator.type crysta
+
+_edi.schema_version 4
