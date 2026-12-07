@@ -412,6 +412,43 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"magnetic-09-atoms-in-cell",
                       start + open_example("pd-neut-cwl_cosio-d20_2k")
                           + QStringList{"wait-fit", structure, info, "expand:group.expanded_atom_site"}});
+    if (only.startsWith(QLatin1String("magnetic-multik-"))) {
+        const QString theme = qEnvironmentVariable("EDI_DEMO_MAGNETIC_THEME", "light");
+        const QStringList startMagnetic{"resize:1480x800", "platform:" + theme, "theme:" + theme};
+        const auto openMagnetic = [&](const char* variable, const QString& preset) {
+            return startMagnetic + QStringList{"open-project:" + qEnvironmentVariable(variable), structure,
+                                               "sideBar.tab.tools", "expand:group.magnetic_analysis",
+                                               "spaceGroup.magneticAnalysis", "wait:magnetic.inputRow",
+                                               "magnetic.k", "choose:" + preset, "wait:magnetic.node.0.card"};
+        };
+        steps_.push_back({"magnetic-multik-ho-01-single-arm",
+                          openMagnetic("EDI_DEMO_MAGNETIC_PROJECT_HO", "R (1/2, 0, 1/2) · 2a, b, 2c")});
+        steps_.push_back({"magnetic-multik-ho-02-two-arms",
+                          {"magnetic.arms", "choose:all", "wait:magnetic.kChip.1", "wait:magnetic.node.0.card"}});
+        steps_.push_back({"magnetic-multik-ho-03-list", {"magnetic.listView", "wait:magnetic.row.0"}});
+        steps_.push_back({"magnetic-multik-ho-04-hover",
+                          {"magnetic.graphView", "wait:magnetic.node.0.card", "hover:magnetic.node.0.card",
+                           "wait:magnetic.node.0.pin"}});
+        steps_.push_back({"magnetic-multik-ho-05-pinned-card",
+                          {"magnetic.node.0.pin", "magnetic.node.0.card", "hover:magnetic.node.1.card"}});
+        steps_.push_back({"magnetic-multik-ho-06-mode-rows",
+                          {"magnetic.startMoments", "choose:chosen order only", "magnetic.add",
+                           "wait:chart.findK.openStructure", "chart.findK.openStructure", structure, basic,
+                           "wait:group.iso_magneticmode", "reveal:group.iso_magneticmode",
+                           "expand:group.iso_magneticmode", "wait:symmetryModes.list",
+                           "assert-table:symmetryModes.list"}});
+        steps_.push_back({"magnetic-multik-nio-01-all-four-arms",
+                          openMagnetic("EDI_DEMO_MAGNETIC_PROJECT_NIO", "L (1/2, 1/2, 1/2) · 2a, 2b, 2c")
+                              + QStringList{"magnetic.arms", "choose:all", "wait:magnetic.kChip.3",
+                                            "wait:magnetic.node.0.card"}});
+        steps_.push_back({"magnetic-multik-search-01-ranked-arms",
+                          startMagnetic
+                              + QStringList{"open-project:" + qEnvironmentVariable("EDI_DEMO_MAGNETIC_PROJECT_HO"),
+                                            experiment, "mainArea.tab.pattern", "sideBar.tab.extras",
+                                            "expand:group.k_search", "kSearch.mark", "wait:kSearch.x.0",
+                                            "kSearch.findK", "wait:kSearch.mode", "kSearch.mode", "choose:multi",
+                                            "wait:chart.kVectors"}});
+    }
     // The Analysis page's Extra fit groups of a fitted example: the fit result's flags as titled fields, the start
     // values as a read-only table, and a generated calculated table without hover tint. Run only when asked
     // (`--demo-only fitgroups-`).
