@@ -440,16 +440,19 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                           openMagnetic("EDI_DEMO_MAGNETIC_PROJECT_NIO", "L (1/2, 1/2, 1/2) · 2a, 2b, 2c")
                               + QStringList{"magnetic.arms", "choose:all", "wait:magnetic.kChip.3",
                                             "wait:magnetic.node.0.card"}});
-        steps_.push_back({"magnetic-multik-search-01-ranked-arms",
-                          startMagnetic
-                              + QStringList{"open-project:" + qEnvironmentVariable("EDI_DEMO_MAGNETIC_PROJECT_SEARCH"),
-                                            experiment, "mainArea.tab.pattern", "sideBar.tab.tools",
-                                            "expand:group.k_search", "kSearch.mark", "wait:kSearch.x.1",
-                                            "kSearch.findK", "wait-enabled:kSearch.mode", "kSearch.mode", "choose:multi",
-                                            "wait:chart.kVector.0"}});
+        steps_.push_back(
+            {"magnetic-multik-search-01-ranked-arms",
+             startMagnetic +
+                 QStringList{
+                     "open-project:" + qEnvironmentVariable("EDI_DEMO_MAGNETIC_PROJECT_SEARCH"),
+                     experiment, "mainArea.tab.pattern", "sideBar.tab.tools",
+                     "expand:group.k_search", "kSearch.mark", "wait:kSearch.x.1", "kSearch.findK",
+                     "wait-enabled:kSearch.mode", "kSearch.mode", "choose:multi",
+                     "wait:chart.kVector.0"}});
         steps_.push_back({"magnetic-multik-search-02-selected-arms",
                           {"chart.kVector.0.press", "wait-enabled:chart.kVectorPopup.analyse",
-                           "chart.kVectorPopup.analyse", "wait:magnetic.kChip.1", "wait:magnetic.node.0.card"}});
+                           "chart.kVectorPopup.analyse", "wait:magnetic.kChip.1",
+                           "wait:magnetic.node.0.card"}});
     }
     // The Analysis page's Extra fit groups of a fitted example: the fit result's flags as titled fields, the start
     // values as a read-only table, and a generated calculated table without hover tint. Run only when asked
