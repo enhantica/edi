@@ -4539,6 +4539,29 @@ void require_held_links(const Project& project, const BraggPdExperiment& experim
     }
 }
 
+// A Uniaxial axis against the Laue class of the structure its row names, the check an import or an edit makes, so a
+// folder cannot open with an axis the calculation refuses. A disabled link's phase is checked too.
+static void require_structure_axes(const Project& project, const BraggPdExperiment& experiment,
+                                   const std::string& where) {
+    for (const auto& row : experiment.sample_broadening) {
+        if (row->size_model.value() != "uniaxial") continue;
+        const std::string key = datablock_key(row->structure_id.value(), "structure");
+        for (const auto& structure : project.structures) {
+            if (datablock_key(structure->name, "structure") != key) continue;
+            try {
+                admit_structure_axis(*structure, {static_cast<double>(row->axis_h.get()),
+                                                  static_cast<double>(row->axis_k.get()),
+                                                  static_cast<double>(row->axis_l.get())});
+            } catch (const std::invalid_argument& error) {
+                fail_domain(where, "sample-broadening-axis",
+                            "_microstructure.axis_h of structure '" + detail::printable_id(structure->name.value()) +
+                                "': " + error.what());
+            }
+            break;
+        }
+    }
+}
+
 // A loaded experiment's extracted rows against the project's structures (edi ADR-0114): each row names a
 // structure the project holds and is moved to its orbit's key, one row per orbit. A Rietveld structure's rows are not
 // read, with one warning.
@@ -4963,6 +4986,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
         // prior save-value adoption role omits this separate check (ADR-0052).
         if (policy!=ProjectLoadPolicy::SavedValues) {
             require_held_links(project, experiment, "project " + directory + ": ", file.string());
+            require_structure_axes(project, experiment, file.string());
             settle_extracted_intensities(project, experiment, "project " + directory + ": ", warn);
         }
         experiment_source[datablock_key(experiment.name, "experiment")] = source;
