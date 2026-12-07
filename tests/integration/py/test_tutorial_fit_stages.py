@@ -229,7 +229,8 @@ def test_stage_observer_rejects_flat_fits_and_missing_teaching_outputs(escape):
         assert_teaching_stages(
             observe(
                 good
-                + 'experiment.instrument_profile.broad_gauss_u.free = True\nproject.fit_sequential()\n'
+                + 'experiment.instrument_profile.broad_gauss_u.free = True\n'
+                'project.fit_sequential()\n'
             )
         )
     broken = good
