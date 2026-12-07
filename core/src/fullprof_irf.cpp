@@ -656,25 +656,48 @@ Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_
         put("_peak.decay_beta_1", alfbe, 3);
     }
     if (!table.empty()) {
-        // An unmarked table is placed by the bank's TOFRG (µs) and D2TOF (d to µs).
-        if (table.axis == TableAxis::unstated) {
-            if (!bank.range) {
-                file.fail("the look-up table's first column may be d (FullProf) or time of flight (CrysFML), and its bank "
-                          "states no TOFRG to tell which",
-                          list_line);
+        // The table's axis is declared by N_POINTS (CrysFML's writer, µs) or by the column heading on the comment line
+        // just above the list, as FullProf's template and edi's writer head it ("! d-spacing Sigma^2 ...", a TOF
+        // column "! TOF ..."). The bank's TOFRG (µs) and D2TOF (d to µs) place the knots too: a placement must
+        // agree with a declaration, and places an undeclared table alone.
+        std::optional<TableAxis> heading;
+        for (std::size_t k = list_line; k-- > 0;) {
+            const std::string text = lower(python_strip(file.lines[k]));
+            if (text.empty()) continue;
+            if (text.front() == '!' || text.front() == '#') {
+                std::istringstream words(text.substr(1));
+                std::string first;
+                words >> first;
+                if (first == "d-spacing" || first == "d" || first == "d-spacing(a)") heading = TableAxis::d_spacing;
+                if (first.starts_with("tof") || first == "time") heading = TableAxis::time_of_flight;
             }
+            break;
+        }
+        if (heading && table.axis != TableAxis::unstated && *heading != table.axis) {
+            file.fail("the look-up table's column heading and its N_POINTS state different axes", list_line);
+        }
+        if (heading && table.axis == TableAxis::unstated) table = {*heading, list_line, std::move(table.rows)};
+        std::optional<TableAxis> placed;
+        if (bank.range) {
             const double low = (*bank.range)[0], high = (*bank.range)[2];
             const double first = table.rows.front()[0], last = table.rows.back()[0];
             const bool as_d = first > 0. && tof_of(*d2tof, first) <= high && tof_of(*d2tof, last) >= low;
             const bool as_tof = first <= high && last >= low;
-            if (as_d == as_tof) {
-                file.fail(std::string("the look-up table's first column ") +
-                              (as_d ? "reaches TOFRG both as d and as time of flight"
-                                    : "reaches TOFRG neither as d through D2TOF nor as time of flight") +
-                              ", so its axis is not known",
+            if (as_d != as_tof) placed = as_d ? TableAxis::d_spacing : TableAxis::time_of_flight;
+        }
+        if (placed && table.axis != TableAxis::unstated && *placed != table.axis) {
+            file.fail(std::string("the look-up table is declared by ") +
+                          (table.axis == TableAxis::d_spacing ? "d" : "time of flight") + ", and its knots reach TOFRG only as " +
+                          (*placed == TableAxis::d_spacing ? "d" : "time of flight"),
+                      list_line);
+        }
+        if (table.axis == TableAxis::unstated) {
+            if (!placed) {
+                file.fail("the look-up table's first column may be d (FullProf) or time of flight (CrysFML): no column "
+                          "heading or N_POINTS declares it, and its bank's TOFRG does not place it",
                           list_line);
             }
-            table.axis = as_d ? TableAxis::d_spacing : TableAxis::time_of_flight;
+            table.axis = *placed;
             table.marked_at = list_line;
         }
         // Every axis is answered: only FullProf's d table is edi's.
@@ -911,7 +934,8 @@ void write_irf_file(const ExperimentBase& experiment, const std::string& path, b
         out << "!      TOF-2Theta of the bank\nTWOTH" << row({held(instrument.setup_twotheta_bank)}) << "\n";
         if (table) {
             out << "!       d-spacing       Sigma^2         Gamma            Alpha           Beta            Shift\n";
-            out << "LIST_SIG_GAM_ALF_BET_SHIFT\n";
+            // The count after the keyword, where FullProf's template and CrysFML's reader take it.
+            out << "LIST_SIG_GAM_ALF_BET_SHIFT " << experiment.peak_table.size() << "\n";
             for (const auto& knot : experiment.peak_table) {
                 out << row({knot->d_spacing.get(), knot->broad_gauss_variance.get(), knot->broad_lorentz_fwhm.get(),
                             knot->rise_alpha.get(), knot->decay_beta.get(), knot->centre_shift.get()})
