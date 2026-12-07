@@ -4,18 +4,11 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 
-import EasyApplication.Gui.Style as EaStyle
-import EasyApplication.Gui.Elements as EaElements
 import EasyApplication.Gui.Components as EaComponents
 
 import edi.app
 
-// One mode type of a Mode-based structure (edi ADR-0078): the species row frees or fixes every mode that moves a
-// species (a row of the type x species grid, the cell for strain); then the modes grouped by irrep as the magnetic
-// modes are, an irrep row with its direction and total amplitude, then each mode with its short name, the sites it
-// moves and its amplitude, edited here or in the Parameters table. The full ISODISTORT name is the row's tooltip. The
-// atoms follow the amplitudes, so their coordinates, occupancies or cell are not typed while the structure is
-// Mode-based; the Mode types group turns a type back to atom-based.
+// One distortion family grouped by irrep and direction. Editing an amplitude updates the structure (ADR-0078).
 Column {
     id: group
 
@@ -33,43 +26,12 @@ Column {
 
     spacing: AppSizes.groupContentSpacing
 
-    Row {
-        spacing: AppSizes.groupContentSpacing
-
-        EaElements.Label {
-            anchors.verticalCenter: parent.verticalCenter
-            text: qsTr("Fit modes moving")
-        }
-        Repeater {
-            model: group.modes ? group.modes.species : []
-            delegate: EaElements.CheckBox {
-                id: speciesBox
-
-                required property string modelData
-                required property int index
-
-                objectName: `distortionModes.${group.modeType}.species.${index}`
-                text: modelData
-                // Partly checked when only some of the species' modes are free; read again at every publish, which
-                // gives the species again.
-                checkState: {
-                    const species = group.modes ? group.modes.species : [];
-                    const state = species.length > 0 ? group.modes.speciesFree(modelData) : 0;
-                    return state === 2 ? Qt.Checked : state === 1 ? Qt.PartiallyChecked : Qt.Unchecked;
-                }
-                onToggled: group.report(group.modes.setSpeciesFree(modelData, checkState !== Qt.Unchecked))
-                ToolTip.text: qsTr("Free or fix the amplitude of every %1 mode that moves %2").arg(group.modeType).arg(modelData)
-            }
-        }
-    }
-
     DataTable {
         objectName: `distortionModes.${group.modeType}.list`
         defaultInfoText: qsTr("No mode")
         sourceModel: group.modes
 
-        columnKinds: ["index", "name", group.showsSites ? "short" : 0.001, "value", "control"]
-        spreadColumns: group.showsSites ? [1, 2, 3] : [1, 3]
+        columnKinds: ["index", "name", group.showsSites ? "short" : 0.001, "value"]
 
         header: EaComponents.ListViewHeader {
             EaComponents.ListViewLabel {
@@ -89,16 +51,11 @@ Column {
                 horizontalAlignment: Text.AlignRight
                 uid: group.uid
             }
-            EaComponents.ListViewLabel {
-                horizontalAlignment: Text.AlignHCenter
-                text: qsTr("Free")
-            }
         }
 
         delegate: TableRow {
             id: row
 
-            required property var model
             required property string kind
             required property string mode
             required property string fullName
@@ -107,8 +64,6 @@ Column {
             required property string sites
             required property double amplitude
             required property double uncertainty
-            required property bool free
-            required property bool refinable
             required property int modeIndex
 
             readonly property bool irrepRow: kind === "irrep"
@@ -136,9 +91,10 @@ Column {
             // ISODISTORT's As: editing it moves the atoms (or the cell) through the mode; an irrep's total is read-only.
             DerivedCell {
                 objectName: `distortionMode.${group.modeType}.amplitude.${row.index}`
-                shownValue: Session.valueText(group.uid, row.amplitude, row.uncertainty)
-                fullValue: String(row.amplitude)
-                uncertainty: row.uncertainty > 0 ? String(row.uncertainty) : ""
+                shownValue: NumberText.parameter(row.amplitude, row.uncertainty, 5)
+                fullValue: NumberText.plainFull(row.amplitude)
+                uncertainty: row.uncertainty > 0 ? NumberText.error(row.uncertainty, 0, row.amplitude) : ""
+                fittable: false
                 uid: group.uid
                 derivedName: row.irrepRow ? qsTr("total amplitude") : Session.label(group.uid)
                 derivedUnits: group.units
@@ -146,19 +102,6 @@ Column {
                 editText: String(row.amplitude)
                 ToolTip.text: row.irrepRow ? qsTr("The root of the sum of the squared amplitudes of this irrep's modes") : qsTr("ISODISTORT's As%1: editing it moves the structure through the mode").arg(group.units !== "" ? qsTr(", in %1").arg(group.units) : "")
                 onCommitted: number => group.report(group.modes.setAmplitude(row.modeIndex, number))
-            }
-            // The Parameters table's Free box, in the free value's green.
-            EaComponents.ListViewCheckBox {
-                objectName: `distortionMode.${group.modeType}.free.${row.index}`
-                horizontalAlignment: Text.AlignHCenter
-                color: EaStyle.Colors.green
-                visible: !row.irrepRow
-                checked: row.free
-                enabled: row.refinable
-                onToggled: {
-                    group.report(group.modes.setFree(row.modeIndex, checked));
-                    checked = Qt.binding(() => row.free);
-                }
             }
         }
     }

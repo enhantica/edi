@@ -8,7 +8,7 @@ import EasyApplication.Gui.Components as EaComponents
 
 import edi.app
 
-// A Mode-based structure's imported rotational modes, with their amplitudes held as the file wrote them.
+// A Mode-based structure's imported rotational modes. Their amplitudes are read-only.
 Column {
     id: group
 
@@ -22,7 +22,6 @@ Column {
         sourceModel: group.structure ? group.structure.rotationalModes : []
 
         columnKinds: ["index", "name", "value"]
-        spreadColumns: [1, 2]
 
         header: EaComponents.ListViewHeader {
             EaComponents.ListViewLabel {
@@ -43,6 +42,7 @@ Column {
             id: row
 
             required property var modelData
+            readonly property real amplitude: modelData.value.trim() ? Number(modelData.value) : NaN
 
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight
@@ -57,11 +57,11 @@ Column {
                 text: row.modelData.label
                 ToolTip.text: qsTr("Listed as the file gives it: a rotational mode is not fitted")
             }
-            EaComponents.ListViewLabel {
-                elide: Text.ElideRight
+            NumberLabel {
                 horizontalAlignment: Text.AlignRight
                 objectName: `rotationalMode.value.${row.index}`
-                text: row.modelData.value
+                number: isFinite(row.amplitude) ? NumberText.parameter(row.amplitude, 0, 5) : row.modelData.value
+                full: row.modelData.value
             }
         }
     }

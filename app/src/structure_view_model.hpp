@@ -372,65 +372,46 @@ class SymmetryModeListModel : public RowTableModel {
     QML_UNCREATABLE("Belongs to a structure")
     Q_PROPERTY(QString refusal READ refusal NOTIFY refusalChanged)
     Q_PROPERTY(int modeCount READ modeCount NOTIFY modeCountChanged)
-    Q_PROPERTY(QStringList species READ species NOTIFY speciesChanged)
 
    public:
     SymmetryModeListModel(edi::Structure& structure, ProjectEditor& editor, QObject* parent);
     void sync();
     QString refusal() const { return refusal_; }
     int modeCount() const { return static_cast<int>(modes_.size()); }
-    // The elements the modes' parent sites hold, the columns of the type x species grid; empty unless the structure
-    // is Mode-based for its moments, when the amplitudes are fit parameters.
-    QStringList species() const { return species_; }
     // Set one mode's amplitude (a "mode" row): the moments of every site follow through the basis, in one edit.
     // Returns why it was refused, or an empty text.
     Q_INVOKABLE QString setAmplitude(int row, double value);
-    // Free or fix one mode's amplitude, by the mode's index (the row's modeIndex), as the distortion modes are.
-    Q_INVOKABLE QString setFree(int mode, bool free);
-    // 0: none of the species' modes is free, 1: some are, 2: all are.
-    Q_INVOKABLE int speciesFree(const QString& species) const;
-    Q_INVOKABLE QString setSpeciesFree(const QString& species, bool free);
 
    signals:
     void refusalChanged();
     void modeCountChanged();
-    void speciesChanged();
 
    private:
     edi::Structure& structure_;
     ProjectEditor& editor_;
     std::vector<edi::SymmetryModeRow> modes_;
-    std::vector<QString> mode_species_;
-    QStringList species_;
     QString refusal_;
 };
 
-// One mode type of a Mode-based structure (edi ADR-0078): a row per mode with its ISODISTORT label, the sites it
-// moves and its amplitude, which is edited and freed here as in the Parameters table. `species` are the atom types
-// the modes move, the columns of the type x species grid: freeing a species frees every mode that moves it.
+// One mode type of a Mode-based structure (edi ADR-0078): a row per mode with its ISODISTORT
+// label, the sites it moves and its amplitude. The Analysis page controls whether an amplitude is
+// free or fixed.
 class DistortionModeListModel : public RowTableModel {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("Belongs to a structure")
     Q_PROPERTY(QString modeType READ modeType CONSTANT)
-    Q_PROPERTY(QStringList species READ species NOTIFY speciesChanged)
     Q_PROPERTY(QString refusal READ refusal NOTIFY refusalChanged)
 
    public:
     DistortionModeListModel(edi::Structure& structure, ProjectEditor& editor, QString type, QObject* parent);
     void sync();
     QString modeType() const { return type_; }
-    QStringList species() const { return species_; }
     QString refusal() const { return refusal_; }
     // By the mode's index (the row's modeIndex), as the irrep rows put the modes out of their order.
     Q_INVOKABLE QString setAmplitude(int mode, double value);
-    Q_INVOKABLE QString setFree(int mode, bool free);
-    // 0: none of the species' modes is free, 1: some are, 2: all are.
-    Q_INVOKABLE int speciesFree(const QString& species) const;
-    Q_INVOKABLE QString setSpeciesFree(const QString& species, bool free);
 
    signals:
-    void speciesChanged();
     void refusalChanged();
 
    private:
@@ -439,8 +420,6 @@ class DistortionModeListModel : public RowTableModel {
     ProjectEditor& editor_;
     QString type_;
     std::vector<edi::DistortionModeRow> modes_;
-    std::vector<QStringList> mode_species_;
-    QStringList species_;
     QString refusal_;
 };
 
