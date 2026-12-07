@@ -25,6 +25,7 @@ header include/crysta/adp.hpp
 header include/crysta/analysis.hpp
 header include/crysta/anchors.hpp
 header include/crysta/background_estimate.hpp
+header include/crysta/broadening_bases.hpp
 header include/crysta/calc_method.hpp
 header include/crysta/cell_metric.hpp
 header include/crysta/cell_symmetry.hpp
@@ -64,6 +65,7 @@ header include/crysta/magnetic_selection.hpp
 header include/crysta/magnetic_subgroups.hpp
 header include/crysta/magnetic_type_iv.hpp
 header include/crysta/magnetic_types.hpp
+header include/crysta/microstructure_names.hpp
 header include/crysta/model.hpp
 header include/crysta/normal_system.hpp
 header include/crysta/owner.hpp
@@ -90,6 +92,7 @@ header include/crysta/report_settings.hpp
 header include/crysta/residual.hpp
 header include/crysta/results_publication.hpp
 header include/crysta/rows.hpp
+header include/crysta/sample_broadening.hpp
 header include/crysta/scale_estimate.hpp
 header include/crysta/scan_intensities.hpp
 header include/crysta/scattering.hpp
