@@ -321,8 +321,8 @@ TestCase {
     }
 
     function checkTypeCell(type, shown) {
-        const spellings = Object.values(typeTagsByField).flatMap(values => Object.values(values));
-        const tableTags = chips(type).filter(tag => spellings.includes(tag.label));
+        const spellings = Object.values(typeTagsByField);
+        const tableTags = chips(type).filter(tag => spellings.some(values => Object.values(values).includes(tag.label)));
         compare(tableTags.map(tag => tag.label).sort(), shown.sort(), "The Experiments Type cell shows the same labels as the selected options");
         for (const tag of tableTags) {
             const label = Render.texts(tag).find(item => item.text === tag.label);
