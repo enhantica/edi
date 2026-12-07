@@ -525,9 +525,9 @@ DatasetMembership dataset_membership(const CifBlock& block) {
     for (const CifToken* value : block_values(block, "_audit_dataset.id", "_audit_dataset_id")) {
         // DDLm Word compares as written and contains no ASCII whitespace.
         if (!stated_scalar(*value) || value->text.empty() || value->text.find_first_of(" \t\r\n") != std::string::npos) {
-            membership.error = "_audit_dataset.id must be a stated Word";
+            membership.error = "dataset membership must be a stated Word (_audit_dataset.id)";
         } else if (!membership.ids.insert(value->text).second) {
-            membership.error = "_audit_dataset.id " + value->text + " is given twice";
+            membership.error = "dataset membership " + value->text + " is given twice (_audit_dataset.id)";
         }
     }
     return membership;
