@@ -114,7 +114,7 @@ EaElements.ParamComboBox {
             currentIndex = Qt.binding(() => options && options.revision >= 0 ? options.indexOf(selector.token) : -1);
             return;
         }
-        if (reselect && options && options.tokenAt(index) === selector.token) {
+        if (options && options.tokenAt(index) === selector.token && selector.reselect) {
             selector.selected(selector.token);
             return;
         }
