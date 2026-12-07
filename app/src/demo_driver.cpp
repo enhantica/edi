@@ -433,7 +433,8 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"magnetic-multik-ho-05-pinned-card",
                           {"magnetic.node.0.pin", "magnetic.node.0.card", "hover:magnetic.node.1.card"}});
         steps_.push_back({"magnetic-multik-ho-06-mode-rows",
-                          {"magnetic.startMoments", "choose:chosen order only", "magnetic.add", structure, basic,
+                          {"magnetic.startMoments", "choose:chosen order only", "magnetic.add",
+                           "wait-hidden:magnetic.add", structure, basic,
                            "wait:group.iso_magneticmode", "reveal:group.iso_magneticmode",
                            "expand:group.iso_magneticmode", "wait:symmetryModes.list",
                            "assert-table:symmetryModes.list"}});
@@ -4990,9 +4991,10 @@ void DemoDriver::next_action() {
         }
         // `wait:<objectName>` waits for the item to appear. `wait-enabled:` also waits for it to accept input.
         const bool wait_enabled = action.startsWith(QLatin1String("wait-enabled:"));
-        if (wait_enabled || action.startsWith(QLatin1String("wait:"))) {
+        const bool wait_hidden = action.startsWith(QLatin1String("wait-hidden:"));
+        if (wait_enabled || wait_hidden || action.startsWith(QLatin1String("wait:"))) {
             wait_shown_then(action.section(QLatin1Char(':'), 1), [this] { settle_then([this] { next_action(); }); },
-                            wait_enabled);
+                            wait_enabled, wait_hidden);
             return;
         }
         if (action.startsWith(QLatin1String("wait-joint-round:")) || action == QLatin1String("wait-joint-iteration")) {
@@ -5710,21 +5712,24 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
 }
 
 void DemoDriver::wait_shown_then(const QString& object_name, const std::function<void()>& next,
-                                bool require_enabled, int waited_ms) {
+                                bool require_enabled, bool wait_hidden, int waited_ms) {
     // Shown, not on screen: a card below the dialog's fold counts, and `reveal:` scrolls to it.
     QQuickItem* item = locate(object_name, false);
-    if (item != nullptr && item->isVisible() && item->width() > 0 && (!require_enabled || item->isEnabled())) {
+    const bool shown = item != nullptr && item->isVisible() && item->width() > 0;
+    if (wait_hidden ? !shown : shown && (!require_enabled || item->isEnabled())) {
         next();
         return;
     }
     if (waited_ms >= kAppearWaitMs) {
+        const auto expected = wait_hidden ? QStringLiteral("disappear")
+                                          : require_enabled ? QStringLiteral("enable") : QStringLiteral("appear");
         fail(QStringLiteral("step %1: '%2' did not %3 in %4 s")
-                 .arg(steps_[current_].image, object_name, require_enabled ? QStringLiteral("enable") : QStringLiteral("appear"))
+                 .arg(steps_[current_].image, object_name, expected)
                  .arg(kAppearWaitMs / 1000));
         return;
     }
-    QTimer::singleShot(200, this, [this, object_name, next, require_enabled, waited_ms] {
-        wait_shown_then(object_name, next, require_enabled, waited_ms + 200);
+    QTimer::singleShot(200, this, [this, object_name, next, require_enabled, wait_hidden, waited_ms] {
+        wait_shown_then(object_name, next, require_enabled, wait_hidden, waited_ms + 200);
     });
 }
 

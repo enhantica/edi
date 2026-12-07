@@ -122,7 +122,7 @@ class DemoDriver : public QObject {
     // Waits until the fit has ended or, with `files`, until a running scan has fitted that many files.
     void wait_fit_then(const std::function<void()>& next, int waited_ms = 0, int files = -1);
     void wait_shown_then(const QString& object_name, const std::function<void()>& next,
-                         bool require_enabled = false, int waited_ms = 0);
+                         bool require_enabled, bool wait_hidden, int waited_ms = 0);
     // A running Joint fit of a scan: until its first round has `round` points (round >= 0), or until its first Joint
     // iteration (round < 0), polled every 50 ms for at most `left` polls; the step is captured with the fit running.
     void wait_joint_then(const std::function<void()>& next, int round, int left = 1200);
