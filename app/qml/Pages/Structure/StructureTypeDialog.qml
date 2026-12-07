@@ -140,122 +140,126 @@ AppDialog {
             magneticRequested(made, project.currentStructureIndex);
     }
 
-    // Create structure: its Structure and Calculation, as the table's cells choose them.
-    Grid {
-        id: createSelectors
-        visible: dialog.creating
-        objectName: "structures.createDialog.type"
-        columns: 2
-        columnSpacing: AppSizes.inputSpacing
-        width: EaStyle.Sizes.sideBarContentWidth
-        readonly property real cellWidth: (width - columnSpacing) / 2
+    // One content root, so the dialog takes its size from what it shows.
+    Column {
+        // Create structure: its Structure and Calculation, as the table's cells choose them.
+        Grid {
+            id: createSelectors
+            visible: dialog.creating
+            objectName: "structures.createDialog.type"
+            columns: 2
+            columnSpacing: AppSizes.inputSpacing
+            width: EaStyle.Sizes.sideBarContentWidth
+            readonly property real cellWidth: (width - columnSpacing) / 2
 
-        SelectorField {
-            objectName: "structures.createDialog.type.structure"
-            width: createSelectors.cellWidth
-            label: qsTr("Structure")
-            dictionaryOptions: false
-            tagFamily: "structure"
-            options: dialog.project ? dialog.project.newStructureKindOptions : null
-            token: dialog.newKind
-            onSelected: token => dialog.choose(null, -1, "structure", token)
+            SelectorField {
+                objectName: "structures.createDialog.type.structure"
+                width: createSelectors.cellWidth
+                label: qsTr("Structure")
+                dictionaryOptions: false
+                tagFamily: "structure"
+                options: dialog.project ? dialog.project.newStructureKindOptions : null
+                token: dialog.newKind
+                onSelected: token => dialog.choose(null, -1, "structure", token)
+            }
+            SelectorField {
+                objectName: "structures.createDialog.type.calculation"
+                width: createSelectors.cellWidth
+                uid: "structure.calc_method"
+                label: qsTr("Calculation")
+                dictionaryOptions: false
+                tagFamily: "calculation"
+                options: dialog.project ? dialog.project.newStructureCalcMethodOptions : null
+                token: dialog.newCalcMethod
+                onSelected: token => dialog.choose(null, -1, "calculation", token)
+            }
         }
-        SelectorField {
-            objectName: "structures.createDialog.type.calculation"
-            width: createSelectors.cellWidth
-            uid: "structure.calc_method"
-            label: qsTr("Calculation")
-            dictionaryOptions: false
-            tagFamily: "calculation"
-            options: dialog.project ? dialog.project.newStructureCalcMethodOptions : null
-            token: dialog.newCalcMethod
-            onSelected: token => dialog.choose(null, -1, "calculation", token)
-        }
-    }
 
-    // Symmetry modes: a titled box per family, its check box, chip and name inside; the title is flush with the box's
-    // edge, as every field's title (the owner, 2026-12-08).
-    Grid {
-        id: modes
-        visible: !dialog.creating
-        objectName: "structures.typeDialog.modes"
-        columns: 2
-        columnSpacing: AppSizes.inputSpacing
-        rowSpacing: AppSizes.inputSpacing
-        width: EaStyle.Sizes.sideBarContentWidth
-        readonly property real cellWidth: (width - columnSpacing) / 2
+        // Symmetry modes: a titled box per family, its check box, chip and name inside; the title is flush with the box's
+        // edge, as every field's title (the owner, 2026-12-08).
+        Grid {
+            id: modes
+            visible: !dialog.creating
+            objectName: "structures.typeDialog.modes"
+            columns: 2
+            columnSpacing: AppSizes.inputSpacing
+            rowSpacing: AppSizes.inputSpacing
+            width: EaStyle.Sizes.sideBarContentWidth
+            readonly property real cellWidth: (width - columnSpacing) / 2
 
-        Repeater {
-            model: dialog.families
-            delegate: Column {
-                id: family
-                required property var modelData
-                readonly property bool on: dialog.structure !== null && dialog.structure.modeFamilies.indexOf(modelData.type) >= 0
-                readonly property bool allowed: dialog.structure !== null && (modelData.type !== "mag" || dialog.structure.magnetic)
-                objectName: `structures.typeDialog.modes.${modelData.type}`
-                width: modes.cellWidth
-                spacing: EaStyle.Sizes.fontPixelSize * 0.25
-                enabled: allowed
+            Repeater {
+                model: dialog.families
+                delegate: Column {
+                    id: family
+                    required property var modelData
+                    readonly property bool on: dialog.structure !== null && dialog.structure.modeFamilies.indexOf(modelData.type) >= 0
+                    readonly property bool allowed: dialog.structure !== null && (modelData.type !== "mag" || dialog.structure.magnetic)
+                    objectName: `structures.typeDialog.modes.${modelData.type}`
+                    width: modes.cellWidth
+                    spacing: EaStyle.Sizes.fontPixelSize * 0.25
+                    enabled: allowed
 
-                EaElements.Label {
-                    color: EaStyle.Colors.themeForegroundMinor
-                    text: family.modelData.title
-                }
-                Rectangle {
-                    id: box
-                    width: parent.width
-                    height: EaStyle.Sizes.comboBoxHeight
-                    color: EaStyle.Colors.themeBackground
-                    border.width: 1
-                    border.color: EaStyle.Colors.appBorder
-                    radius: 2
-                    // The check box placed by its indicator, which sits inside the control at its own offset: the
-                    // same gap on its left, top and bottom inside the border (the owner, 2026-12-08).
-                    readonly property real gap: Math.max(0, (height - 2 * border.width - check.indicator.height) / 2)
-                    EaElements.CheckBox {
-                        id: check
-                        objectName: `structures.typeDialog.modes.${family.modelData.type}.check`
-                        x: box.border.width + box.gap - indicator.x
-                        y: box.border.width + box.gap - indicator.y
-                        text: ""
-                        checked: family.on
-                        onToggled: {
-                            const wanted = checked;
-                            checked = Qt.binding(() => family.on);
-                            dialog.setFamily(family.modelData.type, wanted);
-                        }
+                    EaElements.Label {
+                        color: EaStyle.Colors.themeForegroundMinor
+                        text: family.modelData.title
                     }
-                    // The chip as far from the indicator as the name from the chip.
-                    Row {
-                        x: box.border.width + box.gap + check.indicator.width + spacing
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: EaStyle.Sizes.fontPixelSize * 0.6
-                        TagChip {
-                            readonly property var tag: Session.tag("modes", family.modelData.type)
+                    Rectangle {
+                        id: box
+                        width: parent.width
+                        height: EaStyle.Sizes.comboBoxHeight
+                        color: EaStyle.Colors.themeBackground
+                        border.width: 1
+                        border.color: EaStyle.Colors.appBorder
+                        radius: 2
+                        // The check box placed by its indicator, which sits inside the control at its own offset: the
+                        // same gap on its left, top and bottom inside the border (the owner, 2026-12-08).
+                        readonly property real gap: Math.max(0, (height - 2 * border.width - check.indicator.height) / 2)
+                        EaElements.CheckBox {
+                            id: check
+                            objectName: `structures.typeDialog.modes.${family.modelData.type}.check`
+                            x: box.border.width + box.gap - indicator.x
+                            y: box.border.width + box.gap - indicator.y
+                            text: ""
+                            checked: family.on
+                            onToggled: {
+                                const wanted = checked;
+                                checked = Qt.binding(() => family.on);
+                                dialog.setFamily(family.modelData.type, wanted);
+                            }
+                        }
+                        // The chip as far from the indicator as the name from the chip.
+                        Row {
+                            x: box.border.width + box.gap + check.indicator.width + spacing
                             anchors.verticalCenter: parent.verticalCenter
-                            ink: !family.allowed ? EaStyle.Colors.themeForegroundDisabled : (EaStyle.Colors.isDarkPalette ? tag.dark : tag.light) || EaStyle.Colors.themeForeground
-                            outlined: tag.outlined === true
-                            label: tag.label ?? ""
+                            spacing: EaStyle.Sizes.fontPixelSize * 0.6
+                            TagChip {
+                                readonly property var tag: Session.tag("modes", family.modelData.type)
+                                anchors.verticalCenter: parent.verticalCenter
+                                ink: !family.allowed ? EaStyle.Colors.themeForegroundDisabled : (EaStyle.Colors.isDarkPalette ? tag.dark : tag.light) || EaStyle.Colors.themeForeground
+                                outlined: tag.outlined === true
+                                label: tag.label ?? ""
+                            }
+                            EaElements.Label {
+                                anchors.verticalCenter: parent.verticalCenter
+                                color: family.allowed ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundDisabled
+                                text: family.modelData.text
+                            }
                         }
-                        EaElements.Label {
-                            anchors.verticalCenter: parent.verticalCenter
-                            color: family.allowed ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundDisabled
-                            text: family.modelData.text
+                        HoverHandler {
+                            id: modesHover
                         }
-                    }
-                    HoverHandler {
-                        id: modesHover
-                    }
-                    EaElements.ToolTip {
-                        text: family.allowed ? qsTr("Modes are taken against this structure's own parent space group and transform; with no transform only the identity (Γ1) modes exist.") : qsTr("A crystal structure has no magnetic modes: make it magnetic first")
-                        requested: modesHover.hovered
+                        EaElements.ToolTip {
+                            text: family.allowed ? qsTr("Modes are taken against this structure's own parent space group and transform; with no transform only the identity (Γ1) modes exist.") : qsTr("A crystal structure has no magnetic modes: make it magnetic first")
+                            requested: modesHover.hovered
+                        }
                     }
                 }
             }
         }
     }
 
-    AppDialog {
+    // The structure change's confirmation, outside the content so it adds nothing to the dialog's size.
+    readonly property AppDialog confirm: AppDialog {
         id: confirm
         objectName: "structures.typeDialog.confirm"
         parent: Overlay.overlay
