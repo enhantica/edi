@@ -107,9 +107,10 @@ without computing any of them itself.
   multiplicity is the operators' orbit), and an anisotropic site refused, with the reason, at load, at the type change
   and at the group selector, which then keeps the prior model. A type IV structure instead takes crysta's admitted
   site for each atom: its position, displacement and moment ties, its BNS Wyckoff letter (`.` when none applies) and
-  the cell ties the group's metric allows. Its BNS number and name stay while crysta verifies the operators against
-  that entry, a setting change carries the entry through the new transform, and FullProf export and new atoms take
-  their orbits from the operators.
+  the cell ties the group's metric allows, including when its spatial family matches a table setting. A table
+  family moved by a BNS transform uses the metric in its written axes. Its BNS number and name stay while crysta
+  verifies the operators against that entry. A setting change carries the entry through the new transform, and
+  FullProf export and new atoms take their orbits from the operators.
 - **One completion of an edit** (2026-11-27). Every magnetic edit (k, the group, a setting, and a coordinate, cell
   or displacement edit of a type IV structure) builds the structure as it would become and hands it to crysta's
   `complete_magnetic`. Only the completed result replaces the model; a refusal keeps the prior one.

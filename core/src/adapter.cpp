@@ -336,24 +336,23 @@ std::optional<std::string> view_item(const Structure& s, const char* name) {
     return found != view.end() ? std::optional<std::string>(found->second) : std::nullopt;
 }
 
-// The cell freedom of `s` by crysta's one symmetry decision: its setting's, or no tie at all when
-// its magnetic operators form no table setting (edi ADR-0078). Throws when the group does not
-// resolve.
+// Type IV uses the written metric even when the spatial family matches a table setting.
 crysta::CellFreedom structure_freedom(const Structure& s, const crysta::SpaceGroup& space_group) {
-    // A type IV group ties its cell from its metric, when a CellFreedom can state it.
-    if (!s.magnetic->operations.empty() &&
-        crysta::operator_defined_symmetry(s.magnetic->operations, s.magnetic->centerings, space_group)) {
+    if (!s.magnetic->operations.empty()) {
         std::vector<std::string> operations;
         std::vector<std::string> centerings;
         for (const auto& [id, xyz] : s.magnetic->operations) operations.push_back(xyz);
         for (const auto& [id, xyz] : s.magnetic->centerings) centerings.push_back(xyz);
         if (crysta::holds_anti_translation(operations, centerings)) {
-            return crysta::metric_cell_freedom(operations, centerings).value_or(crysta::CellFreedom{});
+            return crysta::metric_cell_freedom(operations, centerings)
+                .value_or(crysta::CellFreedom{});
+        }
+        if (crysta::operator_defined_symmetry(s.magnetic->operations, s.magnetic->centerings,
+                                              space_group)) {
+            return {};
         }
     }
-    return crysta::operator_defined_symmetry(s.magnetic->operations, s.magnetic->centerings, space_group)
-               ? crysta::CellFreedom{}
-               : crysta::cell_freedom(space_group);
+    return crysta::cell_freedom(space_group);
 }
 
 enum class StructureModes { All, Nuclear, None };
