@@ -1,8 +1,9 @@
-"""CoSiO parent references and independent signed inverse amplitudes."""
+"""CoSiO and WISH parent references and signed inverse amplitudes."""
 
 import json
 import math
 import shutil
+from decimal import Decimal
 from pathlib import Path
 
 import gemmi
@@ -150,5 +151,39 @@ def reduced_displacive_capture():
     return block.as_string()
 
 
+def wish_reference_parent():
+    """Undo the b-axis doubling in FullProf's printed WISH parent CIF."""
+    source = rotational.ROOT / 'wish/fit/wish_parent.cif'
+    parent = gemmi.cif.read_file(str(source)).find_block('Ho2BaCuO5')
+    lengths = [Decimal(parent.find_value(f'_cell_length_{axis}').split('(')[0]) for axis in 'abc']
+    lengths[1] /= 2
+    lines = [
+        'data_WISH_parent',
+        "_space_group_name_H-M_alt 'P n m a'",
+        '_space_group_IT_number 62',
+        *(f'_cell_length_{axis} {length}' for axis, length in zip('abc', lengths, strict=True)),
+        *(f'_cell_angle_{axis} 90' for axis in ('alpha', 'beta', 'gamma')),
+        'loop_',
+        '_atom_site_label',
+        '_atom_site_type_symbol',
+        '_atom_site_fract_x',
+        '_atom_site_fract_y',
+        '_atom_site_fract_z',
+        '_atom_site_occupancy',
+    ]
+    for label, x, y, z, occupancy, element in parent.find([
+        '_atom_site_label',
+        '_atom_site_fract_x',
+        '_atom_site_fract_y',
+        '_atom_site_fract_z',
+        '_atom_site_occupancy',
+        '_atom_site_type_symbol',
+    ]):
+        if label.endswith('_1'):
+            lines.append(f'{label[:-2]} {element} {x} {2 * Decimal(y) % 1:.5f} {z} {occupancy}')
+    return '\n'.join(lines) + '\n'
+
+
 if __name__ == '__main__':
     (rotational.ROOT / 'cosio-reduced-displacive.cif').write_text(reduced_displacive_capture())
+    (rotational.ROOT / 'wish/reference-parent.cif').write_text(wish_reference_parent())
