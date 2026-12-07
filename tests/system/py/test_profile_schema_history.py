@@ -163,11 +163,11 @@ def test_saved_profile_schema_preserves_values_fit_and_rewrites_names(tmp_path, 
     assert (
         sorted(experiment.name for experiment in project.experiments) == expected['experiments']
     ), 'Migration must preserve every original bank'
-    _check_profile_settings(project, settings)
-    _check_model(project, expected)
     saved = tmp_path / 'saved'
     project.save_as(saved)
     _check_save(saved, settings)
+    _check_profile_settings(project, settings)
+    _check_model(project, expected)
     reopened = edi.Project.load(saved)
     _check_profile_settings(reopened, settings)
     assert_written_parameters(reopened, parameter_state(project))

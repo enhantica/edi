@@ -3302,18 +3302,20 @@
     },
     "v5": {
       "inputs": {
-        "analysis/analysis.edi": "f67c76ae2cda434b1ca9914b927025dc4745cd7bc4e4bd63a71c86a9aab9b658",
-        "experiments/echidna.edi": "7762615d1993401c8209236bdadee2dfb50beb02b8aa32bc0179791ee67cec15",
-        "project.edi": "0a1cc8df87f2d3a9d2202dc108d21d66bb5348f95de6ecd33a72451dbdf2f343",
-        "structures/lab6.edi": "21a1a60b70532bb22d461cec048a8377cfb6af8d667e4ed58315dc8b07a66692"
+        "analysis/analysis.edi": "4635cb7d817eddac6de39aa597623252d08e34f587f35e2b369e4d85635192fd",
+        "analysis/results.csv": "36bc58b92f9ec1c30b8e93f71104a38cdab46d9f47d09d8a7e49703d878bbc59",
+        "analysis/results_experiments.csv": "b8166fd315093c90f975d33dac84759464474813c16af24402b0db33d6acf420",
+        "experiments/dream.edi": "bff60c95027a098b2132234dbafaafaee8e8bcb1b9cd13412dbed8c58af92f71",
+        "project.edi": "a842495d6ebebe776e9d26a1e778859535eb2552aead7001bf8eba411c7a53ea",
+        "structures/diamond.edi": "b3cb382389c95faf0ba7f0e149f5389a1952ef37abddba81297d2206ae6c617e"
       },
       "experiments": [
-        "echidna"
+        "dream"
       ],
       "parameters": [
         [
           "length_a",
-          4.15689,
+          3.567,
           0.0,
           false,
           false,
@@ -3322,21 +3324,21 @@
         ],
         [
           "length_b",
-          4.15689,
+          3.567,
           0.0,
           false,
           false,
           null,
-          null
+          0.0
         ],
         [
           "length_c",
-          4.15689,
+          3.567,
           0.0,
           false,
           false,
           null,
-          null
+          0.0
         ],
         [
           "angle_alpha",
@@ -3345,7 +3347,7 @@
           false,
           false,
           null,
-          null
+          0.0
         ],
         [
           "angle_beta",
@@ -3354,7 +3356,7 @@
           false,
           false,
           null,
-          null
+          0.0
         ],
         [
           "angle_gamma",
@@ -3363,34 +3365,34 @@
           false,
           false,
           null,
-          null
+          0.0
         ],
         [
           "fract_x",
-          0.0,
+          0.125,
           0.0,
           false,
           false,
           null,
-          null
+          0.0
         ],
         [
           "fract_y",
-          0.0,
+          0.125,
           0.0,
           false,
           false,
           null,
-          null
+          0.0
         ],
         [
           "fract_z",
-          0.0,
+          0.125,
           0.0,
           false,
           false,
           null,
-          null
+          0.0
         ],
         [
           "occupancy",
@@ -3403,54 +3405,9 @@
         ],
         [
           "adp_iso",
-          0.59716,
-          null,
-          true,
-          false,
-          null,
-          null
-        ],
-        [
-          "fract_x",
-          0.19978,
-          null,
-          true,
-          false,
-          null,
-          null
-        ],
-        [
-          "fract_y",
-          0.5,
+          0.89263,
           0.0,
           false,
-          false,
-          null,
-          null
-        ],
-        [
-          "fract_z",
-          0.5,
-          0.0,
-          false,
-          false,
-          null,
-          null
-        ],
-        [
-          "occupancy",
-          1.0,
-          0.0,
-          false,
-          false,
-          null,
-          null
-        ],
-        [
-          "adp_iso",
-          0.4425,
-          null,
-          true,
           false,
           null,
           null
@@ -3466,7 +3423,7 @@
         ],
         [
           "rise_alpha_1",
-          0.0,
+          0.022544,
           0.0,
           false,
           false,
@@ -3475,7 +3432,7 @@
         ],
         [
           "decay_beta_0",
-          0.0,
+          0.01433,
           0.0,
           false,
           false,
@@ -3493,7 +3450,7 @@
         ],
         [
           "broad_gauss_sigma_0",
-          0.0,
+          46937.7,
           0.0,
           false,
           false,
@@ -3502,7 +3459,7 @@
         ],
         [
           "broad_gauss_sigma_1",
-          0.0,
+          4887.92,
           0.0,
           false,
           false,
@@ -3546,78 +3503,6 @@
           null
         ],
         [
-          "broad_gauss_u",
-          0.089876,
-          null,
-          true,
-          false,
-          null,
-          null
-        ],
-        [
-          "broad_gauss_v",
-          -0.377516,
-          null,
-          true,
-          false,
-          null,
-          null
-        ],
-        [
-          "broad_gauss_w",
-          0.476188,
-          null,
-          true,
-          false,
-          null,
-          null
-        ],
-        [
-          "broad_lorentz_x",
-          0.0,
-          0.0,
-          false,
-          false,
-          null,
-          null
-        ],
-        [
-          "broad_lorentz_y",
-          0.0,
-          0.0,
-          false,
-          false,
-          null,
-          null
-        ],
-        [
-          "broad_lorentz_z",
-          0.0,
-          0.0,
-          false,
-          false,
-          null,
-          null
-        ],
-        [
-          "asym_fcj_1",
-          0.08,
-          0.0,
-          false,
-          false,
-          null,
-          null
-        ],
-        [
-          "asym_fcj_2",
-          0.08,
-          0.0,
-          false,
-          false,
-          null,
-          null
-        ],
-        [
           "calib_d_to_tof_offset",
           0.0,
           0.0,
@@ -3628,7 +3513,7 @@
         ],
         [
           "calib_d_to_tof_linear",
-          0.0,
+          28385.9,
           0.0,
           false,
           false,
@@ -3655,61 +3540,25 @@
         ],
         [
           "setup_twotheta_bank",
-          152.827,
+          90.0,
           0.0,
           false,
-          false,
-          null,
-          null
-        ],
-        [
-          "setup_wavelength",
-          1.62254,
-          null,
-          true,
-          false,
-          null,
-          null
-        ],
-        [
-          "calib_twotheta_offset",
-          -0.21356,
-          null,
-          true,
-          false,
-          null,
-          null
-        ],
-        [
-          "calib_sample_displacement",
-          0.05395,
-          null,
-          true,
-          false,
-          null,
-          null
-        ],
-        [
-          "calib_sample_transparency",
-          0.09127,
-          null,
-          true,
           false,
           null,
           null
         ],
         [
           "scale",
-          141.082,
-          null,
+          14.566,
+          0.07,
           true,
           false,
-          null,
+          14.569629,
           null
         ],
         [
-          "mu_r",
-          0.7,
+          "intensity",
+          -0.228404,
           0.0,
           false,
           false,
@@ -3717,8 +3566,8 @@
           null
         ],
         [
-          "size_mixing",
-          1.0,
+          "intensity",
+          0.39151,
           0.0,
           false,
           false,
@@ -3726,17 +3575,8 @@
           null
         ],
         [
-          "strain_mixing",
-          0.0,
-          0.0,
-          false,
-          false,
-          null,
-          null
-        ],
-        [
-          "broad_gauss_size",
-          0.0,
+          "intensity",
+          0.695746,
           0.0,
           false,
           false,
@@ -3744,26 +3584,8 @@
           null
         ],
         [
-          "broad_gauss_strain",
-          0.0,
-          0.0,
-          false,
-          false,
-          null,
-          null
-        ],
-        [
-          "broad_lorentz_size",
-          0.052654,
-          null,
-          true,
-          false,
-          null,
-          null
-        ],
-        [
-          "broad_lorentz_strain",
-          0.0,
+          "intensity",
+          0.569209,
           0.0,
           false,
           false,
@@ -3771,53 +3593,35 @@
           null
         ],
         [
-          "coef",
-          781.932,
-          null,
-          true,
-          false,
-          null,
-          null
-        ],
-        [
-          "coef",
-          75.473,
-          null,
-          true,
-          false,
-          null,
-          null
-        ],
-        [
-          "coef",
-          292.094,
-          null,
-          true,
-          false,
-          null,
-          null
-        ],
-        [
-          "coef",
-          -3.451,
-          null,
-          true,
-          false,
-          null,
-          null
-        ],
-        [
-          "coef",
-          -326.104,
-          null,
-          true,
-          false,
-          null,
-          null
-        ],
-        [
-          "coef",
+          "intensity",
+          0.302807,
           0.0,
+          false,
+          false,
+          null,
+          null
+        ],
+        [
+          "intensity",
+          0.613633,
+          0.0,
+          false,
+          false,
+          null,
+          null
+        ],
+        [
+          "intensity",
+          0.737472,
+          0.0,
+          false,
+          false,
+          null,
+          null
+        ],
+        [
+          "intensity",
+          0.614094,
           0.0,
           false,
           false,
@@ -3831,25 +3635,9 @@
       },
       "fit": {
         "values": {
-          "experiment.background[1].coef": 782.557972400481,
-          "experiment.background[2].coef": 75.81901773526147,
-          "experiment.background[3].coef": 294.4727215147689,
-          "experiment.background[4].coef": -4.155528883771371,
-          "experiment.background[5].coef": -334.10441134729183,
-          "experiment.instrument.calib_sample_displacement": 0.0454815896810941,
-          "experiment.instrument.calib_sample_transparency": 0.08325577466552198,
-          "experiment.instrument.calib_twotheta_offset": -0.21511688964448386,
-          "experiment.instrument.setup_wavelength": 1.6226570459400222,
-          "experiment.linked_structures[lab6].scale": 141.03846850292175,
-          "experiment.microstructure[lab6].broad_lorentz_size": 0.05226277982646962,
-          "experiment.peak.broad_gauss_u": 0.09217732587366875,
-          "experiment.peak.broad_gauss_v": -0.3839482445103477,
-          "experiment.peak.broad_gauss_w": 0.4813368252775344,
-          "structure.atom_sites[B].adp_iso": 0.4424832649120293,
-          "structure.atom_sites[B].fract_x": 0.19977871512675302,
-          "structure.atom_sites[La].adp_iso": 0.596230661012277
+          "experiment.linked_structures[diamond].scale": 14.565928246011394
         },
-        "reduced_chi_square": 8.821296471399995,
+        "reduced_chi_square": 18.240239715341918,
         "converged": true
       }
     }

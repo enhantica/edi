@@ -4,7 +4,6 @@ import argparse
 import hashlib
 import json
 import re
-import shutil
 import tempfile
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
@@ -14,12 +13,24 @@ import numpy as np
 
 HERE = Path(__file__).parent
 VERSIONS = ('v1', 'v2', 'v3', 'v4', 'v5')
-FILES = ('experiments', 'structures', 'analysis')
+SCHEMA_FIVE = HERE.parent / 'project_schema_history'
 
 
 def project_files(name):
     if name not in VERSIONS:
         return {}
+    if name == 'v5':
+        root = SCHEMA_FIVE / name
+        files = {
+            path.relative_to(root).as_posix(): path.read_bytes()
+            for path in sorted(root.rglob('*'))
+            if path.is_file()
+        }
+        published = json.loads((SCHEMA_FIVE / 'source.json').read_text())
+        assert input_digests(files) == published['cases'][name]['files'], (
+            'Schema five uses the byte-exact historical DREAM project'
+        )
+        return files
     with ZipFile(HERE / 'projects.zip') as archive:
         return {
             path.removeprefix(name + '/'): archive.read(path)
@@ -93,7 +104,7 @@ def _capture(project, name, reference, profiles):
 
 def _pack(sources):
     with ZipFile(HERE / 'projects.zip', 'w', compression=ZIP_DEFLATED) as archive:
-        for name in VERSIONS:
+        for name in VERSIONS[:-1]:
             root = sources / name
             for path in sorted(root.rglob('*.edi')):
                 entry = ZipInfo(f'{name}/{path.relative_to(root).as_posix()}')
@@ -113,7 +124,11 @@ def capture(sources):
         for name in VERSIONS:
             files = project_files(name)
             project = Path(temp) / name
-            shutil.copytree(sources / name, project)
+            project.mkdir()
+            for relative, data in files.items():
+                target = project / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
             if name == 'v1':
                 readonly_v1_transcription(project)
             reference['projects'][name] = {
