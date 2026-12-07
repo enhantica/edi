@@ -2251,6 +2251,12 @@ QString ProjectViewModel::includeDataInto(edi::Project& written, const QString& 
                 return tr("%1's data is not here (not downloaded, or not found): download or locate it before a save "
                           "includes it").arg(QString::fromStdString(experiment.name.value()));
             }
+            // A series read in blocks holds only the blocks read so far: the save includes it once it is whole.
+            if (QFileInfo(file).fileName().startsWith(QStringLiteral(".blocks-"))) {
+                restore();
+                return tr("Only part of %1's series is downloaded: download all of it (Download) before a save "
+                          "includes it").arg(QString::fromStdString(experiment.name.value()));
+            }
             const QDir root(directory);
             const QString name = QString::fromStdString(experiment.name.value());
             QString folder = QStringLiteral("scans/") + name;
