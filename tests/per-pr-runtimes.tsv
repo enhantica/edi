@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-07T11:10:15Z
+# measured_utc = 2026-12-07T11:45:51Z
 #
-# Recorded from: measured test run (3 focused timings)
-# Collected tests: 277937; with a reported duration: 95831
+# Recorded from: measured test run with expected migration failures
+# Collected tests: 277945; with a reported duration: 95831
 # Module-scoped fixture costs recorded: 245
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 277920
+# inventory_python = 277928
 # inventory_cpp = 17
-# inventory_measured = 198390
-# inventory_unmeasured = 79547
+# inventory_measured = 198392
+# inventory_unmeasured = 79553
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 96012
+# inventory_pr_python = 96020
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -267647,6 +267647,14 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_preserved_project_record_publ
 1.390	tests/system/py/test_preserved_project_record_publication.py::test_every_save_delegate_publishes_exact_planned_carried_record_content[scalar-unchanged-pre-core-web-save-zip]
 1.360	tests/system/py/test_preserved_project_record_publication.py::test_every_save_delegate_publishes_exact_planned_carried_record_content[scalar-unchanged-pre-core-web-save]
 1.390	tests/system/py/test_preserved_project_record_publication.py::test_every_save_delegate_publishes_exact_planned_carried_record_content[scalar-unchanged-pre-core-web-zip]
+UNMEASURED:failed-in-this-run	tests/system/py/test_profile_schema_history.py::test_current_save_never_writes_hand_inserted_old_profile_items
+0.000	tests/system/py/test_profile_schema_history.py::test_foreign_cif_profile_calibration_alias_retains_its_value[_instr.2theta_offset]
+0.000	tests/system/py/test_profile_schema_history.py::test_foreign_cif_profile_calibration_alias_retains_its_value[_pd_calib.2theta_offset]
+UNMEASURED:failed-in-this-run	tests/system/py/test_profile_schema_history.py::test_saved_profile_schema_preserves_values_fit_and_rewrites_names[v1]
+UNMEASURED:failed-in-this-run	tests/system/py/test_profile_schema_history.py::test_saved_profile_schema_preserves_values_fit_and_rewrites_names[v2]
+UNMEASURED:failed-in-this-run	tests/system/py/test_profile_schema_history.py::test_saved_profile_schema_preserves_values_fit_and_rewrites_names[v3]
+UNMEASURED:failed-in-this-run	tests/system/py/test_profile_schema_history.py::test_saved_profile_schema_preserves_values_fit_and_rewrites_names[v4]
+UNMEASURED:failed-in-this-run	tests/system/py/test_profile_schema_history.py::test_saved_profile_schema_preserves_values_fit_and_rewrites_names[v5]
 0.320	tests/system/py/test_project_archive.py::test_cli_calculation_opens_an_independently_created_zip_without_overwriting_it[folder-output-calculate-pd-neut-cwl_cosio-d20_scan-3f]
 0.260	tests/system/py/test_project_archive.py::test_cli_calculation_opens_an_independently_created_zip_without_overwriting_it[folder-output-calculate-sc-neut-cwl_tb2ti2o7-heidi_basic]
 0.420	tests/system/py/test_project_archive.py::test_cli_calculation_opens_an_independently_created_zip_without_overwriting_it[folder-output-calculate-sc-neut-tof_taurine-senju]
