@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include <utility>
+
+// Crysta headers precede Qt, which defines slots as a macro.
+#include "crysta/magnetic_subgroups.hpp"
+
 #include "project_view_model.hpp"
 #include "load_attempt.hpp"
 
@@ -63,7 +67,6 @@
 #include "edi/edits.hpp"
 #include "edi/fittability.hpp"
 #include "edi/io.hpp"
-#include "crysta/magnetic_subgroups.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/presentation.hpp"
 #include "edi/report_model.hpp"
