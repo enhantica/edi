@@ -533,43 +533,54 @@ DatasetMembership dataset_membership(const CifBlock& block) {
     return membership;
 }
 
-using DiffractogramKeys = std::map<std::string, std::set<std::string>>;
+bool is_diffractogram_id(const CifToken& name) {
+    return name.text == "_pd_diffractogram.id" || name.text == "_pd_diffractogram_id";
+}
 
-DiffractogramKeys diffractogram_keys(const CifDocument& doc, const CifBlock& block, const std::set<std::string>& ids,
-                                    const std::map<std::string, int>& code_count, const std::string& where) {
-    DiffractogramKeys keys;
-    // The empty namespace is local to this block. A grouped block contributes its own rows to each of its datasets.
-    if (ids.empty()) keys.try_emplace("");
-    for (const std::string& id : ids) keys.try_emplace(id);
+const CifToken* diffractogram_key(const CifBlock& block, const std::string& where) {
+    const auto fail = [&](const std::string& reason) {
+        throw IoError(where + ": data block " + block.code + ": " + reason + " (_pd_diffractogram.id)");
+    };
+    for (const CifLoop& loop : block.loops) {
+        if (std::ranges::any_of(loop.columns, is_diffractogram_id)) fail("the diffractogram id is a scalar item, not a loop column");
+    }
+    const CifToken* key = nullptr;
+    for (const CifItem& item : block.items) {
+        if (!is_diffractogram_id(item.name)) continue;
+        if (key) fail("the diffractogram id is given twice");
+        if (!stated_scalar(item.value)) fail("the diffractogram id must be a stated scalar Text key");
+        key = &item.value;
+    }
+    return key;
+}
+
+bool resolves_diffractogram(const CifDocument& doc, const CifBlock& block, const std::set<std::string>& ids,
+                           const CifToken* local_key, const std::map<std::string, int>& code_count,
+                           const std::string& owner, const std::string& where) {
+    if (ids.empty()) return local_key && local_key->text == owner;
+    std::set<std::string> matched;
     for (const CifBlock& candidate : doc.blocks) {
-        std::vector<std::set<std::string>*> scopes;
-        if (&candidate != &block) {
-            if (ids.empty() || !candidate.error.empty() || code_count.at(unicode_text::caseless(candidate.code)) > 1) continue;
-            const auto sibling = dataset_membership(candidate);
-            for (const std::string& id : sibling.ids) {
-                if (auto scope = keys.find(id); scope != keys.end()) scopes.push_back(&scope->second);
-            }
-            if (scopes.empty()) continue;
-            if (!sibling.error.empty()) throw IoError(where + ": data block " + candidate.code + ": " + sibling.error);
-            std::set<std::string> names;
-            if (collect_names(doc, candidate, names)) continue;
-        } else {
-            for (auto& [dataset, scope] : keys) scopes.push_back(&scope);
+        const bool selected = &candidate == &block;
+        if (!selected && (!candidate.error.empty() || code_count.at(unicode_text::caseless(candidate.code)) > 1)) continue;
+        const auto sibling = selected ? DatasetMembership{ids, {}} : dataset_membership(candidate);
+        std::vector<std::string> scopes;
+        for (const std::string& id : sibling.ids) {
+            if (ids.contains(id)) scopes.push_back(id);
         }
-        for (const CifToken* value : block_values(candidate, "_pd_diffractogram.id", "_pd_diffractogram_id")) {
-            if (!stated_scalar(*value)) {
-                throw IoError(where + ": data block " + candidate.code +
-                              " does not declare a stated scalar _pd_diffractogram.id for every parent record");
-            }
-            for (auto* scope : scopes) {
-                if (!scope->insert(value->text).second) {
-                    throw IoError(where + ": _pd_diffractogram.id " + value->text +
-                                  " is given twice in the lookup scope (data block " + candidate.code + ")");
-                }
+        if (scopes.empty()) continue;
+        if (!sibling.error.empty()) throw IoError(where + ": data block " + candidate.code + ": " + sibling.error);
+        const CifToken* key = selected ? local_key : diffractogram_key(candidate, where);
+        if (!key || key->text != owner) continue;
+        std::set<std::string> names;
+        if (!selected && collect_names(doc, candidate, names)) continue;
+        for (const std::string& scope : scopes) {
+            if (!matched.insert(scope).second) {
+                throw IoError(where + ": diffractogram id " + owner + " is given twice in the lookup scope " +
+                              scope + " (data block " + candidate.code + ", _pd_diffractogram.id)");
             }
         }
     }
-    return keys;
+    return !matched.empty();
 }
 
 TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std::map<std::string, int>& code_count,
@@ -578,6 +589,10 @@ TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std:
     const auto fail = [&](const std::string& what) { throw IoError(where + ": " + what); };
     std::set<std::string> seen;
     if (const auto duplicate = collect_names(doc, block, seen)) fail(*duplicate + " is given twice");
+    if (std::ranges::any_of(doc.preamble, [](const CifItem& item) { return is_diffractogram_id(item.name); })) {
+        fail("the diffractogram id belongs in a data block (_pd_diffractogram.id)");
+    }
+    const CifToken* local_key = diffractogram_key(block, where);
     const auto membership = dataset_membership(block);
     if (!membership.error.empty()) fail(membership.error);
     TypedBlock out;
@@ -640,25 +655,14 @@ TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std:
             if (diffractogram_id) {
                 std::set<std::string> owners;
                 for (std::size_t v = c; v < loop.values.size(); v += columns.size()) owners.insert(loop.values[v].text);
-                // Only the link target may come from a block in the same declared dataset.
-                const auto namespaces = diffractogram_keys(doc, block, membership.ids, code_count, where);
-                for (const std::string& owner : owners) {
-                    bool resolved = false;
-                    for (const auto& [dataset, keys] : namespaces) {
-                        if (keys.empty()) continue;  // This dataset may have its parent records in another file.
-                        if (!keys.contains(owner)) {
-                            fail(name + " " + owner + " links to a diffractogram the file does not declare "
-                                 "(_pd_diffractogram.id) in dataset " + dataset);
-                        }
-                        resolved = true;
-                    }
-                    if (!resolved) {
-                        fail(name + " " + owner + " links to a diffractogram the file does not declare (_pd_diffractogram.id)");
-                    }
-                }
                 if (owners.size() > 1) {
                     fail("_pd_calib_d_to_tof holds the calibrations of " + std::to_string(owners.size()) +
                          " diffractograms; a bank reads one");
+                }
+                for (const std::string& owner : owners) {
+                    if (!resolves_diffractogram(doc, block, membership.ids, local_key, code_count, owner, where)) {
+                        fail(name + " " + owner + " links to a diffractogram the file does not declare (_pd_diffractogram.id)");
+                    }
                 }
             }
             // The term's id is the rest of the row's key, typed Code (pdCIF; DDLm: a case-insensitive sequence with no
