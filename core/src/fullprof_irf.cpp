@@ -116,7 +116,7 @@ const std::set<std::string>& text_labels() {
     return labels;
 }
 const std::set<std::string>& number_labels() {
-    static const std::set<std::string> labels{"wave",  "prof",  "cthm",   "thrg",  "asym",  "uvwxyz", "uvwxyz1",
+    static const std::set<std::string> labels{"wave",  "prof",  "cthm",   "thrg",  "asym",  "asymm", "uvwxyz", "uvwxyz1",
                                               "uvwxyz2", "nprof", "tofrg", "d2tof", "zd2tof", "d2tot", "twoth",
                                               "sigma", "gamma", "alfbe", "alfbt", "list_sig_gam_alf_bet_shift",
                                               "npoints"};
@@ -142,6 +142,9 @@ std::vector<Record> records_of(const Source& file) {
             const auto end = text.find_first_of(" \t", first);
             record.word = text.substr(first, end == std::string::npos ? std::string::npos : end - first);
             record.label = lower(record.word);
+            // CrysFML reads ASYMM as ASYM, and UVWXYZ1 as UVWXYZ (the law of both wavelengths).
+            if (record.label == "asymm") record.label = "asym";
+            if (record.label == "uvwxyz1") record.label = "uvwxyz";
             const std::string rest = end == std::string::npos ? std::string() : text.substr(end);
             std::istringstream in(rest);
             for (std::string w; in >> w;) record.words.push_back(w);
@@ -218,6 +221,17 @@ Bank cw_bank(const Source& file, const std::vector<Record>& records, int res) {
             probe = named.probe;
             continue;
         }
+        if (record.is("title")) continue;
+        // IRFTYPE names the width law; edi reads TCH_pV_IRF1's, the tan θ law of a Res=1 to 3 file (CrysFML Pow_IRF).
+        if (record.is("irftype")) {
+            const std::string value = record.words.empty() ? "" : lower(record.words[0]);
+            if (value != "tch_pv_irf1" || record.words.size() > 1) {
+                file.fail("IRFTYPE '" + (record.words.empty() ? std::string() : record.words[0]) +
+                              "' is not read (TCH_pV_IRF1 is)",
+                          i);
+            }
+            continue;
+        }
         if (record.is("geom")) {
             const std::string value = record.words.empty() ? "" : lower(record.words[0]);
             if (value != "deby" && value != "bragg") file.fail("GEOM '" + value + "' is not a supported geometry", i);
@@ -243,7 +257,7 @@ Bank cw_bank(const Source& file, const std::vector<Record>& records, int res) {
             continue;
         }
         // The widths may carry their keyword: UVWXYZ or UVWXYZ1, and UVWXYZ2 for the second wavelength (CrysFML).
-        const bool keyed = record.is("uvwxyz") || record.is("uvwxyz1") || record.is("uvwxyz2");
+        const bool keyed = record.is("uvwxyz") || record.is("uvwxyz2");
         if (res != 4 && keyed) {
             const Row& values = numbers(file, record);
             if (values.size() != 6) file.fail("a width row is U V W X Y Z", i);
@@ -413,6 +427,8 @@ Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_
             if (!named.tof) file.fail("JOBT of a TOF file names TOF", i);
             continue;
         }
+        // TITLE and IRFTYPE are free text to CrysFML's TOF reader, which no TOF law reads.
+        if (record.is("title") || record.is("irftype")) continue;
         if (!record.known || text_labels().contains(record.label)) file.fail("unsupported directive " + record.word, i);
         const Row& values = numbers(file, record);
         const std::string& label = record.label;
@@ -554,11 +570,11 @@ InstrumentFile read_irf(const std::string& path, int res) {
             break;
         }
     }
+    // A directive is any record edi reads but the title and the D-spacing heading: a keyed width row or IRFTYPE on
+    // the first line is the file's, never its title.
     const auto directive = [](const Record& record) {
-        static const std::set<std::string> directives{"jobt", "geom", "wave", "prof", "cthm", "thrg", "asym", "nprof",
-                                                      "tofrg", "d2tof", "zd2tof", "d2tot", "twoth", "sigma", "gamma",
-                                                      "alfbe", "alfbt", "list_sig_gam_alf_bet_shift", "end"};
-        return directives.contains(record.label);
+        return number_labels().contains(record.label) ||
+               (text_labels().contains(record.label) && !record.is("title") && !record.is("d-spacing"));
     };
     // The first line is the file's title unless it is already a directive or a row (FullProf's own files title it).
     if (!records.empty() && records.front().line == 0 &&
@@ -571,7 +587,7 @@ InstrumentFile read_irf(const std::string& path, int res) {
     {
         const std::size_t heading_end = [&] {
             for (const Record& record : records) {
-                if (record.line > 0 && (record.label.empty() || directive(record) || record.label.starts_with("uvwxyz"))) {
+                if (record.line > 0 && (record.label.empty() || directive(record))) {
                     return record.line;
                 }
             }
@@ -586,7 +602,11 @@ InstrumentFile read_irf(const std::string& path, int res) {
     bool tof = false, keyword_rows = false;
     for (const Record& record : records) {
         if (record.is("d2tof") || record.is("zd2tof") || record.is("tofrg") || record.is("sigma")) tof = true;
-        if (record.label.empty() && record.values.error.empty() && record.values.numbers.size() == 6) keyword_rows = true;
+        // Six-value width rows, bare or keyed, are a Res=1 file's; a Res=4 table's rows are not six values.
+        if (record.values.error.empty() && record.values.numbers.size() == 6 &&
+            (record.label.empty() || record.is("uvwxyz") || record.is("uvwxyz2"))) {
+            keyword_rows = true;
+        }
     }
     if (res == 0) res = tof ? 5 : (keyword_rows ? 1 : 4);
     if (res < 1 || res > 6) throw IoError(path + ": Res=" + std::to_string(res) + " is not an instrument resolution file");
