@@ -451,7 +451,14 @@ namespace {
 // metadata. A failed fetch is thrown as it is.
 template <class Read>
 auto with_blocks(const std::string& path, Read&& read) {
-    if (block_driver_for(path) < 0) return read();
+    // Asked without libhdf5, which registers its driver on the HDF5 worker only.
+    if (!is_served(path)) {
+        // A sparse copy holds only the blocks fetched so far, the rest zeros: it is read only while served.
+        const std::string leaf = path.substr(path.find_last_of("/\\") + 1);
+        if (leaf.rfind(".blocks-", 0) == 0)
+            throw std::invalid_argument(path + " is a series read in blocks that is no longer served: prepare its data again");
+        return read();
+    }
     for (;;) {
         begin_block_read(path);
         std::optional<decltype(read())> out;

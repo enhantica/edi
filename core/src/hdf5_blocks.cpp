@@ -2,6 +2,7 @@
 #include "edi/hdf5_blocks.hpp"
 
 #include <algorithm>
+#include <vector>
 #include <cstdint>
 #include <list>
 #include <map>
@@ -42,33 +43,47 @@ std::mutex& lock() {
     return held;
 }
 
-std::map<std::string, std::shared_ptr<Served>>& served() {
-    static std::map<std::string, std::shared_ptr<Served>> held;
+// Each served path's registrations, oldest first, by the id their handle removes; the newest answers.
+std::map<std::string, std::vector<std::pair<std::uint64_t, std::shared_ptr<Served>>>>& served() {
+    static std::map<std::string, std::vector<std::pair<std::uint64_t, std::shared_ptr<Served>>>> held;
     return held;
 }
 
 std::shared_ptr<Served> served_for(const std::string& path) {
     const std::lock_guard guard(lock());
     const auto found = served().find(path);
-    return found == served().end() ? nullptr : found->second;
+    return found == served().end() || found->second.empty() ? nullptr : found->second.back().second;
 }
 
 }  // namespace
 
-void serve_blocks(const std::string& path, std::uint64_t size, std::uint64_t block, BlockFetch fetch) {
+Serving serve_blocks(const std::string& path, std::uint64_t size, std::uint64_t block, BlockFetch fetch) {
     if (block == 0) throw std::invalid_argument("a block of 0 bytes");
     auto one = std::make_shared<Served>();
     one->size = size;
     one->block = block;
     one->fetch = std::move(fetch);
-    const std::lock_guard guard(lock());
-    served()[path] = std::move(one);
+    static std::uint64_t next_id = 0;
+    std::uint64_t id = 0;
+    {
+        const std::lock_guard guard(lock());
+        id = ++next_id;
+        served()[path].emplace_back(id, std::move(one));
+    }
+    // The handle's end removes its own registration only.
+    return {new std::string(path), [id](const void* held) {
+                const std::unique_ptr<const std::string> owned(static_cast<const std::string*>(held));
+                const std::lock_guard guard(lock());
+                const auto found = served().find(*owned);
+                if (found == served().end()) return;
+                auto& stack = found->second;
+                stack.erase(std::remove_if(stack.begin(), stack.end(), [id](const auto& each) { return each.first == id; }),
+                            stack.end());
+                if (stack.empty()) served().erase(found);
+            }};
 }
 
-void stop_serving(const std::string& path) {
-    const std::lock_guard guard(lock());
-    served().erase(path);
-}
+bool is_served(const std::string& path) { return served_for(path) != nullptr; }
 
 void begin_block_read(const std::string& path) {
     const auto one = served_for(path);

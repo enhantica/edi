@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 
@@ -16,11 +17,16 @@ using BlockFetch = std::function<std::string(std::uint64_t index)>;
 /// read returns are only bytes `fetch` gave, kept in memory, so a file changed on disk after a check never reaches a
 /// read. A read that needs a block not held fails inside libhdf5 and records it; the reader (`read_with_blocks`)
 /// then fetches it on its own thread and runs the read again, so only the blocks a read touches are fetched.
-/// Serving again starts afresh.
-void serve_blocks(const std::string& path, std::uint64_t size, std::uint64_t block, BlockFetch fetch);
-/// Whether `path` is served, and the driver's id (an `hid_t`) when it is, else -1.
+/// The path stays served while the returned handle lives; serving it again stacks a newer registration, which answers
+/// until its own handle goes, so one owner never replaces or ends another's. A sparse copy (named `.blocks-…`) that
+/// nothing serves any more is never read as an ordinary file.
+using Serving = std::shared_ptr<const void>;
+[[nodiscard]] Serving serve_blocks(const std::string& path, std::uint64_t size, std::uint64_t block, BlockFetch fetch);
+/// Whether `path` is served. No HDF5 call, so any thread may ask.
+bool is_served(const std::string& path);
+/// The driver's id (an `hid_t`) for a served `path`, else -1. Registers the driver with libhdf5 the first time, so it
+/// is asked only on the HDF5 worker.
 std::int64_t block_driver_for(const std::string& path);
-void stop_serving(const std::string& path);
 
 /// Before a read of a served `path`: drops held blocks past the memory bound (never during a read, so one read's
 /// blocks stay together) and forgets the last missing block.
