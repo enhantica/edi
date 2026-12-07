@@ -3,7 +3,7 @@
 
 [[test]]
 nodeid = "tests/integration/app/test_sequential_pattern_drawing.py::test_current_scan_pattern_is_drawn_without_stale_curve_or_missing_fill[fills]"
-platforms = ["Linux", "macOS"]
+platforms = ["macOS"]
 owner = "slot B"
 reason = "The scan chart fails its axis, interpolation or reload check."
 expires = 2026-12-13
@@ -48,13 +48,6 @@ nodeid = "tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_wor
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The magnetic workflow fails its native case or bounded completion check."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/system/app/test_rendered_caption_capitalisation.py::test_actual_rendered_captions_follow_the_capitalisation_rule[single]"
-platforms = ["macOS"]
-owner = "slot B"
-reason = "An Experiment field caption is missing from the rendered panel."
 expires = 2026-12-13
 
 [[test]]
