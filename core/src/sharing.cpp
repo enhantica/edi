@@ -435,7 +435,7 @@ bool suspended_shared_group(const Project& project, const std::vector<NamedParam
         const auto copy = experiment_part(project, member.unique_name);
         if (!copy || copy->second != part->second) return false;
         const auto* experiment = experiment_named(project, copy->first);
-        return experiment && experiment->instrument_file_locked == "all" &&
+        return experiment && is_instrument_locked(*experiment) &&
                instrument_parameter_locked(*experiment, *member.parameter);
     });
 }

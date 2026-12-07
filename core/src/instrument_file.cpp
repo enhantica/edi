@@ -22,6 +22,7 @@
 #include "edi/maud_instrument.hpp"
 #include "edi/io.hpp"
 #include "edi/selectors.hpp"
+#include "edi/sharing.hpp"
 #include "edi/validation.hpp"
 #include "instrument_text.hpp"
 #include "unicode_text.hpp"
@@ -146,22 +147,12 @@ bool polynomial_only(const std::string& tag) {
     return terms.contains(tag);
 }
 
-// A CIF states the whole resolution, as every other instrument file does: what its
-// profile, resolution kind and calibration law use, as the parameter table lists them (peak_category,
-// instrument_category). The crossover law uses its own terms in place of the polynomial quadratic and rates; the table
-// kind uses its table, with the columns its beam mode reads, in place of the peak width terms; a second wavelength
-// and its ratio come together. The 2θ offset is optional (a lock never covers it; absent, the experiment keeps its
-// own), and the epithermal reciprocal is never drawn. Returns the missing items, in .edi order.
-std::vector<std::string> missing_terms(BraggPdExperiment& source, const ParsedBlock& parsed,
-                                       const std::set<std::string>& supplied) {
-    std::vector<std::string> missing;
-    if (!parsed.valued.contains("_peak.type")) missing.push_back("_peak.type");
-    const bool table = std::string(source.peak.resolution_kind) == "table";
+std::vector<const Parameter*> calibration_slots(BraggPdExperiment& source, bool include_widths) {
     const bool tof = source.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
     const bool crossover = tof && std::string(source.instrument.calib_d_to_tof_law) == "crossover";
     std::vector<const Parameter*> used;
     const Category peak = peak_category(source), instrument = instrument_category(source);
-    if (!table) {
+    if (include_widths) {
         for (const CategoryField& field : peak.fields) {
             if (field.used_by_profile) used.push_back(field.parameter);
         }
@@ -184,6 +175,23 @@ std::vector<std::string> missing_terms(BraggPdExperiment& source, const ParsedBl
             }
         }
     }
+    return used;
+}
+
+// A CIF states the whole resolution, as every other instrument file does: what its
+// profile, resolution kind and calibration law use, as the parameter table lists them (peak_category,
+// instrument_category). The crossover law uses its own terms in place of the polynomial quadratic and rates; the table
+// kind uses its table, with the columns its beam mode reads, in place of the peak width terms; a second wavelength
+// and its ratio come together. The 2θ offset is optional (a lock never covers it; absent, the experiment keeps its
+// own), and the epithermal reciprocal is never drawn. Returns the missing items, in .edi order.
+std::vector<std::string> missing_terms(BraggPdExperiment& source, const ParsedBlock& parsed,
+                                       const std::set<std::string>& supplied) {
+    std::vector<std::string> missing;
+    if (!parsed.valued.contains("_peak.type")) missing.push_back("_peak.type");
+    const bool tof = source.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
+    const bool table = source.peak.resolution_kind == "table";
+    const bool crossover = tof && source.instrument.calib_d_to_tof_law == "crossover";
+    const auto used = calibration_slots(source, !table);
     for (const Parameter* parameter : used) {
         if (parameter == nullptr || parameter->spec == nullptr || !is_instrument_item(*parameter->spec)) continue;
         const std::string tag = tag_of(*parameter);
@@ -1019,6 +1027,117 @@ BraggPdExperiment instrument_bank_experiment(std::string text, const std::string
     }
 }
 
+namespace {
+
+void write_instrument_cif(const ExperimentBase& experiment, const std::string& path) {
+    BraggPdExperiment bank(experiment);
+    check_instrument_readable(bank, path);
+    const bool tof = bank.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
+    const bool xray = bank.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY;
+    const bool table = bank.peak.resolution_kind == "table";
+    std::ostringstream text;
+    text << "data_instrument\n_experiment_type.sample_form powder\n_experiment_type.beam_mode "
+         << (tof ? "time-of-flight" : "'constant wavelength'")
+         << "\n_experiment_type.radiation_probe " << (xray ? "xray" : "neutron")
+         << "\n_experiment_type.scattering_type bragg\n_peak.type " << effective_peak_type(bank)
+         << "\n_peak.resolution_kind " << (table ? "table" : "law") << '\n';
+    if (tof) {
+        text << "_instrument.calib_d_to_tof_law "
+             << (bank.instrument.calib_d_to_tof_law.empty() ? "polynomial" : bank.instrument.calib_d_to_tof_law) << '\n';
+    } else {
+        text << "_peak.gauss_law " << (bank.peak.gauss_law.empty() ? "tan" : bank.peak.gauss_law)
+             << "\n_peak.lorentz_law " << (bank.peak.lorentz_law.empty() ? "tan" : bank.peak.lorentz_law) << '\n';
+    }
+    std::set<std::string> written;
+    for (const Parameter* parameter : calibration_slots(bank, !table)) {
+        if (parameter == nullptr || parameter->spec == nullptr || !is_instrument_item(*parameter->spec) ||
+            parameter->placeholder || !std::isfinite(parameter->value.get())) continue;
+        const auto tag = tag_of(*parameter);
+        if (written.insert(tag).second) {
+            text << tag << ' ' << number(parameter->value.get()) << '\n';
+        }
+    }
+    if (table) {
+        text << "loop_\n";
+        if (tof) {
+            text << "_peak_table.d_spacing\n_peak_table.broad_gauss_variance\n"
+                    "_peak_table.broad_lorentz_fwhm\n_peak_table.rise_alpha\n_peak_table.decay_beta\n";
+        } else {
+            text << "_peak_table.two_theta\n_peak_table.broad_gauss_fwhm\n_peak_table.broad_lorentz_fwhm\n";
+        }
+        text << "_peak_table.centre_shift\n";
+        for (const auto& row : bank.peak_table) {
+            if (tof) {
+                text << number(row->d_spacing.get()) << ' ' << number(row->broad_gauss_variance.get()) << ' '
+                     << number(row->broad_lorentz_fwhm.get()) << ' ' << number(row->rise_alpha.get()) << ' '
+                     << number(row->decay_beta.get());
+            } else {
+                text << number(row->two_theta.get()) << ' ' << number(row->broad_gauss_fwhm.get()) << ' '
+                     << number(row->broad_lorentz_fwhm.get());
+            }
+            text << ' ' << number(row->centre_shift.get()) << '\n';
+        }
+    }
+    instrument_text::write_text(path, text.str());
+}
+
+BraggPdExperiment standalone_calibration(const ExperimentBase& experiment, bool cif) {
+    BraggPdExperiment result(experiment);
+    auto& p = result.peak;
+    auto& i = result.instrument;
+    const bool law = p.resolution_kind != "table";
+    const bool tan_gauss = law && p.gauss_law != "two_theta";
+    const bool tan_lorentz = law && p.lorentz_law != "two_theta";
+    const auto fold = [](auto& value, const OptionalParameter& correction, bool compatible = true) {
+        if (!correction || correction->value.get() == 0.) return;
+        Parameter* base = nullptr;
+        if constexpr (std::is_same_v<std::remove_cvref_t<decltype(value)>, OptionalParameter>) {
+            if (value) base = &*value;
+        } else {
+            base = &value;
+        }
+        if (!compatible || base == nullptr) {
+            throw IoError("Standalone instrument export cannot represent " + tag_of(*correction));
+        }
+        base->value = base->value.get() + correction->value.get();
+        base->placeholder = false;
+    };
+    fold(p.broad_gauss_u, p.correction_broad_gauss_u, tan_gauss);
+    fold(p.broad_gauss_v, p.correction_broad_gauss_v, tan_gauss);
+    fold(p.broad_gauss_w, p.correction_broad_gauss_w, tan_gauss);
+    fold(p.broad_lorentz_x, p.correction_broad_lorentz_x, tan_lorentz);
+    fold(p.broad_lorentz_y, p.correction_broad_lorentz_y, tan_lorentz);
+    fold(p.broad_gauss_sigma_0, p.correction_broad_gauss_sigma_0, law);
+    fold(p.broad_gauss_sigma_1, p.correction_broad_gauss_sigma_1, law);
+    fold(p.broad_gauss_sigma_2, p.correction_broad_gauss_sigma_2, law);
+    fold(p.broad_lorentz_gamma_0, p.correction_broad_lorentz_gamma_0, law);
+    fold(p.broad_lorentz_gamma_1, p.correction_broad_lorentz_gamma_1, law);
+    fold(p.broad_lorentz_gamma_2, p.correction_broad_lorentz_gamma_2, law);
+    fold(p.rise_alpha_0, p.correction_rise_alpha_0, law);
+    fold(p.rise_alpha_1, p.correction_rise_alpha_1, law);
+    fold(p.decay_beta_0, p.correction_decay_beta_0, law);
+    fold(p.decay_beta_1, p.correction_decay_beta_1, law);
+    fold(p.rise_epithermal_0, p.correction_rise_epithermal_0, law);
+    fold(p.rise_epithermal_1, p.correction_rise_epithermal_1, law);
+    fold(p.decay_epithermal_0, p.correction_decay_epithermal_0, law);
+    fold(p.decay_epithermal_1, p.correction_decay_epithermal_1, law);
+    fold(p.rise_thermal_0, p.correction_rise_thermal_0, law);
+    fold(p.rise_thermal_1, p.correction_rise_thermal_1, law);
+    fold(p.decay_thermal_0, p.correction_decay_thermal_0, law);
+    fold(p.decay_thermal_1, p.correction_decay_thermal_1, law);
+    fold(i.calib_d_to_tof_linear, i.correction_calib_d_to_tof_linear);
+    fold(i.calib_d_to_tof_quadratic, i.correction_calib_d_to_tof_quadratic);
+    fold(i.calib_d_to_tof_thermal_offset, i.correction_calib_d_to_tof_thermal_offset, cif);
+    fold(i.calib_d_to_tof_thermal_linear, i.correction_calib_d_to_tof_thermal_linear);
+    fold(i.calib_d_to_tof_thermal_reciprocal, i.correction_calib_d_to_tof_thermal_reciprocal);
+    fold(i.calib_crossover_position, i.correction_calib_crossover_position);
+    fold(i.calib_crossover_width, i.correction_calib_crossover_width);
+    for (OptionalParameter* correction : instrument_corrections(result)) correction->reset();
+    return result;
+}
+
+}  // namespace
+
 bool is_instrument_item(const ParameterSpec& spec) {
     const std::string uid = std::string(spec.edi_names[0]).substr(1);
     const crysta::DictionaryItem* item = crysta::find_dictionary_item(uid);
@@ -1031,7 +1150,7 @@ const std::vector<InstrumentFormat>& instrument_formats() {
         {"gsas-ii-instprm", "GSAS-II", {".instprm"}, read_instprm, write_instprm},
         {"gsas-prm", "GSAS", {".prm", ".iparm"}, read_gsas_prm, nullptr},
         {"maud", "MAUD", {".par", ".mdb"}, read_maud, nullptr},
-        {"cif", "CIF", {".cif"}, read_cif, nullptr},
+        {"cif", "CIF", {".cif"}, read_cif, write_instrument_cif},
     };
     return formats;
 }
@@ -1327,7 +1446,8 @@ void write_instrument_file(const ExperimentBase& experiment, const std::string& 
     for (const InstrumentFormat& candidate : instrument_formats()) {
         if (candidate.key != format) continue;
         if (!candidate.write) throw IoError(candidate.program + " instrument files are read, not written");
-        candidate.write(experiment, path);
+        check_instrument_readable(experiment, path);
+        candidate.write(standalone_calibration(experiment, candidate.key == "cif"), path);
         return;
     }
     throw IoError("no instrument file format '" + format + "'");
@@ -1385,6 +1505,21 @@ void lock_instrument(ExperimentBase& experiment) {
         experiment.instrument_file_items.assign(std::move(items));
     }
     experiment.instrument_file_locked = "all";
+}
+
+void unlock_instrument_file(ExperimentBase& experiment) {
+    const bool held = is_instrument_locked(experiment);
+    if (experiment.instrument_file_name.empty()) {
+        experiment.instrument_file_items.assign({});
+        experiment.instrument_file_locked.clear();
+    } else {
+        experiment.instrument_file_locked = "no";
+    }
+    const auto* membership = experiment.peak.row.record();
+    Project* project = membership && membership->owner ? membership->owner->host() : nullptr;
+    if (held && project && project->fitting_mode == "joint" && !project->sequential_fit.shared.empty()) {
+        (void)settle_parametric_shared(*project);
+    }
 }
 
 std::vector<InstrumentTerm> instrument_terms(ExperimentBase& experiment) {

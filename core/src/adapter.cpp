@@ -5464,7 +5464,7 @@ void append_shared_ties(const Project& model, crysta::Project& converted) {
         const bool suspended = std::any_of(model.experiments.begin(), model.experiments.end(),
                                           [&](const auto& experiment) {
             const auto member = held.find(experiment->name + "." + path);
-            return member != held.end() && experiment->instrument_file_locked == "all" &&
+            return member != held.end() && is_instrument_locked(*experiment) &&
                    instrument_parameter_locked(*experiment, *member->second);
         });
         if (suspended) {

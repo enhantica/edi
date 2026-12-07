@@ -43,7 +43,8 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    so Unlock can restore them. Incoming constraints suspend after the current calibration is evaluated.
    Their declarations and uncertainties are saved. An outgoing relation reads the held instrument
    value. A joint Shared group pauses while any copy is manually locked and keeps its member values
-   on reopen. A named file keeps its
+   on reopen. Unlock restores each group's listed value and free selection before calculation or save.
+   Pending starts and older scan results leave locked calibration at the template value. A named file keeps its
    original inventory. Without a file, the inventory lists the experiment's own locked terms.
 4. **No folding.** A file's part is kept as the file gave it, on its own law or table. A project-local change to the
    instrument is a correction, added by crysta as FullProf adds pcr and IRF values, and exists only beside a file.
@@ -231,6 +232,12 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    MAUD tube is unpolarised (MAUD's default polarisation ratio 0); a stated nonzero ratio is refused, and the
    monochromator angle is taken only when the file gives one. "Export instrument as…" writes FullProf `.irf`
    and GSAS-II `.instprm`.
+   A standalone instrument export writes a calibration snapshot in IRF, INSTPRM or CIF. Where a correction and
+   the source law use the same basis, the snapshot includes their sum. Export names a correction the format
+   cannot express, including a width correction on a lookup table or on a different angular basis.
+   A native experiment imported from a saved project's `experiments` directory also takes its local calibration
+   relations from that project's `analysis/analysis.edi`, with alias ids resolved against the receiving project.
+   Relations that depend on the source sample or other experiments stay with the source project.
 8. **FullProf.** A standalone IRF reads its heading's Res or IRESO declaration, including the
    equals and colon spellings. A pcr beside an `.irf` imports as the file, locked, plus the pcr's own terms: U and X are the
    strains, Y with LorSiz the Lorentzian size, GauSiz the Gaussian size, V and W the correction; the export writes

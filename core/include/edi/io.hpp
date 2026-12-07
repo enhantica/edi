@@ -125,9 +125,14 @@ BraggPdExperiment load_experiment_edi_file(const std::string& path);
 // A batch, checked as a whole before anything is added: every file as above, each name unique
 // against the project and within the batch, and each linked structure one the project holds. The
 // first refusal names its file.
-std::vector<BraggPdExperiment> load_experiment_edi_files(const Project& project,
-                                                         const std::vector<std::string>& paths,
-                                                         const WarningSink& on_warning = {});
+struct LoadedExperiments {
+    std::vector<BraggPdExperiment> experiments;
+    std::vector<ParameterAlias> aliases;
+    std::vector<ParameterConstraint> constraints;
+};
+LoadedExperiments load_experiment_edi_files(const Project& project, const std::vector<std::string>& paths,
+                                            const WarningSink& on_warning = {});
+void add_loaded_experiments(Project& project, const LoadedExperiments& loaded);
 // Add a loaded structure: refused when the project already holds one (edi persists one structure
 // per project — load_project reads one, save_project refuses more).
 void add_loaded_structure(Project& project, Structure structure);

@@ -1755,13 +1755,8 @@ static void def_collection_views(nb::module_& m) {
     experiments_view.def(
         "add_from_edi_path",
         [](ExperimentsView& self, const std::filesystem::path& edi_path) {
-            nb::object built = nb::module_::import_("edi").attr("ExperimentFactory").attr(
-                "from_cif_path")(edi_path);
-            auto item = nb::cast<std::shared_ptr<edi::BraggPdExperiment>>(built);
-            // An import into the project: its links are checked before anything changes.
-            edi::require_held_links(*self.owner, *item);
-            const std::string key = self.key_of(*item);
-            self.set_item(key, std::move(item));
+            const auto loaded = edi::load_experiment_edi_files(*self.owner, {edi_path.string()}, warn_python);
+            edi::add_loaded_experiments(*self.owner, loaded);
         },
         "edi_path"_a,
         "Add an experiment from an .edi file (upstream Experiments.add_from_edi_path).");
@@ -4279,13 +4274,33 @@ NB_MODULE(_edi, m) {
                 nb::cast<edi::PdDataBase&>(out).source.link(self, self.data->epoch.value());
                 return out;
             },
-            [](edi::ExperimentBase& self, std::optional<edi::PdDataBase> incoming) {
-                // A replaced data node has not been calculated here, so neither its computed
-                // columns (another experiment's, when copied from one) nor this experiment's
-                // reflections survive the replacement.
-                if (incoming) {
+            [](edi::ExperimentBase& self, nb::handle value) {
+                std::optional<edi::PdDataBase> incoming;
+                std::string file, path, collection, digest;
+                if (!value.is_none()) {
+                    const auto& data = nb::cast<const edi::PdDataBase&>(value);
+                    if (const auto* source = data.source.experiment();
+                        source && source->data && source->data->epoch.value() == data.source.node() &&
+                        data.axis() == source->data->axis() &&
+                        data.intensity_meas.get() == source->data->intensity_meas.get() &&
+                        data.intensity_meas_su.get() == source->data->intensity_meas_su.get()) {
+                        file = source->data_file;
+                        path = source->data_path;
+                        collection = source->collection_id;
+                        digest = source->data_digest;
+                        if (!path.empty()) {
+                            const auto* membership = source->peak.row.record();
+                            const auto* owner = membership && membership->owner ? membership->owner->host() : nullptr;
+                            path = edi::linked_data_file(owner ? owner->path : std::string(), path);
+                        }
+                    }
+                    incoming = data;
                     incoming->clear_computed();
                 }
+                self.data_file = std::move(file);
+                self.data_path = std::move(path);
+                self.collection_id = std::move(collection);
+                self.data_digest = std::move(digest);
                 self.data = std::move(incoming);
                 self.refln.clear();
             },

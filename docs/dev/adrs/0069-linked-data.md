@@ -34,6 +34,8 @@ load several files at once and to keep large data where it is. crysta now lets a
    off above.
 3. A linked folder is stored relative to the project when it can be and absolute otherwise; crysta re-expresses it
    when the project is saved elsewhere.
+   Assigning powder data from Python replaces its source record. A current data view from another experiment
+   carries its source; arrays without an experiment source become embedded measured data.
 4. A project whose linked folder or file is missing still opens. The Experiment page shows "Data not found" with the
    folder and Locate folder…, or the selected experiment's file and Locate file…, which points it at the new place as
    one undoable change. The same change is made in the Sequential fit group (Analysis, Extra), where the data directory

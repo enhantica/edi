@@ -91,8 +91,14 @@ inline PreparedScanView prepare_scan_view(Project& project, ExperimentBase& expe
     for (const NamedSlot& slot : named_slots(project)) by_name.emplace(slot.unique_name, slot.parameter);
     prepared.targets.reserve(values.size());
     for (const auto& value : values) {
-        if (const auto found = by_name.find(value.unique_name); found != by_name.end())
-            prepared.targets.push_back({found->second, value.value, value.uncertainty, value.start});
+        const auto found = by_name.find(value.unique_name);
+        if (found == by_name.end()) continue;
+        const bool held = std::any_of(project.experiments.begin(), project.experiments.end(),
+                                     [&](const auto& bank) {
+            return value.unique_name.starts_with(bank->name.value() + ".") &&
+                   instrument_parameter_locked(*bank, *found->second);
+        });
+        if (!held) prepared.targets.push_back({found->second, value.value, value.uncertainty, value.start});
     }
     return prepared;
 }
@@ -2073,6 +2079,14 @@ class Edit {
         });
     }
 
+    static Edit add_experiments(Project& project, LoadedExperiments loaded) {
+        auto batch = std::make_shared<LoadedExperiments>(std::move(loaded));
+        return Edit([&project, batch] {
+            require_scan_template(project, project.experiments.size() + batch->experiments.size());
+            add_loaded_experiments(project, *batch);
+        });
+    }
+
     // A new experiment without measured data (simulation_experiment) added at the end: its name is checked
     // against the project's. It may join experiments with measured data: a fit skips it.
     static Edit create_experiment(Project& project, BraggPdExperiment experiment) {
@@ -2207,6 +2221,37 @@ class Edit {
                 kept.erase(found);
             }
             require_scan_template(project, kept.size());
+            std::vector<ItemVec<ParameterAlias>::Ptr> aliases;
+            std::set<std::string> removed;
+            for (const auto& alias : project.aliases) {
+                const auto& name = alias->parameter_unique_name.value();
+                const bool gone = std::any_of(experiments.begin(), experiments.end(), [&](const auto* experiment) {
+                    return name.starts_with(experiment->name.value() + ".");
+                });
+                if (gone) removed.insert(alias->id.value());
+                else aliases.push_back(alias);
+            }
+            if (!removed.empty()) {
+                std::vector<ItemVec<ParameterConstraint>::Ptr> constraints;
+                for (const auto& constraint : project.constraints) {
+                    const auto& expression = constraint->expression.value();
+                    const auto contains = [&](const std::string& id) {
+                        const auto identifier = [](char c) {
+                            return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
+                        };
+                        for (auto at = expression.find(id); at != std::string::npos;
+                             at = expression.find(id, at + id.size())) {
+                            const bool left = at == 0 || !identifier(expression[at - 1]);
+                            const auto end = at + id.size();
+                            if (left && (end == expression.size() || !identifier(expression[end]))) return true;
+                        }
+                        return false;
+                    };
+                    if (std::none_of(removed.begin(), removed.end(), contains)) constraints.push_back(constraint);
+                }
+                project.constraints.assign(std::move(constraints));
+                project.aliases.assign(std::move(aliases));
+            }
             project.experiments.assign(std::move(kept));
         });
     }

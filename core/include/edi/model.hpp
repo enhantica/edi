@@ -6951,14 +6951,7 @@ inline std::string profile_lock_refusal(const ExperimentBase& experiment) {
 
 // Unlocking keeps the file's name and its list of items, so the record still says where the values came from. A lock
 // of the experiment's own instrument terms (no file) leaves nothing behind.
-inline void unlock_instrument_file(ExperimentBase& experiment) {
-    if (!experiment.instrument_file_name.empty()) {
-        experiment.instrument_file_locked = "no";
-        return;
-    }
-    experiment.instrument_file_items.assign({});
-    experiment.instrument_file_locked.clear();
-}
+void unlock_instrument_file(ExperimentBase& experiment);
 
 inline std::vector<Parameter*> ExperimentBase::parameters() {
     std::vector<Parameter*> out = peak.parameters();
