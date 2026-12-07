@@ -1150,20 +1150,25 @@ static void save_project_advancing_last_modified(edi::Project& self,
     edi::adopt_saved_project(self, directory);
 }
 
-// A save to one file (.zip or .h5): the project is written to `stage` with last_modified advanced, the archive is
-// published from it, and only then does the project take what was written and work from `stage`. A refusal at
-// either step restores last_modified and removes the stage, so the project and the archive stay as they were.
+// A save to one file (.zip or .h5). A private copy of the project is written to `stage` with last_modified advanced,
+// read back, recalculated and written again as the save sequence does (edi ADR-0052), so `stage` holds the final
+// bytes; only those are published. Any refusal before that removes the stage and leaves the project and the archive
+// as they were. The project then takes the same readback from those files and works from `stage`. Python holds
+// references into the project, so it is never replaced by the copy.
 static void save_archive_then_adopt(edi::Project& self, const std::string& stage, const std::string& archive) {
-    const std::string previous = self.metadata.last_modified;
-    self.metadata.update_last_modified();
+    std::string modified;
     try {
-        edi::save_project(self, stage);
+        edi::Project candidate = self;
+        candidate.metadata.update_last_modified();
+        edi::save_project(candidate, stage);
+        edi::adopt_saved_project(candidate, stage);
+        modified = candidate.metadata.last_modified;
         edi::write_project_archive(stage, archive);
     } catch (...) {
-        self.metadata.last_modified = previous;
         edi::remove_archive_directory(stage);
         throw;
     }
+    self.metadata.last_modified = modified;
     edi::adopt_saved_project(self, stage);
     self.path = stage;
     self.metadata.path = stage;
