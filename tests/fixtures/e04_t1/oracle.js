@@ -9684,12 +9684,7 @@ var frozen = {
         "_metadata.name": "pd-neut-tof_ferrite-austenite-beer",
         "_metadata.title": "Ferrite [Im-3m] / Austenite [Fm-3m] · BEER @ ESS",
         "_metadata.description": "Instrument calibration · 2 McStas-simulated banks fitted jointly · Per-bank zero and resolution",
-        "_metadata.authors": ".",
-        "_metadata.purpose": "refinement",
-        "_metadata.dimensionality": "1D",
-        "_metadata.instrument": "BEER",
-        "_metadata.facility": "ESS",
-        "_metadata.polarisation": "none"
+        "_metadata.authors": "."
       },
       "analysis": {
         "_edi.schema_version": {
@@ -9698,12 +9693,7 @@ var frozen = {
           "uncertainty": 0.0
         },
         "_fitting_mode.type": "joint",
-        "_minimizer.type": "crysta",
-        "_minimizer.max_iterations": {
-          "value": 1000.0,
-          "free": false,
-          "uncertainty": 0.0
-        }
+        "_minimizer.type": "crysta"
       },
       "structures": [
         {
@@ -9756,14 +9746,15 @@ var frozen = {
         "expt_s2"
       ],
       "datasets": [],
+      "series": null,
       "loaderWarning": "",
       "files": {
-        "project.edi": "431d213ca71f62f608cc3ebd9b78c10e015f1e3ac1dd547f7c44eb65ce14f052",
+        "project.edi": "2a854ec9cb4f684645cf7589e13b2e4c0998341edbdc6047872af4d3120dac89",
         "structures/austenite.edi": "8a0d6a8a8b3c20dea4553d4eec01e109d3e7f142038baaabe2d9f19442cb74eb",
         "structures/ferrite.edi": "ec49d823d61e5c7224a554dd51a842edd9465868af93a6b94209ae775e20d5d0",
-        "experiments/expt_n2.edi": "3c963915d618f98cf845e8d45b2b5171debc9628fec033e144df231355c913aa",
-        "experiments/expt_s2.edi": "ec5dcf452a79597dfb7d97c2ff4b3d44100dbba834c5da8b914329d5f21fe792",
-        "analysis/analysis.edi": "1c24e1088d024dfe9edfd8784920133ad4476690edf8d925284411ef3c65700b"
+        "experiments/expt_n2.edi": "c58fe0e38e1b7e747eba9b6daad4e9711e1d278a6cc0e7e470a1b8b3529e7562",
+        "experiments/expt_s2.edi": "d2ec37dd7d1769a7fe2a33909f9345a7265cef6d927a700e90f6459090f2a582",
+        "analysis/analysis.edi": "cafe1d09f75e0c207ed710cc3a318494739069cf459dcc3fb79d536a9e89e78c"
       }
     },
     {
@@ -130940,7 +130931,7 @@ var frozen = {
     {
       "project": "docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project",
       "experiment": "expt_n2",
-      "sha256": "3c963915d618f98cf845e8d45b2b5171debc9628fec033e144df231355c913aa",
+      "sha256": "c58fe0e38e1b7e747eba9b6daad4e9711e1d278a6cc0e7e470a1b8b3529e7562",
       "peakType": "tof-pseudo-voigt",
       "mode": "tof",
       "peakFields": [
@@ -130980,6 +130971,10 @@ var frozen = {
         "_experiment_type.beam_mode": "time-of-flight",
         "_experiment_type.radiation_probe": "neutron",
         "_experiment_type.scattering_type": "bragg",
+        "_experiment_type.dimensionality": "1d",
+        "_experiment_type.polarisation": "unpolarised",
+        "_instrument.name": "BEER",
+        "_instrument.facility": "ESS",
         "_scattering_source.neutron_scattering_length": "sears1992",
         "_peak.type": "tof-pseudo-voigt",
         "_peak.cutoff_fwhm": {
@@ -131070,7 +131065,7 @@ var frozen = {
     {
       "project": "docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project",
       "experiment": "expt_s2",
-      "sha256": "ec5dcf452a79597dfb7d97c2ff4b3d44100dbba834c5da8b914329d5f21fe792",
+      "sha256": "d2ec37dd7d1769a7fe2a33909f9345a7265cef6d927a700e90f6459090f2a582",
       "peakType": "tof-pseudo-voigt",
       "mode": "tof",
       "peakFields": [
@@ -131110,6 +131105,10 @@ var frozen = {
         "_experiment_type.beam_mode": "time-of-flight",
         "_experiment_type.radiation_probe": "neutron",
         "_experiment_type.scattering_type": "bragg",
+        "_experiment_type.dimensionality": "1d",
+        "_experiment_type.polarisation": "unpolarised",
+        "_instrument.name": "BEER",
+        "_instrument.facility": "ESS",
         "_scattering_source.neutron_scattering_length": "sears1992",
         "_peak.type": "tof-pseudo-voigt",
         "_peak.cutoff_fwhm": {

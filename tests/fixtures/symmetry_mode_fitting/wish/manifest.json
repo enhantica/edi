@@ -1,0 +1,59 @@
+{
+  "source_url": "https://www.ill.eu/sites/fullprof/php/downloads.html",
+  "archive": "FullProf Suite Examples/FP_test.tgz",
+  "archive_sha256": "454e9ef39c4f3151ff8efb0deebfca94c16aa68225d58ba43c47a4627a1ebf7c",
+  "archive_directory": "Ho2BaCuO5/TOF/",
+  "captured_utc": "2026-12-04T16:36:37.880233+00:00",
+  "version": "8.50 - Jun2026-ILL JRC",
+  "executable": "$FULLPROF/fp2k",
+  "executable_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
+  "command": "printf 'wish\\n\\n' | fp2k",
+  "control_changes": [
+    "Rename the original control to wish.pcr; no content changes."
+  ],
+  "environment": [
+    "FULLPROF"
+  ],
+  "exit_code": 174,
+  "parameters": 248,
+  "amplitudes": "amplitudes.json",
+  "files": {
+    "amplitudes.json": "865842a9aba1ca0efa7b914c6a3815938788dd0842a4807c8fe1494b1a12d921",
+    "fit/capture.log": "6e978d339f932910154ec65adcc08f7d7c9eed3abe7c768b7723ce42a528b109",
+    "fit/wish.out": "6c524f66d4ff85a9652ea14df40dd24fc57b1433e319fc211861dd8211278542",
+    "fit/wish.pcr": "628ce3c4cbdbe641869c209053862e841479bd6a5e5005bb4c015ee698b62a40",
+    "fit/wish.sum": "fa5116f99a435b1c8903a745e7a37778bc1a065c22da2446dcaeac5f9a26c0ac",
+    "fit/wish_01.plt": "1c12571bbd21def99761835526b2040f6baa6f2cfd7dc5bdcfc50ac4ec2a957c",
+    "fit/wish_02.plt": "eff291eda72d746a97ccf2d9fa9e877323a2bcc552a11e7953c91b17b6cdba3f",
+    "fit/wish_03.plt": "86d52936fcd1486792954ed0839c4fc94558ad300056985195b845ccae2c3170",
+    "fit/wish_04.plt": "01d9a8eda3824fd7b115a2c04a34ce34d0c55ee3e93911362196ab1b010a0450",
+    "fit/wish_parent.cif": "96905c4874057d3a0c71d22a9ff1d30a60b527602c9d1ec2240390403c57cfc4",
+    "fixed/capture.log": "441d414a7cefd79f55b1ed223cc07bf0c73a951e1a1f331c21ac3eac5380687a",
+    "fixed/input.pcr": "6cc251ac58c03a761154341bb3531c6c1d3a6578e2dd8e76b97dedb1c044a0a6",
+    "fixed/wish.out": "1dfb96699a1233981d4ee0e7d45b57970671d932e25e67c9e3ddae5274cc83c5",
+    "fixed/wish.pcr": "13c81f9b688db7d026b73955325ea1aab93da6252d5295f85631d4b6acd32d00",
+    "fixed/wish.sum": "d4f5d664cd674b7ab3e5e8363d7a9c7a9e84303977d1cf9ca48b0b7834eb0538",
+    "fixed/wish_01.plt": "611552b7ae2fb9a3d05bfd1b5e8ec11c3237b7b91db82241bc92636b89063bb8",
+    "fixed/wish_02.plt": "1d360d148b65269e3196c872d8a16a19f9d4b68ed717ad4b6a0c364924d766a6",
+    "fixed/wish_03.plt": "40a75f918e2bbf63f797a807a9371b1fc74c7ea47c1cab93c5f1eb0a266afc65",
+    "fixed/wish_04.plt": "af8481bd2cbd441102f71455bc9754ae9d5ec88c7e757bf49ebafd4755f1f483",
+    "fixed/wish_parent.cif": "53d8294acc3917ac3383e80dbec57a4ac11c889f6f0237266aea2c44ba4bf0dd",
+    "source/44565-2_9raw.gss": "a7469795e4645ef93843bbc1e6de21f76e6b05b2baf101190590d0c98122b4fa",
+    "source/44565-3_8raw.gss": "db31000d43c81e2a6d8d8a2a2a7e70a6021aa7516d5d4f58584ad7e9d4fc4319",
+    "source/44565-4_7raw.gss": "9bfadc37f3dc08ba76057a523c7b64415110c54473ebade58ed1f4c396a21946",
+    "source/44565-5_6raw.gss": "2709cff7d6ed136358ab9492390da27249134168d3bb48eebd7d4485b58f273f",
+    "source/Ho2BaCuO5_1p5K_modes.pcr": "ca92625d945bba9f7ed23aa214808806016c94b0ae2765d02939c9ce2a654b37",
+    "source/TOF_irf_LookUpTable.irf": "60f40070bb9ac5bb33cf035568f2b3b547190c565eba7b3775db5eafbffe76e0",
+    "source/TOF_irf_ShapePar.irf": "148b718c514950b6d4839ae88977f663d98d3bb7529a30a4e4b53fb8f69c3641"
+  },
+  "fixed_capture": {
+    "command": "printf 'wish\\n\\n' | fp2k",
+    "exit_code": 174,
+    "parameters": 0,
+    "control_changes": [
+      "Use fit/wish.pcr, the fitted output.",
+      "Set Aut=0, NCY=0 and the parameter count to zero.",
+      "Set Ipr=1, Prf=3, Hkl=5 and Ana=0 for all four banks."
+    ]
+  }
+}

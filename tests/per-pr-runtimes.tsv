@@ -28,12 +28,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 277888
+# inventory_python = 277907
 # inventory_cpp = 17
-# inventory_measured = 198359
-# inventory_unmeasured = 79546
+# inventory_measured = 198368
+# inventory_unmeasured = 79556
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 95980
+# inventory_pr_python = 95999
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -3573,8 +3573,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_catalogue_fullprof.py::t
 0.000	tests/integration/py/test_chart_axis_labels.py::test_data_table_declares_named_component_columns
 UNMEASURED:failed-in-this-run	tests/integration/py/test_chart_axis_labels.py::test_tooltip_and_legend_names_follow_the_axis_vocabulary
 0.190	tests/integration/py/test_ci_platform_shards.py::test_crysta_linux_python_fanout_follows_the_shared_table
-0.600	tests/integration/py/test_ci_platform_shards.py::test_crysta_shard_collection_balances_measured_nodes[a-longest]
-0.620	tests/integration/py/test_ci_platform_shards.py::test_crysta_shard_collection_balances_measured_nodes[b-longest]
+0.840	tests/integration/py/test_ci_platform_shards.py::test_crysta_shard_collection_balances_measured_nodes[a-longest]
+0.760	tests/integration/py/test_ci_platform_shards.py::test_crysta_shard_collection_balances_measured_nodes[b-longest]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_platform_shards.py::test_edi_every_platform_has_its_own_report
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_platform_shards.py::test_edi_platforms_have_the_same_build_test_static_report_graph[Linux]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_platform_shards.py::test_edi_platforms_have_the_same_build_test_static_report_graph[WebAssembly]
@@ -189437,6 +189437,12 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_pnma.py::test_p
 UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_pnma.py::test_pnma_magnetic_squared_factors_match_independent_sum[0]
 0.000	tests/integration/py/test_magnetic_pnma.py::test_reference_files_have_committed_hashes
 0.020	tests/integration/py/test_magnetic_pnma.py::test_zero_moments_preserve_the_nuclear_pattern_bitwise
+UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_returned_files.py::test_edi_reads_published_gsas_moment_units_once[SrCo2Fe16O27.mcif-expected0]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_returned_files.py::test_edi_reads_published_gsas_moment_units_once[SrCo2Fe16O27_Magnetic_0.cif-expected1]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_returned_files.py::test_edi_relation_cannot_address_a_held_column
+UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_returned_files.py::test_partial_family_survives_two_edi_reloads_without_held_handles[mixed]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_returned_files.py::test_partial_family_survives_two_edi_reloads_without_held_handles[pure]
+0.000	tests/integration/py/test_magnetic_returned_files.py::test_returned_inputs_keep_the_independent_capture_bytes
 0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_complete_operator_grammar_refuses[x+0junk-centering-factory]
 0.000	tests/integration/py/test_magnetic_review_boundaries.py::test_complete_operator_grammar_refuses[x+0junk-centering-project]
 0.000	tests/integration/py/test_magnetic_review_boundaries.py::test_complete_operator_grammar_refuses[x+0junk-operation-factory]
@@ -193202,6 +193208,13 @@ UNMEASURED:not-completed-in-this-run	tests/integration/py/test_survey_timing.py:
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_survey_timing.py::test_survey_offer_requires_useful_work_idle_and_persisted_history[tutorial-in-progress]
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_survey_timing.py::test_survey_rechecks_current_activity_and_likes_priority_before_showing
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_survey_timing.py::test_survey_uses_the_injected_clock_for_first_use_and_deferral
+0.100	tests/integration/py/test_symmetry_mode_parameters.py::test_amplitude_edits_update_the_moments_through_the_imported_basis[-2.5]
+0.100	tests/integration/py/test_symmetry_mode_parameters.py::test_amplitude_edits_update_the_moments_through_the_imported_basis[0.0]
+0.100	tests/integration/py/test_symmetry_mode_parameters.py::test_amplitude_edits_update_the_moments_through_the_imported_basis[3.25]
+0.140	tests/integration/py/test_symmetry_mode_parameters.py::test_imported_amplitudes_are_parameters_in_the_file_basis
+0.110	tests/integration/py/test_symmetry_mode_parameters.py::test_imported_mode_amplitudes_survive_project_save_and_reopen
+0.000	tests/integration/py/test_symmetry_mode_parameters.py::test_monoclinic_spherical_coordinates_use_the_cartesian_metric
+0.100	tests/integration/py/test_symmetry_mode_parameters.py::test_nonfinite_amplitude_edit_preserves_the_model
 UNMEASURED:failed-in-this-run	tests/integration/py/test_table_and_about_contract.py::test_about_has_no_tabbed_or_explanatory_licence_pages
 UNMEASURED:failed-in-this-run	tests/integration/py/test_table_and_about_contract.py::test_dependency_matrix_declares_all_distribution_surfaces
 UNMEASURED:failed-in-this-run	tests/integration/py/test_table_and_about_contract.py::test_every_table_instantiates_the_one_row_type
@@ -195176,6 +195189,12 @@ UNMEASURED:not-completed-in-this-run	tests/system/app/test_likes_feedback.py::te
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_likes_feedback.py::test_likes_bar_actions[h_opt_out_survives_a_new_bar_instance]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_likes_feedback.py::test_likes_bar_actions[i_preferences_offer_both_feedback_switches:likes]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_likes_feedback.py::test_likes_bar_actions[i_preferences_offer_both_feedback_switches:survey]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_k_set.py::test_magnetic_k_selection[all_l_arms_are_four_distinct_chips]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_k_set.py::test_magnetic_k_selection[chosen_order_uses_the_existing_start_selector]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_k_set.py::test_magnetic_k_selection[gamma_can_add_a_member_from_another_star]
+0.580	tests/system/app/test_magnetic_k_set.py::test_magnetic_k_selection[input_and_view_are_two_rendered_rows]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_k_set.py::test_magnetic_k_selection[two_arms_make_two_chips_and_issue_a_request]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_k_set.py::test_magnetic_k_selection[view_filter_keeps_the_request]
 0.550	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[a10_refusal_ignores_renamed_and_reused_parent_name]
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[a_setting_presets]
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[add_links_and_undo]
@@ -277940,3 +277959,254 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 0.000	tests/unit/py/test_workflow_event_context.py::test_ref_prefix_observer_still_refuses_unresolved_expressions[true || ({})-startsWith(github.ref, vars.PREFIX)]
 0.000	tests/unit/py/test_workflow_event_context.py::test_ref_prefix_observer_still_refuses_unresolved_expressions[true || ({})-startsWith(github.repository, 'enhantica')]
 0.000	tests/unit/py/test_workflow_event_context.py::test_unknown_condition_cannot_invent_reachability
+
+# Module-scoped fixture costs, from tools/checks/fixture_costs.py:
+# paid ONCE per module by whichever test triggers them, so they cannot be
+# per-test rows (and are spelled as comments so per-test consumers are
+# unaffected; excluding one test only moves the cost to the next sibling).
+# These rows mark and deselect NOTHING - kept for visibility
+# and the stale-module integrity refusal.
+# module-cost: 5.172	tests/integration/app/test_about_components.py
+# module-cost: 105.855	tests/integration/app/test_assistant_alias_selector.py
+# module-cost: 114.625	tests/integration/app/test_assistant_candidate_boundaries.py
+# module-cost: 53.063	tests/integration/app/test_assistant_fit_settlement_faults.py
+# module-cost: 30.584	tests/integration/app/test_assistant_misfit_workflow.py
+# module-cost: 70.695	tests/integration/app/test_assistant_review_receipts.py
+# module-cost: 2.044	tests/integration/app/test_assistant_sequence_channels.py
+# module-cost: 14.104	tests/integration/app/test_assistant_sequence_research.py
+# module-cost: 16.504	tests/integration/app/test_assistant_shown_fit_details.py
+# module-cost: 19.405	tests/integration/app/test_assistant_startup_reopen.py
+# module-cost: 14.161	tests/integration/app/test_assistant_status_order.py
+# module-cost: 119.960	tests/integration/app/test_assistant_trial_lock.py
+# module-cost: 216.944	tests/integration/app/test_assistant_trial_retirement.py
+# module-cost: 8.987	tests/integration/app/test_background_estimate_action.py
+# module-cost: 22.933	tests/integration/app/test_background_estimate_settings_action.py
+# module-cost: 0.591	tests/integration/app/test_c06_t8_descent_options.py
+# module-cost: 43.513	tests/integration/app/test_c13_t2_gui.py
+# module-cost: 57.438	tests/integration/app/test_e04_t1_projects.py
+# module-cost: 2.449	tests/integration/app/test_e04_t1_runtime_escapes.py
+# module-cost: 0.592	tests/integration/app/test_feedback_completion.py
+# module-cost: 10.317	tests/integration/app/test_legend_marks.py
+# module-cost: 9.753	tests/integration/app/test_magnetic_preview.py
+# module-cost: 2.087	tests/integration/app/test_measured_data_options.py
+# module-cost: 5.691	tests/integration/app/test_online_load.py
+# module-cost: 1.077	tests/integration/app/test_online_structure_loading.py
+# module-cost: 0.258	tests/integration/app/test_phase_scan_state.py
+# module-cost: 34.721	tests/integration/app/test_report_deferred_save.py
+# module-cost: 4.282	tests/integration/app/test_scan_axis_sync.py
+# module-cost: 3.350	tests/integration/app/test_scan_view_content.py
+# module-cost: 0.426	tests/integration/app/test_selector_callers.py
+# module-cost: 20.078	tests/integration/app/test_sequential_pattern_drawing.py
+# module-cost: 0.789	tests/integration/app/test_shared_controls.py
+# module-cost: 128.644	tests/integration/app/test_shared_pattern_chart.py
+# module-cost: 370.244	tests/integration/app/test_single_crystal_views.py
+# module-cost: 13.398	tests/integration/app/test_structure_toolbar.py
+# module-cost: 0.545	tests/integration/app/test_supported_selector_help.py
+# module-cost: 20.019	tests/integration/app/test_table_about_and_scan_views.py
+# module-cost: 0.357	tests/integration/app/test_tooltip_contract.py
+# module-cost: 1.250	tests/integration/app/test_tooltip_delay.py
+# module-cost: 0.129	tests/integration/py/test_assistant_matrix.py
+# module-cost: 3.957	tests/integration/py/test_browser_capture_order.py
+# module-cost: 0.161	tests/integration/py/test_browser_warning_confirmation.py
+# module-cost: 3.111	tests/integration/py/test_compiler_launcher_probes.py
+# module-cost: 1.522	tests/integration/py/test_cosio_heidi_collection.py
+# module-cost: 0.357	tests/integration/py/test_e04_t12_name_allowance.py
+# module-cost: 0.146	tests/integration/py/test_e09_t75_sdk_consumer.py
+# module-cost: 0.574	tests/integration/py/test_independent_experiments.py
+# module-cost: 30.446	tests/integration/py/test_loaded_correlation_cache.py
+# module-cost: 0.191	tests/integration/py/test_native_serialized_source_admission.py
+# module-cost: 14.337	tests/integration/py/test_parameter_table_notation.py
+# module-cost: 0.956	tests/integration/py/test_plain_data_picker.py
+# module-cost: 0.546	tests/integration/py/test_preferences_and_survey.py
+# module-cost: 0.069	tests/integration/py/test_report_palette_cardinality.py
+# module-cost: 9.776	tests/integration/py/test_scan_app_contract.py
+# module-cost: 0.373	tests/integration/py/test_scan_extended_contract.py
+# module-cost: 0.257	tests/integration/py/test_scan_notes_diagnostics.py
+# module-cost: 0.352	tests/integration/py/test_scan_notes_resume.py
+# module-cost: 7.014	tests/integration/py/test_scan_undefined_magnetic_su.py
+# module-cost: 0.197	tests/integration/py/test_tutorial_case_records.py
+# module-cost: 1.020	tests/integration/py/test_tutorial_fit_stages.py
+# module-cost: 6.489	tests/integration/py/test_tutorial_strategy.py
+# module-cost: 2.933	tests/integration/py/test_weight_fraction_app.py
+# module-cost: 4.815	tests/system/app/test_assistant_cif_attachment.py
+# module-cost: 183.858	tests/system/app/test_assistant_sequence_capture_replay.py
+# module-cost: 6.696	tests/system/app/test_assistant_sequence_models.py
+# module-cost: 59.094	tests/system/app/test_assistant_sequence_replay.py
+# module-cost: 0.472	tests/system/app/test_c18_t5_magnetic_isotropy.py
+# module-cost: 136.195	tests/system/app/test_disabled_phase_projection.py
+# module-cost: 0.951	tests/system/app/test_likes_feedback.py
+# module-cost: 1.357	tests/system/app/test_magnetic_k_set.py
+# module-cost: 1.390	tests/system/app/test_magnetic_operator_workflow.py
+# module-cost: 1.325	tests/system/app/test_magnetic_structure_type_native.py
+# module-cost: 17.026	tests/system/app/test_monoclinic_sidebar.py
+# module-cost: 12.650	tests/system/app/test_rendered_caption_capitalisation.py
+# module-cost: 84.777	tests/system/app/test_replaced_data_drawn.py
+# module-cost: 52.130	tests/system/app/test_shown_assistant_create_draft.py
+# module-cost: 1.215	tests/system/app/test_shown_press_hits.py
+# module-cost: 0.603	tests/system/app/test_stability_feedback.py
+# module-cost: 0.781	tests/system/app/test_untitled_work.py
+# module-cost: 39.055	tests/system/app/test_work_report_export.py
+# module-cost: 2.769	tests/system/py/test_adoption_listener_boundaries.py
+# module-cost: 11.310	tests/system/py/test_app_minimum.py
+# module-cost: 1.849	tests/system/py/test_app_receipt_current_inputs.py
+# module-cost: 0.705	tests/system/py/test_app_version_rebuild.py
+# module-cost: 1.669	tests/system/py/test_approved_palettes.py
+# module-cost: 15.510	tests/system/py/test_assistant_sequence_asymmetry_off.py
+# module-cost: 3.165	tests/system/py/test_assistant_sequence_magnetic.py
+# module-cost: 16.575	tests/system/py/test_assistant_sequence_pbso4_lab.py
+# module-cost: 41.310	tests/system/py/test_assistant_sequence_recordings.py
+# module-cost: 2.570	tests/system/py/test_assistant_sequence_sepd.py
+# module-cost: 2.937	tests/system/py/test_atom_position_contract.py
+# module-cost: 8.499	tests/system/py/test_atomic_displacement_count.py
+# module-cost: 64.108	tests/system/py/test_backlogged_frames.py
+# module-cost: 3.785	tests/system/py/test_c09_t9_output_contract_and_cli.py
+# module-cost: 0.228	tests/system/py/test_c11_t62_native_scan_io.py
+# module-cost: 8.437	tests/system/py/test_c13_t14_fast_ci.py
+# module-cost: 4.399	tests/system/py/test_c15_t2_native_family.py
+# module-cost: 3.252	tests/system/py/test_c34_t28_census_binding.py
+# module-cost: 0.011	tests/system/py/test_c34_t28_census_escapes.py
+# module-cost: 77.232	tests/system/py/test_c34_t28_native_retyping.py
+# module-cost: 1.059	tests/system/py/test_c34_t28_native_surface.py
+# module-cost: 4.014	tests/system/py/test_case_examples.py
+# module-cost: 0.075	tests/system/py/test_case_record_escapes.py
+# module-cost: 3.771	tests/system/py/test_chart_control_colours.py
+# module-cost: 20.346	tests/system/py/test_chart_fonts.py
+# module-cost: 11.490	tests/system/py/test_chart_handover.py
+# module-cost: 3.683	tests/system/py/test_ci_native_modes.py
+# module-cost: 1.248	tests/system/py/test_cif_public_entrances.py
+# module-cost: 2.693	tests/system/py/test_cod_query_ownership.py
+# module-cost: 0.959	tests/system/py/test_collection_app_boundaries.py
+# module-cost: 0.020	tests/system/py/test_collection_publication_and_formula.py
+# module-cost: 2.940	tests/system/py/test_collection_target_receipts.py
+# module-cost: 5.069	tests/system/py/test_collection_tutorial_inputs.py
+# module-cost: 2.505	tests/system/py/test_collection_validation_boundaries.py
+# module-cost: 1.201	tests/system/py/test_correlation_selection.py
+# module-cost: 24.143	tests/system/py/test_current_row_input.py
+# module-cost: 1.269	tests/system/py/test_cwl_live_parameter_count.py
+# module-cost: 3.357	tests/system/py/test_dataset_load_contract.py
+# module-cost: 22.953	tests/system/py/test_e04_t10_latency.py
+# module-cost: 0.109	tests/system/py/test_e04_t12_public_release.py
+# module-cost: 110.331	tests/system/py/test_e04_t9_latency.py
+# module-cost: 4.456	tests/system/py/test_e05_t1_background_provenance.py
+# module-cost: 1.762	tests/system/py/test_e09_t58_start_tied_numeric.py
+# module-cost: 0.346	tests/system/py/test_e09_t75_native_execution.py
+# module-cost: 9.678	tests/system/py/test_e11_t5_dev_native_integration.py
+# module-cost: 226.993	tests/system/py/test_element_contrast.py
+# module-cost: 0.919	tests/system/py/test_experiment_create_and_replace.py
+# module-cost: 687.412	tests/system/py/test_fast_chart_fit_timing.py
+# module-cost: 263.960	tests/system/py/test_fast_chart_redraws.py
+# module-cost: 0.018	tests/system/py/test_feedback_payload.py
+# module-cost: 2.694	tests/system/py/test_fetch_operation_ownership.py
+# module-cost: 2.831	tests/system/py/test_file_fetch_owner_boundaries.py
+# module-cost: 2.808	tests/system/py/test_fit_ending_save_boundary.py
+# module-cost: 3.929	tests/system/py/test_fit_participants_native.py
+# module-cost: 9.540	tests/system/py/test_generated_correlation_saved_output.py
+# module-cost: 2.892	tests/system/py/test_held_edit_loss_guards.py
+# module-cost: 18.585	tests/system/py/test_held_edit_native_guards.py
+# module-cost: 2.574	tests/system/py/test_held_edit_settlement_truth.py
+# module-cost: 119.403	tests/system/py/test_hidden_scan_redraws.py
+# module-cost: 0.745	tests/system/py/test_independent_experiments_app.py
+# module-cost: 0.455	tests/system/py/test_independent_experiments_cli.py
+# module-cost: 0.219	tests/system/py/test_joint_series_seeded.py
+# module-cost: 0.294	tests/system/py/test_joint_series_starts.py
+# module-cost: 5.042	tests/system/py/test_learning_path_notebooks.py
+# module-cost: 205.663	tests/system/py/test_legend_symbols.py
+# module-cost: 216.560	tests/system/py/test_legend_visibility.py
+# module-cost: 12.618	tests/system/py/test_linear_row_admission.py
+# module-cost: 1.895	tests/system/py/test_linked_experiment_payloads.py
+# module-cost: 2.844	tests/system/py/test_linked_input_publication_contract.py
+# module-cost: 1.692	tests/system/py/test_linked_save_inventory.py
+# module-cost: 15.301	tests/system/py/test_load_project_native_controls.py
+# module-cost: 1.504	tests/system/py/test_magnetic_token_consumer_inventory.py
+# module-cost: 24.655	tests/system/py/test_maintenance_update_macos.py
+# module-cost: 28.190	tests/system/py/test_onboarding_extra_tables.py
+# module-cost: 1.011	tests/system/py/test_online_collection.py
+# module-cost: 2.041	tests/system/py/test_online_file_loading.py
+# module-cost: 0.899	tests/system/py/test_online_popup_contract.py
+# module-cost: 1.061	tests/system/py/test_online_search_continuation.py
+# module-cost: 2.601	tests/system/py/test_operation_contracts.py
+# module-cost: 0.530	tests/system/py/test_parametric_sharing_controls.py
+# module-cost: 3.896	tests/system/py/test_pattern_owner_styles.py
+# module-cost: 27.704	tests/system/py/test_pattern_range.py
+# module-cost: 179.025	tests/system/py/test_plain_data_app.py
+# module-cost: 2.643	tests/system/py/test_preserved_project_record_publication.py
+# module-cost: 5.586	tests/system/py/test_project_archive_app.py
+# module-cost: 5.190	tests/system/py/test_project_creation_overwrite.py
+# module-cost: 21.952	tests/system/py/test_project_dialog_lifecycle.py
+# module-cost: 64.280	tests/system/py/test_project_page_readiness.py
+# module-cost: 138.678	tests/system/py/test_project_tooltip_style.py
+# module-cost: 4.653	tests/system/py/test_project_transactions.py
+# module-cost: 2.564	tests/system/py/test_public_save_boundary.py
+# module-cost: 21.241	tests/system/py/test_pytest_child_environment.py
+# module-cost: 2.940	tests/system/py/test_query_operation_ownership.py
+# module-cost: 33.845	tests/system/py/test_rendering_setup.py
+# module-cost: 3.103	tests/system/py/test_report_browser_readiness.py
+# module-cost: 3.672	tests/system/py/test_report_completion.py
+# module-cost: 2.346	tests/system/py/test_report_index_width.py
+# module-cost: 0.115	tests/system/py/test_report_publication_failures.py
+# module-cost: 5.969	tests/system/py/test_report_renderer_contract.py
+# module-cost: 0.261	tests/system/py/test_report_settings_completion.py
+# module-cost: 0.077	tests/system/py/test_report_temporary_aliases.py
+# module-cost: 2.838	tests/system/py/test_request_owner_boundaries.py
+# module-cost: 528.608	tests/system/py/test_required_tutorial_replays.py
+# module-cost: 2.080	tests/system/py/test_save_policy_continuations.py
+# module-cost: 1.737	tests/system/py/test_save_snapshot_contract.py
+# module-cost: 2.368	tests/system/py/test_scan_accident_paths.py
+# module-cost: 3.108	tests/system/py/test_scan_app_execution.py
+# module-cost: 1.272	tests/system/py/test_scan_collection_delivery.py
+# module-cost: 98.679	tests/system/py/test_scan_correlation_save_stability.py
+# module-cost: 29.759	tests/system/py/test_scan_driver_resume.py
+# module-cost: 1.016	tests/system/py/test_scan_lazy_input.py
+# module-cost: 1.968	tests/system/py/test_scan_native_boundary.py
+# module-cost: 0.318	tests/system/py/test_scan_output_aliases.py
+# module-cost: 6.185	tests/system/py/test_scan_owner_additions.py
+# module-cost: 0.058	tests/system/py/test_scan_screen.py
+# module-cost: 241.876	tests/system/py/test_scan_update_modes.py
+# module-cost: 2.935	tests/system/py/test_sealed_publication_contract.py
+# module-cost: 7.237	tests/system/py/test_shared_correlation_app_state.py
+# module-cost: 71.426	tests/system/py/test_sidebar_defaults.py
+# module-cost: 13.305	tests/system/py/test_simulation_parameter_filters.py
+# module-cost: 0.734	tests/system/py/test_single_crystal_pattern.py
+# module-cost: 12.615	tests/system/py/test_slider_pointer_release.py
+# module-cost: 5.110	tests/system/py/test_slider_release_contract.py
+# module-cost: 28.755	tests/system/py/test_stacked_line_quality.py
+# module-cost: 8.957	tests/system/py/test_staging_cleanup.py
+# module-cost: 133.169	tests/system/py/test_status_fit_controls.py
+# module-cost: 9.952	tests/system/py/test_structure_backend.py
+# module-cost: 11.822	tests/system/py/test_structure_bonds_and_types.py
+# module-cost: 1.294	tests/system/py/test_survey_events.py
+# module-cost: 6.259	tests/system/py/test_thread_selector.py
+# module-cost: 44.335	tests/system/py/test_tutorial_app_lifecycle.py
+# module-cost: 135.618	tests/system/py/test_tutorial_assistant_hub.py
+# module-cost: 149.476	tests/system/py/test_tutorial_assistant_pages.py
+# module-cost: 98.339	tests/system/py/test_tutorial_assistant_versions.py
+# module-cost: 14.005	tests/system/py/test_tutorial_built_tables.py
+# module-cost: 15.387	tests/system/py/test_tutorial_callout_markup.py
+# module-cost: 951.380	tests/system/py/test_tutorial_clean_wheel.py
+# module-cost: 0.672	tests/system/py/test_tutorial_cli_stream_parity.py
+# module-cost: 3.021	tests/system/py/test_tutorial_command_line_stages.py
+# module-cost: 3.004	tests/system/py/test_tutorial_command_line_workflows.py
+# module-cost: 6.295	tests/system/py/test_tutorial_continuation_requests.py
+# module-cost: 9.913	tests/system/py/test_tutorial_dialog_scrolling.py
+# module-cost: 0.015	tests/system/py/test_tutorial_ferrite_fields.py
+# module-cost: 2.733	tests/system/py/test_tutorial_large_population_stages.py
+# module-cost: 8.243	tests/system/py/test_tutorial_navigation.py
+# module-cost: 0.250	tests/system/py/test_tutorial_ncaf_fields.py
+# module-cost: 56.909	tests/system/py/test_tutorial_notebook_build_modes.py
+# module-cost: 39.089	tests/system/py/test_tutorial_notebook_pipeline.py
+# module-cost: 52.271	tests/system/py/test_tutorial_official_site.py
+# module-cost: 5.339	tests/system/py/test_tutorial_project_ownership.py
+# module-cost: 63.733	tests/system/py/test_tutorial_recipe_preservation.py
+# module-cost: 85.543	tests/system/py/test_tutorial_screenshot_pages.py
+# module-cost: 23.062	tests/system/py/test_tutorial_structure_toolbars.py
+# module-cost: 77.682	tests/system/py/test_tutorial_subset_catalogue.py
+# module-cost: 14.812	tests/system/py/test_user_action_logging.py
+# module-cost: 3.795	tests/system/py/test_visible_web_controls.py
+# module-cost: 0.020	tests/system/py/test_web_archive_permissions.py
+# module-cost: 0.549	tests/system/py/test_web_parallel_build.py
+# module-cost: 2.709	tests/system/py/test_writer_owned_neighbors.py
+# module-cost: 2.483	tests/unit/py/test_browser_iteration_domains.py
+# module-cost: 3.595	tests/unit/py/test_browser_solver_vehicles.py
+# module-cost: 2.483	tests/unit/py/test_e04_t9_latency_ratchet.py
+# module-cost: 0.262	tests/unit/py/test_e09_t55_unit_coverage_contract.py
+# module-cost: 2.426	tests/unit/py/test_task_input_domains.py

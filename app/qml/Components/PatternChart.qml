@@ -102,10 +102,10 @@ Item {
             project: chart.axisProject,
             snapshot: snapshot
         }) as KVectorPopup;
-        popup.chosen.connect((k, rank) => chart.openAnalysis(k, rank, snapshot));
+        popup.chosen.connect((k, rank, members) => chart.openAnalysis(k, rank, snapshot, members));
         popup.open();
     }
-    function openAnalysis(k, rank, snapshot) {
+    function openAnalysis(k, rank, snapshot, members) {
         if (!chart.axisProject.kSnapshotCurrent(snapshot.id))
             return;
         const analysis = chart.analysis.createObject(Overlay.overlay, {
@@ -113,17 +113,20 @@ Item {
             structureIndex: snapshot.parent,
             structure: chart.axisProject.structureAt(snapshot.parent),
             initialK: k,
+            initialMembers: members ?? [],
             kSnapshotId: snapshot.id,
             kRow: rank
         }) as MagneticPopup;
         analysis.added.connect(count => {
             // Each added structure, in the order of its groups, with its BNS symbol (owner, 2026-11-28: no note).
             const added = chart.axisProject.lastMagneticAdded();
+            const fullOrder = chart.axisProject.lastMagneticAddedFullOrder();
             const entries = added.map((name, i) => {
                 const node = analysis.nodes[analysis.selected[i]];
                 return {
                     "name": name,
-                    "symbol": node ? `${node.name} ${node.bns}` : ""
+                    "symbol": node ? `${node.name} ${node.bns}` : "",
+                    "fullOrder": fullOrder[i] === true
                 };
             });
             const dialog = addedComponent.createObject(Overlay.overlay, {
