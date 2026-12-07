@@ -60,7 +60,7 @@ Column {
         defaultInfoText: group.modes && group.modes.refusal !== "" ? group.modes.refusal : qsTr("No symmetry mode")
         sourceModel: group.modes
 
-        columnKinds: ["index", "name", "short", "short", "short", "control"]
+        columnKinds: ["index", "name", "short", "short", "name", "short", "control"]
 
         header: EaComponents.ListViewHeader {
             EaComponents.ListViewLabel {
@@ -78,6 +78,10 @@ Column {
             EaComponents.ListViewLabel {
                 horizontalAlignment: Text.AlignLeft
                 text: qsTr("Site")
+            }
+            EaComponents.ListViewLabel {
+                horizontalAlignment: Text.AlignLeft
+                text: qsTr("k support")
             }
             HeaderLabel {
                 horizontalAlignment: Text.AlignRight
@@ -99,6 +103,7 @@ Column {
             required property string irrep
             required property string direction
             required property string site
+            required property string k
             required property double amplitude
             required property double uncertainty
             required property int modeIndex
@@ -132,6 +137,13 @@ Column {
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignLeft
                 text: row.irrepRow ? "" : row.site
+            }
+            EaComponents.ListViewLabel {
+                elide: Text.ElideRight
+                horizontalAlignment: Text.AlignLeft
+                objectName: `symmetryMode.k.${row.index}`
+                text: row.irrepRow ? "" : row.k
+                ToolTip.text: text
             }
             // The amplitude by its item's display format with the s.u. the moments carry; a mode's is edited here,
             // an irrep's total is read-only.
