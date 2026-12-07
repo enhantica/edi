@@ -2661,10 +2661,26 @@ NB_MODULE(_edi, m) {
         "_experiment_with_data_file",
         [](const edi::BraggPdExperiment& experiment, const std::string& path) {
             edi::PlainDataLoad load = edi::experiment_with_plain_data(experiment, core_path_text(path), false);
+            if (!load.more.empty())
+                throw edi::IoError(path + " holds " + std::to_string(load.more.size() + 1) +
+                                   " TOF banks: read them with ExperimentFactory.banks_from_data_path");
 #if defined(_WIN32)
             load.experiment.data_file = utf8_text(path_from_utf8(path).filename());
 #endif
             return edi::BraggPdExperiment(load.experiment);
+        },
+        "experiment"_a, "path"_a);
+    // Every pattern of a NeXus file, one experiment per TOF bank (`<name>_bank<k>`), or the one pattern it holds.
+    m.def(
+        "_experiments_with_data_file",
+        [](const edi::BraggPdExperiment& experiment, const std::string& path) {
+            edi::PlainDataLoad load = edi::experiment_with_plain_data(experiment, core_path_text(path), false);
+            std::vector<edi::BraggPdExperiment> all{load.experiment};
+            for (const edi::BraggPdExperiment& more : load.more) all.push_back(more);
+#if defined(_WIN32)
+            for (edi::BraggPdExperiment& each : all) each.data_file = utf8_text(path_from_utf8(path).filename());
+#endif
+            return all;
         },
         "experiment"_a, "path"_a);
     m.def(

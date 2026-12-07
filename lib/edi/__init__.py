@@ -296,6 +296,9 @@ from edi._edi import (  # noqa: E402 - after the __path__ resolution
 from edi._edi import (  # noqa: E402 - after the __path__ resolution
     _experiment_with_data_file as _experiment_with_data_file,
 )
+from edi._edi import (  # noqa: E402 - after the __path__ resolution
+    _experiments_with_data_file as _experiments_with_data_file,
+)
 from edi._edi import (  # noqa: E402 -: the crysta-vs-edi parity hooks
     _folds_reflections as _folds_reflections,
 )
@@ -1696,6 +1699,30 @@ class ExperimentFactory:
                 intensity_meas_su=sy,
             )
         return experiment
+
+    @classmethod
+    def banks_from_data_path(
+        cls,
+        *,
+        name,
+        data_path,
+        beam_mode='',
+        radiation_probe='',
+        scattering_type='',
+    ) -> list['BraggPdExperiment']:
+        """One from_scratch experiment per pattern of a NeXus file.
+
+        A file of several time-of-flight banks (one ``data_bank<k>`` NXdata each, its calibration
+        under ``instrument/bank<k>``) gives one experiment per bank, named ``<name>_bank<k>``, each
+        with its own pattern and d-to-TOF calibration; a file of one pattern gives one experiment.
+        """
+        experiment = cls.from_scratch(
+            beam_mode=beam_mode,
+            name=name,
+            radiation_probe=radiation_probe,
+            scattering_type=scattering_type,
+        )
+        return list(_experiments_with_data_file(experiment, str(data_path)))
 
     @staticmethod
     def from_scratch(
