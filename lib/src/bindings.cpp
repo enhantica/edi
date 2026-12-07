@@ -2826,18 +2826,36 @@ NB_MODULE(_edi, m) {
                                                   const nb::callable& transport, const nb::object& ranges) {
         edi::online::RangeTransport range_transport;
         if (!ranges.is_none()) {
-            range_transport = [ranges](const std::string& url, std::uint64_t first, std::uint64_t last) {
-                const nb::tuple answer = nb::cast<nb::tuple>(ranges(url, first, last));
-                edi::online::RangeReply reply;
-                reply.status = nb::cast<int>(answer[1]);
-                reply.content_range = nb::cast<std::string>(answer[2]);
-                if (answer[0].is_none()) {
-                    reply.reply.error = nb::cast<std::string>(answer[3]);
-                    reply.reply.outage = nb::cast<bool>(answer[4]);
+            // The block reader keeps this callable after the call returns and calls it from the fit, which runs
+            // with the GIL released, so it takes the GIL itself. It is let go under the GIL too, or left alone once
+            // Python has shut down (the reader's registry outlives the interpreter).
+            const std::shared_ptr<nb::object> held(new nb::object(ranges), [](nb::object* object) {
+                if (Py_IsInitialized() == 0) {
+                    object->release();
                 } else {
-                    const nb::bytes bytes = nb::cast<nb::bytes>(answer[0]);
-                    reply.reply.ok = true;
-                    reply.reply.bytes.assign(bytes.c_str(), bytes.size());
+                    const nb::gil_scoped_acquire gil;
+                    object->reset();
+                }
+                delete object;
+            });
+            range_transport = [held](const std::string& url, std::uint64_t first, std::uint64_t last) {
+                const nb::gil_scoped_acquire gil;
+                edi::online::RangeReply reply;
+                try {
+                    const nb::tuple answer = nb::cast<nb::tuple>((*held)(url, first, last));
+                    reply.status = nb::cast<int>(answer[1]);
+                    reply.content_range = nb::cast<std::string>(answer[2]);
+                    if (answer[0].is_none()) {
+                        reply.reply.error = nb::cast<std::string>(answer[3]);
+                        reply.reply.outage = nb::cast<bool>(answer[4]);
+                    } else {
+                        const nb::bytes bytes = nb::cast<nb::bytes>(answer[0]);
+                        reply.reply.ok = true;
+                        reply.reply.bytes.assign(bytes.c_str(), bytes.size());
+                    }
+                } catch (const std::exception& error) {  // a Python error stays on this side of the GIL
+                    reply = {};
+                    reply.reply.error = error.what();
                 }
                 return reply;
             };
