@@ -720,7 +720,23 @@ Bank maud_bank(const Source& file, const Instrument& instrument) {
     // A calibration's coefficients come with the calibration that names them.
     for (const auto& kind : all("_inst_angular_calibration")) {
         const std::string name = lower(kind);
-        if (name == "no ang") continue;
+        // MAUD's default: 2θ' = 2θ + Σ cⱼ 2θʲ over _riet_par_2-theta_offset (AngularDisalignment), whose constant is
+        // the offset read below and whose higher terms are refused there.
+        if (name == "instrument disalignment") continue;
+        if (name == "no ang") {
+            const auto given = tokens("_riet_par_2-theta_offset");
+            const bool unknown = given.size() == 1 && decode(given.front()) && decode(given.front())->kind == Decoded::Kind::unknown;
+            if (!given.empty() && !unknown) {
+                for (double c : numbers("_riet_par_2-theta_offset")) {
+                    if (c != 0.) {
+                        file.fail("_riet_par_2-theta_offset belongs to the 'Instrument disalignment' calibration, which "
+                                  "the instrument does not name",
+                                  line_of("_riet_par_2-theta_offset"));
+                    }
+                }
+            }
+            continue;
+        }
         if (name == "polynomial angular") {
             const Row coeff = numbers("_inst_ang_calibration_coeff");
             bool identity = coeff.size() >= 2 && coeff[0] == 0. && coeff[1] == 1.;
@@ -731,7 +747,7 @@ Bank maud_bank(const Source& file, const Instrument& instrument) {
             }
             continue;
         }
-        file.fail("MAUD angular calibration '" + kind + "' is not read ('no ang' is)", line_of("_inst_angular_calibration"));
+        file.fail("MAUD angular calibration '" + kind + "' is not read ('Instrument disalignment' and 'no ang' are)", line_of("_inst_angular_calibration"));
     }
     if (!tokens("_inst_ang_calibration_coeff").empty() &&
         lower(all("_inst_angular_calibration").empty() ? std::string() : all("_inst_angular_calibration").front()) !=
