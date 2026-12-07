@@ -34,9 +34,7 @@ QString settings_file_path();
 // check (configure_engine), so a reload soon after a change finds it; nothing to do on the desktop, where the file
 // is the store.
 void store_settings_now();
-// The application's default font, before any QML loads: the base's bundled design font (PT Sans), without hinting, drawn by Qt Quick's own text
-// rendering on every platform; every character PT Sans lacks comes from the bundled Noto Sans, every one PT Mono lacks from Noto Sans Mono. Call it
-// once the QGuiApplication exists; the app uses only its bundled fonts.
+// Use the bundled Edi Sans face before QML loads, with no hinting or runtime font merging.
 void use_design_font();
 // A demo capture or a test run must not read or write the user's saved settings (the base's Settings:
 // window geometry, preferences, theme, project location): it points them, and any default QSettings, at

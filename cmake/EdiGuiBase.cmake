@@ -157,7 +157,6 @@ edi_gui_base_module(edi_gui_components EasyApplication.Gui.Components Gui/Compon
 # The fonts edi's Style/Fonts.qml (app/qml/Base/Gui/Style) loads, placed where its
 # `Qt.resolvedUrl("../Resources/Fonts")` looks: the base's own faces edi keeps, and edi's (ADR-0015 §10).
 set(EDI_GUI_BASE_FONTS
-    "PT_Sans/PTSans-Regular.ttf" "PT_Sans/PTSans-Bold.ttf" "PT_Sans/PTSans-Italic.ttf" "PT_Mono/PTMono-Regular.ttf"
     "Encode_Sans/EncodeSans-Regular.ttf"
     "FontAwesome/Font Awesome 5 Free-Solid-900.otf")
 set(_edi_gui_font_files)
@@ -168,14 +167,15 @@ qt_add_resources(edi_gui_style "edi_gui_base_fonts"
     PREFIX "/qt/qml/EasyApplication/Gui/Resources/Fonts"
     BASE "${EDI_GUI_BASE_DIR}/Gui/Resources/Fonts"
     FILES ${_edi_gui_font_files})
-# edi's faces, with their licences beside them in app/resources/fonts: Noto Sans and Noto Sans Mono for every
-# character PT Sans and PT Mono lack, Noto Sans Light for the large placeholder text, Baloo 2 for the wordmark.
+# edi's faces and their source licences live in app/resources/fonts.
 qt_add_resources(edi_gui_style "edi_fonts"
     PREFIX "/qt/qml/EasyApplication/Gui/Resources/Fonts"
     BASE "${PROJECT_SOURCE_DIR}/app/resources/fonts"
-    FILES "${PROJECT_SOURCE_DIR}/app/resources/fonts/Noto_Sans/NotoSans-Regular.ttf"
+    FILES "${PROJECT_SOURCE_DIR}/app/resources/fonts/PT_Sans/EdiSans-Regular.ttf"
+          "${PROJECT_SOURCE_DIR}/app/resources/fonts/PT_Sans/EdiSans-Bold.ttf"
+          "${PROJECT_SOURCE_DIR}/app/resources/fonts/PT_Sans/EdiSans-Italic.ttf"
+          "${PROJECT_SOURCE_DIR}/app/resources/fonts/PT_Mono/EdiMono-Regular.ttf"
           "${PROJECT_SOURCE_DIR}/app/resources/fonts/Noto_Sans/NotoSans-Light.ttf"
-          "${PROJECT_SOURCE_DIR}/app/resources/fonts/Noto_Sans_Mono/NotoSansMono-Regular.ttf"
           "${PROJECT_SOURCE_DIR}/app/resources/fonts/Baloo_2/Baloo2-Regular.ttf"
           "${PROJECT_SOURCE_DIR}/app/resources/fonts/Baloo_2/Baloo2-SemiBold.ttf"
           "${PROJECT_SOURCE_DIR}/app/resources/fonts/FontAwesome/Font Awesome 5 Free-Regular-400.otf"
