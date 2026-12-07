@@ -406,7 +406,7 @@
         "title": "Peak profile · Instrument",
         "tab": "Main and Extra",
         "icon": "ed:peak-profile",
-        "category": "peak",
+        "category": "peak_profile",
         "components": [
           "PeakGroup",
           "PeakExtrasGroup"

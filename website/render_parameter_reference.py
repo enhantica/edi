@@ -43,6 +43,10 @@ EXPERIMENT = {
     'peak_profile',
     'instrument_profile',
     'instrument_profile_table',
+    'microstructure',
+    'microstructure_shape',
+    'microstructure_size_coefficient',
+    'microstructure_strain_coefficient',
     'background',
     'background_estimate',
     'absorption',
@@ -687,7 +691,7 @@ def native_icon_rules(source: Path) -> tuple[list[list[str]], Path]:
     table = re.search(r'icons\[\] = \{(.*?)\};', function[1], re.DOTALL)
     if not table:
         raise ValueError('Native parameter-icon prefix table was not found')
-    pair = r'\{\s*"([a-z_]+)"\s*,\s*"([a-z-]+)"\s*\}'
+    pair = r'\{\s*"([a-z0-9_]+)"\s*,\s*"([a-z0-9:-]+)"\s*\}'
     rules = re.findall(pair, table[1])
     if not rules or re.sub(pair, '', table[1]).strip(' ,\n\t'):
         raise ValueError('Unrecognized native parameter-icon prefix table')
