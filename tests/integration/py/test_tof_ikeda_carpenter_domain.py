@@ -14,29 +14,39 @@ def storage_kappa(fraction):
 
 
 OUTSIDE = (
-    pytest.param('broad_gauss_sigma_0', 0.099999**2, id='sigma-below'),
-    pytest.param('broad_gauss_sigma_0', 8.000001**2, id='sigma-above'),
-    pytest.param('broad_gauss_sigma_0', 0, id='sigma-zero'),
-    pytest.param('broad_lorentz_gamma_0', -0.000001, id='lorentzian-below'),
-    pytest.param('broad_lorentz_gamma_0', 4.000001, id='lorentzian-above'),
-    pytest.param('broad_lorentz_gamma_0', -0.9552, id='lorentzian-near-tch-root'),
-    pytest.param('decay_beta_0', 1.999999, id='slow-below'),
-    pytest.param('decay_beta_0', 5000.000001, id='slow-above'),
-    pytest.param('decay_beta_0', 0.919999, id='coincidence-below'),
-    pytest.param('decay_beta_0', 1.090001, id='coincidence-above'),
-    pytest.param('storage_kappa', storage_kappa(0.950001), id='storage-above'),
+    pytest.param({'broad_gauss_sigma_0': 0.099999**2}, id='sigma-below'),
+    pytest.param({'broad_gauss_sigma_0': 8.000001**2}, id='sigma-above'),
+    pytest.param({'broad_gauss_sigma_0': 0}, id='sigma-zero'),
+    pytest.param({'broad_lorentz_gamma_0': -0.000001}, id='lorentzian-below'),
+    pytest.param({'broad_lorentz_gamma_0': 4.000001}, id='lorentzian-above'),
+    pytest.param({'broad_lorentz_gamma_0': -0.9552}, id='lorentzian-near-tch-root'),
+    pytest.param({'decay_beta_0': 1.999999}, id='slow-below'),
+    pytest.param({'decay_beta_0': 5000.000001}, id='slow-above'),
+    pytest.param({'decay_beta_0': 0.919999}, id='coincidence-below'),
+    pytest.param({'decay_beta_0': 1.090001}, id='coincidence-above'),
+    pytest.param(
+        {'storage_kappa': storage_kappa(0.950001), 'decay_beta_0': 100.000001},
+        id='storage-above-long-time-cap',
+    ),
+    pytest.param(
+        {'storage_kappa': storage_kappa(0.999001), 'decay_beta_0': 100},
+        id='storage-above-short-time-cap',
+    ),
 )
 INSIDE = (
-    ('broad_gauss_sigma_0', 0.1**2),
-    ('broad_gauss_sigma_0', 8**2),
-    ('broad_lorentz_gamma_0', 0),
-    ('broad_lorentz_gamma_0', 4),
-    ('decay_beta_0', 2),
-    ('decay_beta_0', 5000),
-    ('decay_beta_0', 0.92),
-    ('decay_beta_0', 1.09),
-    ('storage_kappa', 0),
-    ('storage_kappa', storage_kappa(0.949999)),
+    {'broad_gauss_sigma_0': 0.1**2},
+    {'broad_gauss_sigma_0': 8**2},
+    {'broad_lorentz_gamma_0': 0},
+    {'broad_lorentz_gamma_0': 4},
+    {'decay_beta_0': 2},
+    {'decay_beta_0': 5000},
+    {'decay_beta_0': 0.92},
+    {'decay_beta_0': 1.09},
+    {'storage_kappa': 0},
+    {'storage_kappa': storage_kappa(0.949999), 'decay_beta_0': 100.000001},
+    {'storage_kappa': storage_kappa(0.950001), 'decay_beta_0': 100},
+    {'storage_kappa': storage_kappa(0.998999), 'decay_beta_0': 100},
+    {'storage_kappa': storage_kappa(0.9816), 'decay_beta_0': 3.22},
 )
 GRID = tuple(range(2990, 3001))
 MEASURED = (
@@ -63,7 +73,7 @@ ROUTES = (
 DOMAIN_MESSAGE = r'(?is)ikeda.carpenter.*domain'
 
 
-def declaration(member, value):
+def declaration(overrides):
     peak = {
         'rise_alpha_0': 1,
         'rise_alpha_1': 0,
@@ -80,7 +90,7 @@ def declaration(member, value):
         'broad_lorentz_size': 0,
         'broad_lorentz_strain': 0,
     }
-    peak[member] = value
+    peak.update(overrides)
     return (
         """data_bank
 _edi.schema_version 3
@@ -140,14 +150,14 @@ def load(route, declaration_text, directory):
 
 
 @pytest.mark.parametrize('route', ROUTES)
-@pytest.mark.parametrize(('member', 'value'), OUTSIDE)
-def test_ikeda_carpenter_readers_refuse_outside_the_domain(tmp_path, route, member, value):
+@pytest.mark.parametrize('overrides', OUTSIDE)
+def test_ikeda_carpenter_readers_refuse_outside_the_domain(tmp_path, route, overrides):
     with pytest.raises((ValueError, RuntimeError), match=DOMAIN_MESSAGE):
-        load(route, declaration(member, value), tmp_path / 'outside')
+        load(route, declaration(overrides), tmp_path / 'outside')
 
 
 @pytest.mark.parametrize('route', ROUTES)
 def test_ikeda_carpenter_readers_accept_domain_edges(tmp_path, route):
-    for index, (member, value) in enumerate(INSIDE):
-        experiment = load(route, declaration(member, value), tmp_path / str(index))
+    for index, overrides in enumerate(INSIDE):
+        experiment = load(route, declaration(overrides), tmp_path / str(index))
         assert experiment.name == 'bank', 'Each in-domain profile must load on this reader route'
