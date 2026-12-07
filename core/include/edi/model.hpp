@@ -2906,6 +2906,10 @@ struct MagneticDescription {
     std::vector<std::pair<std::string, std::string>> centerings;
     crysta::ParentSpaceGroup parent;
     std::vector<std::pair<std::string, std::string>> propagation_vectors;
+    // The order parameter Add chose (crysta ADR-0143): its `_irrep_*` rows and the `_edi_k_selection` restriction,
+    // held as written so a reopen, fit and save keep the order the user picked.
+    std::vector<std::pair<std::string, crysta::IrrepRow>> irrep_rows;
+    crysta::KSelectionRestriction k_selection;
     // An imported magCIF's `_iso_*` declarations, read-only: crysta writes them back unchanged.
     std::vector<crysta::KeptDeclaration> kept_iso;
     // Whether the symmetry-mode family in `kept_iso` failed crysta's checks when the file was read.
@@ -2921,7 +2925,8 @@ struct MagneticDescription {
 
     bool empty() const noexcept {
         return group.empty() && transforms.empty() && operations.empty() && centerings.empty() &&
-               parent.empty() && propagation_vectors.empty() && kept_iso.empty() && radial_coefficients.empty();
+               parent.empty() && propagation_vectors.empty() && irrep_rows.empty() && k_selection.empty() &&
+               kept_iso.empty() && radial_coefficients.empty();
     }
     friend bool operator==(const MagneticDescription&, const MagneticDescription&) = default;
 };

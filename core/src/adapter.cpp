@@ -6224,6 +6224,10 @@ void to_crysta_magnetic(const Structure& s, crysta::Structure& built) {
         built.magnetic_operations = magnetic.operations;
         built.magnetic_centerings = magnetic.centerings;
         built.propagation_vectors = magnetic.propagation_vectors;
+        built.irrep_rows = magnetic.irrep_rows;
+        if (!magnetic.k_selection.empty()) {
+            built.k_selection = magnetic.k_selection;
+        }
         built.magnetic_radial_coefficients = magnetic.radial_coefficients;
         if (!magnetic.kept_iso.empty()) {
             built.kept_iso = magnetic.kept_iso;
@@ -12243,6 +12247,11 @@ std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
     }
     if (nodes.empty()) {
         throw std::invalid_argument("select at least one magnetic group to add");
+    }
+    // One order-parameter choice per selected group, or none at all.
+    if (!primary_choices.empty() && primary_choices.size() != nodes.size()) {
+        throw std::invalid_argument(std::to_string(primary_choices.size()) + " order-parameter choices were given for " +
+                                    std::to_string(nodes.size()) + " magnetic groups");
     }
     const Structure& parent = *project.structures[parent_index];
     const std::string parent_name = parent.name.value();
