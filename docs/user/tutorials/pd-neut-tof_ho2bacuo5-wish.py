@@ -7,9 +7,9 @@
 # group Pnma, and the magnetic order by magnetic modes, so the fit refines mode amplitudes instead
 # of coordinates and moments. Ho₂O₃ is a small second phase.
 #
-# The project is FullProf's own example, opened from its control file. It starts at FullProf's
-# refined values with FullProf's 248 free parameters, so the fit shows that edi reaches the same
-# minimum. The case's PROVENANCE.md lists FullProf's amplitudes.
+# The project comes from the FullProf Suite examples by J. Rodríguez-Carvajal (ILL). It starts
+# at FullProf's refined values and reaches the full set of 248 free parameters in two stages.
+# The case's PROVENANCE.md lists FullProf's amplitudes.
 #
 # It opens the catalogue case `pd-neut-tof_ho2bacuo5-wish`: the same project the command line fits
 # and the app's Examples open.
@@ -53,15 +53,40 @@ project.display.structure('Ho2O3')
 # background, excluded regions, extinction and special reflections.
 
 # %%
-for name in ['wish_5_6', 'wish_4_7', 'wish_3_8', 'wish_2_9']:
-    project.display.pattern(name)
+project.display.pattern('wish_5_6')
+
+# %%
+project.display.pattern('wish_4_7')
+
+# %%
+project.display.pattern('wish_3_8')
+
+# %%
+project.display.pattern('wish_2_9')
 
 # %% [markdown]
 # ## Perform the analysis
 #
-# The free set is FullProf's: per bank the scales, extinction, special reflections, peak shape and
-# background, with the displacive and magnetic mode amplitudes. Four magnetic amplitudes stay at
-# zero, as FullProf holds them.
+# Each stage fits all four banks together. First adjust the bank and nuclear parameters with
+# the magnetic amplitudes held at their starting values. Then let the magnetic order refine too.
+
+# %% [markdown]
+# ### Bank and nuclear parameters
+#
+# Keep the loaded free flags for the scales, extinction, special reflections, peak shape,
+# background and nuclear structure, including the displacive modes. Save the list of magnetic
+# amplitudes that FullProf marked free before holding them for this stage. These are the mode
+# values in Bohr magnetons (μB).
+
+# %%
+structure = project.structures['Ho2BaCuO5']
+magnetic_amplitudes = [
+    parameter
+    for parameter in structure.parameters
+    if parameter.free and parameter.name == 'value' and parameter.units == 'bohr_magnetons'
+]
+for amplitude in magnetic_amplitudes:
+    amplitude.free = False
 
 # %%
 project.display.parameters.free()
@@ -70,13 +95,41 @@ project.display.parameters.free()
 project.analysis.fit()
 project.display.fit.results()
 
+# %%
+project.display.pattern('wish_5_6')
+
 # %% [markdown]
-# The fit ends after 1 iteration with reduced χ² 5.73 and Rwp 3.16 %. The magnetic amplitudes stay
-# within FullProf's uncertainty of its values, for example the second mY1 amplitude near 14.2.
+# ### Magnetic mode amplitudes
+#
+# Release the held amplitudes and fit again. Modes 7, 10, 11 and 12 stay fixed at zero, as in
+# FullProf.
 
 # %%
-for name in ['wish_5_6', 'wish_4_7', 'wish_3_8', 'wish_2_9']:
-    project.display.pattern(name)
+for amplitude in magnetic_amplitudes:
+    amplitude.free = True
+
+# %%
+project.analysis.fit()
+project.display.fit.results()
+
+# %% [markdown]
+# Compare the fitted amplitudes with the reference values in PROVENANCE.md. For example,
+# FullProf's second mY1 amplitude is 14.21 ± 0.85 μB in EasyDiffraction's convention.
+
+# %%
+project.display.structure('Ho2BaCuO5')
+
+# %%
+project.display.pattern('wish_5_6')
+
+# %%
+project.display.pattern('wish_4_7')
+
+# %%
+project.display.pattern('wish_3_8')
+
+# %%
+project.display.pattern('wish_2_9')
 
 # %% [markdown]
 # ## Report
