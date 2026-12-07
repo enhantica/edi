@@ -10,6 +10,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <regex>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -1094,16 +1095,65 @@ std::map<std::string, std::string> successors(Project& project, ExperimentBase& 
         }
     }
     const std::set<const Parameter*> goes = phase_parameters(experiment, key);
-    for (const auto& alias : project.aliases) {
-        const std::string target = alias->parameter_unique_name.value();
-        const bool reads_going = std::any_of(goes.begin(), goes.end(), [&](const Parameter* parameter) {
+    const auto reads_going = [&](const std::string& target) {
+        return std::any_of(goes.begin(), goes.end(), [&](const Parameter* parameter) {
             const auto name = names.find(parameter);
             return name != names.end() && name->second == target;
         });
-        if (strict && reads_going && !out.contains(target)) {
+    };
+    // An older project's relation repeated for this phase (group_legacy_isotropic: `<id>_<phase>`, every alias it
+    // reads this phase's) goes with the phase, with the aliases only such relations read: the phases that stay keep
+    // their own copies, so what they fit is unchanged.
+    std::set<std::string> mirrors;
+    std::set<std::string> mirrored;
+    if (strict) {
+        static const std::regex identifier("[A-Za-z_][A-Za-z0-9_]*");
+        std::map<std::string, std::string> target_of;
+        for (const auto& alias : project.aliases) target_of.emplace(alias->id.value(), alias->parameter_unique_name.value());
+        const auto aliases_in = [&](const std::string& text) {
+            std::set<std::string> out_ids;
+            for (auto match = std::sregex_iterator(text.begin(), text.end(), identifier); match != std::sregex_iterator();
+                 ++match)
+                if (target_of.contains(match->str())) out_ids.insert(match->str());
+            return out_ids;
+        };
+        for (const auto& row : project.constraints) {
+            const std::string& id = row->id.value();
+            const std::size_t at = id.rfind("_" + key);
+            if (at == std::string::npos || at == 0) continue;
+            const std::string tail = id.substr(at + key.size() + 1);
+            if (!tail.empty() && (tail[0] != '_' || tail.find_first_not_of("0123456789", 1) != std::string::npos)) continue;
+            const std::string base = id.substr(0, at);
+            const bool repeated = std::any_of(project.constraints.begin(), project.constraints.end(),
+                                              [&base](const auto& other) { return other->id.value() == base; });
+            const std::set<std::string> read = aliases_in(row->expression.value());
+            if (!repeated || read.empty() ||
+                !std::all_of(read.begin(), read.end(), [&](const std::string& alias) { return reads_going(target_of[alias]); }))
+                continue;
+            mirrors.insert(id);
+            mirrored.insert(read.begin(), read.end());
+        }
+        for (const auto& row : project.constraints) {
+            if (mirrors.contains(row->id.value())) continue;
+            for (const std::string& alias : aliases_in(row->expression.value())) mirrored.erase(alias);
+        }
+    }
+    for (const auto& alias : project.aliases) {
+        const std::string target = alias->parameter_unique_name.value();
+        if (strict && reads_going(target) && !out.contains(target) && !mirrored.contains(alias->id.value())) {
             throw std::invalid_argument("the alias '" + alias->id.value() + "' reads '" + target +
                                         "', which this change removes; change or remove that alias first");
         }
+    }
+    if (!mirrors.empty()) {
+        std::vector<std::shared_ptr<ParameterConstraint>> constraints;
+        for (const auto& row : project.constraints)
+            if (!mirrors.contains(row->id.value())) constraints.push_back(row);
+        project.constraints.assign(std::move(constraints));
+        std::vector<std::shared_ptr<ParameterAlias>> aliases;
+        for (const auto& alias : project.aliases)
+            if (!mirrored.contains(alias->id.value())) aliases.push_back(alias);
+        project.aliases.assign(std::move(aliases));
     }
     return out;
 }
