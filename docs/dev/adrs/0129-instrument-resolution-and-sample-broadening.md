@@ -152,7 +152,8 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    as an item is never read from a loop column. A MAUD instrument's angular calibration is read with the object that owns its coefficients (MAUD's object
    markers, matched without regard to case or leading white space). Every object enclosing a bank must close in
    order within its data block, including the Instrument's root when present and any enclosing data set. An
-   unmatched close invalidates the block even outside an active instrument. A flat legacy instrument can end
+   unmatched close invalidates the block even outside an active instrument. An unfinished object outside any
+   affected instrument makes its data block incomplete. A flat legacy instrument can end
    with one Instrument close. The same parsed objects determine scan ownership. Each instrument belongs to the
    nearest enclosing data-set object or, by default, its data block. An Instrument root alone establishes no
    separate scan owner. A range or measured scan shared by multiple instruments is ambiguous.

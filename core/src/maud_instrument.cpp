@@ -163,9 +163,12 @@ std::vector<MaudBlock> read_maud_blocks(const Source& file) {
         }
         if (!open.empty()) {
             const auto& outer = block.objects[open.front()];
+            const std::string what = "the object '" + outer.name + "' is not closed before the " +
+                                     std::string(boundary) + " ends";
+            if (!inside && outer.first_instrument == out.size()) block_error(what, line);
             for (std::size_t k = outer.first_instrument; k < out.size(); ++k) {
                 if (!out[k].error.empty()) continue;
-                out[k].error = "the object '" + outer.name + "' is not closed before the " + std::string(boundary) + " ends";
+                out[k].error = what;
                 out[k].error_line = line;
             }
             for (std::size_t id : open) block.objects[id].end = end;
