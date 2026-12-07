@@ -44,6 +44,7 @@ jobs:
         run: git switch --detach "$APP_BASE"
       - uses: ./.github/actions/setup-pixi
       - name: Read the crysta pin
+        id: pin
         run: pixi run bash tools/ci/crysta-source.sh
       - name: Fetch the earlier app from its producer run
         uses: actions/download-artifact@v4
@@ -60,6 +61,8 @@ jobs:
           name: edi-crysta-sdk-${{ matrix.sdk }}
           path: crysta-sdk-archives
       - name: Verify the earlier app and toolchain
+        env:
+          CRYSTA_SOURCE_SHA: ${{ steps.pin.outputs.sha }}
         run: |
           if [ "$RUNNER_OS" = Windows ]; then
             pixi install --manifest-path tools/installer/pixi.toml --frozen
