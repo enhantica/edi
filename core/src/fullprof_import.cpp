@@ -1565,7 +1565,12 @@ void cw_profile(const PCR& pcr, Pattern& pattern, Refinement& refine, const Code
         if (peak.mixing_eta_0) {
             refine.set(peak.mixing_eta_0, scale.at(1));
             refine.set(peak.mixing_eta_1, width_at(3));
-            pcr.zero(width.values, 4, 5, "CWL width Y");
+            // FullProf's Npr 5 width is U, V, W and IG only (its manual, eq. 3.20); Y shapes Npr 4,
+            // 6 and 7, so its value here changes nothing and is left out.
+            if (width.values.size() > 4 && width.values[4] != 0.) {
+                note("FullProf width Y of experiment '" + exp.name.value() +
+                     "' is not used by its pseudo-Voigt profile (Npr=5) and is left out");
+            }
             pcr.zero(width.codes, 4, 5, "CWL width Y code");
         } else {
             pcr.zero(width.values, 3, 5, "CWL width X/Y");
@@ -2332,7 +2337,8 @@ struct ModeFamilies {
 };
 
 ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::size_t start, std::size_t end,
-                                    const std::array<double, 3>& reference_cell) {
+                                    const std::array<double, 3>& reference_cell,
+                                    const std::map<std::string, std::array<int, 9>>& site_rotations) {
     const auto displacive = fullprof_modes(pcr, "V_MODES", "A_MODES", start, end);
     const auto magnetic = fullprof_modes(pcr, "M_MODES", "MA_MODES", start, end);
     ModeFamilies out;
@@ -2345,6 +2351,7 @@ ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::s
         structure.cell.angle_gamma.value.get() != 90.) {
         pcr.fail("EDI reads FullProf symmetry modes in an orthogonal cell", start);
     }
+    constexpr std::array<int, 9> identity{1, 0, 0, 0, 1, 0, 0, 0, 1};
     const auto site_of = [&](const std::string& id, std::size_t line) -> AtomSite& {
         for (const auto& site : structure.atom_sites) {
             if (site->id.value() == id) {
@@ -2407,7 +2414,21 @@ ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::s
             double length = 0.;
             double scale = 0.;
             std::vector<std::pair<std::string, std::array<double, 3>>> lattice;
-            for (const auto& [id, raw] : mode.vectors) {
+            for (const auto& [id, listed] : mode.vectors) {
+                // A site placed at its Wyckoff representative R x + t moves by R times FullProf's vector.
+                std::array<double, 3> raw = listed;
+                const auto rotation = site_rotations.find(id);
+                if (rotation != site_rotations.end() && rotation->second != identity) {
+                    if (moments) {
+                        pcr.fail("FullProf magnetic mode site image changes the moment's axes", start);
+                    }
+                    for (std::size_t axis = 0; axis < 3; ++axis) {
+                        raw[axis] = 0.;
+                        for (std::size_t j = 0; j < 3; ++j) {
+                            raw[axis] += rotation->second[axis * 3 + j] * listed[j];
+                        }
+                    }
+                }
                 std::array<double, 3> vector = raw;
                 if (moments) {
                     double unit = 0.;
@@ -2761,6 +2782,7 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
     bool mass_known = true;
     double largest_site = 0.;
     std::map<std::array<long, 3>, double> orbit_occupancies;
+    std::map<std::string, std::array<int, 9>> site_rotations;  // a site moved to its Wyckoff representative
     for (int i = 0; i < count; ++i) {
         atom_line = pcr.next(atom_line + 1, first_cell);
         const auto fields = words(pcr.lines[atom_line].text);
@@ -2812,6 +2834,7 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
                                                        Row(first, first + 3), atom_line));
         }
         site->wyckoff_letter = geometry.letter;
+        site_rotations[site->id.value()] = geometry.rotation;
         const auto factor = static_cast<double>(geometry.general_multiplicity) / geometry.site_multiplicity;
         const auto occupancy = values[coordinate + 4] * factor;
         if (occupancy < 0.) {
@@ -2925,7 +2948,7 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
                 std::copy_n(values.begin(), 3, reference.begin());
             }
         }
-        modes = fullprof_mode_families(pcr, *structure, atom_header, end, reference);
+        modes = fullprof_mode_families(pcr, *structure, atom_header, end, reference, site_rotations);
     }
     if (magnetic) {
         check_magnetic_acceptance(*structure);
