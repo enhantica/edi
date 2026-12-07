@@ -5046,7 +5046,11 @@ QStringList ProjectViewModel::magneticStoredMembers(int index) const {
     QStringList out;
     if (index < 0 || index >= static_cast<int>(project_->structures.size())) return out;
     const auto& vectors = project_->structures[static_cast<std::size_t>(index)]->magnetic->propagation_vectors;
-    for (const auto& vector : vectors) out.push_back(QString::fromStdString(vector.second));
+    for (const auto& vector : vectors) {
+        const QString written = QString::fromStdString(vector.second);
+        const auto arms = magneticArms(index, written);
+        out.push_back(arms.isEmpty() ? written : arms.front());
+    }
     return out;
 }
 
