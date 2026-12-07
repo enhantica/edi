@@ -72,6 +72,8 @@ WorkflowPage {
                 delegate: CategoryGroup {
                     textSource: page.structure ? page.structure.text : null
                     shownTier: "Basic"
+                    // Keep the imported mode family in Text until mode-based structures are available.
+                    admitted: categoryId !== "iso_magneticmode"
                     contents: page.contents
                 }
             }
