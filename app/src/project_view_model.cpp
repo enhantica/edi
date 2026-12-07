@@ -3654,7 +3654,7 @@ bool ProjectViewModel::setSameForAllExperiments(int index, const QString& path, 
 }
 
 namespace {
-// A table row's parameter by its unique name without the datablock (`peak.broad_gauss_u`), empty when it is not an
+// A table row's parameter by its unique name without the datablock (`instrument_profile.broad_gauss_u`), empty when it is not an
 // experiment's parameter a constraint can name.
 QString shared_path(const edi::Project& project, const ParameterItem* item) {
     if (item == nullptr || item->blockKind() != QLatin1String("experiment")) {

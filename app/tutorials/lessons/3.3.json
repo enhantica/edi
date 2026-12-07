@@ -173,24 +173,24 @@
           "title": "Free U",
           "text": "Tick **Free** for **U**. U, V and W set the width of the bell-shaped (Gaussian) part of each peak and how it changes with 2θ.",
           "page": "analysis",
-          "target": "parameters.free@experiment.peak.broad_gauss_u",
-          "check": "tick:experiment.peak.broad_gauss_u",
+          "target": "parameters.free@experiment.instrument_profile.broad_gauss_u",
+          "check": "tick:experiment.instrument_profile.broad_gauss_u",
           "tab": "basic"
         },
         {
           "title": "Free V",
           "text": "Tick **Free** for **V**.",
           "page": "analysis",
-          "target": "parameters.free@experiment.peak.broad_gauss_v",
-          "check": "tick:experiment.peak.broad_gauss_v",
+          "target": "parameters.free@experiment.instrument_profile.broad_gauss_v",
+          "check": "tick:experiment.instrument_profile.broad_gauss_v",
           "tab": "basic"
         },
         {
           "title": "Free W",
           "text": "Tick **Free** for **W**.",
           "page": "analysis",
-          "target": "parameters.free@experiment.peak.broad_gauss_w",
-          "check": "tick:experiment.peak.broad_gauss_w",
+          "target": "parameters.free@experiment.instrument_profile.broad_gauss_w",
+          "check": "tick:experiment.instrument_profile.broad_gauss_w",
           "tab": "basic"
         },
         {

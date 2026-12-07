@@ -64,7 +64,8 @@ QtObject {
             "parent_space_group": "ed:space-group",
             "pd_calc": "ed:structure-contributions",
             "pd_calc_overall": "ed:structure-contributions",
-            "peak": "ed:peak-profile",
+            "peak_profile": "ed:peak-profile",
+            "instrument_profile": "ed:peak-profile",
             "preferred_orientation": "ed:preferred-orientations",
             "refine_ls": "ed:fitted-reflections",
             "refln": "ed:parameters-in-this-fit",
@@ -130,7 +131,7 @@ QtObject {
         return fieldIcons[category + "." + name] ?? ApplicationInfo.nameParameterIcon(name);
     }
 
-    // A parameter's full name, qualified by its datablock and, in a loop, its row: d20.peak.broad_gauss_v,
+    // A parameter's full name, qualified by its datablock and, in a loop, its row: d20.instrument_profile.broad_gauss_v,
     // lbco.atom_site.La.fract_x (the owner, 2026-11-14).
     function fullName(item): string {
         if (!item)

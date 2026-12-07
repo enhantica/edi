@@ -62,7 +62,7 @@
         ["reveal:group.instrument", "expand:group.instrument"].concat(setParameter("instrument.setup_wavelength", capture.wavelength)),
         ["instrument.setup_wavelength"]);
     shot("09-profile", "experiment", "Choose the peak profile and starting coefficients",
-        ["reveal:group.peak", "expand:group.peak"].concat(select("peak.type", capture.profileType)), ["peak.type", "group.peak"]);
+        ["reveal:group.peak_profile", "expand:group.peak_profile"].concat(select("peak_profile.function", capture.profileType)), ["peak_profile.function", "group.peak_profile"]);
     Object.keys(capture.profileStart).forEach(function (name) {
         shot("09-profile-" + name.replace(/_/g,"-"), "experiment", "Set a starting profile coefficient",
             setParameter("peak." + name, capture.profileStart[name]), ["peak." + name]);
@@ -134,7 +134,7 @@
     panel("guide-experiment-data-source", "experiment", "info", "group.data_source", "See which file the measured data were read from", ["group.data_source"]);
     panel("guide-experiment-create", "experiment", "basic", "group.experiments", "Load or create an experiment", ["experiments.load", "experiments.create"]);
     panel("guide-experiment-instrument", "experiment", "basic", "group.instrument", "Inspect instrument parameters", ["group.instrument"]);
-    panel("guide-experiment-profile", "experiment", "basic", "group.peak", "Choose and inspect a peak profile", ["group.peak"]);
+    panel("guide-experiment-profile", "experiment", "basic", "group.peak_profile", "Choose and inspect a peak profile", ["group.peak_profile"]);
     panel("guide-experiment-background", "experiment", "basic", "group.background", "Inspect the background representation and values", ["background.type", "background.rows"]);
     panel("guide-experiment-exclusions", "experiment", "basic", "group.excluded_region", "Inspect excluded fitting intervals", ["excludedRegions.list"]);
     panel("guide-experiment-links", "experiment", "basic", "group.linked_structure", "Link structures and inspect phase scales", ["linkedStructure.list"]);
@@ -155,7 +155,7 @@
         ["appBar.tab.analysis", "sideBar.tab.basic", "mainArea.tab.correlations"], ["workflow.analysis.mainContent"]);
     panel("guide-project-uncertainties", "project", "extras", "group.su_format", "Choose how values and standard uncertainties are displayed", ["group.su_format"]);
     panel("guide-experiment-data-settings", "experiment", "info", "group.data", "Inspect the measured range and point data", ["group.data"]);
-    panel("guide-experiment-cutoff", "experiment", "extras", "group.peak", "Choose the peak calculation window", ["peak.cutoff_fwhm"]);
+    panel("guide-experiment-cutoff", "experiment", "extras", "group.peak_profile", "Choose the peak calculation window", ["peak_profile.cutoff_widths"]);
     panel("guide-analysis-start-values", "analysis", "info", "group.fit_parameter", "Inspect the values before the last fit", ["fitStart.list"]);
     panel("guide-analysis-shown-parameters", "analysis", "settings", "group.shownParameters", "Choose which parameter groups appear in the table", ["group.shownParameters"]);
     return steps;

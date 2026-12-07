@@ -66,7 +66,7 @@ Column {
             uid: "microstructure_shape.shape"
             options: group.experiment ? group.experiment.crystalliteShapeOptions : null
             token: group.experiment ? group.experiment.crystalliteShape : ""
-            note: !group.experiment ? "" : group.experiment.shapeHint === "platelet" ? Session.label("microstructure.axial_form=platelet") : group.experiment.shapeHint === "needle" ? Session.label("microstructure.axial_form=needle") : ""
+            note: !group.experiment ? "" : group.experiment.shapeHint === "platelet" ? Session.label("microstructure.size_axial_form=platelet") : group.experiment.shapeHint === "needle" ? Session.label("microstructure.size_axial_form=needle") : ""
             // A refused choice keeps the old one and says why, as the other groups' selectors do.
             onSelected: token => {
                 group.experiment.crystalliteShape = token;

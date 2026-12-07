@@ -32,15 +32,15 @@ Column {
     EaElements.GroupRow {
         spacing: AppSizes.inputSpacing
         SelectorField {
-            objectName: "peak.type"
-            uid: "peak.type"
+            objectName: "peak_profile.function"
+            uid: "peak_profile.function"
             options: group.experiment ? group.experiment.peakTypeOptions : null
             token: group.experiment ? group.experiment.peakType : ""
             onSelected: token => group.experiment.peakType = token
         }
         ValueField {
-            objectName: "peak.cutoff_fwhm"
-            uid: "peak.cutoff_fwhm"
+            objectName: "peak_profile.cutoff_widths"
+            uid: "peak_profile.cutoff_widths"
             fieldValue: group.experiment ? group.experiment.cutoffFwhm : ""
             accepts: "number"
             onCommitted: text => group.experiment.cutoffFwhm = Number(text)
@@ -49,7 +49,7 @@ Column {
     ParameterGrid {
         visible: fieldCount > 0
         fields: group.experiment ? group.experiment.peakOther : null
-        prefix: "peak"
+        prefix: "peak_profile"
         sharedColumns: group.gridColumns
     }
 
@@ -66,9 +66,9 @@ Column {
         font: fieldTitleProbe.font
     }
     SectionTitle {
-        objectName: "peak.section.instrument"
+        objectName: "peak_profile.section.instrument"
         height: implicitHeight - Math.max(0, Math.round(fieldTitleMetrics.ascent + fieldTitleMetrics.tightBoundingRect("U").y))
-        text: qsTr("Instrument")
+        text: qsTr("Instrument profile")
     }
     // The width (CW U V W X Y, or TOF σ), the TOF Lorentzian γ, the back-to-back exponentials α β, then the
     // asymmetry; each row's fields follow it (ParameterGrid), an empty one hidden.
@@ -79,13 +79,13 @@ Column {
 
             visible: fieldCount > 0
             fields: group.experiment ? [group.experiment.peakGaussian, group.experiment.peakLorentzian, group.experiment.peakBackToBack, group.experiment.peakAsymmetry][index] : null
-            prefix: "peak"
+            prefix: "instrument_profile"
             sharedColumns: group.gridColumns
         }
     }
 
     SectionTitle {
-        objectName: "peak.section.microstructure"
+        objectName: "peak_profile.section.microstructure"
         visible: group.powder
         text: qsTr("Microstructure")
     }
@@ -101,7 +101,7 @@ Column {
             "strain_model": group.experiment.strainModelOptions,
             "shape": group.experiment.crystalliteShapeOptions,  // the Form cell's options, by the item it sets
             "shape_axis": group.experiment.shapeAxisOptions,
-            "axial_form": group.experiment.axialFormOptions
+            "size_axial_form": group.experiment.axialFormOptions
         } : ({})
     }
     // The selected phase's fields (owner, 2026-12-06): its size fields, then its strain fields from a new row, six to a

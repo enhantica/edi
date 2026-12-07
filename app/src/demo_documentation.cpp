@@ -229,7 +229,7 @@ bool DemoDriver::loadDocumentationScript(const QString& path, QString* error) {
             context.setProperty("dataFileName", QFileInfo(data_name).fileName());
             context.setProperty("wavelength", experiment.instrument.setup_wavelength->value.get());
             context.setProperty("backgroundPoints", static_cast<int>(experiment.background.size()));
-            context.setProperty("profileType", QString::fromStdString(experiment.peak.type.value_or("cwl-tch-pseudo-voigt")));
+            context.setProperty("profileType", QString::fromStdString(experiment.peak.type.value_or("cwl_tch_pseudo_voigt")));
             QJsonObject profile;
             for (const auto& category : edi::experiment_categories(experiment))
                 if (category.id == "peak")

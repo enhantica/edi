@@ -41,8 +41,8 @@ assistant.question.sending	Sending…
 assistant.reportPageUnavailable	Report page unavailable		
 assistant.send	Send		arrow-up
 assistant.sessionAccountSwitch	Switch account		
-assistant.sessionAccountSwitch.cancel	Cancel		
-assistant.sessionAccountSwitch.switch	Switch account		
+assistant.sessionAccountSwitch.cancel	Cancel		ed:close
+assistant.sessionAccountSwitch.switch	Switch account		ed:account
 assistant.sessions	Sessions		history
 assistant.sessionsDialog	Assistant sessions		
 assistant.showActions	Show actions		eye
@@ -493,9 +493,11 @@ header.component	Component
 header.data_file	Data file		
 header.datablock	Datablock		
 header.dataset	Dataset		
+header.description	Description		
 header.experiment	Experiment		
 header.fit	Fit		
 header.formula	Formula		
+header.free	Free		
 header.group	Group		
 header.h_k_l	h k l		
 header.id	ID		
@@ -507,9 +509,11 @@ header.licence	Licence
 header.magnetic_cell	Magnetic cell		
 header.max	Max		
 header.min	Min		
+header.mode	Mode		
 header.name	Name		
 header.name_description	Name / description		
 header.net_moment	Net moment		
+header.parent	Parent		
 header.residual	Residual		
 header.role	Role		
 header.s_u	s.u.		
@@ -552,6 +556,62 @@ instrument.setup_wavelength	Wavelength		radiation
 instrument.setup_wavelength@doublet	Wavelength 1		radiation
 instrument.setup_wavelength_2	Wavelength 2		radiation
 instrument.setup_wavelength_2_to_1_ratio	Intensity ratio 2/1		radiation
+instrument_profile	Instrument profile		shapes
+instrument_profile.asym_bb_a0	A₀		balance-scale-left
+instrument_profile.asym_bb_a1	A₁		balance-scale-left
+instrument_profile.asym_bb_b0	B₀		balance-scale-left
+instrument_profile.asym_bb_b1	B₁		balance-scale-left
+instrument_profile.asym_bb_limit	AsyLim		balance-scale-left
+instrument_profile.asym_fcj_dl	D/L		balance-scale-left
+instrument_profile.asym_fcj_sl	S/L		balance-scale-left
+instrument_profile.broad_gauss_law	Gaussian width law		
+instrument_profile.broad_gauss_law=tan_theta	tan(theta) (Caglioti)		
+instrument_profile.broad_gauss_law=two_theta	2theta polynomial		
+instrument_profile.broad_gauss_sigma_0	σ₀²		shapes
+instrument_profile.broad_gauss_sigma_1	σ₁²		shapes
+instrument_profile.broad_gauss_sigma_2	σ₂²		shapes
+instrument_profile.broad_gauss_u	U		shapes
+instrument_profile.broad_gauss_v	V		shapes
+instrument_profile.broad_gauss_w	W		shapes
+instrument_profile.broad_lorentz_gamma_0	γ₀		shapes
+instrument_profile.broad_lorentz_gamma_1	γ₁		shapes
+instrument_profile.broad_lorentz_gamma_2	γ₂		shapes
+instrument_profile.broad_lorentz_law	Lorentzian width law		
+instrument_profile.broad_lorentz_law=tan_theta	tan(theta) (Caglioti)		
+instrument_profile.broad_lorentz_law=two_theta	2theta polynomial		
+instrument_profile.broad_lorentz_x	X		shapes
+instrument_profile.broad_lorentz_y	Y		shapes
+instrument_profile.broad_lorentz_z	Z		shapes
+instrument_profile.decay_beta_0	β₀		shapes
+instrument_profile.decay_beta_1	β₁		shapes
+instrument_profile.kind	Resolution		
+instrument_profile.kind=law	law		
+instrument_profile.kind=table	table		
+instrument_profile.rise_alpha_0	α₀		shapes
+instrument_profile.rise_alpha_1	α₁		shapes
+instrument_profile_table	Instrument profile table		table
+instrument_profile_table.broad_gauss_fwhm	H_G		
+instrument_profile_table.broad_gauss_variance	σ²		
+instrument_profile_table.broad_lorentz_fwhm	H_L		
+instrument_profile_table.broad_lorentz_fwhm@constant wavelength	H_L		
+instrument_profile_table.broad_lorentz_fwhm@time-of-flight	H_L		
+instrument_profile_table.centre_shift	Shift		
+instrument_profile_table.centre_shift@constant wavelength	Shift		
+instrument_profile_table.centre_shift@time-of-flight	Shift		
+instrument_profile_table.d_spacing	d		
+instrument_profile_table.decay_beta	β		
+instrument_profile_table.id	ID		
+instrument_profile_table.rise_alpha	α		
+instrument_profile_table.two_theta	2θ		
+irrep	Order parameters		long-arrow-alt-right
+irrep.action	Action		
+irrep.dimension	Dimension		
+irrep.direction	Direction		
+irrep.direction_type	Direction type		
+irrep.id	Irrep		
+irrep.modes_number	Modes		
+irrep.presence	Presence		
+irrep.small_dimension	Small dimension		
 iso_deltamoment	Deltamoments		wave-square
 iso_deltamoment.id	ID		
 iso_deltamoment.label	Component		
@@ -589,6 +649,8 @@ iso_strainmode.value	Amplitude
 joint_fit	Joint-fit weights		link
 joint_fit.weight	Weight		
 kSearch.findK	Find k		search
+k_selection	k selection		long-arrow-alt-right
+k_selection.admits	Admits		
 likes.no	Not really		thumbs-down
 likes.unsure	Not sure		question
 likes.yes	Yes		thumbs-up
@@ -597,6 +659,7 @@ linkedStructure.estimate	Estimate		magic
 linkedStructure.phaseRatiosShared	Share phase ratios		
 linked_structure	Linked structures		link
 linked_structure.enabled	Enabled		
+linked_structure.extinction	Extinction		
 linked_structure.scale	Scale		weight
 linked_structure.structure_id	Structure		
 linked_structure.weight_fraction	Weight fraction		
@@ -635,31 +698,25 @@ metadata.name	Name
 metadata.path	Location		
 metadata.timestamp	Timestamp		
 metadata.title	Title		
-microstructure	Peak profile · Microstructure		shapes
-microstructure.axial_form	Axial form		
-microstructure.axial_form=needle	Needle		
-microstructure.axial_form=platelet	Platelet		
-microstructure.axial_form=spheroid	Spheroid		
-microstructure.axis_h	h		
-microstructure.axis_k	k		
-microstructure.axis_l	l		
-microstructure.broad_gauss_size	Size G	Gₛ	shapes
-microstructure.broad_gauss_size@constant wavelength	Size G	Gₛ	
-microstructure.broad_gauss_size@time-of-flight	Size G	Gₛ	
-microstructure.broad_gauss_strain	Strain G	Gₑ	shapes
-microstructure.broad_gauss_strain@constant wavelength	Strain G	Gₑ	
-microstructure.broad_gauss_strain@time-of-flight	Strain G	Gₑ	
-microstructure.broad_lorentz_size	Size L	Lₛ	shapes
-microstructure.broad_lorentz_size@constant wavelength	Size L	Lₛ	
-microstructure.broad_lorentz_size@time-of-flight	Size L	Lₛ	
-microstructure.broad_lorentz_strain	Strain L	Lₑ	shapes
-microstructure.broad_lorentz_strain@constant wavelength	Strain L	Lₑ	
-microstructure.broad_lorentz_strain@time-of-flight	Strain L	Lₑ	
-microstructure.ellipsoid_basis	Ellipsoid basis		
-microstructure.ellipsoid_basis=gsas-ii	Direct-axes frame		
-microstructure.ellipsoid_basis=native	Cartesian frame		
-microstructure.ellipsoid_basis=quadratic	Quadratic form in hkl		
+microstructure	Microstructure		shapes
 microstructure.form	Form	Form	
+microstructure.size_axial_form	Axial form		
+microstructure.size_axial_form=needle	Needle		
+microstructure.size_axial_form=platelet	Platelet		
+microstructure.size_axial_form=spheroid	Spheroid		
+microstructure.size_ellipsoid_form	Ellipsoid form		
+microstructure.size_ellipsoid_form=inverse_direct	Direct-axes frame		
+microstructure.size_ellipsoid_form=quadratic_hkl	Quadratic form in hkl		
+microstructure.size_ellipsoid_form=reciprocal	Cartesian frame		
+microstructure.size_gauss	Size G	Gₛ	shapes
+microstructure.size_gauss@constant wavelength	Size G	Gₛ	
+microstructure.size_gauss@time-of-flight	Size G	Gₛ	
+microstructure.size_index_h	h		
+microstructure.size_index_k	k		
+microstructure.size_index_l	l		
+microstructure.size_lorentz	Size L	Lₛ	shapes
+microstructure.size_lorentz@constant wavelength	Size L	Lₛ	
+microstructure.size_lorentz@time-of-flight	Size L	Lₛ	
 microstructure.size_mixing	ξ size	ξₛ	
 microstructure.size_model	Size model		
 microstructure.size_model=ellipsoid	Ellipsoid		
@@ -668,6 +725,12 @@ microstructure.size_model=isotropic	Isotropic
 microstructure.size_model=none	None		
 microstructure.size_model=shape	Crystallite shape		
 microstructure.size_model=uniaxial	Uniaxial		
+microstructure.strain_gauss	Strain G	Gₑ	shapes
+microstructure.strain_gauss@constant wavelength	Strain G	Gₑ	
+microstructure.strain_gauss@time-of-flight	Strain G	Gₑ	
+microstructure.strain_lorentz	Strain L	Lₑ	shapes
+microstructure.strain_lorentz@constant wavelength	Strain L	Lₑ	
+microstructure.strain_lorentz@time-of-flight	Strain L	Lₑ	
 microstructure.strain_mixing	ξ strain	ξₑ	
 microstructure.strain_model	Strain model		
 microstructure.strain_model=isotropic	Isotropic		
@@ -700,11 +763,11 @@ microstructure_shape.shape_axis=c	c
 microstructure_shape.size_tau	τ		
 microstructure_shape.structure_id	Structure		
 microstructure_size_coefficient	Size coefficients		shapes
-microstructure_size_coefficient.label	Label		
+microstructure_size_coefficient.basis_label	Basis label		
 microstructure_size_coefficient.structure_id	Structure		
 microstructure_size_coefficient.value	Value		
 microstructure_strain_coefficient	Strain coefficients		shapes
-microstructure_strain_coefficient.label	Label		
+microstructure_strain_coefficient.basis_label	Basis label		
 microstructure_strain_coefficient.structure_id	Structure		
 microstructure_strain_coefficient.value	Value		
 minimizer	Minimizer		level-down-alt
@@ -752,68 +815,23 @@ pd_calc.component_intensities_net	Structure calc
 pd_calc_overall	Structure curves		chart-area
 pd_calc_overall.component_presentation_order	Structure order		
 pd_calc_overall.method	Method		
-peak	Peak profile · Instrument		shapes
-peak.asym_beba_a0	A₀		balance-scale-left
-peak.asym_beba_a1	A₁		balance-scale-left
-peak.asym_beba_b0	B₀		balance-scale-left
-peak.asym_beba_b1	B₁		balance-scale-left
-peak.asym_beba_limit	AsyLim		balance-scale-left
-peak.asym_fcj_1	S/L		balance-scale-left
-peak.asym_fcj_2	D/L		balance-scale-left
-peak.broad_gauss_sigma_0	σ₀²		shapes
-peak.broad_gauss_sigma_1	σ₁²		shapes
-peak.broad_gauss_sigma_2	σ₂²		shapes
-peak.broad_gauss_u	U		shapes
-peak.broad_gauss_v	V		shapes
-peak.broad_gauss_w	W		shapes
-peak.broad_lorentz_gamma_0	γ₀		shapes
-peak.broad_lorentz_gamma_1	γ₁		shapes
-peak.broad_lorentz_gamma_2	γ₂		shapes
-peak.broad_lorentz_x	X		shapes
-peak.broad_lorentz_y	Y		shapes
-peak.broad_lorentz_z	Z		shapes
-peak.cutoff_fwhm	Cutoff (FWHM)		
-peak.cutoff_fwhm.auto	Set automatically		magic
-peak.decay_beta_0	β₀		shapes
-peak.decay_beta_1	β₁		shapes
-peak.gauss_law	Gaussian width law		
-peak.gauss_law=tan	tan(theta) (Caglioti)		
-peak.gauss_law=two_theta	2theta polynomial		
-peak.lorentz_law	Lorentzian width law		
-peak.lorentz_law=tan	tan(theta) (Caglioti)		
-peak.lorentz_law=two_theta	2theta polynomial		
-peak.mixing_eta_0	Eta0		
-peak.mixing_eta_1	Eta1		
-peak.resolution_kind	Resolution		
-peak.resolution_kind=law	law		
-peak.resolution_kind=table	table		
-peak.rise_alpha_0	α₀		shapes
-peak.rise_alpha_1	α₁		shapes
-peak.section.instrument	Instrument		
-peak.section.microstructure	Microstructure		
-peak.type	Profile		
-peak.type=cwl-gaussian	Gaussian		
-peak.type=cwl-lorentzian	Lorentzian		
-peak.type=cwl-pseudo-voigt	Pseudo-Voigt		
-peak.type=cwl-pseudo-voigt-berar-baldinozzi	Pseudo-Voigt + Bérar-Baldinozzi asymmetry		
-peak.type=cwl-tch-pseudo-voigt	Thompson-Cox-Hastings pseudo-Voigt (TCH)		
-peak.type=cwl-tch-pseudo-voigt-fcj	Thompson-Cox-Hastings pseudo-Voigt (TCH) + Finger-Cox-Jephcoat asymmetry (FCJ)		
-peak.type=tof-jorgensen	Jorgensen		
-peak.type=tof-jorgensen-von-dreele	Jorgensen-Von Dreele		
-peak.type=tof-pseudo-voigt	Pseudo-Voigt		
-peak_table	Resolution table		table
-peak_table.broad_gauss_fwhm	H_G		
-peak_table.broad_gauss_variance	σ²		
-peak_table.broad_lorentz_fwhm	H_L		
-peak_table.broad_lorentz_fwhm@constant wavelength	H_L		
-peak_table.broad_lorentz_fwhm@time-of-flight	H_L		
-peak_table.centre_shift	Shift		
-peak_table.centre_shift@constant wavelength	Shift		
-peak_table.centre_shift@time-of-flight	Shift		
-peak_table.d_spacing	d		
-peak_table.decay_beta	β		
-peak_table.rise_alpha	α		
-peak_table.two_theta	2θ		
+peak_profile	Peak profile		shapes
+peak_profile.cutoff_widths	Cutoff widths		
+peak_profile.cutoff_widths.auto	Set automatically		magic
+peak_profile.function	Function		
+peak_profile.function=cwl_gaussian	Gaussian		
+peak_profile.function=cwl_lorentzian	Lorentzian		
+peak_profile.function=cwl_pseudo_voigt	Pseudo-Voigt		
+peak_profile.function=cwl_pseudo_voigt_berar_baldinozzi	Pseudo-Voigt + Bérar-Baldinozzi asymmetry		
+peak_profile.function=cwl_tch_pseudo_voigt	Thompson-Cox-Hastings pseudo-Voigt (TCH)		
+peak_profile.function=cwl_tch_pseudo_voigt_fcj	Thompson-Cox-Hastings pseudo-Voigt (TCH) + Finger-Cox-Jephcoat asymmetry (FCJ)		
+peak_profile.function=tof_jorgensen	Jorgensen		
+peak_profile.function=tof_jorgensen_von_dreele	Jorgensen-Von Dreele		
+peak_profile.function=tof_pseudo_voigt	Pseudo-Voigt		
+peak_profile.mixing_eta_0	Eta0		
+peak_profile.mixing_eta_1	Eta1		
+peak_profile.section.instrument	Instrument profile		
+peak_profile.section.microstructure	Microstructure		
 performance.preferences	Preferences		cog
 preferences	Preferences		
 preferences.ai.sources.add	Add skill source		plus-circle
@@ -991,6 +1009,14 @@ space_group_symop_magn_centering.xyz	Operation
 space_group_symop_magn_operation	Magnetic operators		sync-alt
 space_group_symop_magn_operation.id	ID		
 space_group_symop_magn_operation.xyz	Operation		
+special_reflection	Special reflections		shapes
+special_reflection.broad_gauss_sigma_0	Δσ₀²		
+special_reflection.broad_lorentz_gamma_0	Δγ₀		
+special_reflection.calib_d_to_tof_offset	Δ TOF		
+special_reflection.index_h	h		
+special_reflection.index_k	k		
+special_reflection.index_l	l		
+special_reflection.structure_id	Structure		
 structure	Calculation		calculator
 structure.appearance.axes	Axes		
 structure.appearance.bonds	Bonds		

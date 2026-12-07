@@ -33,7 +33,7 @@ WorkflowPage {
             "data": rangeContent,
             "data_range": rangeContent,
             "instrument": instrumentContent,
-            "peak": peakContent,
+            "peak_profile": peakContent,
             "microstructure": peakSampleContent,
             "background": backgroundContent,
             "linked_structure": linkedStructureContent,
@@ -48,7 +48,7 @@ WorkflowPage {
     property Flickable extrasColumn: null
     // Extras shows the same categories, and the Extras part of those that have one.
     readonly property var extrasContents: Object.assign({}, contents, {
-        "peak": peakExtrasContent,
+        "peak_profile": peakExtrasContent,
         "background_estimate": backgroundExtrasContent,
         "linked_structure": phaseRatiosContent
     })

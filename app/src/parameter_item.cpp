@@ -499,8 +499,8 @@ constexpr double kLatticeConstantSliderHalfWidth = 0.05;
 // | displacement U                     | atom_site.adp_iso, atom_site_aniso.*    | Å²        | 0.005          | U = B/8π², usually 0.003-0.03 Å²           |
 // | displacement β                     | atom_site_aniso.*                       | —         | 0.001          | β is dimensionless and small               |
 // | magnetic moments                   | atom_site_moment.crystalaxis_*          | μB        | 0.5            | moments are 0-5 μB                         |
-// | peak width U, V, W                 | peak.broad_gauss_u, _v, _w              | deg²      | 0.05           | typical values are ±0.01-0.5               |
-// | peak width X, Y                    | peak.broad_lorentz_x, _y                | deg       | 0.05           | typical values are 0-0.3                   |
+// | peak width U, V, W                 | instrument_profile.broad_gauss_u, _v, _w              | deg²      | 0.05           | typical values are ±0.01-0.5               |
+// | peak width X, Y                    | instrument_profile.broad_lorentz_x, _y                | deg       | 0.05           | typical values are 0-0.3                   |
 // | size and strain                    | peak.broad_*_size, peak.broad_*_strain  | —         | 0.01           | small broadening terms                     |
 // | asymmetry (FCJ S/L, D/L)           | peak.asym_fcj_*                         | —         | 0.01           | typical values are 0.005-0.05              |
 // | asymmetry (Bérar-Baldinozzi)       | peak.asym_beba_a*, _b*                  | —         | 0.05           | typical values are ±0.01-0.2               |
@@ -536,19 +536,19 @@ constexpr SliderFloor kSliderFloors[] = {
     {"atom_site", "fract_", 0.01},
     {"atom_site", "occupancy", 0.1},
     {"atom_site_moment", "crystalaxis_", 0.5},
-    {"peak", "broad_gauss_sigma_", 1.0},
-    {"peak", "broad_lorentz_gamma_", 1.0},
-    {"microstructure", "broad_gauss_size", 0.01},
-    {"microstructure", "broad_gauss_strain", 0.01},
-    {"microstructure", "broad_lorentz_size", 0.01},
-    {"microstructure", "broad_lorentz_strain", 0.01},
-    {"peak", "broad_gauss_", 0.05},
-    {"peak", "broad_lorentz_", 0.05},
-    {"peak", "asym_fcj_", 0.01},
-    {"peak", "asym_beba_", 0.05},
-    {"peak", "mixing_eta_", 0.1},
-    {"peak", "rise_alpha_", 0.01},
-    {"peak", "decay_beta_", 0.01},
+    {"instrument_profile", "broad_gauss_sigma_", 1.0},
+    {"instrument_profile", "broad_lorentz_gamma_", 1.0},
+    {"microstructure", "size_gauss", 0.01},
+    {"microstructure", "strain_gauss", 0.01},
+    {"microstructure", "size_lorentz", 0.01},
+    {"microstructure", "strain_lorentz", 0.01},
+    {"instrument_profile", "broad_gauss_", 0.05},
+    {"instrument_profile", "broad_lorentz_", 0.05},
+    {"instrument_profile", "asym_fcj_", 0.01},
+    {"instrument_profile", "asym_bb_", 0.05},
+    {"peak_profile", "mixing_eta_", 0.1},
+    {"instrument_profile", "rise_alpha_", 0.01},
+    {"instrument_profile", "decay_beta_", 0.01},
     {"background", "intensity", 1.0},
     {"background", "coef", 1.0},
     {"extinction", "coefficient", 0.01},

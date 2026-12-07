@@ -159,7 +159,7 @@
     "title": "Instrument",
     "text": "The instrument, such as the wavelength and the zero shift."
   },
-  "experiment|group.peak": {
+  "experiment|group.peak_profile": {
     "title": "Peak profile · Instrument",
     "text": "The instrument's part of the peak profile: how the shape and width of the peaks change across the pattern."
   },
@@ -315,7 +315,7 @@
     "title": "Text tab",
     "text": "Text: the report's saved settings, as text."
   },
-  "experiment|group.peak#extras": {
+  "experiment|group.peak_profile#extras": {
     "title": "Peak cutoff",
     "text": "The peak cutoff: how far from its centre each peak is calculated, in peak widths."
   },

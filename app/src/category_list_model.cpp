@@ -44,7 +44,7 @@ CategoryPresentation category_presentation(const QString& id) {
         {QStringLiteral("data_range"), {T::Basic}},       {QStringLiteral("instrument"), {T::Basic}},
         // Peak profile: the profile and its cutoff, the instrument's part and each phase's microstructure in one group
         // (owner, 2026-12-06).
-        {QStringLiteral("peak"), {T::Basic}},
+        {QStringLiteral("peak_profile"), {T::Basic}},
         {QStringLiteral("background"), {T::Basic}},
         // The estimate's settings, of use only with measured data (the owner, 2026-10-27).
         {QStringLiteral("background_estimate"), {T::Extras, false, true}},
@@ -69,19 +69,17 @@ CategoryPresentation category_presentation(const QString& id) {
     const std::string key = id.toStdString();
     const QString icon = QString::fromStdString(edi::category_icon(key));
     // Extra's peak group holds only the cutoff, so it is not read as a second profile group.
-    const QString extras_title = id == QStringLiteral("peak")               ? QObject::tr("Peak cutoff")
+    const QString extras_title = id == QStringLiteral("peak_profile")               ? QObject::tr("Peak cutoff")
                                  : id == QStringLiteral("linked_structure") ? QObject::tr("Phase ratios")
                                                                             : QString();
     // The magnetic space group's derived symbols, one CIF category with the BNS group but a group of their own on
     // Extra (edi ADR-0078).
     const bool symbols = id == QStringLiteral("space_group_magn_symbols");
-    // The one Peak profile group holds the instrument and the microstructure (owner, 2026-12-06), so its title drops
-    // the dictionary's "· Instrument". Atom-based or Mode-based by each mode type: the app's own group, no CIF category.
+    // Atom-based or Mode-based by each mode type: the app's own group, no CIF category.
     const bool mode_types = id == QStringLiteral("iso_mode_type");
     const QString title = symbols                       ? QObject::tr("Magnetic group symbols")
                           : mode_types                  ? QObject::tr("Mode types")
-                          : id == QStringLiteral("peak") ? QObject::tr("Peak profile")
-                                                         : QString::fromStdString(edi::category_label(key));
+                                                        : QString::fromStdString(edi::category_label(key));
     return {place.tier,
             title,
             symbols ? QStringLiteral("ed:magnetic-group-symbols") : mode_types ? QStringLiteral("wave-square") : icon.isEmpty() ? QStringLiteral("question") : icon,
@@ -123,9 +121,10 @@ std::tuple<int, int, std::size_t> sidebar_order(std::string_view id) {
 // Peak profile group.
 std::vector<const edi::Category*> presentation_order(const std::vector<edi::Category>& categories) {
     // A Magnetic structure's parent space group has its own group on Extra (edi ADR-0078).
-    static const char* const kShownElsewhere[] = {"experiment_type", "structure_view", "microstructure", "microstructure_shape",
-                                                  "microstructure_size_coefficient",
-                                                  "microstructure_strain_coefficient"};
+    static const char* const kShownElsewhere[] = {
+        "experiment_type", "structure_view", "instrument_profile", "microstructure",
+        "microstructure_shape", "microstructure_size_coefficient", "microstructure_strain_coefficient"};
+
     std::vector<const edi::Category*> ordered;
     for (const edi::Category& category : categories) {
         if (std::find(std::begin(kShownElsewhere), std::end(kShownElsewhere), category.id) == std::end(kShownElsewhere)) {
@@ -229,7 +228,7 @@ void CategoryListModel::setCategories(const std::vector<edi::Category>& categori
     static const char* const kNotGenerated[] = {"geom",     "experiment_type",           "edi",
                                                 "calculator", "atom_sites_cartn_transform", "pd_calc_overall",
                                                 "pd_block", "fit_parameter_correlation", "structure_view",
-                                                "magnetic_form_factor", "geom_bond", "structure"};
+                                                "magnetic_form_factor", "geom_bond", "structure", "instrument_profile"};
     const auto generates = [this](const std::string& id) {
         return std::find(std::begin(kNotGenerated), std::end(kNotGenerated), id) == std::end(kNotGenerated) &&
                std::find(hidden_.begin(), hidden_.end(), id) == hidden_.end() && !edi::category_label(id).empty();

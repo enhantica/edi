@@ -109,8 +109,8 @@
           "title": "Set Lₑ to 0",
           "text": "Enter `0` in **Lₑ** under the **Microstructure** table. Another strain model can be chosen only once both isotropic terms are 0 and fixed, so no width is dropped unseen.",
           "page": "experiment",
-          "target": "microstructure.broad_lorentz_strain",
-          "check": "field:microstructure.broad_lorentz_strain=0",
+          "target": "microstructure.strain_lorentz",
+          "check": "field:microstructure.strain_lorentz=0",
           "tab": "basic"
         },
         {
@@ -176,8 +176,8 @@
           "title": "Set Lₛ to 0",
           "text": "Enter `0` in **Lₛ** under the **Microstructure** table.",
           "page": "experiment",
-          "target": "microstructure.broad_lorentz_size",
-          "check": "field:microstructure.broad_lorentz_size=0",
+          "target": "microstructure.size_lorentz",
+          "check": "field:microstructure.size_lorentz=0",
           "tab": "basic"
         },
         {

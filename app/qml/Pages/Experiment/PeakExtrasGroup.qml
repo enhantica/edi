@@ -7,7 +7,7 @@ import EasyApplication.Gui.Elements as EaElements
 
 import edi.app
 
-// `peak` in Extras: the peak window `cutoff_fwhm`, a calculation setting rather than
+// `peak_profile` in Extras: the profile window `cutoff_widths`, a calculation setting rather than
 // a profile parameter, in a group of its own category's name; the profile stays in Basic (PeakGroup). Beside
 // it, Set automatically — no automatic cutoff exists yet, so it is disabled, with a tooltip saying so (edi
 // ADR-0017 §4). Field and button take half the row each, their bottoms aligned.
@@ -19,8 +19,8 @@ EaElements.GroupRow {
 
     ValueField {
         id: cutoffField
-        objectName: "peak.cutoff_fwhm"
-        uid: "peak.cutoff_fwhm"
+        objectName: "peak_profile.cutoff_widths"
+        uid: "peak_profile.cutoff_widths"
         fieldValue: group.experiment ? group.experiment.cutoffFwhm : ""
         accepts: "number"
         onCommitted: text => group.experiment.cutoffFwhm = Number(text)
@@ -38,7 +38,7 @@ EaElements.GroupRow {
         EaElements.SideBarButton {
             id: autoButton
             height: cutoffField.height - cutoffField.topInset
-            objectName: "peak.cutoff_fwhm.auto"
+            objectName: "peak_profile.cutoff_widths.auto"
             enabled: false
             fontIcon: "ed:estimate-automatically"
             text: qsTr("Set automatically")
