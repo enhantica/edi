@@ -64,7 +64,10 @@ Python, command line and importers.
    intensities after it ("27 in this fit (25 free, 2 fixed) + 247 intensities", "(extracted)" after a Le Bail count; the
    owner, 2026-11-29); the fit results window has an Extracted intensities row with the count and the method, and the
    reduced χ² keeps the Pawley intensities in its degrees of freedom, as its tooltip says. A fit frees every Pawley row,
-   a saved row without a free mark included. Fixing every intensity at once is not offered. While a structure is Le Bail
+   a saved row without a free mark included. Fixing every intensity at once is not offered. The one exception is a
+   structure whose rows in an experiment are all held: they stay held and the link's Scale is fitted, as crysta does.
+   That is FullProf's profile matching with constant relative intensities (`Jbt=3`), which the FullProf importer reads.
+   EDI's own saves mark Pawley rows free, so the case comes only from such an import or a hand-written file. While a structure is Le Bail
    or Pawley, the table and its datablock, category and parameter selectors leave out what crysta's method rule marks
    idle: the structure's atom sites, coordinates, occupancies, displacements and moments, and its link's Scale (the
    owner, 2026-11-28). Their values and free flags stay in the model and the file and come back on the switch to
