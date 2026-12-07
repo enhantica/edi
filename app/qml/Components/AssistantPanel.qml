@@ -760,7 +760,7 @@ Popup {
                                 visible: signInSteps.details.url.length > 0
                                 fontIcon: "ed:external-link"
                                 text: qsTr("Open sign-in page")
-                                ToolTip.visible: hovered
+                                toolTipSelfExplanatory: true
                                 ToolTip.text: qsTr("If the sign-in page did not open, open it here.")
                                 onClicked: Qt.openUrlExternally(signInSteps.details.url)
                             }

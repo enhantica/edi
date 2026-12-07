@@ -57,7 +57,6 @@ ToolbarComboBox {
         highlighted: box.highlightedIndex === index
         hoverEnabled: box.hoverEnabled
 
-        ToolTip.text: text
-        ToolTip.visible: hovered && (entry.contentItem as Label).truncated
+        elidedToolTipText: (entry.contentItem as Label).truncated ? text : ""
     }
 }

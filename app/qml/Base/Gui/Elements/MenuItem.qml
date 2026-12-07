@@ -17,6 +17,17 @@ T.MenuItem {
 
     property int textFormat: Text.RichText
     property int elide: Text.ElideMiddle
+    property string elidedToolTipText: ""
+
+    Loader {
+        active: control.hovered && control.elidedToolTipText !== ""
+        sourceComponent: EaElements.ToolTip {
+            parent: control
+            text: control.elidedToolTipText
+            requested: true
+            data: true
+        }
+    }
 
     implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset, implicitContentWidth + leftPadding + rightPadding)
     implicitHeight: Math.max(implicitBackgroundHeight + topInset + bottomInset, implicitContentHeight + topPadding + bottomPadding, implicitIndicatorHeight + topPadding + bottomPadding)
