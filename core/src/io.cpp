@@ -1131,7 +1131,7 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
             const ParameterSpec* const spherical_specs[3] = {&spec::atom_site_moment_spherical_modulus,
                                                              &spec::atom_site_moment_spherical_polar,
                                                              &spec::atom_site_moment_spherical_azimuthal};
-            const auto marker = [&](const char* tag) {
+            const auto marker = [&](const std::string& tag) {
                 if (loop->column(tag) < 0) return false;
                 const std::string& cell = loop_cell(*loop, row, tag, where);
                 return cell == "." || cell == "?";
