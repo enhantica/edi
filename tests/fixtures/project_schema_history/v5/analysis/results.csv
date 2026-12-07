@@ -1,0 +1,2 @@
+point,fit_result.reduced_chi_square,fit_result.success,fit_result.iterations,fit_result.descent,fit_result.chi_square_tolerance,fit_result.max_iterations,fit_result.termination,fit_result.r_p,fit_result.r_wp,fit_result.r_exp
+fit,18,True,1,auto,0.0001,50,chi_converged,0.157468,0.169576,0.0397189

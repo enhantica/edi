@@ -1,0 +1,54 @@
+_fitting_mode.type single
+
+_edi.schema_version 3
+
+loop_
+_fit_parameter.id
+_fit_parameter.start_value
+_fit_parameter.start_uncertainty
+_fit_parameter.start_tied
+dream.diamond.scale 14.569629 . .
+
+_fit_result.result_kind deterministic
+_fit_result.success true
+_fit_result.message done
+_fit_result.iterations 1
+_fit_result.fitting_time 0.0637466
+_fit_result.reduced_chi_square 18.2278
+_fit_result.objective_name chi_square
+_fit_result.objective_value 35489.4
+_fit_result.n_data_points 1948
+_fit_result.n_parameters 40
+_fit_result.n_free_parameters 1
+_fit_result.degrees_of_freedom 1947
+_fit_result.covariance_available true
+_fit_result.exit_reason done
+_fit_result.prof_r_factor 0.157468
+_fit_result.prof_wr_factor 0.169576
+_fit_result.prof_wr_expected 0.0397189
+_fit_result.prof_cr_factor 0.220536
+_fit_result.prof_cwr_factor 0.206834
+_fit_result.profile_function tof-jorgensen
+_fit_result.background_function line-segment
+_fit_result.descent auto
+_fit_result.stopping_rule chi_square_change
+_fit_result.stopping_value 0.00000000000140832
+_fit_result.last_shift_su 0.0000523871
+
+loop_
+_fit_result_bank.experiment_id
+_fit_result_bank.n_data_points
+_fit_result_bank.prof_wr_factor
+_fit_result_bank.chi_square
+_fit_result_bank.prof_r_factor
+_fit_result_bank.prof_wr_expected
+_fit_result_bank.prof_cr_factor
+_fit_result_bank.prof_cwr_factor
+dream 1948 0.169576 35489.4 0.157468 0.0397189 0.220536 0.206834
+
+loop_
+_fit_result_phase.experiment_id
+_fit_result_phase.structure_id
+_fit_result_phase.bragg_r_factor
+_fit_result_phase.f_r_factor
+dream diamond 0.157084 0.361431
