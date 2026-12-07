@@ -410,42 +410,19 @@ Session* Session::create(QQmlEngine* engine, QJSEngine* script_engine) {
 }
 
 void use_design_font() {
-    // The application's default font, set before any QML loads: the base's design font, PT Sans
-    // (Style/Fonts.qml `fontFamily`), from the module resources. Without it Qt falls back to its generic
-    // "Sans Serif", which macOS lacks: Qt warns while populating family aliases, and the Qt Quick Test
-    // tier fails on that warning. One text pipeline on every platform (ADR-0015 §10): Qt Quick draws text
-    // from distance fields of the glyph outlines, its default, stated here so that no platform or
-    // environment default decides it.
+    // Keep Qt's emoji segmenter from selecting an OS color font for text that reached the app.
+    qputenv("QT_DISABLE_EMOJI_SEGMENTER", "1");
     QQuickWindow::setTextRenderType(QQuickWindow::QtTextRendering);
-    const int id = QFontDatabase::addApplicationFont(
-        QStringLiteral(":/qt/qml/EasyApplication/Gui/Resources/Fonts/PT_Sans/PTSans-Regular.ttf"));
-    const QStringList families = QFontDatabase::applicationFontFamilies(id);
-    if (families.isEmpty()) {
-        qWarning("edi_app: the design font PT Sans is missing from the module resources");
-        return;
+    const QString family = registered_family("Display/EasyDiffractionSans-Regular.ttf");
+    const QString coordinates = registered_family("Noto_Sans/NotoSans-Regular.ttf");
+    if (family.isEmpty() || coordinates.isEmpty()) {
+        qFatal("edi_app: a bundled text font is missing from the module resources");
     }
-    // One hinting on every platform: none, so glyphs keep the shapes and advances the font designs; left
-    // to the platform, Linux takes fontconfig's slight hinting (ADR-0015 §10).
-    QFont font(families.constFirst());
+    // The derived faces already contain the Noto glyphs the PT faces lacked (ADR-0015 §10).
+    QFont font(family);
     font.setHintingPreference(QFont::PreferNoHinting);
+    font.setStyleStrategy(QFont::NoFontMerging);
     QGuiApplication::setFont(font);
-    const QString noto_sans = registered_family("Noto_Sans/NotoSans-Regular.ttf");
-    const QString noto_mono = registered_family("Noto_Sans_Mono/NotoSansMono-Regular.ttf");
-    const QString pt_mono = registered_family("PT_Mono/PTMono-Regular.ttf");
-    if (noto_sans.isEmpty() || noto_mono.isEmpty() || pt_mono.isEmpty()) {
-        qWarning("edi_app: a design font or its fallback is missing from the module resources");
-    }
-    QStringList fallbacks{noto_sans, noto_mono};
-    fallbacks.removeAll(QString());
-    QFont::insertSubstitutions(font.family(), fallbacks);
-    if (!pt_mono.isEmpty() && !noto_mono.isEmpty()) {
-        QFont::insertSubstitution(pt_mono, noto_mono);
-    }
-
-    // Chart text and native controls can request other families. Keep their missing Greek
-    // letters and scientific symbols in the bundled faces too (ADR-0033).
-    QFontDatabase::setApplicationFallbackFontFamilies(QChar::Script_Common, fallbacks);
-    QFontDatabase::setApplicationFallbackFontFamilies(QChar::Script_Greek, fallbacks);
 }
 
 QString fresh_settings_dir() { return fresh_config_dir(); }

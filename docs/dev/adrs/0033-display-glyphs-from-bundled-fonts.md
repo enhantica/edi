@@ -11,14 +11,16 @@ brackets of ⟨j0⟩ in the dictionary's magnetic names).
 **Amended 2026-12-03:** [ADR-0125](0125-bundled-fonts-for-public-text.md) adds the public text rule and
 extends the glyph check to tutorial prose and authored report scripts.
 
+**Amended 2026-12-07:** [ADR-0015 §10](0015-edi-app-stack.md#characters-pt-sans-and-pt-mono-lack)
+records the derived PT faces, which have the missing Noto glyphs built in. Qt font merging is disabled
+and the glyph check verifies coverage in the bundled face that draws each character.
+
 ## Context
 
 The app bundles its fonts so text looks the same on every platform (ADR-0015 §10): PT Sans and
-PT Mono for text, Noto Sans and Noto Sans Mono substituted behind them for the characters they
-lack, and Font Awesome 5 Solid for icons. When the font drawing a character has no glyph for it,
-Qt searches the platform's fonts. On macOS that search goes through FreeType and logs "Failed to
-create FreeType font engine" once per face it tries, and the glyph it finds differs from one
-platform to the next.
+PT Mono for text, with the missing Noto Sans and Noto Sans Mono glyphs built into derived faces,
+and bundled icon faces. Previously, runtime font merging could send Qt to platform fonts and vary
+glyphs across platforms. On macOS, Apple's PingFang collection also produced FreeType warnings.
 
 Three places reached the platform this way. The Wyckoff position list showed thirds, sixths and
 eighths, which PT Sans does not have. The legends drew their marks as box-drawing characters and a
@@ -43,8 +45,8 @@ face without the glyph and went looking for it, although the arrow itself drew c
 ## Consequences
 
 `pixi run display-glyphs-check` reads the glyph maps of the bundled fonts and runs as part of app
-verification and CI. The check fails if a font file is unavailable, an authored character has no glyph in the font
-chain that draws it, the census is stale, or an icon is measured using a separately built font. It checks printable
+verification and CI. The check fails if a font file is unavailable, an authored character has no glyph in the face
+that draws it, the census is stale, or an icon is measured using a separately built font. It checks printable
 ASCII in every bundled text face and records other characters with their source sites, drawing face and weight
 in `data/display-glyphs.json`. Font exceptions, such as the Encode Sans status arrow, are named in the check.
 After changing authored text, use `python tools/checks/display_glyphs.py --write` with the app build's sources

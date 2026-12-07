@@ -125,6 +125,7 @@ QByteArray reportPdf(const edi::ReportModel& model, const QHash<QString, QImage>
 
     QFont font(fontFamily);
     font.setPointSizeF(kBodyPoints);
+    font.setStyleStrategy(QFont::NoFontMerging);
     QTextDocument document;
     document.documentLayout()->setPaintDevice(&writer);
     document.setUseDesignMetrics(true);

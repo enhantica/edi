@@ -8,24 +8,23 @@ import "IconGlyphs.js" as Glyphs
 // edi's font set, built in place of the pinned base's Style/Fonts.qml (cmake/EdiGuiBase.cmake; ADR-0015 §10).
 // The base's file loads additional Encode Sans and Nunito faces that edi does not bundle, and a loader without its file
 // warns. This one keeps every name the base's components read (fontFamily, monoFontFamily, secondFontFamily,
-// thirdFontFamily, iconsFamily) and loads only what edi bundles: PT Sans, PT Mono, Encode Sans Regular and Font Awesome from the
-// base, and the remaining fonts from edi's resources.
+// thirdFontFamily, iconsFamily) and loads the derived PT faces, the other text faces, and the icon fonts.
 QtObject {
     id: fonts
 
-    // The base's faces
+    // The PT faces with the missing glyphs built in (ADR-0015 §10).
     property FontLoader ptSansRegular: FontLoader {
-        source: fonts.fontPath("PT_Sans", "PTSans-Regular.ttf")
+        source: fonts.fontPath("Display", "EasyDiffractionSans-Regular.ttf")
     }
     property FontLoader ptSansBold: FontLoader {
-        source: fonts.fontPath("PT_Sans", "PTSans-Bold.ttf")
+        source: fonts.fontPath("Display", "EasyDiffractionSans-Bold.ttf")
     }
     // The italic face, for italic text such as a reference's authors: a platform without it (macOS) draws upright.
     property FontLoader ptSansItalic: FontLoader {
-        source: fonts.fontPath("PT_Sans", "PTSans-Italic.ttf")
+        source: fonts.fontPath("Display", "EasyDiffractionSans-Italic.ttf")
     }
     property FontLoader ptMono: FontLoader {
-        source: fonts.fontPath("PT_Mono", "PTMono-Regular.ttf")
+        source: fonts.fontPath("Display", "EasyDiffractionMono-Regular.ttf")
     }
     property FontLoader encodeSansRegular: FontLoader {
         source: fonts.fontPath("Encode_Sans", "EncodeSans-Regular.ttf")
@@ -47,8 +46,7 @@ QtObject {
         source: fonts.fontPath("Icons", "ed-tech.ttf")
     }
 
-    // edi's faces. Noto Sans and Noto Sans Mono draw every character PT Sans and PT Mono lack, registered by
-    // the host (engine_setup.cpp); Noto Sans Light the large light placeholder text; Baloo 2 the wordmark.
+    // Noto Sans Light draws the large light placeholder text and Baloo 2 draws the wordmark.
     property FontLoader notoSansLight: FontLoader {
         source: fonts.fontPath("Noto_Sans", "NotoSans-Light.ttf")
     }

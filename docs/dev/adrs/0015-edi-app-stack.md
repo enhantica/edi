@@ -206,16 +206,13 @@ The app draws text only with fonts it bundles:
 
 | font | draws | bundled from |
 | --- | --- | --- |
-| PT Sans Regular and Bold | all text | gui-components, `Resources/Fonts/PT_Sans` |
-| PT Mono | the Text tabs | gui-components, `Resources/Fonts/PT_Mono` |
+| EasyDiffraction Sans Regular, Bold and Italic | PT Sans text with added Noto glyphs | edi, `app/resources/fonts/Display` |
+| EasyDiffraction Mono | PT Mono text with added Noto Sans Mono glyphs | edi, `app/resources/fonts/Display` |
 | Encode Sans Regular | the fit summary arrow | gui-components, `Resources/Fonts/Encode_Sans` |
-| Noto Sans Regular | every character PT Sans lacks | edi, `app/resources/fonts/Noto_Sans` |
-| Noto Sans Mono Regular | every character PT Mono lacks | edi, `app/resources/fonts/Noto_Sans_Mono` |
+| Noto Sans Regular | Wyckoff coordinates | edi, `app/resources/fonts/Noto_Sans` |
 | Noto Sans Light | the large light main-area text: the placeholders and the project name | edi, `app/resources/fonts/Noto_Sans` |
 | Baloo 2 Regular and SemiBold | the wordmark, on Home and in About | edi, `app/resources/fonts/Baloo_2` |
 | Font Awesome 5 Free Solid | the icons | gui-components, `Resources/Fonts/FontAwesome` |
-
-Encode Sans and Nunito are no longer bundled.
 
 edi's fonts carry their SIL Open Font License beside them (`OFL.txt`):
 
@@ -235,12 +232,12 @@ How the app gets them:
   replaces. The base's file loads Encode Sans and Nunito, and a loader without its file warns. The base's
   font set is fixed in that file, which is upstream issue easyscience/gui-components#54; edi switches back to
   the base's `Fonts.qml`, `AboutDialog` and one-line name when the base can take them (enhantica/edi#87). edi's keeps
-  every name the base's components read: `fontFamily` (PT Sans), `monoFontFamily` (PT Mono),
+  every name the base's components read: `fontFamily` (EasyDiffraction Sans), `monoFontFamily` (EasyDiffraction Mono),
   `secondFontFamily` (the base's large placeholder text, now Noto Sans Light), `thirdFontFamily` (Baloo 2)
   and `iconsFamily`. Serving the new faces under the old files' paths instead would bundle each face once
   per path, because `rcc` embeds a file once for every path it is listed under (measured: 2.08 MB of
   generated source for one Noto Sans path, 4.15 MB for two).
-- The host and the test runner make PT Sans the application font before any QML loads
+- The host and the test runner make EasyDiffraction Sans the application font before any QML loads
   (`engine_setup.cpp`, `use_design_font()`).
 
 No QML or C++ names any other family. Without an application font, Qt falls back to its generic "Sans Serif".
@@ -249,42 +246,27 @@ Quick Test tier failed on that warning.
 
 #### Characters PT Sans and PT Mono lack
 
-PT Sans has no Greek letters. Its character map, read with fontTools, lacks 18 of the 28 non-ASCII
-characters in the app's sources: α β γ θ σ χ, the subscript digits ₀ and ₅ to ₉, and → ⇒ ≡ ⊆ █ ░. PT Mono
-lacks 14 of them: α β γ θ σ χ ₀ ₅ to ₉ ⇒ ⊆.
+On macOS, Qt's runtime merging queried CoreText's cascades for PT Mono and PT Sans. FreeType returned
+`Unknown_File_Format` for face 0 of
+`/System/Library/PrivateFrameworks/FontServices.framework/Resources/Reserved/PingFangUI.ttc`
+and Qt logged eight warnings before the initial frame. [Hosted macOS trace](https://github.com/enhantica/edi/actions/runs/47796171765)
 
-The fallback is per family, so no character the pages render comes from the platform and monospace text stays
-monospace (first the Greek letters, then every character, then per family):
+The app embeds four derived TrueType files. Each keeps the PT face's original glyphs, advances and
+layout tables. The generator fills unmapped code points in the Sans faces from Noto Sans and then
+Noto Sans Mono. The Mono face takes its new glyphs from Noto Sans Mono and uses the PT Mono cell width.
+The new family names respect the sources' reserved font names. The app resources include all four
+source licence notices.
 
-- every character PT Sans lacks is drawn from the bundled Noto Sans;
-- every character PT Mono lacks is drawn from the bundled Noto Sans Mono.
+`use_design_font()` specifies `QFont::NoFontMerging` and disables Qt's automatic emoji font selection.
+The bundled text faces give desktop and WebAssembly the same character maps. The display glyph
+check tests those maps against the QML, dictionary, units and labels that supply the app's text.
 
-`use_design_font()` makes each Noto font the substitute of its PT family (`QFont::insertSubstitution`). Qt
-puts a family's substitutes at the head of the fonts it tries for a glyph the family lacks, ahead of the
-platform's choices, and the substitution holds for every text in that family, including text whose QML sets
-`font.family`. Three other ways would not do this:
+Regenerate the checked-in build inputs with fontTools 4.63.0 and the pinned gui-components
+`src/EasyApplication/Gui/Resources/Fonts` directory.
 
-- the application's fallback font (`QFontDatabase::setApplicationFallbackFontFamilies`), because it is set per
-  script, not per family, so PT Mono text would get proportional Noto Sans;
-- a family list on the application font (`QFont::setFamilies`), because a QML `font.family` replaces a
-  font's family list;
-- a family list on each font, because a list's second family lost to another in the fallback-font
-  comparison.
-
-Measured on Linux (a check program with the app's setup):
-
-| text | α χ ₀ ₅ ₉ drawn by | μ, Latin drawn by |
-| --- | --- | --- |
-| PT Sans | Noto Sans | PT Sans |
-| PT Mono | Noto Sans Mono, the bundled file | PT Mono |
-
-The machine also has a system Noto Sans Mono of the same name. The font that drew PT Mono's ₀ carries the
-bundled file's `head` checksum (`c63e1fa7`), not the system file's (`665357bd`). A Greek-only fallback had left
-₀ to the platform: fontconfig drew it from the machine's own Noto Sans Mono in PT Mono text, and CoreText
-chooses its own.
-
-Noto Sans lacks → ⇒ ≡ ⊆ █ ░, which would still come from the platform; the pages render none of them
-(→ ⇒ ≡ ⊆ occur only in code comments, █ ░ only in the core's scan progress bar).
+```sh
+python tools/fonts/merge_text_fonts.py /path/to/gui-components/src/EasyApplication/Gui/Resources/Fonts app/resources/fonts/Display
+```
 
 #### The wordmark
 
