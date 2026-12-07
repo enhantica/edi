@@ -7,6 +7,7 @@ from importlib.util import find_spec
 from pathlib import Path
 
 import edi
+import numpy as np
 import pytest
 from fixtures import instrument_cif_source as native
 
@@ -44,13 +45,15 @@ def _source(path, res, extra=''):
     return path
 
 
-def _export(project_path, output, *, fixed=False):
+def _cli():
     extension = find_spec('edi._edi')
     assert extension is not None and extension.origin is not None
     cli = Path(extension.origin).resolve().parents[2] / 'cli' / 'easydiffraction'
-    if not cli.is_file():
-        cli = cli.with_suffix('.exe')
-    args = [cli, 'export-fullprof', project_path, output]
+    return cli if cli.is_file() else cli.with_suffix('.exe')
+
+
+def _export(project_path, output, *, fixed=False):
+    args = [_cli(), 'export-fullprof', project_path, output]
     if fixed:
         args.append('--fixed')
     return subprocess.run(args, check=False, capture_output=True, text=True, timeout=20)
@@ -320,3 +323,248 @@ def test_paired_law_refuses_partial_file_ownership_of_an_active_doublet(tmp_path
     assert result.returncode != 0
     assert 'requires one owner for both wavelengths' in result.stderr
     assert not output.exists()
+
+
+@pytest.mark.parametrize(
+    ('gauss_law', 'lorentz_law', 'z', 'res'),
+    [
+        ('tan', 'tan', 0, 0),
+        ('tan', 'tan', 0.1, 1),
+        ('tan', 'two_theta', 0, 2),
+        ('two_theta', 'two_theta', 0, 3),
+    ],
+)
+@pytest.mark.parametrize('fixed', [False, True])
+def test_native_cw_fullprof_export_preserves_active_width_law(
+    tmp_path, gauss_law, lorentz_law, z, res, fixed
+):
+    fields = {
+        key: value
+        for key, value in native.CW_LAW.items()
+        if key not in _DOUBLETS and not key.startswith('_scattering_source.xray_')
+    } | {
+        '_experiment_type.radiation_probe': 'neutron',
+        '_peak.gauss_law': gauss_law,
+        '_peak.lorentz_law': lorentz_law,
+        '_peak.broad_lorentz_z': z,
+    }
+    project = native.make_project(native.cif_text(fields, {}), tof=False)
+    start, output = tmp_path / 'start', tmp_path / 'output'
+    project.save_as(str(start))
+    result = _export(start, output, fixed=fixed)
+    assert result.returncode == 0, result.stderr
+    reread = edi.Project.load(str(output / 'project.pcr'))
+    companions = list(output.glob('*.irf'))
+    assert len(companions) == int(res != 0)
+    if companions:
+        assert f'IRESO={res}' in companions[0].read_text()
+    assert reread.experiment.peak.broad_lorentz_z.value == pytest.approx(z)
+    assert reread.experiment.peak.broad_lorentz_x.value == pytest.approx(
+        project.experiment.peak.broad_lorentz_x.value
+    )
+    project.calculate()
+    reread.calculate()
+    original, restored = project.experiment.data, reread.experiment.data
+    calculated = np.interp(original.two_theta, restored.two_theta, restored.intensity_calc)
+    assert np.linalg.norm(calculated - original.intensity_calc) < 0.01 * np.linalg.norm(
+        original.intensity_calc
+    )
+
+
+@pytest.mark.parametrize('res', [1, 2, 3, 4])
+@pytest.mark.parametrize('supplies_wavelength', [False, True])
+def test_explicit_lock_keeps_calibration_selection_for_unlock(tmp_path, res, supplies_wavelength):
+    project = _cw_project('neutron')
+    wave = 'WAVE 1.24\n' if supplies_wavelength else ''
+    project.experiment.load_instrument_file(str(_source(tmp_path / 'bank.irf', res, wave)))
+    project.experiment.instrument_locked = False
+    project.experiment.instrument.setup_wavelength.free = True
+    project.experiment.instrument.calib_twotheta_offset.free = True
+    project.save_as(str(tmp_path / 'standard'))
+
+    sample = edi.Project.load(str(tmp_path / 'standard'))
+    experiment = sample.experiment
+    value = experiment.instrument.setup_wavelength.value
+    free_before = len(sample.free_parameters)
+    experiment.instrument_locked = True
+    assert len(sample.free_parameters) == free_before - 1
+    assert not experiment.instrument.setup_wavelength.free
+    assert experiment.instrument.calib_twotheta_offset.free
+    with pytest.raises(native.ERRORS, match='locked'):
+        experiment.instrument.setup_wavelength.value = value + 0.1
+    sample.save_as(str(tmp_path / 'sample'))
+
+    stored = edi.Project.load(str(tmp_path / 'sample'))
+    assert stored.experiment.instrument_locked
+    assert not stored.experiment.instrument.setup_wavelength.free
+    assert stored.experiment.instrument.setup_wavelength.value == pytest.approx(value)
+    stored.experiment.instrument_locked = False
+    assert stored.experiment.instrument.setup_wavelength.free
+    assert stored.experiment.instrument.calib_twotheta_offset.free
+    assert len(stored.free_parameters) == free_before
+
+
+@pytest.mark.parametrize(
+    ('token', 'valid'),
+    [
+        ('+1.24D+0', True),
+        ('+.124e1', True),
+        ('0x1.4p0', False),
+        ('1.24Q0', False),
+        ('1.24-0', False),
+    ],
+)
+def test_fullprof_pcr_and_irf_use_the_same_decimal_notation(tmp_path, token, valid):
+    project = _cw_project('neutron')
+    project.experiment.peak.broad_lorentz_z.value = 0
+    start, output = tmp_path / 'start', tmp_path / 'output'
+    project.save_as(str(start))
+    result = _export(start, output)
+    assert result.returncode == 0, result.stderr
+    pcr = output / 'project.pcr'
+    lines = pcr.read_text().splitlines()
+    setup = next(i for i, line in enumerate(lines) if line.startswith('! Lambda1'))
+    values = lines[setup + 1].split()
+    values[0:2] = [token, token]
+    lines[setup + 1] = ' '.join(values)
+    calibration = next(i for i, line in enumerate(lines) if line.startswith('! Zero Code SyCos'))
+    values = lines[calibration + 1].split()
+    values[6] = token
+    lines[calibration + 1] = ' '.join(values)
+    pcr.write_text('\n'.join(lines) + '\n')
+    irf = _source(tmp_path / 'bank.irf', 1, f'WAVE {token}\n')
+
+    if valid:
+        loaded = edi.Project.load(str(pcr))
+        assert loaded.experiment.instrument.setup_wavelength.value == pytest.approx(1.24)
+        project.experiment.load_instrument_file(str(irf))
+        assert project.experiment.instrument.setup_wavelength.value == pytest.approx(1.24)
+    else:
+        with pytest.raises(native.ERRORS, match='FullProf number'):
+            edi.Project.load(str(pcr))
+        with pytest.raises(native.ERRORS, match='not a number'):
+            project.experiment.load_instrument_file(str(irf))
+
+
+@pytest.mark.parametrize(
+    ('tof', 'header', 'row', 'valid'),
+    [
+        (False, '0x1.4p0 0 0', '1 0 0 100 1 1', False),
+        (False, '+.124D1 0 0', '1 0 0 100 1 1', True),
+        (True, '0 0 0', '1 0 0 100 1 1 0x1.4p0', False),
+        (True, '0 0 0', '1 0 0 100 0 1 0x1.4p0', False),
+        (True, '0 0 0', '+1 0 0 +1.D2 +1.d0 +1D0 +.124D1 2D1', True),
+    ],
+)
+def test_fullprof_int_wavelength_uses_fortran_decimals(tmp_path, tof, header, row, valid):
+    fixtures = Path(__file__).parent / 'fixtures/single_crystal/fullprof'
+    source = (
+        fixtures / 'sc-neut-tof_taurine_basic/taurine.pcr'
+        if tof
+        else fixtures / 'sc-neut-cwl_tbti_basic/tbti.pcr'
+    )
+    pcr = tmp_path / source.name
+    pcr.write_bytes(source.read_bytes())
+    tail = '2 0 0 100 1 1 1.24\n' if tof else ''
+    pcr.with_suffix('.int').write_text(f'calibration\n(3i4,2f20.8,i4)\n{header}\n{row}\n{tail}')
+    if valid:
+        project = edi.Project.load(str(pcr))
+        if not tof:
+            assert project.experiment.instrument.setup_wavelength.value == pytest.approx(1.24)
+    else:
+        with pytest.raises(native.ERRORS, match='wavelength'):
+            edi.Project.load(str(pcr))
+
+
+def test_cli_manual_lock_after_replacing_observations(tmp_path):
+    project = _cw_project('neutron')
+    project.experiment.load_instrument_file(str(_source(tmp_path / 'bank.irf', 1)))
+    project.experiment.instrument_locked = False
+    project.experiment.instrument.setup_wavelength.free = True
+    standard = tmp_path / 'standard'
+    project.save_as(str(standard))
+
+    sample = edi.Project.load(str(standard))
+    axis = np.arange(60.0, 95.0, 0.2)
+    sample.experiment.data = edi.PdCwlData(
+        two_theta=axis, intensity_meas=np.ones_like(axis), intensity_meas_su=np.ones_like(axis)
+    )
+    folder = tmp_path / 'sample'
+    sample.save_as(str(folder))
+    for action, free in [('lock', False), ('unlock', True)]:
+        result = subprocess.run(
+            [_cli(), 'instrument', action, folder, sample.experiment.name],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        assert result.returncode == 0, result.stderr
+        bank = edi.Project.load(str(folder)).experiment
+        assert bank.instrument.setup_wavelength.free is free
+        assert bank.instrument.setup_wavelength.value == pytest.approx(1.01)
+        assert bank.instrument_file == 'bank.irf'
+
+
+def test_fullprof_refuses_a_free_z_without_publishing(tmp_path):
+    project = _cw_project('neutron')
+    project.experiment.peak.broad_lorentz_z.free = True
+    start, output = tmp_path / 'start', tmp_path / 'output'
+    project.save_as(str(start))
+    result = _export(start, output)
+    assert result.returncode != 0
+    assert 'broad_lorentz_z' in result.stderr
+    assert not output.exists()
+
+
+@pytest.mark.parametrize('paired', [False, True])
+def test_tof_fullprof_carries_calibration_and_profile_codes(tmp_path, paired):
+    project = native.make_project(
+        native.cif_text(native.TOF_LAW | native.sample_terms(True), {}), tof=True
+    )
+    bank = project.experiment
+    if paired:
+        source = tmp_path / 'bank.irf'
+        bank.save_instrument_file(str(source))
+        bank.load_instrument_file(str(source))
+        bank.instrument_locked = False
+    bank.instrument.calib_d_to_tof_linear.free = True
+    bank.peak.broad_gauss_sigma_1.free = True
+    bank.peak.broad_gauss_size.free = False
+    start, output = tmp_path / 'start', tmp_path / 'output'
+    project.save_as(str(start))
+
+    result = _export(start, output)
+    assert result.returncode == 0, result.stderr
+    assert bool(list(output.glob('*.irf'))) is paired
+    reread = edi.Project.load(str(output / 'project.pcr'))
+    assert len(reread.free_parameters) == len(project.free_parameters) == 2
+    assert reread.experiment.instrument.calib_d_to_tof_linear.value == pytest.approx(
+        bank.instrument.calib_d_to_tof_linear.value
+    )
+    assert reread.experiment.peak.broad_gauss_sigma_1.value == pytest.approx(
+        bank.peak.broad_gauss_sigma_1.value
+    )
+
+
+def test_manual_lock_suspends_fitted_corrections_without_changing_provenance(tmp_path):
+    project = _cw_project('neutron')
+    project.experiment.load_instrument_file(str(_source(tmp_path / 'bank.irf', 1)))
+    start = tmp_path / 'start'
+    project.save_as(str(start))
+    experiment_file = start / 'experiments/bank.edi'
+    text = experiment_file.read_text()
+    experiment_file.write_text(text + '\n_peak_correction.broad_gauss_v 0.003()\n')
+
+    project = edi.Project.load(str(start))
+    assert [parameter.value for parameter in project.free_parameters] == pytest.approx([0.003])
+    project.experiment.instrument_locked = True
+    assert not project.free_parameters
+    locked = tmp_path / 'locked'
+    project.save_as(str(locked))
+
+    project = edi.Project.load(str(locked))
+    assert project.experiment.instrument_file == 'bank.irf'
+    assert not project.free_parameters
+    project.experiment.instrument_locked = False
+    assert [parameter.value for parameter in project.free_parameters] == pytest.approx([0.003])

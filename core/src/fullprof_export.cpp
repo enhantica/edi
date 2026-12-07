@@ -75,7 +75,7 @@ public:
             if (extracting && !fitted.contains(entry.parameter)) {
                 continue;
             }
-            if (entry.refinable && entry.parameter->free.get() && !directions_.contains(entry.parameter)) {
+            if (entry.refinable && effectively_free(*entry.parameter) && !directions_.contains(entry.parameter)) {
                 directions_.emplace(entry.parameter, Direction{++count_, entry.path, 1.});
             }
         }
@@ -150,6 +150,14 @@ public:
         }
         return {{{first * a.value + coupled * b.value, encode(code_ordinal(a.code != 0. ? a.code : b.code), combined)},
                  {second * b.value, encode(code_ordinal(b.code), second * shift(b.code))}}};
+    }
+
+    template<class P>
+    Field profile_correction(const OptionalParameter& correction, const P& base, const char* column) {
+        // Keep the calibrated value in the IRF. A PCR correction on the same basis can carry its derivative.
+        Field offset = field(base);
+        offset.value = 0.;
+        return profile_sum(field(correction), offset, column);
     }
 
     std::size_t count() const { return count_; }
@@ -239,7 +247,7 @@ struct Bank {
 
     // Whether the instrument file supplied this item: it is in the `.irf`, so the pcr carries only the correction.
     bool from_file(const char* tag) const {
-        if (res == 0 || model->instrument_file_locked != "yes") return false;
+        if (res == 0 || model->instrument_file_name.empty() || !is_instrument_locked(*model)) return false;
         return std::any_of(model->instrument_file_items.begin(), model->instrument_file_items.end(),
                            [&](const auto& row) { return row->tag.value() == tag; });
     }
@@ -267,7 +275,7 @@ bool portable_irf_name(std::string_view name) {
              stem.back() >= '0' && stem.back() <= '9');
 }
 
-Bank bank_for(const BraggPdExperiment& experiment, std::size_t index) {
+Bank bank_for(BraggPdExperiment& experiment, std::size_t index) {
     const auto prefix = experiment.name.value() + ": ";
     check_instrument_readable(experiment, experiment.name.value());
     if (experiment.experiment_type.effective_sample_form() != SampleFormEnum::POWDER ||
@@ -388,16 +396,37 @@ Bank bank_for(const BraggPdExperiment& experiment, std::size_t index) {
             unsupported(prefix + "a neutron pattern has one wavelength");
         }
     }
-    const bool table = experiment.peak.resolution_kind == "table";
-    if (table || !experiment.instrument_file_name.empty()) {
+    const auto& profile = experiment.peak;
+    const bool table = profile.resolution_kind == "table";
+    const bool g2 = profile.gauss_law == "two_theta", l2 = profile.lorentz_law == "two_theta";
+    const bool cw_needs_irf = !tof && (g2 || l2 || value(profile.broad_lorentz_z) != 0. ||
+                                      (profile.broad_lorentz_z && effectively_free(*profile.broad_lorentz_z)));
+    bool has_corrections = false;
+    for (const OptionalParameter* correction : instrument_corrections(experiment)) {
+        if (*correction && (value(*correction) != 0. || effectively_free(**correction))) {
+            has_corrections = true;
+            break;
+        }
+    }
+    if (tof && instrument.calib_d_to_tof_law == "crossover" && npr != 10) {
+        unsupported(prefix + "the crossover calibration needs the FullProf Npr=10 profile");
+    }
+    if (tof && npr == 10 && (value(instrument.calib_d_to_tof_quadratic) != 0. ||
+                             value(instrument.calib_d_to_tof_reciprocal) != 0. ||
+                             value(instrument.correction_calib_d_to_tof_quadratic) != 0.)) {
+        unsupported(prefix + "the crossover law has no epithermal quadratic or reciprocal calibration term");
+    }
+    if (table || cw_needs_irf || has_corrections || !experiment.instrument_file_name.empty()) {
         if (tof) {
             if (npr != 9 && npr != 10) {
                 unsupported(prefix + "a FullProf resolution file here is the Jorgensen-Von Dreele profile (Res=5, 6)");
             }
             bank.res = npr == 10 ? 6 : 5;
         } else {
-            if (npr != 7) unsupported(prefix + "a FullProf resolution file here is the TCH profile (PROF 7)");
-            const bool g2 = experiment.peak.gauss_law == "two_theta", l2 = experiment.peak.lorentz_law == "two_theta";
+            if (npr != 7) {
+                unsupported(prefix + (cw_needs_irf ? "FullProf needs a TCH IRF for Z or a two-theta width law"
+                                                    : "a FullProf resolution file here is the TCH profile (PROF 7)"));
+            }
             bank.res = table ? 4 : g2 ? 3 : l2 ? 2 : 1;
         }
         // A PCR reference occupies one unquoted line. Use a numbered name if the source basename cannot go there.
@@ -568,33 +597,36 @@ void write_calibration(std::ostream& out, const Bank& bank, Codes& codes, std::s
         field(codes.field(instrument.calib_d_to_tof_offset));
         if (file && crossover) {
             // FullProf 8.50 ignores a Res=6 file's epithermal Dtt1 (measured with fp2k): the pcr holds the whole value.
-            Field linear = codes.field(instrument.correction_calib_d_to_tof_linear);
-            linear.value += instrument.calib_d_to_tof_linear.value.get();
-            field(linear);
+            field(codes.profile_sum(codes.field(instrument.correction_calib_d_to_tof_linear),
+                                    codes.field(instrument.calib_d_to_tof_linear), "Dtt1"));
         } else {
-            field(file ? codes.field(instrument.correction_calib_d_to_tof_linear)
+            field(file ? codes.profile_correction(instrument.correction_calib_d_to_tof_linear,
+                                                  instrument.calib_d_to_tof_linear, "Dtt1")
                        : codes.field(instrument.calib_d_to_tof_linear));
         }
         if (crossover) {
             field(Field{0.});
         } else {
-            field(file ? codes.field(instrument.correction_calib_d_to_tof_quadratic)
+            field(file ? codes.profile_correction(instrument.correction_calib_d_to_tof_quadratic,
+                                                  instrument.calib_d_to_tof_quadratic, "Dtt2")
                        : codes.field(instrument.calib_d_to_tof_quadratic));
             field(file ? Field{0.} : codes.field(instrument.calib_d_to_tof_reciprocal));
         }
         out << ' ' << instrument.setup_twotheta_bank.value.get() << '\n';
         if (bank.npr == 10) {
             // LINE 16: the thermal line and the crossover; beside a resolution file all but Zerot are corrections.
-            const auto term = [&](const OptionalParameter& correction, const OptionalParameter& own) {
-                return file ? codes.field(correction) : codes.field(own);
+            const auto term = [&](const OptionalParameter& correction, const OptionalParameter& own, const char* column) {
+                return file ? codes.profile_correction(correction, own, column) : codes.field(own);
             };
             pair_rows(out, codes, "Zerot Dtt1t Dtt2t x-cross Width",
-                      {codes.field(instrument.calib_d_to_tof_thermal_offset),
-                       term(instrument.correction_calib_d_to_tof_thermal_linear, instrument.calib_d_to_tof_thermal_linear),
+                      {codes.profile_sum(codes.field(instrument.calib_d_to_tof_thermal_offset),
+                                        codes.field(instrument.correction_calib_d_to_tof_thermal_offset),
+                                        "Zerot (thermal offset and its correction)"),
+                       term(instrument.correction_calib_d_to_tof_thermal_linear, instrument.calib_d_to_tof_thermal_linear, "Dtt1t"),
                        term(instrument.correction_calib_d_to_tof_thermal_reciprocal,
-                            instrument.calib_d_to_tof_thermal_reciprocal),
-                       term(instrument.correction_calib_crossover_position, instrument.calib_crossover_position),
-                       term(instrument.correction_calib_crossover_width, instrument.calib_crossover_width)});
+                            instrument.calib_d_to_tof_thermal_reciprocal, "Dtt2t"),
+                       term(instrument.correction_calib_crossover_position, instrument.calib_crossover_position, "x-cross"),
+                       term(instrument.correction_calib_crossover_width, instrument.calib_crossover_width, "Width")});
         }
     } else {
         out << "! Zero Code SyCos Code SySin Code Lambda Code MORE -> Patt# " << index << '\n';
@@ -622,19 +654,21 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
         // instrument terms alone. Beside a resolution file the instrument terms are the file's, and the pcr's are their
         // corrections.
         const bool file = bank.res != 0;
-        const auto term = [&](const OptionalParameter& correction, const Parameter& own) {
-            return file ? field(correction) : field(own);
+        const auto term = [&](const OptionalParameter& correction, const Parameter& own, const char* column) {
+            if (!file) return field(own);
+            if (peak.resolution_kind == "table") return field(correction);
+            return codes.profile_correction(correction, own, column);
         };
         pair_rows(out, codes, "Sigma-2 Sigma-1 Sigma-0 Sigma-Q Iso-GStrain Iso-GSize Ani-LSize Size-Model",
-                  {term(peak.correction_broad_gauss_sigma_2, peak.broad_gauss_sigma_2),
-                   term(peak.correction_broad_gauss_sigma_1, peak.broad_gauss_sigma_1),
-                   term(peak.correction_broad_gauss_sigma_0, peak.broad_gauss_sigma_0), {0.},
+                  {term(peak.correction_broad_gauss_sigma_2, peak.broad_gauss_sigma_2, "Sigma-2"),
+                   term(peak.correction_broad_gauss_sigma_1, peak.broad_gauss_sigma_1, "Sigma-1"),
+                   term(peak.correction_broad_gauss_sigma_0, peak.broad_gauss_sigma_0, "Sigma-0"), {0.},
                    field(peak.broad_gauss_strain), field(peak.broad_gauss_size), {0.}},
                   " 0");
         pair_rows(out, codes, "Gamma-2 Gamma-1 Gamma-0 Iso-LorStrain Iso-LorSize",
-                  {term(peak.correction_broad_lorentz_gamma_2, peak.broad_lorentz_gamma_2),
-                   term(peak.correction_broad_lorentz_gamma_1, peak.broad_lorentz_gamma_1),
-                   term(peak.correction_broad_lorentz_gamma_0, peak.broad_lorentz_gamma_0),
+                  {term(peak.correction_broad_lorentz_gamma_2, peak.broad_lorentz_gamma_2, "Gamma-2"),
+                   term(peak.correction_broad_lorentz_gamma_1, peak.broad_lorentz_gamma_1, "Gamma-1"),
+                   term(peak.correction_broad_lorentz_gamma_0, peak.broad_lorentz_gamma_0, "Gamma-0"),
                    field(peak.broad_lorentz_strain), field(peak.broad_lorentz_size)});
     } else {
         // FullProf's pcr U and X carry the strains and Y the Lorentzian size (the same laws), GauSiz the Gaussian
@@ -642,15 +676,19 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
         // 2026-12-05), while Y holds it under every Res. Beside a resolution file the instrument U, V, W, X, Y are in
         // the `.irf` and the pcr's are the corrections.
         const bool file = bank.res != 0;
-        const auto term = [&](const OptionalParameter& correction, const OptionalParameter& own) {
-            return file ? field(correction) : field(own);
+        const auto term = [&](const OptionalParameter& correction, const OptionalParameter& own, const char* column,
+                              bool matching_basis) {
+            if (!file) return field(own);
+            return matching_basis ? codes.profile_correction(correction, own, column) : field(correction);
         };
+        const bool gauss_matches = bank.res == 1 || bank.res == 2;
+        const bool lorentz_matches = bank.res == 1;
         const bool tch = bank.npr == 7;
-        const auto u = tch ? codes.profile_sum(term(peak.correction_broad_gauss_u, peak.broad_gauss_u),
+        const auto u = tch ? codes.profile_sum(term(peak.correction_broad_gauss_u, peak.broad_gauss_u, "U", gauss_matches),
                                                 field(peak.broad_gauss_strain),
                                                "U (instrument Gaussian width and sample Gaussian strain)")
                            : field(peak.broad_gauss_u);
-        const auto x = tch ? codes.profile_sum(term(peak.correction_broad_lorentz_x, peak.broad_lorentz_x),
+        const auto x = tch ? codes.profile_sum(term(peak.correction_broad_lorentz_x, peak.broad_lorentz_x, "X", lorentz_matches),
                                                 field(peak.broad_lorentz_strain),
                                                "X (instrument Lorentzian width and sample Lorentzian strain)")
                            : peak.mixing_eta_1 ? field(peak.mixing_eta_1) : field(peak.broad_lorentz_x);
@@ -658,12 +696,12 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
                      value(peak.broad_lorentz_size) != 0. || value(peak.broad_lorentz_strain) != 0.)) {
             unsupported(bank.model->name.value() + ": FullProf's size and strain columns need the TCH profile");
         }
-        const auto y = tch ? codes.profile_sum(term(peak.correction_broad_lorentz_y, peak.broad_lorentz_y),
+        const auto y = tch ? codes.profile_sum(term(peak.correction_broad_lorentz_y, peak.broad_lorentz_y, "Y", lorentz_matches),
                                                 field(peak.broad_lorentz_size),
                                                "Y (instrument Lorentzian width and sample Lorentzian size)")
                            : field(peak.broad_lorentz_y);
-        std::vector<Field> widths{u, term(peak.correction_broad_gauss_v, peak.broad_gauss_v),
-                                  term(peak.correction_broad_gauss_w, peak.broad_gauss_w), x, y,
+        std::vector<Field> widths{u, term(peak.correction_broad_gauss_v, peak.broad_gauss_v, "V", gauss_matches),
+                                  term(peak.correction_broad_gauss_w, peak.broad_gauss_w, "W", gauss_matches), x, y,
                                   tch ? field(peak.broad_gauss_size) : Field{0.}, {0.}};
         pair_rows(out, codes, "U V W X Y GauSiz LorSiz Size-Model", widths, " 0");
     }
@@ -674,30 +712,30 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
     pair_rows(out, codes, "a b c alpha beta gamma", cell);
     if (bank.tof()) {
         const bool file = bank.res != 0;
-        const auto rate = [&](const OptionalParameter& correction, const Parameter& own) {
-            return bank.npr != 9 ? Field{0.} : file ? field(correction) : field(own);
-        };
         // Npr 10's alph0..beta1 are the epithermal times, and LINE 31 the thermal ones.
-        const auto time = [&](const OptionalParameter& correction, const OptionalParameter& own) {
-            return file ? field(correction) : field(own);
+        const auto rate = [&](const OptionalParameter& correction, const auto& own, const char* column) {
+            if (bank.npr == 7) return Field{0.};
+            if (!file) return field(own);
+            if (peak.resolution_kind == "table") return field(correction);
+            return codes.profile_correction(correction, own, column);
         };
         if (bank.npr == 10) {
             pair_rows(out, codes, "Pref1 Pref2 alph0 beta0 alph1 beta1 alphQ betaQ",
-                      {{0.}, {0.}, time(peak.correction_rise_epithermal_0, peak.rise_epithermal_0),
-                       time(peak.correction_decay_epithermal_0, peak.decay_epithermal_0),
-                       time(peak.correction_rise_epithermal_1, peak.rise_epithermal_1),
-                       time(peak.correction_decay_epithermal_1, peak.decay_epithermal_1), {0.}, {0.}});
+                      {{0.}, {0.}, rate(peak.correction_rise_epithermal_0, peak.rise_epithermal_0, "alph0"),
+                       rate(peak.correction_decay_epithermal_0, peak.decay_epithermal_0, "beta0"),
+                       rate(peak.correction_rise_epithermal_1, peak.rise_epithermal_1, "alph1"),
+                       rate(peak.correction_decay_epithermal_1, peak.decay_epithermal_1, "beta1"), {0.}, {0.}});
             pair_rows(out, codes, "alph0t beta0t alph1t beta1t",
-                      {time(peak.correction_rise_thermal_0, peak.rise_thermal_0),
-                       time(peak.correction_decay_thermal_0, peak.decay_thermal_0),
-                       time(peak.correction_rise_thermal_1, peak.rise_thermal_1),
-                       time(peak.correction_decay_thermal_1, peak.decay_thermal_1)});
+                      {rate(peak.correction_rise_thermal_0, peak.rise_thermal_0, "alpht0"),
+                       rate(peak.correction_decay_thermal_0, peak.decay_thermal_0, "betat0"),
+                       rate(peak.correction_rise_thermal_1, peak.rise_thermal_1, "alpht1"),
+                       rate(peak.correction_decay_thermal_1, peak.decay_thermal_1, "betat1")});
         } else {
             pair_rows(out, codes, "Pref1 Pref2 alph0 beta0 alph1 beta1 alphQ betaQ",
-                      {{0.}, {0.}, rate(peak.correction_rise_alpha_0, peak.rise_alpha_0),
-                       rate(peak.correction_decay_beta_0, peak.decay_beta_0),
-                       rate(peak.correction_rise_alpha_1, peak.rise_alpha_1),
-                       rate(peak.correction_decay_beta_1, peak.decay_beta_1), {0.}, {0.}});
+                      {{0.}, {0.}, rate(peak.correction_rise_alpha_0, peak.rise_alpha_0, "alph0"),
+                       rate(peak.correction_decay_beta_0, peak.decay_beta_0, "beta0"),
+                       rate(peak.correction_rise_alpha_1, peak.rise_alpha_1, "alph1"),
+                       rate(peak.correction_decay_beta_1, peak.decay_beta_1, "beta1"), {0.}, {0.}});
         }
         const auto absorption = field(bank.model->absorption.abscor1);
         out << "!Absorption correction parameters\n" << absorption.value << ' ' << codes.emitted_code(absorption)
@@ -1266,7 +1304,7 @@ void write_fit_results(Project& project, const fs::path& folder) {
     out << "\nFree parameters, value(s.u.):\n";
     for (const auto& entry : parameter_entries(project)) {
         const auto& parameter = *entry.parameter;
-        if (!parameter.free.get()) {
+        if (!effectively_free(parameter)) {
             continue;
         }
         const auto su = parameter.uncertainty.get();

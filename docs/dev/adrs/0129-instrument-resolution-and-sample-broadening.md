@@ -38,8 +38,10 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    locked) and `_instrument_file_item` lists exactly the items it supplied. While `locked` is `yes`, a listed item
    cannot be edited or freed: core refuses the edit, `Parameter.free = True` raises in Python, the app draws it
    locked, and a fit refuses it. Zero offsets are never listed. Unlocking sets `locked` to `no` and keeps the file
-   name. Lock also works without a file, on the experiment's own instrument terms: it lists every
-   `role: instrument` item the experiment holds, with no file name. The lock lives in core, never in a host.
+   name. Explicit Lock uses `all` and fixes every `role: instrument` parameter except the measurement zeros.
+   This includes any saved calibration corrections. It suspends free selections through save and reload
+   so Unlock can restore them. A named file keeps its
+   original inventory. Without a file, the inventory lists the experiment's own locked terms.
 4. **No folding.** A file's part is kept as the file gave it, on its own law or table. A project-local change to the
    instrument is a correction, added by crysta as FullProf adds pcr and IRF values, and exists only beside a file.
 5. **Adapter.** The adapter passes the instrument items, the laws, the table, the corrections, the crossover items
@@ -113,8 +115,8 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    `;`. Each format reads every number by one grammar, from the reader it is written for, and refuses anything the
    grammar does not parse (`instrument_text::scan_number`): CIF's numeric value for CIF, pdCIF and MAUD (a standard
    uncertainty in brackets); a Fortran real for FullProf, every numeric record split as a list-directed read splits
-   it (blanks or a comma, `r*c` repeats, a slash ends the list, a null value refused; an exponent letter `e`, `d`
-   or `q`, or a bare sign, as in `1.0D-3` and `1.0-3`); Python's `float` and `int` for GSAS-II's INSTPRM and GSAS
+   it (blanks or a comma, `r*c` repeats, a slash ends the list, a null value refused). PCR, IRF and INT numbers
+   share the signed decimal grammar with optional `E` or `D` exponents, in either case. Python's `float` and `int` for GSAS-II's INSTPRM and GSAS
    PRM (any script's decimal digits and Unicode white space at the ends, an underscore between digits, no quotes,
    uncertainty or empty value). An exponent may have any number of digits: a zero significand is zero, a value
    below a double's range is zero, and one above it is refused. Integer fields take the sign and digits alone. An
@@ -229,7 +231,9 @@ resolution tables, the instrument file record, corrections and the TOF crossover
 8. **FullProf.** A pcr beside an `.irf` imports as the file, locked, plus the pcr's own terms: U and X are the
    strains, Y with LorSiz the Lorentzian size, GauSiz the Gaussian size, V and W the correction; the export writes
    them back the same way, with the `.irf` beside it. Every table gets a companion `.irf` on export, including
-   native tables without a source filename. A CW Res=4 table has no aperture record, so the pair writes S/L
+   native tables without a source filename. An active CW Z or two-theta width law needs a law companion
+   because the bare PCR has only tan-law U, V, W, X and Y. Export refuses a refinement direction or width law
+   that the pair cannot express. A CW Res=4 table has no aperture record, so the pair writes S/L
    and D/L in the pcr. For a Gaussian-only Jorgensen table, the IRF writes zero Lorentzian width because
    NPROF 9 would apply any value in that column. The PCR and a CW law companion have one owner for
    the complete wavelength record. A locked spectrum from the instrument file goes in WAVE. An unlocked
