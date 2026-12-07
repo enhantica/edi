@@ -394,6 +394,55 @@ private slots:
         QVERIFY2(!text.contains(QStringLiteral("online_links")), qPrintable(text));
     }
 
+    // Linking a web-address series enrols it for reads in blocks (ADR-0130 §5): the cache holds its table beside the
+    // file and the link names the table's digest. The table is rebuilt here from the file with Qt's own SHA-256, one
+    // digest per 4 MiB block, as the ADR spells its text.
+    void webSeriesLinkEnrolsItsBlockTable() {
+        QTemporaryDir cache;
+        QTemporaryDir root;
+        QVERIFY(cache.isValid() && root.isValid());
+        edi::online::set_cache_root(cache.path().toStdString());
+        const auto reset = qScopeGuard([] { edi::online::set_cache_root({}); });
+        const QString series = QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/series.h5");
+
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(root.filePath(QStringLiteral("linked"))), false, false),
+                 qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        ExperimentViewModel* experiment = project->experimentModels().constFirst();
+        CollectionOrigin origin;
+        origin.url = QStringLiteral("https://example.org/data/series.h5");
+        QVERIFY2(wait_for_load(*project, project->loadDatasets(experiment, {QUrl::fromLocalFile(series)}, true, false,
+                                                               {origin})),
+                 qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+
+        const QByteArray file = bytes(series);
+        const qsizetype block = 4 * 1024 * 1024;
+        QByteArray expected = "edi-blocks/1\n" + QByteArray::number(file.size()) + ' ' +
+                              QCryptographicHash::hash(file, QCryptographicHash::Sha256).toHex() + ' ' +
+                              QByteArray::number(block) + '\n';
+        for (qsizetype offset = 0; offset < file.size(); offset += block)
+            expected += QCryptographicHash::hash(file.mid(offset, block), QCryptographicHash::Sha256).toHex() + '\n';
+        const QByteArray expected_digest = QCryptographicHash::hash(expected, QCryptographicHash::Sha256).toHex();
+
+        const edi::BraggPdExperiment* linked = edi::hdf5_series_experiment(project->project());
+        QVERIFY(linked);
+        QCOMPARE(QByteArray::fromStdString(linked->data_blocks_digest), expected_digest);
+        QDirIterator tables(cache.path(), {QStringLiteral("*.blocks")}, QDir::Files, QDirIterator::Subdirectories);
+        QVERIFY2(tables.hasNext(), "no block table in the cache");
+        QCOMPARE(bytes(tables.next()), expected);
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QString text;
+        QDirIterator saved(root.filePath(QStringLiteral("linked/experiments")), {QStringLiteral("*.edi")}, QDir::Files);
+        while (saved.hasNext()) text += QString::fromUtf8(bytes(saved.next()));
+        QVERIFY2(text.contains(QString::fromLatin1(expected_digest)), qPrintable(text));
+    }
+
     // A NeXus pattern in Q with no wavelength in the file or the experiment: the load asks for it, then turns Q into
     // 2θ = 2·asin(Qλ/4π) with the answer (λ = 1.5406 Å, Q = 2 Å⁻¹ → 28.3866°, the closed form).
     void nexusQAsksForTheWavelength() {

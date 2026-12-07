@@ -187,6 +187,16 @@ void prepare_web_scan(Project& project, const BraggPdExperiment& scan, const Tra
 
 }  // namespace
 
+std::string linked_cache_name(const BraggPdExperiment& experiment) {
+    std::string name = experiment.data_file;
+    if (name.empty() || !admitted_name(name)) {
+        const std::string& url = experiment.data_url;
+        name = url.substr(url.find_last_of('/') + 1);
+        if (const std::size_t query = name.find_first_of("?#"); query != std::string::npos) name.resize(query);
+    }
+    return admitted_name(name) ? name : std::string("data");
+}
+
 void fill_linked_data(Project& project, const std::vector<std::string>& sources, const Transport& transport,
                       const RangeTransport& ranges) {
     // Once this read is done, however it ends, the cache is held to its limit; this project's entries stay.
@@ -224,13 +234,7 @@ void fill_linked_data(Project& project, const std::vector<std::string>& sources,
                 throw std::invalid_argument("experiment '" + experiment.name +
                                             "' links a web address without a SHA-256 digest");
             // The cache is keyed by the digest; the name is the file's own, else the address's last segment.
-            std::string name = experiment.data_file;
-            if (name.empty() || !admitted_name(name)) {
-                const std::string& url = experiment.data_url;
-                name = url.substr(url.find_last_of('/') + 1);
-                if (const std::size_t query = name.find_first_of("?#"); query != std::string::npos) name.resize(query);
-            }
-            if (!admitted_name(name)) name = "data";
+            const std::string name = linked_cache_name(experiment);
             const bool held_before = cache_has_entry(experiment.data_digest);
             std::optional<std::string> path = cached_file(experiment.data_digest, name, experiment.data_digest);
             if (!path && ranges && !experiment.data_member.empty() && !experiment.data_blocks_digest.empty()) {

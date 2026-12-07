@@ -7,6 +7,7 @@
 
 namespace edi {
 class Project;
+struct BraggPdExperiment;
 }
 
 /// Reading a project's linked measured data before a fit, once for every interface (ADR-0130): the app, the command
@@ -24,5 +25,9 @@ namespace edi::online {
 /// downloaded whole (I7).
 void fill_linked_data(Project& project, const std::vector<std::string>& sources, const Transport& transport,
                       const RangeTransport& ranges = {});
+
+/// The name a web-linked file is kept under in its cache entry: the experiment's data file name, else the address's
+/// last segment, else `data`. Every interface keeps and looks it up by this one name.
+std::string linked_cache_name(const BraggPdExperiment& experiment);
 
 }  // namespace edi::online

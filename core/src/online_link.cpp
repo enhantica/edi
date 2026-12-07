@@ -281,6 +281,36 @@ BlockTable block_table_of(std::string_view bytes) {
     return table;
 }
 
+BlockTable file_block_table(const std::string& path) {
+    std::ifstream in(fs::path(path), std::ios::binary);
+    if (!in) throw std::invalid_argument("cannot read " + path);
+    BlockTable table;
+    Sha256Stream whole;
+    std::string buffer(static_cast<std::size_t>(block_size), '\0');
+    while (in) {
+        in.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
+        const auto got = in.gcount();
+        if (got <= 0) break;
+        const std::string_view piece(buffer.data(), static_cast<std::size_t>(got));
+        whole.update(piece);
+        table.blocks.push_back(sha256_hex(piece));
+        table.bytes += static_cast<std::uint64_t>(got);
+    }
+    if (in.bad()) throw std::invalid_argument("cannot read " + path);
+    table.digest = whole.hex();
+    return table;
+}
+
+std::string enroll_blocks(const std::string& digest, const std::string& name, const std::string& path) {
+    const BlockTable table = file_block_table(path);
+    if (table.digest != lower(digest))
+        throw std::invalid_argument(path + " does not match the digest it is linked by");
+    const std::string text = block_table_text(table);
+    const std::string blocks_digest = sha256_hex(text);
+    publish_file(digest, name + ".blocks", blocks_digest, text);
+    return blocks_digest;
+}
+
 std::string block_table_problem(const std::string& text, const DataLink& link) {
     if (link.blocks_digest.empty()) return "the link carries no block-table digest, so it is read whole";
     if (sha256_hex(text) != lower(link.blocks_digest)) return "the block table does not match the link's digest";

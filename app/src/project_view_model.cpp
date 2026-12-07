@@ -61,6 +61,7 @@
 #include "edi/display.hpp"
 #include "edi/edits.hpp"
 #include "edi/fittability.hpp"
+#include "edi/linked_data.hpp"
 #include "edi/online_link.hpp"
 #include "edi/safe_names.hpp"
 #include "edi/io.hpp"
@@ -3417,7 +3418,8 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
                 if (const QString refusal = link_downloaded(read.experiment, origins.front(), path); !refusal.isEmpty())
                     return refuse(refusal);
                 const std::string digest = read.experiment.data_digest;
-                const std::string name = cached_name(read.experiment);
+                const bool web = !read.experiment.data_url.empty();
+                const std::string name = web ? edi::online::linked_cache_name(read.experiment) : cached_name(read.experiment);
                 std::optional<std::string> cached = edi::online::cached_file(digest, name, digest);
                 if (!cached) {
                     const std::string staged = edi::online::staging_file(digest, name);
@@ -3425,6 +3427,9 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
                     cached = edi::online::publish_staged(digest, name, digest, staged);
                 }
                 next.linked_series_file = *cached;
+                // The one full download enrols the address for reads in blocks: its table goes beside the file and
+                // the link names it (ADR-0130 §5), so a later read fetches only the blocks a fit asks for.
+                if (web) read.experiment.data_blocks_digest = edi::online::enroll_blocks(digest, name, *cached);
             }
             read.experiment.data_member = series->signal;
             std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> kept{std::make_shared<edi::BraggPdExperiment>(std::move(read.experiment))};

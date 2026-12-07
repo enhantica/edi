@@ -115,6 +115,12 @@ BlockTable parse_block_table(const std::string& text);
 
 /// The table for `bytes`.
 BlockTable block_table_of(std::string_view bytes);
+/// The table for the file at `path`, read one block at a time; refuses a file it cannot read.
+BlockTable file_block_table(const std::string& path);
+/// Enrols a downloaded file for reads in blocks (ADR-0130 §5): writes its table as `<name>.blocks` into the cache
+/// entry `digest` and answers the table's SHA-256, the link's `blocks_digest`. Refuses a file whose digest is not
+/// `digest`.
+std::string enroll_blocks(const std::string& digest, const std::string& name, const std::string& path);
 
 /// Why `text` may not be used for `link`, or empty: the link must carry a block-table digest, the text must hash to
 /// it, and the table's header must equal the link's size and digest. A table that fails is never read.
