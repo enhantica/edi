@@ -3149,9 +3149,10 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
     return experiment;
 }
 
-// The Ikeda-Carpenter rate times, by crysta's rule: over the experiment's own time-of-flight grid
-// when it has one, else beta_0 alone (and alpha_0 when alpha_1 is 0). Run where an experiment is
-// read and again once its linked data file is.
+// The Ikeda-Carpenter domain, by crysta's rule: the rate times, the widths and slow time over the
+// fast time and the storage, over the experiment's own time-of-flight grid when it has one, else
+// beta_0 alone (and alpha_0 when alpha_1 is 0). Run where an experiment is read and again once its
+// linked data file is.
 static void refuse_ikeda_carpenter_rate_times(const BraggPdExperiment& experiment, const std::string& where) {
     if (experiment.effective_beam_mode() != BeamModeEnum::TIME_OF_FLIGHT ||
         experiment.peak.type.value_or("") != kPeakTofIkedaCarpenter)
@@ -3170,9 +3171,17 @@ static void refuse_ikeda_carpenter_rate_times(const BraggPdExperiment& experimen
     }
     const auto& peak = experiment.peak;
     const auto& instrument = experiment.instrument;
+    // crysta's 14 profile slots, kappa in the fourth (0 when unset, as crysta reads it).
+    const double kappa = peak.storage_kappa.has_value() ? peak.storage_kappa->value : 0.0;
+    const std::array<double, 14> slots{peak.rise_alpha_0.value,          peak.rise_alpha_1.value,
+                                       peak.decay_beta_0.value,          kappa,
+                                       peak.broad_gauss_sigma_0.value,   peak.broad_gauss_sigma_1.value,
+                                       peak.broad_gauss_sigma_2.value,   peak.broad_gauss_size.value,
+                                       peak.broad_gauss_strain.value,    peak.broad_lorentz_gamma_0.value,
+                                       peak.broad_lorentz_gamma_1.value, peak.broad_lorentz_gamma_2.value,
+                                       peak.broad_lorentz_size.value,    peak.broad_lorentz_strain.value};
     if (const std::string domain = crysta::ikeda_carpenter_load_message(
-            peak.rise_alpha_0.value, peak.rise_alpha_1.value, peak.decay_beta_0.value,
-            instrument.setup_twotheta_bank.value, instrument.calib_d_to_tof_offset.value,
+            slots, instrument.setup_twotheta_bank.value, instrument.calib_d_to_tof_offset.value,
             instrument.calib_d_to_tof_linear.value, instrument.calib_d_to_tof_quadratic.value, grid_known,
             tof_min, tof_max);
         !domain.empty())
