@@ -1302,6 +1302,7 @@ Popup {
             footer: EaElements.DialogButtonBox {
                 EaElements.Button {
                     objectName: "assistant.sessionAccountSwitch.switch"
+                    fontIcon: "ed:account"
                     text: qsTr("Switch account")
                     DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
                     onClicked: {
@@ -1318,6 +1319,7 @@ Popup {
                 }
                 EaElements.Button {
                     objectName: "assistant.sessionAccountSwitch.cancel"
+                    fontIcon: "ed:close"
                     text: qsTr("Cancel")
                     DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
                 }
