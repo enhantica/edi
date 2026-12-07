@@ -93,12 +93,51 @@ def test_dead_detector_cell_is_excluded_on_the_products_own_grid(tmp_path):
         )
 
 
+def iso_parent_variants(tmp_path, source):
+    original = gemmi.cif.read_string(source).sole_block()
+    signed = original.find_values('_space_group_symop_magn_operation.xyz')
+    spatial = [gemmi.cif.as_string(value).rsplit(',', 1)[0] for value in signed]
+    parent_item = '_space_group_magn.number_BNS "62.441"'
+    problems = []
+    for label, declaration in (
+        ('symbol', "_space_group.name_H-M_alt 'P n m a'"),
+        ('number', '_space_group.IT_number 62'),
+        ('operators', 'loop_\n_space_group_symop.operation_xyz\n' + '\n'.join(spatial)),
+    ):
+        for with_bns in (False, True):
+            route = f'{label}-{with_bns}'
+            replacement = parent_item + '\n' + declaration if with_bns else declaration
+            try:
+                model = api.Project.load(
+                    ref.project(tmp_path / route, source.replace(parent_item, replacement))
+                )
+            except (OSError, RuntimeError, ValueError) as error:
+                problems.append((route, str(error)))
+                continue
+            for stage in ('save', 'resave'):
+                target = tmp_path / f'{route}-{stage}'
+                model.save_as(target)
+                written = gemmi.cif.read_file(str(target / 'structures/cosio.edi')).sole_block()
+                number = written.find_value('_parent_space_group.IT_number')
+                name = written.find_value('_parent_space_group.name_H-M_alt')
+                if number != '62' and (not name or gemmi.cif.as_string(name) != 'P n m a'):
+                    problems.append((route, stage, 'Pnma parent absent'))
+                if list(written.find_values('_iso_magneticmode_ID')) != ['1', '2', '3', '4']:
+                    problems.append((route, stage, 'four published modes absent'))
+                model = api.Project.load(target)
+    assert not problems, (
+        f'Every CoSiO child declaration retains the ISO parent and modes: {problems}'
+    )
+
+
 @pytest.mark.parametrize('name', ['isodistort.mcif', 'cosio1.mcif'])
 def test_named_magnetic_cif_imports_preserve_moments_and_iso_loops(tmp_path, name):
     source_text = (ref.ROOT / 'cosio' / name).read_text()
     # The experiment names cosio; only the CIF block identifier needs that name.
     text, count = re.subn(r'(?m)^data_(?:isodistort-output)?$', 'data_cosio', source_text, count=1)
     assert count == 1, 'The fixture supplies exactly the structural block being named cosio'
+    if name == 'isodistort.mcif':
+        iso_parent_variants(tmp_path, text)
     root = ref.project(tmp_path / 'input')
     (root / 'structures/cosio.edi').write_text(text)
     model = api.Project.load(root)
