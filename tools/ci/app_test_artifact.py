@@ -17,8 +17,10 @@ from edi_native import git, sha256
 ROOT = Path(__file__).resolve().parents[2]
 ARTIFACT = ROOT / 'build/edi-app-artifact'
 SDK = ROOT / 'build/crysta-prefix-app/share/crysta-sdk/manifest.json'
+APP_HOST = 'build/app/app/edi_app'
+APP_BUILD_MARKER = re.compile(rb'edi-build-commit:([0-9a-f]{40})([^\n]*)\n')
 PROGRAMS = (
-    'build/app/app/edi_app',
+    APP_HOST,
     'build/app/app/edi_app_tests',
     'build/app/app/edi_app_ui_compare',
     'build/app/app/edi_assistant_guard',
@@ -176,11 +178,18 @@ def staged_runtimes() -> list[str]:
     return files
 
 
+def check_app_source(executable: bytes, source: str) -> None:
+    """The watchdog requires the host's own clean build identity before it runs."""
+    if set(APP_BUILD_MARKER.findall(executable)) != {(source.encode('ascii'), b'')}:
+        raise ValueError(f'app artifact host lacks the clean build identity for {source}')
+
+
 def pack(run: str, attempt: str, *, observer: bool) -> None:
     record = identity(run, attempt)
     for name in PROGRAMS:
         if not os.access(ROOT / name, os.X_OK):
             raise ValueError(f'app artifact is missing executable {name}')
+    check_app_source((ROOT / APP_HOST).read_bytes(), record['source'])
     files = [*PROGRAMS, *RECEIPTS, *fonts(), *staged_runtimes()]
     if sys.platform == 'linux':
         files += all_files(DESKTOP)
@@ -246,6 +255,11 @@ def restore(folder: Path, run: str, attempt: str, *, observer: bool) -> None:
         ):
             raise ValueError('app artifact does not contain its exact executable and receipt set')
         check_runtimes({member.name: member.mode for member in members})
+        host = archive.extractfile(APP_HOST)
+        if host is None:
+            raise ValueError('app artifact is missing the app host')
+        with host:
+            check_app_source(host.read(), expected['source'])
         archive.extractall(ROOT, members=members, filter='data')
     print(f'app artifact: restored {record["source"]} from {run}/{attempt}')
 
