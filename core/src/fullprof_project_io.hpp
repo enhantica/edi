@@ -10,7 +10,8 @@ namespace edi::detail {
 std::optional<SpaceGroupSettingName> fullprof_default_space_group(const std::string& symbol);
 Project import_fullprof_project(const std::string& path, const WarningSink& on_warning = {});
 double fullprof_range_tolerance(double value);
-double fullprof_tof_window_area_fraction();
+double native_tof_cutoff_from_fullprof(double cutoff);
+double fullprof_tof_cutoff_from_native(double cutoff);
 double fullprof_powder_scale_in_native_units(const Structure& structure);
 
 struct FullProfRelationDirection {

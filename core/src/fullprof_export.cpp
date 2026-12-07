@@ -411,7 +411,7 @@ void write_setup(std::ostream& out, const Bank& bank, std::size_t index) {
     const auto& instrument = experiment.instrument;
     if (bank.tof()) {
         out << "! Bkpos Wdt Iabscor for Pattern# " << index << '\n'
-            << bank.origin << ' ' << experiment.peak.cutoff_fwhm * detail::fullprof_tof_window_area_fraction() << ' '
+            << bank.origin << ' ' << detail::fullprof_tof_cutoff_from_native(experiment.peak.cutoff_fwhm) << ' '
             << (experiment.absorption.abscor1 ? 2 : 0) << '\n';
     } else {
         out << "! Lambda1 Lambda2 Ratio Bkpos Wdt Cthm muR AsyLim Rpolarz 2nd-muR -> Patt# " << index << '\n'
