@@ -4740,10 +4740,23 @@ bool ProjectViewModel::loadDatasets(ExperimentViewModel* experiment, const QList
         wanted.take_file_name = separate;
         order.reads.push_back(std::move(wanted));
     };
+    // One HDF5 file of a series of patterns: its first point is read by the job like any file, so the popup asks for
+    // what it lacks before its route copies or links it (the route reads the same file).
+    const bool series = [&] {
+        if (files.size() != 1 || origins.size() > 1 || !edi::nexus::has_hdf5_extension(files.front().toLocalFile().toStdString()))
+            return false;
+        try {
+            return edi::nexus::layout(files.front().toLocalFile().toStdString()).shape.size() == 2;
+        } catch (const std::exception&) {
+            return false;  // the route reads it and says why
+        }
+    }();
     if (replacing && files.size() == 1 && !asScan) {
         read(files.front().toLocalFile(), false);
     } else if (!asScan) {
         for (const QUrl& file : files) read(file.toLocalFile(), true);
+    } else if (series && project.experiments.size() == 1) {
+        read(files.front().toLocalFile(), false);
     } else if (project.experiments.size() != 1 || (!copy && !origins.isEmpty()) ||
                (copy && files.size() == 1 && edi::nexus::has_hdf5_extension(files.front().toLocalFile().toStdString()))) {
         // Read now: several experiments, a linked download, or one HDF5 file, a series whose own route copies it
