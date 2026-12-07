@@ -271,6 +271,16 @@
    "weight": 400
   },
   {
+   "char": "·",
+   "code": "U+00B7",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "app/src/project_view_model.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "¹",
    "code": "U+00B9",
    "font": "Edi Sans",

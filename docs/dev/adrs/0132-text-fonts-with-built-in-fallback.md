@@ -31,10 +31,13 @@ Turn off font merging and resolve the selected face before shaping text. Uncover
 draw as the bundled face's missing-glyph box. The project name stays intact and the field explains
 the boxes when they appear. Assistant math uses the bundled text faces and the Edi Formula
 faces derived from XITS. The renamed formula faces avoid matching an installed copy of XITS.
-Math drawing and measurement resolve the face after setting its weight and size.
+Math drawing and measurement check coverage in the final styled face, then try the bundled
+math face at the requested style and in Regular. The parser recognizes the same named
+instructions regardless of the installed fonts.
 
-The glyph census follows authored text through the light-font bindings and checks the physical
-faces for coverage.
+The glyph census follows QML bindings and the authored parts of native messages to check the
+face that draws each placeholder. User-entered text and filenames can still contain characters
+outside the bundled coverage.
 `pixi run --locked -e font-tools check-fallback-fonts` checks the committed files against their
 source faces.
 

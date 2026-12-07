@@ -645,10 +645,14 @@ JKQTMATHTEXT_LIB_EXPORT qreal JKQTMathTextGetFontLeading(const QFont &fm,  QPain
 JKQTMATHTEXT_LIB_EXPORT qreal JKQTMathTextGetFontLineSpacing(const QFont &fm,  QPaintDevice *pd);
 
 
+JKQTMATHTEXT_LIB_EXPORT QFont JKQTMathTextResolveFont(const QFont& font, const QPaintDevice* device = nullptr);
+JKQTMATHTEXT_LIB_EXPORT bool JKQTMathTextFontCovers(const QFont& font, const QString& text);
+JKQTMATHTEXT_LIB_EXPORT QFont JKQTMathTextFallbackFont(const JKQTMathTextEnvironment& env, const JKQTMathText* parent,
+                                                     const QPaintDevice* device, bool regular = false);
+
 /** \brief returns a copy of \a f, but with the italic-property set to \c false
  *  \ingroup jkqtmathtext_tools
  */
-JKQTMATHTEXT_LIB_EXPORT QFont JKQTMathTextResolveFont(const QFont& font, const QPaintDevice* device = nullptr);
 JKQTMATHTEXT_LIB_EXPORT QFont JKQTMathTextGetNonItalic(const QFont& f);
 
 

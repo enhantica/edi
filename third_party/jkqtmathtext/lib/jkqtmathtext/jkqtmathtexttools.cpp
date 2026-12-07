@@ -28,6 +28,7 @@
 #include <QDebug>
 #include <QFontDatabase>
 #include <QFontInfo>
+#include <QRawFont>
 #include <QApplication>
 #include <QFont>
 #include <QReadWriteLock>
@@ -1171,6 +1172,27 @@ QFont JKQTMathTextResolveFont(const QFont& font, const QPaintDevice* device)
     // Bind the packaged engine before an unsupported script reaches layout.
     (void)QFontMetricsF(resolved).height();
     return resolved;
+}
+
+bool JKQTMathTextFontCovers(const QFont& font, const QString& text)
+{
+    if (text.isEmpty()) return false;
+    const auto raw = QRawFont::fromFont(font);
+    for (const auto code : text.toUcs4()) {
+        if (!raw.supportsCharacter(code)) return false;
+    }
+    return true;
+}
+
+QFont JKQTMathTextFallbackFont(const JKQTMathTextEnvironment& env, const JKQTMathText* parent,
+                              const QPaintDevice* device, bool regular)
+{
+    QFont font = env.exchangedFontFor(MTEFallbackSymbols).getFont(parent);
+    if (regular) {
+        font.setBold(false);
+        font.setItalic(false);
+    }
+    return JKQTMathTextResolveFont(font, device);
 }
 
 QFont JKQTMathTextGetNonItalic(const QFont &font)

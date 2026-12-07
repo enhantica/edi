@@ -263,22 +263,50 @@ def qml_strings(text: str) -> Iterator[tuple[str, str | None]]:
         yield decoded(match[0]), family
 
 
-# Native sources reached from the QML bindings of the light faces. The correlation model uses
-# its translated status and refusal strings as the placeholder. Project names and scan error
-# details are supplied at runtime and use the bundled face's missing-glyph box.
+# Follow the native producers of each light-text property. Read literals at their origin,
+# so a status assembled with a filename or an exception still has its authored parts checked.
 NATIVE_TEXT_BINDINGS = {
-    'panel.assistant.connectionLabel': (
-        'app/src/assistant_view_model.cpp',
-        r'\bQString AssistantViewModel::connectionLabel\(\) const\b',
-    ),
-    'chart.correlations.emptyText': ('app/src/correlation_view_model.cpp', None),
+    ('app/qml/Components/AssistantPanel.qml', 'panel.assistant.connectionLabel'): {
+        'app/src/assistant_view_model.cpp': (r'\bAssistantViewModel::connectionLabel\(',),
+    },
+    ('app/qml/Components/CorrelationChart.qml', 'chart.correlations.emptyText'): {
+        'app/src/correlation_view_model.cpp': (),
+        'app/src/project_view_model.cpp': (
+            r'\bProjectViewModel::syncCorrelations\(',
+            r'\bProjectViewModel::seriesVariable\(',
+            r'\bProjectViewModel::pointName\(',
+        ),
+        'core/src/adapter.cpp': (r'\bstd::string scan_target_unit\(',),
+    },
+    ('app/qml/Components/ScanViewChart.qml', 'chart.scan.error'): {
+        'app/src/scan_view_model.cpp': (
+            r'\bScanViewModel::readNext\(',
+            r'\bScanViewModel::deliver\(',
+        ),
+        'core/src/adapter.cpp': (
+            r'\bPdDataBase read_scan_dataset\(',
+            r'\bSeriesRowPattern series_row_pattern\(',
+            r'\bSeriesPointCheck series_point_check\(',
+            r'\bstd::vector<double> series_point_scales\(',
+            r'\bbool scan_state_present\(',
+            r'\bpoint_experiment_rows\(',
+            r'\bSeriesBankRule::refusal\(',
+            r'double>> point_experiment_cells\(',
+            r'double>> series_experiment_d\(',
+        ),
+        'crysta:src/core/sequential_files.hpp': (
+            r'\bScanColumns read_scan_columns\(',
+            r'\bPdDataBase read_scan_data\(',
+        ),
+        'crysta:src/core/series_header.cpp': (r'\bSeriesRowRule::refusal\(',),
+        'crysta:src/core/series_layout.cpp': (
+            r'\bstd::string series_row_refusal\(',
+            r'\bstd::string derived_tail_refusal\([^)]*\bend\)',
+            r'\bstd::string factor_tail_refusal\(',
+        ),
+    },
 }
-RUNTIME_TEXT_BINDINGS = {
-    'tab.project.name',
-    'nameInput.text',
-    'chart.scan.error',
-    'defaultInfo',  # Checked at the owning ContentPage instances.
-}
+RUNTIME_TEXT_BINDINGS = {('app/qml/Pages/Project/DescriptionTab.qml', 'tab.project.name')}
 QML_TEXT_BINDING = re.compile(
     r'(?m)(?:^|(?<=[{;]))([ 	]*)'
     r'(?:(?:readonly\s+)?property\s+\w+\s+)?'
@@ -329,61 +357,151 @@ def text_references(expression: str) -> set[str]:
     return references
 
 
-def native_binding_sources(reference: str) -> Iterator[tuple[str, str]]:
-    """Read the authored strings of a native property that supplies a light text item."""
-    path, getter = NATIVE_TEXT_BINDINGS[reference]
-    text = strip_comments((ROOT / path).read_text(encoding='utf-8'), cpp=True)
-    if getter:
-        match = re.search(getter, text)
-        if match is None:
-            raise ValueError(f'{path}: cannot find the font census source for {reference}')
-        text = block(text, match.start())
-    yield from ((path, value) for value in cpp_strings(text))
+def cpp_display_strings(text: str) -> Iterator[str]:
+    """Decode literal and numeric character expressions on the same source surface."""
+    yield from cpp_strings(text)
+    yield from (chr(int(match[1], 16)) for match in QCHAR.finditer(text))
+
+
+def native_binding_sources(binding: tuple[str, str]) -> Iterator[tuple[str, str]]:
+    """Read the authored strings upstream of a native placeholder property."""
+    for site, producers in NATIVE_TEXT_BINDINGS[binding].items():
+        if site.startswith('crysta:'):
+            path = crysta_source() / site.removeprefix('crysta:')
+        else:
+            path = ROOT / site
+        text = strip_comments(path.read_text(encoding='utf-8'), cpp=True)
+        if not producers:
+            yield from ((site, value) for value in cpp_display_strings(text))
+        for producer in producers:
+            match = re.search(producer, text)
+            if match is None:
+                raise ValueError(f'{site}: missing font census producer {producer!r}')
+            yield from ((site, value) for value in cpp_display_strings(block(text, match.start())))
+
+
+def qml_scopes(text: str) -> tuple[dict[int, int], dict[int, int]]:
+    """Index brace ownership and end offsets for QML bindings."""
+    owners = {-1: -1}
+    ends = {-1: len(text)}
+    stack = [-1]
+    masked = mask_literals(text)
+    for match in re.finditer(r'[{}]', masked):
+        offset = match.start()
+        if match[0] == '{':
+            owners[offset] = stack[-1]
+            stack.append(offset)
+        elif len(stack) > 1:
+            ends[stack.pop()] = offset
+    return owners, ends
+
+
+def qml_owner(offset: int, ends: dict[int, int]) -> int:
+    """Find the smallest scope containing a binding."""
+    return max(start for start, end in ends.items() if start <= offset <= end)
+
+
+def qml_components(text: str, owners: dict[int, int]) -> dict[int, int]:
+    """Group IDs within their own QML component, including inline components."""
+    components = {-1: -1}
+    masked = mask_literals(text)
+    for scope, parent in owners.items():
+        prefix = masked[masked.rfind('\n', 0, scope) + 1 : scope]
+        if parent == -1 or re.search(r'\b(?:Component|component\s+\w+\s*:\s*[\w.]+)\s*$', prefix):
+            components[scope] = scope
+        else:
+            components[scope] = components[parent]
+    return components
+
+
+def local_binding(
+    ref: str,
+    scope: int,
+    owners: dict[int, int],
+    components: dict[int, int],
+    ids: dict[tuple[int, str], list[int]],
+    definitions: dict[tuple[int, str], list[str]],
+) -> tuple[int, list[str]]:
+    """Resolve the actual object of a qualified property, or its lexical owner."""
+    qualifier, dot, name = ref.rpartition('.')
+    if dot:
+        if qualifier == 'parent':
+            target = owners[scope]
+            return target, definitions.get((target, name), [])
+        while scope != -1:
+            candidates = ids.get((components[scope], qualifier), [])
+            if candidates:
+                target = candidates[0]
+                return target, definitions.get((target, name), []) if len(candidates) == 1 else []
+            scope = owners[components[scope]]
+        return -1, []
+    while scope != -1:
+        candidates = definitions.get((scope, name), [])
+        if candidates:
+            return scope, candidates
+        scope = owners[scope]
+    return -1, []
 
 
 def bound_qml_strings(path: Path) -> Iterator[tuple[str, str, str]]:
-    """Carry the drawing face through aliases and native properties of the light text items."""
+    """Carry the drawing face through its correctly scoped QML and native sources."""
     relative = path.relative_to(ROOT).as_posix()
     text = strip_comments(path.read_text(encoding='utf-8'))
     regions = qml_font_regions(text)
     if not regions:
         return
-    bindings = list(qml_bindings(text))
+    owners, ends = qml_scopes(text)
+    components = qml_components(text, owners)
     definitions = {}
-    for name, _, value in bindings:
-        definitions.setdefault(name, []).append(value)
-    for name, start, expression in bindings:
+    ids = {}
+    bindings = []
+    for name, start, value in qml_bindings(text):
+        scope = qml_owner(start, ends)
+        bindings.append((name, start, scope, value))
+        definitions.setdefault((scope, name), []).append(value)
+        if name == 'id':
+            ids.setdefault((components[scope], value.strip()), []).append(scope)
+    for name, start, scope, expression in bindings:
         if name not in {'text', 'placeholderText', 'defaultInfo'}:
             continue
         for left, right, role in regions:
-            if left <= start < right:
-                for source, value in bound_values(expression, definitions, relative):
-                    yield source, value, role
+            if not left <= start < right:
+                continue
+            if name != 'defaultInfo' and text.index('{', left) != scope:
+                continue
+            for source, value in bound_values(
+                expression, scope, owners, components, ids, definitions, relative
+            ):
+                yield source, value, role
 
 
 def bound_values(
-    expression: str, definitions: dict[str, list[str]], path: str
+    expression: str,
+    scope: int,
+    owners: dict[int, int],
+    components: dict[int, int],
+    ids: dict[tuple[int, str], list[int]],
+    definitions: dict[tuple[int, str], list[str]],
+    path: str,
 ) -> Iterator[tuple[str, str]]:
     """Resolve local aliases and declared native text sources without evaluating QML."""
-    pending = [expression]
+    pending = [(scope, expression)]
     seen = set()
     while pending:
-        value = pending.pop()
-        if value in seen:
+        owner, value = pending.pop()
+        if (owner, value) in seen:
             continue
-        seen.add(value)
+        seen.add((owner, value))
         yield from ((path, decoded(match[0])) for match in LITERAL.finditer(value))
         for ref in text_references(value):
-            if ref in RUNTIME_TEXT_BINDINGS:
-                continue
-            if ref in NATIVE_TEXT_BINDINGS:
-                yield from native_binding_sources(ref)
-                continue
-            leaf = ref.rsplit('.', 1)[-1]
-            candidates = definitions.get(leaf, [])
-            if len(candidates) != 1:
+            target, candidates = local_binding(ref, owner, owners, components, ids, definitions)
+            binding = (path, ref)
+            if len(candidates) == 1:
+                pending.append((target, candidates[0]))
+            elif binding in NATIVE_TEXT_BINDINGS:
+                yield from native_binding_sources(binding)
+            elif binding not in RUNTIME_TEXT_BINDINGS:
                 raise ValueError(f'{path}: declare the font census source of {ref!r}')
-            pending.extend(candidates)
 
 
 def authored_strings(path: Path) -> Iterator[tuple[str, str | None]]:
@@ -393,8 +511,7 @@ def authored_strings(path: Path) -> Iterator[tuple[str, str | None]]:
     if path.suffix == '.qml':
         yield from qml_strings(text)
     elif cpp:
-        yield from ((value, None) for value in cpp_strings(text))
-        yield from ((chr(int(match[1], 16)), None) for match in QCHAR.finditer(text))
+        yield from ((value, None) for value in cpp_display_strings(text))
     else:
         yield from ((decoded(match[0]), None) for match in LITERAL.finditer(text))
 

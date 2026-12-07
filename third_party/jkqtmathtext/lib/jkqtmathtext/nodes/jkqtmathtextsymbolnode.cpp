@@ -28,8 +28,6 @@
 #include <cmath>
 #include <QFontMetricsF>
 #include <QDebug>
-#include <QFontDatabase>
-#include <QFontInfo>
 #include <QApplication>
 #include <QFont>
 
@@ -792,22 +790,6 @@ const QHash<QString, JKQTMathTextSymbolNode::SymbolFullProps> &JKQTMathTextSymbo
         addGreekLetterVariants_WinSymbol_Unicode_Html(symbols, "Psi", "Y", QChar(0x3A8),"&Psi;");
 
 
-        /**************************************************************************************
-         * SYMBOLS from special fonts
-         **************************************************************************************/
-    #if (QT_VERSION<QT_VERSION_CHECK(6, 0, 0))
-            QFontDatabase fdb;
-            const auto fonts=fdb.families();
-    #else
-            const auto fonts=QFontDatabase::families();
-    #endif
-        if (fonts.contains("Wingdings")) {
-            { auto s=SymbolFullProps("Wingdings", QChar(0x46));
-            symbols["lefthand"]=s; symbols["HandRight"]=s;}
-            { auto s=SymbolFullProps("Wingdings", QChar(0x45));
-            symbols["righthand"]=s; symbols["HandLeft"]=s;}
-        }
-
         return symbols;
     }();
     return s_symbols;
@@ -1145,81 +1127,50 @@ JKQTMathTextSymbolNode::SymbolFullProps &JKQTMathTextSymbolNode::SymbolFullProps
 
 QPair<QFont, JKQTMathTextSymbolNode::SymbolProps> JKQTMathTextSymbolNode::SymbolFullProps::getDrawingData(JKQTMathTextEnvironment currentEv, JKQTMathText* parent, QPainter& painter) const
 {
-    //qDebug()<<"    ---------------------";
-    SymbolProps outProps;
-    QFont outFont;
-    const JKQTMathTextFontEncoding currentEnc=currentEv.getFontEncoding(parent);
-    const QFont currentFont=JKQTMathTextResolveFont(currentEv.getFont(parent), painter.device());
-    const QFontMetricsF currentFM(currentFont, painter.device());
-    const QFont fallbackSymbolsFont=JKQTMathTextResolveFont(currentEv.exchangedFontFor(MTEFallbackSymbols).getFont(parent), painter.device());
-    const JKQTMathTextFontEncoding fallbackSymbolsFontEnc=parent->getFontEncodingFallbackFontSymbols();
-    const QFontMetricsF fallbackSymbolsFM(fallbackSymbolsFont, painter.device());
-    const QChar chFallbackSym=props.value(fallbackSymbolsFontEnc, SymbolProps()).getSymbolSingleChar();
+    using Drawing = QPair<QFont, SymbolProps>;
+    const auto candidate = [&](const JKQTMathTextEnvironment& env, const SymbolProps& prop, bool regular = false) {
+        QFont font = env.getFont(parent);
+        if (prop.fontScalingFactor != 1) {
+            if (font.pixelSize() > 0)
+                font.setPixelSize(qMax(1, qRound(font.pixelSize() * prop.fontScalingFactor)));
+            else
+                font.setPointSizeF(font.pointSizeF() * prop.fontScalingFactor);
+        }
+        if (has(prop.flags, ItalicOn)) font.setItalic(true);
+        if (has(prop.flags, ItalicOff)) font.setItalic(false);
+        if (has(prop.flags, BoldOn)) font.setBold(true);
+        if (has(prop.flags, BoldOff)) font.setBold(false);
+        if (regular) {
+            font.setBold(false);
+            font.setItalic(false);
+        }
+        return Drawing(JKQTMathTextResolveFont(font, painter.device()), prop);
+    };
+    const auto covers = [](const Drawing& drawing) {
+        return JKQTMathTextFontCovers(drawing.first, drawing.second.symbol);
+    };
 
-    if (fontType==MTECustomFont) {
-        //qDebug()<<"      ==>1 fontType==MTECustomFont";
-        currentEv.customFontName=customFontFamily;
-        currentEv.font=MTECustomFont;
-        outProps=getProps(MTFEUnicode, outProps);
-    } else if (fontType==MTEFallbackSymbols) {
-        //qDebug()<<"      ==>2 fontType==MTEFallbackSymbols";
-        if (!chFallbackSym.isNull() && fallbackSymbolsFM.inFont(chFallbackSym)) {
-            //qDebug()<<"      ==>2.1 !chFallbackSym.isNull() && fallbackSymbolsFM.inFont(chFallbackSym)";
-            currentEv.font=MTEFallbackSymbols;
-            outProps=getProps(fallbackSymbolsFontEnc, outProps);
-        } else {
-            //qDebug()<<"      ==>2.2 else";
-            outProps=getProps(currentEnc, outProps);
-        }
-    } else if (fontType==MTECurrentFont) {
-        //qDebug()<<"      ==>2 fontType==MTECurrentFont";
-        JKQTMathTextFontEncoding localEnc=currentEnc;
-        outProps=getProps(currentEnc, outProps, &localEnc);
+    auto primary = currentEv;
+    if (fontType != MTECurrentFont) primary.font = fontType;
+    if (fontType == MTECustomFont) primary.customFontName = customFontFamily;
+    const auto encoding = primary.getFontEncoding(parent);
+    const auto preferred = candidate(primary, getProps(encoding, SymbolProps()));
+    if (covers(preferred)) return preferred;
 
-        const QChar chLocal=outProps.getSymbolSingleChar();
-        bool foundConfig=false;
-        if (outProps.symbol.size()>1 ||(!chLocal.isNull() && currentFM.inFont(chLocal))) {
-            foundConfig=true;
-        } else if (localEnc!=MTFEStandard && props.contains(MTFEStandard)) {
-            outProps=props[MTFEStandard];
-            const QChar chStd=outProps.getSymbolSingleChar();
-            if (outProps.symbol.size()>1 || (!chStd.isNull() && currentFM.inFont(chStd))) {
-                foundConfig=true;
-            }
-        }
-        if (!foundConfig && !chFallbackSym.isNull() && fallbackSymbolsFM.inFont(chFallbackSym)) {
-            //qDebug()<<"          ==>2.1.1 !chFallbackSym.isNull() && fallbackSymbolsFM.inFont(chFallbackSym)";
-            outProps=props[fallbackSymbolsFontEnc];
-            currentEv.font=MTEFallbackSymbols;
-            foundConfig=true;
-        }
-        if (!foundConfig) {
-            currentEv.font=MTECurrentFont;
-            outProps=getProps(currentEnc, outProps, &localEnc);
-        }
-    } else {
-        //qDebug()<<"      ==>3 else";
-        currentEv.font=fontType;
-        outProps=getProps(currentEv.getFontEncoding(parent), outProps);
-        const QFont localFont=JKQTMathTextResolveFont(currentEv.getFont(parent), painter.device());
-        const QFontMetricsF localFM(localFont, painter.device());
-        const QChar chLocal=outProps.getSymbolSingleChar();
+    // Apply each representation's style flags before asking its actual face for coverage.
+    const auto fallback = currentEv.exchangedFontFor(MTEFallbackSymbols);
+    const auto mathProps = getProps(fallback.getFontEncoding(parent), SymbolProps());
+    const auto styledMath = candidate(fallback, mathProps);
+    if (covers(styledMath)) return styledMath;
+    const auto regularMath = candidate(fallback, mathProps, true);
+    if (covers(regularMath)) return regularMath;
 
-        if (!chLocal.isNull() && !localFM.inFont(chLocal) && fallbackSymbolsFM.inFont(chFallbackSym)) {
-            //qDebug()<<"      ==>3.1 !chLocal.isNull() && !localFM.inFont(chLocal) && fallbackSymbolsFM.inFont(chFallbackSym)";
-            currentEv.font=MTEFallbackSymbols;
-            outProps=getProps(fallbackSymbolsFontEnc, outProps);
-        }
+    if (encoding != MTFEStandard && props.contains(MTFEStandard)) {
+        const auto standard = candidate(primary, props.value(MTFEStandard));
+        if (covers(standard)) return standard;
     }
-
-
-    outFont=currentEv.getFont(parent);
-    if (outProps.fontScalingFactor!=1) outFont.setPointSizeF(outFont.pointSizeF()*outProps.fontScalingFactor);
-    if (has(outProps.flags, ItalicOn)) outFont.setItalic(true);
-    if (has(outProps.flags, ItalicOff)) outFont.setItalic(false);
-    if (has(outProps.flags, BoldOn)) outFont.setBold(true);
-    if (has(outProps.flags, BoldOff)) outFont.setBold(false);
-    return QPair<QFont, SymbolProps>(JKQTMathTextResolveFont(outFont, painter.device()), outProps);
+    if (preferred.second.symbol.isEmpty()) return regularMath;
+    return preferred;
 }
 
 JKQTMathTextSymbolNode::NodeSize::NodeSize():

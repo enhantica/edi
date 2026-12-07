@@ -236,7 +236,6 @@ double JKQTMathTextDecoratedNode::draw(QPainter& painter, double x, double y, JK
     auto cs=getChild()->getSize(painter, ev);
     const double cDescent=cs.overallHeight-cs.baselineHeight;
     const QFont font=JKQTMathTextResolveFont(ev.getFont(parentMathText), painter.device());
-    const QFontMetricsF fm(font, painter.device());
     const double width_X=JKQTMathTextGetBoundingRect(font,"X",painter.device()).width();
     const double width_x=JKQTMathTextGetBoundingRect(font,"x",painter.device()).width();
     const double width_dot=JKQTMathTextGetBoundingRect(font,".",painter.device()).width()/2.0;
@@ -282,44 +281,24 @@ double JKQTMathTextDecoratedNode::draw(QPainter& painter, double x, double y, JK
 
     double xnew=getChild()->draw(painter, x, y, ev);
 
-    auto fDrawFontAccent=[&](QChar aDirect=QChar(), QChar aFallback=QChar()) -> bool {
-        if (!aDirect.isNull() && fm.inFont(aDirect)) {
-            painter.save(); auto __finalpaint=JKQTPFinally([&painter]() {painter.restore();});
-            const QRectF tbra=JKQTMathTextGetTightBoundingRect(font, aDirect, painter.device());
-            painter.translate(decotop_xcenter-tbra.width()/2.0, (deco_ytopcenter+deco_ytoptop)/2.0);
-            //painter.setPen("red");
-            //painter.drawEllipse(0-2,0-2,4,4);
-            painter.translate(-tbra.x(), -tbra.y());
-            //painter.setPen("magenta");
-            //painter.drawEllipse(0-2,0-2,4,4);
-            if (tbra.width()>0 && tbra.height()>0) {
-                painter.setFont(font);
-                painter.drawText(0,0,aDirect);
-                //painter.setPen("blue");
-                //painter.drawRect(tbra);
-                //painter.drawEllipse(0-2,0-2,4,4);
-                return true;
-            }
-        }
-        if (!aFallback.isNull() && fm.inFont(aFallback)) {
-            painter.save(); auto __finalpaint=JKQTPFinally([&painter]() {painter.restore();});
-            const QRectF tbra=JKQTMathTextGetTightBoundingRect(font, aFallback, painter.device());
-            painter.translate(decotop_xcenter-tbra.width()/2.0, (deco_ytopcenter+deco_ytoptop)/2.0);
-            //painter.setPen("yellow");
-            //painter.drawEllipse(0-2,0-2,4,4);
-            painter.translate(-tbra.x(), -tbra.y());
-            //painter.setPen("cyan");
-            //painter.drawEllipse(0-2,0-2,4,4);
-            if (tbra.width()>0 && tbra.height()>0) {
-                painter.setFont(font);
-                painter.drawText(0,0,aFallback);
-                //painter.setPen("green");
-                //painter.drawRect(tbra);
-                //painter.drawEllipse(0-2,0-2,4,4);
-                return true;
-            }
-        }
-        return false;
+    const auto drawAccent = [&](const QFont& face, QChar character) {
+        if (character.isNull() || !JKQTMathTextFontCovers(face, QString(character))) return false;
+        const QRectF bounds=JKQTMathTextGetTightBoundingRect(face, character, painter.device());
+        if (bounds.width()<=0 || bounds.height()<=0) return false;
+        painter.save();
+        const auto restore=JKQTPFinally([&painter]() { painter.restore(); });
+        painter.setFont(face);
+        painter.translate(decotop_xcenter-bounds.width()/2.0, (deco_ytopcenter+deco_ytoptop)/2.0);
+        painter.translate(-bounds.x(), -bounds.y());
+        painter.drawText(0, 0, character);
+        return true;
+    };
+    const auto fDrawFontAccent = [&](QChar direct=QChar(), QChar alternate=QChar()) {
+        if (drawAccent(font, direct) || drawAccent(font, alternate)) return true;
+        const QFont styled=JKQTMathTextFallbackFont(ev, parentMathText, painter.device());
+        if (drawAccent(styled, direct) || drawAccent(styled, alternate)) return true;
+        const QFont regular=JKQTMathTextFallbackFont(ev, parentMathText, painter.device(), true);
+        return drawAccent(regular, direct) || drawAccent(regular, alternate);
     };
 
     if (decoration==MTDvec) {

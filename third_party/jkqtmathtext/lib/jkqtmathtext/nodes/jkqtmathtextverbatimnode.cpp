@@ -204,15 +204,14 @@ JKQTMathTextVerbatimNode::LayoutInfo JKQTMathTextVerbatimNode::calcLayout(QPaint
 
 QString JKQTMathTextVerbatimNode::textTransform(const QString &text, const JKQTMathTextEnvironment &currentEv) const
 {
-    QFont f=currentEv.getFont(parentMathText);
-    const QFontMetricsF fm(f);
+    const QFont font=currentEv.getFont(parentMathText);
 
     QString spRep=QChar(0xB7);
-    if (!fm.inFont(spRep[0])) {
+    if (!JKQTMathTextFontCovers(font, spRep)) {
         spRep=QChar(0x2423);
     }
     QString tabRep=QString(tabSize,QChar(0x2192));
-    if (!fm.inFont(tabRep[0])) {
+    if (!JKQTMathTextFontCovers(font, QString(QChar(0x2192)))) {
         spRep=QString(tabSize,QChar(0xAC));
     }
 
