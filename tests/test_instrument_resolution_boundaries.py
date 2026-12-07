@@ -66,9 +66,9 @@ def test_pdcif_calibration_items_belong_to_the_coefficient_rows(tmp_path, item, 
     assert bank.instrument.calib_d_to_tof_linear.value == before
 
 
-@pytest.mark.parametrize('family', ['cw', 'tof', 'tof-gaussian'])
+@pytest.mark.parametrize('family', ['cw', 'cw-fcj', 'tof', 'tof-gaussian'])
 def test_fullprof_export_pairs_native_table_and_pcr(tmp_path, family):
-    tof = family != 'cw'
+    tof = family.startswith('tof')
     if tof:
         fields = native.TOF_TABLE | native.TOF_RATES | native.TOF_WIDTHS
         knots = native.TOF_KNOTS
@@ -79,13 +79,16 @@ def test_fullprof_export_pairs_native_table_and_pcr(tmp_path, family):
             | {
                 '_scattering_source.xray_form_factor': 'it1992',
                 '_scattering_source.xray_dispersion': 'sasaki1989',
-                '_peak.type': 'cwl-tch-pseudo-voigt-fcj',
-                '_peak.asym_fcj_1': 0.02,
-                '_peak.asym_fcj_2': 0.03,
                 native.RATIO: 0,
                 '_instrument.setup_polarization_coefficient': 0,
             }
         )
+        if family == 'cw-fcj':
+            fields |= {
+                '_peak.type': 'cwl-tch-pseudo-voigt-fcj',
+                '_peak.asym_fcj_1': 0.02,
+                '_peak.asym_fcj_2': 0.03,
+            }
         knots = native.CW_KNOTS | {'centre_shift': (0, 0)}
     fields |= native.sample_terms(tof)
     if family == 'tof-gaussian':
@@ -122,7 +125,11 @@ def test_fullprof_export_pairs_native_table_and_pcr(tmp_path, family):
     readback = edi.Project.load(str(pcr))
     assert len(readback.experiments) == 1
     _assert_same_profile(project, readback, tof=tof)
-    if not tof:
+    saved = tmp_path / 'saved'
+    readback.save_as(str(saved))
+    readback = edi.Project.load(str(saved))
+    _assert_same_profile(project, readback, tof=tof)
+    if family == 'cw-fcj':
         peak = readback.experiment.peak
         assert peak.asym_fcj_1.value == pytest.approx(0.02)
         assert peak.asym_fcj_2.value == pytest.approx(0.03)

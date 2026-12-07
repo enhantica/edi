@@ -77,6 +77,8 @@ resolution tables, the instrument file record, corrections and the TOF crossover
      tag its reader had to fill in) stays the experiment's own value and leaves the fit. Any other is the file's own
      value, out of the fit: 0 for the epithermal reciprocal (never drawn), under the crossover law for the polynomial
      quadratic and rates, and for the second wavelength's ratio of a file stating one line.
+     A profile without a wavelength retains the receiver's pair. An X-ray bank with no second line
+     has the native reader's zero pair.
    Every reader decodes a value the same way (`instrument_text::decode`), with the quote bit the source gave it: a
    number, signed or not, its standard uncertainty in brackets dropped; absent (nothing there); or unknown (an
    unquoted `?` or `.`). A quoted `'?'` is text, and empty brackets, which mark a refined value in edi's own files, are

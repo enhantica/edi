@@ -1149,6 +1149,19 @@ void swap_in(ExperimentBase& experiment, const InstrumentProfile& profile) {
         }
         parameter->placeholder = shown.contains(parameter) ? found->second->placeholder : placeholder;
     }
+    if (experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH &&
+        experiment.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY) {
+        // Match the native reader's zero pair for an X-ray bank with no second line.
+        const auto single_line_default = [](OptionalParameter& slot, const ParameterSpec& spec) {
+            if (slot) return;
+            Parameter zero;
+            zero.spec = &spec;
+            zero.uncertainty = std::nullopt;
+            slot = zero;
+        };
+        single_line_default(experiment.instrument.setup_wavelength_2, spec::instrument_wavelength_2);
+        single_line_default(experiment.instrument.setup_wavelength_2_to_1_ratio, spec::instrument_wavelength_2_to_1_ratio);
+    }
     std::vector<std::shared_ptr<PeakTableRow>> table;
     for (const auto& row : part.peak_table) table.push_back(std::make_shared<PeakTableRow>(*row));
     experiment.peak_table.assign(std::move(table));
@@ -1218,6 +1231,13 @@ InstrumentProfile profile_of(const InstrumentBank& bank) {
                            : slot == &instrument.calib_sample_displacement    ? &spec::instrument_sample_displacement
                                                                               : &spec::instrument_sample_transparency;
         profile.kept[spec->edi_names[0]] = InstrumentProfile::Keep::own;
+    }
+    // A profile without a wavelength leaves the receiver's wavelength pair in place.
+    if (!tof && !states(instrument.setup_wavelength)) {
+        if (!states(instrument.setup_wavelength_2))
+            profile.kept[spec::instrument_wavelength_2.edi_names[0]] = InstrumentProfile::Keep::own;
+        if (!states(instrument.setup_wavelength_2_to_1_ratio))
+            profile.kept[spec::instrument_wavelength_2_to_1_ratio.edi_names[0]] = InstrumentProfile::Keep::own;
     }
     for (OptionalParameter* correction : instrument_corrections(part)) correction->reset();
     return profile;
