@@ -1129,6 +1129,43 @@ static void save_project_advancing_last_modified(edi::Project& self,
     edi::adopt_saved_project(self, directory);
 }
 
+// A save to one file (.zip or .h5): the project is written to `stage` with last_modified advanced, the archive is
+// published from it, and only then does the project take what was written and work from `stage`. A refusal at
+// either step restores last_modified and removes the stage, so the project and the archive stay as they were.
+static void save_archive_then_adopt(edi::Project& self, const std::string& stage, const std::string& archive) {
+    const std::string previous = self.metadata.last_modified;
+    self.metadata.update_last_modified();
+    try {
+        edi::save_project(self, stage);
+        edi::write_project_archive(stage, archive);
+    } catch (...) {
+        self.metadata.last_modified = previous;
+        edi::remove_archive_directory(stage);
+        throw;
+    }
+    edi::adopt_saved_project(self, stage);
+    self.path = stage;
+    self.metadata.path = stage;
+    self.archive = archive;
+}
+
+// Rewrite the archive a project was opened from or saved to: staged on a copy of the folder it works in, which keeps
+// the files the save does not write (copied data, reports).
+static void resave_archive(edi::Project& self) {
+    const std::string stage = edi::fresh_archive_directory("save");
+    try {
+        std::filesystem::copy(std::filesystem::path(self.path), std::filesystem::path(stage),
+                              std::filesystem::copy_options::recursive | std::filesystem::copy_options::overwrite_existing);
+    } catch (...) {
+        edi::remove_archive_directory(stage);
+        throw;
+    }
+    const std::string old = self.path;
+    save_archive_then_adopt(self, stage, self.archive);
+    // The stage holds everything the old folder did; only a folder an archive was unpacked into is ever removed.
+    edi::remove_archive_directory(old);
+}
+
 static nb::object star_datetime(const std::string& stored) {
     std::tm tm{};
     std::istringstream stream(stored);
@@ -5888,12 +5925,8 @@ NB_MODULE(_edi, m) {
                 std::transform(suffix.begin(), suffix.end(), suffix.begin(),
                                [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
                 if (suffix == ".h5" || suffix == ".zip") {
-                    const std::string folder = edi::fresh_archive_directory("save");
-                    save_project_advancing_last_modified(self, folder);
-                    edi::write_project_archive(folder, core_path(std::filesystem::absolute(directory)));
-                    self.path = folder;
-                    self.metadata.path = folder;
-                    self.archive = core_path(std::filesystem::absolute(directory));
+                    save_archive_then_adopt(self, edi::fresh_archive_directory("save"),
+                                            core_path(std::filesystem::absolute(directory)));
                     return;
                 }
                 save_project_advancing_last_modified(self, where);
@@ -6001,10 +6034,11 @@ NB_MODULE(_edi, m) {
                         "this project has no directory yet (never loaded or saved): use "
                         "save_as(directory) first");
                 }
-                save_project_advancing_last_modified(self, self.path);
                 if (!self.archive.empty()) {
-                    edi::write_project_archive(self.path, self.archive);
+                    resave_archive(self);
+                    return;
                 }
+                save_project_advancing_last_modified(self, self.path);
             },
             "Internal: write the project back silently (the machine channel's save).")
         .def(
@@ -6019,11 +6053,13 @@ NB_MODULE(_edi, m) {
                 nb::module_::import_("builtins").attr("print")(
                     "Saving project to '" + python_path_text(self.archive.empty() ? self.path : self.archive) + "'");
                 // review-32 F2 +: advance before the write, roll back on failure.
-                save_project_advancing_last_modified(self, self.path);
-                // A project opened from a .zip: the archive is rewritten from the folder it works in (edi ADR-0052).
+                // A project opened from a .zip or .h5: the archive is rewritten from a copy of the folder it works in,
+                // and the project takes the saved state only once the archive is written (edi ADR-0052).
                 if (!self.archive.empty()) {
-                    edi::write_project_archive(self.path, self.archive);
+                    resave_archive(self);
+                    return;
                 }
+                save_project_advancing_last_modified(self, self.path);
             },
             "Write the project back to where it is: the directory it was loaded from or last saved to, or the "
             ".zip it was loaded from, rewritten whole. The project then holds the values its files hold, as a "
