@@ -234,6 +234,9 @@ bool holds_measured_data(const BraggPdExperiment& experiment);
 /// or a single crystal's reflections. Throws IoError when it cannot be read, or holds several datasets (a FullProf
 /// file's codes), which are copied into the project as separate experiments instead.
 void read_linked_file(BraggPdExperiment& experiment, const std::string& path);
+/// Refuses an Ikeda-Carpenter experiment outside crysta's profile domain over its own time-of-flight grid, as every
+/// load does: throws IoError naming `where`. Nothing for any other profile.
+void refuse_ikeda_carpenter_domain(const BraggPdExperiment& experiment, const std::string& where);
 
 /// Whether a save writes `relative` (a '/'-separated path inside the project) again instead of carrying it: the
 /// writer's own boundary, as crysta's linked-data ADR states it; a staged save checks what it carried against it

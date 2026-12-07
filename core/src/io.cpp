@@ -3152,7 +3152,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
 // The Ikeda-Carpenter domain, by crysta's rule: the rate times, the widths and slow time over the
 // fast time and the storage, over the experiment's own time-of-flight grid when it has one, else
 // beta_0 alone (and alpha_0 when alpha_1 is 0). Run where an experiment is read and again once its
-// linked data file is.
+// linked data file is, and on every imported project.
 static void refuse_ikeda_carpenter_rate_times(const BraggPdExperiment& experiment, const std::string& where) {
     if (experiment.effective_beam_mode() != BeamModeEnum::TIME_OF_FLIGHT ||
         experiment.peak.type.value_or("") != kPeakTofIkedaCarpenter)
@@ -3552,6 +3552,10 @@ void refuse_older_correlation_name(const std::string& name) {
 }
 
 }  // namespace
+
+void refuse_ikeda_carpenter_domain(const BraggPdExperiment& experiment, const std::string& where) {
+    refuse_ikeda_carpenter_rate_times(experiment, where);
+}
 
 detail::ParameterRenames detail::parameter_renames(const Project& project, const char* kind, const ItemKey& key,
                                                    const std::string& to) {
