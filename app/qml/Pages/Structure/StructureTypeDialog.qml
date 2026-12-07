@@ -58,6 +58,17 @@ AppDialog {
         }
     ]
 
+    // One family checked or unchecked: the structure's list with it added or taken out.
+    function setFamily(family: string, on: bool): void {
+        if (!structure)
+            return;
+        const families = structure.modeFamilies.filter(item => item !== family);
+        if (on)
+            families.push(family);
+        const refusal = structure.setModeFamilies(families);
+        if (refusal !== "")
+            Session.reportRefusal(refusal);
+    }
     function openCreate() {
         creating = true;
         structure = null;
@@ -211,7 +222,7 @@ AppDialog {
                         onToggled: {
                             const wanted = checked;
                             checked = Qt.binding(() => family.on);
-                            dialog.structure.setModeFamily(family.modelData.type, wanted);
+                            dialog.setFamily(family.modelData.type, wanted);
                         }
                     }
                     // The chip as far from the indicator as the name from the chip.
@@ -236,8 +247,8 @@ AppDialog {
                         id: modesHover
                     }
                     EaElements.ToolTip {
-                        text: qsTr("A crystal structure has no magnetic modes: make it magnetic first")
-                        requested: !family.allowed && modesHover.hovered
+                        text: family.allowed ? qsTr("Modes are taken against this structure's own parent space group and transform; with no transform only the identity (Γ1) modes exist.") : qsTr("A crystal structure has no magnetic modes: make it magnetic first")
+                        requested: modesHover.hovered
                     }
                 }
             }

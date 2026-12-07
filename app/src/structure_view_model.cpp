@@ -1503,16 +1503,19 @@ QString StructureViewModel::setModeBased(const QString& type, bool modeBased, St
     return refusal;
 }
 
-void StructureViewModel::setModeFamily(const QString& family, bool on) {
-    static const QStringList order = {QStringLiteral("displ"), QStringLiteral("occ"), QStringLiteral("strain"),
-                                      QStringLiteral("mag")};
-    if (!order.contains(family) || mode_families_.contains(family) == on) return;
+QStringList StructureViewModel::modeFamilies() const {
     QStringList families;
-    for (const QString& known : order) {
-        if (known == family ? on : mode_families_.contains(known)) families.append(known);
-    }
-    mode_families_ = families;
+    for (const std::string& family : structure_.mode_families) families.append(QString::fromStdString(family));
+    return families;
+}
+
+QString StructureViewModel::setModeFamilies(const QStringList& families) {
+    std::vector<std::string> wanted;
+    for (const QString& family : families) wanted.push_back(family.toStdString());
+    if (wanted == structure_.mode_families) return {};
+    const QString refusal = plain_refusal(editor_.apply(edi::Edit::mode_families(structure_, std::move(wanted)), true));
     emit modeFamiliesChanged();
+    return refusal;
 }
 
 bool StructureViewModel::hasModes(const QString& type) const {
@@ -1767,6 +1770,7 @@ void StructureViewModel::sync() {
     scattering_lengths_->sync();
     emit magneticChanged();
     emit modeBasedChanged();
+    emit modeFamiliesChanged();
     emit rotationalModesChanged();
     emit derivedPropagationVectorChanged();
     emit propagationNotDerivedChanged();

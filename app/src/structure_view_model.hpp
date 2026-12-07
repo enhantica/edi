@@ -507,8 +507,8 @@ class StructureViewModel : public QObject {
     Q_PROPERTY(bool magnetic READ magnetic NOTIFY magneticChanged)
     // Mode-based (a symmetry-mode family whose amplitudes are fitted) or atom-based: the Structures table's Type.
     Q_PROPERTY(bool modeBased READ modeBased NOTIFY modeBasedChanged)
-    // The symmetry-mode families chosen in the Symmetry modes popup (displ, occ, strain, mag; empty: none). Only the
-    // choice: the modes themselves come later, and the project file's key with them (the owner, 2026-12-08).
+    // The symmetry-mode families chosen in the Symmetry modes popup (displ, occ, strain, mag; empty: none), saved as
+    // `_edi_structure.mode_families`. Only the choice: the modes themselves come later (the owner, 2026-12-08).
     Q_PROPERTY(QStringList modeFamilies READ modeFamilies NOTIFY modeFamiliesChanged)
     // The propagation vector a Magnetic structure without one has from its magnetic group: k = 0,0,0 for a group in
     // its parent's cell (types I-III, table-resolved); empty when the file gives vectors or none can be derived.
@@ -565,9 +565,9 @@ class StructureViewModel : public QObject {
     Q_INVOKABLE QString setModeBased(const QString& type, bool modeBased, edi_app::StructureViewModel* parent = nullptr);
     // Whether the structure holds modes of `type`.
     Q_INVOKABLE bool hasModes(const QString& type) const;
-    QStringList modeFamilies() const { return mode_families_; }
-    // Check or uncheck one family; the list keeps the popup's order.
-    Q_INVOKABLE void setModeFamily(const QString& family, bool on);
+    QStringList modeFamilies() const;
+    // Replace the families, one Undo step: "" or why they are refused (an unknown family, mag on a crystal).
+    Q_INVOKABLE QString setModeFamilies(const QStringList& families);
     // The structure a Mode-based type was decomposed from in this session, or empty for the parent record.
     Q_INVOKABLE QString modeParent(const QString& type) const { return mode_parents_.value(type); }
     ScatteringLengthListModel* scatteringLengths() const { return scattering_lengths_; }
@@ -675,7 +675,6 @@ class StructureViewModel : public QObject {
     QString magnetic_group_refusal_;
     OptionListModel* calc_method_options_;
     OptionListModel* kind_options_ = nullptr;
-    QStringList mode_families_;
     QString calc_method_ = QStringLiteral("rietveld");
     QString calc_method_reason_;
     QString calc_method_refusal_;
