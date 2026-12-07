@@ -646,20 +646,6 @@ expires = 2026-12-13
 platforms = ["Linux"]
 
 [[test]]
-nodeid = "tests/system/py/test_locked_dependencies.py::test_sdk_fingerprint_equals_configured_dependencies[system-absent]"
-owner = "slot B"
-reason = "Same AssertionError observed before the current Crysta pin."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
-nodeid = "tests/system/py/test_locked_dependencies.py::test_sdk_fingerprint_equals_configured_dependencies[system-present]"
-owner = "slot B"
-reason = "Same AssertionError observed before the current Crysta pin."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
 nodeid = "tests/system/py/test_magnetic_token_consumer_inventory.py::test_every_magnetic_field_and_consumer_has_qualified_route_witnesses"
 owner = "slot B"
 reason = "Same AssertionError observed before the current Crysta pin."
@@ -1772,139 +1758,6 @@ expires = 2026-12-13
 platforms = ["Linux"]
 
 [[test]]
-nodeid = "tests/system/py/test_e09_t75_sdk_execution.py::test_d1_clean_worktree_packs_exactly_qualified_content[linux-64]"
-owner = "slot B"
-reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t75_sdk_execution.py::test_d1_clean_worktree_packs_exactly_qualified_content[osx-arm64]"
-owner = "slot B"
-reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t75_sdk_execution.py::test_d1_each_pack_escape_refuses_after_its_matching_control[linux-64-corpus-red]"
-owner = "slot B"
-reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t75_sdk_execution.py::test_d1_each_pack_escape_refuses_after_its_matching_control[linux-64-cpp-red]"
-owner = "slot B"
-reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t75_sdk_execution.py::test_d1_each_pack_escape_refuses_after_its_matching_control[linux-64-dirty-identity]"
-owner = "slot B"
-reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t75_sdk_execution.py::test_d1_each_pack_escape_refuses_after_its_matching_control[linux-64-dirty-source]"
-owner = "slot B"
-reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t75_sdk_execution.py::test_d1_each_pack_escape_refuses_after_its_matching_control[linux-64-native-preflight-red]"
-owner = "slot B"
-reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t75_sdk_execution.py::test_d1_each_pack_escape_refuses_after_its_matching_control[linux-64-sink-log-missing]"
-owner = "slot B"
-reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t75_sdk_execution.py::test_d1_each_pack_escape_refuses_after_its_matching_control[linux-64-staged-mismatch]"
-owner = "slot B"
-reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t75_sdk_execution.py::test_d1_each_pack_escape_refuses_after_its_matching_control[osx-arm64-corpus-red]"
-owner = "slot B"
-reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t75_sdk_execution.py::test_d1_each_pack_escape_refuses_after_its_matching_control[osx-arm64-cpp-red]"
-owner = "slot B"
-reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t75_sdk_execution.py::test_d1_each_pack_escape_refuses_after_its_matching_control[osx-arm64-dirty-identity]"
-owner = "slot B"
-reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t75_sdk_execution.py::test_d1_each_pack_escape_refuses_after_its_matching_control[osx-arm64-dirty-source]"
-owner = "slot B"
-reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t75_sdk_execution.py::test_d1_each_pack_escape_refuses_after_its_matching_control[osx-arm64-native-preflight-red]"
-owner = "slot B"
-reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t75_sdk_execution.py::test_d1_each_pack_escape_refuses_after_its_matching_control[osx-arm64-sink-log-missing]"
-owner = "slot B"
-reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t75_sdk_execution.py::test_d1_each_pack_escape_refuses_after_its_matching_control[osx-arm64-staged-mismatch]"
-owner = "slot B"
-reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t75_sdk_execution.py::test_sdk_compile_failure_precedes_every_qualification_and_package_effect[linux-64]"
-owner = "slot B"
-reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t75_sdk_execution.py::test_sdk_compile_failure_precedes_every_qualification_and_package_effect[osx-arm64]"
-owner = "slot B"
-reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t75_sdk_execution.py::test_sdk_pack_refuses_metadata_version_different_from_built_dependency"
-owner = "slot B"
-reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
 nodeid = "tests/system/py/test_magnetic_token_consumer_inventory.py::test_every_magnetic_value_path_reaches_the_decoder_and_strict_number_boundary"
 owner = "slot B"
 reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
@@ -1934,13 +1787,6 @@ platforms = ["Linux"]
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t26_owner_contract.py::test_compiler_owner_census_has_no_ungated_record_holder"
-owner = "slot B"
-reason = "Crysta production and build inputs are identical at 185762824 and b7a00d44a. Red at b7a00d44a. The cause remains open."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t75_code_sdk.py::test_f14_pack_preserves_another_invocations_existing_scratch"
 owner = "slot B"
 reason = "Crysta production and build inputs are identical at 185762824 and b7a00d44a. Red at b7a00d44a. The cause remains open."
 expires = 2026-12-13
