@@ -209,6 +209,11 @@ using MemberFetch = std::function<MemberReply(const ListedFile& member)>;
 /// exactly the link's files. Empty when the files are not there; nothing is removed then.
 std::optional<std::string> cached_files(const DataLink& link);
 
+/// For `file` in a folder of the data cache, the SHA-256 the folder's verified list records for it: what a read of
+/// that member must find. Nothing for a folder outside the cache. Refuses a cache folder whose list is missing or
+/// damaged, and a name the list does not hold.
+std::optional<std::string> listed_member_digest(const std::string& directory, const std::string& file);
+
 /// Whether the cache holds an entry folder for `digest`, whatever it contains: a cached read that then fails found a
 /// damaged copy, which a refusal names.
 bool cache_has_entry(const std::string& digest);

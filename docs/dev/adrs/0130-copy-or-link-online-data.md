@@ -107,6 +107,8 @@ they are needed.
    on the command line and in Python, whether or not the project already holds its data:
    - a cached file, a folder's member list or a series is checked again on each call, and anything changed is
      fetched again before a reader sees it;
+   - every later read of a downloaded folder member, by any view, Follow, report or fit, checks the member against
+     the folder's verified list (`<entry>.files`) first, and refuses a member changed before or during the read;
    - a single pattern already in memory keeps it when its copy has gone, since nothing reads that file again;
    - a series read in blocks is served while the caller holds the handle `serve_blocks` returns, and a sparse copy
      nothing serves is never opened as an ordinary file.
@@ -115,7 +117,8 @@ they are needed.
    runs it on the page's thread, where a read that has not arrived ends the run, which starts again once it has.
    An open project holds its cache entries (`hold_cache_entries`), so upkeep and Clear keep them. Load routes keep
    what they fetched through `keep_fetched_file`, `keep_fetched_series` and `keep_fetched_files`, the same checks.
-   `tools/checks/linked_data_owner.py` refuses a call of the serving, scan or cache functions anywhere else.
+   `tools/checks/linked_data_owner.py` refuses any use of the serving, scan or cache functions, a call or a
+   reference, outside the files of the path, and any of them a path file is not listed for.
 
 ## Consequences
 

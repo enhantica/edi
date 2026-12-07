@@ -613,6 +613,21 @@ bool cache_has_entry(const std::string& digest) {
     return fs::is_directory(fs::symlink_status(entry_path(digest), ec));
 }
 
+namespace {
+// The verified list beside a folder entry (outside it, so a scan never lists it): what later reads of a member check
+// its bytes against, and what names a member whose cached copy was damaged later.
+void write_file_list(const fs::path& folder, const std::vector<ListedFile>& members) {
+    std::error_code ec;
+    const fs::path list_path(folder.string() + ".files");
+    const fs::file_status status = fs::symlink_status(list_path, ec);
+    if (fs::exists(status) && !fs::is_regular_file(status)) fs::remove_all(list_path, ec);
+    if (fs::exists(fs::symlink_status(list_path, ec)) && !fs::is_regular_file(fs::symlink_status(list_path, ec)))
+        return;
+    std::ofstream list(list_path, std::ios::binary | std::ios::trunc);
+    list << file_list_text(members);
+}
+}  // namespace
+
 std::optional<std::string> cached_files(const DataLink& link) {
     if (!link.several() || !is_digest(link.digest)) return std::nullopt;
     const fs::path folder = entry_path(link.digest);
@@ -674,6 +689,8 @@ std::optional<std::string> cached_files(const DataLink& link) {
     };
     if (static_cast<long long>(files.size()) == link.file_count) {
         if (!matches(files)) return std::nullopt;
+        sort_file_list(files);
+        write_file_list(folder, files);
         touch(folder);
         return folder.string();
     }
@@ -696,6 +713,8 @@ std::optional<std::string> cached_files(const DataLink& link) {
                 fs::remove(folder / file.name, remove_ec);
                 if (remove_ec) return std::nullopt;
             }
+            sort_file_list(chosen);
+            write_file_list(folder, chosen);
             touch(folder);
             return folder.string();
         }
@@ -707,6 +726,32 @@ std::optional<std::string> cached_files(const DataLink& link) {
         for (std::size_t i = at; i < count; ++i) pick[i] = pick[i - 1] + 1;
     }
     return std::nullopt;
+}
+
+std::optional<std::string> listed_member_digest(const std::string& directory, const std::string& file) {
+    const std::string root = cache_root();
+    if (root.empty()) return std::nullopt;
+    std::error_code ec;
+    const fs::path folder = fs::weakly_canonical(fs::absolute(directory), ec);
+    if (ec) return std::nullopt;
+    const fs::path entries = fs::weakly_canonical(fs::absolute(fs::path(root) / "data"), ec);
+    if (ec || folder.parent_path() != entries) return std::nullopt;
+    // A folder of the data cache: only what its verified list names is read, and only as the list records it.
+    std::ifstream in(fs::path(folder.string() + ".files"), std::ios::binary);
+    if (!in || !fs::is_regular_file(fs::symlink_status(fs::path(folder.string() + ".files"), ec)))
+        throw std::invalid_argument("the downloaded copy of " + shown_name(file) +
+                                    " has no checked file list: download the project's linked data again");
+    std::ostringstream text;
+    text << in.rdbuf();
+    if (sha256_hex(text.str()) != folder.filename().string())
+        throw std::invalid_argument("the file list of the downloaded copy of " + shown_name(file) +
+                                    " is damaged: download the project's linked data again");
+    std::istringstream lines(text.str());
+    for (std::string line; std::getline(lines, line);) {
+        const std::size_t tab = line.find('\t');
+        if (tab != std::string::npos && line.substr(0, tab) == file) return line.substr(tab + 1);
+    }
+    throw std::invalid_argument(shown_name(file) + " is not one of the linked folder's files");
 }
 
 std::string prepare_files(const DataLink& link, std::vector<ListedFile> members, const MemberFetch& fetch) {
@@ -770,15 +815,7 @@ std::string prepare_files(const DataLink& link, std::vector<ListedFile> members,
         }
         if (!unreachable.empty()) throw Unreachable("cannot reach " + join_names(unreachable));
         if (file_list_digest(members) == lower(link.digest)) {
-            // The verified list beside the entry (outside it, so a scan never lists it): offline, it names a member
-            // whose cached copy was damaged later.
-            const fs::path list_path(folder.string() + ".files");
-            const fs::file_status status = fs::symlink_status(list_path, ec);
-            if (fs::exists(status) && !fs::is_regular_file(status)) fs::remove_all(list_path, ec);
-            if (!fs::exists(fs::symlink_status(list_path, ec)) || fs::is_regular_file(fs::symlink_status(list_path, ec))) {
-                std::ofstream list(list_path, std::ios::binary | std::ios::trunc);
-                list << file_list_text(members);
-            }
+            write_file_list(folder, members);
             break;
         }
         if (pass == 0 && trusted) continue;

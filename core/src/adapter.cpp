@@ -4252,16 +4252,34 @@ std::vector<std::string> scan_data_files(const ScanDatasets& datasets) {
 
 PdDataBase read_scan_dataset(const std::string& directory, const std::string& file, BeamModeEnum mode,
                              const InstrumentPreset& known) {
+    // A downloaded member is read only as its folder's checked list records it, whichever view asks; a copy changed
+    // since, or while it is read, is refused rather than shown or fitted.
+    using Stamp = std::pair<std::uintmax_t, std::filesystem::file_time_type>;
+    const std::string member = (std::filesystem::path(directory) / file).string();
+    const auto stamp = [&member] {
+        std::error_code error;
+        return Stamp{std::filesystem::file_size(member, error), std::filesystem::last_write_time(member, error)};
+    };
+    std::optional<Stamp> checked;
     const crysta::PdDataBase read = [&] {
         std::error_code ec;
-        if (!nexus::has_hdf5_extension(directory) || !std::filesystem::is_regular_file(directory, ec))
-            return crysta::read_sequential_scan_data((std::filesystem::path(directory) / file).string());
+        if (!nexus::has_hdf5_extension(directory) || !std::filesystem::is_regular_file(directory, ec)) {
+            if (const std::optional<std::string> listed = online::listed_member_digest(directory, file)) {
+                checked = stamp();
+                if (online::file_sha256(member) != *listed)
+                    throw std::invalid_argument(file + " changed since it was downloaded: download the project's "
+                                                "linked data again");
+            }
+            return crysta::read_sequential_scan_data(member);
+        }
         // A point of an HDF5 series: `directory` is its file and `file` the point's key, read as the fit reads it.
         const nexus::Layout layout = nexus::layout(directory);
         nexus::Rows rows = nexus::read_rows(directory, layout, nexus::point_index(layout, file));
         to_experiment_axis(layout, known_calibration(nexus::metadata(directory, layout), known), mode, rows);
         return crysta::read_scan_point_data({std::move(rows.x), std::move(rows.y), std::move(rows.sigma)}, file);
     }();
+    if (checked && stamp() != *checked)
+        throw std::invalid_argument(file + " changed while it was read: download the project's linked data again");
     PdDataBase data;
     std::vector<double> axis(read.grid.begin(), read.grid.end());
     (mode == BeamModeEnum::CONSTANT_WAVELENGTH ? data.two_theta : data.time_of_flight) = std::move(axis);
