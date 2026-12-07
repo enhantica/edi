@@ -50,8 +50,10 @@ unequal time, since a few files hold most of the run time.
   executables. The transfer retains those paths and requires the runtime receipts and executable modes.
   The stale-toolchain recovery witness still configures and builds the host in the producer when its
   build driver changed.
-- The Linux and macOS system shards cache the app, test runner and assistant runtimes from the same
-  producer attempt. They check the runtime receipts and executable modes before the system tests.
+- The Linux and macOS system shards restore the same verified app artifact as the ordinary test
+  shards, from their platform's producer attempt. Its seven-day retention covers time spent waiting
+  for a runner. The artifact includes the app, test runner, assistant runtimes and the tutorial
+  transaction observer when built. Compiler and timing caches remain independent of this handoff.
 - The app's Python group runs in the app environment for its Qt and headless display tools. It
   imports the default environment's core build. CI uses the builds retained by the producer.
   On pushes, nightlies and release dispatches, every Linux and macOS test shard runs a disjoint
