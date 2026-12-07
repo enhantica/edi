@@ -595,6 +595,8 @@ jobs:
     steps: &test-steps
       - *native-checkout
       - uses: ./.github/actions/setup-pixi
+        with:
+          environments: default h5tools
       - name: Keep the selected Bash available to test subprocesses
         shell: bash
         run: python tools/ci/native_shell.py "$BASH"
@@ -1398,6 +1400,8 @@ jobs:
         with:
           fetch-depth: 0
       - uses: ./.github/actions/setup-pixi
+        with:
+          environments: default h5tools
       # The compiler cache (core), between runs: the native job keeps it; this job only reads it.
       - id: ccache
         uses: ./.github/actions/ccache
@@ -1970,6 +1974,8 @@ jobs:
       - *native-checkout
       - *windows-compiler
       - uses: ./.github/actions/setup-pixi
+        with:
+          environments: default h5tools
       - name: Keep the selected Bash available to test subprocesses
         shell: bash
         run: python tools/ci/native_shell.py "$BASH"
