@@ -938,6 +938,8 @@ void change_magnetic_mapping(std::string& text, bool swap_targets) {
 
 void check_magnetic_targets(edi::Project project, const std::string& phase,
                             const std::string& target, double expected) {
+    // Compare materialized values on both sides of the perturbation.
+    project.calculate();
     auto& child = named_structure(project, phase);
     const auto before = moment_components(child);
     auto& mode = amplitude(child, "magnetic.2");
