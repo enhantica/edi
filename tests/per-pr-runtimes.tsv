@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-07T18:25:08Z
+# measured_utc = 2026-12-07T18:30:07Z
 #
 # Recorded from: Declared mode parent runtime rows from reviewed baseline diagnostics
-# Collected tests: 276167; with a reported duration: 94866
+# Collected tests: 276168; with a reported duration: 94866
 # Module-scoped fixture costs recorded: 245
 #
 # Breaches are decided PER TIER against the table
@@ -30,9 +30,9 @@
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 276146
-# inventory_cpp = 21
+# inventory_cpp = 22
 # inventory_measured = 197056
-# inventory_unmeasured = 79111
+# inventory_unmeasured = 79112
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 94238
 
@@ -1443,6 +1443,7 @@ UNMEASURED:failed-in-this-run	tests/integration/cpp/test_magnetic_candidate_tran
 0.023	tests/integration/cpp/test_magnetic_legacy_editor.cpp::Regression pin preserves type III native and FullProf editor paths
 UNMEASURED:reviewed-baseline-mode-fit-state-failure	tests/integration/cpp/test_mode_parent_lifecycle.cpp::A parent replacement that expands a mode basis preserves sibling fit history
 UNMEASURED:reviewed-baseline-mode-fit-state-failure	tests/integration/cpp/test_mode_parent_lifecycle.cpp::Changing a mode reference cannot leave fit Undo or relations in the old basis
+UNMEASURED:reviewed-baseline-mode-fit-state-failure	tests/integration/cpp/test_mode_parent_lifecycle.cpp::Clearing a displacive family preserves the fitted magnetic sibling
 UNMEASURED:reviewed-baseline-mode-fit-state-failure	tests/integration/cpp/test_mode_parent_lifecycle.cpp::Clearing and restoring one mode family preserves a fitted sibling history
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/integration/cpp/test_mode_parent_lifecycle.cpp::Mode parent replacement is atomic and one edit Undo restores the previous basis
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_type_iv_site_symmetry.cpp::Edi save and reopen preserve a type IV site's written general position

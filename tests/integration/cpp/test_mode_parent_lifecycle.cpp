@@ -75,8 +75,8 @@ edi::AtomSite& site(edi::Structure& structure, const std::string& id) {
     return **found;
 }
 
-edi::Structure alternate(const edi::Structure& reference) {
-    edi::Structure result = reference;
+edi::Structure alternate() {
+    auto result = parent();
     result.name = "alternate-parent";
     result.cell.length_a.value = 10.321064;
     site(result, "Co2_1").fract_x.value = 0.2819;
@@ -180,7 +180,7 @@ TEST_CASE("Mode parent replacement is atomic and one edit Undo restores the prev
     const Scratch scratch;
     auto project = measured_child(scratch);
     const auto reference = parent();
-    const auto changed = alternate(reference);
+    const auto changed = alternate();
     auto wrong_group = reference;
     wrong_group.space_group.name_h_m = "P 1";
     wrong_group.space_group.coord_system_code = "";
@@ -216,7 +216,7 @@ TEST_CASE("Changing a mode reference cannot leave fit Undo or relations in the o
     const Scratch scratch;
     auto project = measured_child(scratch);
     const auto reference = parent();
-    const auto changed = alternate(reference);
+    const auto changed = alternate();
     auto& child = project.structure();
     edi::Edit::mode_based(child, "occupancy", true, &reference)();
     edi::Edit::mode_based(child, "strain", true, &reference)();
@@ -239,6 +239,12 @@ TEST_CASE("Changing a mode reference cannot leave fit Undo or relations in the o
     const auto sibling_state = values(amplitude(child, "occupancy.4"));
     const auto fitted_state = state(child);
     const auto edit_history = edi::capture_structure_edit(project);
+    const auto fitted_output = scratch.root / "fitted";
+    edi::save_project(project, fitted_output.string());
+    const auto original_file = read(fitted_output / "analysis/analysis.edi");
+    constexpr auto sibling_fit_id = "structure.iso_occupancymode.4.value";
+    CHECK_MESSAGE(original_file.find(sibling_fit_id) != std::string::npos,
+                  "Saving before reparenting records the original fitted sibling start");
 
     edi::Edit::mode_based(child, "strain", true, &changed)();
     auto& moved = amplitude(child, "strain.1");
@@ -271,6 +277,9 @@ TEST_CASE("Changing a mode reference cannot leave fit Undo or relations in the o
                   "An unchanged sibling relation remains bound after the reparent");
     const auto output = scratch.root / "reparented";
     edi::save_project(project, output.string());
+    const auto persisted = read(output / "analysis/analysis.edi");
+    CHECK_MESSAGE(persisted.find(sibling_fit_id) != std::string::npos,
+                  "The saved analysis retains the fitted sibling's original fit-start identifier");
     auto reopened = edi::load_project(output.string());
     CHECK_MESSAGE(starts(amplitude(reopened.structure(), "occupancy.4")) == old_sibling,
                   "The unchanged fit history survives the mixed-family save and reopen");
@@ -328,7 +337,7 @@ TEST_CASE("A parent replacement that expands a mode basis preserves sibling fit 
     const Scratch scratch;
     auto project = measured_child(scratch, "cosio-reduced-displacive.cif");
     const auto reference = parent();
-    const auto changed = alternate(reference);
+    const auto changed = alternate();
     auto& child = project.structure();
     const auto count = [&child] {
         return std::ranges::count_if(child.mode_amplitudes,
@@ -346,4 +355,46 @@ TEST_CASE("A parent replacement that expands a mode basis preserves sibling fit 
     REQUIRE_MESSAGE(count() == 11, "The explicit parent restores the missing canonical direction");
     CHECK_MESSAGE(starts(amplitude(child, "strain.1")) == before,
                   "Replacing a parent with a different column count preserves the sibling fit start");
+}
+
+TEST_CASE("Clearing a displacive family preserves the fitted magnetic sibling") {
+    const Scratch scratch;
+    const auto control = fixtures / "symmetry_mode_fitting/d1b/Sequential-Modes" /
+                         "HoBaCuO-HT_y0modes-symmetric.pcr";
+    auto project = edi::load_project(control.string());
+    auto& child = *project.structures[0];
+    const auto phase = child.name.value();
+    const auto chosen = std::ranges::find_if(child.mode_amplitudes, [](const auto& row) {
+        return row->type() == "magnetic" && row->value.free.get();
+    });
+    REQUIRE_MESSAGE(chosen != child.mode_amplitudes.end(),
+                    "The independent D1B control carries a free magnetic mode");
+    const auto number = (*chosen)->id.value();
+    auto& fitted = (*chosen)->value;
+    for (const auto& slot : edi::named_slots(project)) slot.parameter->free = false;
+    fitted.free = true;
+    fitted.uncertainty = 0.005;
+    project.minimizer_max_iterations = 2;
+    (void)project.fit();
+    const auto start = starts(amplitude(child, number));
+    REQUIRE_MESSAGE((project.fit_result.held() && start.first && start.second),
+                    "The one-variable D1B fit retains its magnetic value and s.u. start");
+    edi::Edit::mode_based(child, "displacive", false, nullptr)();
+    CHECK_MESSAGE(starts(amplitude(child, number)) == start,
+                  "Clearing a different family retains the magnetic fit history");
+    const auto output = scratch.root / "d1b";
+    edi::save_project(project, output.string());
+    auto reopened = edi::load_project(output.string());
+    const auto phase_after = std::ranges::find_if(
+        reopened.structures, [&](const auto& structure) { return structure->name.value() == phase; });
+    REQUIRE_MESSAGE(phase_after != reopened.structures.end(),
+                    "The saved multi-phase project reopens the original magnetic phase");
+    auto& restored = amplitude(**phase_after, number);
+    CHECK_MESSAGE(starts(restored) == start,
+                  "The preserved magnetic history survives saving the mixed project");
+    const auto undo = edi::undo_fit(reopened);
+    CHECK_MESSAGE(!undo.was_no_op, "Fit Undo restores the unaffected magnetic sibling");
+    CHECK_MESSAGE(std::abs(amplitude(**phase_after, number).value.get() -
+                           *start.first) < print_half_step,
+                  "Fit Undo uses the start in the still-active magnetic basis");
 }
