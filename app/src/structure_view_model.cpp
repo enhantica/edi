@@ -1374,14 +1374,47 @@ QVariantList StructureViewModel::rotationalModes() const {
 bool StructureViewModel::modeBased() const { return edi::structure_mode_based(structure_); }
 
 QString StructureViewModel::setModeBased(const QString& type, bool modeBased, StructureViewModel* parent) {
-    const edi::Structure* reference = parent != nullptr && parent != this ? &parent->structure_ : nullptr;
-    // Recorded before the edit publishes, so the Mode types table reads the new parent; restored if it is refused.
-    const QString before = mode_parents_.value(type);
-    mode_parents_[type] = modeBased && reference != nullptr ? parent->name() : QString();
-    const QString refusal =
-        plain_refusal(editor_.apply(edi::Edit::mode_based(structure_, type.toStdString(), modeBased, reference), true));
-    if (!refusal.isEmpty()) mode_parents_[type] = before;
-    return refusal;
+    if (parent == this) return tr("Choose a different structure as the parent");
+    if (modeBased && parent == nullptr && !modeParent(type).isEmpty()) {
+        return tr("Choose the parent structure or select Parent record before converting");
+    }
+    const edi::Structure* reference = parent ? &parent->structure_ : nullptr;
+    return plain_refusal(editor_.apply_mode_edit(
+        edi::Edit::mode_based(structure_, type.toStdString(), modeBased, reference)));
+}
+
+QString StructureViewModel::setModeParent(const QString& type, StructureViewModel* parent) {
+    const std::string family = type.toStdString();
+    const auto& types = edi::distortion_mode_types();
+    if (parent == this || std::find(types.begin(), types.end(), family) == types.end()) {
+        return tr(
+            "Choose another structure as the parent of a displacive, occupancy or strain mode");
+    }
+    if (hasModes(type)) {
+        const edi::Structure* reference = parent ? &parent->structure_ : nullptr;
+        return plain_refusal(
+            editor_.apply_mode_edit(edi::Edit::mode_based(structure_, family, true, reference)));
+    }
+    if (parent)
+        structure_.mode_parents.insert_or_assign(family, parent->structure_.name.value());
+    else
+        structure_.mode_parents.erase(family);
+    emit modeBasedChanged();
+    return {};
+}
+
+QString StructureViewModel::modeParent(const QString& type) const {
+    const auto found = structure_.mode_parents.find(type.toStdString());
+    return found == structure_.mode_parents.end() ? QString()
+                                                  : QString::fromStdString(found->second);
+}
+
+QVariantMap StructureViewModel::modeParents() const {
+    QVariantMap parents;
+    for (const auto& [type, name] : structure_.mode_parents) {
+        parents.insert(QString::fromStdString(type), QString::fromStdString(name));
+    }
+    return parents;
 }
 
 bool StructureViewModel::hasModes(const QString& type) const {

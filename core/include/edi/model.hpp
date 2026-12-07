@@ -3187,6 +3187,9 @@ struct Structure : std::enable_shared_from_this<Structure> {
     // The symmetry-mode amplitudes, one row per mode of the magnetic family and of each displacive, occupancy or
     // strain family in `magnetic.kept_iso`, in mode order; empty for a structure with no family.
     ItemVec<ModeAmplitude> mode_amplitudes;
+    // The session's reference choice by mode type. Copied for Undo; the file keeps the resulting
+    // basis.
+    std::map<std::string, std::string> mode_parents;
     // Element -> coherent bound neutron scattering length b_c (fm). Empty => the adapter uses crysta's
     // default table (load_neutron_scattering); a non-empty map overrides it (isotopes / custom lengths).
     // A loop category held in one cell; written whole or with `modify`.

@@ -2500,6 +2500,8 @@ void adopt_targets(Structure& s, const crysta::Structure& built) {
 void convert_to_mode_based(Structure& s, const std::string& type, const Structure* parent) {
     const crysta::ModeType mode = mode_type_of(type);
     crysta::Structure built = to_crysta_structure(s);
+    // Replacing a reference carries the old family's uncertainties into the new decomposition.
+    if (mode != crysta::ModeType::Magnetic) crysta::clear_distortion_modes(built, mode);
     // Decomposed in both cases: the parent record alone places a distorted structure's reference at the parent
     // positions of no free coordinate, so its amplitudes are the ones that give it, as ISODISTORT's are. A magnetic
     // family's reference is no moment, so it takes no parent structure (crysta refuses one).

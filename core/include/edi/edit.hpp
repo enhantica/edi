@@ -1031,11 +1031,17 @@ class Edit {
     // back (convert_to_atom_based).
     static Edit mode_based(Structure& structure, std::string type, bool mode_based, const Structure* parent) {
         return Edit([&structure, type = std::move(type), mode_based, parent] {
-            if (mode_based) {
-                convert_to_mode_based(structure, type, parent);
-            } else {
+            if (!mode_based) {
                 convert_to_atom_based(structure, type);
+                return;
             }
+            auto parents = structure.mode_parents;
+            if (parent)
+                parents.insert_or_assign(type, parent->name.value());
+            else
+                parents.erase(type);
+            convert_to_mode_based(structure, type, parent);
+            structure.mode_parents.swap(parents);
         });
     }
     // The transform to the BNS standard (set_magnetic_setting).

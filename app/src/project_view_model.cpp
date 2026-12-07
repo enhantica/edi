@@ -8185,6 +8185,35 @@ QString ProjectViewModel::apply(const edi::Edit& change, bool structural) {
     return result.applied ? QString{} : result.message;
 }
 
+QString ProjectViewModel::apply_mode_edit(const edi::Edit& change) {
+    const PublicationScope publication(*this);
+    const QPointer<ProjectViewModel> self(this);
+    if (const QString pending = editReadinessRefusal(false); !pending.isEmpty()) return pending;
+    const auto warning =
+        tr("The mode edit was applied and Undo retained, but its presentation was incomplete");
+    undo_history_.emplace_back(edi::capture_structure_edit(*project_));
+    EditOutcome result;
+    try {
+        result = applyEdit(change, true);
+    } catch (...) {
+        if (self) undo_history_.pop_back();
+        throw;
+    }
+    if (!self || retired_) return result.applied ? QString{} : result.message;
+    if (!result.applied) undo_history_.pop_back();
+    const bool publishing_before = std::exchange(editing_, true);
+    const auto release = qScopeGuard([self, publishing_before] {
+        if (self) self->editing_ = publishing_before;
+    });
+    try {
+        syncUndo();
+    } catch (...) {
+        if (!result.applied) throw;
+        holdPublicationFailure(warning);
+    }
+    return result.applied ? QString{} : result.message;
+}
+
 ProjectViewModel::EditOutcome ProjectViewModel::applyEdit(const edi::Edit& change, bool structural, bool restoring) {
     const PublicationScope publication(*this);
     EditOutcome result;

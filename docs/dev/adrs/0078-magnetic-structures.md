@@ -154,9 +154,13 @@ without computing any of them itself.
   the file is read back. On Structure, mode tables use the same compact layout as Magnetic moments, with numeric
   values aligned at the right of their content-width columns. They show the mode label, the sites it moves where
   applicable, and its amplitude. All mode groups sit together after Propagation vectors on Main.
-  **Mode types** follows the family groups and is the conversion control. It decomposes a magnetic structure's moments
-  onto its magnetic basis, or uses a parent record or a matching parent structure for a distortion. Converting
-  back retains the values. A Mode-based structure also lists any imported rotational rows with their held amplitudes.
+  **Mode types** follows the family groups. For displacive, occupancy and strain modes, choose **Parent** before
+  switching **Description** to Mode-based. The reference can come from the parent record or a matching structure
+  in the project. Changing the parent of a Mode-based row replaces the decomposition in one edit. If the new
+  reference is refused, the existing modes and parent selection stay in place. Undo restores both together.
+  The selection belongs to the open session. The saved structure carries the resulting basis. Magnetic
+  conversion uses its zero-moment reference. Returning to Atom-based retains the derived values.
+  A Mode-based structure also lists imported rotational rows with their held amplitudes.
 - **Find k from data.** Beside the k list, Find k from data offers each powder experiment linking the parent whose
   kept fit still matches its inputs (recorded when a fit is kept, compared again before a row is chosen; Calculate
   records nothing). It lists the peaks the fit leaves unexplained, ticked by default, and ranks propagation vectors

@@ -10,9 +10,7 @@ import EasyApplication.Gui.Components as EaComponents
 import edi.app
 
 // How each mode type describes a structure with a parent record (edi ADR-0078), as a table like the Structures one: a
-// numbered row per type, its Description a dropdown cell (choosing the other value converts; the values do not change
-// either way) and, for a Mode-based row, the parent it was decomposed from in a dropdown cell (choosing another
-// decomposes from it). What converting does and where the parent comes from are the cells' tooltips.
+// numbered row per type, with dropdowns for Description and the reference Parent of each distortion.
 Column {
     id: group
 
@@ -93,8 +91,8 @@ Column {
             required property string modelData
             // Read again whenever the structure publishes, as the Structures table's Type is.
             readonly property bool modeBased: group.structure !== null && group.structure.modeBased && group.structure.hasModes(modelData)
-            readonly property string parentName: modeBased ? group.structure.modeParent(modelData) : ""
-            readonly property int parentIndex: parentName === "" ? 0 : Math.max(0, group.parents.indexOf(parentName))
+            readonly property string parentName: group.structure?.modeParents[modelData] ?? ""
+            readonly property int parentIndex: parentName === "" ? 0 : group.parents.indexOf(parentName, 1)
 
             objectName: `modeTypes.row.${index}`
             EaComponents.ListViewLabel {
@@ -109,8 +107,7 @@ Column {
                 objectName: `modeTypes.${row.modelData}.type`
                 text: group.typeNames[row.modelData]
             }
-            // Choosing the other value converts: Mode-based decomposes the structure from its parent record into the
-            // type's modes and amplitudes, Atom-based drops the modes and keeps the values they give.
+            // Mode-based uses the chosen reference. Atom-based keeps the values the modes give.
             ComboCell {
                 SearchableComboBox {
                     objectName: `modeTypes.${row.modelData}.description`
@@ -119,23 +116,23 @@ Column {
                     anchors.verticalCenter: parent.verticalCenter
                     model: group.descriptions
                     currentIndex: row.modeBased ? 1 : 0
-                    ToolTip.text: row.modeBased ? qsTr("Described by the parent's %1 modes and their amplitudes; Atom-based drops the modes and keeps the values they give").arg(row.modelData) : qsTr("Described by its atoms; Mode-based decomposes it from its parent record into the parent's %1 modes, keeping its values").arg(row.modelData)
+                    ToolTip.text: row.modeBased ? qsTr("Described by the parent's %1 modes and their amplitudes; Atom-based drops the modes and keeps the values they give").arg(row.modelData) : qsTr("Described by its atoms; Mode-based decomposes it from the chosen parent into the parent's %1 modes, keeping its values").arg(row.modelData)
                     onActivated: index => {
                         currentIndex = Qt.binding(() => row.modeBased ? 1 : 0);
                         if (!group.structure || (index === 1) === row.modeBased)
                             return;
-                        const refusal = group.structure.setModeBased(row.modelData, index === 1, null);
+                        const parent = index === 1 ? group.parentStructure(row.parentIndex) : null;
+                        const refusal = group.structure.setModeBased(row.modelData, index === 1, parent);
                         if (refusal !== "")
                             Session.reportRefusal(refusal);
                     }
                 }
             }
-            // Only a Mode-based row has a parent: choosing another structure (in the parent's cell and group)
-            // decomposes the type from it instead. A magnetic family's reference is no moment, so it has none.
+            // A magnetic family's reference is the zero moment.
             ComboCell {
                 SearchableComboBox {
                     objectName: `modeTypes.${row.modelData}.parent`
-                    visible: row.modeBased && row.modelData !== "magnetic"
+                    visible: row.modelData !== "magnetic"
                     horizontalAlignment: Text.AlignLeft
                     inTable: true
                     anchors.verticalCenter: parent.verticalCenter
@@ -146,9 +143,7 @@ Column {
                         currentIndex = Qt.binding(() => row.parentIndex);
                         if (!group.structure || index === row.parentIndex)
                             return;
-                        let refusal = group.structure.setModeBased(row.modelData, false, null);
-                        if (refusal === "")
-                            refusal = group.structure.setModeBased(row.modelData, true, group.parentStructure(index));
+                        const refusal = group.structure.setModeParent(row.modelData, group.parentStructure(index));
                         if (refusal !== "")
                             Session.reportRefusal(refusal);
                     }
