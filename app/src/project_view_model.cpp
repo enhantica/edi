@@ -5752,7 +5752,7 @@ void ProjectViewModel::cancelPropagationSearch(qint64 id) {
 
 QString ProjectViewModel::propagationSearchProgress(qint64 id) const {
     if (!k_search_job_ || k_search_job_->snapshot != id) return tr("Searching…");
-    const std::lock_guard lock(k_search_job_->mutex);
+    const std::scoped_lock lock(k_search_job_->mutex);
     const auto& progress = k_search_job_->progress;
     const QString count = QLocale().toString(static_cast<qulonglong>(progress.considered));
     if (progress.sets) {
@@ -5836,7 +5836,7 @@ void ProjectViewModel::findPropagationVectors(qint64 id, bool multi) {
                                               static_cast<std::size_t>(index), snapshot->marks,
                                               multi, job->stop.get_token(),
                                               [&job](edi::MagneticKProgress progress) {
-                                                  const std::lock_guard lock(job->mutex);
+                                              const std::scoped_lock lock(job->mutex);
                                                   job->progress = progress;
                                               });
             } catch (const std::exception& refusal) {
