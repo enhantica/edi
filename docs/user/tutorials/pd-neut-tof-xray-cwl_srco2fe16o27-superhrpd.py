@@ -49,7 +49,8 @@ for name in ('high_angle', 'ninety_degree', 'low_angle', 'sxrd'):
 # %%
 fit = project.analysis.fit()
 print(f'Joint Rwp: {100 * fit.rwp:.2f}%')
-project.display.fit.results()
+for bank in fit.banks:
+    print(f'{bank.name}: {100 * bank.rwp:.3f}%')
 
 # %% [markdown]
 # ## Result

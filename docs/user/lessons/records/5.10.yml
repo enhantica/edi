@@ -120,10 +120,11 @@ steps:
   python: |-
     fit = project.analysis.fit()
     print(f'Joint Rwp: {100 * fit.rwp:.2f}%')
-    project.display.fit.results()
+    for bank in fit.banks:
+        print(f'{bank.name}: {100 * bank.rwp:.3f}%')
   cli: |-
     python -m edi fit hexaferrite --report machine --stream > fit.txt
-    grep -E '^(status|rwp|bank\..*\.rwp)=' fit.txt
+    sed -n '/^status=done$/,$p' fit.txt | grep -E '^(status|rwp|reduced_chi_square)='
   callouts:
   - title: Open Analysis
     text: Click **Analysis** to work on all four patterns together.
