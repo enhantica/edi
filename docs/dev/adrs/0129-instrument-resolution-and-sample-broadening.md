@@ -94,16 +94,29 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    text field whole, each bracket closing with its partner; anything else refused), and the CIF 2.0 heading found
    after an optional byte-order mark by every pass. An instrument source in CIF 2.0 is read by the whole CIF2
    grammar: a quoted string ends at its own delimiter and white space follows it, and a bare value holds no bracket
-   and is no name, frame reference or reserved word. A project keeps the lenient reading its writer relies on. A save
-   frame's items are the frame's, never the bank's: the frames are set aside before any pass, after their own
-   framing is checked (closed, inside a block, nested only in CIF 2.0, each name and frame code once, each item
-   with a value, each loop naming columns and filling whole rows). White space follows a text field's closing `;`,
-   and block codes are unique regardless of case. Each format reads every number by one grammar, from the reader
-   it is written for, and refuses anything the grammar does not parse (`instrument_text::scan_number`): CIF's
-   numeric value for CIF, pdCIF and MAUD (an exponent of any digits, a standard uncertainty in brackets); a Fortran
-   list-directed real for FullProf (an exponent letter `e`, `d` or `q`, or a bare sign, as in `1.0D-3` and
-   `1.0-3`); Python's `float` and `int` for GSAS-II's INSTPRM and GSAS PRM (an underscore between digits, no
-   quotes, uncertainty or empty value). Integer fields take the sign and digits alone. Which
+   and is no name, frame reference or reserved word. A project keeps the lenient reading its writer relies on. Each format has one reader that
+   frames its records and types every field before anything else looks at the file; bank discovery and each bank's
+   experiment read only that typed record. A CIF is framed into blocks of items and loops (each item with a value,
+   each loop naming columns and filling whole rows, no value without a name, a non-empty block code), and a framing
+   error inside a block refuses that block's bank. A save frame's items are the frame's, never the bank's: the
+   frames are set aside after their own framing is checked (closed, inside a block, never nested, as CIF 2.0 §4(a)
+   has it, each name and frame code once). Block codes, frame codes and names compare by Unicode canonical caseless
+   matching (`unicode_text::caseless`, tables from Python's `unicodedata`), so `data_Å` and `data_å` are one code.
+   An item the dictionary types as a number is an unquoted number, `?` or `.`: a quoted value is text in CIF, so
+   `'0.01'` is refused, and so is a single-valued item written as a loop column. The experiment reader is given text
+   made from the typed blocks alone, each kept token at its own place. White space follows a text field's closing
+   `;`. Each format reads every number by one grammar, from the reader it is written for, and refuses anything the
+   grammar does not parse (`instrument_text::scan_number`): CIF's numeric value for CIF, pdCIF and MAUD (a standard
+   uncertainty in brackets); a Fortran real for FullProf, every numeric record split as a list-directed read splits
+   it (blanks or a comma, `r*c` repeats, a slash ends the list, a null value refused; an exponent letter `e`, `d`
+   or `q`, or a bare sign, as in `1.0D-3` and `1.0-3`); Python's `float` and `int` for GSAS-II's INSTPRM and GSAS
+   PRM (any script's decimal digits and Unicode white space at the ends, an underscore between digits, no quotes,
+   uncertainty or empty value). An exponent may have any number of digits: a zero significand is zero, a value
+   below a double's range is zero, and one above it is refused. Integer fields take the sign and digits alone. An
+   INSTPRM section is typed before its bank is built: every item its Type reads, every numeric item a number whether
+   or not the profile uses it (`Gonio.radius`, `fltPath`, `Azimuth`), `Source`, `Diff-type` and `InstrName` free
+   text. A FullProf bank gives each labelled record once, and its END stands alone. Every reader takes a line
+   ending in LF, CRLF or a lone CR. A MAUD range bound is a scalar of its data set, never a loop column. Which
    blocks there are, whether a file is MAUD's, whether it names its schema, which tokens are a MAUD instrument, a
    loop header or its values, so nothing inside a comment, a quoted value or a text field decides them; a CIF found
    to be MAUD's is read from the same bytes. MAUD or edi's own is told block by block, so a MAUD block beside native
