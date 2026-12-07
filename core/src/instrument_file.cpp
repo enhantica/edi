@@ -543,14 +543,24 @@ TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std:
                               name == "_pd_calib_d_to_tof_diffractogram_id";
             if (!su && !code) fail(name + " is no column of the _pd_calib_d_to_tof loop");
             // pdCIF keys a calibration row by its diffractogram and term (PD_CALIB_D_TO_TOF), so a loop may hold
-            // one polynomial per diffractogram. A bank is one calibration: rows of two diffractograms, or of a named
-            // one and an unnamed one, are refused rather than merged by power.
+            // one polynomial per diffractogram. A bank is one calibration: rows of two diffractograms are refused
+            // rather than merged by power.
+            // A key column, when the loop has one, keys every row: each cell is one scalar (a CIF 2.0 list or table
+            // is a compound, never a key) and known (an unquoted `?` or `.` addresses no row). A quoted `'?'` is a
+            // value. A loop without the diffractogram's column keeps the dictionary's implicit owner.
+            const bool key = name.ends_with("diffractogram_id") || name.ends_with("_tof.id") || name.ends_with("_tof_id");
+            for (std::size_t v = c; key && v < loop.values.size(); v += columns.size()) {
+                const CifToken& cell = loop.values[v];
+                if (!cell.quoted && !cell.text.empty() && (cell.text.front() == '[' || cell.text.front() == '{')) {
+                    fail(name + " " + cell.text + " is a list or table; a calibration row's key is one value");
+                }
+                if (!cell.quoted && (cell.text == "?" || cell.text == ".")) {
+                    fail(name + " is " + cell.text + " in a row: a calibration row's key must be stated");
+                }
+            }
             if (name.ends_with("diffractogram_id")) {
                 std::set<std::string> owners;
-                for (std::size_t v = c; v < loop.values.size(); v += columns.size()) {
-                    const CifToken& owner = loop.values[v];
-                    owners.insert(!owner.quoted && (owner.text == "?" || owner.text == ".") ? std::string() : owner.text);
-                }
+                for (std::size_t v = c; v < loop.values.size(); v += columns.size()) owners.insert(loop.values[v].text);
                 if (owners.size() > 1) {
                     fail("_pd_calib_d_to_tof holds the calibrations of " + std::to_string(owners.size()) +
                          " diffractograms; a bank reads one");
@@ -563,7 +573,6 @@ TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std:
                 std::set<std::string> ids;
                 for (std::size_t v = c; v < loop.values.size(); v += columns.size()) {
                     const CifToken& id = loop.values[v];
-                    if (!id.quoted && (id.text == "?" || id.text == ".")) continue;
                     if (id.text.empty() || id.text.find_first_of(" \t\n\r") != std::string::npos) {
                         fail("_pd_calib_d_to_tof term '" + id.text + "' is no Code: a code is one word");
                     }
