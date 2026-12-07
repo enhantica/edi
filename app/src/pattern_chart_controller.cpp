@@ -1525,6 +1525,7 @@ void PatternChartController::refresh() {
     if (ui_trace_on()) {
         ++trace_generation_;
         const edi::PatternSource* source = !report_ && experiment_ ? &shownSource() : nullptr;
+        trace_source_generation_ = source ? static_cast<qint64>(experiment_->patternGeneration()) : 0;
         trace_identity_ = source != nullptr ? ui_trace_identity(source->meas.get()) : QString();
         trace_series_.clear();
         for (const auto* series : {&measured_series_, &calculated_series_, &background_series_, &residual_series_})

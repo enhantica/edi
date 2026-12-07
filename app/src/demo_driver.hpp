@@ -241,6 +241,7 @@ class DemoDriver : public QObject {
     };
     void trace_watch();
     QJsonObject trace_state();
+    QJsonObject trace_fit_frame() const;
     void trace_wait_tab(int request, int attempts, const std::function<void()>& next);
     QString trace_native_identity();
     void trace_frame();
@@ -270,6 +271,10 @@ class DemoDriver : public QObject {
     bool tab_inventory_sent_ = false;
     // The pages' tab bars as built, once every page is: the `tab-inventory` event.
     void trace_tab_inventory();
+    QPointer<QQuickItem> series_pattern_;
+    QPointer<PatternChartController> series_controller_;
+    QJsonObject synced_fit_;
+    qint64 drawn_fit_attempt_ = 0;
     int fit_runs_ = 0;
     bool fit_running_ = false;
     bool watching_ = false;

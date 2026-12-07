@@ -3461,6 +3461,7 @@ void DemoDriver::trace_watch() {
         const std::lock_guard lock(trace_mutex_);
         synced_frame_ = ui_trace_frame_synced();
         synced_displayed_ = displayed;
+        synced_fit_ = trace_fit_frame();
         synced_transitions_ = std::exchange(published_transitions_, {});
         synced_frames_ = frames;
         synced_presented_ = presented;
@@ -3503,6 +3504,17 @@ void DemoDriver::trace_watch() {
                 content.insert(QStringLiteral("input"), input_identity_);
                 content.insert(QStringLiteral("transitions"), render.value(QStringLiteral("transitions")));
                 events.emplace_back("selected-content-publication", content);
+            }
+            if (!synced_fit_.isEmpty()) {
+                const auto attempt = synced_fit_.value(QStringLiteral("attempt")).toInteger();
+                if (attempt != drawn_fit_attempt_) {
+                    drawn_fit_attempt_ = attempt;
+                    synced_fit_.insert(QStringLiteral("frame"), synced_frame_);
+                    events.emplace_back("pattern-publication", synced_fit_);
+                    events.emplace_back("fit-completion-render", synced_fit_);
+                    render.insert(QStringLiteral("fit_completion"), synced_fit_);
+                }
+                synced_fit_ = {};
             }
             events.emplace_back("render", render);
         }
@@ -3663,8 +3675,34 @@ bool DemoDriver::trace_matches_expected(const FrameWatch& watch) const {
            watch.expected_presentation.has_value() && controller->traceMatches(*watch.expected_presentation);
 }
 
+QJsonObject DemoDriver::trace_fit_frame() const {
+    const ProjectViewModel* project = open_project(window_);
+    const FitViewModel* fit = project ? project->fit() : nullptr;
+    if (!fit || !series_controller_ || !isItemShown(series_pattern_)) return {};
+    QJsonObject receipt = fit->traceScanCompletion();
+    if (receipt.isEmpty() || receipt.value(QStringLiteral("attempt")).toInteger() == drawn_fit_attempt_ ||
+        receipt.value(QStringLiteral("dataset")).toInt(-1) != project->currentExperimentIndex() ||
+        receipt.value(QStringLiteral("experiment")).toInt(-1) != series_controller_->traceExperimentPlace() ||
+        receipt.value(QStringLiteral("source_generation")).toInteger() != series_controller_->traceSourceGeneration() ||
+        !series_controller_->current() || !series_controller_->hasCalculated()) return {};
+    const QString buffers = series_controller_->traceBufferIdentity();
+    if (buffers.isEmpty() || buffers != series_controller_->traceUploadIdentity()) return {};
+    receipt.insert(QStringLiteral("run"), fit_runs_);
+    receipt.insert(QStringLiteral("generation"), series_controller_->traceGeneration());
+    receipt.insert(QStringLiteral("data_identity"), series_controller_->traceIdentity());
+    receipt.insert(QStringLiteral("buffer_identity"), buffers);
+    receipt.insert(QStringLiteral("input"), input_identity_);
+    return receipt;
+}
+
 void DemoDriver::trace_frame() {
     QJsonObject state = trace_state();
+    if (trace_scenario_ == QLatin1String("e58-series") && !series_controller_ &&
+        state.value(QStringLiteral("page")).toString() == QLatin1String("analysis")) {
+        series_pattern_ = find_held(QStringLiteral("chart"), false);
+        if (series_pattern_ && isItemShown(series_pattern_))
+            series_controller_ = series_pattern_->findChild<PatternChartController*>();
+    }
     const int selection = state.value(QStringLiteral("selection")).toInt();
     const QString native = trace_native_identity();
     // Only the latest press can claim an upload, even if it returns to a dataset an earlier press selected.
