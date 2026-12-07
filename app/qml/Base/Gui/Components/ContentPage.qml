@@ -28,7 +28,7 @@ Item {
 
     // Defaul info box
     Rectangle {
-        visible: defaultInfo !== ""
+        visible: page.defaultInfo !== ""
         anchors.top: mainViewContainer.top
         anchors.bottom: mainViewContainer.bottom
         anchors.left: mainViewContainer.left
@@ -43,7 +43,7 @@ Item {
             enabled: false
             anchors.centerIn: parent
             font: ApplicationInfo.bundledFont(EaStyle.Fonts.secondFontFamily, EaStyle.Sizes.fontPixelSize * 3, "ExtraLight", Font.ExtraLight)
-            text: defaultInfo
+            text: page.defaultInfo
         }
     }
 
