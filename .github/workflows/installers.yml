@@ -86,19 +86,21 @@ jobs:
             && github.ref == 'refs/heads/main' && (inputs.release_plan_run != '' || inputs.prepare_preview_release) }}
           TEST_BUILD: >-
             ${{ github.repository == 'enhantica/edi' && github.event_name == 'workflow_dispatch'
-            && github.ref == 'refs/heads/dev' && inputs.prepare_preview_release && inputs.publish_components
+            && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+            && inputs.prepare_preview_release && inputs.publish_components
             && inputs.preview_run == '' && inputs.release_plan_run == '' && !inputs.windows_only && !inputs.capture_pages }}
           WINDOWS_TEST_SIGNING: ${{ vars.CODESIGN_WIN_TEST_BUILDS }}
         run: |
-          if [[ "$RELEASE" == true ]]; then
-            printf 'runners={"ubuntu-24.04":true,"macos-15":true,"windows-2022":true}\n' >> "$GITHUB_OUTPUT"
-          elif [[ "$TEST_BUILD" == true ]]; then
+          # A main preview that publishes to the testing feed uses the test-build signing policy.
+          if [[ "$TEST_BUILD" == true ]]; then
             if [[ "$WINDOWS_TEST_SIGNING" == true ]]; then
               printf 'runners={"macos-15":true,"windows-2022":true}\n' >> "$GITHUB_OUTPUT"
             else
               printf 'runners={"macos-15":true}\n' >> "$GITHUB_OUTPUT"
             fi
             echo 'notarise_app=1' >> "$GITHUB_OUTPUT"
+          elif [[ "$RELEASE" == true ]]; then
+            printf 'runners={"ubuntu-24.04":true,"macos-15":true,"windows-2022":true}\n' >> "$GITHUB_OUTPUT"
           else
             echo 'runners={}' >> "$GITHUB_OUTPUT"
           fi
@@ -762,7 +764,8 @@ jobs:
       ${{ !cancelled() && github.event_name == 'workflow_dispatch' && !inputs.windows_only
       && inputs.verify_published_preview == ''
       && github.repository == 'enhantica/edi' && inputs.publish_components && inputs.release_plan_run == '' && !github.event.repository.private
-      && github.ref == 'refs/heads/dev' && (inputs.prepare_preview_release || inputs.preview_run != '')
+      && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+      && (inputs.prepare_preview_release || inputs.preview_run != '')
       && ((needs.installers.result == 'success' && needs.macos-test-build-assessment.result == 'success')
       || (inputs.preview_run != '' && needs.installers.result == 'skipped')) }}
     outputs:
@@ -771,7 +774,7 @@ jobs:
     runs-on: ubuntu-24.04
     # A test build is a pre-release of enhantica/edi-test-builds holding the component archives it changed and each
     # platform's repository index, which the download host serves at repository/testing/ (edi ADR-0071). Built from
-    # dev only, one at a time.
+    # main or dev, one at a time.
     concurrency:
       group: test-build-publication
       cancel-in-progress: false
