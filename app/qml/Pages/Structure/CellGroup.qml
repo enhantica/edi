@@ -16,6 +16,7 @@ Grid {
 
     property StructureViewModel structure: null
     readonly property CellViewModel cell: structure ? structure.cell : null
+    enabled: structure === null || structure.modeFamilies.indexOf("strain") < 0
 
     ParameterField {
         width: row.fieldWidth
