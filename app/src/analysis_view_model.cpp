@@ -199,7 +199,7 @@ bool AliasListModel::setText(int row, const QString& role, const QString& value)
         return editor_.apply_relation_control(edi::Edit::rename_alias(*alias, text), {ProjectEditor::RelationAction::Kind::AliasId,alias,value}).isEmpty();
     }
     if (role == QLatin1String("parameter")) {
-        return editor_.apply_relation_control(edi::Edit::assign(alias->parameter_unique_name, text), {ProjectEditor::RelationAction::Kind::AliasParameter,alias,value}).isEmpty();
+        return editor_.apply_relation_control(edi::Edit::alias_parameter(project_, *alias, text), {ProjectEditor::RelationAction::Kind::AliasParameter,alias,value}).isEmpty();
     }
     return false;
 }

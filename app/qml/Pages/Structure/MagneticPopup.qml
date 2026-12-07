@@ -377,11 +377,7 @@ AppDialog {
                     QtObject {
                         id: structureIconStyle
                         readonly property var icon: EaStyle.Fonts.icon("ed:structure")
-                        readonly property font font: Qt.font({
-                            family: structureIconStyle.icon.family,
-                            styleName: structureIconStyle.icon.style,
-                            pixelSize: EaStyle.Sizes.smallIconPixelSize
-                        })
+                        readonly property font font: ApplicationInfo.bundledFont(icon.family, EaStyle.Sizes.smallIconPixelSize, icon.style, icon.style === "Solid" ? Font.Black : Font.Normal)
                         readonly property string glyph: structureIconStyle.icon.text
                     }
                     FontMetrics {

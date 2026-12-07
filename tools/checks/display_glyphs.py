@@ -2,18 +2,16 @@
 # SPDX-License-Identifier: BSD-3-Clause
 r"""Every non-ASCII character the app can display, and the bundled font that draws it.
 
-Every character the app shows comes from a bundled font, at the face it is drawn with; none comes
-from the platform (edi ADR-0033). The app draws text in PT Sans and PT Mono, with the bundled Noto
-Sans and Noto Sans Mono substituted behind them for the characters they lack (the Greek letters,
-the subscripts; see engine_setup.cpp), and icons in Font Awesome Solid. A character no bundled font
-of the chain has sends Qt to the system's fonts; on macOS that search goes through FreeType and
-logs "Failed to create FreeType font engine". Legend marks are drawn shapes, not characters.
+The Edi Sans and Edi Mono faces carry the Noto glyphs that PT Sans and PT Mono lack.
+This keeps text in bundled fonts without runtime fallback (ADR-0015 §10). Legend marks
+are drawn shapes, and Font Awesome draws the interface icons.
 
 The census reads app and core string literals, the app's authored text resources, and display
-names from the linked crysta dictionary. --write regenerates data/display-glyphs.json from those
-sources and the font files. --check also checks the census against both sources and font files
-(edi ADR-0125).
-Each row records the character's source sites, font chain, and the face that has the glyph.
+names from the linked crysta dictionary. Native placeholders also check the C++ sources of the
+linked crysta so coverage holds across calls and forwarded errors. --write regenerates
+data/display-glyphs.json from those sources and the font files. --check compares the
+census with the sources and font files (edi ADR-0125).
+Each row records the character's source sites and the face that has the glyph.
 An icon measure must use the font from the item drawing it, including an invisible Text measure.
 """
 
@@ -37,10 +35,23 @@ CENSUS = ROOT / 'data' / 'display-glyphs.json'
 SOURCES = [
     ('app/qml', ('.qml', '.js')),
     ('app/docs', ('.js',)),
-    ('app/src', ('.cpp', '.hpp')),
-    ('core/src', ('.cpp', '.hpp')),
-    ('core/include', ('.hpp',)),
 ]
+EDI_NATIVE_DIRS = ('app/src', 'core/src', 'core/include')
+CRYSTA_NATIVE_DIRS = ('src', 'include')
+CPP_SUFFIXES = {
+    '.c',
+    '.cc',
+    '.cpp',
+    '.cxx',
+    '.h',
+    '.hh',
+    '.hpp',
+    '.hxx',
+    '.inc',
+    '.inl',
+    '.ipp',
+    '.tpp',
+}
 REPORT_SCRIPT = 'data/report/report.js'
 JSON_RESOURCES = (
     'app/examples/metadata.json',
@@ -51,35 +62,25 @@ JSON_RESOURCES = (
 TEXT_RESOURCES = ('app/data/labels.tsv', 'data/changelog.md', 'CITATION.cff')
 GUI_COMPONENTS = Path('src/EasyApplication/Gui/Resources/Fonts')
 BASE_FONTS = ROOT / 'build/app/_deps/gui_components-src' / GUI_COMPONENTS
+EDI_FONTS = ROOT / 'app/resources/fonts'
 FONTS = {
-    'PT Sans': [
-        BASE_FONTS / 'PT_Sans/PTSans-Regular.ttf',
-        BASE_FONTS / 'PT_Sans/PTSans-Bold.ttf',
-        BASE_FONTS / 'PT_Sans/PTSans-Italic.ttf',
+    'Edi Sans': [
+        EDI_FONTS / 'PT_Sans/EdiSans-Regular.ttf',
+        EDI_FONTS / 'PT_Sans/EdiSans-Bold.ttf',
+        EDI_FONTS / 'PT_Sans/EdiSans-Italic.ttf',
+        EDI_FONTS / 'PT_Sans/EdiSans-BoldItalic.ttf',
     ],
-    'PT Mono': [BASE_FONTS / 'PT_Mono/PTMono-Regular.ttf'],
-    'Noto Sans': [ROOT / 'app/resources/fonts/Noto_Sans/NotoSans-Regular.ttf'],
-    'Noto Sans Light': [ROOT / 'app/resources/fonts/Noto_Sans/NotoSans-Light.ttf'],
-    'Noto Sans Mono': [ROOT / 'app/resources/fonts/Noto_Sans_Mono/NotoSansMono-Regular.ttf'],
+    'Edi Mono': [EDI_FONTS / 'PT_Mono/EdiMono-Regular.ttf'],
+    'Edi Sans Light': [EDI_FONTS / 'Noto_Sans/EdiSans-Light.ttf'],
+    'Edi Sans ExtraLight': [EDI_FONTS / 'Noto_Sans/EdiSans-ExtraLight.ttf'],
     'Baloo 2': [
-        ROOT / 'app/resources/fonts/Baloo_2/Baloo2-Regular.ttf',
-        ROOT / 'app/resources/fonts/Baloo_2/Baloo2-SemiBold.ttf',
+        EDI_FONTS / 'Baloo_2/Baloo2-Regular.ttf',
+        EDI_FONTS / 'Baloo_2/Baloo2-SemiBold.ttf',
     ],
     'Encode Sans': [BASE_FONTS / 'Encode_Sans/EncodeSans-Regular.ttf'],
     'Font Awesome': [BASE_FONTS / 'FontAwesome/Font Awesome 5 Free-Solid-900.otf'],
 }
-# The fonts Qt tries in turn for a text in each family; the Noto fonts are substituted behind PT's
-# (engine_setup.cpp).
-CHAINS = {
-    'PT Sans': ['PT Sans', 'Noto Sans', 'Noto Sans Mono'],
-    'PT Mono': ['PT Mono', 'Noto Sans Mono'],
-    'Noto Sans': ['Noto Sans'],
-    'Noto Sans Light': ['Noto Sans Light'],
-    'Baloo 2': ['Baloo 2'],
-    'Encode Sans': ['Encode Sans'],
-    'Font Awesome': ['Font Awesome'],
-}
-# The sites drawn in other families than PT Sans alone: a path, or a path and one character in it.
+# The sites drawn in other families than Edi Sans: a path, or a path and one character in it.
 SITE_FONTS = {
     # These literals are drawn by labels that set the icon family.
     ('app/qml/Base/Gui/Elements/CheckIndicator.qml', '\uf00c'): ('Font Awesome',),
@@ -87,12 +88,10 @@ SITE_FONTS = {
     ('app/qml/Pages/Analysis/ParametersGroup.qml', '\uf0d7'): ('Font Awesome',),
     'app/qml/Components/HomeIntro.qml': ('Baloo 2',),
     'app/qml/Components/Wordmark.qml': ('Baloo 2',),
-    # The Wyckoff list, drawn in Noto Sans (AtomSitesGroup).
-    'app/src/structure_view_model.cpp': ('Noto Sans',),
     # The fit's status, its values drawn in PT Mono and its names and tooltips in PT Sans.
-    'app/qml/Components/StatusBar.qml': ('PT Sans', 'PT Mono'),
-    'app/qml/Globals/FitOutcomes.qml': ('PT Sans', 'PT Mono'),
-    'app/src/fit_view_model.cpp': ('PT Sans', 'PT Mono'),
+    'app/qml/Components/StatusBar.qml': ('Edi Sans', 'Edi Mono'),
+    'app/qml/Globals/FitOutcomes.qml': ('Edi Sans', 'Edi Mono'),
+    'app/src/fit_view_model.cpp': ('Edi Sans', 'Edi Mono'),
     # The fit's change arrow, split out of the status text and drawn by its own Text.
     ('app/qml/Components/StatusBar.qml', '\u2192'): ('Encode Sans',),
     ('app/src/fit_view_model.cpp', '\u2192'): ('Encode Sans',),
@@ -219,7 +218,7 @@ def cpp_strings(text: str) -> Iterator[str]:
 
 def fonts_of(relative: str, ch: str) -> tuple[str, ...]:
     """Return the bundled families used at a source site."""
-    return SITE_FONTS.get((relative, ch), SITE_FONTS.get(relative, ('PT Sans',)))
+    return SITE_FONTS.get((relative, ch), SITE_FONTS.get(relative, ('Edi Sans',)))
 
 
 def crysta_source() -> Path:
@@ -247,10 +246,268 @@ def dictionary_characters() -> set[str]:
     return {ch for text in texts if text for ch in rich_text(str(text)) if ord(ch) >= 128}
 
 
+def qml_font_regions(text: str) -> list[tuple[int, int, str]]:
+    """Locate text bindings that inherit a specific placeholder or measurement face."""
+    regions = []
+    for match in re.finditer(r'\b(?:EmptyStateLabel|TextMetrics|TextInput|Label)\s*\{', text):
+        body = block(text, match.start())
+        if match[0].startswith('EmptyStateLabel') or 'Fonts.secondFontFamily' in body:
+            family = 'Edi Sans ExtraLight'
+        elif 'Fonts.notoSansLight' in body:
+            family = 'Edi Sans Light'
+        else:
+            continue
+        regions.append((match.start(), match.start() + len(body), family))
+    for match in re.finditer(r'(?m)^([ \t]*)defaultInfo\s*:', text):
+        # A binding's continuation lines end at the next sibling or the end of its object.
+        following = re.search(rf'\n[ \t]{{0,{len(match[1])}}}(?=\S)', text[match.end() :])
+        end = match.end() + following.start() if following else len(text)
+        regions.append((match.start(), end, 'Edi Sans ExtraLight'))
+    return regions
+
+
+def qml_strings(text: str) -> Iterator[tuple[str, str | None]]:
+    """Yield the literal and the role of the QML item that displays it."""
+    regions = qml_font_regions(text)
+    for match in LITERAL.finditer(text):
+        family = next(
+            (role for start, end, role in reversed(regions) if start <= match.start() < end),
+            None,
+        )
+        yield decoded(match[0]), family
+
+
+# These properties cross into native code. ExtraLight checks the native sources as a whole,
+# including exception text from functions called through headers or across the engine boundary.
+NATIVE_TEXT_BINDINGS = {
+    ('app/qml/Components/AssistantPanel.qml', 'panel.assistant.connectionLabel'),
+    ('app/qml/Components/CorrelationChart.qml', 'chart.correlations.emptyText'),
+    ('app/qml/Components/ScanViewChart.qml', 'chart.scan.error'),
+}
+RUNTIME_TEXT_BINDINGS = {('app/qml/Pages/Project/DescriptionTab.qml', 'tab.project.name')}
+QML_TEXT_BINDING = re.compile(
+    r'(?m)(?:^|(?<=[{;]))([ 	]*)'
+    r'(?:(?:readonly\s+)?property\s+\w+\s+)?'
+    r'(?P<name>[A-Za-z_]\w*)[ 	]*:(?![=:])'
+)
+QML_REFERENCE = re.compile(r'\b(?:[A-Za-z_]\w*\.)*[A-Za-z_]\w*\b')
+
+
+def mask_literals(text: str) -> str:
+    """Keep offsets while hiding punctuation inside string literals."""
+    return LITERAL.sub(lambda match: re.sub(r'[^\n]', ' ', match[0]), text)
+
+
+def qml_bindings(text: str) -> Iterator[tuple[str, int, str]]:
+    """Read QML property bindings and their source offsets."""
+    masked = mask_literals(text)
+    for match in QML_TEXT_BINDING.finditer(masked):
+        start = match.end()
+        end = re.search(
+            rf';|}}|\n[ \t]{{0,{len(match[1])}}}(?=[\w}}])',
+            masked[start:],
+        )
+        stop = start + end.start() if end else len(text)
+        yield match['name'], match.start(), text[start:stop]
+
+
+def text_references(expression: str) -> set[str]:
+    """Collect references that supply text, including arguments and both conditional branches."""
+    references = {
+        ref
+        for match in LITERAL.finditer(expression)
+        if match[0].startswith('`')
+        for part in re.findall(r'\$\{([^{}]*)\}', match[0])
+        for ref in text_references(part)
+    }
+    # The predicate does not supply display text. A nested ternary has another question mark
+    # before its branch, so discard that predicate as well.
+    masked = mask_literals(expression)
+    for branch in masked.split(':'):
+        values = branch.rsplit('?', 1)[-1]
+        for match in QML_REFERENCE.finditer(values):
+            ref = match[0]
+            if values[match.end() :].lstrip().startswith('('):
+                if ref not in {'qsTr', 'qsTranslate', 'arg'}:
+                    references.add(ref)
+            elif ref not in {'true', 'false', 'null', 'undefined'}:
+                references.add(ref)
+    return references
+
+
+def cpp_display_strings(text: str) -> Iterator[str]:
+    """Decode literal and numeric character expressions on the same source surface."""
+    yield from cpp_strings(text)
+    yield from (chr(int(match[1], 16)) for match in QCHAR.finditer(text))
+
+
+def qml_scopes(text: str) -> tuple[dict[int, int], dict[int, int]]:
+    """Index brace ownership and end offsets for QML bindings."""
+    owners = {-1: -1}
+    ends = {-1: len(text)}
+    stack = [-1]
+    masked = mask_literals(text)
+    for match in re.finditer(r'[{}]', masked):
+        offset = match.start()
+        if match[0] == '{':
+            owners[offset] = stack[-1]
+            stack.append(offset)
+        elif len(stack) > 1:
+            ends[stack.pop()] = offset
+    return owners, ends
+
+
+def qml_owner(offset: int, ends: dict[int, int]) -> int:
+    """Find the smallest scope containing a binding."""
+    return max(start for start, end in ends.items() if start <= offset <= end)
+
+
+def qml_components(text: str, owners: dict[int, int]) -> dict[int, int]:
+    """Group IDs within their own QML component, including inline components."""
+    components = {-1: -1}
+    masked = mask_literals(text)
+    for scope, parent in owners.items():
+        prefix = masked[masked.rfind('\n', 0, scope) + 1 : scope]
+        if parent == -1 or re.search(r'\b(?:Component|component\s+\w+\s*:\s*[\w.]+)\s*$', prefix):
+            components[scope] = scope
+        else:
+            components[scope] = components[parent]
+    return components
+
+
+def local_binding(
+    ref: str,
+    scope: int,
+    owners: dict[int, int],
+    components: dict[int, int],
+    ids: dict[tuple[int, str], list[int]],
+    definitions: dict[tuple[int, str], list[str]],
+) -> tuple[int, list[str]]:
+    """Resolve the actual object of a qualified property, or its lexical owner."""
+    qualifier, dot, name = ref.rpartition('.')
+    if dot:
+        if qualifier == 'parent':
+            target = owners[scope]
+            return target, definitions.get((target, name), [])
+        while scope != -1:
+            candidates = ids.get((components[scope], qualifier), [])
+            if candidates:
+                target = candidates[0]
+                return target, definitions.get((target, name), []) if len(candidates) == 1 else []
+            scope = owners[components[scope]]
+        return -1, []
+    while scope != -1:
+        candidates = definitions.get((scope, name), [])
+        if candidates:
+            return scope, candidates
+        scope = owners[scope]
+    return -1, []
+
+
+def bound_qml_strings(path: Path) -> Iterator[tuple[str, str, str]]:
+    """Carry the drawing face through its correctly scoped QML and native sources."""
+    relative = path.relative_to(ROOT).as_posix()
+    text = strip_comments(path.read_text(encoding='utf-8'))
+    regions = qml_font_regions(text)
+    if not regions:
+        return
+    owners, ends = qml_scopes(text)
+    components = qml_components(text, owners)
+    definitions = {}
+    ids = {}
+    bindings = []
+    for name, start, value in qml_bindings(text):
+        scope = qml_owner(start, ends)
+        bindings.append((name, start, scope, value))
+        definitions.setdefault((scope, name), []).append(value)
+        if name == 'id':
+            ids.setdefault((components[scope], value.strip()), []).append(scope)
+    for name, start, scope, expression in bindings:
+        if name not in {'text', 'placeholderText', 'defaultInfo'}:
+            continue
+        for left, right, role in regions:
+            if not left <= start < right:
+                continue
+            if name != 'defaultInfo' and text.index('{', left) != scope:
+                continue
+            for source, value in bound_values(
+                expression, scope, owners, components, ids, definitions, (relative, role)
+            ):
+                yield source, value, role
+
+
+def bound_values(
+    expression: str,
+    scope: int,
+    owners: dict[int, int],
+    components: dict[int, int],
+    ids: dict[tuple[int, str], list[int]],
+    definitions: dict[tuple[int, str], list[str]],
+    site: tuple[str, str],
+) -> Iterator[tuple[str, str]]:
+    """Resolve local aliases and recognize native text checked by the source census."""
+    path, role = site
+    pending = [(scope, expression)]
+    seen = set()
+    while pending:
+        owner, value = pending.pop()
+        if (owner, value) in seen:
+            continue
+        seen.add((owner, value))
+        yield from ((path, decoded(match[0])) for match in LITERAL.finditer(value))
+        for ref in text_references(value):
+            target, candidates = local_binding(ref, owner, owners, components, ids, definitions)
+            binding = (path, ref)
+            if len(candidates) == 1:
+                pending.append((target, candidates[0]))
+            elif role == 'Edi Sans ExtraLight' and binding in NATIVE_TEXT_BINDINGS:
+                continue
+            elif binding not in RUNTIME_TEXT_BINDINGS:
+                raise ValueError(f'{path}: declare the font census source of {ref!r}')
+
+
+def authored_strings(path: Path) -> Iterator[tuple[str, str | None]]:
+    """Read display literals and their font roles without treating comments as text."""
+    cpp = path.suffix in CPP_SUFFIXES
+    text = strip_comments(path.read_text(encoding='utf-8'), cpp=cpp)
+    if path.suffix == '.qml':
+        yield from qml_strings(text)
+    elif cpp:
+        yield from ((value, None) for value in cpp_display_strings(text))
+    else:
+        yield from ((decoded(match[0]), None) for match in LITERAL.finditer(text))
+
+
+def native_declarations(
+    root: Path, directories: tuple[str, ...], *, crysta: bool = False
+) -> Iterator[tuple[str, str, str]]:
+    """Check all native literals that could reach an ExtraLight placeholder."""
+    for directory in directories:
+        source_dir = root / directory
+        if not source_dir.is_dir():
+            raise ValueError(f'native glyph source directory is missing: {source_dir}')
+        for path in sorted(source_dir.rglob('*')):
+            if path.suffix not in CPP_SUFFIXES or not path.is_file():
+                continue
+            relative = path.relative_to(root).as_posix()
+            site = f'crysta:{relative}' if crysta else relative
+            characters = {
+                ch for value, _ in authored_strings(path) for ch in value if ord(ch) >= 128
+            }
+            for ch in characters:
+                yield site, ch, 'Edi Sans ExtraLight'
+                if not crysta and relative not in NOT_SHOWN:
+                    for font in fonts_of(relative, ch):
+                        yield site, ch, font
+
+
 def declarations() -> Iterator[tuple[str, str, str]]:
     """Yield the source sites with non-ASCII text and their drawing fonts."""
     for ch in dictionary_characters():
-        yield DICTIONARY_SITE, ch, 'PT Sans'
+        yield DICTIONARY_SITE, ch, 'Edi Sans'
+        yield DICTIONARY_SITE, ch, 'Edi Sans ExtraLight'
+    yield from native_declarations(ROOT, EDI_NATIVE_DIRS)
+    yield from native_declarations(crysta_source(), CRYSTA_NATIVE_DIRS, crysta=True)
     sources = [ROOT / REPORT_SCRIPT]
     sources.extend(
         path
@@ -260,19 +517,14 @@ def declarations() -> Iterator[tuple[str, str, str]]:
     )
     for path in sources:
         relative = path.relative_to(ROOT).as_posix()
-        if relative in NOT_SHOWN:
-            continue
-        cpp = path.suffix in {'.cpp', '.hpp'}
-        text = strip_comments(path.read_text(encoding='utf-8'), cpp=cpp)
-        strings = (
-            cpp_strings(text) if cpp else (decoded(match[0]) for match in LITERAL.finditer(text))
-        )
-        characters = {ch for string in strings for ch in string}
-        characters |= {chr(int(match[1], 16)) for match in QCHAR.finditer(text)}
-        for ch in characters:
-            if ord(ch) >= 128:
-                for font in fonts_of(relative, ch):
+        for value, role in authored_strings(path):
+            for ch in {ch for ch in value if ord(ch) >= 128}:
+                for font in (role,) if role else fonts_of(relative, ch):
                     yield relative, ch, font
+    for path in sorted((ROOT / 'app/qml').rglob('*.qml')):
+        for source, value, role in bound_qml_strings(path):
+            for ch in {ch for ch in value if ord(ch) >= 128}:
+                yield source, ch, role
     resources = [ROOT / path for path in JSON_RESOURCES]
     resources.extend((ROOT / 'app/tutorials').rglob('*.json'))
     for path in resources:
@@ -281,11 +533,11 @@ def declarations() -> Iterator[tuple[str, str, str]]:
         yield from json_characters(resource, relative)
     for relative in TEXT_RESOURCES:
         text = rich_text((ROOT / relative).read_text(encoding='utf-8'))
-        yield from ((relative, ch, 'PT Sans') for ch in set(text) if ord(ch) >= 128)
+        yield from ((relative, ch, 'Edi Sans') for ch in set(text) if ord(ch) >= 128)
 
 
 def json_characters(
-    value: object, relative: str, font: str = 'PT Sans'
+    value: object, relative: str, font: str = 'Edi Sans'
 ) -> Iterator[tuple[str, str, str]]:
     """Yield the characters of resource strings after JSON escapes have been decoded."""
     if isinstance(value, dict):
@@ -382,7 +634,7 @@ def cmap_codepoints(path: Path) -> set[int]:
 
 
 def coverage(gui_components: Path | None = None) -> dict[str, dict]:
-    """Each bundled family's shared code points and its first face's weight."""
+    """Read each style separately, including the two light faces."""
     fonts = {}
     for name, bundled in FONTS.items():
         paths = [
@@ -391,12 +643,15 @@ def coverage(gui_components: Path | None = None) -> dict[str, dict]:
             else path
             for path in bundled
         ]
-        codes = set.intersection(*[cmap_codepoints(p) for p in paths])
-        missing_ascii = set(range(32, 127)) - codes
-        if name != 'Font Awesome' and missing_ascii:
-            missing = ''.join(map(chr, sorted(missing_ascii)))
-            raise ValueError(f'{name} lacks printable ASCII: {missing!r}')
-        fonts[name] = {'codes': codes, 'weight': weight(paths[0])}
+        faces = {}
+        for path in paths:
+            codes = cmap_codepoints(path)
+            missing_ascii = set(range(32, 127)) - codes
+            if name != 'Font Awesome' and missing_ascii:
+                missing = ''.join(map(chr, sorted(missing_ascii)))
+                raise ValueError(f'{path.name} lacks printable ASCII: {missing!r}')
+            faces[path.name] = codes
+        fonts[name] = {'faces': faces, 'weight': weight(paths[0])}
     return fonts
 
 
@@ -415,24 +670,26 @@ def configured_gui_components() -> Path | None:
     return Path(named) if named else None
 
 
-def drawn_by(ch: str, font: str, fonts: dict[str, dict]) -> str | None:
-    """The first font of the chain that has the character, or None."""
-    return next((name for name in CHAINS[font] if ord(ch) in fonts[name]['codes']), None)
-
-
 def resolved(entry: dict, fonts: dict[str, dict]) -> dict:
     """The font that draws the character and the weight of its face."""
-    drawn = drawn_by(entry['char'], entry['font'], fonts)
-    return {'drawn_by': drawn, 'weight': fonts[drawn]['weight'] if drawn else None}
+    family = entry['font']
+    face = fonts[family]
+    if all(ord(entry['char']) in codes for codes in face['faces'].values()):
+        return {'drawn_by': family, 'weight': face['weight']}
+    return {'drawn_by': None, 'weight': None}
 
 
 def block(text: str, start: int) -> str:
     """The braced QML object starting at the first brace from `start`."""
     depth = 0
-    for i in range(text.index('{', start), len(text)):
-        depth += {'{': 1, '}': -1}.get(text[i], 0)
+    tokens = re.compile(rf'{LITERAL.pattern}|(?P<brace>[{{}}])')
+    for match in tokens.finditer(text, text.index('{', start)):
+        brace = match['brace']
+        if brace is None:
+            continue
+        depth += 1 if brace == '{' else -1
         if depth == 0:
-            return text[start : i + 1]
+            return text[start : match.end()]
     return text[start:]
 
 
@@ -511,7 +768,7 @@ def write(found: dict[str, dict], fonts: dict[str, dict]) -> int:
         for key in sorted(found, key=lambda k: (ord(found[k]['char']), found[k]['font']))
     ]
     metrics = icon_metrics()
-    if print_font_findings(rows, metrics):
+    if print_font_findings(rows, metrics, fonts):
         return 1
     census = {'characters': rows, 'icon_metrics': metrics}
     CENSUS.write_text(json.dumps(census, indent=1, ensure_ascii=False) + '\n', encoding='utf-8')
@@ -519,18 +776,18 @@ def write(found: dict[str, dict], fonts: dict[str, dict]) -> int:
     return 0
 
 
-def print_font_findings(rows: list[dict], metrics: list[dict]) -> int:
+def print_font_findings(rows: list[dict], metrics: list[dict], fonts: dict[str, dict]) -> int:
     """Report each missing glyph or copied icon font and count the findings."""
     findings = [
-        f'{row["code"]} {row["char"]!r} in no font of the {row["font"]} chain'
-        f' at {", ".join(row["sites"])}'
+        f'{row["code"]} {row["char"]!r} missing in {face} at {", ".join(row["sites"])}'
         for row in rows
-        if row['drawn_by'] is None
+        for face, codes in fonts[row['font']]['faces'].items()
+        if ord(row['char']) not in codes
     ]
     findings.extend(
         f'{site}: use the PT Sans separator \u203a or words in tutorial text'
         for row in rows
-        if row['char'] == '→' and row['font'] == 'PT Sans' and row['drawn_by'] != 'PT Sans'
+        if row['char'] == '→' and row['font'] == 'Edi Sans'
         for site in row['sites']
         if site == 'app/qml/Components/TutorialPanel.qml' or site.startswith('app/tutorials/')
     )
@@ -550,9 +807,7 @@ def check(found: dict[str, dict], fonts: dict[str, dict]) -> int:
     by_key = {f'{row["code"]} {row["font"]}': row for row in census['characters']}
     findings = icon_size_findings()
     metrics = icon_metrics()
-    font_findings = print_font_findings(
-        [{**entry, **resolved(entry, fonts)} for entry in found.values()], metrics
-    )
+    font_findings = print_font_findings(list(found.values()), metrics, fonts)
     if metrics != census['icon_metrics']:
         findings.append('the icon metrics changed (run --write)')
     for key, entry in found.items():
@@ -593,7 +848,11 @@ def main() -> int:
     except (OSError, ValueError, struct.error) as error:
         print(f'display_glyphs: cannot check bundled fonts: {error}', file=sys.stderr)
         return 1
-    found = scan()
+    try:
+        found = scan()
+    except (OSError, ValueError) as error:
+        print(f'display_glyphs: {error}', file=sys.stderr)
+        return 1
     if args.check:
         return check(found, fonts)
     return write(found, fonts)

@@ -5,6 +5,7 @@ import QtTest
 import EasyApplication.Gui.Style as EaStyle
 import edi.app
 import "UiInteraction.js" as Ui
+import "../../fixtures/e04_t1/oracle.js" as Oracle
 
 Item {
     width: 1000
@@ -31,6 +32,7 @@ Item {
         name: "ExampleFilters"
         when: windowShown
         property var sourceIds: []
+        property int previousTheme
 
         function resetFilters() {
             Session.examples.searchText = "";
@@ -39,15 +41,19 @@ Item {
         }
         function init() {
             failOnWarning(/.*/);
+            previousTheme = EaStyle.Colors.theme;
             Session.closeProject();
             resetFilters();
             sourceIds = ids();
-            const magneticIds = ["pd-neut-cwl_cosio-d20_2k", "pd-neut-cwl_cosio-d20_scan-213f"];
-            compare(sourceIds.filter(id => !magneticIds.includes(id)).length, 20,
-                    "The original independently selected catalogue remains complete");
-            verify(sourceIds.includes(magneticIds[0]), "The low-temperature magnetic example is bundled");
+            const expected = Oracle.frozen.app_ids.slice();
+            const cosio = expected.indexOf("pd-neut-cwl_cosio-d20_2k");
+            verify(cosio >= 0, "The frozen catalogue retains the low-temperature magnetic example");
+            expected.splice(cosio + 1, 0, "pd-neut-cwl_nio-d20_synthetic");
+            compare(JSON.stringify(sourceIds), JSON.stringify(expected),
+                    "The app lists every approved catalogue case in order");
         }
         function cleanup() {
+            EaStyle.Colors.theme = previousTheme;
             resetFilters();
             Session.closeProject();
         }
@@ -151,7 +157,7 @@ Item {
             verify(witness !== null);
             compare(witness.count, sourceIds.length);
             const labels = {
-                single: qsTr("Single"),
+                single: qsTr("Single dataset"),
                 joint: qsTr("Joint"),
                 sequential: qsTr("Sequential"),
                 independent: qsTr("Independent")
@@ -363,6 +369,8 @@ Item {
         }
         function test_filtered_delegate_opens_its_identity() {
             const expected = "pd-xray-cwl_pbso4-lab";
+            EaStyle.Colors.theme = EaStyle.Colors.LightTheme;
+            tryCompare(EaStyle.Colors, "isDarkPalette", false, 2000, "The catalogue colour witness uses the light palette");
             verify(sourceIds.indexOf(expected) > 0, "The fixture starts after the first source row");
             const group = createTemporaryObject(examplesComponent, parent);
             verify(group !== null);
@@ -378,7 +386,7 @@ Item {
             });
             const identity = labelWithText(row, row.sample + " · " + row.origin);
             verify(identity !== null);
-            compare(identity.font.family, "Noto Sans", "The whole formula uses one bundled face, including subscripts");
+            compare(identity.font.family, "Edi Sans", "The whole formula uses one bundled face, including subscripts");
             compare(identity.font.bold, false, "Example identities use the bundled regular face consistently across platforms");
             verify(row.tagLabels.includes("Bragg") && !row.tagLabels.includes("bragg"));
             for (const code of ["pd", "xray", "cwl"])
@@ -391,15 +399,17 @@ Item {
             compare(purposeSymbol.font.family, EaStyle.Fonts.iconsFamily, "Purpose symbols use the bundled icon face");
             compare(purposeSymbol.color, purposeLabel.color);
             const workflowSymbol = labelWithText(row, row.tagIcons[1]);
-            const workflowLabel = labelWithText(row, qsTr("Single"));
+            const workflowLabel = labelWithText(row, qsTr("Single dataset"));
             const techniqueLabel = labelWithText(row, "Bragg");
-            verify(workflowSymbol !== null && workflowLabel !== null && techniqueLabel !== null);
+            verify(workflowSymbol !== null && workflowLabel !== null && techniqueLabel !== null,
+                    "The workflow chip draws its symbol and the Single dataset label beside Bragg");
+            compare(workflowSymbol.text, "\uf192", "The single dataset chip draws its dedicated symbol");
             compare(workflowSymbol.font.family, EaStyle.Fonts.iconsFamily, "Workflow symbols use the bundled icon face");
             compare(workflowSymbol.color, workflowLabel.color);
-            compare(techniqueLabel.color, EaStyle.Colors.themeAccent, "Bragg technique uses the selected blue ink");
+            tryCompare(techniqueLabel, "color", "#0084c7", 2000, "The Bragg chip uses the authored light technique blue");
             for (const code of ["xray", "cwl"])
-                compare(labelWithText(row, code).color, EaStyle.Colors.themeForeground, "Grey technique code: " + code);
-            compare(labelWithText(row, "pd").color, EaStyle.Colors.themeAccent, "Powder technique uses the selected blue ink");
+                tryCompare(labelWithText(row, code), "color", "#424242", 2000, "The neutral chip uses the authored light grey: " + code);
+            tryCompare(labelWithText(row, "pd"), "color", "#0084c7", 2000, "The powder chip uses the authored light technique blue");
             const rect = row.mapToItem(list, 0, 0, row.width, row.height);
             verify(rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= list.width && rect.y + rect.height <= list.height,
                    "The isolated catalogue row must be wholly inside its visible list before pointer input. " +

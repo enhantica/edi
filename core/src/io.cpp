@@ -4029,6 +4029,13 @@ void add_loaded_structure(Project& project, Structure structure) {
         throw IoError("a structure named '" + detail::printable_id(structure.name) +
                       "' is already in the project");
     }
+    if ((!structure.magnetic->mode_family_refused && !structure.magnetic->kept_iso.empty()) ||
+        detail::has_magnetic_mode_families(project)) {
+        Project candidate = project;
+        candidate.structures.push_back(structure);
+        (void)apply_relations(candidate);
+        detail::check_mode_amplitude_edit(project, candidate);
+    }
     project.structures.push_back(structure);
 }
 
@@ -5989,6 +5996,7 @@ void save_project(const Project& project, const std::string& directory) {
         refuse_reserved_name(experiment_item->name, "experiment");
     }
     try {
+        detail::check_mode_amplitude_save(project);
         save_project_via_crysta(project, directory);
     } catch (const IoError&) {  // a coded refusal (a ValidationError) keeps its codes
         throw;

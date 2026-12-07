@@ -42,10 +42,6 @@ Item {
             horizontalAlignment: Text.AlignLeft
             wrapMode: Text.WordWrap
             textFormat: Text.PlainText
-            // PT Sans lacks several subscript digits; one bundled face keeps formula weights uniform. Regular
-            // weight: only Noto Sans Regular is bundled, and a synthesised bold showed in the browser and on
-            // Linux where macOS draws the regular face (the owner, 2026-10-13).
-            font.family: "Noto Sans"
             text: cell.title
         }
         // The tags on one line when they fit, else on the next ones, never cut short: the list sizes itself for the

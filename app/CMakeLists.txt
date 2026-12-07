@@ -540,6 +540,10 @@ qt_add_resources(edi_app_module "edi_example_index" PREFIX "/edi/examples"
 set(EDI_APP_LICENCE_FILES
     ${PROJECT_SOURCE_DIR}/COPYING ${PROJECT_SOURCE_DIR}/LICENSE ${PROJECT_SOURCE_DIR}/THIRD-PARTY-NOTICES
     ${PROJECT_SOURCE_DIR}/DEPENDENCIES.md ${PROJECT_SOURCE_DIR}/app/DISTRIBUTION-LICENSE.md
+    ${PROJECT_SOURCE_DIR}/app/resources/fonts/licenses/PT-Sans-OFL.txt
+    ${PROJECT_SOURCE_DIR}/app/resources/fonts/licenses/PT-Mono-OFL.txt
+    ${PROJECT_SOURCE_DIR}/app/resources/fonts/licenses/Noto-Sans-OFL.txt
+    ${PROJECT_SOURCE_DIR}/app/resources/fonts/licenses/Noto-Sans-Mono-OFL.txt
     ${EDI_APP_ASSISTANT_LICENCES})
 # How to cite (Home), read from the repository's one citation file.
 qt_add_resources(edi_app_module "edi_citation" PREFIX "/" BASE ${PROJECT_SOURCE_DIR} FILES ${PROJECT_SOURCE_DIR}/CITATION.cff)

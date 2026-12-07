@@ -138,10 +138,11 @@ JKQTMathTextTextNode::LayoutInfo JKQTMathTextTextNode::calcLayout(QPainter &pain
     const QString txt=textTransform(text, currentEv);
     splitTextForLayout(painter, currentEv, txt, l.textpart, l.fontMode);
 
-    const QFont f=[&](){ auto ff=currentEv.getFont(parentMathText); ff.setStyleStrategy(static_cast<QFont::StyleStrategy>(ff.styleStrategy()&(~QFont::StyleStrategy::NoFontMerging))); return ff; }();
-    const QFont fUpright=[&](){ auto ff=JKQTMathTextGetNonItalic(f); ff.setStyleStrategy(static_cast<QFont::StyleStrategy>(ff.styleStrategy()&(~QFont::StyleStrategy::NoFontMerging))); return ff; }();
-    const QFont fFallbackSym=[&](){ auto ff=currentEv.exchangedFontFor(MTEFallbackSymbols).getFont(parentMathText); ff.setStyleStrategy(static_cast<QFont::StyleStrategy>(ff.styleStrategy()&(~QFont::StyleStrategy::NoFontMerging))); return ff; }();
-    const QFont fRoman=[&](){ auto f=currentEv.exchangedFontForRoman().getFont(parentMathText); f.setStyleStrategy(static_cast<QFont::StyleStrategy>(f.styleStrategy()&(~QFont::StyleStrategy::NoFontMerging))); return f; }();
+    const QFont f=JKQTMathTextResolveFont(currentEv.getFont(parentMathText), painter.device());
+    const QFont fUpright=JKQTMathTextResolveFont(JKQTMathTextGetNonItalic(f), painter.device());
+    const QFont fFallbackSym=JKQTMathTextFallbackFont(currentEv, parentMathText, painter.device());
+    const QFont fRegularSym=JKQTMathTextFallbackFont(currentEv, parentMathText, painter.device(), true);
+    const QFont fRoman=JKQTMathTextResolveFont(currentEv.exchangedFontForRoman().getFont(parentMathText), painter.device());
     //const double sp=JKQTMathTextGetHorAdvance(f, " ", painter.device());
     l.width=0;
     double ascent=0;
@@ -176,6 +177,11 @@ JKQTMathTextTextNode::LayoutInfo JKQTMathTextTextNode::calcLayout(QPainter &pain
                 if (fFallbackSym.italic() && l.textpart[i].size()>0) l.baselineXCorrection=JKQTMathTextGetRightBearing(fFallbackSym,l.textpart[i].operator[](l.textpart[i].size()-1),painter.device());
                 hadv=JKQTMathTextGetHorAdvance(fFallbackSym, l.textpart[i], painter.device());
                 break;
+            case FMregularSymbol:
+                br=JKQTMathTextGetBoundingRect(fRegularSym, l.textpart[i], painter.device());
+                tbr=JKQTMathTextGetTightBoundingRect(fRegularSym, l.textpart[i], painter.device());
+                hadv=JKQTMathTextGetHorAdvance(fRegularSym, l.textpart[i], painter.device());
+                break;
         }
         l.textpartXPos.append(l.width);
         if (i==l.textpart.size()-1) l.width+=tbr.width()+qMax(0.0,tbr.x());
@@ -204,14 +210,15 @@ void JKQTMathTextTextNode::splitTextForLayout(QPainter &painter, JKQTMathTextEnv
                 || c==QChar(0x2329) || c==QChar(0x232A) || c==QChar(0x2308) || c==QChar(0x2309) || c==QChar(0x230A) || c==QChar(0x230B);
     };
 
-    //const QFont f=currentEv.getFont(parentMathText);
-    //const QFont fUpright=JKQTMathTextGetNonItalic(f);
-    const QFont fFallbackSym=[&](){ auto ff=currentEv.exchangedFontFor(MTEFallbackSymbols).getFont(parentMathText); ff.setStyleStrategy(static_cast<QFont::StyleStrategy>(ff.styleStrategy()&(~QFont::StyleStrategy::NoFontMerging))); return ff; }();
-    const QFont fRoman=[&](){ auto f=currentEv.exchangedFontForRoman().getFont(parentMathText); f.setStyleStrategy(static_cast<QFont::StyleStrategy>(f.styleStrategy()&(~QFont::StyleStrategy::NoFontMerging))); return f; }();
-    //const QFontMetricsF fm(f, painter.device());
-    //const QFontMetricsF fmUpright(fUpright, painter.device());
-    const QFontMetricsF fmFallbackSym(fFallbackSym, painter.device());
-    const QFontMetricsF fmRoman(fRoman, painter.device());
+    const QFont f=JKQTMathTextResolveFont(currentEv.getFont(parentMathText), painter.device());
+    const QFont fFallbackSym=JKQTMathTextFallbackFont(currentEv, parentMathText, painter.device());
+    const QFont fRegularSym=JKQTMathTextFallbackFont(currentEv, parentMathText, painter.device(), true);
+    const QFont fRoman=JKQTMathTextResolveFont(currentEv.exchangedFontForRoman().getFont(parentMathText), painter.device());
+    const auto mathGlyphMode = [&](const QString& symbol) {
+        if (JKQTMathTextFontCovers(fFallbackSym, symbol)) return FMfallbackSymbol;
+        if (JKQTMathTextFontCovers(fRegularSym, symbol)) return FMregularSymbol;
+        return FMasDefined;
+    };
     const JKQTMathTextBlackboradDrawingMode bbMode=parentMathText->getFontBlackboradMode();
 
     textpart.clear();
@@ -241,20 +248,26 @@ void JKQTMathTextTextNode::splitTextForLayout(QPainter &painter, JKQTMathTextEnv
             } else if (bbMode==MTBBDMsimulate) {
                 CFontMode=FMasDefinedOutline;
             } else if (bbMode==MTBBDMunicodeCharactersOrSimulate || bbMode==MTBBDMunicodeCharactersOrFontDirectly) {
-                if (blackboardUnicodeTable().contains(c) && fmRoman.inFontUcs4(blackboardUnicodeTable().operator[](c))) {
-                    cs=jkqtp_UnicodeToUTF8Q(blackboardUnicodeTable().operator[](c));
-                    CFontMode=FMroman;
-                } else if (blackboardUnicodeTable().contains(c) && fmFallbackSym.inFontUcs4(blackboardUnicodeTable().operator[](c))) {
-                    cs=jkqtp_UnicodeToUTF8Q(blackboardUnicodeTable().operator[](c));
-                    CFontMode=FMfallbackSymbol;
-                } else {
-                    if (bbMode==MTBBDMunicodeCharactersOrSimulate) {
-                        CFontMode=FMasDefinedOutline;
-                    } else if (bbMode==MTBBDMunicodeCharactersOrFontDirectly) {
-                        CFontMode=FMasDefined;
-                    }
+                if (blackboardUnicodeTable().contains(c)) {
+                    const QString symbol=jkqtp_UnicodeToUTF8Q(blackboardUnicodeTable().value(c));
+                    CFontMode=JKQTMathTextFontCovers(fRoman, symbol) ? FMroman : mathGlyphMode(symbol);
+                    if (CFontMode!=FMasDefined) cs=symbol;
                 }
+                if (CFontMode==FMasDefined && bbMode==MTBBDMunicodeCharactersOrSimulate)
+                    CFontMode=FMasDefinedOutline;
             }
+        }
+
+        // Raw mathematical operators use the same bundled fallback as named operators.
+        if (CFontMode==FMasDefined && currentEv.insideMath) {
+            uint code=c.unicode();
+            if (c.isHighSurrogate() && i+1<txt.size() && txt.at(i+1).isLowSurrogate()) {
+                const auto low=txt.at(++i);
+                code=QChar::surrogateToUcs4(c, low);
+                cs+=low;
+            }
+            if (QChar::category(code)==QChar::Symbol_Math && !JKQTMathTextFontCovers(f, cs))
+                CFontMode=mathGlyphMode(cs);
         }
 
         if (currentSection.size()==0) {
@@ -291,10 +304,11 @@ double JKQTMathTextTextNode::draw(QPainter& painter, double x, double y, JKQTMat
     doDrawBoxes(painter, x, y, l);
 
 
-    const QFont f=[&](){ auto ff=currentEv.getFont(parentMathText); ff.setStyleStrategy(static_cast<QFont::StyleStrategy>(ff.styleStrategy()&(~QFont::StyleStrategy::NoFontMerging))); return ff; }();
-    const QFont fUpright=[&](){ auto ff=JKQTMathTextGetNonItalic(f); ff.setStyleStrategy(static_cast<QFont::StyleStrategy>(ff.styleStrategy()&(~QFont::StyleStrategy::NoFontMerging))); return ff; }();
-    const QFont fFallbackSym=[&](){ auto ff=currentEv.exchangedFontFor(MTEFallbackSymbols).getFont(parentMathText); ff.setStyleStrategy(static_cast<QFont::StyleStrategy>(ff.styleStrategy()&(~QFont::StyleStrategy::NoFontMerging))); return ff; }();
-    const QFont fRoman=[&](){ auto f=currentEv.exchangedFontForRoman().getFont(parentMathText); f.setStyleStrategy(static_cast<QFont::StyleStrategy>(f.styleStrategy()&(~QFont::StyleStrategy::NoFontMerging))); return f; }();
+    const QFont f=JKQTMathTextResolveFont(currentEv.getFont(parentMathText), painter.device());
+    const QFont fUpright=JKQTMathTextResolveFont(JKQTMathTextGetNonItalic(f), painter.device());
+    const QFont fFallbackSym=JKQTMathTextFallbackFont(currentEv, parentMathText, painter.device());
+    const QFont fRegularSym=JKQTMathTextFallbackFont(currentEv, parentMathText, painter.device(), true);
+    const QFont fRoman=JKQTMathTextResolveFont(currentEv.exchangedFontForRoman().getFont(parentMathText), painter.device());
     //const QFontMetricsF fm(f, painter.device());
     //const QFontMetricsF fmUpright(fUpright, painter.device());
     //const QFontMetricsF fmFallbackSym(fFallbackSym, painter.device());
@@ -327,6 +341,10 @@ double JKQTMathTextTextNode::draw(QPainter& painter, double x, double y, JKQTMat
                 break;
             case FMfallbackSymbol:
                 painter.setFont(fFallbackSym);
+                painter.drawText(QPointF(x+l.textpartXPos[i], y), l.textpart[i]);
+                break;
+            case FMregularSymbol:
+                painter.setFont(fRegularSym);
                 painter.drawText(QPointF(x+l.textpartXPos[i], y), l.textpart[i]);
                 break;
         }
@@ -365,8 +383,7 @@ QString JKQTMathTextTextNode::textTransform(const QString &text, const JKQTMathT
 {
     QString txt=text;
     auto fnt=parentMathText->getFontData(currentEv.font, currentEv.insideMath);
-    const QFontMetricsF fm(currentEv.getFont(parentMathText));
-    const bool ch2212InFont=fm.inFont(QChar(0x2212));
+    const bool ch2212InFont=JKQTMathTextFontCovers(currentEv.getFont(parentMathText), QString(QChar(0x2212)));
     if (fnt.second==MTFELatin1 || fnt.second==MTFEUnicode) {
         if (currentEv.insideMath) {
             txt="";
