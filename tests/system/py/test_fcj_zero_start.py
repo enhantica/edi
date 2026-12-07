@@ -3,6 +3,7 @@
 import importlib
 import math
 import re
+import shutil
 import subprocess
 
 import pytest
@@ -13,8 +14,9 @@ from tests.system.py.test_latest_fit_uncertainty import local_cli
 ENGINE = importlib.import_module('edi')
 
 
-def project_from(start, free):
-    project = ENGINE.Project.load(corpus_case_dir('lab6-echidna-fcj') / 'project')
+def project_from(scratch, start, free):
+    shutil.copytree(corpus_case_dir('lab6-echidna-fcj') / 'project', scratch)
+    project = ENGINE.Project.load(scratch)
     for parameter in project.parameters:
         if parameter.free:
             parameter.free = False
@@ -33,10 +35,10 @@ def widths(project):
     return (peak.asym_fcj_1.value, peak.asym_fcj_2.value)
 
 
-def test_zero_fcj_start_reaches_the_nonzero_start_minimum():
-    zero = project_from((0.0, 0.0), (True, False))
+def test_zero_fcj_start_reaches_the_nonzero_start_minimum(tmp_path):
+    zero = project_from(tmp_path / 'zero', (0.0, 0.0), (True, False))
     result = zero.analysis.fit()
-    positive = project_from((0.08, 0.0), (True, False))
+    positive = project_from(tmp_path / 'positive', (0.08, 0.0), (True, False))
     reference = positive.analysis.fit()
     assert widths(zero)[0] != 0, 'The single free aperture leaves zero'
     assert widths(zero)[1] == 0, 'The fixed detector aperture stays at zero'
@@ -65,8 +67,10 @@ ELIGIBILITY = [
 
 
 @pytest.mark.parametrize(('start', 'free'), ELIGIBILITY)
-def test_only_each_free_zero_coefficient_is_adjusted_before_any_optimizer_step(start, free):
-    project = project_from(start, free)
+def test_only_each_free_zero_coefficient_is_adjusted_before_any_optimizer_step(
+    tmp_path, start, free
+):
+    project = project_from(tmp_path / 'input', start, free)
     result = project.fit(should_cancel=lambda: True)
     assert result.iterations == 0, 'The starting-value witness must stop before any optimizer step'
     for value, original, active in zip(widths(project), start, free, strict=True):
@@ -83,8 +87,8 @@ def test_only_each_free_zero_coefficient_is_adjusted_before_any_optimizer_step(s
 
 
 @pytest.mark.parametrize(('start', 'free'), [case for case in ELIGIBILITY if not all(case[1])])
-def test_completed_fit_preserves_every_fixed_fcj_coefficient(start, free):
-    project = project_from(start, free)
+def test_completed_fit_preserves_every_fixed_fcj_coefficient(tmp_path, start, free):
+    project = project_from(tmp_path / 'input', start, free)
     result = project.analysis.fit()
     assert result.success, 'The fixed-input protection must reach a completed FCJ fit'
     for value, original, active in zip(widths(project), start, free, strict=True):
@@ -124,10 +128,10 @@ def adjustment_values(log, index):
     ],
 )
 def test_public_fit_log_truthfully_identifies_each_actual_adjustment(tmp_path, start, free):
-    cancelled = project_from(start, free)
+    cancelled = project_from(tmp_path / 'cancelled', start, free)
     cancelled.fit(should_cancel=lambda: True)
     starts = widths(cancelled)
-    project = project_from(start, free)
+    project = project_from(tmp_path / 'input', start, free)
     project.save_as(tmp_path / 'project')
     result = subprocess.run(
         [
