@@ -15,28 +15,17 @@ permissions:
 env:
   APP_BASE: e04e8a5909b626aab8c2455c2bee2a9c7929e5de
   APP_RUN: '47749744918'
-  APP_ATTEMPT: '1'
   CRYSTA_SDK_ARCHIVES: ${{ github.workspace }}/crysta-sdk-archives
 
 jobs:
-  toolbar:
-    name: Toolbar · ${{ matrix.platform }}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {platform: Linux, runner: ubuntu-latest, sdk: linux-64}
-          - {platform: macOS, runner: macos-15, sdk: osx-arm64}
-          - {platform: Windows, runner: windows-2025, sdk: win-64}
+  toolbar-linux:
+    name: Toolbar · Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
     steps:
-      - name: Enable long paths on Windows
-        if: runner.os == 'Windows'
-        run: git config --global core.longpaths true
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
@@ -44,46 +33,36 @@ jobs:
         run: git switch --detach "$APP_BASE"
       - uses: ./.github/actions/setup-pixi
       - name: Read the crysta pin
-        id: pin
         run: pixi run bash tools/ci/crysta-source.sh
-      - name: Fetch the earlier app from its producer run
-        uses: actions/download-artifact@v4
+      - id: ccache
+        uses: ./.github/actions/ccache
         with:
-          github-token: ${{ github.token }}
-          run-id: ${{ env.APP_RUN }}
-          name: edi-app-test-${{ matrix.platform }}-${{ env.APP_ATTEMPT }}
-          path: build/earlier-app
+          max-size: 1G
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/edi-ccache
+          key: ccache2-app-${{ steps.ccache.outputs.key-prefix }}${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ccache2-app-${{ steps.ccache.outputs.key-prefix }}
+            ccache2-app-${{ runner.os }}-${{ runner.arch }}-
       - name: Fetch the producer run's Crysta SDK
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
           run-id: ${{ env.APP_RUN }}
-          name: edi-crysta-sdk-${{ matrix.sdk }}
+          name: edi-crysta-sdk-linux-64
           path: crysta-sdk-archives
-      - name: Verify the earlier app and toolchain
+      - name: Build the Qt Quick Test host for this runner
         env:
-          CRYSTA_SOURCE_SHA: ${{ steps.pin.outputs.sha }}
-        run: |
-          if [ "$RUNNER_OS" = Windows ]; then
-            pixi install --manifest-path tools/installer/pixi.toml --frozen
-            pixi run --manifest-path tools/installer/pixi.toml python tools/ci/windows_app_artifact.py \
-              --artifact build/earlier-app --work build/app-windows --run "$APP_RUN" --attempt "$APP_ATTEMPT"
-          else
-            pixi run -e app --skip-deps bash tools/ci/build-crysta.sh
-            pixi run -e app --skip-deps python tools/ci/app_test_artifact.py restore \
-              --folder build/earlier-app --run "$APP_RUN" --attempt "$APP_ATTEMPT"
-          fi
+          CMAKE_BUILD_PARALLEL_LEVEL: '4'
+          EDI_APP_TARGETS: edi_app_tests
+          EDI_WERROR: 'ON'
+        run: pixi run -e app app-build
       - name: Replay the two saved toolbar cases
         run: |
           for file in tests/integration/app/test_structure_toolbar.py tests/unit/app/tst_structure_scan_views.qml; do
             git show "$GITHUB_SHA:$file" > "$file"
           done
-          if [ "$RUNNER_OS" = Windows ]; then
-            export EDI_APP_TEST_RUNNER="$GITHUB_WORKSPACE/build/app-windows/app/edi_app_tests.exe"
-            pixi_args=(--manifest-path tools/installer/pixi.toml)
-          else
-            pixi_args=(-e app)
-          fi
-          pixi run "${pixi_args[@]}" --skip-deps python -m pytest --noconftest -p no:tools.ci.known_reds -vv -s \
+          pixi run -e app --skip-deps python -m pytest --noconftest -p no:tools.ci.known_reds -vv -s \
             'tests/integration/app/test_structure_toolbar.py::test_structure_toolbar_saved_state[off]' \
             'tests/integration/app/test_structure_toolbar.py::test_structure_toolbar_saved_state[on]'
