@@ -95,10 +95,11 @@ by several independent variables needs a fixed export or a manual translation. T
 ## Other conventions
 
 Translate the observation mask using the actual grid and data dialect. Legacy D20
-(`Ins=3`) rounds bounds to the nearest channel. Measured CW XYDATA uses the channel
+(`Ins=3`) rounds bounds inside the grid to the nearest channel. The D1B fit retains its
+first channel when an exclusion ends exactly there. Measured CW XYDATA uses the channel
 before each lower-bound lookup. Write XYDATA limits between consecutive grid coordinates
-to address the same channels. An excluded channel can still appear in FullProf's
-profile output with background-only intensity.
+to address the same channels. An excluded channel can still appear in FullProf's profile
+output with background-only intensity.
 
 Use FullProf's inversion-centred setting for bare origin-choice space-group symbols.
 Preserve its explicit `:1` where supported. Project a rounded magnetic special-site
@@ -116,6 +117,12 @@ Each item is future work for crysta as a general feature, never a FullProf-only 
 
 ### Calculated differently (the project imports, results differ)
 
+- **D20 edge channels.** On the Ho₂BaCuO₅ D1B high-temperature pattern, FullProf 8.50
+  uses the first channel in the fit and counts it in `N-P+C`. The profile output zeros
+  that channel. Edi's residual includes every channel used in the fit. When the last
+  background knot falls between the final two channels, FullProf keeps the initial
+  penultimate background at the final channel during refinement. crysta evaluates the
+  current background at every channel and extends the endpoint intensity past the final knot.
 - **FCJ asymmetry.** crysta evaluates the continuous FCJ integral in the axial offset.
   FullProf truncates part of the integral and switches asymmetry off above `AsyLim`.
   The import maps the aperture values to crysta's profile, which has no `AsyLim` cutoff.
