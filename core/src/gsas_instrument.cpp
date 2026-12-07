@@ -379,7 +379,7 @@ Bank prm_bank(const Source& file, const Records& records, const std::string& hty
     if (icons == nullptr) file.fail("bank " + std::to_string(index) + " has no ICONS record", 0);
     records.check(file, index);
     // Every record GSAS-II reads is read here (GSASIIfiles.SetPowderInstParms): IRAD is int(), INAME free text, the
-    // TOF FPATH1's first value a number. A record it never reads (I HEAD, I ITYP, FPATH2, a second profile set)
+    // TOF FPATH1's first value a number. A record it never reads (I HEAD, FPATH2, a second profile set)
     // states nothing to either reader.
     if (const auto* irad = records.find(index, " IRAD ")) {
         const auto read = scan_number(irad->first, Grammar::python, true);
@@ -391,6 +391,36 @@ Bank prm_bank(const Source& file, const Records& records, const std::string& hty
         }
     }
     if (htype[2] == 'T') {
+        // The incident spectrum (GSASIIfiles.SetPowderInstParms): I ITYP is int() type and two float() bounds, and
+        // types 1, 2 and 4 read three ICOFF and IECOF rows of float()s and eight IECOR rows of six-column fields. edi
+        // uses no spectrum, yet a bank whose spectrum GSAS-II cannot read is no bank.
+        if (const auto* ityp = records.find(index, "I ITYP")) {
+            const auto words = python_split(ityp->first);
+            const auto kind = words.empty() ? std::nullopt : scan_number(words[0], Grammar::python, true);
+            if (words.size() < 3 || !kind) file.fail("I ITYP is a whole-number type and two bounds", ityp->second);
+            file.numbers({words[1], words[2]}, 0, ityp->second);
+            if (kind->value == 1. || kind->value == 2. || kind->value == 4.) {
+                for (const char* name : {"ICOFF", "IECOF"}) {
+                    for (int row = 1; row <= 3; ++row) {
+                        const std::string record = name + std::to_string(row);
+                        const auto* line = records.find(index, record);
+                        if (!line) file.fail("incident spectrum type " + words[0] + " needs its " + record + " record", ityp->second);
+                        file.numbers(python_split(line->first), 0, line->second);
+                    }
+                }
+                for (int row = 1; row <= 8; ++row) {
+                    const std::string record = "IECOR" + std::to_string(row);
+                    const auto* line = records.find(index, record);
+                    if (!line) file.fail("incident spectrum type " + words[0] + " needs its " + record + " record", ityp->second);
+                    for (std::size_t field = 0; field < (row == 8 ? 8u : 10u); ++field) {
+                        const std::string text = line->first.size() > 6 * field ? line->first.substr(6 * field, 6) : std::string();
+                        if (!scan_number(text, Grammar::python)) {
+                            file.fail(record + " field " + std::to_string(field + 1) + " '" + text + "' is not a number", line->second);
+                        }
+                    }
+                }
+            }
+        }
         if (const auto* fpath = records.find(0, "FPATH1")) {
             const auto values = python_split(fpath->first);
             if (values.empty()) file.fail("FPATH1 states no flight path", fpath->second);
