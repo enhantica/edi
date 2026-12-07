@@ -46,8 +46,10 @@ struct Instrument {
 };
 
 // Whether a line is an object marker or starts a data block, as MAUD writes them; never a line inside a text field.
+// MAUD's tokenizer lowercases a marker's keyword (CIFtoken), so the prefix matches without regard to case.
 bool line_starts(const Source& file, std::size_t i, std::string_view prefix) {
-    return !file.in_text[i] && file.lines[i].rfind(prefix, 0) == 0;
+    if (file.in_text[i] || file.lines[i].size() < prefix.size()) return false;
+    return lower(file.lines[i].substr(0, prefix.size())) == lower(std::string(prefix));
 }
 
 // The unquoted token `word` (a tag or keyword: a quoted value is never one).
@@ -112,28 +114,46 @@ std::vector<Instrument> instruments(const Source& file) {
     const auto owned = [&](const std::string& tag) {
         if (!inside || objects.size() <= instrument_depth) return tag;
         if (tag != "_riet_par_2-theta_offset" && tag != "_inst_ang_calibration_coeff") return tag;
-        return tag + "@" + lower(objects.back());
+        return tag + "@" + objects.back();
+    };
+    // MAUD brackets each object separately (XRDcat): an object closes before its parent does, under its own name.
+    const auto marker_name = [&](std::size_t i, std::string_view prefix) {
+        std::string name = file.lines[i].substr(prefix.size());
+        while (!name.empty() && std::isspace(static_cast<unsigned char>(name.back()))) name.pop_back();
+        return lower(name);
     };
     for (std::size_t i = 0; i < file.lines.size(); ++i) {
-        if (line_starts(file, i, "#end_subordinateObject_Diffraction Instrument")) {
-            close_loop();
-            close_item();
-            inside = false;
-            if (!objects.empty()) objects.pop_back();
-            continue;
-        }
         if (line_starts(file, i, "#end_subordinateObject_")) {
             close_loop();
             close_item();
+            // The Instrument's close ends it, its open marker written or not, once every object of its own is
+            // closed. Otherwise the close of the object holding the instrument (the data set an unmarked instrument
+            // stands in) ends it, and any other close names the innermost open object.
+            const std::string name = marker_name(i, "#end_subordinateObject_");
+            const auto out_of_order = [&] {
+                record_error("#end_subordinateObject_" + name + " closes while the object '" + objects.back() +
+                                 "' is open",
+                             i);
+            };
+            if (inside && name == "diffraction instrument") {
+                if (objects.size() > instrument_depth) out_of_order();
+                if (!objects.empty() && objects.back() == name) objects.pop_back();
+                inside = false;
+                continue;
+            }
+            if (inside && objects.empty()) {
+                record_error("#end_subordinateObject_" + name + " closes no open object", i);
+            } else if (inside && objects.back() != name) {
+                out_of_order();
+            }
+            if (inside && objects.size() <= instrument_depth) inside = false;
             if (!objects.empty()) objects.pop_back();
             continue;
         }
         if (line_starts(file, i, "#subordinateObject_")) {
             close_loop();
             close_item();
-            std::string name = file.lines[i].substr(std::string_view("#subordinateObject_").size());
-            while (!name.empty() && std::isspace(static_cast<unsigned char>(name.back()))) name.pop_back();
-            objects.push_back(name);
+            objects.push_back(marker_name(i, "#subordinateObject_"));
             if (inside) out.back().marked = true;
             continue;
         }
@@ -142,7 +162,11 @@ std::vector<Instrument> instruments(const Source& file) {
             if (opens_block(cif)) {
                 close_loop();
                 close_item();
+                if (inside && objects.size() > instrument_depth) {
+                    record_error("the object '" + objects.back() + "' is not closed before the instrument ends", i);
+                }
                 inside = false;
+                objects.clear();
                 continue;
             }
             if (is_word(cif, "loop_")) {
@@ -196,6 +220,11 @@ std::vector<Instrument> instruments(const Source& file) {
     }
     close_loop();
     close_item();
+    // An instrument that ends with an object of its own still open lost that object's close.
+    if (inside && objects.size() > instrument_depth) {
+        record_error("the object '" + objects.back() + "' is not closed before the instrument ends",
+                     file.lines.empty() ? 0 : file.lines.size() - 1);
+    }
     return out;
 }
 
@@ -748,7 +777,7 @@ Bank maud_bank(const Source& file, const Instrument& instrument) {
     //  - 'Instrument disalignment' (AngularDisalignment, MAUD's default) its own: 2θ' = 2θ + Σ cⱼ 2θʲ;
     //  - 'Polynomial Angular' (AngularPolCalibration) its own: 2θ' = Σ cⱼ 2θʲ.
     // edi holds a constant shift: a correction 2θ' = 2θ + k puts a peak at 2θ_B − k, edi's zero −k. A coefficient
-    // the selected calibration does not read is refused when it is not zero, never applied by another's rule.
+    // of another calibration object is refused when it is not zero, never applied by another's rule.
     // Without object markers a name is the selected calibration's when that calibration declares it, else the
     // Instrument's (MAUD's default when none is selected).
     const auto selectors = all("_inst_angular_calibration");
@@ -791,12 +820,14 @@ Bank maud_bank(const Source& file, const Instrument& instrument) {
         if (at == std::string::npos || key.substr(at + 1) == selected) continue;
         unread(key, stated(key), "'" + key.substr(at + 1) + "'");
     }
+    // The Instrument's offset list is declared whatever the calibration (MAUD writes it before its subordinates), and
+    // only 'no ang' reads it: under another calibration it is inert, as in MAUD. The Instrument declares no polynomial
+    // coefficient, so one outside the polynomial object belongs to nothing and is refused.
     std::optional<double> shift;  // edi's zero; none when nothing states it
     if (selected == "instrument disalignment") {
         const Row c = own("_riet_par_2-theta_offset");
         beyond(key_of("_riet_par_2-theta_offset"), c, 1, "a 2θ-dependent MAUD offset is not read");
         if (!c.empty()) shift = -c[0];
-        unread("_riet_par_2-theta_offset", parents("_riet_par_2-theta_offset"), "the Instrument");
         unread("_inst_ang_calibration_coeff", parents("_inst_ang_calibration_coeff"), "the Instrument");
     } else if (selected == "no ang") {
         const Row p = parents("_riet_par_2-theta_offset");
@@ -812,7 +843,6 @@ Bank maud_bank(const Source& file, const Instrument& instrument) {
                       line_of(key_of("_inst_ang_calibration_coeff")));
         }
         shift = -c[0];
-        unread("_riet_par_2-theta_offset", parents("_riet_par_2-theta_offset"), "the Instrument");
     } else {
         file.fail("MAUD angular calibration '" + selectors.front() +
                       "' is not read ('Instrument disalignment', 'no ang' and 'Polynomial Angular' are)",
