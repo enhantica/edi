@@ -60,8 +60,11 @@ _atom_site_moment.crystalaxis_x
 _atom_site_moment.crystalaxis_y
 _atom_site_moment.crystalaxis_z
 _atom_site_moment.symmform
-Ce_1 -0.2 0.2() 0 -My,My,0
-Ce_2 -0.2 0.2() 0 -My,My,0
+_atom_site_moment.spherical_modulus
+_atom_site_moment.spherical_polar
+_atom_site_moment.spherical_azimuthal
+Ce_1 -0.2 0.2 0 -My,My,0 0.282843 90 135
+Ce_2 -0.2 0.2 0 -My,My,0 0.282843 90 135
 
 loop_
 _magnetic_form_factor.type_symbol
@@ -93,3 +96,44 @@ _space_group_symop_magn_centering.xyz
 6 x+1/2,y+1/2,z,+1
 7 x+3/4,y+1/4,z,+1
 8 x+3/4,y+3/4,z,-1
+
+_iso_magneticmode_number 2
+
+loop_
+_iso_magneticmode_ID
+_iso_magneticmode_label
+_iso_magneticmode_value
+1 Pm-3m[1/4,1/4,0]m[1/4,1/4,0]~2(a,0)[Ce:a:mag]m1(a) -0.56569()
+2 Pm-3m[1/4,1/4,1/2]m[1/4,1/4,1/2]~2(0,a)[Ce:a:mag]m1(a) -0.56569()
+
+loop_
+_iso_magneticmodenorm_ID
+_iso_magneticmodenorm_value
+1 0.021365195435927613
+2 0.021365195435927613
+
+loop_
+_iso_deltamoment_ID
+_iso_deltamoment_label
+_iso_deltamoment_value
+1 Ce_1_dmy 0.01209
+2 Ce_2_dmy 0.01209
+
+loop_
+_iso_moment_label
+_iso_moment_formula
+Ce_1_mx "0 - Ce_1_dmy"
+Ce_1_my "0 + Ce_1_dmy"
+Ce_1_mz 0
+Ce_2_mx "0 - Ce_2_dmy"
+Ce_2_my "0 + Ce_2_dmy"
+Ce_2_mz 0
+
+loop_
+_iso_magneticmodematrix_row
+_iso_magneticmodematrix_col
+_iso_magneticmodematrix_value
+1 1 0.00000
+1 2 -1.00000
+2 1 -1.00000
+2 2 0.00000

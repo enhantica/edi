@@ -11,7 +11,7 @@ CeB₆ orders antiferromagnetically below 2.3 K. Its magnetic peaks index with t
 cell, k₁ = (¼, ¼, 0) and k₂ = (¼, ¼, ½). Together they give a commensurate structure in a cell four times longer
 along a and b and twice as long along c, 32 cubic cells in all. This project describes it by the magnetic space group
 P_abam (BNS 55.360) in that cell, which `python -m edi magnetic add` finds from the cubic parent and the two vectors.
-The cerium atoms fall on two orbits, each with its moment along (−1, 1, 0) and one free size.
+The cerium atoms fall on two orbits, each with its moment along (−1, 1, 0). One symmetry-mode amplitude sets the size on each orbit.
 
 The data are D20 (ILL) patterns at 0.06 K and at 3.8 K, subtracted, so the nuclear peaks cancel and only the
 magnetic ones remain. They are one of FullProf's examples, `cedif4rf`, where FullProf fits the same order as four
@@ -31,8 +31,8 @@ All three read the same files, in `docs/user/cli/pd-neut-cwl_ceb6-d20/project`.
 
 ## The start
 
-Three values are free: the two moment sizes, both starting at 0.2 μB along their fixed direction, and the
-pseudo-Voigt mixing η, starting at 0.3. The instrument values are FullProf's: the wavelength, the zero shift, the
+The fit refines two mode amplitudes, which start with My = 0.2 μB on each Ce orbit, and the pseudo-Voigt
+mixing η, starting at 0.3. The instrument values are FullProf's: the wavelength, the zero shift, the
 Gaussian widths U, V and W, the Bérar–Baldinozzi asymmetry and the cylinder absorption μR 0.581. The background is
 FullProf's 17 points.
 
@@ -42,9 +42,10 @@ scales per magnetic cell and FullProf per cubic cell. The moments then come out 
 
 ## The result
 
-The fit converges in 2 iterations at reduced χ² 2.39 and Rwp 3.95 %. The moments are 0.3831(97) μB on Ce_1 and
-0.3015(81) μB on Ce_2, each along (−1, 1, 0), and η is 0.356(57). FullProf, fitting the same data with the same
-profile as four Fourier waves, gives 0.383(4) and 0.302(4) μB, η 0.360(57), χ² 2.41 and Rwp 3.97 %.
+The amplitude fit reaches Rwp 3.95% and reduced χ² 2.39. The refined amplitudes are about
+−0.85 and −1.08 μB, giving My of about 0.30 μB on Ce_2 and 0.38 μB on Ce_1. FullProf's
+Fourier fit gives My of 0.302(4) and 0.383(4) μB on the same representatives, Rwp 3.97%
+and reduced χ² 2.41.
 
 ## Sources
 

@@ -29,7 +29,7 @@ interfaces_note: 'Use the Python package for the Command line download and fit. 
 learn:
 - Read two propagation vectors in the basis of the same parent cell.
 - Recognize why a magnetic difference pattern needs a fixed scale when fitting moment sizes.
-- Compare fitted moment components with FullProf's Fourier refinement.
+- Refine two symmetry-mode amplitudes and compare their moment components with FullProf's Fourier refinement.
 start:
   note: Use FullProf's CeB₆ D20 example. Subtracting the 3.8 K pattern from the 0.06 K pattern cancels the nuclear peaks.
   cases:
@@ -117,6 +117,11 @@ steps:
     page: structure
     target: magneticSpaceGroup.numberBns
     tab: basic
+  - title: Read the two mode amplitudes
+    text: Open **Symmetry modes** to see two amplitudes, one for each propagation vector.
+    page: structure
+    target: symmetryModes.list
+    tab: basic
   explain: FullProf writes the terms at k₁, −k₁, k₂ and −k₂. Each negative vector supplies the conjugate term for its positive vector, so the real magnetic order has two independent members.
 - id: step-03
   action: Check the fixed scale before fitting.
@@ -136,7 +141,7 @@ steps:
     page: experiment
     target: linkedStructure.scale.1
     tab: basic
-  explain: FullProf's scale is divided by 32² because the magnetic cell contains 32 cubic cells and intensities are squared structure factors. Two My components and the peak mixing η are free.
+  explain: FullProf's scale is divided by 32² because the magnetic cell contains 32 cubic cells and intensities are squared structure factors. The two mode amplitudes and the peak mixing η are free.
 - id: step-04
   action: Fit the difference pattern.
   python: |-
@@ -177,7 +182,7 @@ steps:
     print(f'Ce_1 My {ce_1:.3f} μB')
     print(f'Ce_2 My {ce_2:.3f} μB')
   cli: |-
-    grep -E '^param\.ceb6_55_360\.Ce_[12]\.crystalaxis_y\.value=' ceb6-fit.txt
+    grep -E '^param\.ceb6_55_360\.iso_magneticmode\.[12]\.value\.value=' ceb6-fit.txt
   callouts:
   - title: Open Structure again
     text: Click **Structure** and keep **ceb6_55_360** selected.
@@ -191,14 +196,14 @@ steps:
     check: token:atomSiteMoments.form=crystal_axes
     tab: basic
   - title: Read the fitted moments
-    text: Read **My** on **Ce_1** and **Ce_2**. The values are about 0.383 and 0.302 μB. Symmetry gives Mx = −My and Mz = 0 on both orbits.
+    text: Read **My** on **Ce_1** and **Ce_2**. The values are about 0.38 and 0.30 μB. Symmetry gives Mx = −My and Mz = 0 on both orbits.
     page: structure
     target: atomSiteMoments.list
     tab: basic
-  explain: FullProf gives 0.383(4) and 0.302(4) μB for these My components after the sign and orbit mapping. The moment lengths are √2 times the My components.
+  explain: FullProf gives 0.383(4) and 0.302(4) μB for these My components after the sign and orbit mapping. The CLI reports amplitudes. Divide mode 2 and mode 1 by −√8 to get My on Ce_1 and Ce_2, respectively. The moment lengths are √2 times My.
 results:
 - The magnetic model holds two propagation vectors and uses the 4a × 4b × 2c supercell.
-- The fitted Ce_1 and Ce_2 My components are about 0.383 and 0.302 μB with the scale fixed.
+- The fitted Ce_1 and Ce_2 My components are about 0.38 and 0.30 μB with the scale fixed.
 - The fit reaches Rwp about 3.95% against FullProf's 3.97%.
 data:
 - '[D20 difference pattern, FullProf fit and normalization](https://github.com/enhantica/edi/blob/main/docs/user/cli/pd-neut-cwl_ceb6-d20/PROVENANCE.md)'

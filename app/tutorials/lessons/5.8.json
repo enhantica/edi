@@ -61,6 +61,13 @@
           "tab": "basic"
         },
         {
+          "title": "Read the two mode amplitudes",
+          "text": "Open **Symmetry modes** to see two amplitudes, one for each propagation vector.",
+          "page": "structure",
+          "target": "symmetryModes.list",
+          "tab": "basic"
+        },
+        {
           "title": "Open Experiment",
           "text": "Click **Experiment** to see how the two structures are linked to the pattern.",
           "page": "structure",
@@ -120,7 +127,7 @@
         },
         {
           "title": "Read the fitted moments",
-          "text": "Read **My** on **Ce_1** and **Ce_2**. The values are about 0.383 and 0.302 μB. Symmetry gives Mx = −My and Mz = 0 on both orbits.",
+          "text": "Read **My** on **Ce_1** and **Ce_2**. The values are about 0.38 and 0.30 μB. Symmetry gives Mx = −My and Mz = 0 on both orbits.",
           "page": "structure",
           "target": "atomSiteMoments.list",
           "tab": "basic"

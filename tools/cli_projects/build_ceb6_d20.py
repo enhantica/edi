@@ -10,14 +10,14 @@ magnetic structure of the 4a x 4b x 2c cell that the same two propagation vector
 
 The script reads the vendored ``data/cedif4rf.pcr`` and ``data/cedif4rf.dat``, writes the parent
 Pm-3m structure and the experiment, adds the 55.360 candidate with edi's own magnetic search, and
-writes the case's project. The moments are fitted directly, so the candidate's symmetry-mode
-family is left out.
+writes the case's project with the candidate's two symmetry-mode amplitudes free.
 
     python tools/cli_projects/build_ceb6_d20.py
 """
 
 from __future__ import annotations
 
+import math
 import re
 import sys
 import tempfile
@@ -32,7 +32,7 @@ PARENT = 'ceb6'
 K = ['1/4,1/4,0', '1/4,1/4,1/2']
 BNS = '55.360'
 # The group has four embeddings in the 4a x 4b x 2c cell; the second puts the Ce moments on two
-# orbits of the form (-My, My, 0), as FullProf's two pairs of waves do. child_structure checks it.
+# orbits of the form (-My, My, 0), as FullProf's two pairs of waves do. seed_amplitudes checks it.
 EMBEDDING = 2
 # FullProf scales intensities per parent cell; edi per magnetic cell, which holds 32 of them.
 CELLS = 32
@@ -223,43 +223,31 @@ def write(folder: Path, files: dict[str, str]) -> None:
         path.write_text(text, encoding='utf-8')
 
 
-def without_mode_family(text: str) -> str:
-    """The structure without its symmetry-mode items and loops, so its moments are the state."""
-    blocks = re.split(r'\n(?=loop_\n|_)', text)
-    kept = []
-    for block in blocks:
-        first = block.split('\n', 2)[1] if block.startswith('loop_\n') else block
-        if first.startswith('_iso_'):
-            continue
-        kept.append(block)
-    return '\n'.join(kept)
-
-
-def child_structure(text: str) -> str:
-    text = without_mode_family(text)
-    for column in ('spherical_modulus', 'spherical_polar', 'spherical_azimuthal'):
-        text, count = re.subn(rf'^_atom_site_moment\.{column}\n', '', text, flags=re.MULTILINE)
-        if count != 1:
-            msg = f'the candidate has no _atom_site_moment.{column} column'
+def seed_amplitudes(structure: edi.Structure) -> None:
+    amplitudes = [
+        parameter
+        for parameter in structure.parameters
+        if (parameter.name, parameter.units) == ('value', 'bohr_magnetons')
+    ]
+    if len(amplitudes) != 2:
+        msg = f'expected two Ce magnetic amplitudes, found {len(amplitudes)}'
+        raise ValueError(msg)
+    # Modes 1 and 2 supply the Ce_2 and Ce_1 orbits, respectively. Their positive
+    # directions give My = -A / sqrt(8) on the representative site.
+    for amplitude in amplitudes:
+        amplitude.value = -math.sqrt(8) * START['moment']
+        amplitude.free = True
+    for site in ('Ce_1', 'Ce_2'):
+        moment = structure.atom_site_moment[site]
+        actual = [getattr(moment, f'crystalaxis_{axis}').value for axis in 'xyz']
+        target = (-START['moment'], START['moment'], 0.0)
+        if any(
+            not math.isclose(value, expected, abs_tol=1e-5)
+            for value, expected in zip(actual, target, strict=True)
+        ):
+            msg = f'the mode basis did not reproduce the start for {site}: {actual}'
             raise ValueError(msg)
-    start = START['moment']
-
-    def moment(match: re.Match[str]) -> str:
-        return f'{match.group(1)} {-start} {start}() 0 -My,My,0'
-
-    text, count = re.subn(
-        r'^(Ce_\d+) \S+ \S+ \S+ -My,My,0(?: \S+)*$', moment, text, flags=re.MULTILINE
-    )
-    if count != 2:
-        msg = f'expected two Ce moment rows of the form -My,My,0, found {count}'
-        raise ValueError(msg)
-    text, count = re.subn(
-        r'^(_magnetic_form_factor\.ion\n(?:_\S+\n)*)Ce \S+', r'\1Ce Ce3+', text, flags=re.MULTILINE
-    )
-    if count != 1:
-        msg = 'the candidate has no Ce magnetic form-factor row'
-        raise ValueError(msg)
-    return text
+    structure.magnetic_form_factor['Ce'].ion = 'Ce3+'
 
 
 def main() -> None:
@@ -287,6 +275,8 @@ def main() -> None:
             msg = f'expected one candidate {BNS} embedding {EMBEDDING}, found {len(nodes)}'
             raise ValueError(msg)
         edi.add_magnetic_candidates(project, PARENT, graph, nodes, False)
+        child = f'{PARENT}_{BNS.replace(".", "_")}'
+        seed_amplitudes(project.structures[child])
         added = Path(scratch) / 'added'
         project.save_as(str(added))
         project_dir = FOLDER / 'project'
@@ -298,10 +288,7 @@ def main() -> None:
                 text = PROJECT
             elif name == 'analysis/analysis.edi':
                 text = ANALYSIS
-            elif name.startswith('structures/') and name != f'structures/{PARENT}.edi':
-                text = child_structure(text)
             elif name == 'experiments/d20.edi':
-                child = f'{PARENT}_{BNS.replace(".", "_")}'
                 scale = f'{pcr["scale"] / CELLS**2:.12g}'
                 text, count = re.subn(
                     rf'^{child} \S+( .*)$', rf'{child} {scale}\1', text, flags=re.MULTILINE

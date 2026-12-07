@@ -9,7 +9,7 @@
 # CeB₆ orders with two propagation vectors of its cubic cell, k₁ = (¼, ¼, 0) and k₂ = (¼, ¼, ½).
 # Together they give a commensurate structure in a cell 4a x 4b x 2c of the cubic one, with the
 # magnetic space group P_abam (BNS 55.360). The cerium atoms fall on two orbits, Ce_1 and Ce_2,
-# each with its moment along (-1, 1, 0): one free size per orbit.
+# each with its moment along (-1, 1, 0). One symmetry-mode amplitude sets the size on each orbit.
 #
 # It builds the catalogue case `pd-neut-cwl_ceb6-d20` step by step: the command line fits the same
 # project and the app's Examples open it.
@@ -32,7 +32,7 @@ project = edi.Project(name='pd-neut-cwl_ceb6-d20')
 # ## Define the structure
 #
 # Load the magnetic structure from EasyDiffraction's collection. Its file gives the magnetic
-# space group with its operations, the 4a x 4b x 2c cell, the two cerium sites and their moments,
+# space group with its operations, the 4a x 4b x 2c cell, the two free mode amplitudes,
 # and the Ce³⁺ magnetic form factor. `python -m edi magnetic add` wrote it from the cubic parent
 # Pm-3m and the two propagation vectors.
 
@@ -140,16 +140,10 @@ project.display.pattern('d20')
 # %% [markdown]
 # ## Perform the analysis
 #
-# Two stages free three values.
+# ### Mode amplitudes
 #
-# ### Moment sizes
-#
-# The first stage frees the size of each moment, with the profile held. The moment's x component
-# is tied to its y component by symmetry (Mx = -My), so only y is freed.
-
-# %%
-structure.atom_site_moment['Ce_1'].crystalaxis_y.free = True
-structure.atom_site_moment['Ce_2'].crystalaxis_y.free = True
+# The two mode amplitudes are free in the imported structure. Each gives the moment on one Ce
+# orbit, with Mx = -My and Mz = 0. Fit the amplitudes with the profile held.
 
 # %%
 project.display.parameters.free()
@@ -159,10 +153,9 @@ project.analysis.fit()
 project.display.fit.results()
 
 # %% [markdown]
-# ### Peak shape
+# ### Peak mixing
 #
-# The second stage also frees the pseudo-Voigt mixing η, which sets how much of each peak's
-# shape is Lorentzian.
+# Free the pseudo-Voigt mixing η and refine it alongside the two amplitudes.
 
 # %%
 experiment.peak.mixing_eta_0.free = True

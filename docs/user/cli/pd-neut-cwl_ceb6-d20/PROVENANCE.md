@@ -18,8 +18,8 @@ cubic cell, against a D20 (ILL) difference pattern that holds only the magnetic 
   with Ce at 1a and B at 6f (x = 0.1993), both with zero scattering length because the nuclear peaks cancel in the
   difference, and runs edi's magnetic search on it with the two propagation vectors. Of the candidates it adds BNS
   55.360 P_abam in the 4a × 4b × 2c cell, the second of the group's four embeddings, whose two cerium orbits carry
-  moments of the form (−My, My, 0). The candidate's symmetry-mode family is left out, so the moments themselves are
-  fitted. Running the script again writes the same files.
+  moments of the form (−My, My, 0). The two symmetry-mode amplitudes are refined. The
+  moment components follow the mode matrix, including Mx = −My.
 - **Form factor:** Ce³⁺ ⟨j0⟩ from crysta's table (P. J. Brown's coefficients). FullProf's `.pcr` gives its own
   tabulated curve, `JCE3`, which is up to 1.6 % lower over the angles fitted here. Refitting this project with a
   ⟨j0⟩ fitted to that table (to 6e-5, given through `_atom_type_scat.neutron_magnetic_j0_*`) changes Rwp from 3.95 %
@@ -35,8 +35,8 @@ coefficients as `(−P1 − 3·P2, −P2, −P3 − 3·P4, −P4)`, as in `pd-ne
 
 ## The start and the scale
 
-Free: the two moment sizes My of Ce_1 and Ce_2, both from 0.2 μB, and η from 0.3: FullProf's free set with η
-added, since the `.pcr`'s fixed Lorentzian width belongs to the other profile. Everything else is fixed at the
+The two free amplitudes start at −0.2√8 μB, yielding My = 0.2 μB on each orbit. The fit also frees η
+from 0.3 because the `.pcr`'s fixed Lorentzian width belongs to the other profile. Everything else is fixed at the
 `.pcr`'s values.
 
 In a difference pattern only magnetic peaks remain, so the scale and the moment size cannot both be fitted. The scale
@@ -56,7 +56,8 @@ its output is complete.
 FullProf describes the order by four Fourier waves: the pair k₁, −k₁ on CeA with amplitudes (Rx, −Rx, 0) and the pair
 k₂, −k₂ on CeB with (Rx, −Rx, 0) and phases ±¼. Expanded over the 4a × 4b × 2c cell (FullProf manual eqs. 3.48–3.53,
 where these coefficients carry a factor ½), each cerium moment is (±Rx, ∓Rx, 0) in Bohr magnetons, so FullProf's Rx
-is the size My that edi fits: CeB is edi's Ce_1 and CeA is Ce_2.
+maps to My on each representative orbit. CeB is edi's Ce_1 (mode 2), and CeA is Ce_2 (mode 1). The mode
+coefficients are −√8 times these representative My components.
 
 | quantity | kind | value | source |
 | --- | --- | --- | --- |
@@ -65,12 +66,17 @@ is the size My that edi fits: CeB is edi's Ce_1 and CeA is Ce_2.
 | η | reference | 0.36018 ± 0.05708 | `fit.sum`, Eta(p-v) |
 | Rwp | reference | 3.97 %, within 5 % of it | `fit.sum` |
 | `n_free` | reference | 3 | both programs' declarations |
-| `n_points_fitted`, `iterations`, `reduced_chi_square` | regression pin | 533, 2, 2.390897084 | edi `python -m edi fit --report machine`, measured 2026-12-07 with crysta `39bcaf800` |
+| `n_points_fitted` | regression pin | 533 | local amplitude replay |
 
-edi ends with reduced χ² 2.39 and Rwp 3.95 %, My 0.3831(97) and 0.3015(81) μB and η 0.356(57); FullProf with χ²
-2.41 and Rwp 3.97 %. FullProf reports `N-P+C` 526 with 3 free parameters, so 529 points, where edi fits 533, every point of the `.dat`
-outside the excluded regions (none lies on a region's edge). The difference is in how FullProf counts and is not
-explained here.
+The crysta CLI amplitude replay gives Rwp 3.950% and reduced χ² 2.387. The refined amplitudes
+are −0.8503(116) μB for mode 1 and −1.0763(137) μB for mode 2, yielding My = 0.3804 and 0.3006 μB
+on Ce_1 and Ce_2, respectively. FullProf gives Rwp 3.97% and reduced χ² 2.41. FullProf reports
+`N-P+C` 526 with 3 free parameters, so 529 points. The amplitude replay fits all 533 points
+outside the excluded regions.
+
+The replay command was `crysta fit <case project> --verbosity full --stream` using the two
+stored amplitudes and the fixed scale. Only the amplitude and profile references, Rwp and point
+count are checked in `expected.json`.
 
 ## Files (sha256)
 

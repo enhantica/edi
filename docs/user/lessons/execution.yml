@@ -453,8 +453,8 @@
       step-04:
         - '^Rwp 3\.9[45]%, reduced χ² 2\.39$'
       step-05:
-        - '^Ce_1 My 0\.383 μB$'
-        - '^Ce_2 My 0\.30[12] μB$'
+        - '^Ce_1 My 0\.38[0-4] μB$'
+        - '^Ce_2 My 0\.30[0-3] μB$'
   cli:
     commands: [step-01, step-02, step-03, step-04, step-05]
     result:
@@ -466,8 +466,8 @@
         - '^n_free=3$'
         - '^rwp=0\.039[45]'
       step-05:
-        - '^param\.ceb6_55_360\.Ce_1\.crystalaxis_y\.value=0\.38[23]'
-        - '^param\.ceb6_55_360\.Ce_2\.crystalaxis_y\.value=0\.30[12]'
+        - '^param\.ceb6_55_360\.iso_magneticmode\.2\.value\.value=-1\.(?:07[5-9]|08[0-8])'
+        - '^param\.ceb6_55_360\.iso_magneticmode\.1\.value\.value=-0\.85'
 
 '5.9':
   app:
