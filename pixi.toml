@@ -357,11 +357,17 @@ bash = ">=5.2"
 cpp-tidy = { cmd = ["bash", "tools/ci/cpp-tidy.sh"] }
 cpp-cppcheck = { cmd = ["bash", "tools/ci/cpp-cppcheck.sh"] }
 
+# HDF5's own command-line tools (h5dump, h5ls) at the version edi builds, to check a saved .h5 project with a reader
+# that is not edi's.
+[feature.h5tools.dependencies]
+hdf5 = { version = "2.2.*", build = "nompi_*" }
+
 [environments]
 # The default environment carries the crysta SDK's runtime ABI (feature sdk-abi).
 default = ["sdk-abi"]
 app = ["app"]
 cpp-lint = { features = ["cpp-lint"], no-default-feature = true }
+h5tools = { features = ["h5tools"], no-default-feature = true }
 
 [pypi-dependencies]
 easydiffraction = { path = ".", editable = true }
