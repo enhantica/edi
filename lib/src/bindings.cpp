@@ -416,11 +416,17 @@ static void check_cell_metric_of(const edi::Parameter& written) {
 template <typename Change>
 static void change_setting(edi::SpaceGroup& group, Change change) {
     edi::Structure* structure = group.holder.structure;
-    if (structure != nullptr && !structure->magnetic->operations.empty()) {
+    const edi::Project* project = structure != nullptr ? structure->atom_sites.host() : nullptr;
+    if (structure != nullptr && (!structure->magnetic->operations.empty() ||
+                                 (project != nullptr && edi::detail::has_magnetic_moments(*project)))) {
         edi::Structure trial = *structure;
         change(trial.space_group);
         trial.magnetic.modify([](edi::MagneticDescription& magnetic) { magnetic.space_group_declared = true; });
-        edi::check_magnetic_acceptance(trial);
+        if (!trial.magnetic->operations.empty()) {
+            edi::check_magnetic_acceptance(trial);
+            edi::complete_atom_site_moments(trial);
+        }
+        edi::detail::check_structure_mode_edit(*structure, trial);
     }
     change(group);
     if (structure != nullptr) {
@@ -5804,7 +5810,7 @@ NB_MODULE(_edi, m) {
                     throw std::invalid_argument("_su_format.rule is '" + value +
                                                 "', expected iucr_19 or iucr_99");
                 }
-                self.su_rule = value;
+                edi::Edit::standard_uncertainty_rule(self, value)();
             },
             "How values with a standard uncertainty are written: 'iucr_19' (IUCr recommendation "
             "12, the default) or 'iucr_99' (always two digits) (project.edi _su_format.rule).")

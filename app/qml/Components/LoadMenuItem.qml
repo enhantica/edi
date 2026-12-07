@@ -33,6 +33,7 @@ EaElements.MenuItem {
         text: item.hint
     }
     property string toolTip: ""
+    ToolTip.text: toolTip
 
     readonly property color foreground: !item.enabled ? EaStyle.Colors.themeForegroundDisabled : item.hovered ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
 
@@ -85,9 +86,5 @@ EaElements.MenuItem {
     HoverHandler {
         enabled: item.enabled
         cursorShape: Qt.PointingHandCursor
-    }
-    EaElements.ToolTip {
-        text: item.toolTip
-        requested: item.hovered
     }
 }

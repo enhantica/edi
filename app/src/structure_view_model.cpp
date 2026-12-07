@@ -155,38 +155,6 @@ QStringList SpaceGroupViewModel::names() const {
     return all;
 }
 
-namespace {
-// After an applied setting change: an explicit setting is a declared one, and a magnetic
-// structure takes its accepted state as crysta completes it (edi ADR-0078).
-void commit_setting(edi::Structure& structure) {
-    if (structure.magnetic->operations.empty()) {
-        return;
-    }
-    if (!structure.magnetic->space_group_declared) {
-        structure.magnetic.modify([](edi::MagneticDescription& magnetic) { magnetic.space_group_declared = true; });
-    }
-    edi::complete_atom_site_moments(structure);
-}
-
-// Whether crysta's acceptance rule refuses a magnetic structure's setting change (edi ADR-0078),
-// tried on a copy; the change is then not applied and the prior model stays.
-template <typename Change>
-bool setting_refused(const edi::Structure& structure, Change change) {
-    if (structure.magnetic->operations.empty()) {
-        return false;
-    }
-    edi::Structure trial = structure;
-    change(trial.space_group);
-    trial.magnetic.modify([](edi::MagneticDescription& magnetic) { magnetic.space_group_declared = true; });
-    try {
-        edi::check_magnetic_acceptance(trial);
-    } catch (const std::exception&) {
-        return true;
-    }
-    return false;
-}
-}  // namespace
-
 void SpaceGroupViewModel::setNameHM(const QString& name) {
     edi::SpaceGroup& group = structure_.space_group;
     const std::string typed = name.toStdString();
@@ -194,29 +162,17 @@ void SpaceGroupViewModel::setNameHM(const QString& name) {
         return;  // the same group: its code stays as chosen
     }
     const std::optional<edi::SpaceGroupSettingName> setting = edi::space_group_setting_for_name(typed);
-    if (setting_refused(structure_, [&](edi::SpaceGroup& trial) {
-            setting ? edi::assign_space_group_setting(trial, *setting, false) : void(trial.name_h_m = typed);
-        })) {
-        return;
-    }
-    editor_.apply_creation_control(setting ? edi::Edit::space_group_setting(group, *setting, false) : edi::Edit::assign(group.name_h_m, typed),
+    editor_.apply_creation_control(setting ? edi::Edit::space_group_setting(group, *setting, false) : edi::Edit::space_group_name(group, typed),
                   false,{ProjectEditor::CreationAction::Kind::SpaceGroupName,&structure_,{},name});
-    commit_setting(structure_);
 }
 
 void SpaceGroupViewModel::setCoordSystemCode(const QString& code) {
     edi::SpaceGroup& group = structure_.space_group;
     const std::string chosen = code.toStdString();
     const std::optional<edi::SpaceGroupSettingName> setting = edi::space_group_setting_for_code(it_number_, chosen);
-    if (setting_refused(structure_, [&](edi::SpaceGroup& trial) {
-            setting ? edi::assign_space_group_setting(trial, *setting, false) : void(trial.coord_system_code = chosen);
-        })) {
-        return;
-    }
     editor_.apply_creation_control(setting ? edi::Edit::space_group_setting(group, *setting, false)
-                          : edi::Edit::assign(group.coord_system_code, chosen),
+                          : edi::Edit::space_group_code(group, chosen),
                   false,{ProjectEditor::CreationAction::Kind::SpaceGroupSetting,&structure_,{},code});
-    commit_setting(structure_);
 }
 
 void SpaceGroupViewModel::setItNumber(int number) {
@@ -226,15 +182,9 @@ void SpaceGroupViewModel::setItNumber(int number) {
     edi::SpaceGroup& group = structure_.space_group;
     const std::optional<edi::SpaceGroupSettingName> setting =
         number > 0 ? edi::space_group_setting_for_number(number) : std::nullopt;
-    if (setting && setting_refused(structure_, [&](edi::SpaceGroup& trial) {
-            edi::assign_space_group_setting(trial, *setting, true);
-        })) {
-        return;
-    }
     editor_.apply_creation_control(setting ? edi::Edit::space_group_setting(group, *setting, true)
-                          : edi::Edit::assign(group.it_number, number > 0 ? std::optional<int>(number) : std::nullopt),
+                          : edi::Edit::space_group_number(group, number > 0 ? std::optional<int>(number) : std::nullopt),
                   false,{ProjectEditor::CreationAction::Kind::SpaceGroupNumber,&structure_,{},{},static_cast<double>(number)});
-    commit_setting(structure_);
 }
 
 void SpaceGroupViewModel::sync() {
@@ -438,7 +388,7 @@ bool AtomSiteListModel::setText(int row, const QString& role, const QString& val
     const std::string text = value.toStdString();
     const edi::Edit edit = label                                      ? edi::Edit::rename_atom_site(structure, *site, text)
                            : role == QLatin1String("typeSymbol")      ? edi::Edit::site_type(structure, *site, text)
-                           : role == QLatin1String("wyckoffLetter")   ? edi::Edit::assign(site->wyckoff_letter, text)
+                           : role == QLatin1String("wyckoffLetter")   ? edi::Edit::wyckoff_letter(structure, *site, text)
                                                                       : edi::Edit::adp_type(structure, *site, text);
     // A type change can add or remove a tensor row, which changes the parameter set.
     // A new element can drop a moment its ions cannot carry, which changes the parameter set too.

@@ -15,9 +15,9 @@ than the surrounding PT Sans. Two other symbols in tutorial instructions had no 
 
 ## Decision
 
-- PT Sans draws ordinary app text. Noto Sans supplies Greek letters, the superscript minus and
-  subscripts that PT Sans lacks. Noto Sans Mono supplies the remaining dictionary symbols. PT Mono
-  uses Noto Sans Mono for missing monospaced glyphs. Font Awesome 5 Solid supplies interface icons.
+- Edi Sans draws ordinary app text. It keeps PT Sans glyphs and carries the missing glyphs from Noto
+  Sans and Noto Sans Mono. Edi Mono combines PT Mono with the missing glyphs from Noto Sans Mono
+  (ADR-0015 §10). Font Awesome 5 Solid supplies interface icons.
 - In card prose, write **Home › Tutorials**. PT Sans contains the direction marks ‹ and › and the
   multiplication sign ×. In running text, write “from 122.19 to 2.15” for a change or state the two
   values in words. The status bar's numeric arrow uses Encode Sans. Name the control instead of
@@ -25,7 +25,7 @@ than the surrounding PT Sans. Two other symbols in tutorial instructions had no 
 - Check the app's authored strings, including tutorial resources, labels, tooltips, the dictionary,
   and literals used to assemble messages, reports and table text at run time. The check reads the
   actual bundled font character maps. It also checks that the tutorial's direction arrow does not fall
-  back from PT Sans. App CI runs `pixi run --skip-deps display-glyphs-check` with the built app's font
+  back from the text face. App CI runs `pixi run --skip-deps display-glyphs-check` with the built app's font
   sources available. The [public text rules](../../../CONTRIBUTING.md#public-text) apply the same
   rule to contributions.
 
