@@ -568,3 +568,278 @@ def test_manual_lock_suspends_fitted_corrections_without_changing_provenance(tmp
     assert not project.free_parameters
     project.experiment.instrument_locked = False
     assert [parameter.value for parameter in project.free_parameters] == pytest.approx([0.003])
+
+
+def _native_calibration(project, directory):
+    project.save_as(str(directory))
+    filename = directory / 'experiments' / f'{project.experiment.name}.edi'
+    return dict(
+        line.split(maxsplit=1)
+        for line in filename.read_text().splitlines()
+        if line.startswith(('_peak.', '_peak_correction.')) and ' ' in line
+    )
+
+
+def _cw_widths(coefficient, laws, two_theta):
+    u, v, w, x, y, z = coefficient
+    theta = np.deg2rad(two_theta / 2)
+    g = two_theta if laws[0] == 'two_theta' else np.tan(theta)
+    lorentz = (
+        (x * two_theta + y) * two_theta + z
+        if laws[1] == 'two_theta'
+        else x * np.tan(theta) + y / np.cos(theta) + z
+    )
+    return np.sqrt((u * g + v) * g + w), lorentz
+
+
+@pytest.mark.parametrize(
+    ('res', 'laws', 'coefficients'),
+    [
+        (2, ('tan', 'two_theta'), (0.002, 0.0007, 0.014, 0.0000005, -0.00003, 0.009)),
+        (3, ('two_theta', 'two_theta'), (0.0000007, -0.00004, 0.014, 0.0000005, -0.00003, 0.009)),
+    ],
+)
+def test_standalone_fullprof_keeps_the_declared_width_laws(tmp_path, res, laws, coefficients):
+    fixtures = Path(__file__).parent / 'fixtures/instrument_resolution/fullprof'
+    source = fixtures / f'cw-{res}/lab6.irf'
+    project = _cw_project()
+    for stage in ('original', 'emitted'):
+        project.experiment.load_instrument_file(str(source))
+        values = _native_calibration(project, tmp_path / stage)
+        actual_laws = tuple(
+            values.get(f'_peak.{kind}_law', 'tan') for kind in ('gauss', 'lorentz')
+        )
+        assert actual_laws == laws
+        slots = [('gauss', c) for c in 'uvw'] + [('lorentz', c) for c in 'xyz']
+        decoded = tuple(float(values[f'_peak.broad_{kind}_{c}']) for kind, c in slots)
+        for angle in (30.0, 110.0):
+            assert _cw_widths(decoded, actual_laws, angle) == pytest.approx(
+                _cw_widths(coefficients, laws, angle)
+            )
+        if stage == 'original':
+            source = tmp_path / 'emitted.irf'
+            project.experiment.save_instrument_file(str(source))
+            project = _cw_project()
+
+
+def _linked_pcr_calibration(tmp_path):
+    project = _cw_project('neutron')
+    project.experiment.load_instrument_file(str(_source(tmp_path / 'bank.irf', 1)))
+    start, exported = tmp_path / 'source', tmp_path / 'exported'
+    project.save_as(str(start))
+    result = _export(start, exported)
+    assert result.returncode == 0, result.stderr
+    pcr = exported / 'project.pcr'
+    lines = pcr.read_text().splitlines()
+    n = next(i for i, line in enumerate(lines) if 'Number of refined parameters' in line)
+    lines[n] = '1 !Number of refined parameters'
+    n = next(i for i, line in enumerate(lines) if line.startswith('! U V W X Y GauSiz'))
+    values, codes = lines[n + 1].split(), lines[n + 2].split()
+    values[1:3], codes[1:3] = ['0.003', '0.007'], ['11.0', '11.0']
+    lines[n + 1], lines[n + 2] = ' '.join(values), ' '.join(codes)
+    pcr.write_text('\n'.join(lines) + '\n')
+    return edi.Project.load(str(pcr))
+
+
+def _sample_scale_measurement(project, factor):
+    project.calculate()
+    bank = project.experiment
+    original = bank.data
+    measured = np.asarray(original.intensity_calc) * factor
+    bank.data = edi.PdCwlData(
+        two_theta=original.two_theta,
+        intensity_meas=measured,
+        intensity_meas_su=np.sqrt(np.maximum(np.abs(measured), 1.0)),
+    )
+    return bank.linked_structures[0].scale
+
+
+def test_pcr_linked_v_and_w_can_be_locked_saved_and_used_for_a_sample_fit(tmp_path):
+    project = _linked_pcr_calibration(tmp_path)
+    bank = project.experiment
+    bank.instrument_locked = False
+    assert len(project._constraints) == 1
+    assert len(project.free_parameters) == 1
+    declared = next(iter(project._constraints)).expression
+    sample = tmp_path / 'sample'
+    scale = _sample_scale_measurement(project, 1.12)
+    target_scale = scale.value * 1.12
+    scale.free = True
+    project.save_as(str(sample))
+
+    result = subprocess.run(
+        [_cli(), 'instrument', 'lock', sample, bank.name],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    assert result.returncode == 0, result.stderr
+    locked = edi.Project.load(str(sample))
+    locked.calculate()
+    assert next(iter(locked._constraints)).enabled
+    assert next(iter(locked._constraints)).expression == declared
+    assert len(locked.free_parameters) == 1
+    locked.fit()
+    assert locked.experiment.linked_structures[0].scale.value == pytest.approx(
+        target_scale, rel=0.005
+    )
+
+    values = _native_calibration(locked, tmp_path / 'fitted')
+    assert float(values['_peak_correction.broad_gauss_v'].split('(')[0]) == pytest.approx(0.003)
+    assert float(values['_peak_correction.broad_gauss_w'].split('(')[0]) == pytest.approx(0.007)
+    reread = edi.Project.load(str(tmp_path / 'fitted'))
+    assert next(iter(reread._constraints)).enabled
+    reread.experiment.instrument_locked = False
+    assert len(reread.free_parameters) == 2
+    reread.calculate()
+
+
+def test_joint_fit_keeps_the_locked_shared_follower_and_its_group(tmp_path):
+    project = _cw_project('neutron')
+    leader = project.experiment
+    fields = {
+        key: value
+        for key, value in native.CW_LAW.items()
+        if key not in _DOUBLETS and not key.startswith('_scattering_source.xray_')
+    } | {'_experiment_type.radiation_probe': 'neutron'}
+    follower = edi.ExperimentFactory.from_cif_str(native.cif_text(fields, {}))
+    follower.name = 'follower'
+    follower.linked_structures.create(structure_id='phase', scale=1)
+    follower.data = edi.PdCwlData(
+        two_theta=leader.data.two_theta,
+        intensity_meas=leader.data.intensity_meas,
+        intensity_meas_su=leader.data.intensity_meas_su,
+    )
+    project.experiments.add(follower)
+    project.fitting_mode = 'joint'
+    leader.peak.broad_gauss_w.shared = True
+    leader.peak.broad_gauss_w.free = True
+    held = follower.peak.broad_gauss_w.value
+    follower.instrument_locked = True
+    leader.peak.broad_gauss_w.value = held + 0.02
+    assert follower.peak.broad_gauss_w.value == pytest.approx(held)
+    start = tmp_path / 'shared'
+    project.save_as(str(start))
+
+    project = edi.Project.load(str(start))
+    leader, follower = list(project.experiments)
+    assert leader.peak.broad_gauss_w.value == pytest.approx(held + 0.02)
+    assert follower.peak.broad_gauss_w.value == pytest.approx(held)
+    assert leader.peak.broad_gauss_w.shared
+    assert follower.peak.broad_gauss_w.shared
+    project.calculate()
+    for bank, factor in ((leader, 1.0), (follower, 1.1)):
+        data = bank.data
+        measured = np.asarray(data.intensity_calc) * factor
+        bank.data = edi.PdCwlData(
+            two_theta=data.two_theta,
+            intensity_meas=measured,
+            intensity_meas_su=np.sqrt(np.maximum(np.abs(measured), 1.0)),
+        )
+    scale = follower.linked_structures[0].scale
+    target_scale = scale.value * 1.1
+    scale.free = True
+    project.fit_joint()
+    assert scale.value == pytest.approx(target_scale, rel=0.005)
+    assert follower.peak.broad_gauss_w.value == pytest.approx(held)
+    follower.instrument_locked = False
+    assert follower.peak.broad_gauss_w.free
+    leader.peak.broad_gauss_w.value = held + 0.01
+    assert follower.peak.broad_gauss_w.value == pytest.approx(held + 0.01)
+
+
+def _cw_source(tmp_path, kind):
+    fixtures = Path(__file__).parent / 'fixtures'
+    instrument = fixtures / 'instrument_resolution'
+    if kind == 'irf':
+        return instrument / 'fullprof/cw-2/lab6.irf', 'xray', ('tan', 'two_theta')
+    if kind == 'prm':
+        source = tmp_path / 'bank.prm'
+        source.write_text(
+            'INS   BANK  1\n'
+            'INS   HTYPE   PNCR\n'
+            f'INS  1 ICONS{1.01:10.4f}{0.0:10.4f}{0.0:10.4f}\n'
+            'INS  1PRCF      2    5   0.001000\n'
+            'INS  1PRCF 1   120.0   10.0   280.0    1.4\n'
+            'INS  1PRCF 2     2.0\n'
+        )
+        return source, 'neutron', ('tan', 'tan')
+    if kind == 'instprm':
+        return instrument / 'gsas2_written/no-section-item-3.instprm', 'neutron', ('tan', 'tan')
+    if kind == 'maud':
+        return fixtures / 'maud_asymmetry/default.par', 'xray', ('tan', 'tan')
+    source = tmp_path / 'bank.cif'
+    fields = native.CW_LAW | {
+        '_peak.gauss_law': 'two_theta',
+        '_peak.lorentz_law': 'two_theta',
+        '_peak.broad_gauss_u': 0.0000007,
+        '_peak.broad_gauss_v': -0.00004,
+        '_peak.broad_lorentz_x': 0.0000005,
+        '_peak.broad_lorentz_y': -0.00003,
+    }
+    source.write_text(native.cif_text(fields, {}))
+    return source, 'xray', ('two_theta', 'two_theta')
+
+
+@pytest.mark.parametrize('kind', ['irf', 'prm', 'instprm', 'maud', 'cif'])
+def test_sources_keep_angular_widths_and_hold_incoming_relations(tmp_path, kind):
+    source, probe, laws = _cw_source(tmp_path, kind)
+    project = _cw_project(probe)
+    bank = project.experiment
+    bank.load_instrument_file(str(source))
+    before = _native_calibration(project, tmp_path / 'imported')
+    angular_laws = tuple(before.get(f'_peak.{item}_law', 'tan') for item in ('gauss', 'lorentz'))
+    assert angular_laws == laws
+    bank.instrument_locked = False
+
+    # A sample parameter drives a calibration width, and an unlocked measurement zero reads it.
+    width = bank.peak.broad_gauss_w
+    width.uncertainty = 0.0001
+    held = width.value
+    scale = bank.linked_structures[0].scale
+    offset = bank.instrument.calib_twotheta_offset
+    for name, parameter in [('width', width), ('scale', scale), ('offset', offset)]:
+        project._aliases.create(id=name, param=parameter)
+    project._constraints.create(expression=f'width = {held:.17g} + 0.001 * (scale - 1)')
+    project._constraints.create(expression=f'offset = 0.5 * (width - {held:.17g})')
+
+    bank.instrument_locked = True
+    scale.value = 1.2
+    project.calculate()
+    assert width.value == pytest.approx(held)
+    assert offset.value == pytest.approx(0.0)
+    saved = _native_calibration(project, tmp_path / 'locked')
+    assert tuple(saved.get(f'_peak.{item}_law', 'tan') for item in ('gauss', 'lorentz')) == laws
+    reopened = edi.Project.load(str(tmp_path / 'locked'))
+    bank = reopened.experiment
+    assert bank.instrument_file == source.name
+    assert len(reopened._constraints) == 2
+    assert bank.peak.broad_gauss_w.uncertainty == pytest.approx(0.0001)
+    assert not bank.peak.broad_gauss_w.free
+    # The native writer spells this uncertainty with two digits, so the final value digit is 1e-5.
+    assert bank.peak.broad_gauss_w.value == pytest.approx(held, abs=5.1e-6)
+    bank.instrument_locked = False
+    reopened.calculate()
+    assert bank.peak.broad_gauss_w.value == pytest.approx(held + 0.0002)
+    assert bank.instrument.calib_twotheta_offset.value == pytest.approx(0.0001)
+
+
+@pytest.mark.parametrize(
+    ('relative', 'heading', 'crossover'),
+    [
+        ('res5/PEARL_ISIS.irf', 'ireso: 5', False),
+        ('res6-file/jason_gppd.irf', 'ireso: 6', True),
+    ],
+)
+def test_standalone_tof_accepts_ireso_colon_heading(tmp_path, relative, heading, crossover):
+    source = Path(__file__).parent / 'fixtures/instrument_resolution/fullprof' / relative
+    assert heading in source.read_text().splitlines()[0]
+    project = native.make_project(
+        native.cif_text(native.TOF_LAW | native.sample_terms(True), {}), tof=True
+    )
+    project.experiment.load_instrument_file(str(source))
+    directory = tmp_path / 'project'
+    project.save_as(str(directory))
+    text = (directory / 'experiments/bank.edi').read_text()
+    assert ('_instrument.calib_d_to_tof_law crossover' in text) is crossover

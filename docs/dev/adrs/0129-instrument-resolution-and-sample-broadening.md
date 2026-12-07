@@ -40,7 +40,10 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    locked, and a fit refuses it. Zero offsets are never listed. Unlocking sets `locked` to `no` and keeps the file
    name. Explicit Lock uses `all` and fixes every `role: instrument` parameter except the measurement zeros.
    This includes any saved calibration corrections. It suspends free selections through save and reload
-   so Unlock can restore them. A named file keeps its
+   so Unlock can restore them. Incoming constraints suspend after the current calibration is evaluated.
+   Their declarations and uncertainties are saved. An outgoing relation reads the held instrument
+   value. A joint Shared group pauses while any copy is manually locked and keeps its member values
+   on reopen. A named file keeps its
    original inventory. Without a file, the inventory lists the experiment's own locked terms.
 4. **No folding.** A file's part is kept as the file gave it, on its own law or table. A project-local change to the
    instrument is a correction, added by crysta as FullProf adds pcr and IRF values, and exists only beside a file.
@@ -228,7 +231,8 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    MAUD tube is unpolarised (MAUD's default polarisation ratio 0); a stated nonzero ratio is refused, and the
    monochromator angle is taken only when the file gives one. "Export instrument as…" writes FullProf `.irf`
    and GSAS-II `.instprm`.
-8. **FullProf.** A pcr beside an `.irf` imports as the file, locked, plus the pcr's own terms: U and X are the
+8. **FullProf.** A standalone IRF reads its heading's Res or IRESO declaration, including the
+   equals and colon spellings. A pcr beside an `.irf` imports as the file, locked, plus the pcr's own terms: U and X are the
    strains, Y with LorSiz the Lorentzian size, GauSiz the Gaussian size, V and W the correction; the export writes
    them back the same way, with the `.irf` beside it. Every table gets a companion `.irf` on export, including
    native tables without a source filename. An active CW Z or two-theta width law needs a law companion

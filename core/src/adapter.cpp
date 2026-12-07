@@ -5435,9 +5435,9 @@ void append_shared_ties(const Project& model, crysta::Project& converted) {
     if (model.sequential_fit.declared() || model.sequential_fit.shared.empty()) {
         return;
     }
-    std::set<std::string> held;
+    std::map<std::string, const Parameter*> held;
     for (const NamedParameter& named : named_parameters(model)) {
-        held.insert(named.unique_name);
+        held.emplace(named.unique_name, named.parameter);
     }
     // The generated ids must not meet a user's alias or constraint id: one that would refuses the fit.
     std::set<std::string> taken;
@@ -5459,6 +5459,16 @@ void append_shared_ties(const Project& model, crysta::Project& converted) {
             if (leader.rfind(prefix, 0) == 0) path = leader.substr(prefix.size());
         }
         if (path.empty()) {
+            continue;
+        }
+        const bool suspended = std::any_of(model.experiments.begin(), model.experiments.end(),
+                                          [&](const auto& experiment) {
+            const auto member = held.find(experiment->name + "." + path);
+            return member != held.end() && experiment->instrument_file_locked == "all" &&
+                   instrument_parameter_locked(*experiment, *member->second);
+        });
+        if (suspended) {
+            ++group;
             continue;
         }
         const std::string leader_alias = fresh("shared_tie_" + std::to_string(group) + "_0");
@@ -7621,12 +7631,28 @@ std::string dependent_source(const crysta::Relation& relation) {
 // Every parameter's mark from crysta's graph; a dependent's free flag cleared, with crysta's warning
 // when there is a sink to give it to. From a file, a constrained dependent's bracket with a nonzero s.u.
 // is that s.u., not a free flag, so it goes without the warning.
-void mark_dependents(Project& model, const crysta::RelationGraph& relations, const WarningSink& warn,
-                     bool from_file = false) {
+void mark_dependents(Project& model, crysta::Project& converted, const crysta::RelationGraph& relations,
+                     const WarningSink& warn, bool from_file = false) {
     std::map<std::string, Parameter*> by_name;
     for (const NamedSlot& slot : named_slots(model)) {
         slot.parameter->dependence = Dependence::Independent;
         by_name.emplace(slot.unique_name, slot.parameter);
+    }
+    std::set<const Parameter*> locked;
+    for (const auto& experiment : model.experiments) {
+        if (experiment->instrument_file_locked != "all") continue;
+        for (const Parameter* parameter : experiment->parameters()) {
+            if (instrument_parameter_locked(*experiment, *parameter)) locked.insert(parameter);
+        }
+    }
+    for (const auto& [name, parameter] : by_name) {
+        if (!locked.contains(parameter)) continue;
+        // The fit mark of a suspended target still describes the saved constraint.
+        const auto& slot = crysta::resolve_unique_name(converted, name);
+        if (relations.dependence(slot) == crysta::Dependence::Constrained && relations.relation_of(slot) == nullptr) {
+            parameter->dependence = Dependence::Constrained;
+            parameter->free = false;
+        }
     }
     for (const crysta::Relation& relation : relations.relations()) {
         const auto found = by_name.find(relation.target_name);
@@ -7691,7 +7717,7 @@ void refresh_relations(Project& project, const WarningSink& warn, bool from_file
     if (!problems.empty()) {
         throw coded_refusal(problems);
     }
-    mark_dependents(project, crysta::compile_relations(*converted->project, false), warn, from_file);
+    mark_dependents(project, *converted->project, crysta::compile_relations(*converted->project, false), warn, from_file);
 }
 
 namespace {
@@ -7899,7 +7925,7 @@ void complete_relations(Project& project) {
     try {
         RelationProject converted = relation_project(project);
         copy_dependents(*converted.project, project, Completion::Values);
-        mark_dependents(project, crysta::compile_relations(*converted.project, false), {});
+        mark_dependents(project, *converted.project, crysta::compile_relations(*converted.project, false), {});
         // A type IV structure's coordinate, cell and ADP edits end in crysta's one completion too (ADR-0137 B8): its
         // moment ties follow the edited values, and each site keeps the symmetry its letter states (a value is never
         // read as a new symmetry). Types I-III keep today's path.

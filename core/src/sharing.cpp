@@ -427,6 +427,19 @@ bool active(const Project& project) {
     return project.fitting_mode == "joint";
 }
 
+bool suspended_shared_group(const Project& project, const std::vector<NamedParameter>& named,
+                            const std::string& key) {
+    const auto part = experiment_part(project, key);
+    if (!part) return false;
+    return std::any_of(named.begin(), named.end(), [&](const NamedParameter& member) {
+        const auto copy = experiment_part(project, member.unique_name);
+        if (!copy || copy->second != part->second) return false;
+        const auto* experiment = experiment_named(project, copy->first);
+        return experiment && experiment->instrument_file_locked == "all" &&
+               instrument_parameter_locked(*experiment, *member.parameter);
+    });
+}
+
 // ADR-0116: in a scan a name is its own group (the points repeat it); in a joint fit the group is the same path in every
 // experiment, kept under the first experiment in project order holding it as an independent parameter.
 std::string group_key(const Project& project, const std::vector<NamedParameter>& named, const std::string& name) {
@@ -591,7 +604,7 @@ std::vector<Parameter*> shared_group(Project& project, Parameter& parameter) {
     for (const NamedParameter& each : named) {
         if (each.parameter == &parameter) {
             const std::string key = group_key(project, named, each.unique_name);
-            if (active(project) && shared_row(project, key)) {
+            if (active(project) && shared_row(project, key) && !suspended_shared_group(project, named, key)) {
                 return group_members(project, key);
             }
         }
@@ -607,7 +620,7 @@ const Parameter* shared_leader(const Project& project, const Parameter& paramete
     for (const NamedParameter& each : named) {
         if (each.parameter != &parameter) continue;
         const std::string key = group_key(project, named, each.unique_name);
-        if (!shared_row(project, key)) return nullptr;
+        if (!shared_row(project, key) || suspended_shared_group(project, named, key)) return nullptr;
         for (const NamedParameter& other : named) {
             if (other.unique_name == key) return other.parameter;
         }
@@ -816,7 +829,8 @@ std::vector<std::string> settle_parametric_shared(Project& project) {
                 if (member == each.parameter) listed = member;
             }
         }
-        const bool takes_value = active(project) && members.size() > 1 && listed != nullptr;
+        const bool takes_value = active(project) && members.size() > 1 && listed != nullptr &&
+                                 !suspended_shared_group(project, named, key);
         admitted.push_back({takes_value ? listed : nullptr, key, members});
     }
     for (std::string refusal = assignment_refusal(project, group_writes(admitted)); !refusal.empty();

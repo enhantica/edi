@@ -1365,6 +1365,12 @@ std::string lock_refusal(const ExperimentBase& experiment, const Parameter& para
 }
 
 void lock_instrument(ExperimentBase& experiment) {
+    if (experiment.instrument_file_locked == "all") return;
+    if (const auto* membership = experiment.peak.row.record(); membership && membership->owner) {
+        if (Project* project = membership->owner->host(); project && !project->constraints.empty()) {
+            complete_relations(*project);
+        }
+    }
     // Keep the fit selection and the original source inventory for Unlock and export.
     if (experiment.instrument_file_name.empty()) {
         std::vector<std::shared_ptr<InstrumentFileItem>> items;
