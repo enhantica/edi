@@ -34,7 +34,7 @@ AppDialog {
     property real kSnapshotId: 0
     // Editing the ranked row's propagation vectors leaves the Find k snapshot.
     property int kRow: -1
-    property var openedMembers: []""
+    property var openedMembers: []
     // The graph search this popup made; it settles on that request's answer only, and Add names the graph shown.
     property int graphRequest: 0
     signal added(int count)
