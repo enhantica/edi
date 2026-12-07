@@ -242,6 +242,7 @@ nav:
           - user/guides/reading-cif-files.md
           - user/guides/sequential-fitting-in-the-app.md
           - user/guides/series-of-joint-fits.md
+          - "SrCo₂Fe₁₆O₂₇ joint refinement": user/guides/srco2fe16o27-joint-refinement/index.md
           - "Shared parameters": user/guides/shared-parameters-and-the-parametric-fit.md
           - "Project from scratch": user/guides/projects-from-scratch-in-the-app.md
           - user/guides/the-report.md
