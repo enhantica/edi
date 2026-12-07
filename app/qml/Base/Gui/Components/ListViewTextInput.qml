@@ -46,9 +46,14 @@ EaElements.TextInput {
     property string fullText: text
     property bool shortened: overflows
     property bool toolTipSelfExplanatory: false
-    EaElements.ToolTip {
-        text: EaGlobals.Vars.toolTipComposed(control.ToolTip.text, control.fullText, control.shortened)
-        requested: control.hovered && !control.activeFocus && !control.warned && (control.ToolTip.text !== "" || control.shortened)
-        selfExplanatory: control.toolTipSelfExplanatory
+    Loader {
+        // Release help immediately when a warning takes over, so its fade cannot cover the warning.
+        active: !control.warned
+        sourceComponent: EaElements.ToolTip {
+            parent: control
+            text: EaGlobals.Vars.toolTipComposed(control.ToolTip.text, control.fullText, control.shortened)
+            requested: control.hovered && !control.activeFocus && (control.ToolTip.text !== "" || control.shortened)
+            selfExplanatory: control.toolTipSelfExplanatory
+        }
     }
 }
