@@ -603,6 +603,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // its chosen one either way. A choice that is not one of its class's alternatives refuses.
     Q_INVOKABLE bool addMagneticCandidates(int graph, const QList<int>& nodes, bool startMoments, bool chosenOrderOnly,
                                            const QList<int>& primaryChoices, bool select);
+    Q_INVOKABLE int startMagneticAdd(int graph, const QList<int>& nodes, bool startMoments,
+                                     bool chosenOrderOnly, const QList<int>& primaryChoices, bool select);
+    Q_INVOKABLE void cancelMagneticAdd(int request);
+    Q_INVOKABLE QString magneticAddProgress(int request) const;
     edi_app::KSearchState kSearch() const;
     // Turns marking on for the current experiment (its parent, its candidate peaks, the pre-marks) or off.
     Q_INVOKABLE void setKSearchActive(bool on);
@@ -1022,6 +1026,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void edited();
     void refused(const QString& message);
     void magneticGroupsFound(const edi_app::MagneticGraph& graph);
+    void magneticCandidatesAdded(int request, int count);
+    void magneticCandidatesRefused(int request, const QString& message);
     void magneticGroupsRefused(const QString& message, int request);
     void propagationVectorsFound(const QList<edi_app::KVectorRow>& rows, qint64 snapshot);
     void kSearchChanged();
@@ -1085,6 +1091,17 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     std::optional<edi::MagneticCandidateGraph> magnetic_graph_;
     int magnetic_graph_structure_ = -1;
     unsigned magnetic_search_ = 0;
+    struct MagneticAddJob {
+        int request = 0;
+        std::size_t total = 0;
+        std::atomic<std::size_t> completed{0};
+        std::stop_source stop;
+    };
+    int magnetic_add_request_ = 0;
+    std::shared_ptr<MagneticAddJob> magnetic_add_job_;
+    void validateMagneticAdd(int graph) const;
+    bool publishMagneticAdd(qint64 snapshot, const std::shared_ptr<const edi::PreparedMagneticCandidates>& prepared,
+                            const std::vector<std::string>& withoutIntensity, bool select);
     // Find k: the inputs hash of each experiment at its last kept fit, by name, and the last search's snapshot.
     std::map<std::string, std::uint64_t> fit_stamps_;
     std::string last_magnetic_added_;  // the first structure the last magnetic Add made

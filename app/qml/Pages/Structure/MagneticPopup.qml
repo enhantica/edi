@@ -45,7 +45,10 @@ AppDialog {
     property var selected: []
     property int hovered: -1
     property string refusal: ""
-    property bool busy: false
+    property bool finding: false
+    property int addRequest: 0
+    property string addProgress: ""
+    readonly property bool busy: finding || addRequest > 0
     // The toolbar's choices (owner, 2026-11-28, header design B): the magnetic sites by id, the levels, the net moment
     // (0 any, 1 ferromagnetic, 2 zero), the starting moments and the view.
     property var chosenSites: []
@@ -91,7 +94,23 @@ AppDialog {
         return Math.max(groupViews.Layout.minimumHeight, room);
     }
     // Centred on whole pixels by AppDialog, as the app's other dialogs are, so its text is sharp (owner, Retina).
-    onClosed: destroy()
+    onClosed: {
+        cancelAdd();
+        destroy();
+    }
+
+    function cancelAdd() {
+        if (project !== null && addRequest > 0)
+            project.cancelMagneticAdd(addRequest);
+        addRequest = 0;
+    }
+
+    Timer {
+        interval: 125
+        repeat: true
+        running: popup.addRequest > 0
+        onTriggered: popup.addProgress = popup.project.magneticAddProgress(popup.addRequest)
+    }
 
     // The chosen k's place in the list (a preset, or presets.length for Other): the one owner of the choice, which the
     // box shows, the fields follow and every search reads.
@@ -146,7 +165,7 @@ AppDialog {
         return netMoment === 0 || (netMoment === 1) === (n.netMoment === true);
     }
     function toggle(i) {
-        if (!selectable(i))
+        if (addRequest > 0 || !selectable(i))
             return;
         const next = selected.slice();
         const at = next.indexOf(i);
@@ -158,6 +177,8 @@ AppDialog {
         selected = next;
     }
     function setMany(indices, on) {
+        if (addRequest > 0)
+            return;
         const next = selected.filter(i => indices.indexOf(i) < 0);
         if (on)
             for (const i of indices)
@@ -264,7 +285,7 @@ AppDialog {
         found = null;
         selected = [];
         hovered = -1;
-        busy = false;
+        finding = false;
         graphRequest = -1;
     }
     function leaveEditedSearch() {
@@ -345,7 +366,7 @@ AppDialog {
             refusal = qsTr("tick at least one magnetic site");
             return;
         }
-        busy = true;
+        finding = true;
         leaveEditedSearch();
         // A group in which every chosen site must carry no moment is never shown (owner, 2026-11-28).
         graphRequest = project.findMagneticGroups(structureIndex, members, ticked, false, kSnapshotId, kRow);
@@ -353,7 +374,7 @@ AppDialog {
 
     property var pendingGraph: null
     onOpened: if (pendingGraph !== null) {
-        busy = false;
+        finding = false;
         found = pendingGraph;
         pendingGraph = null;
     }
@@ -381,7 +402,7 @@ AppDialog {
             // Shown once the dialog has opened: cards built during its opening animation cost it frames
             // (owner, 2026-11-29: the dialog appeared with a lag).
             if (popup.opened) {
-                popup.busy = false;
+                popup.finding = false;
                 popup.found = graph;
             } else {
                 popup.pendingGraph = graph;
@@ -390,7 +411,20 @@ AppDialog {
         function onMagneticGroupsRefused(message, request) {
             if (request !== popup.graphRequest)
                 return;
-            popup.busy = false;
+            popup.finding = false;
+            popup.refusal = message;
+        }
+        function onMagneticCandidatesAdded(request, count) {
+            if (request !== popup.addRequest)
+                return;
+            popup.addRequest = 0;
+            popup.added(count);
+            popup.close();
+        }
+        function onMagneticCandidatesRefused(request, message) {
+            if (request !== popup.addRequest)
+                return;
+            popup.addRequest = 0;
             popup.refusal = message;
         }
     }
@@ -801,7 +835,7 @@ AppDialog {
         }
         EaElements.Label {
             visible: popup.busy
-            text: qsTr("Finding the magnetic groups…")
+            text: popup.addRequest > 0 ? popup.addProgress : qsTr("Finding the magnetic groups…")
         }
 
         // The groups, as a graph or a list; the only part that scrolls.
@@ -1037,7 +1071,7 @@ AppDialog {
                 objectName: "magnetic.clear"
                 fontIcon: "ed:eraser"
                 text: qsTr("Clear")
-                enabled: popup.selected.length > 0
+                enabled: popup.selected.length > 0 && popup.addRequest === 0
                 onClicked: popup.selected = []
             }
         }
@@ -1050,8 +1084,13 @@ AppDialog {
             EaElements.Button {
                 objectName: "magnetic.cancel"
                 fontIcon: "ed:close"
-                text: qsTr("Cancel")
-                onClicked: popup.close()
+                text: popup.addRequest > 0 ? qsTr("Cancel Add") : qsTr("Cancel")
+                onClicked: {
+                    if (popup.addRequest > 0)
+                        popup.cancelAdd();
+                    else
+                        popup.close();
+                }
             }
             EaElements.Button {
                 objectName: "magnetic.add"
@@ -1059,13 +1098,14 @@ AppDialog {
                 text: popup.selected.length > 1 ? qsTr("Add %1 structures").arg(popup.selected.length) : qsTr("Add")
                 enabled: popup.selected.length > 0 && !popup.busy
                 onClicked: {
-                    const count = popup.selected.length;
-                    if (popup.found !== null && popup.project.addMagneticCandidates(popup.found.graphId, popup.selected, popup.startMoments, popup.chosenOrderOnly, popup.selected.map(i => popup.primaryChoiceOf[i] ?? 0), popup.selectAfterAdd)) {
-                        popup.added(count);
-                        popup.close();
-                    } else {
+                    if (popup.found === null)
+                        return;
+                    popup.refusal = "";
+                    popup.addRequest = popup.project.startMagneticAdd(popup.found.graphId, popup.selected, popup.startMoments, popup.chosenOrderOnly, popup.selected.map(i => popup.primaryChoiceOf[i] ?? 0), popup.selectAfterAdd);
+                    if (popup.addRequest > 0)
+                        popup.addProgress = popup.project.magneticAddProgress(popup.addRequest);
+                    else
                         popup.refusal = popup.project.lastError;
-                    }
                 }
             }
         }

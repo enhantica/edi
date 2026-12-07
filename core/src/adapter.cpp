@@ -12795,6 +12795,7 @@ struct MagneticEngineGraph {
     explicit MagneticEngineGraph(const Structure& s) : parent(to_crysta_structure(s)) {}
     crysta::Structure parent;
     crysta::MagneticSubgroupGraph graph;
+    crysta::MagneticIrreps irreps;
 };
 
 std::string magnetic_parent_key(const Structure& structure) {
@@ -12922,7 +12923,8 @@ MagneticCandidateGraph magnetic_candidate_graph(const Structure& parent, const s
     // A second call after the graph, so a refusal here leaves the graph itself intact: only the popup's
     // Isotropy mode reads it.
     try {
-        const crysta::MagneticIrreps irreps = crysta::magnetic_irreps(engine->parent, engine->graph, sites);
+        engine->irreps = crysta::magnetic_irreps(engine->parent, engine->graph, sites);
+        const auto& irreps = engine->irreps;
         std::set<std::string> inactive;
         for (const crysta::MagneticIrrep& irrep : irreps.irreps) {
             if (std::all_of(irrep.modes_per_orbit.begin(), irrep.modes_per_orbit.end(),
@@ -12992,26 +12994,35 @@ crysta::OrderChoice order_choice(const std::vector<std::vector<crysta::IsotropyE
                                  bool multi_arm, bool chosen_order_only, std::size_t primary_choice, const std::string& name) {
     crysta::OrderChoice out;
     std::size_t alternatives = 0;
+    std::optional<std::size_t> chosen;
     if (node < isotropy.size()) {
-        alternatives = static_cast<std::size_t>(std::count_if(
-            isotropy[node].begin(), isotropy[node].end(),
-            [multi_arm](const crysta::IsotropyEntry& entry) { return !multi_arm || entry.member == 0; }));
+        const auto& entries = isotropy[node];
+        for (std::size_t i = 0; i < entries.size(); ++i) {
+            if (multi_arm && entries[i].member != 0) continue;
+            if (alternatives == primary_choice) chosen = i;
+            ++alternatives;
+        }
     }
-    if (primary_choice >= std::max<std::size_t>(alternatives, 1)) {
+    if (!chosen && !(alternatives == 0 && primary_choice == 0)) {
         throw std::invalid_argument("order parameter " + std::to_string(primary_choice + 1) + " is not one of the " +
                                     std::to_string(alternatives) + " of " + name);
     }
     if (alternatives == 0 || (alternatives == 1 && !multi_arm && !chosen_order_only)) return out;
-    out.primary_choice = primary_choice;
+    out.primary_choice = chosen;
     if (chosen_order_only) out.admits = "listed";
     return out;
+}
+void check_magnetic_add_stop(std::stop_token stop) {
+    if (stop.stop_requested()) throw std::invalid_argument("magnetic candidate preparation cancelled");
 }
 }  // namespace
 
 std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
     const Project& project, std::size_t parent_index, const MagneticCandidateGraph& candidates,
     const std::vector<std::size_t>& nodes, bool start_moments, bool chosen_order_only,
-    const std::vector<std::size_t>& primary_choices) {
+    const std::vector<std::size_t>& primary_choices, std::stop_token stop,
+    const std::function<void(std::size_t)>& progress) {
+    check_magnetic_add_stop(stop);
     if (!candidates.engine) {
         throw std::invalid_argument("no magnetic groups have been found");
     }
@@ -13070,19 +13081,9 @@ std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
     }
     const std::array<long long, 3> m = graph.cell.multipliers;
     const double n = static_cast<double>(graph.cell.parent_cells);
-    // The irreps, computed once and only when an order is recorded.
-    std::optional<std::vector<std::vector<crysta::IsotropyEntry>>> isotropy;
-    const auto irreps_of = [&]() -> const std::vector<std::vector<crysta::IsotropyEntry>>& {
-        if (!isotropy) {
-            try {
-                isotropy = crysta::magnetic_irreps(engine, graph, sites).isotropy;
-            } catch (const std::invalid_argument&) {
-                isotropy.emplace();  // no irreps: every class is built with full order
-            }
-        }
-        return *isotropy;
-    };
+    const crysta::MagneticIrreps& irreps = candidates.engine->irreps;
     for (std::size_t i = 0; i < nodes.size(); ++i) {
+        check_magnetic_add_stop(stop);
         if (nodes[i] >= graph.classes.size()) {
             throw std::invalid_argument("no such magnetic group");
         }
@@ -13096,11 +13097,11 @@ std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
             name.append("_").append(bns).append("_").append(std::to_string(suffix));
         }
         names.insert(name);
-        const crysta::OrderChoice choice = order_choice(irreps_of(), nodes[i], graph.selection.members.size() > 1, chosen_order_only,
+        const crysta::OrderChoice choice = order_choice(irreps.isotropy, nodes[i], graph.selection.members.size() > 1, chosen_order_only,
                                                         primary_choices.empty() ? 0 : primary_choices[i],
                                                         c.name_bns + " " + c.number_bns);
         const std::string text =
-            crysta::magnetic_child_text(engine, graph, nodes[i], sites, start_moments, name, choice);
+            crysta::magnetic_child_text(engine, graph, nodes[i], sites, start_moments, name, choice, irreps);
         Structure child = structure_from_edi_text(text, name);
         // The first child, the enabled one, takes the parent's free flags where its parameters are the parent's: each
         // site's occupancy and ADPs, and the cell when it is the parent's. The parent's link is disabled and its
@@ -13150,8 +13151,11 @@ std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
                 prepared->textures.push_back(std::move(texture));
             }
         }
+        check_magnetic_add_stop(stop);
+        if (progress) progress(i + 1);
     }
     check_magnetic_candidates(project, *prepared);
+    check_magnetic_add_stop(stop);
     return prepared;
 }
 
@@ -13467,7 +13471,9 @@ std::vector<MagneticPeak> magnetic_unexplained_peaks(const Project& project, std
 }
 
 std::vector<std::string> magnetic_candidates_without_intensity(const Project& project,
-                                                               const PreparedMagneticCandidates& prepared) {
+                                                               const PreparedMagneticCandidates& prepared,
+                                                               std::stop_token stop) {
+    check_magnetic_add_stop(stop);
     const std::vector<std::shared_ptr<const Structure>> children = prepared.children();
     std::vector<std::size_t> experiments;
     for (std::size_t e = 0; e < project.experiments.size(); ++e) {
@@ -13485,6 +13491,7 @@ std::vector<std::string> magnetic_candidates_without_intensity(const Project& pr
     if (experiments.empty()) return out;
     const KEngine k(project, prepared.parent);  // bound to the phase
     for (const auto& candidate : children) {
+        check_magnetic_add_stop(stop);
         const crysta::Structure engine = to_crysta_structure(*candidate);
         bool none = true;
         for (const std::size_t e : experiments) {

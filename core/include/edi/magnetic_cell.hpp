@@ -193,7 +193,8 @@ void check_magnetic_candidates(const Project& project, const PreparedMagneticCan
 /// experiment with data linking the parent (crysta's lacks_magnetic_intensity); none when no such experiment
 /// exists.
 std::vector<std::string> magnetic_candidates_without_intensity(const Project& project,
-                                                               const PreparedMagneticCandidates& prepared);
+                                                               const PreparedMagneticCandidates& prepared,
+                                                               std::stop_token stop = {});
 /// Builds the selected nodes' structures and their links and texture rows, all or none (edi
 /// ADR-0078): each powder experiment linking the parent links every child at scale S/N², only the
 /// first enabled, and the parent's link disabled; a March-Dollase row of the parent is carried
@@ -209,7 +210,8 @@ std::vector<std::string> magnetic_candidates_without_intensity(const Project& pr
 std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
     const Project& project, std::size_t parent, const MagneticCandidateGraph& graph,
     const std::vector<std::size_t>& nodes, bool start_moments, bool chosen_order_only = false,
-    const std::vector<std::size_t>& primary_choices = {});
+    const std::vector<std::size_t>& primary_choices = {}, std::stop_token stop = {},
+    const std::function<void(std::size_t)>& progress = {});
 
 /// Reduce a disposable project to the named command's bank and its phases, then try the forward
 /// calculation there. Apply declared relations before dropping the banks they reference. With
