@@ -126,20 +126,28 @@ def all_included_residual(output):
     return int(dof[1]), row[1].split()[4]
 
 
-def ht_restraint_margin(restrained, unrestrained):
-    penalty = re.search(r'(?m)^\s*LR=.*=\s+([\d.E+-]+)', restrained)
-    dof, with_restraints = all_included_residual(restrained)
-    control_dof, without_restraints = all_included_residual(unrestrained)
-    if penalty is None or float(penalty[1]) <= 0 or dof <= 0 or dof != control_dof:
-        msg = 'The restraint comparison needs a positive penalty and matching degrees of freedom'
+def ht_unrestrained_chi2(restrained, unrestrained):
+    dof, _ = all_included_residual(restrained)
+    control_dof, _ = all_included_residual(unrestrained)
+    section = unrestrained.split(ALL_INCLUDED, 1)[1]
+    factors = re.search(
+        r'Conventional Rietveld Rp,Rwp,Re and Chi2:[^\n]*\s(\d+\.\d{3,})\s*$',
+        section,
+        re.MULTILINE,
+    )
+    if (
+        'Convergence reached at this CYCLE' not in unrestrained
+        or factors is None
+        or dof <= 0
+        or dof != control_dof
+    ):
+        msg = 'The HT comparison needs a converged, higher-precision result at the same dof'
         raise ValueError(msg)
-    # Compare the fits to capture the effect of reoptimizing after removing the penalty.
-    difference = float(with_restraints) - float(without_restraints)
-    print_margin = half_printed_step(with_restraints) + half_printed_step(without_restraints)
-    return max(0, difference + print_margin) / dof
+    token = factors[1]
+    return float(token), half_printed_step(token)
 
 
-def agreement_targets(summary, ht_margin):
+def agreement_targets(summary, ht_chi2):
     section = summary.split(ALL_INCLUDED, 1)[1]
     matches = re.search(
         r'Rp:\s+([\d.]+)\s+Rwp:\s+([\d.]+)\s+Rexp:\s+([\d.]+)\s+Chi2:\s+([\d.]+)',
@@ -151,8 +159,10 @@ def agreement_targets(summary, ht_margin):
         raise ValueError(msg)
     yield 'agreement.dof', int(counts[1]), 0
     for name, value in zip(ACTIVE_FACTORS, matches.groups(), strict=True):
-        margin = tolerance(value) + (ht_margin if name == 'Chi2' else 0)
-        yield f'agreement.{name}', float(value), margin
+        actual, margin = (
+            ht_chi2 if name == 'Chi2' and ht_chi2 is not None else (float(value), tolerance(value))
+        )
+        yield f'agreement.{name}', actual, margin
 
 
 def wanted_table(root, case):
@@ -163,12 +173,12 @@ def wanted_table(root, case):
         f'{key}\t{value:.17g}\t{margin:.17g}\t{int(free)}'
         for key, value, margin, free in mode_targets(control, summary, output)
     ]
-    ht_margin = 0
+    ht_chi2 = None
     if case == CASES[0]:
-        ht_margin = ht_restraint_margin(output, (root / HT_UNRESTRAINED).read_text())
+        ht_chi2 = ht_unrestrained_chi2(output, (root / HT_UNRESTRAINED).read_text())
     rows += [
         f'{key}\t{value:.17g}\t{margin:.17g}\t-1'
-        for key, value, margin in (*phase_targets(summary), *agreement_targets(summary, ht_margin))
+        for key, value, margin in (*phase_targets(summary), *agreement_targets(summary, ht_chi2))
     ]
     return '\n'.join(rows) + '\n'
 
@@ -178,10 +188,20 @@ def save_unrestrained_excerpt(path):
     if 'Strong DIVERGENCE' in output or 'GENERAL LINEAR RESTRAINTS' in output:
         msg = 'The FullProf control output must finish without linear restraints or divergence'
         raise ValueError(msg)
+    convergence = re.search(
+        r'^\s*=> CYCLE No\.:\s+\d+\n\s*=>\s+Convergence reached at this CYCLE[^\n]*',
+        output,
+        re.MULTILINE,
+    )
+    if convergence is None:
+        msg = 'The FullProf unrestrained run must reach convergence before its cycle limit'
+        raise ValueError(msg)
     start = output.index(ALL_INCLUDED)
     end = output.index('Conventional Rietveld', start)
-    excerpt = output[output.rfind('\n', 0, start) + 1 : output.rfind('\n', start, end)]
-    all_included_residual(excerpt)
+    factors = output[output.rfind('\n', 0, start) + 1 : output.index('\n', end)]
+    excerpt = convergence[0].strip('\n') + '\n\n' + factors
+    restrained = (ROOT / f'FullProf-8.50/{CASES[0]}.out').read_text()
+    ht_unrestrained_chi2(restrained, excerpt)
     (ROOT / HT_UNRESTRAINED).write_text(
         '\n'.join(line.rstrip() for line in excerpt.splitlines()).rstrip() + '\n'
     )
@@ -212,12 +232,13 @@ def freeze(source, run, ht_unrestrained_output=None):
         msg = 'The as-run external reflection file differs from the original hkl2.hkl'
         raise ValueError(msg)
     (ROOT / 'Sequential-Modes/hkl2_1.hkl').write_bytes(reflection)
-    if ht_unrestrained_output is not None:
-        save_unrestrained_excerpt(ht_unrestrained_output)
     for case in CASES:
         for suffix in ('sum', 'out', 'fit.log'):
             name = f'{case}.{suffix}'
             (ROOT / 'FullProf-8.50' / name).write_bytes((run / name).read_bytes())
+    if ht_unrestrained_output is not None:
+        save_unrestrained_excerpt(ht_unrestrained_output)
+    for case in CASES:
         (ROOT / f'{case}.tsv').write_text(wanted_table(ROOT, case))
     manifest = {
         'archive': 'FP_tests.zip / FP_tests/Ho2BaCuO5/CW',

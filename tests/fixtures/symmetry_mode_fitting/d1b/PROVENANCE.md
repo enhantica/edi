@@ -57,45 +57,34 @@ the printing allowance. Both phases use primitive settings and the fully
 occupied neutron model uses the same scale convention as FullProf.
 
 The agreement check uses the all-included least-squares `Rp`, `Rwp`, `Rexp`
-and `Chi2` rows. The number of degrees of freedom must match exactly. Each
-printed factor has a rounding allowance of 0.005 in its displayed units.
-The HT `Chi2` allowance also includes the change in diffraction residual when
-FullProf fits without its six linear restraints.
+and `Chi2` rows. The number of degrees of freedom must match exactly. The
+original printed factors retain a rounding allowance of 0.005 in their displayed units.
+The HT Chi² instead uses the converged unrestrained FullProf conventional all-included
+value of 3.855 and its half-last-digit allowance of 0.0005. Both captures report 349 degrees
+of freedom. The HT fit used by the application has no linear restraints.
 
-The restrained `.out` reports a diffraction residual of 1347 over 349 degrees
-of freedom and a restraint penalty `LR` of 0.00166. With the same observations,
-reflection list and starting values, FullProf reports 1346 over 349 without
-the restraints. The penalty is evaluated at the restrained solution. The paired
-residuals measure the effect of removing the penalty and fitting again. Both
-residuals are printed to the nearest integer, so the extra allowance covers
-`(1347 - 1346 + 0.5 + 0.5) / 349`. The HT comparison remains centered at the
-printed 3.86 with a total allowance of 0.010730659. The LT comparison remains
-centered at 4.48 with an allowance of 0.005.
+### Reproduce the unrestrained HT comparison
 
-### Reproduce the HT allowance
+Copy the corrected HT control into a disposable run directory with the original
+observations and external reflection list. Set NLI to zero and remove its six linear
+restraint records and their coefficients before the plot range. Set NCY to 3000 and
+each relaxation factor to 0.02. Retain the original Eps of 0.02. Run the same command
+as above. FullProf reported convergence at cycle 291 and printed the conventional
+all-included factor to three decimal places in the .out before the final-output error.
+Its lower precision headline prints 3.86 and its integral diffraction residual prints
+1346. The conventional all-included factor is the comparison source.
 
-Make two copies of the corrected HT control in separate run directories. Retain
-the referenced observation and reflection files. On both copies, set `NCY`
-to 500, `Eps` to 0.001 and the four relaxation factors to 0.10. On one copy,
-set `NLI` to zero and remove the six linear-restraint records and their
-coefficients before the plot range. Run both copies with the same command
-above. The default steps diverged when the restraints were removed. The
-relaxed restrained fit reproduced the original residual and penalty, and the
-unrestrained run printed the same integer residual at both 100 and 500 cycles.
-The 500-cycle unrestrained run reached the cycle limit and printed its final
-values before the final-output error. The allowance uses that reported
-difference at the precision of the diffraction residuals.
-
-The capture used the FullProf 8.50 executable with SHA-256
-`ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6`.
+The FullProf 8.50 executable SHA-256 is
+\`ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6\`.
 The unrestrained input SHA-256 is
-`e4b7eb80b34fceb52d47ae856793191cbe9f9d11f522a7391d7ebf6e3d91c372`,
-and its full output SHA-256 is
-`64c6645e082064388b9557ac4defccb310a0c8d846885277d897cf477b314b16`.
-The fixture stores the all-included output excerpt. Pass the full unrestrained
-output to the generator with `--ht-unrestrained-output` to regenerate the excerpt.
+\`f8647688814e09ed11fbc89cf9bf18e469558257e52d6f2d4e19c6275bf4e70c\`.
+The complete unrestrained .out SHA-256 is
+\`4dea4cc09cde0a79f682ab13fc347a8aee05d74360f307313ba91e7950bbc058\`.
+The fixture stores the convergence record and all-included excerpt, including the
+higher-precision conventional factor. Pass the full unrestrained output to the
+generator with \`--ht-unrestrained-output\` to recreate both records.
 
 Recreate the fixture from the extracted archive and the saved runs using
-`python tests/fixtures/symmetry_mode_fitting/capture_d1b.py EXTRACTED_CW ALL_FITS`.
+\`python tests/fixtures/symmetry_mode_fitting/capture_d1b.py EXTRACTED_CW ALL_FITS\`.
 The manifest pins the source-control hashes and the exact captured input and
 output bytes.
