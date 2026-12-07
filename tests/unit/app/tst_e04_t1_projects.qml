@@ -114,6 +114,10 @@ TestCase {
     function visibleTitle(text) {
         return text.replace(/\u2060/g, "").replace(/\u00a0/g, " ");
     }
+    function reportNumber(value, decimals) {
+        const magnitude = Math.abs(value);
+        return magnitude !== 0 && (magnitude < 0.001 || magnitude >= 1000) ? Number(value.toPrecision(3)) : Number(value.toFixed(decimals));
+    }
     function populated(expected) {
         verify(Session.hasProject, "I19: selected project opens: " + expected.id + " " + Session.lastError);
         const project = Session.project;
@@ -276,17 +280,16 @@ TestCase {
                 verify(text.includes("Measured reflections"), "The rendered report distinguishes measurements from generated reflections");
             } else if (frozen.singleCrystal) {
                 const reflection = frozen.loops.refln[0];
-                [frozen.loops.refln.length, Number(reflection.intensity_meas.value.toPrecision(6)), Number(reflection.intensity_meas_su.value.toPrecision(6))].forEach(value => verify(numbers.some(n => Math.abs(n - value) < 0.00005), "Preview reflection count, measured value and uncertainty agree with committed single-crystal data: " + name + " " + value));
+                // The dictionary displays measured F² and its uncertainty to three decimal places.
+                const measured = reportNumber(reflection.intensity_meas.value, 3);
+                const uncertainty = reportNumber(reflection.intensity_meas_su.value, 3);
+                [frozen.loops.refln.length, measured, uncertainty].forEach(value => verify(numbers.some(n => Math.abs(n - value) < 0.00005), "Preview reflection count, measured value and uncertainty agree with committed single-crystal data at report precision: " + name + " " + value));
             } else {
                 const reportRange = datasets.length ? datasets[selected[selected.length - 1]].range : frozen.range;
                 // The owner’s 2026-11-09 notation rule takes precedence outside [0.001, 1000).
                 // Inside it, the dictionary gives two places for TOF and three for 2θ.
                 const decimals = frozen.mode === "tof" ? 2 : 3;
-                const endpoints = reportRange.slice(0, 2).map(value => {
-                    const magnitude = Math.abs(value);
-                    return magnitude !== 0 && (magnitude < 0.001 || magnitude >= 1000)
-                        ? Number(value.toPrecision(3)) : Number(value.toFixed(decimals));
-                });
+                const endpoints = reportRange.slice(0, 2).map(value => reportNumber(value, decimals));
                 endpoints.concat(reportRange[3]).forEach(value => verify(numbers.some(n => Math.abs(n - value) < 0.00005), "Preview Data endpoints and point count agree with the display format of the committed data: " + name + " " + value + "; rendered cells=" + JSON.stringify(cellTexts)));
             }
         });
@@ -312,13 +315,21 @@ TestCase {
                 }));
     }
     function test_every_example_opens_through_its_page_row(data) {
-        compare(Probe.libraryLoadWarning(Probe.repoUrl(data.expected.path)), data.expected.loaderWarning, "review-4 F1: frozen warning expectation is observed on the library's actual cerr channel");
-        openExample(data.expected.id);
-        // The CLI adds its "Warning: " envelope; the typed sink carries the
-        // diagnostic body specified by plan 15.1. Keep both channel checks exact.
         const diagnostics = data.expected.loaderWarning ? data.expected.loaderWarning.split("\n").map(line => line.replace(/^Warning: /, "")) : [];
-        same(Probe.rows(Session.loadWarnings).map(row => row.message), diagnostics, "I10/I19: the app warning list equals the file-derived diagnostic bodies");
-        if (data.expected.loaderWarning) {
+        if (data.expected.id === "pd-neut-tof_ferrite-austenite-beer") {
+            // The saved south-bank scales are free and the north-bank copies are fixed.
+            for (const phase of ["ferrite", "austenite"])
+                diagnostics.push("crysta.domain.shared_ignored: shared parameter 'expt_s2.linked_structure." + phase + ".scale': every experiment takes its value and free flag");
+        }
+        compare(Probe.libraryLoadWarning(Probe.repoUrl(data.expected.path)), diagnostics.map(message => "Warning: " + message).join("\n"), "The library emits exactly the diagnostics implied by the saved project");
+        openExample(data.expected.id);
+        const expectedMessages = diagnostics.map(message => ["warning", message]);
+        if (["pd-neut-cwl_cosio-d20_2k", "pd-neut-cwl_cosio-d20_scan-213f"].includes(data.expected.id)) {
+            // Both saved D20 axes start at 0.0953°, 0.1953°, 0.2953° with a 0.29433° offset.
+            expectedMessages.push(["information", "d20: 2 point(s) fall outside 0° to 180° once the 2θ offset of 0.29433° is applied; they take no part in the calculation or the fit."]);
+        }
+        same(Probe.rows(Session.loadWarnings).map(row => [row.severity, row.message]), expectedMessages, "The app lists exactly the saved-project warnings and calculation notices with their severities");
+        if (diagnostics.length) {
             const dialog = showMessages();
             diagnostics.forEach((diagnostic, index) => {
                 tryVerify(() => {
@@ -326,7 +337,8 @@ TestCase {
                     return message !== null && message.text === diagnostic;
                 }, 2000, " ideas 24/26: each file-derived loader warning is shown in the central list");
             });
-            compare(Session.project.analysis.minimizerType, "crysta", "review-4 F1: the GUI displays the effective supported minimizer");
+            if (data.expected.loaderWarning)
+                compare(Session.project.analysis.minimizerType, "crysta", "review-4 F1: the GUI displays the effective supported minimizer");
             click("warnings.dismissAll");
             compare(Session.loadWarnings.count, 0, " idea 24: real Dismiss all input clears the central list");
             dialog.close();

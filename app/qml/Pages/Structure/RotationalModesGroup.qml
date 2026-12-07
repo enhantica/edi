@@ -56,8 +56,6 @@ Column {
                 objectName: `rotationalMode.label.${row.index}`
                 text: row.modelData.label
                 ToolTip.text: qsTr("Listed as the file gives it: a rotational mode is not fitted")
-                ToolTip.visible: hovered
-                ToolTip.delay: 300
             }
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight

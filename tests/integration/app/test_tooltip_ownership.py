@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from tests.fixtures.shared_ui.generate_tooltip_matrix import qt_control_reference
-from tests.integration.app.test_shared_ui_census import ROOT, sources
+from tests.integration.app.test_shared_ui_census import ROOT, sources, starts_ternary
 from tests.integration.py.test_table_and_about_contract import TOKEN, properties
 
 QT_CONTROLS_REFERENCE = json.loads(
@@ -64,7 +64,7 @@ def expression(body, name):
                     break
                 result.append(value)
                 if level == 0:
-                    if value == '?' and body[j + 1 : j + 2] != ['?'] and body[j - 1] != '?':
+                    if starts_ternary(body, j):
                         ternary += 1
                     elif value == ':' and ternary:
                         ternary -= 1
@@ -72,7 +72,7 @@ def expression(body, name):
                 level -= value in {')', ']', '}'}
             return result
         if depth == 0:
-            if word == '?':
+            if starts_ternary(body, i):
                 ternary_depth += 1
             elif word == ':' and ternary_depth:
                 ternary_depth -= 1
@@ -220,7 +220,7 @@ def text_states(words, refusal):
     level = ternary = 0
     question = None
     for i, word in enumerate(words):
-        if level == 0 and word == '?':
+        if level == 0 and starts_ternary(words, i):
             if question is None:
                 question = i
             ternary += 1
@@ -596,6 +596,51 @@ def combo_binding(tip, property_name):
     return words
 
 
+def combo_loads_one_popup(census, component, ordinary, warning, help_text):
+    if len(ordinary) != 2:
+        return False
+    by_text = {tuple(census.effective(tip, 'text')[0]): tip for tip in ordinary}
+    warning_tip, help_tip = by_text.get((warning,)), by_text.get((help_text,))
+    if (
+        warning_tip is None
+        or help_tip is None
+        or warning_tip.kind != help_tip.kind
+        or census.effective(warning_tip, 'warning')[0] != ['true']
+        or census.effective(help_tip, 'warning')[0] not in ([], ['false'])
+    ):
+        return False
+
+    control = component.root.props.get('id', [])
+    if not control or any(
+        census.effective(tip, 'parent')[0] != control
+        or tip.parent is None
+        or tip.parent.kind != 'Component'
+        or tip.parent.parent is not component.root
+        for tip in ordinary
+    ):
+        return False
+
+    warning_id = warning_tip.parent.props.get('id', [])
+    help_id = help_tip.parent.props.get('id', [])
+    if len(warning_id) != 1 or len(help_id) != 1 or warning_id == help_id:
+        return False
+    branches = set(warning_id + help_id)
+    loaders = [
+        node
+        for node in component.nodes
+        if node.kind == 'Loader' and branches.intersection(node.props.get('sourceComponent', []))
+    ]
+    if len(loaders) != 1 or loaders[0].parent is not component.root:
+        return False
+    loader = loaders[0]
+    choice = loader.props.get('sourceComponent', [])
+    return (
+        len(choice) == 5
+        and choice[1:] == ['?', *warning_id, ':', *help_id]
+        and loader.props.get(choice[0]) == [warning, '!', '=', '=', '""']
+    )
+
+
 def check_combo_popup(census, component, ordinary):
     if any(
         census.warning(tip) and census.root_target(tip, component.root)
@@ -605,6 +650,12 @@ def check_combo_popup(census, component, ordinary):
         census.failure(component.root, 'ADR-0076 ComboBox must use its single popup for warnings')
     control = component.root.props.get('id', [''])[0]
     warning, help_text = f'{control}.toolTipWarning', f'{control}.ToolTip.text'
+    if combo_loads_one_popup(census, component, ordinary, warning, help_text):
+        return
+    if len(ordinary) != 1:
+        census.failure(
+            component.root, 'ADR-0076 base declares exactly one ordinary popup at a time'
+        )
     for tip in ordinary:
         if combo_binding(tip, 'text') != [warning, '|', '|', help_text]:
             census.failure(tip, 'ADR-0076 ComboBox popup must give its own warning priority')
@@ -635,10 +686,10 @@ def contract_owner_issues(inventory):
             and not census.warning(tip)
             and census.root_target(tip, component.root)
         ]
-        if len(ordinary) != 1:
-            census.failure(component.root, 'ADR-0076 base declares exactly one ordinary popup')
         if 'toolTipWarning' in inputs:
             check_combo_popup(census, component, ordinary)
+        elif len(ordinary) != 1:
+            census.failure(component.root, 'ADR-0076 base declares exactly one ordinary popup')
         if 'warned' not in inputs:
             continue
         names = {'warned'} | {
@@ -716,6 +767,32 @@ def test_contract_input_and_warning_boundary_controls():
                 'input is missing: ' + prop in issue for issue in contract_owner_issues(damaged)
             ), 'ADR-0076 a missing caller input is rejected at every assigned base owner: ' + name
         if 'toolTipWarning' in inputs:
+            loaded = (
+                clean[path].split('ToolTip {', 1)[0]
+                + """
+                Loader { property bool refused: control.toolTipWarning !== "";
+                    sourceComponent: refused ? warningTip : helpTip }
+                component OwnedTip: ToolTip { parent: control; requested: true }
+                Component { id: warningTip;
+                    OwnedTip { text: control.toolTipWarning; warning: true } }
+                Component { id: helpTip; OwnedTip { text: control.ToolTip.text } }
+            }"""
+            )
+            assert not contract_owner_issues({**clean, path: loaded}), (
+                'ADR-0076 one loader may choose warning or help to restart the popup delay'
+            )
+            for good, wrong in (
+                ('refused ? warningTip : helpTip', 'refused ? helpTip : warningTip'),
+                ('control.toolTipWarning !== ""', 'other.toolTipWarning !== ""'),
+                ('text: control.toolTipWarning', 'text: other.toolTipWarning'),
+                ('warning: true', 'warning: false'),
+                ('parent: control', 'parent: other'),
+                ('component OwnedTip:', 'Loader { sourceComponent: helpTip } component OwnedTip:'),
+            ):
+                damaged = loaded.replace(good, wrong)
+                assert contract_owner_issues({**clean, path: damaged}), (
+                    'ADR-0076 both popup states belong to the same control and load exclusively'
+                )
             for good, wrong, requirement in (
                 (
                     'control.toolTipWarning || control.ToolTip.text',
@@ -878,6 +955,7 @@ def test_refusal_guards_follow_bindings_and_preserve_newline_boundaries():
     derived = (
         'Button { id: field\nproperty string refusal: ""\n'
         'property string helpText: ""\n'
+        'readonly property bool popupOpen: contextMenu?.visible ?? false\n'
         'readonly property string warning: refusal !== "" ? refusal : ""\n'
         'ToolTip.text: warning !== "" ? "" : helpText\n'
         'WarningToolTip { text: field.refusal; requested: true } }'

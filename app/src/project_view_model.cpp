@@ -6610,7 +6610,13 @@ bool ProjectViewModel::viewDataset(int index, bool refresh) {
     // run's end), so it is shown again at once from its row, with no file to read.
     // A running parametric fit's iterate is drawn by a read, which calculates the pattern at its values (ADR-0116).
     const bool live = live_iterate_.has_value() && fit_ != nullptr && fit_->running();
-    if (!live && index == current_dataset_ && view_applied_ == view_request_ && projected_dataset_ == index) {
+    const bool finishing = fit_ != nullptr && fit_->scan_ending_.has_value();
+    if (finishing) {
+        fit_->scan_ending_->projection_dataset = index;
+        fit_->scan_ending_->preview_generation = 0;
+    }
+    if (!live && !finishing && index == current_dataset_ && view_applied_ == view_request_ &&
+        projected_dataset_ == index) {
         if (editing_) {
             // A declaration can refresh this view during publication. Apply its values once the editor is free.
             const auto request = view_request_;
@@ -6940,8 +6946,9 @@ void ProjectViewModel::applyDatasetView(std::uint64_t request, int index, Datase
     }
     const PublicationScope publication(*this);
     bool applied = false;
-    const auto finish_scan = qScopeGuard([this, request, index, &applied] {
-        if (fit_ != nullptr) fit_->finishScanProjection(request, index, applied);
+    bool awaiting_preview = false;
+    const auto finish_scan = qScopeGuard([this, request, index, &applied, &awaiting_preview] {
+        if (fit_ != nullptr && !awaiting_preview) fit_->finishScanProjection(request, index, applied);
     });
     view_applied_ = request;
     // The fit's pattern of a followed file goes with that file's view, and only while the scan runs or its patterns
@@ -7003,7 +7010,11 @@ void ProjectViewModel::applyDatasetView(std::uint64_t request, int index, Datase
     projected_dataset_ = index;
     syncDataset(index);
     publishCurrent();
-    if (view.frame) {
+    if (fit_ && fit_->scan_ending_) {
+        // Keep the last drawn pattern until the preview publishes the final dataset and its calculation together.
+        fit_->scan_ending_->preview_generation = preview_->newest_request();
+        awaiting_preview = true;
+    } else if (view.frame) {
         showFitFrame(*view.frame, std::move(view.d_frames));
     } else {
         if (!view.error.isEmpty()) {
@@ -7763,7 +7774,10 @@ bool ProjectViewModel::scanEnded(edi::FitStatus status, double seconds, const QS
         return false;
     }
     showScanResults();
-    return true;
+    if (retired_) return false;
+    scan_report_revision_ = model_revision_;
+    report_->refresh();
+    return !retired_;
 }
 
 void ProjectViewModel::setAdjusting(bool adjusting) {
@@ -9957,6 +9971,9 @@ void ProjectViewModel::syncBlocks() {
 void ProjectViewModel::published(const edi::PreviewResult& result) {
     const PublicationScope publication(*this);
     if (retired_) return;
+    const bool finishing_scan = fit_ != nullptr && fit_->scan_ending_.has_value();
+    const auto view_request = view_applied_;
+    if (finishing_scan && result.generation != fit_->scan_ending_->preview_generation) return;
     if (adjusting_) {
         // A drag step: the charts only (edi ADR-0070). No change is announced: the fields and the listeners of a
         // calculation (messages, tables, the session) hear of it once, on release.
@@ -10015,6 +10032,8 @@ void ProjectViewModel::published(const edi::PreviewResult& result) {
     if (retired_) return;
     emit recalculated();
     if (retired_) return;
+    if (finishing_scan)
+        fit_->finishScanProjection(view_request, projected_dataset_, error.isEmpty(), error);
 }
 
 void ProjectViewModel::publishRegistry() {
@@ -10223,7 +10242,8 @@ void ProjectViewModel::makeTextsLater() {
                     if (!identity.empty()) {
                         self->identityMemoFor(self->project_.get()) = IdentityMemo{self->project_.get(), stamps, std::move(identity)};
                     }
-                    self->refreshTextsAndReport();
+                    if (self->model_revision_ == self->scan_report_revision_) self->invalidateTexts();
+                    else self->refreshTextsAndReport();
                 } catch (...) {
                 }
             },

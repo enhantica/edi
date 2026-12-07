@@ -12,8 +12,7 @@
 # measurement_source = local
 # measured_utc = 2026-12-07T10:43:11Z
 #
-# Recorded from: measured test run (4 focused timings)
-# Collected tests: 277931; with a reported duration: 95829
+# Recorded from: banked branch and development measurements
 # Module-scoped fixture costs recorded: 245
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +28,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 277914
+# inventory_python = 277920
 # inventory_cpp = 17
 # inventory_measured = 198388
-# inventory_unmeasured = 79543
+# inventory_unmeasured = 79549
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 96006
+# inventory_pr_python = 96012
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -850,6 +849,12 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_scan_view_content.py::t
 0.460	tests/integration/app/test_selector_callers.py::test_selector_caller_policy[PeakGroup-All]
 0.460	tests/integration/app/test_selector_callers.py::test_selector_caller_policy[PeakGroup-Important]
 0.440	tests/integration/app/test_selector_callers.py::test_selector_caller_policy[PeakGroup-Off]
+UNMEASURED:native-app-host-unavailable	tests/integration/app/test_selector_callers.py::test_selector_caller_policy[PolyhedraGroup-All]
+UNMEASURED:native-app-host-unavailable	tests/integration/app/test_selector_callers.py::test_selector_caller_policy[PolyhedraGroup-Important]
+UNMEASURED:native-app-host-unavailable	tests/integration/app/test_selector_callers.py::test_selector_caller_policy[PolyhedraGroup-Off]
+UNMEASURED:native-app-host-unavailable	tests/integration/app/test_selector_callers.py::test_selector_caller_policy[ReflectionAdmissionRow-All]
+UNMEASURED:native-app-host-unavailable	tests/integration/app/test_selector_callers.py::test_selector_caller_policy[ReflectionAdmissionRow-Important]
+UNMEASURED:native-app-host-unavailable	tests/integration/app/test_selector_callers.py::test_selector_caller_policy[ReflectionAdmissionRow-Off]
 0.420	tests/integration/app/test_selector_callers.py::test_selector_caller_policy[ScatteringSourceGroup-All]
 0.450	tests/integration/app/test_selector_callers.py::test_selector_caller_policy[ScatteringSourceGroup-Important]
 0.430	tests/integration/app/test_selector_callers.py::test_selector_caller_policy[ScatteringSourceGroup-Off]

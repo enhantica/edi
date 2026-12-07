@@ -46,6 +46,7 @@ AppDialog {
         Repeater {
             model: dialog.entries
             delegate: EaElements.Label {
+                id: structureLabel
                 required property var modelData
                 required property int index
                 width: column.width
@@ -53,12 +54,12 @@ AppDialog {
                 objectName: `chart.findK.added.${index}`
                 text: `${modelData.name} · ${modelData.symbol}`
                 // Chosen order only was asked, but this group is not the isotropy subgroup of an order parameter.
-                ToolTip.text: modelData.fullOrder
-                              ? qsTr("full order: this group has no order parameter to keep, so every mode is kept")
-                              : ""
-                ToolTip.visible: modelData.fullOrder && hover.hovered
                 HoverHandler {
                     id: hover
+                }
+                EaElements.ToolTip {
+                    text: qsTr("full order: this group has no order parameter to keep, so every mode is kept")
+                    requested: hover.hovered && structureLabel.modelData.fullOrder
                 }
             }
         }

@@ -28,9 +28,9 @@ Column {
     }
 
     spacing: AppSizes.groupContentSpacing
-    // One grid for the group: the selectors take the field grid's column width, one column each from the left.
-    readonly property int gridColumns: grid.visible && grid.columns > 0 ? grid.columns : 2
-    readonly property real fieldWidth: (EaStyle.Sizes.sideBarContentWidth - (gridColumns - 1) * AppSizes.inputSpacing) / gridColumns
+    // Align with the numerical grid when it has room for both selectors.
+    readonly property int selectorColumns: grid.visible ? Math.max(2, grid.columns) : 2
+    readonly property real fieldWidth: (EaStyle.Sizes.sideBarContentWidth - (selectorColumns - 1) * AppSizes.inputSpacing) / selectorColumns
 
     EaElements.GroupRow {
         spacing: AppSizes.inputSpacing

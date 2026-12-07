@@ -192,7 +192,7 @@ class DemoDriver : public QObject {
     // The UI trace's hooks (ui_probe.hpp): no-ops, with no state, where EDI_UI_INSTRUMENTATION is off.
     void trace_step_begin(const Step& step);    // a measured step starts: the trace's begin, a wait's action, the control
     void trace_issue(const QString& action);    // a measured step's action is about to be issued
-    void trace_issued(const Step& step);        // a next or previous press has been issued
+    bool trace_issued(const Step& step);        // a next or previous press has been issued
     bool trace_complete(int code);              // the trace's end, when it began; true if it ends the run itself
     QString only_;
 #if EDI_UI_INSTRUMENTATION
@@ -241,6 +241,10 @@ class DemoDriver : public QObject {
     };
     void trace_watch();
     QJsonObject trace_state();
+    QJsonObject trace_fit_frame() const;
+    QJsonObject trace_series_views() const;
+    void trace_wait_series_view(const QString& view, int waited_ms, const std::function<void()>& next);
+    void trace_wait_tab(int request, int attempts, const std::function<void()>& next);
     QString trace_native_identity();
     void trace_frame();
     QString trace_input();
@@ -252,6 +256,7 @@ class DemoDriver : public QObject {
     QJsonArray synced_frames_;          // the frame observations of the last synchronised frame
     QJsonArray synced_presented_;       // the presentations the last synchronised frame shows for the first time
     qint64 synced_frame_ = 0;
+    int swapped_transition_ = 0;
     QMetaObject::Connection trace_sync_, trace_swap_;
     QList<FrameWatch> frame_watches_;   // GUI thread; the render thread reads them only while the GUI thread waits
     QString input_identity_;
@@ -261,23 +266,32 @@ class DemoDriver : public QObject {
     void trace_expect(FrameWatch& watch);
     bool trace_matches_expected(const FrameWatch& watch) const;
     QList<QPointer<QQuickItem>> page_tabs_, view_tabs_, side_tabs_;
+    QPointer<QQuickItem> home_content_;
+    QJsonObject rendered_content_;
     // The main and sidebar tab buttons under `root` (a page as it is built), each found once.
     void trace_collect_tabs(QQuickItem* root);
     bool tab_inventory_sent_ = false;
     // The pages' tab bars as built, once every page is: the `tab-inventory` event.
     void trace_tab_inventory();
+    QPointer<QQuickItem> series_pattern_;
+    QPointer<PatternChartController> series_controller_;
+    QJsonObject synced_fit_;
+    QPointer<QQuickItem> series_evolution_, series_report_, series_figure_;
+    QJsonObject synced_views_, swapped_views_;
+    qint64 drawn_fit_attempt_ = 0;
     int fit_runs_ = 0;
     bool fit_running_ = false;
     bool watching_ = false;
 #endif
+    QElapsedTimer navigation_wait_;
+    QPointer<QQuickItem> navigation_tab_;
+    QQuickItem* navigation_item(const QString& object_name, bool must_be_usable);
     QElapsedTimer nav_clock_;  // the 100 ms schedule of next and previous presses
     QHash<QString, QPointer<QQuickItem>> app_bar_tabs_;  // the settle poll's tabs, found once
     // find(), reusing the item found last for the name while it is still visible, usable and on screen: for the
     // presses of a held key.
     QQuickItem* find_held(const QString& object_name, bool must_be_usable);
     QHash<QString, QPointer<QQuickItem>> held_items_;
-    qint64 nav_base_ = -1;
-    int nav_index_ = 0;
     QElapsedTimer timer_;
     std::vector<double> pre_fit_values_;
     QString loaded_cli_project_;
