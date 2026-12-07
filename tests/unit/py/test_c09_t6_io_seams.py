@@ -98,7 +98,9 @@ def test_c09_t6_jvd_and_absorption_load_with_nontrivial_parameter_states() -> No
     )
 
 
-@pytest.mark.parametrize('tag', LORENTZ_TAGS)
+@pytest.mark.parametrize(
+    'tag', LORENTZ_TAGS, ids=lambda value: value.replace('instrument_profile.', 'peak.')
+)
 def test_c09_t6_jvd_requires_each_lorentzian_field(tmp_path: Path, tag: str) -> None:
     source = PROJECT / 'experiments/wish_2_9.edi'
     line = next(

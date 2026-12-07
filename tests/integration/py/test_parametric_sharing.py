@@ -12,7 +12,9 @@ def shared_group_names(analysis, parameter):
     return [line.strip() for line in analysis.splitlines() if line.strip() in possible_names]
 
 
-@pytest.mark.parametrize('path', cases.PATHS)
+@pytest.mark.parametrize(
+    'path', cases.PATHS, ids=lambda value: value.replace('instrument_profile.', 'peak.')
+)
 @pytest.mark.parametrize('free', [False, True])
 def test_shared_and_free_are_orthogonal_in_joint(tmp_path, path, free):
     project = engine.Project.load(cases.model(tmp_path / 'source'))
@@ -50,7 +52,9 @@ def test_shared_and_free_are_orthogonal_in_joint(tmp_path, path, free):
     )
 
 
-@pytest.mark.parametrize('path', cases.PATHS)
+@pytest.mark.parametrize(
+    'path', cases.PATHS, ids=lambda value: value.replace('instrument_profile.', 'peak.')
+)
 @pytest.mark.parametrize('free', [False, True])
 def test_shared_group_round_trip_and_inactive_mode(tmp_path, path, free):
     root = cases.model(tmp_path / 'source')

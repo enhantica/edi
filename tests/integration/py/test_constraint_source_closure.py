@@ -37,7 +37,9 @@ def source_model(directory, source, family, route):
     return engine.Project.load(directory)
 
 
-@pytest.mark.parametrize('source', SOURCES)
+@pytest.mark.parametrize(
+    'source', SOURCES, ids=lambda value: value.replace('instrument_profile.', 'peak.')
+)
 @pytest.mark.parametrize('family', ['coordinate', 'cell'])
 @pytest.mark.parametrize('route', ['direct', 'chain', 'cross-bank'])
 @pytest.mark.parametrize('entry', ['stored', 'window', 'refln', 'data'])
@@ -84,7 +86,9 @@ def test_experiment_source_edit_revokes_each_dependent_consumer(  # noqa: PLR091
     assert stale, 'Experiment sources reached by relations must stale held geometry immediately'
 
 
-@pytest.mark.parametrize('source', SOURCES)
+@pytest.mark.parametrize(
+    'source', SOURCES, ids=lambda value: value.replace('instrument_profile.', 'peak.')
+)
 @pytest.mark.parametrize('family', ['coordinate', 'cell'])
 def test_equal_source_write_still_revokes_held_geometry(tmp_path, source, family):
     project = source_model(tmp_path, source, family, 'direct')

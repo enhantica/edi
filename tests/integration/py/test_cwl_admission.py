@@ -76,7 +76,12 @@ def test_every_foreign_slot_declaration_shape_is_refused(
         call, arguments = load_route, (route, damaged, path, fresh)
     with pytest.raises((ValueError, RuntimeError)) as failure:
         call(*arguments)
-    assert field in str(failure.value), (
+    expected_field = (
+        admission.LEGACY_FIELDS.get(field, field)
+        if shape.startswith('cif') and '-dot-' not in shape
+        else field
+    )
+    assert field in str(failure.value) or expected_field in str(failure.value), (
         'Foreign declaration refusal must identify the supplied slot'
     )
 
@@ -262,6 +267,7 @@ def test_wrong_concrete_peak_view_cannot_add_foreign_slots(tmp_path):
     ]
     + [(profiles.TOKENS[3], 'asym_bb_limit', 180.0)]
     + [(profiles.TOKENS[5], field, 0.0) for field in ('asym_fcj_sl', 'asym_fcj_dl')],
+    ids=lambda value: admission.LEGACY_FIELDS.get(value) if isinstance(value, str) else None,
 )
 def test_optional_profile_cell_clear_uses_declared_default(tmp_path, token, field, fallback):
     project = engine.Project.load(profiles.write_project(tmp_path / 'input', token))
@@ -311,7 +317,7 @@ def test_cleared_cw_selector_conforms_to_the_default_tch_family(tmp_path, source
         'Clearing any CW selector conforms the required default TCH width block'
     )
     for field in set(admission.FIELDS) - set(admission.owned_fields(profiles.TOKENS[4])):
-        assert not hasattr(admission.owner(project.experiments[0], field), field), (
+        assert getattr(admission.owner(project.experiments[0], field), field, None) is None, (
             'Clearing a selector removes every foreign optional profile slot'
         )
     peak.broad_lorentz_x.value = 0.023

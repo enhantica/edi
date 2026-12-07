@@ -65,6 +65,12 @@ def test_each_catalogue_source_pair_is_exact_and_idempotent(case):
         b'\n_minimizer.descent fast_descent\n',
         b'\n_metadata.description "unrecorded input"\n',
     ],
+    ids=lambda value: (
+        value
+        .decode()
+        .replace('_peak_profile.cutoff_widths', '_peak.cutoff_fwhm')
+        .replace('\n', r'\n')
+    ),
 )
 def test_source_pair_refuses_unarchived_science_condition_or_metadata(case, change):
     name = 'docs/user/cli/' + written.CASES[case] + '/project/analysis/analysis.edi'

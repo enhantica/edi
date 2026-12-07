@@ -132,14 +132,16 @@ def _project_snapshot(project: object) -> dict[str, object]:
         metadata[prefix + 'excluded_regions'] = [
             [float(start), float(end)] for start, end in experiment.excluded_regions
         ]
-        parameters.extend(
-            [
-                prefix + 'peak.' + parameter_name,
-                *_parameter_triplet(getattr(experiment.instrument_profile, parameter_name)),
-            ]
-            for parameter_name in PEAK_PARAMETER_NAMES
-            if hasattr(experiment.instrument_profile, parameter_name)
-        )
+        for name in PEAK_PARAMETER_NAMES:
+            if name in {'size_gauss', 'strain_gauss', 'size_lorentz', 'strain_lorentz'}:
+                owner, category = experiment.microstructure[0], 'microstructure'
+            else:
+                owner, category = experiment.instrument_profile, 'instrument_profile'
+            if hasattr(owner, name):
+                parameters.append([
+                    prefix + f'{category}.{name}',
+                    *_parameter_triplet(getattr(owner, name)),
+                ])
         parameters.extend(
             [
                 prefix + 'instrument.' + parameter_name,

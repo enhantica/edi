@@ -51,7 +51,7 @@ def classic(text):
         text = text.replace(
             profiles.tag(field), '_easydiffraction_peak.' + LEGACY_FIELDS.get(field, field)
         )
-    for token in profiles.TOKENS:
+    for token in sorted(profiles.TOKENS, key=len, reverse=True):
         text = text.replace(profiles.selector(token), token)
     return (
         text

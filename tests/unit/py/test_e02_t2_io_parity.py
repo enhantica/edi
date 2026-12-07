@@ -134,14 +134,16 @@ def _project_snapshot(project: object) -> dict[str, object]:
         metadata[prefix + 'excluded_regions'] = [
             [float(start), float(end)] for start, end in experiment.excluded_regions
         ]
-        parameters.extend(
-            [
-                prefix + 'peak.' + parameter_name,
-                *_parameter_triplet(getattr(experiment.instrument_profile, parameter_name)),
-            ]
-            for parameter_name in PEAK_PARAMETER_NAMES
-            if hasattr(experiment.instrument_profile, parameter_name)
-        )
+        for name in PEAK_PARAMETER_NAMES:
+            if name in {'size_gauss', 'strain_gauss', 'size_lorentz', 'strain_lorentz'}:
+                owner, category = experiment.microstructure[0], 'microstructure'
+            else:
+                owner, category = experiment.instrument_profile, 'instrument_profile'
+            if hasattr(owner, name):
+                parameters.append([
+                    prefix + f'{category}.{name}',
+                    *_parameter_triplet(getattr(owner, name)),
+                ])
         parameters.extend(
             [
                 prefix + 'instrument.' + parameter_name,
@@ -332,21 +334,45 @@ def test_e02_t2_project_load_matches_pinned_crysta_loader_parameter_sets() -> No
     # The independently compiled pre-hierarchy C++ snapshot carries the JvD-only Lorentz slots as
     # fixed zeros even for pure Jorgensen banks. I15 makes those illegal union members absent from
     # the concrete Python type; derive that exclusion from the reference's own peak selector.
-    jvd_only = {f'peak.{name}' for name in PEAK_PARAMETER_NAMES if 'lorentz_' in name}
+    jvd_only = {f'peak.{name}' for name in PEAK_PARAMETER_NAMES if 'lorentz_gamma_' in name}
     excluded = {
         path
         for path, *_values in expected['parameters']
         if any(
             path == f'experiments[{bank}].{suffix}'
-            and expected['metadata'][f'experiments[{bank}].peak.type'] == 'tof_jorgensen'
+            and expected['metadata'][f'experiments[{bank}].peak.type'] == 'tof-jorgensen'
             for bank in ('wish_1_10', 'wish_2_9', 'wish_3_8', 'wish_4_7', 'wish_5_6')
             for suffix in jvd_only
         )
     }
-    assert not excluded & {row[0] for row in actual['parameters']}, (
-        'pure Jorgensen concrete types must not expose JvD-only Lorentz parameters'
-    )
-    expected['parameters'] = [row for row in expected['parameters'] if row[0] not in excluded]
+    assert not {p.replace('.peak.', '.instrument_profile.') for p in excluded} & {
+        row[0] for row in actual['parameters']
+    }, 'Pure Jorgensen concrete types must omit the JvD-only instrument coefficients'
+    sample_widths = {
+        'broad_gauss_size': 'size_gauss',
+        'broad_gauss_strain': 'strain_gauss',
+        'broad_lorentz_size': 'size_lorentz',
+        'broad_lorentz_strain': 'strain_lorentz',
+    }
+    current = []
+    for path, *values in expected['parameters']:
+        if path not in excluded:
+            before, divider, field = path.partition('.peak.')
+            renamed = path
+            if divider:
+                renamed = (
+                    f'{before}.microstructure.{sample_widths[field]}'
+                    if field in sample_widths
+                    else f'{before}.instrument_profile.{field}'
+                )
+            current.append([renamed, *values])
+    expected['parameters'] = current
+    expected['metadata'] = {
+        key.replace('.peak.type', '.peak_profile.function').replace(
+            '.peak.cutoff_fwhm', '.peak_profile.cutoff_widths'
+        ): value.replace('-', '_') if key.endswith('.peak.type') else value
+        for key, value in expected['metadata'].items()
+    }
     assert actual == expected, (
         'the live Edi load must match the independent pre-hierarchy reference after removing only '
         'reference-proven illegal union members and canonical follower metadata'
@@ -443,7 +469,7 @@ def test_e02_t2_wrong_format_handoff_is_rejected_without_partial_model() -> None
     [
         pytest.param(
             lambda text: text.replace(
-                '_peak_profile.function tof_jorgensen', '_peak_profile.function pseudo-voigt', 1
+                '_peak.type tof-jorgensen', '_peak_profile.function pseudo-voigt', 1
             ),
             id='unknown-peak-selector',
         ),
