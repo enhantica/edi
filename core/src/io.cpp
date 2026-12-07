@@ -2251,7 +2251,7 @@ BraggPdExperiment single_crystal_from_block(const Block& block, const std::strin
         fail_schema(where, "pattern-category-on-single-crystal",
                     "_extracted_intensity on a single crystal, which has no powder pattern");
     }
-    if (block_has_tag(block, "_special_reflection.structure_id")) {  // crysta
+    if (block_has_tag(block, "_special_reflection.structure_id")) {
         fail_schema(where, "pattern-category-on-single-crystal",
                     "_special_reflection on a single crystal, which has no powder pattern");
     }
@@ -3489,7 +3489,7 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
         // One scale per linked structure; several links name theirs by structure.
         for (auto& link : experiment.linked_structures) {
             add(&link->scale,[&] {return std::pair<std::string,std::string>{phase_prefix(link->structure_id) + "scale",prefix() + "linked_structure." + entry_of(link->structure_id.value()) + ".scale"};});
-            if (link->has_extinction()) {  // crysta
+            if (link->has_extinction()) {
                 add(&link->extinction,[&] {return std::pair<std::string,std::string>{phase_prefix(link->structure_id) + "extinction",prefix() + "linked_structure." + entry_of(link->structure_id.value()) + ".extinction"};});
             }
         }

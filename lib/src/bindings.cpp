@@ -4025,7 +4025,7 @@ NB_MODULE(_edi, m) {
             "Whether the phase takes part: a disabled link is kept and saved, but neither calculated "
             "nor fitted.");
     def_parameter_field(linked_structure, "scale", &edi::LinkedStructure::scale);
-    // crysta: a time-of-flight phase's Sabine extinction; 0 and fixed is none.
+    // A time-of-flight phase's Sabine extinction; 0 and fixed is none.
     def_parameter_field(linked_structure, "extinction", &edi::LinkedStructure::extinction);
     linked_structure.def_prop_ro(
         "weight_fraction", [](const edi::LinkedStructure& self) { return edi::weight_fraction(self); },

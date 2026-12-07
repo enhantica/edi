@@ -6876,7 +6876,7 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
             links.emplace_back(link->structure_id.value(),
                                param(link->scale, crysta::SCALE, "scale"), link->enabled.get());
         }
-        // crysta: a time-of-flight phase's Sabine extinction crosses with its link.
+        // A time-of-flight phase's Sabine extinction crosses with its link.
         links.back().extinction.set_free(false);
         links.back().extinction.set_value(0.0);
         if (link->has_extinction() && e.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT) {

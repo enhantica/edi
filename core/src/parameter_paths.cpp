@@ -102,7 +102,7 @@ std::optional<ResolvedParameter> resolve_instrument_label(ExperimentBase& experi
         return ResolvedParameter{&link.scale,
                                  path_prefix + "linked_structures[" + link.structure_id.value() + "].scale"};
     }
-    // crysta: a special reflection's term, by the row's id.
+    // A special reflection's term, by the row's id.
     if (label.rfind("special_reflection[", 0) == 0) {
         for (const auto& row : experiment.special_reflections) {
             const std::string stem = "special_reflection[" + row->id.value() + "].";
@@ -117,7 +117,7 @@ std::optional<ResolvedParameter> resolve_instrument_label(ExperimentBase& experi
         }
         return std::nullopt;
     }
-    // crysta: the bank's one link's Sabine extinction, when it declares one.
+    // The bank's one link's Sabine extinction, when it declares one.
     if (label == "extinction") {
         if (experiment.linked_structures.size() != 1 || !experiment.linked_structure().has_extinction()) {
             return std::nullopt;
@@ -442,10 +442,10 @@ std::optional<ResolvedParameter> resolve_phase_label(Project& project, Experimen
             }
         }
     }
-    if (rest.rfind("special_reflection[", 0) == 0) {  // crysta: a phase's special reflection
+    if (rest.rfind("special_reflection[", 0) == 0) {  // a phase's special reflection
         return resolve_instrument_label(experiment, rest, root);
     }
-    if (rest == "extinction") {  // crysta
+    if (rest == "extinction") {  // a time-of-flight phase's extinction
         for (const auto& link : experiment.linked_structures) {
             if (datablock_key(link->structure_id, "structure") == key && link->has_extinction()) {
                 return ResolvedParameter{&link->extinction,
@@ -740,7 +740,7 @@ std::vector<ParameterEntry> parameter_entries(Project& project) {
                 entries.push_back(entry);
             }
         }
-        // A TOF phase's extinction and its special reflections (ADR-0148), after the categories: the phase-ratio
+        // A TOF phase's extinction and its special reflections, after the categories: the phase-ratio
         // rows hold one scale each, and the special reflections have no group of their own.
         for (const auto& link : experiment->linked_structures) {
             if (!link->has_extinction()) continue;
