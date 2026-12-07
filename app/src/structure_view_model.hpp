@@ -485,8 +485,7 @@ class StructureViewModel : public QObject {
     Q_PROPERTY(bool magnetic READ magnetic NOTIFY magneticChanged)
     // Mode-based (a symmetry-mode family whose amplitudes are fitted) or atom-based: the Structures table's Type.
     Q_PROPERTY(bool modeBased READ modeBased NOTIFY modeBasedChanged)
-    Q_PROPERTY(QVariantMap modeParents READ modeParents NOTIFY modeParentsChanged)
-    Q_PROPERTY(QVariantMap modeParentIndices READ modeParentIndices NOTIFY modeParentIndicesChanged)
+    Q_PROPERTY(QStringList modeFamilies READ modeFamilies NOTIFY modeFamiliesChanged)
     // The propagation vector a Magnetic structure without one has from its magnetic group: k = 0,0,0 for a group in
     // its parent's cell (types I-III, table-resolved); empty when the file gives vectors or none can be derived.
     Q_PROPERTY(QString derivedPropagationVector READ derivedPropagationVector NOTIFY derivedPropagationVectorChanged)
@@ -535,17 +534,9 @@ class StructureViewModel : public QObject {
     DistortionModeListModel* displaciveModes() const { return displacive_modes_; }
     DistortionModeListModel* occupancyModes() const { return occupancy_modes_; }
     DistortionModeListModel* strainModes() const { return strain_modes_; }
-    // Describe the structure by its `type` modes (`displacive`, `occupancy`, `strain`), decomposed from `parent`
-    // when one is given, or back to atom-based. Returns why it was refused, or an empty text.
-    Q_INVOKABLE QString setModeBased(const QString& type, bool modeBased, edi_app::StructureViewModel* parent = nullptr);
-    // Whether the structure holds modes of `type`.
-    Q_INVOKABLE bool hasModes(const QString& type) const;
-    // Select a reference for the next conversion, or replace a Mode-based type's reference.
-    Q_INVOKABLE QString setModeParent(const QString& type, edi_app::StructureViewModel* parent);
-    // The session's reference choice, or empty for the parent record.
-    Q_INVOKABLE QString modeParent(const QString& type) const;
-    QVariantMap modeParents() const;
-    QVariantMap modeParentIndices() const;
+    QStringList modeFamilies() const;
+    // Apply the popup's complete selection in one Undo step. An empty result means success.
+    Q_INVOKABLE QString setModeFamilies(const QStringList& families);
     ScatteringLengthListModel* scatteringLengths() const { return scattering_lengths_; }
     CategoryListModel* categories() const { return categories_; }
     BlockText* text() const { return text_; }
@@ -602,8 +593,7 @@ class StructureViewModel : public QObject {
    signals:
     void nameChanged();
     void modeBasedChanged();
-    void modeParentsChanged();
-    void modeParentIndicesChanged();
+    void modeFamiliesChanged();
     void rotationalModesChanged();
     void magneticChanged();
     void derivedPropagationVectorChanged();

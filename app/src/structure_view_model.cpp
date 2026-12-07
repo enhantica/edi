@@ -94,15 +94,8 @@ std::vector<edi::Category> shown_categories(edi::Structure& structure) {
             categories.push_back({"space_group_symop_magn_operation", true, structure.magnetic->operations.size()});
         categories.push_back({"space_group_magn_symbols"});
     }
-    // Atom-based or Mode-based by each mode type, for a structure that has a parent to take modes from: a magnetic
-    // structure's parent group, or a crystal's parent record. A mixed structure (magnetic and displacive modes, as
-    // Ho2BaCuO5) keeps its displacive conversion.
-    const bool mode_based = edi::structure_mode_based(structure);
-    if (magnetic || !structure.magnetic->parent.empty() || mode_based) {
-        categories.push_back({"iso_mode_type"});
-    }
     // Imported rotational modes are listed, not fitted.
-    if (mode_based) {
+    if (edi::structure_mode_based(structure)) {
         const std::size_t rotational = rotational_modes_of(structure).size();
         if (rotational > 0) categories.push_back({"iso_rotationalmode", true, rotational});
     }
@@ -1323,66 +1316,27 @@ QVariantList StructureViewModel::rotationalModes() const {
 
 bool StructureViewModel::modeBased() const { return edi::structure_mode_based(structure_); }
 
-QString StructureViewModel::setModeBased(const QString& type, bool modeBased, StructureViewModel* parent) {
-    if (parent == this) return tr("Choose a different structure as the parent");
-    const auto selected = structure_.mode_parents.find(type.toStdString());
-    if (modeBased && selected != structure_.mode_parents.end() &&
-        (!parent || parent->structure_.mode_identity != selected->second)) {
-        return tr("Choose the parent structure or select Parent record before converting");
+QStringList StructureViewModel::modeFamilies() const {
+    QStringList result;
+    for (const auto& family : edi::structure_mode_families(structure_)) {
+        result.append(QString::fromStdString(family));
     }
-    const edi::Structure* reference = parent ? &parent->structure_ : nullptr;
-    return plain_refusal(editor_.apply_mode_edit(
-        edi::Edit::mode_based(structure_, type.toStdString(), modeBased, reference), type));
+    return result;
 }
 
-QString StructureViewModel::setModeParent(const QString& type, StructureViewModel* parent) {
-    const std::string family = type.toStdString();
-    const auto& types = edi::distortion_mode_types();
-    if (parent == this || std::find(types.begin(), types.end(), family) == types.end()) {
-        return tr("Choose another structure as the parent of a displacive, occupancy or strain mode");
+QString StructureViewModel::setModeFamilies(const QStringList& families) {
+    const QStringList current = modeFamilies();
+    QStringList changed;
+    for (const auto& family : current) {
+        if (!families.contains(family)) changed.append(family);
     }
-    const edi::Structure* reference = parent ? &parent->structure_ : nullptr;
-    if (hasModes(type)) {
-        return plain_refusal(editor_.apply_mode_edit(
-            edi::Edit::mode_based(structure_, family, true, reference), type));
+    std::vector<std::string> requested;
+    for (const auto& family : families) {
+        if (!current.contains(family) && !changed.contains(family)) changed.append(family);
+        requested.push_back(family.toStdString());
     }
-    return plain_refusal(editor_.apply_mode_edit(edi::Edit::mode_parent(structure_, family, reference)));
-}
-
-QString StructureViewModel::modeParent(const QString& type) const {
-    return modeParents().value(type).toString();
-}
-
-QVariantMap StructureViewModel::modeParents() const {
-    QVariantMap parents = modeParentIndices();
-    const auto* project = editor_.currentProject();
-    for (auto it = parents.begin(); it != parents.end(); ++it) {
-        const auto index = it.value().toInt();
-        it.value() = index < 0 ? QString{} : QString::fromStdString(project->structures[static_cast<std::size_t>(index)]->name.value());
-    }
-    return parents;
-}
-
-QVariantMap StructureViewModel::modeParentIndices() const {
-    QVariantMap parents;
-    const auto* project = editor_.currentProject();
-    for (const auto& [type, identity] : structure_.mode_parents) {
-        int index = -1;
-        if (project && identity != 0) {
-            for (std::size_t i = 0; i < project->structures.size(); ++i) {
-                if (project->structures[i]->mode_identity == identity) {
-                    index = static_cast<int>(i);
-                    break;
-                }
-            }
-        }
-        parents.insert(QString::fromStdString(type), index);
-    }
-    return parents;
-}
-
-bool StructureViewModel::hasModes(const QString& type) const {
-    return has_mode_family(structure_, type.toStdString());
+    if (changed.isEmpty()) return {};
+    return plain_refusal(editor_.apply_mode_edit(edi::Edit::mode_families(structure_, std::move(requested)), changed));
 }
 
 namespace {
@@ -1631,8 +1585,7 @@ void StructureViewModel::sync() {
     scattering_lengths_->sync();
     emit magneticChanged();
     emit modeBasedChanged();
-    emit modeParentsChanged();
-    emit modeParentIndicesChanged();
+    emit modeFamiliesChanged();
     emit rotationalModesChanged();
     emit derivedPropagationVectorChanged();
     emit propagationNotDerivedChanged();

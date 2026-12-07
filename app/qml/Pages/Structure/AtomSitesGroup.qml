@@ -18,7 +18,9 @@ Column {
 
     property StructureViewModel structure: null
     readonly property AtomSiteListModel sites: structure ? structure.atomSites : null
-    readonly property bool derivedFromModes: structure !== null && structure.modeBased
+    readonly property bool hasModeRows: structure !== null && structure.modeBased
+    readonly property bool positionsFromModes: structure !== null && structure.modeFamilies.indexOf("displacive") >= 0
+    readonly property bool occupanciesFromModes: structure !== null && structure.modeFamilies.indexOf("occupancy") >= 0
 
     spacing: AppSizes.groupContentSpacing
 
@@ -96,7 +98,7 @@ Column {
                 editIndex: row.index
                 objectName: `atomSite.label.${row.index}`
                 horizontalAlignment: Text.AlignLeft
-                readOnly: group.derivedFromModes
+                readOnly: group.hasModeRows
                 value: row.label
                 onCommitted: text => group.sites.setText(row.index, "label", text)
             }
@@ -110,7 +112,7 @@ Column {
                     id: typeBox
                     horizontalAlignment: Text.AlignLeft
                     objectName: `atomSite.typeSymbol.${row.index}`
-                    enabled: !group.derivedFromModes
+                    enabled: !group.hasModeRows
                     inTable: true
                     anchors.verticalCenter: parent.verticalCenter
                     searchThreshold: 0
@@ -178,22 +180,22 @@ Column {
                 columnAlignment: Text.AlignHCenter
                 objectName: `atomSite.fractX.${row.index}`
                 item: row.fractX
-                enabled: refinable && !group.derivedFromModes
-                muteDisabledValue: group.derivedFromModes
+                enabled: refinable && !group.positionsFromModes
+                muteDisabledValue: group.positionsFromModes
             }
             ParameterCell {
                 columnAlignment: Text.AlignHCenter
                 objectName: `atomSite.fractY.${row.index}`
                 item: row.fractY
-                enabled: refinable && !group.derivedFromModes
-                muteDisabledValue: group.derivedFromModes
+                enabled: refinable && !group.positionsFromModes
+                muteDisabledValue: group.positionsFromModes
             }
             ParameterCell {
                 columnAlignment: Text.AlignHCenter
                 objectName: `atomSite.fractZ.${row.index}`
                 item: row.fractZ
-                enabled: refinable && !group.derivedFromModes
-                muteDisabledValue: group.derivedFromModes
+                enabled: refinable && !group.positionsFromModes
+                muteDisabledValue: group.positionsFromModes
             }
             // The Wyckoff position, chosen among the space group's: its multiplicity, letter and coordinates
             // (the owner, 2026-10-08). A letter the group does not know is shown as it is. A group with no list of
@@ -209,7 +211,7 @@ Column {
 
                     horizontalAlignment: Text.AlignLeft
                     objectName: `atomSite.wyckoffLetter.${row.index}`
-                    enabled: !group.derivedFromModes
+                    enabled: !group.hasModeRows
                     visible: wyckoffCell.listed
                     inTable: true
                     anchors.verticalCenter: parent.verticalCenter
@@ -234,13 +236,13 @@ Column {
                 columnAlignment: Text.AlignHCenter
                 objectName: `atomSite.occupancy.${row.index}`
                 item: row.occupancy
-                enabled: refinable && !group.derivedFromModes
-                muteDisabledValue: group.derivedFromModes
+                enabled: refinable && !group.occupanciesFromModes
+                muteDisabledValue: group.occupanciesFromModes
             }
             EaComponents.ListViewButton {
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `atomSite.remove.${row.index}`
-                enabled: !group.derivedFromModes
+                enabled: !group.hasModeRows
                 fontIcon: "ed:fit-skipped-or-superseded"
                 ToolTip.text: qsTr("Remove this atom site")
                 onClicked: group.sites.remove(row.index)
@@ -250,7 +252,7 @@ Column {
 
     Row {
         id: buttons
-        enabled: !group.derivedFromModes
+        enabled: !group.hasModeRows
 
         // Whole labels where the longer fits beside its icon, else the short ones, the same on both buttons (no label
         // runs out of its button).

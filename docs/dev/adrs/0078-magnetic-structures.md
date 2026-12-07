@@ -148,10 +148,10 @@ without computing any of them itself.
   an amplitude moves the moments through the basis, and the 3D view follows them. A structure built from the
   magnetic dialog carries crysta's canonical basis. An imported ISODISTORT file keeps its own when crysta accepts it.
   Structure and Analysis both take the irrep, direction and short name from the mode label in that basis.
-- **Mode-based structures.** The Structures table's read-only Type reads Mode-based for a structure with an
-  admitted magnetic, displacive, occupancy or strain family. An Atom-based structure has editable atom sites and
-  moments and shows no mode groups or amplitude rows. Mode-based structures show their sites and moments greyed
-  as derived values.
+- **Mode-based structures.** A structure is Mode-based when at least one family is enabled. An Atom-based structure
+  has editable atom sites and
+  moments and shows no mode groups or amplitude rows. For each enabled family, the parameters driven by its
+  amplitudes are greyed as derived values. Other families keep their usual parameter controls.
   The basis stays in the structure's `_iso_` text and each mode's amplitude is a parameter row (`iso_<type>mode`, by
   mode number). The Analysis page's Parameters table provides the usual slider and Free control for each amplitude.
   Every calculation, fit and save
@@ -160,24 +160,19 @@ without computing any of them itself.
   the file is read back. On Structure, mode tables use the same compact layout as Magnetic moments, with numeric
   values aligned at the right of their content-width columns. They show the mode label, the sites it moves where
   applicable, and its amplitude. All mode groups sit together after Propagation vectors on Main.
-  **Mode types** follows the family groups. For displacive, occupancy and strain modes, choose **Parent** before
-  switching **Description** to Mode-based. The reference can come from the parent record or a matching structure
-  in the project. Changing the parent of a Mode-based row replaces the decomposition in one edit. If the new
-  reference is refused, the existing modes and parent selection stay in place. Undo restores both together.
-  The selection belongs to the open session and follows the chosen structure through a rename. Removing that
-  structure clears the selector until the user picks a reference again. Undo restores the original selection
-  with the structure. The saved structure carries the resulting basis. Magnetic
-  conversion uses its zero-moment reference. Returning to Atom-based retains the derived values.
+  The Structures table's Modes column opens **Symmetry modes**. The popup selects displacive, occupancy, strain
+  and magnetic families for that structure. Magnetic modes require a magnetic structure. Checking a family
+  decomposes it against the structure's own parent space group and transform. Magnetic conversion uses the
+  zero-moment reference. Unchecking a family keeps the physical values its amplitudes gave. For magnetic modes,
+  the current crystal-axis moment components become the per-atom inputs. Applying the whole selection is one edit. If any requested family has no modes or the decomposition is refused, the
+  existing selection, basis and fit state stay in place.
   Changing a family's basis gives its new amplitudes their own parameter rows with the uncertainties propagated
-  by the decomposition. The edit discards fit starts and relations for the replaced coordinates and reports this
-  in Messages. Other mode
-  families retain their rows and fit history. Fit Undo restores only starts that still belong to the current
-  description. Edit Undo restores the previous basis and its fit state together.
-  Editing a file in Text keeps the session's parent choices for surviving structures. Replacing a mode basis
-  in Text clears that family's old fit starts and relations, and prompts for a new parent if a project structure
-  was selected. A magnetic matrix row names its moment component through the numbered deltamoment table.
-  Changing that assignment changes the basis even when the matrix numbers stay the same. Edit Undo
-  restores the previous selection and fit state.
+  by the decomposition. The edit discards fit starts and relations for the replaced parameters and reports this
+  in Messages. Other families retain their rows and fit history. Fit Undo restores only starts that still belong
+  to the current description. Edit Undo restores the previous family set, basis and fit state together.
+  Replacing a mode basis in Text clears that family's old fit starts and relations. A magnetic matrix row names
+  its moment component through the numbered deltamoment table. Changing that assignment changes the basis even
+  when the matrix numbers stay the same.
   Making a magnetic structure a Crystal removes its magnetic amplitudes and the relations to them and to its
   removed moments and form factors. Distortion families and their fit state stay when the crystal setting has
   the same spatial operations. For a different crystal setting the Kind edit clears the incompatible families

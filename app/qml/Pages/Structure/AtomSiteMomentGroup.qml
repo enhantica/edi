@@ -27,7 +27,7 @@ Column {
     readonly property bool crystalAxes: form === "crystal_axes"
     // With symmetry modes, the amplitudes are edited and the moments follow through the basis (the owner,
     // 2026-11-30): the table shows them derived, read-only.
-    readonly property bool derivedFromModes: structure !== null && structure.modeBased
+    readonly property bool derivedFromModes: structure !== null && structure.modeFamilies.indexOf("magnetic") >= 0
     // The decimals a value shows as its cell writes it (up to six significant digits).
     function decimalsOf(value) {
         if (typeof value !== "number" || !isFinite(value))

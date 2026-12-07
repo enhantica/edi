@@ -1078,28 +1078,9 @@ class Edit {
             }
         });
     }
-    static Edit mode_parent(Structure& structure, std::string type, const Structure* parent) {
-        return Edit([&structure, type = std::move(type), parent] {
-            if (parent) structure.mode_parents.insert_or_assign(type, parent->mode_identity);
-            else structure.mode_parents.erase(type);
-        });
-    }
-    // Atom-based to Mode-based for one mode type, optionally decomposed from a parent (convert_to_mode_based), or
-    // back (convert_to_atom_based).
-    static Edit mode_based(Structure& structure, std::string type, bool mode_based, const Structure* parent) {
-        return Edit([&structure, type = std::move(type), mode_based, parent] {
-            if (!mode_based) {
-                convert_to_atom_based(structure, type);
-                return;
-            }
-            auto parents = structure.mode_parents;
-            if (parent)
-                parents.insert_or_assign(type, parent->mode_identity);
-            else
-                parents.erase(type);
-            convert_to_mode_based(structure, type, parent);
-            structure.mode_parents.swap(parents);
-        });
+    // Change the enabled families in one edit, using this structure's parent record.
+    static Edit mode_families(Structure& structure, std::vector<std::string> families) {
+        return Edit([&structure, families = std::move(families)] { set_structure_mode_families(structure, families); });
     }
     // The transform to the BNS standard (set_magnetic_setting).
     static Edit magnetic_setting(Structure& structure, std::string transform) {
@@ -1944,7 +1925,6 @@ class Edit {
                 throw std::out_of_range("the project has no structure " + std::to_string(index));
             }
             const std::string name = spelled_structure(project.structures[index]->name.value());
-            const auto removed_identity = project.structures[index]->mode_identity;
             std::vector<ItemVec<Structure>::Ptr> structures(project.structures.begin(), project.structures.end());
             structures.erase(structures.begin() + static_cast<std::ptrdiff_t>(index));
             std::vector<std::vector<ItemVec<LinkedStructure>::Ptr>> links;
@@ -1979,11 +1959,6 @@ class Edit {
                 }
             }
             project.structures.assign(std::move(structures));
-            for (const auto& structure : project.structures) {
-                for (auto& choice : structure->mode_parents) {
-                    if (choice.second == removed_identity) choice.second = 0;
-                }
-            }
         });
     }
     // The whole project replaced by `replacement`, a project read as an open reads it (a Text tab's apply,

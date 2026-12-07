@@ -188,12 +188,11 @@ struct DistortionModeRow {
 std::vector<DistortionModeRow> distortion_mode_rows(const Structure& structure);
 // The mode types crysta can describe a structure by and convert: `displacive`, `occupancy`, `strain`.
 const std::vector<std::string>& distortion_mode_types();
-// Atom-based to Mode-based for one type, ISODISTORT's method 4: the amplitudes that give the structure from its
-// reference, which is the parent record's undistorted positions and averaged cell, or with a parent (a structure in
-// the parent's cell and group) that structure. The values do not change. A refusal throws crysta's reason and changes nothing.
-void convert_to_mode_based(Structure& structure, const std::string& type, const Structure* parent = nullptr);
-// Mode-based back to atom-based for one type: the family and its amplitudes go, the values they give stay.
-void convert_to_atom_based(Structure& structure, const std::string& type);
+// The enabled families, in popup order: displacive, occupancy, strain and magnetic.
+std::vector<std::string> structure_mode_families(const Structure& structure);
+// Change only the selected families, using the structure's own parent record. A refusal leaves the structure
+// and its fit history unchanged. Clearing a family keeps the physical values its amplitudes gave.
+void set_structure_mode_families(Structure& structure, const std::vector<std::string>& families);
 // Makes a Crystal structure Magnetic with the grey group of its space group (every moment zero by symmetry until a
 // magnetic subgroup is chosen), or a Magnetic one Crystal with its family space group, its moments and other
 // magnetic data dropped. A refusal throws its reason and leaves the structure as it was.

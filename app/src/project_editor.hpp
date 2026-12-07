@@ -4,6 +4,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QVariant>
 #include <functional>
 #include <memory>
@@ -46,7 +47,7 @@ class ProjectEditor {
     // warning); nonempty only for a refusal before the core operation writes.
     // Native callers use ProjectViewModel's explicit applied/published outcome.
     virtual QString apply(const edi::Edit& change, bool structural) = 0;
-    virtual QString apply_mode_edit(const edi::Edit& change, const QString& = {}) {
+    virtual QString apply_mode_edit(const edi::Edit& change, const QStringList& = {}) {
         return apply(change, true);
     }
     // The same closed typed writes used by genuine parameter widgets. A native

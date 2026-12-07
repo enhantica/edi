@@ -4140,8 +4140,6 @@ std::vector<BraggPdExperiment> load_experiment_edi_files(const Project& project,
 }
 
 void add_loaded_structure(Project& project, Structure structure) {
-    structure.mode_identity = crysta::next_row_token();
-    structure.mode_parents.clear();
     if (std::any_of(project.structures.begin(), project.structures.end(),
                     [&](const std::shared_ptr<Structure>& held) {
                         return datablock_key(held->name, "structure") ==
@@ -6795,51 +6793,31 @@ Project project_with_file_text(const Project& project, const std::string& relati
     const ScratchSave save(project);
     std::optional<Project> without_obsolete_state;
     std::vector<std::string> replaced;
-    const Structure* edited = nullptr;
     if (relative.starts_with("structures/")) {
         const auto held = std::ranges::find_if(project.structures, [&](const auto& structure) {
             return fs::path(entity_path("", "structure", structure->name.value())).generic_string() == relative;
         });
         if (held != project.structures.end()) {
-            edited = held->get();
             const auto saved = save.text(relative);
             if (saved != text) {
                 const auto before = structure_from_edi_text(saved, relative);
                 const auto after = structure_from_edi_text(text, relative);
                 replaced = detail::changed_mode_bases(before, after);
             }
-        }
-        // Old relations and fit IDs can prevent even opening the candidate if a column was removed.
-        // Write the unchanged analysis state from a copy with only those obsolete entries removed.
-        if (!replaced.empty()) {
-            auto& candidate = without_obsolete_state.emplace(project);
-            for (const auto& structure : candidate.structures) {
-                if (structure->mode_identity != edited->mode_identity) continue;
+            // Old relations and fit IDs can prevent opening the candidate if a column was removed.
+            if (!replaced.empty()) {
+                auto& candidate = without_obsolete_state.emplace(project);
+                const auto index = static_cast<std::size_t>(held - project.structures.begin());
+                auto& structure = *candidate.structures[index];
                 for (const auto& family : replaced) {
-                    detail::discard_mode_starts(*structure, family);
-                    detail::discard_mode_relations(*structure, family);
+                    detail::discard_mode_starts(structure, family);
+                    detail::discard_mode_relations(structure, family);
                 }
             }
         }
     }
     Project read = without_obsolete_state ? ScratchSave(*without_obsolete_state).load_with(relative, text, on_warning)
                                           : save.load_with(relative, text, on_warning);
-    // Text is an edit in this session. Undo carries a snapshot of these same identities.
-    for (const auto& structure : read.structures) {
-        const auto held = std::ranges::find_if(project.structures, [&](const auto& prior) {
-            return prior->name.value() == structure->name.value();
-        });
-        if (held == project.structures.end()) continue;
-        structure->mode_identity = (*held)->mode_identity;
-        structure->mode_parents = (*held)->mode_parents;
-        if (held->get() == edited) {
-            for (const auto& family : replaced) {
-                if (auto choice = structure->mode_parents.find(family); choice != structure->mode_parents.end()) {
-                    choice->second = 0;
-                }
-            }
-        }
-    }
     // The scratch loader orders saved files by name. Text keeps the visible order of the open project.
     const auto keep_order = [](const auto& live, auto& loaded) {
         using Collection = std::remove_reference_t<decltype(loaded)>;

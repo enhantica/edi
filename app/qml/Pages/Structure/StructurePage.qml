@@ -40,7 +40,6 @@ WorkflowPage {
             "parent_space_group": parentSpaceGroupContent,
             "parent_propagation_vector": propagationVectorsContent,
             "iso_magneticmode": symmetryModesContent,
-            "iso_mode_type": modeTypesContent,
             "iso_displacivemode": displaciveModesContent,
             "iso_occupancymode": occupancyModesContent,
             "iso_strainmode": strainModesContent,
@@ -201,12 +200,6 @@ WorkflowPage {
     Component {
         id: propagationVectorsContent
         PropagationVectorsGroup {
-            structure: page.structure
-        }
-    }
-    Component {
-        id: modeTypesContent
-        ModeTypesGroup {
             structure: page.structure
         }
     }

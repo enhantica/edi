@@ -35,7 +35,6 @@ CategoryPresentation category_presentation(const QString& id) {
         // 2026-11-30).
         {QStringLiteral("iso_magneticmode"), {T::Basic}},
         // A Mode-based structure's mode types and each type's modes (edi ADR-0078).
-        {QStringLiteral("iso_mode_type"), {T::Basic}},
         {QStringLiteral("iso_displacivemode"), {T::Basic}},
         {QStringLiteral("iso_occupancymode"), {T::Basic}},
         {QStringLiteral("iso_strainmode"), {T::Basic}},
@@ -73,13 +72,9 @@ CategoryPresentation category_presentation(const QString& id) {
     // The magnetic space group's derived symbols, one CIF category with the BNS group but a group of their own on
     // Extra (edi ADR-0078).
     const bool symbols = id == QStringLiteral("space_group_magn_symbols");
-    // Atom-based or Mode-based by each mode type: the app's own group, no CIF category.
-    const bool mode_types = id == QStringLiteral("iso_mode_type");
     return {place.tier,
-            symbols      ? QObject::tr("Magnetic group symbols")
-            : mode_types ? QObject::tr("Mode types")
-                         : QString::fromStdString(edi::category_label(key)),
-            symbols ? QStringLiteral("ed:magnetic-group-symbols") : mode_types ? QStringLiteral("wave-square") : icon.isEmpty() ? QStringLiteral("question") : icon,
+            symbols ? QObject::tr("Magnetic group symbols") : QString::fromStdString(edi::category_label(key)),
+            symbols ? QStringLiteral("ed:magnetic-group-symbols") : icon.isEmpty() ? QStringLiteral("question") : icon,
             place.extras_part,
             QString::fromStdString(edi::category_tooltip(key)),
             place.needs_data,
@@ -98,7 +93,6 @@ std::tuple<int, int, std::size_t> sidebar_order(std::string_view id) {
                                                          "iso_occupancymode",
                                                          "iso_strainmode",
                                                          "iso_rotationalmode",
-                                                         "iso_mode_type",
                                                          "atom_site_moment",
                                                          "magnetic_form_factor",
                                                          "parent_space_group",
