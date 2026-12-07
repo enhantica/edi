@@ -2,34 +2,6 @@
 # List the platforms where the failure recurs and set a future UTC expiry date.
 
 [[test]]
-nodeid = "tests/fixtures/assistant_fixes/check_grouped_flags.py::test_grouped_adp_flags_after_fit_and_relation[normal]"
-platforms = ["macOS"]
-owner = "slot B"
-reason = "The macOS App host exits while showing assistant actions."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/fixtures/assistant_fixes/check_grouped_flags.py::test_grouped_adp_flags_after_fit_and_relation[shown]"
-platforms = ["macOS"]
-owner = "slot B"
-reason = "The macOS App host exits while showing assistant actions."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/fixtures/assistant_fixes/check_grouped_flags.py::test_prepared_controls_after_fit[normal]"
-platforms = ["macOS"]
-owner = "slot B"
-reason = "The macOS App host exits while showing assistant actions."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/fixtures/assistant_fixes/check_grouped_flags.py::test_prepared_controls_after_fit[shown]"
-platforms = ["macOS"]
-owner = "slot B"
-reason = "The macOS App host exits while showing assistant actions."
-expires = 2026-12-13
-
-[[test]]
 nodeid = "tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]"
 platforms = ["Linux", "macOS"]
 owner = "slot B"
@@ -55,41 +27,6 @@ nodeid = "tests/integration/app/test_about_components.py::test_actual_dependency
 platforms = ["Linux", "macOS"]
 owner = "slot B"
 reason = "Dependency popup columns overflow or have incorrect cell margins."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/integration/app/test_assistant_send_during_fit.py::test_fit_time_send_keeps_the_original_pending_attachment"
-platforms = ["macOS"]
-owner = "slot B"
-reason = "The macOS App host exits while showing assistant actions."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/integration/app/test_assistant_send_during_fit.py::test_ordinary_send_during_fit_preserves_order_and_conversation[cancel]"
-platforms = ["macOS"]
-owner = "slot B"
-reason = "The macOS App host exits while showing assistant actions."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/integration/app/test_assistant_send_during_fit.py::test_ordinary_send_during_fit_preserves_order_and_conversation[deliver]"
-platforms = ["macOS"]
-owner = "slot B"
-reason = "The macOS App host exits while showing assistant actions."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/integration/app/test_assistant_sequence_channels.py::test_codex_sequence_call_reaches_engine_and_has_one_desktop_undo[new-mixed-site-relation]"
-platforms = ["macOS"]
-owner = "slot B"
-reason = "The macOS App host exits while showing assistant actions."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/integration/app/test_assistant_sequence_channels.py::test_codex_sequence_call_reaches_engine_and_has_one_desktop_undo[scoped-bank]"
-platforms = ["macOS"]
-owner = "slot B"
-reason = "The macOS App host exits while showing assistant actions."
 expires = 2026-12-13
 
 [[test]]
@@ -513,13 +450,6 @@ reason = "The shard fan-out check rejects the macOS routing condition."
 expires = 2026-12-13
 
 [[test]]
-nodeid = "tests/system/app/test_assistant_step_folding.py::test_different_finished_steps_share_one_expandable_row"
-platforms = ["macOS"]
-owner = "slot B"
-reason = "The macOS App host exits while showing assistant actions."
-expires = 2026-12-13
-
-[[test]]
 nodeid = "tests/system/app/test_disabled_phase_projection.py::test_active_phase_projection_reaches_every_scientific_consumer"
 platforms = ["Linux"]
 owner = "slot B"
@@ -804,18 +734,4 @@ nodeid = "tests/system/app/test_ui_responsiveness.py::test_pattern_layout_is_com
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The native trace fails the responsiveness event or state checks."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/system/app/test_untitled_assistant.py::test_assistant_create_from_untitled[ordinary]"
-platforms = ["macOS"]
-owner = "slot B"
-reason = "The macOS App host exits while showing assistant actions."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/system/app/test_untitled_assistant.py::test_assistant_create_from_untitled[shown]"
-platforms = ["macOS"]
-owner = "slot B"
-reason = "The macOS App host exits while showing assistant actions."
 expires = 2026-12-13
