@@ -9,13 +9,6 @@ expires = 2026-12-13
 platforms = ["Linux"]
 
 [[test]]
-nodeid = "tests/system/py/test_c11_t48_removed_source_references.py::test_c11_t48_removed_paths_have_no_static_product_source_references"
-owner = "slot B"
-reason = "Same AssertionError observed before the current Crysta pin."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
 nodeid = "tests/system/py/test_c34_t26_uncomputed.py::test_uncomputed_save_is_byte_identical_to_fork_point_and_idempotent[ncaf-wish-3bank-s5]"
 owner = "slot B"
 reason = "Same AssertionError observed before the current Crysta pin."
@@ -505,20 +498,6 @@ platforms = ["Linux"]
 setup_error = "AssertionError"
 
 [[test]]
-nodeid = "tests/system/py/test_residual_execution_contract.py::test_every_leaf_provider_reaches_shared_parallel_and_vector_seams"
-owner = "slot B"
-reason = "Same AssertionError observed before the current Crysta pin."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
-nodeid = "tests/system/py/test_residual_execution_contract.py::test_every_residual_provider_uses_ad_without_perturbation_evaluations"
-owner = "slot B"
-reason = "Same AssertionError observed before the current Crysta pin."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
 nodeid = "tests/system/py/test_single_phase_fit_bytes.py::test_complete_single_phase_fit_retains_original_scientific_bytes[cosio-d20-s1]"
 owner = "slot B"
 reason = "Same AssertionError observed before the current Crysta pin."
@@ -576,13 +555,6 @@ platforms = ["Linux"]
 
 [[test]]
 nodeid = "tests/system/py/test_single_phase_fit_bytes.py::test_complete_single_phase_fit_retains_original_scientific_bytes[si-sepd-s5]"
-owner = "slot B"
-reason = "Same AssertionError observed before the current Crysta pin."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
-nodeid = "tests/system/py/test_vector_families.py::test_no_fitting_value_pin_or_tolerance_is_loosened"
 owner = "slot B"
 reason = "Same AssertionError observed before the current Crysta pin."
 expires = 2026-12-13
