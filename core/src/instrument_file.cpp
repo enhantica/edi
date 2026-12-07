@@ -148,34 +148,18 @@ bool polynomial_only(const std::string& tag) {
 }
 
 std::vector<const Parameter*> calibration_slots(BraggPdExperiment& source, bool include_widths) {
-    const bool tof = source.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
-    const bool crossover = tof && std::string(source.instrument.calib_d_to_tof_law) == "crossover";
     std::vector<const Parameter*> used;
     const Category peak = peak_category(source), instrument = instrument_category(source);
     if (include_widths) {
         for (const CategoryField& field : peak.fields) {
             if (field.used_by_profile) used.push_back(field.parameter);
         }
-        // The optional TCH constant is carried by the profile even though the Experiment page omits it.
-        if (!tof && source.peak.broad_lorentz_z) used.push_back(&*source.peak.broad_lorentz_z);
     }
     for (const CategoryField& field : peak.asymmetry) {
         if (field.used_by_profile) used.push_back(field.parameter);
     }
     for (const CategoryField& field : instrument.fields) {
         if (field.used_by_profile) used.push_back(field.parameter);
-    }
-    if (crossover) {
-        for (const auto& slot : detail::peak_resolution_slots()) {
-            if (slot.family == detail::ResolutionFamily::Crossover && source.peak.*slot.field) {
-                used.push_back(&*(source.peak.*slot.field));
-            }
-        }
-        for (const auto& slot : detail::instrument_resolution_slots()) {
-            if (slot.family == detail::ResolutionFamily::Crossover && source.instrument.*slot.field) {
-                used.push_back(&*(source.instrument.*slot.field));
-            }
-        }
     }
     return used;
 }

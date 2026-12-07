@@ -107,6 +107,15 @@ inline void add_if_shown(std::vector<CategoryField>& fields, const char* name, P
     }
 }
 
+template <class Slots, class Owner>
+void add_crossover_fields(Category& category, const Slots& resolution_slots, Owner& owner) {
+    for (const auto& slot : resolution_slots) {
+        if (slot.family == ResolutionFamily::Crossover) {
+            add_optional(category.fields, slot.spec->name, owner.*slot.field);
+        }
+    }
+}
+
 }  // namespace detail
 
 // The peak category's parameter fields and asymmetry subheading for the experiment's profile. With `every_carried`
@@ -123,6 +132,7 @@ inline Category peak_category(ExperimentBase& experiment, bool every_carried = f
         detail::add_optional(category.fields, "broad_gauss_w", peak.broad_gauss_w);
         detail::add_optional(category.fields, "broad_lorentz_x", peak.broad_lorentz_x);
         detail::add_optional(category.fields, "broad_lorentz_y", peak.broad_lorentz_y);
+        detail::add_optional(category.fields, "broad_lorentz_z", peak.broad_lorentz_z);
         detail::add_optional(category.fields, "mixing_eta_0", peak.mixing_eta_0);
         detail::add_optional(category.fields, "mixing_eta_1", peak.mixing_eta_1);
         detail::add_optional(category.asymmetry, "asym_fcj_1", peak.asym_fcj_1);
@@ -141,10 +151,14 @@ inline Category peak_category(ExperimentBase& experiment, bool every_carried = f
             detail::add_if_shown(category.fields, name, peak.*member, sample && every_carried);
         }
     } else {
+        const bool crossover = experiment.instrument.calib_d_to_tof_law == "crossover";
         for (const auto& [name, member] : detail::tof_peak_fields()) {
-            detail::add_if_shown(category.fields, name, peak.*member,
-                                 detail::tof_profile_declares(profile, name), every_carried);
+            const std::string_view item = name;
+            const bool polynomial_rate = item.starts_with("rise_") || item.starts_with("decay_");
+            const bool used = detail::tof_profile_declares(profile, name) && !(crossover && polynomial_rate);
+            detail::add_if_shown(category.fields, name, peak.*member, used, every_carried);
         }
+        if (crossover) detail::add_crossover_fields(category, detail::peak_resolution_slots(), peak);
     }
     return category;
 }
@@ -177,9 +191,13 @@ inline Category instrument_category(ExperimentBase& experiment) {
         {"calib_d_to_tof_linear", &InstrumentBase::calib_d_to_tof_linear},
         {"calib_d_to_tof_quadratic", &InstrumentBase::calib_d_to_tof_quadratic},
         {"calib_d_to_tof_reciprocal", &InstrumentBase::calib_d_to_tof_reciprocal}};
+    const bool crossover = !constant_wavelength && instrument.calib_d_to_tof_law == "crossover";
     for (const auto& [name, member] : tof) {
-        detail::add_if_shown(category.fields, name, instrument.*member, !constant_wavelength);
+        const bool epithermal = member != &InstrumentBase::calib_d_to_tof_quadratic &&
+                                member != &InstrumentBase::calib_d_to_tof_reciprocal;
+        detail::add_if_shown(category.fields, name, instrument.*member, !constant_wavelength && (!crossover || epithermal));
     }
+    if (crossover) detail::add_crossover_fields(category, detail::instrument_resolution_slots(), instrument);
     return category;
 }
 
@@ -273,6 +291,8 @@ inline std::vector<Category> experiment_categories(ExperimentBase& experiment, b
             for (const auto& slot : table) {
                 OptionalParameter& field = owner.*slot.field;
                 if (!field) continue;
+                if (std::any_of(category.fields.begin(), category.fields.end(),
+                                [&](const CategoryField& existing) { return existing.parameter == &*field; })) continue;
                 const std::string kind = slot.spec->category;
                 const bool correction = kind == ::edi::spec::peak_correction_broad_gauss_u.category ||
                                         kind == ::edi::spec::instrument_correction_calib_d_to_tof_linear.category;

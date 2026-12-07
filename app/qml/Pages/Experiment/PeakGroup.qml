@@ -70,7 +70,7 @@ Column {
         }
     }
 
-    // The rows in order: the width (CW U V W X Y, or TOF σ), the TOF Lorentzian γ, the back-to-back exponentials
+    // The rows in order: the width (CW U V W X Y Z, or TOF σ), the TOF Lorentzian γ, the back-to-back exponentials
     // α β, the asymmetry, then the mixing η and any other field. Five rows whatever the experiment, so the next one
     // keeps them; each row's fields follow it (ParameterGrid), an empty one hidden.
     Repeater {
@@ -81,7 +81,7 @@ Column {
             visible: fieldCount > 0 && !(group.table && index < 3)
             fields: group.experiment ? [group.experiment.peakGaussian, group.experiment.peakLorentzian, group.experiment.peakBackToBack, group.experiment.peakAsymmetry, group.experiment.peakOther][index] : null
             prefix: "peak"
-            sharedColumns: group.gridColumns
+            sharedColumns: index === 2 && fieldCount > 6 ? 4 : group.gridColumns
         }
     }
 
