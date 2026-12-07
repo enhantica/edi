@@ -2664,6 +2664,7 @@ void ProjectViewModel::completeServedSeries(std::function<void(const QString&)> 
     *attempt = [this, self, path, next, itself, done] {
         if (!self || retired_) return;
         const auto fail = [this, &done](const QString& why) {
+            range_fetcher_->forgetAnswers();
             if (done) done(tr("The series could not be downloaded whole: %1").arg(why));
         };
         if (served_series_ != path) return fail(tr("the project changed"));
@@ -2697,6 +2698,7 @@ void ProjectViewModel::completeServedSeries(std::function<void(const QString&)> 
             if (project_->experiments[i].get() != series) continue;
             if (!fillCollectionData(i, QString::fromStdString(whole))) return fail(tr("its whole file could not be read"));
         }
+        range_fetcher_->forgetAnswers();
         if (done) done({});
     };
     (*attempt)();
@@ -2919,6 +2921,7 @@ void ProjectViewModel::prepareLinkedData(const std::function<void(const QString&
                 });
                 return;
             }
+            if (fetcher) fetcher->forgetAnswers();  // the attempt has ended
             if (!error.isEmpty()) return done(error, false);
             bool filled = false;
             const QString refused = self->applyPreparedData(ran, *copy, prepared, filled);

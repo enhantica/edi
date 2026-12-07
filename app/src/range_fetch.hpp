@@ -49,6 +49,9 @@ class RangeFetcher : public QObject {
     // retryAfterArrival, which runs `retry` (queued, in `context`'s thread) once an answer has come after that count,
     // at once when one already has.
     std::uint64_t arrivals() const;
+    // Answers for reads on the GUI thread stay kept while an attempt starts again and again, each read taking its own
+    // again; the attempt drops them all here once it has ended, however it ended.
+    void forgetAnswers();
     void retryAfterArrival(std::uint64_t seen, QObject* context, std::function<void()> retry);
 
     // Any other request that must start on the GUI thread (a collection read, a whole file), made blocking the same

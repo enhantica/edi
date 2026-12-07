@@ -121,6 +121,12 @@ RangeFetcher::~RangeFetcher() {
 
 void RangeFetcher::setWaitable(bool waitable) { state_->waitable = waitable; }
 
+void RangeFetcher::forgetAnswers() {
+    const std::lock_guard guard(state_->lock);
+    state_->answers.clear();
+    state_->awaited.clear();
+}
+
 std::uint64_t RangeFetcher::arrivals() const {
     const std::lock_guard guard(state_->lock);
     return state_->arrivals;
@@ -147,9 +153,9 @@ RangeFetcher::Await RangeFetcher::awaiter() {
         {
             const std::lock_guard guard(state->lock);
             if (const auto found = state->awaited.find(key); found != state->awaited.end()) {
-                std::shared_ptr<const void> answer = std::move(found->second);
-                state->awaited.erase(found);
-                return answer;
+                // Kept until the attempt ends (forgetAnswers): a read that starts again takes it again, never
+                // asking a second time for an answer it already had.
+                return found->second;
             }
             if (!state->waitable) return nullptr;
             if (!state->awaiting.insert(key).second) throw RangePending{};
@@ -191,9 +197,7 @@ edi::online::RangeTransport RangeFetcher::transport() {
             {
                 const std::lock_guard guard(state->lock);
                 if (const auto found = state->answers.find(key); found != state->answers.end()) {
-                    edi::online::RangeReply answer = std::move(found->second);
-                    state->answers.erase(found);
-                    return answer;
+                    return found->second;  // kept until the attempt ends, as await()'s answers are
                 }
                 if (state->owner == nullptr) return unreachable(url + ": the project is closed");
                 if (!state->waitable) return unreachable(url + ": this read cannot wait for the network");
