@@ -124,18 +124,21 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    `IRFTYPE` names its law (`TCH_pV_IRF1` to `3`, the laws of Res=1 to 3; none is `TCH_pV_IRF1`), which decides an
    unstated Res and must be a stated one. CrysFML's `N_POINTS` table is a Res=4 table of the size it states (FullProf's
    60-point limit binds its bare table only), its rows read only with no shift and a unit intensity factor, and the
-   `IRFTYPE` CrysFML writes before it names no law the table uses. A TOF `N_POINTS` must state the count its look-up
-   table holds. `ASYMM` is `ASYM`. GSAS-II's files split and strip as Python does, at any
+   `IRFTYPE` CrysFML writes before it names no law the table uses. A TOF `N_POINTS` heads CrysFML's look-up table,
+   whose knots are times of flight (µs), not FullProf's d (Å): it is refused before any row is read. A `GEOM` line in
+   a TOF file is metadata, as to CrysFML. `ASYMM` is `ASYM`. GSAS-II's files split and strip as Python does, at any
    Unicode white space: a bank header, an item's line, and a legacy record's values. A legacy bank's records are
    read as GSAS-II reads them, every one it reads: IRAD a whole number (a CW one a source of GSAS-II's table, 0 to 7),
    DETAZM one number in either beam mode, the TOF FPATH1 a number, and every coefficient row of the profile set,
    numbered from 1 without a gap, four coefficients a row as GSAS writes them and the last row the rest, its terms
-   past the stated count zeros. An INSTPRM section declares its wavelength whole and once: `Lam`, or `Lam1`, `Lam2`
+   past the stated count zeros. A TOF bank's incident spectrum reads as GSAS-II reads it: `I ITYP` a whole type and
+   two bounds, and types 1, 2 and 4 their ICOFF, IECOF and IECOR records. An INSTPRM section declares its wavelength whole and once: `Lam`, or `Lam1`, `Lam2`
    and `I(L2)/I(L1)` together (an X-ray doublet). An INSTPRM section of any Type may hold the sample items GSAS-II writes with it
    (`Diff-type`, `Gonio. radius`, `InstrName`). Every reader takes a line
    ending in LF, CRLF or a lone CR. A MAUD range bound is a scalar of its data set, never a loop column, and holds one value. A MAUD
    instrument's loop names its columns, and its item holds one value (a second is no one's and refuses the instrument), and a property MAUD writes
-   as an item is never read from a loop column. A MAUD instrument's angular calibration is none or the identity polynomial and its intensity
+   as an item is never read from a loop column. A MAUD instrument's angular calibration is `Instrument disalignment` (MAUD's default, whose constant is the 2θ
+   offset), none, or the identity polynomial and its intensity
    calibration none: any other moves or scales every point, and is refused by name. A MAUD CIF is framed as any CIF first, so a block that does not
    frame or a code given twice refuses it. Which
    blocks there are, whether a file is MAUD's, whether it names its schema, which tokens are a MAUD instrument, a
@@ -146,7 +149,7 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    Real pdCIF types it (`1.0` is power 1), compared exactly, so `1.00000000000000001` is no power edi draws; a column the loop names twice, in either spelling, is refused, and so is a column pdCIF does not give the loop
    (its id, the diffractogram's id and the coefficient's uncertainty are read, the uncertainty as a number). pdCIF
    keys a row by its diffractogram, and a bank is one calibration, so a loop holding the rows of two diffractograms
-   is refused, never merged by power. A block declares each name once, as an item or a loop
+   is refused, never merged by power, and a term id names one row. A block declares each name once, as an item or a loop
    column, two spellings of one item (a name and its alias) counting as one, checked on its own text before any loop
    is mapped. A CIF 2.0 file keeps its heading first, so its lists read as they did. An
    item named twice is refused before an unset occurrence could be dropped. A CIF block must name `_peak.type` and state every resolution term its
