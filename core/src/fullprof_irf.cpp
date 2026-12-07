@@ -233,7 +233,9 @@ Bank cw_bank(const Source& file, const std::vector<Record>& records, int res) {
     const std::optional<int> law = irf_law(file, records);
     const bool keyed_rows = std::any_of(records.begin(), records.end(),
                                         [](const Record& r) { return r.is("uvwxyz") || r.is("uvwxyz2"); });
-    if ((law || keyed_rows) && law.value_or(1) != res) {
+    // CrysFML's writer names the law before a table too, which reads the table and no law: a table file may name
+    // one. Polynomial widths, keyed or bare, are the law's.
+    if ((keyed_rows || (law && res != 4)) && law.value_or(1) != res) {
         const int named = law.value_or(1);
         const auto at = std::find_if(records.begin(), records.end(), [](const Record& r) {
             return r.is("irftype") || r.is("uvwxyz") || r.is("uvwxyz2");
@@ -313,7 +315,9 @@ Bank cw_bank(const Source& file, const std::vector<Record>& records, int res) {
             if (values.size() != 1 || !integer_word(record.values.spelled[0], Grammar::fortran) || values[0] < 1.) {
                 file.fail("N_POINTS is the table's number of points", i);
             }
-            if (values[0] > 60.) file.fail("a Res=4 table holds at most 60 points", i);
+            // CrysFML sizes its table from this count, so FullProf's 60-point limit on its bare table is no bound
+            // here; the bound only keeps the count a size.
+            if (values[0] > 1e6) file.fail("N_POINTS " + record.values.spelled[0] + " is no table's size", i);
             count = static_cast<std::size_t>(values[0]);
             crysfml_table = true;
             continue;
@@ -438,6 +442,7 @@ Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_
     std::vector<Row> table;
     bool listing = false, listed = false, interrupted = false;
     std::optional<double> points;
+    std::optional<std::pair<double, std::size_t>> stated_points;  // CrysFML's N_POINTS, with its line
     const std::size_t first_line = from < records.size() ? records[from].line : 0;
     std::size_t list_line = first_line;
     // A look-up count is stated once: a second one would leave which holds unsaid.
@@ -483,6 +488,16 @@ Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_
             list_line = i;
             if (record.words.size() > 1) file.fail("LIST_SIG_GAM_ALF_BET_SHIFT takes only its count", i);
             if (!record.words.empty()) count(record, "the look-up count");
+            continue;
+        }
+        // CrysFML's writer states N_POINTS before its LIST record, which repeats the count: the two must agree.
+        if (record.is("n_points")) {
+            if (record.words.size() != 1) file.fail("N_POINTS is the look-up table's count alone", i);
+            const auto whole = record.values.error.empty() && record.values.spelled.size() == 1
+                                   ? integer_word(record.values.spelled[0], Grammar::fortran)
+                                   : std::nullopt;
+            if (!whole) file.fail("N_POINTS is not a whole number", i);
+            stated_points = std::pair{double(*whole), i};
             continue;
         }
         // FullProf's generated look-up file states its count on a line of its own, after the rows.
@@ -539,6 +554,11 @@ Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_
         file.fail("the look-up table is broken by a report (D-spacing) and states no count, so where it ends is not "
                   "stated",
                   list_line);
+    }
+    if (stated_points && (!listed || stated_points->first != double(table.size()))) {
+        file.fail("N_POINTS states " + std::to_string(static_cast<long long>(stated_points->first)) + " look-up rows, and the table holds " +
+                      std::to_string(table.size()),
+                  stated_points->second);
     }
     if (points && *points != double(table.size())) {
         file.fail("the look-up table holds " + std::to_string(table.size()) + " rows, not its stated " + number(*points),
