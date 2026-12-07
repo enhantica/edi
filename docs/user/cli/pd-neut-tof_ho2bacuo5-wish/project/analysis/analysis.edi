@@ -1,0 +1,65 @@
+_minimizer.max_iterations 5
+
+_fitting_mode.type joint
+
+loop_
+_alias.id
+_alias.parameter_unique_name
+fp31_0 Ho2BaCuO5.atom_site.O3_1.adp_iso
+fp31_1 Ho2BaCuO5.atom_site.O3_2.adp_iso
+fp32_0 Ho2BaCuO5.atom_site.O2_1.adp_iso
+fp32_1 Ho2BaCuO5.atom_site.O2_2.adp_iso
+fp32_2 Ho2BaCuO5.atom_site.O2_3.adp_iso
+fp32_3 Ho2BaCuO5.atom_site.O2_4.adp_iso
+fp51_0 wish_4_7.linked_structure.Ho2BaCuO5.extinction
+fp51_1 wish_3_8.linked_structure.Ho2BaCuO5.extinction
+fp65_0 wish_4_7.special_reflection.3.broad_gauss_sigma_0
+fp65_1 wish_4_7.special_reflection.4.broad_gauss_sigma_0
+fp66_0 wish_5_6.special_reflection.1.broad_gauss_sigma_0
+fp66_1 wish_5_6.special_reflection.2.broad_gauss_sigma_0
+fp67_0 wish_4_7.special_reflection.1.broad_gauss_sigma_0
+fp67_1 wish_4_7.special_reflection.2.broad_gauss_sigma_0
+fp222_0 wish_2_9.special_reflection.3.broad_gauss_sigma_0
+fp222_1 wish_2_9.special_reflection.4.broad_gauss_sigma_0
+fp244_0 Ho2BaCuO5.atom_site.Ho1_1.adp_iso
+fp244_1 Ho2BaCuO5.atom_site.Ho1_2.adp_iso
+fp245_0 Ho2BaCuO5.atom_site.Ho2_1.adp_iso
+fp245_1 Ho2BaCuO5.atom_site.Ho2_2.adp_iso
+fp246_0 Ho2BaCuO5.atom_site.Cu_1.adp_iso
+fp246_1 Ho2BaCuO5.atom_site.Cu_2.adp_iso
+fp247_0 Ho2BaCuO5.atom_site.Ba_1.adp_iso
+fp247_1 Ho2BaCuO5.atom_site.Ba_2.adp_iso
+fp248_0 Ho2BaCuO5.atom_site.O1_1.adp_iso
+fp248_1 Ho2BaCuO5.atom_site.O1_2.adp_iso
+fp248_2 Ho2BaCuO5.atom_site.O1_3.adp_iso
+fp248_3 Ho2BaCuO5.atom_site.O1_4.adp_iso
+
+loop_
+_constraint.id
+_constraint.expression
+fp31_1 "fp31_1 = 1.2171000000000001 + 1 * (fp31_0 - (1.2171000000000001))"
+fp32_1 "fp32_1 = 1.2730999999999999 + 1 * (fp32_0 - (1.2730999999999999))"
+fp32_2 "fp32_2 = 1.2730999999999999 + 1 * (fp32_0 - (1.2730999999999999))"
+fp32_3 "fp32_3 = 1.2730999999999999 + 1 * (fp32_0 - (1.2730999999999999))"
+fp51_1 "fp51_1 = 5.8079000000000001 + 1 * (fp51_0 - (5.8079000000000001))"
+fp65_1 "fp65_1 = 3947.3159999999998 + 1 * (fp65_0 - (3947.3159999999998))"
+fp66_1 "fp66_1 = 2090.3110000000001 + 1 * (fp66_0 - (2090.3110000000001))"
+fp67_1 "fp67_1 = 30121.044999999998 + 1 * (fp67_0 - (30121.044999999998))"
+fp222_1 "fp222_1 = -3774.9789999999998 + 1 * (fp222_0 - (-3774.9789999999998))"
+fp244_1 "fp244_1 = 0.57843999999999995 + 1 * (fp244_0 - (0.57843999999999995))"
+fp245_1 "fp245_1 = 0.94588000000000005 + 1 * (fp245_0 - (0.94588000000000005))"
+fp246_1 "fp246_1 = 1.1508 + 1 * (fp246_0 - (1.1508))"
+fp247_1 "fp247_1 = 0.62897999999999998 + 1 * (fp247_0 - (0.62897999999999998))"
+fp248_1 "fp248_1 = 1.22235 + 1 * (fp248_0 - (1.22235))"
+fp248_2 "fp248_2 = 1.22235 + 1 * (fp248_0 - (1.22235))"
+fp248_3 "fp248_3 = 1.22235 + 1 * (fp248_0 - (1.22235))"
+
+loop_
+_joint_fit.experiment_id
+_joint_fit.weight
+wish_5_6 0.25
+wish_4_7 0.25
+wish_3_8 0.25
+wish_2_9 0.25
+
+_edi.schema_version 3

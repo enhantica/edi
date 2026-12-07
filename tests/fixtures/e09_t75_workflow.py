@@ -226,6 +226,7 @@ def expression_value(  # noqa: PLR0913 - each keyword is one workflow context in
         'github.event.release.prerelease': prerelease,
         'inputs.core_only': core_only,
         'inputs.replay_app_from': replay_app_from,
+        'inputs.qualify_app_cases': False,
         'inputs.release': False,
         'inputs.scheduled': False,
         'inputs.weekly': False,

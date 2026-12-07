@@ -1061,6 +1061,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "special_reflections": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "xray_dispersion": {
      "need": {
       "by": "deviation",
@@ -2504,6 +2513,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "special_reflections": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "xray_dispersion": {
      "need": {
       "by": "deviation",
@@ -3527,6 +3545,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "extinction": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "parameters": {
      "need": {
       "by": "counterpart",
@@ -4276,6 +4303,15 @@
      "need": {
       "by": "deviation",
       "ref": "D97",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "special_reflections": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
       "verdict": "keep"
      },
      "reason": "C",
@@ -5720,6 +5756,15 @@
      "need": {
       "by": "counterpart",
       "ref": "CategoryOwner.parameters",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "special_reflections": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
       "verdict": "keep"
      },
      "reason": "C",
@@ -8523,6 +8568,7 @@
     "refln",
     "reflns_absences",
     "reflns_merge",
+    "special_reflections",
     "xray_dispersion",
     "xray_form_factor"
    ]
@@ -8784,6 +8830,7 @@
     "name",
     "neutron_scattering_length",
     "parameters",
+    "special_reflections",
     "xray_dispersion",
     "xray_form_factor"
    ]
@@ -8980,6 +9027,7 @@
    "kind": "class",
    "members": [
     "enabled",
+    "extinction",
     "parameters",
     "scale",
     "structure_id",
@@ -9102,6 +9150,7 @@
     "refln",
     "reflns_absences",
     "reflns_merge",
+    "special_reflections",
     "xray_dispersion",
     "xray_form_factor"
    ]
@@ -9350,6 +9399,7 @@
     "name",
     "neutron_scattering_length",
     "parameters",
+    "special_reflections",
     "xray_dispersion",
     "xray_form_factor"
    ]

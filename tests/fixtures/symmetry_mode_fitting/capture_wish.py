@@ -12,6 +12,7 @@ import re
 import shutil
 import subprocess
 import tarfile
+import tempfile
 from pathlib import Path
 
 NAMES = (
@@ -116,11 +117,138 @@ def extract_sources(archive, source):
             (source / name).write_bytes(bundle.extractfile(matches[0]).read())
 
 
+def one_pattern(control, pattern):
+    """Select one pattern from this frozen WISH control, with both phases."""
+    lines = control.splitlines(keepends=True)
+    for heading in ('!Job Npr', '!File names of data(patterns)', '!Ipr Ppl Ioc'):
+        start = next(i for i, line in enumerate(lines) if line.startswith(heading))
+        rows = lines[start + 1 : start + 1 + 4]
+        lines[start + 1 : start + 1 + 4] = [rows[pattern - 1]]
+    control = ''.join(lines)
+
+    def choose(match):
+        return match[0] if int(match[1]) == pattern else ''
+
+    for marker, rows in (
+        (r'  Bkpos.*Pattern#', 1),
+        (r'    TOF-min.*Patt#:', 1),
+        (r'    Zero.*Patt#', 1),
+        (r'Irf Npr.*Pattern#', 3),
+        (r'  Data for PHASE.*Pattern#', 0),
+    ):
+        control = re.sub(
+            rf'(?m)^!{marker} +([1-4])[^\n]*\n(?:[^\n]*\n){{{rows}}}', choose, control
+        )
+
+    control = re.sub(
+        r'(?ms)^!2Theta/TOF/E\(Kev\) +Background +for Pattern# +([1-4])\n.*?'
+        r'(?=^!2Theta/TOF/E\(Kev\)|^0 !Number of varied parameters)',
+        choose,
+        control,
+    )
+    control = re.sub(
+        r'(?ms)^!-------> Profile Parameters for Pattern # +([1-4])  ----> Phase # +[12]\n.*?'
+        r'(?=^!-------> Profile Parameters|^!-{8,}|^!  2Th1/TOF1)',
+        choose,
+        control,
+    )
+    control = re.sub(
+        r'(?m)^DLIM.*$', lambda match: f'DLIM 1 {match[0].split()[pattern * 3 - 1]}', control
+    )
+    control = re.sub(r'(?m)^NPATT.*$', 'NPATT 1 1', control)
+    control = re.sub(r'(?m)^W_PAT.*$', 'W_PAT 1.000', control)
+    control = re.sub(
+        r'(?m)^!Contributions \(0/1\) of this phase to the  4 patterns\n +1 1 1 1$',
+        '!Contributions (0/1) of this phase to the  1 patterns\n 1',
+        control,
+    )
+    control = re.sub(r'(?m)^(![^\n]*?(?:Pattern ?#|Patt#):? +)[1-4]\b', r'\g<1>1', control)
+    return re.sub(r'(?m)^(!  2Th1/TOF1[^\n]*\n[^\n]* +)[1-4]$', r'\g<1>1', control)
+
+
+def capture_bank(root, output, suite, pattern):
+    profile = output / f'wish_0{pattern}.plt'
+    with tempfile.TemporaryDirectory(prefix='wish-', dir=output.parent) as temp:
+        work = Path(temp)
+        bank_control = one_pattern((root / 'fixed/input.pcr').read_text(), pattern)
+        source_name = next(line for line in bank_control.splitlines() if line in NAMES[1:5])
+        companions = (source_name, *NAMES[-2:])
+        for name in companions:
+            shutil.copyfile(root / 'source' / name, work / name)
+        control = work / 'wish.pcr'
+        control.write_text(bank_control)
+        input_sha256 = digest(control)
+        result = subprocess.run(
+            [str(suite / 'fp2k')],
+            input='wish\n\n',
+            text=True,
+            cwd=work,
+            env={**os.environ, 'FULLPROF': str(suite), 'PWD': str(work)},
+            capture_output=True,
+            check=False,
+            timeout=600,
+        )
+        version = re.search(r'Version ([^)]+)', result.stdout)
+        counts = re.findall(r'No. of fitted parameters:\s*(\d+)', (work / 'wish.sum').read_text())
+        capture = work / 'wish_01.plt'
+        if (
+            version is None
+            or 'Normal end, final calculations and writing' not in result.stdout
+            or not counts
+            or any(int(value) for value in counts)
+            or not capture.is_file()
+        ):
+            msg = f'FullProf did not finish pattern {pattern} at fixed parameters'
+            raise ValueError(msg)
+        shutil.copyfile(capture, profile)
+        return version[1], {
+            'pattern': pattern,
+            'input_sha256': input_sha256,
+            'companions': {name: digest(work / name) for name in companions},
+            'exit_code': result.returncode,
+            'profile': profile.name,
+            'profile_sha256': digest(profile),
+        }
+
+
+def capture_bank_profiles(root, output, suite):
+    """Run each WISH bank alone so FullProf uses its own absorption angle."""
+    control = root / 'fixed/input.pcr'
+    suite = suite.resolve()
+    binary = (suite / 'fp2k').resolve()
+    output.mkdir(parents=True, exist_ok=False)
+    profiles = []
+    executed_versions = set()
+    for pattern in range(1, 5):
+        version, profile = capture_bank(root, output, suite, pattern)
+        executed_versions.add(version)
+        profiles.append(profile)
+    if len(executed_versions) != 1:
+        msg = 'The WISH bank captures disagree on the FullProf version'
+        raise ValueError(msg)
+    manifest = {
+        'captured_utc': datetime.datetime.now(datetime.UTC).isoformat(),
+        'version': executed_versions.pop(),
+        'executable': '$FULLPROF/fp2k',
+        'executable_sha256': digest(binary),
+        'command': "printf 'wish\\n\\n' | fp2k",
+        'environment': ['FULLPROF'],
+        'frozen_control_sha256': digest(control),
+        'parameters': 0,
+        'profiles': profiles,
+    }
+    (output / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--suite', required=True, type=Path)
     parser.add_argument('--output', required=True, type=Path)
+    parser.add_argument('--per-bank-from', type=Path, help='Use an existing frozen WISH fixture')
     args = parser.parse_args()
+    if args.per_bank_from is not None:
+        capture_bank_profiles(args.per_bank_from.resolve(), args.output.resolve(), args.suite)
+        return
     root = args.output.resolve()
     root.mkdir(parents=True, exist_ok=False)
     source = root / 'source'
@@ -188,6 +316,7 @@ def main():
     print(json.dumps({k: manifest[k] for k in ('version', 'parameters', 'exit_code')}), flush=True)
     print('Independent FullProf capture complete', flush=True)
     fixed_capture(root, args.suite)
+    capture_bank_profiles(root, root / 'fixed-per-bank', args.suite)
 
 
 if __name__ == '__main__':

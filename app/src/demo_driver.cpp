@@ -10,6 +10,7 @@
 #include <QDirIterator>
 #include <QElapsedTimer>
 #include <QCryptographicHash>
+#include <QDebug>
 #include <QDir>
 #include <QEventLoop>
 #include <QFile>
@@ -64,6 +65,7 @@
 #include "edi/threading.hpp"
 #include "fit_view_model.hpp"
 #include "experiment_view_model.hpp"
+#include "item_locator.hpp"
 #include "option_list_model.hpp"
 #include "parameter_item.hpp"
 #include "parameter_table_model.hpp"
@@ -127,6 +129,32 @@ QStringList open_example(const QString& id) {
 // Open a test project the app does not bundle, from the Project page, when a step needs that project's own content.
 QStringList open_cli_project(const QString& id) {
     return {QStringLiteral("appBar.tab.project"), QStringLiteral("open-cli-project:") + id};
+}
+
+void log_navigation_geometry(const QQuickWindow& window, const QString& name, const QQuickItem* target) {
+    const QQuickItem* page = nullptr;
+    for (const auto* tab : window.findChildren<QQuickItem*>()) {
+        if (tab->objectName().startsWith(QLatin1String("appBar.tab.")) && tab->property("checked").toBool()) {
+            page = qvariant_cast<QQuickItem*>(tab->property("page"));
+            qWarning() << "demo navigation page" << tab->objectName() << "bounds" << itemSceneRect(page)
+                       << "visible bounds" << visibleSceneRect(page);
+            break;
+        }
+    }
+    qWarning() << "demo navigation window" << window.size() << "device pixel ratio" << window.devicePixelRatio();
+    // The same name is used on several pages. Report every declared button and the clip rectangles in scene coordinates.
+    for (const auto* item : window.findChildren<QQuickItem*>(name)) {
+        QDebug log = qWarning();
+        log << "demo navigation target" << name << "selected by driver" << (item == target)
+            << "on checked page" << (page && page->isAncestorOf(item)) << "enabled" << item->isEnabled()
+            << "visible" << item->isVisible() << "bounds" << itemSceneRect(item) << "visible bounds" << visibleSceneRect(item);
+        for (auto* ancestor = item->parentItem(); ancestor != nullptr; ancestor = ancestor->parentItem()) {
+            if (ancestor->clip()) {
+                log << "clip" << ancestor->metaObject()->className() << ancestor->objectName()
+                    << ancestor->mapRectToScene(ancestor->clipRect());
+            }
+        }
+    }
 }
 
 }  // namespace
@@ -461,12 +489,10 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"sc-04-tb2ti2o7-analysis-dark", {"theme:dark"}});
     steps_.push_back({"sc-05-tb2ti2o7-experiment-dark", {experiment, basic}});
     steps_.push_back({"sc-05b-tb2ti2o7-reflections-dark", {extras, "expand:group.refln"}});
-    // At this width the quantity is under More, opened and closed again by its button.
-    const auto quantity = [](const QString& choice) {
-        return QStringList{"singleCrystal.toolbar.more", "singleCrystal.toolbar.quantity.overflow", "choose:" + choice, "singleCrystal.toolbar.more"};
-    };
-    steps_.push_back({"sc-05c-tb2ti2o7-f-dark", QStringList{basic} + quantity("F")});
-    steps_.push_back({"sc-05d-tb2ti2o7-narrow-dark", quantity("F²") + QStringList{"resize:960x768"}});
+    steps_.push_back({"sc-05c-tb2ti2o7-f-dark",
+                      {basic, "mainArea.tab.measCalc", "singleCrystal.toolbar.quantity", "choose:F"}});
+    steps_.push_back({"sc-05d-tb2ti2o7-narrow-dark",
+                      {"singleCrystal.toolbar.quantity", "choose:F²", "resize:960x768"}});
     steps_.push_back({"sc-05e-tb2ti2o7-narrow-light", {"theme:light"}});
     steps_.push_back({"sc-05f-tb2ti2o7-isotropic-extinction", QStringList{"resize:1280x768"} + start
                                                                   + QStringList{"appBar.tab.project", "open-cli-project:sc-neut-cwl_tb2ti2o7-heidi_isotropic-extinction"}
@@ -488,8 +514,8 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"sc-07r1-pr2nio4-report-chart", {QStringLiteral("appBar.tab.report"), "reveal:report.singleCrystal"}});
     const QString sc_report = qEnvironmentVariable("EDI_DEMO_REPORT_DIR");
     steps_.push_back({"sc-07r2-pr2nio4-report-saved",
-                      {"save-as:" + (sc_report.isEmpty() ? QStringLiteral("report-sc") : sc_report), "report.writesPdf",
-                       "report.save"}});
+                      {"save-as:" + (sc_report.isEmpty() ? QStringLiteral("report-sc") : sc_report),
+                       "sideBar.tab.tools", "expand:group.reportExport", "report.writesPdf", "report.save"}});
     steps_.push_back({"sc-07d-pr2nio4-created", {experiment, basic, "expand:group.experiments", "experiments.create"}});
     steps_.push_back({"sc-07e-pr2nio4-created-single-crystal", {"experimentType.sampleForm", "choose:single crystal"}});
     steps_.push_back({"sc-07f-pr2nio4-created-loaded", {"load-reflections"}});
@@ -506,9 +532,12 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"sccheck-02-tb2ti2o7-report-fitted", fit_sc + sc_report_steps});
     steps_.push_back({"sccheck-03-pr2nio4-report-loaded", start + open_example("sc-neut-cwl_pr2nio4-5c2") + sc_report_steps});
     steps_.push_back({"sccheck-04-pr2nio4-report-fitted", fit_sc + sc_report_steps});
+    // The Pr example starts without extinction for its FullProf comparison.
     steps_.push_back({"sccheck-05-pr2nio4-extinction-free-fitted",
-                      QStringList{analysis, basic, "parameters.nameFilter", "type:extinction", "parameters.free.0", "parameters.free.1",
-                                  "statusBar.fit.button", "wait-fit", "choose:OK"}});
+                      {experiment, basic, "expand:group.extinction", "extinction.type",
+                       "choose:Isotropic Becker-Coppens mixed (analytical)", "wait-settled",
+                       analysis, basic, "parameters.nameFilter", "type:extinction", "wait-settled",
+                       "parameters.free.0", "parameters.free.1", "statusBar.fit.button", "wait-fit", "choose:OK"}});
     steps_.push_back({"sccheck-06-pr2nio4-extinction-fixed-refitted",
                       {"parameters.free.0", "parameters.free.1", "statusBar.fit.button", "wait-fit",
                        "choose:OK"}});
@@ -589,7 +618,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"sccheck-12i-taurine-fit-use-stacked", {"mainArea.tab.stacked"}});
     // On F axes the weak reflections the cutoff leaves out spread away from the origin; then back to F².
     steps_.push_back({"sccheck-12j-taurine-fit-use-on-f",
-                      {"mainArea.tab.pattern", "singleCrystal.toolbar.quantity", "choose:F"}});
+                      {"mainArea.tab.measCalc", "singleCrystal.toolbar.quantity", "choose:F"}});
     steps_.push_back({"sccheck-12k-taurine-back-on-f-squared", {"singleCrystal.toolbar.quantity", "choose:F²"}});
     // Stacked with the selected dataset highlighted (the default), a point's experiment and h k l on hover, a click
     // there selecting that experiment, then every experiment drawn alike with the selection bold in the legend.
@@ -754,6 +783,33 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"importsave-2-load-menu", {"project.load"}});
         steps_.push_back({"importsave-3-save-menu", {"key:Escape", "project.saveAs"}});
         steps_.push_back({"importsave-4-save-menu-dark", {"key:Escape", "theme:dark", "project.saveAs"}});
+    }
+    // A structure described by symmetry modes, in the project EDI_DEMO_IMPORT_PROJECT names, each view in the light
+    // and the dark theme: the Structures table's Type reads Mode-based, each mode type's group on Main, the
+    // amplitudes in the Parameters table and the conversions both ways; then CoSiO's magnetic modes. Run only when
+    // asked (`--demo-only modes-`).
+    if (only.startsWith(QLatin1String("modes-"))) {
+        const QString imported = "open-project:" + qEnvironmentVariable("EDI_DEMO_IMPORT_PROJECT");
+        const QString structure = QStringLiteral("appBar.tab.structure");
+        const auto both = [this](const QString& id, QStringList actions) {
+            steps_.push_back({id + "-light", QStringList{"platform:light", "theme:light"} + actions});
+            steps_.push_back({id + "-dark", {"platform:dark", "theme:dark"}});
+        };
+        both("modes-1-structures", QStringList{"resize:1480x1000"} + start +
+                                       QStringList{imported, structure, basic, "reveal:group.structures"});
+        both("modes-2-displacive", {"expand:group.iso_displacivemode"});
+        both("modes-3-types", {"fold:group.iso_displacivemode", "expand:group.iso_mode_type"});
+        // Occupancy and strain Mode-based, decomposed from the parent record.
+        both("modes-4-converted", {"modeTypes.occupancy.description", "choose:Mode-based", "modeTypes.strain.description",
+                                    "choose:Mode-based"});
+        both("modes-5-occupancy", {"fold:group.iso_mode_type", "expand:group.iso_occupancymode"});
+        both("modes-6-strain", {"fold:group.iso_occupancymode", "expand:group.iso_strainmode"});
+        both("modes-7-parameters", {"appBar.tab.analysis", basic});
+        // Displacive back to atom-based: its group goes and the coordinates keep their values.
+        both("modes-8-atom-based", {structure, basic, "fold:group.iso_strainmode", "expand:group.iso_mode_type",
+                                    "modeTypes.displacive.description", "choose:Atom-based"});
+        both("modes-9-magnetic", {"appBar.tab.project", "open-cli-project:pd-neut-cwl_cosio-d20_2k", structure, basic,
+                                  "reveal:group.iso_magneticmode", "expand:group.iso_magneticmode"});
     }
     // The one main view on a new empty project, its first visits and its kept tab, and after an example loads; then
     // frames taken while the pages slide,
@@ -6819,10 +6875,17 @@ QQuickItem* DemoDriver::find_held(const QString& object_name, bool must_be_usabl
 }
 
 bool DemoDriver::click(const QString& object_name) {
-    QQuickItem* item = current_ < steps_.size() && steps_[current_].navigation != 0 ? find_held(object_name, true)
-                                                                                   : find(object_name, true);
-    // A click at an item off screen reaches nothing, so the run stops rather than capture an unchanged page.
-    if (item == nullptr || !item->isVisible() || !item->isEnabled() || !on_screen(item)) {
+    const bool navigation = current_ < steps_.size() && steps_[current_].navigation != 0;
+    QQuickItem* item = navigation ? find_held(object_name, true) : find(object_name, true);
+    const QRectF navigation_bounds = navigation ? visibleSceneRect(item) : QRectF();
+    // A partly clipped navigation button can take a press inside the exposed part of its bounds.
+    if (item == nullptr || !item->isVisible() || !item->isEnabled() ||
+        (navigation ? navigation_bounds.isEmpty() : !on_screen(item))) {
+        if (navigation && item && item->isVisible() && item->isEnabled()) {
+            log_navigation_geometry(window_, object_name, item);
+            const QString capture = steps_[current_].image + QStringLiteral("-off-screen.png");
+            if (!grab().save(output_dir_.filePath(capture))) qWarning() << "demo could not save" << capture;
+        }
         fail(QStringLiteral("step %1: control '%2' is %3")
                  .arg(steps_[current_].image, object_name,
                       item == nullptr         ? QStringLiteral("missing")
@@ -6831,10 +6894,11 @@ bool DemoDriver::click(const QString& object_name) {
                                               : QStringLiteral("off screen")));
         return false;
     }
+    if (navigation) return click_item(item, navigation_bounds.center());
     return click_item(item);
 }
 
-bool DemoDriver::click_item(QQuickItem* item) {
+bool DemoDriver::click_item(QQuickItem* item, std::optional<QPointF> scene_position) {
     // F2 times a popup from the click itself: every frame for a second after it, the first that draws a parameter
     // popup's value editor (popup-time reports it; the driver's own wait before its next action is not counted).
     mark_.start();
@@ -6865,7 +6929,8 @@ bool DemoDriver::click_item(QQuickItem* item) {
     if (target == nullptr) {
         target = item;
     }
-    const QPointF centre = target->mapToScene(QPointF(target->width() / 2, target->height() / 2));
+    const QPointF centre = scene_position ? *scene_position
+                                         : target->mapToScene(QPointF(target->width() / 2, target->height() / 2));
     const QPointF global = window_.mapToGlobal(centre);
     replay_target(target);
     QMouseEvent press(QEvent::MouseButtonPress, centre, global, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);

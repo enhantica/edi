@@ -4,6 +4,7 @@
     python3 tools/ci/run_report.py [--run ID] [--attempt N] [--summary FILE] [--advisory JOB ...]
                                    [--platform NAME] [--mode full|core]
                                    [--ran STEP [--app] [--test-shards JSON]]
+                                   [--require-step STEP ...]
 
 Reads the run's jobs from GitHub (GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_RUN_ID and
 GITHUB_RUN_ATTEMPT by default), writes a Markdown table to the job summary and prints the failures.
@@ -15,6 +16,7 @@ jobs in core-only mode. With --ran the script checks that a test step ran green 
 one of the platform's jobs and red in none. A shard runs the step only when ci_shard.py gives
 it the step. An --app step may be skipped everywhere when the build job says no app input
 changed. --test-shards requires green in every planned test shard.
+Repeat --require-step to require successful test-shard steps in the platform summary.
 """
 
 from __future__ import annotations
@@ -143,6 +145,44 @@ def ran(found: list[dict], step: str, *, app: bool, test_shards: tuple[str, ...]
     return f'{step!r} ran green on no shard ({", ".join(seen) or "absent"})'
 
 
+def summarize(
+    found: list[dict],
+    *,
+    advisory: set[str],
+    allowed_skips: set[str] | None,
+    required_steps: list[str],
+    summary: str,
+) -> int:
+    """Write the job summary and require successful execution of the planned steps."""
+    lines, reds, advised = report(found, advisory, allowed_skips=allowed_skips)
+    test_jobs = [job for job in found if job.get('name', '').startswith('test · ')]
+    required_failures = []
+    for step in required_steps:
+        why = ran(test_jobs, step, app=False)
+        if why:
+            required_failures.append(why)
+    heading = f'## {len(reds)} red jobs' if reds else '## Every job passed or was skipped'
+    if required_failures:
+        heading = f'## {len(reds)} red jobs and {len(required_failures)} failed or missing steps'
+    notes = [
+        *(f'- {red}' for red in reds),
+        *(f'- Required step: {why}' for why in required_failures),
+        *(f'- {red} (advisory)' for red in advised),
+    ]
+    text = '\n'.join([heading, '', *notes, '', *lines, ''])
+    if summary:
+        with Path(summary).open('a', encoding='utf-8') as target:
+            target.write(text)
+    for red in reds:
+        print(f'red: {red}')
+    for why in required_failures:
+        print(f'required step: {why}')
+    for red in advised:
+        print(f'advisory red: {red}')
+    print(f'run-report: {len(reds)} red jobs of {len(lines) - 2} table rows')
+    return 1 if reds or required_failures else 0
+
+
 def main() -> int:
     """Write the table and fail on any red job."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -153,11 +193,16 @@ def main() -> int:
     parser.add_argument('--platform', default='', help="only this platform's jobs")
     parser.add_argument('--mode', choices=('full', 'core'), help='platform plan (default: full)')
     parser.add_argument('--ran', default='', help='check that this test step ran green')
+    parser.add_argument(
+        '--require-step', action='append', default=[], help='require on a test shard'
+    )
     parser.add_argument('--app', action='store_true', help='--ran: an app step')
     parser.add_argument('--test-shards', type=json.loads, help='--ran: the required matrix names')
     args = parser.parse_args()
     if args.mode is not None and (not args.platform or args.ran):
         parser.error('--mode requires a platform summary')
+    if args.require_step and (not args.platform or args.ran):
+        parser.error('--require-step requires a platform summary')
     if args.test_shards is not None and not (
         args.platform
         and args.ran
@@ -182,19 +227,13 @@ def main() -> int:
     allowed_skips = None
     if args.platform:
         allowed_skips = {'static'} if args.mode == 'core' else set()
-    lines, reds, advised = report(found, set(args.advisory), allowed_skips=allowed_skips)
-    heading = f'## {len(reds)} red jobs' if reds else '## Every job passed or was skipped'
-    notes = [f'- {red}' for red in reds] + [f'- {red} (advisory)' for red in advised]
-    text = '\n'.join([heading, '', *notes, '', *lines, ''])
-    if args.summary:
-        with Path(args.summary).open('a', encoding='utf-8') as summary:
-            summary.write(text)
-    for red in reds:
-        print(f'red: {red}')
-    for red in advised:
-        print(f'advisory red: {red}')
-    print(f'run-report: {len(reds)} red jobs of {len(lines) - 2} table rows')
-    return 1 if reds else 0
+    return summarize(
+        found,
+        advisory=set(args.advisory),
+        allowed_skips=allowed_skips,
+        required_steps=args.require_step,
+        summary=args.summary,
+    )
 
 
 if __name__ == '__main__':

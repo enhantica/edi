@@ -1,0 +1,697 @@
+  
+ =>         **********************************************************
+ =>         ** PROGRAM FullProf.2k (Version 8.50 - Jun2026-ILL JRC) **
+ =>         **********************************************************
+ =>                        M U L T I -- P A T T E R N
+ =>             Rietveld, Profile Matching & Integrated Intensity
+ =>                  Refinement of X-ray and/or Neutron Data
+ =>                      (Multi_Pattern: Linux-version)
+  
+  
+ => START Date:06/12/2026  Time => 19:19:18.368
+ => Reading control file *.PCR ... HoBaCuO-LT_y0modes
+ => Reading intensity file of pattern  1  ../Data-D1B/hog_14.dat
+ => Generating reflections for pattern:       1
+ =>                       Phase number:       1
+ => Reading reflections for pattern:       1
+ =>                    Phase number:       2
+ => end of preliminary calculations !
+  
+    ===================>>> CYCLE:       1
+  
+ => Control file *.pcr: HoBaCuO-LT_y0modes
+ => Pattern:   1  ../Data-D1B/hog_14
+ => Ordering reflections contributing to each point for pattern:       1
+ => Calculation of Yi for all points + Normal Matrix & Vector...
+ => Calculation for pattern:       1
+ =>  Solving L.S. equations...
+ => Writing results for cycle       1
+ => R-Factors:   10.0      16.9     Chi2:  392.     DW-Stat.:  0.5126   Patt#:  1
+ => Expected :           0.854                                2.0183
+ => Conventional Rietveld R-factors for Pattern:       1
+ => Rp:  41.1     Rwp:  55.6     Rexp:    2.81                        Chi2:  392.
+    => Global user-weigthed Chi2 (Bragg contrib.):   392.3
+    => ---------> Pattern#       1
+    => Phase:       1
+    =>    Bragg R-factor:   29.93
+    =>    RF-factor     :   16.99
+    =>      Nuclear  R-factor:   28.74
+    =>      Magnetic R-factor:   48.00
+    => Pure Magnetic R-factor:   98.96
+    => Phase:       2
+    =>    Bragg R-factor:   10.14
+    =>    RF-factor     :   5.067
+ =>  Conv. not yet reached -> [Max] Shift(A16_mGM4-_ph1_pat1)/(eps*Sigma)=  224.93 abs> 1
+  
+    ===================>>> CYCLE:       2
+  
+ => Control file *.pcr: HoBaCuO-LT_y0modes
+ => Pattern:   1  ../Data-D1B/hog_14
+ => Calculation of Yi for all points + Normal Matrix & Vector...
+ => Calculation for pattern:       1
+ =>  Solving L.S. equations...
+ => Writing results for cycle       2
+ => R-Factors:   2.80      5.33     Chi2:  39.0     DW-Stat.:  0.5512   Patt#:  1
+ => Expected :           0.854                                2.0183
+ => Conventional Rietveld R-factors for Pattern:       1
+ => Rp:  16.8     Rwp:  20.5     Rexp:    3.28                        Chi2:  39.0
+    => Global user-weigthed Chi2 (Bragg contrib.):   38.99
+    => ---------> Pattern#       1
+    => Phase:       1
+    =>    Bragg R-factor:   13.07
+    =>    RF-factor     :   8.772
+    =>      Nuclear  R-factor:   12.99
+    =>      Magnetic R-factor:   22.39
+    => Pure Magnetic R-factor:   13.79
+    => Phase:       2
+    =>    Bragg R-factor:   14.62
+    =>    RF-factor     :   7.031
+ =>  Conv. not yet reached -> [Max] Shift(A16_mGM4-_ph1_pat1)/(eps*Sigma)=  241.76 abs> 1
+  
+    ===================>>> CYCLE:       3
+  
+ => Control file *.pcr: HoBaCuO-LT_y0modes
+ => Pattern:   1  ../Data-D1B/hog_14
+ => Calculation of Yi for all points + Normal Matrix & Vector...
+ => Calculation for pattern:       1
+ =>  Solving L.S. equations...
+ => Writing results for cycle       3
+ => R-Factors:   1.66      2.53     Chi2:  8.81     DW-Stat.:  0.9851   Patt#:  1
+ => Expected :           0.854                                2.0183
+ => Conventional Rietveld R-factors for Pattern:       1
+ => Rp:  9.92     Rwp:  9.72     Rexp:    3.28                        Chi2:  8.81
+    => Global user-weigthed Chi2 (Bragg contrib.):   8.806
+    => ---------> Pattern#       1
+    => Phase:       1
+    =>    Bragg R-factor:   5.687
+    =>    RF-factor     :   4.942
+    =>      Nuclear  R-factor:   5.472
+    =>      Magnetic R-factor:   11.72
+    => Pure Magnetic R-factor:   11.31
+    => Phase:       2
+    =>    Bragg R-factor:   6.187
+    =>    RF-factor     :   3.049
+ =>  Conv. not yet reached -> [Max] Shift(A16_mGM4-_ph1_pat1)/(eps*Sigma)=  150.60 abs> 1
+  
+    ===================>>> CYCLE:       4
+  
+ => Control file *.pcr: HoBaCuO-LT_y0modes
+ => Pattern:   1  ../Data-D1B/hog_14
+ => Calculation of Yi for all points + Normal Matrix & Vector...
+ => Calculation for pattern:       1
+ =>  Solving L.S. equations...
+ => Writing results for cycle       4
+ => R-Factors:   1.46      2.06     Chi2:  5.84     DW-Stat.:  1.2604   Patt#:  1
+ => Expected :           0.854                                2.0183
+ => Conventional Rietveld R-factors for Pattern:       1
+ => Rp:  8.73     Rwp:  7.90     Rexp:    3.27                        Chi2:  5.84
+    => Global user-weigthed Chi2 (Bragg contrib.):   5.836
+    => ---------> Pattern#       1
+    => Phase:       1
+    =>    Bragg R-factor:   4.302
+    =>    RF-factor     :   4.043
+    =>      Nuclear  R-factor:   4.106
+    =>      Magnetic R-factor:   9.335
+    => Pure Magnetic R-factor:   9.710
+    => Phase:       2
+    =>    Bragg R-factor:   2.289
+    =>    RF-factor     :   1.159
+ =>  Conv. not yet reached -> [Max] Shift(A16_mGM4-_ph1_pat1)/(eps*Sigma)=   98.76 abs> 1
+  
+    ===================>>> CYCLE:       5
+  
+ => Control file *.pcr: HoBaCuO-LT_y0modes
+ => Pattern:   1  ../Data-D1B/hog_14
+ => Calculation of Yi for all points + Normal Matrix & Vector...
+ => Calculation for pattern:       1
+ =>  Solving L.S. equations...
+ => Writing results for cycle       5
+ => R-Factors:   1.40      1.91     Chi2:  4.99     DW-Stat.:  1.3743   Patt#:  1
+ => Expected :           0.854                                2.0183
+ => Conventional Rietveld R-factors for Pattern:       1
+ => Rp:  8.35     Rwp:  7.30     Rexp:    3.27                        Chi2:  4.99
+    => Global user-weigthed Chi2 (Bragg contrib.):   4.990
+    => ---------> Pattern#       1
+    => Phase:       1
+    =>    Bragg R-factor:   3.785
+    =>    RF-factor     :   3.871
+    =>      Nuclear  R-factor:   3.583
+    =>      Magnetic R-factor:   8.904
+    => Pure Magnetic R-factor:   9.464
+    => Phase:       2
+    =>    Bragg R-factor:   1.737
+    =>    RF-factor     :  0.8927
+ =>  Conv. not yet reached -> [Max] Shift(A18_mGM4-_ph1_pat1)/(eps*Sigma)=   49.74 abs> 1
+  
+    ===================>>> CYCLE:       6
+  
+ => Control file *.pcr: HoBaCuO-LT_y0modes
+ => Pattern:   1  ../Data-D1B/hog_14
+ => Calculation of Yi for all points + Normal Matrix & Vector...
+ => Calculation for pattern:       1
+ =>  Solving L.S. equations...
+ => Writing results for cycle       6
+ => R-Factors:   1.38      1.88     Chi2:  4.83     DW-Stat.:  1.4028   Patt#:  1
+ => Expected :           0.854                                2.0183
+ => Conventional Rietveld R-factors for Pattern:       1
+ => Rp:  8.22     Rwp:  7.18     Rexp:    3.27                        Chi2:  4.83
+    => Global user-weigthed Chi2 (Bragg contrib.):   4.827
+    => ---------> Pattern#       1
+    => Phase:       1
+    =>    Bragg R-factor:   3.708
+    =>    RF-factor     :   3.753
+    =>      Nuclear  R-factor:   3.527
+    =>      Magnetic R-factor:   8.363
+    => Pure Magnetic R-factor:   8.800
+    => Phase:       2
+    =>    Bragg R-factor:   1.717
+    =>    RF-factor     :  0.8643
+ =>  Conv. not yet reached -> [Max] Shift(Scale_ph1_pat1)/(eps*Sigma)=  -29.22 abs> 1
+  
+    ===================>>> CYCLE:       7
+  
+ => Control file *.pcr: HoBaCuO-LT_y0modes
+ => Pattern:   1  ../Data-D1B/hog_14
+ => Calculation of Yi for all points + Normal Matrix & Vector...
+ => Calculation for pattern:       1
+ =>  Solving L.S. equations...
+ => Writing results for cycle       7
+ => R-Factors:   1.36      1.86     Chi2:  4.72     DW-Stat.:  1.4133   Patt#:  1
+ => Expected :           0.854                                2.0183
+ => Conventional Rietveld R-factors for Pattern:       1
+ => Rp:  8.09     Rwp:  7.10     Rexp:    3.27                        Chi2:  4.72
+    => Global user-weigthed Chi2 (Bragg contrib.):   4.722
+    => ---------> Pattern#       1
+    => Phase:       1
+    =>    Bragg R-factor:   3.745
+    =>    RF-factor     :   3.714
+    =>      Nuclear  R-factor:   3.540
+    =>      Magnetic R-factor:   8.783
+    => Pure Magnetic R-factor:   9.653
+    => Phase:       2
+    =>    Bragg R-factor:   1.883
+    =>    RF-factor     :  0.9370
+ =>  Conv. not yet reached -> [Max] Shift(Cell_B_ph2_pat1)/(eps*Sigma)=  -23.71 abs> 1
+  
+    ===================>>> CYCLE:       8
+  
+ => Control file *.pcr: HoBaCuO-LT_y0modes
+ => Pattern:   1  ../Data-D1B/hog_14
+ => Calculation of Yi for all points + Normal Matrix & Vector...
+ => Calculation for pattern:       1
+ =>  Solving L.S. equations...
+ => Writing results for cycle       8
+ => R-Factors:   1.35      1.85     Chi2:  4.69     DW-Stat.:  1.4125   Patt#:  1
+ => Expected :           0.854                                2.0183
+ => Conventional Rietveld R-factors for Pattern:       1
+ => Rp:  8.07     Rwp:  7.07     Rexp:    3.26                        Chi2:  4.69
+    => Global user-weigthed Chi2 (Bragg contrib.):   4.687
+    => ---------> Pattern#       1
+    => Phase:       1
+    =>    Bragg R-factor:   3.823
+    =>    RF-factor     :   3.671
+    =>      Nuclear  R-factor:   3.616
+    =>      Magnetic R-factor:   8.986
+    => Pure Magnetic R-factor:   9.821
+    => Phase:       2
+    =>    Bragg R-factor:   1.914
+    =>    RF-factor     :  0.9467
+ =>  Conv. not yet reached -> [Max] Shift(Cell_B_ph2_pat1)/(eps*Sigma)=  -29.76 abs> 1
+  
+    ===================>>> CYCLE:       9
+  
+ => Control file *.pcr: HoBaCuO-LT_y0modes
+ => Pattern:   1  ../Data-D1B/hog_14
+ => Calculation of Yi for all points + Normal Matrix & Vector...
+ => Calculation for pattern:       1
+ =>  Solving L.S. equations...
+ => Writing results for cycle       9
+ => R-Factors:   1.37      1.85     Chi2:  4.71     DW-Stat.:  1.3953   Patt#:  1
+ => Expected :           0.854                                2.0183
+ => Conventional Rietveld R-factors for Pattern:       1
+ => Rp:  8.15     Rwp:  7.08     Rexp:    3.26                        Chi2:  4.71
+    => Global user-weigthed Chi2 (Bragg contrib.):   4.706
+    => ---------> Pattern#       1
+    => Phase:       1
+    =>    Bragg R-factor:   3.955
+    =>    RF-factor     :   3.700
+    =>      Nuclear  R-factor:   3.735
+    =>      Magnetic R-factor:   9.367
+    => Pure Magnetic R-factor:   10.41
+    => Phase:       2
+    =>    Bragg R-factor:   1.779
+    =>    RF-factor     :  0.8671
+ =>  Conv. not yet reached -> [Max] Shift(Cell_B_ph2_pat1)/(eps*Sigma)=  -37.88 abs> 1
+  
+    ===================>>> CYCLE:      10
+  
+ => Control file *.pcr: HoBaCuO-LT_y0modes
+ => Pattern:   1  ../Data-D1B/hog_14
+ => Calculation of Yi for all points + Normal Matrix & Vector...
+ => Calculation for pattern:       1
+ =>  Solving L.S. equations...
+ => Writing results for cycle      10
+ => R-Factors:   1.37      1.85     Chi2:  4.68     DW-Stat.:  1.3961   Patt#:  1
+ => Expected :           0.854                                2.0183
+ => Conventional Rietveld R-factors for Pattern:       1
+ => Rp:  8.13     Rwp:  7.06     Rexp:    3.26                        Chi2:  4.68
+    => Global user-weigthed Chi2 (Bragg contrib.):   4.684
+    => ---------> Pattern#       1
+    => Phase:       1
+    =>    Bragg R-factor:   3.960
+    =>    RF-factor     :   3.681
+    =>      Nuclear  R-factor:   3.741
+    =>      Magnetic R-factor:   9.331
+    => Pure Magnetic R-factor:   10.37
+    => Phase:       2
+    =>    Bragg R-factor:   1.334
+    =>    RF-factor     :  0.6489
+ =>  Conv. not yet reached -> [Max] Shift(Cell_B_ph2_pat1)/(eps*Sigma)=  -49.07 abs> 1
+  
+    ===================>>> CYCLE:      11
+  
+ => Control file *.pcr: HoBaCuO-LT_y0modes
+ => Pattern:   1  ../Data-D1B/hog_14
+ => Calculation of Yi for all points + Normal Matrix & Vector...
+ => Calculation for pattern:       1
+ =>  Solving L.S. equations...
+ => Writing results for cycle      11
+ => R-Factors:   1.37      1.85     Chi2:  4.67     DW-Stat.:  1.3962   Patt#:  1
+ => Expected :           0.854                                2.0183
+ => Conventional Rietveld R-factors for Pattern:       1
+ => Rp:  8.13     Rwp:  7.05     Rexp:    3.26                        Chi2:  4.67
+    => Global user-weigthed Chi2 (Bragg contrib.):   4.673
+    => ---------> Pattern#       1
+    => Phase:       1
+    =>    Bragg R-factor:   3.947
+    =>    RF-factor     :   3.642
+    =>      Nuclear  R-factor:   3.730
+    =>      Magnetic R-factor:   9.255
+    => Pure Magnetic R-factor:   10.29
+    => Phase:       2
+    =>    Bragg R-factor:  0.8125
+    =>    RF-factor     :  0.3987
+ =>  Conv. not yet reached -> [Max] Shift(Cell_B_ph2_pat1)/(eps*Sigma)=  -59.22 abs> 1
+  
+    ===================>>> CYCLE:      12
+  
+ => Control file *.pcr: HoBaCuO-LT_y0modes
+ => Pattern:   1  ../Data-D1B/hog_14
+ => Calculation of Yi for all points + Normal Matrix & Vector...
+ => Calculation for pattern:       1
+ =>  Solving L.S. equations...
+ => Writing results for cycle      12
+ => R-Factors:   1.37      1.84     Chi2:  4.66     DW-Stat.:  1.3989   Patt#:  1
+ => Expected :           0.854                                2.0183
+ => Conventional Rietveld R-factors for Pattern:       1
+ => Rp:  8.14     Rwp:  7.04     Rexp:    3.26                        Chi2:  4.66
+    => Global user-weigthed Chi2 (Bragg contrib.):   4.662
+    => ---------> Pattern#       1
+    => Phase:       1
+    =>    Bragg R-factor:   3.919
+    =>    RF-factor     :   3.586
+    =>      Nuclear  R-factor:   3.704
+    =>      Magnetic R-factor:   9.151
+    => Pure Magnetic R-factor:   10.19
+    => Phase:       2
+    =>    Bragg R-factor:  0.8258
+    =>    RF-factor     :  0.4297
+ =>  Conv. not yet reached -> [Max] Shift(Cell_B_ph2_pat1)/(eps*Sigma)=  -58.38 abs> 1
+  
+    ===================>>> CYCLE:      13
+  
+ => Control file *.pcr: HoBaCuO-LT_y0modes
+ => Pattern:   1  ../Data-D1B/hog_14
+ => Calculation of Yi for all points + Normal Matrix & Vector...
+ => Calculation for pattern:       1
+ =>  Solving L.S. equations...
+ => Writing results for cycle      13
+ => R-Factors:   1.35      1.83     Chi2:  4.59     DW-Stat.:  1.4177   Patt#:  1
+ => Expected :           0.854                                2.0183
+ => Conventional Rietveld R-factors for Pattern:       1
+ => Rp:  8.05     Rwp:  6.98     Rexp:    3.26                        Chi2:  4.59
+    => Global user-weigthed Chi2 (Bragg contrib.):   4.592
+    => ---------> Pattern#       1
+    => Phase:       1
+    =>    Bragg R-factor:   3.816
+    =>    RF-factor     :   3.488
+    =>      Nuclear  R-factor:   3.604
+    =>      Magnetic R-factor:   8.970
+    => Pure Magnetic R-factor:   9.963
+    => Phase:       2
+    =>    Bragg R-factor:   1.267
+    =>    RF-factor     :  0.6482
+ =>  Conv. not yet reached -> [Max] Shift(Cell_B_ph2_pat1)/(eps*Sigma)=  -47.09 abs> 1
+  
+    ===================>>> CYCLE:      14
+  
+ => Control file *.pcr: HoBaCuO-LT_y0modes
+ => Pattern:   1  ../Data-D1B/hog_14
+ => Calculation of Yi for all points + Normal Matrix & Vector...
+ => Calculation for pattern:       1
+ =>  Solving L.S. equations...
+ => Writing results for cycle      14
+ => R-Factors:   1.34      1.82     Chi2:  4.53     DW-Stat.:  1.4321   Patt#:  1
+ => Expected :           0.854                                2.0183
+ => Conventional Rietveld R-factors for Pattern:       1
+ => Rp:  7.96     Rwp:  6.94     Rexp:    3.26                        Chi2:  4.53
+    => Global user-weigthed Chi2 (Bragg contrib.):   4.534
+    => ---------> Pattern#       1
+    => Phase:       1
+    =>    Bragg R-factor:   3.743
+    =>    RF-factor     :   3.419
+    =>      Nuclear  R-factor:   3.534
+    =>      Magnetic R-factor:   8.854
+    => Pure Magnetic R-factor:   9.793
+    => Phase:       2
+    =>    Bragg R-factor:   1.076
+    =>    RF-factor     :  0.5575
+ =>  Conv. not yet reached -> [Max] Shift(Cell_B_ph2_pat1)/(eps*Sigma)=  -35.72 abs> 1
+  
+    ===================>>> CYCLE:      15
+  
+ => Control file *.pcr: HoBaCuO-LT_y0modes
+ => Pattern:   1  ../Data-D1B/hog_14
+ => Calculation of Yi for all points + Normal Matrix & Vector...
+ => Calculation for pattern:       1
+ =>  Solving L.S. equations...
+ => Writing results for cycle      15
+ => R-Factors:   1.33      1.81     Chi2:  4.51     DW-Stat.:  1.4411   Patt#:  1
+ => Expected :           0.854                                2.0183
+ => Conventional Rietveld R-factors for Pattern:       1
+ => Rp:  7.91     Rwp:  6.92     Rexp:    3.26                        Chi2:  4.51
+    => Global user-weigthed Chi2 (Bragg contrib.):   4.510
+    => ---------> Pattern#       1
+    => Phase:       1
+    =>    Bragg R-factor:   3.701
+    =>    RF-factor     :   3.387
+    =>      Nuclear  R-factor:   3.493
+    =>      Magnetic R-factor:   8.787
+    => Pure Magnetic R-factor:   9.707
+    => Phase:       2
+    =>    Bragg R-factor:  0.9709
+    =>    RF-factor     :  0.5042
+ =>  Conv. not yet reached -> [Max] Shift(Cell_B_ph2_pat1)/(eps*Sigma)=  -26.62 abs> 1
+  
+    ===================>>> CYCLE:      16
+  
+ => Control file *.pcr: HoBaCuO-LT_y0modes
+ => Pattern:   1  ../Data-D1B/hog_14
+ => Calculation of Yi for all points + Normal Matrix & Vector...
+ => Calculation for pattern:       1
+ =>  Solving L.S. equations...
+ => Writing results for cycle      16
+ => R-Factors:   1.32      1.81     Chi2:  4.49     DW-Stat.:  1.4456   Patt#:  1
+ => Expected :           0.854                                2.0183
+ => Conventional Rietveld R-factors for Pattern:       1
+ => Rp:  7.87     Rwp:  6.90     Rexp:    3.26                        Chi2:  4.49
+    => Global user-weigthed Chi2 (Bragg contrib.):   4.493
+    => ---------> Pattern#       1
+    => Phase:       1
+    =>    Bragg R-factor:   3.685
+    =>    RF-factor     :   3.375
+    =>      Nuclear  R-factor:   3.479
+    =>      Magnetic R-factor:   8.744
+    => Pure Magnetic R-factor:   9.618
+    => Phase:       2
+    =>    Bragg R-factor:   1.038
+    =>    RF-factor     :  0.5354
+ =>  Conv. not yet reached -> [Max] Shift(Cell_B_ph2_pat1)/(eps*Sigma)=  -19.55 abs> 1
+  
+    ===================>>> CYCLE:      17
+  
+ => Control file *.pcr: HoBaCuO-LT_y0modes
+ => Pattern:   1  ../Data-D1B/hog_14
+ => Calculation of Yi for all points + Normal Matrix & Vector...
+ => Calculation for pattern:       1
+ =>  Solving L.S. equations...
+ => Writing results for cycle      17
+ => R-Factors:   1.32      1.81     Chi2:  4.49     DW-Stat.:  1.4481   Patt#:  1
+ => Expected :           0.854                                2.0183
+ => Conventional Rietveld R-factors for Pattern:       1
+ => Rp:  7.85     Rwp:  6.90     Rexp:    3.26                        Chi2:  4.49
+    => Global user-weigthed Chi2 (Bragg contrib.):   4.485
+    => ---------> Pattern#       1
+    => Phase:       1
+    =>    Bragg R-factor:   3.682
+    =>    RF-factor     :   3.370
+    =>      Nuclear  R-factor:   3.474
+    =>      Magnetic R-factor:   8.747
+    => Pure Magnetic R-factor:   9.691
+    => Phase:       2
+    =>    Bragg R-factor:   1.092
+    =>    RF-factor     :  0.5605
+ =>  Conv. not yet reached -> [Max] Shift(Cell_B_ph2_pat1)/(eps*Sigma)=  -14.42 abs> 1
+  
+    ===================>>> CYCLE:      18
+  
+ => Control file *.pcr: HoBaCuO-LT_y0modes
+ => Pattern:   1  ../Data-D1B/hog_14
+ => Calculation of Yi for all points + Normal Matrix & Vector...
+ => Calculation for pattern:       1
+ =>  Solving L.S. equations...
+ => Writing results for cycle      18
+ => R-Factors:   1.32      1.81     Chi2:  4.49     DW-Stat.:  1.4495   Patt#:  1
+ => Expected :           0.854                                2.0183
+ => Conventional Rietveld R-factors for Pattern:       1
+ => Rp:  7.85     Rwp:  6.90     Rexp:    3.26                        Chi2:  4.49
+    => Global user-weigthed Chi2 (Bragg contrib.):   4.486
+    => ---------> Pattern#       1
+    => Phase:       1
+    =>    Bragg R-factor:   3.668
+    =>    RF-factor     :   3.358
+    =>      Nuclear  R-factor:   3.462
+    =>      Magnetic R-factor:   8.725
+    => Pure Magnetic R-factor:   9.661
+    => Phase:       2
+    =>    Bragg R-factor:   1.093
+    =>    RF-factor     :  0.5594
+ =>  Conv. not yet reached -> [Max] Shift(Cell_B_ph2_pat1)/(eps*Sigma)=  -10.57 abs> 1
+  
+    ===================>>> CYCLE:      19
+  
+ => Control file *.pcr: HoBaCuO-LT_y0modes
+ => Pattern:   1  ../Data-D1B/hog_14
+ => Calculation of Yi for all points + Normal Matrix & Vector...
+ => Calculation for pattern:       1
+ =>  Solving L.S. equations...
+ => Writing results for cycle      19
+ => R-Factors:   1.32      1.81     Chi2:  4.48     DW-Stat.:  1.4501   Patt#:  1
+ => Expected :           0.854                                2.0183
+ => Conventional Rietveld R-factors for Pattern:       1
+ => Rp:  7.84     Rwp:  6.90     Rexp:    3.26                        Chi2:  4.48
+    => Global user-weigthed Chi2 (Bragg contrib.):   4.484
+    => ---------> Pattern#       1
+    => Phase:       1
+    =>    Bragg R-factor:   3.662
+    =>    RF-factor     :   3.353
+    =>      Nuclear  R-factor:   3.456
+    =>      Magnetic R-factor:   8.717
+    => Pure Magnetic R-factor:   9.649
+    => Phase:       2
+    =>    Bragg R-factor:   1.089
+    =>    RF-factor     :  0.5569
+ =>  Conv. not yet reached -> [Max] Shift(Cell_B_ph2_pat1)/(eps*Sigma)=   -7.73 abs> 1
+  
+    ===================>>> CYCLE:      20
+  
+ => Control file *.pcr: HoBaCuO-LT_y0modes
+ => Pattern:   1  ../Data-D1B/hog_14
+ => Calculation of Yi for all points + Normal Matrix & Vector...
+ => Calculation for pattern:       1
+ =>  Solving L.S. equations...
+ => Writing results for cycle      20
+ => R-Factors:   1.32      1.81     Chi2:  4.48     DW-Stat.:  1.4507   Patt#:  1
+ => Expected :           0.854                                2.0183
+ => Conventional Rietveld R-factors for Pattern:       1
+ => Rp:  7.84     Rwp:  6.90     Rexp:    3.26                        Chi2:  4.48
+    => Global user-weigthed Chi2 (Bragg contrib.):   4.483
+    => ---------> Pattern#       1
+    => Phase:       1
+    =>    Bragg R-factor:   3.658
+    =>    RF-factor     :   3.350
+    =>      Nuclear  R-factor:   3.451
+    =>      Magnetic R-factor:   8.712
+    => Pure Magnetic R-factor:   9.643
+    => Phase:       2
+    =>    Bragg R-factor:   1.092
+    =>    RF-factor     :  0.5578
+ =>  Conv. not yet reached -> [Max] Shift(Cell_B_ph2_pat1)/(eps*Sigma)=   -5.68 abs> 1
+  
+    ===================>>> CYCLE:      21
+  
+ => Control file *.pcr: HoBaCuO-LT_y0modes
+ => Pattern:   1  ../Data-D1B/hog_14
+ => Calculation of Yi for all points + Normal Matrix & Vector...
+ => Calculation for pattern:       1
+ =>  Solving L.S. equations...
+ => Writing results for cycle      21
+ => R-Factors:   1.32      1.81     Chi2:  4.48     DW-Stat.:  1.4510   Patt#:  1
+ => Expected :           0.854                                2.0183
+ => Conventional Rietveld R-factors for Pattern:       1
+ => Rp:  7.84     Rwp:  6.90     Rexp:    3.26                        Chi2:  4.48
+    => Global user-weigthed Chi2 (Bragg contrib.):   4.482
+    => ---------> Pattern#       1
+    => Phase:       1
+    =>    Bragg R-factor:   3.655
+    =>    RF-factor     :   3.349
+    =>      Nuclear  R-factor:   3.448
+    =>      Magnetic R-factor:   8.709
+    => Pure Magnetic R-factor:   9.642
+    => Phase:       2
+    =>    Bragg R-factor:   1.093
+    =>    RF-factor     :  0.5584
+ =>  Conv. not yet reached -> [Max] Shift(Cell_B_ph2_pat1)/(eps*Sigma)=   -4.17 abs> 1
+  
+    ===================>>> CYCLE:      22
+  
+ => Control file *.pcr: HoBaCuO-LT_y0modes
+ => Pattern:   1  ../Data-D1B/hog_14
+ => Calculation of Yi for all points + Normal Matrix & Vector...
+ => Calculation for pattern:       1
+ =>  Solving L.S. equations...
+ => Writing results for cycle      22
+ => R-Factors:   1.32      1.81     Chi2:  4.48     DW-Stat.:  1.4511   Patt#:  1
+ => Expected :           0.854                                2.0183
+ => Conventional Rietveld R-factors for Pattern:       1
+ => Rp:  7.85     Rwp:  6.90     Rexp:    3.26                        Chi2:  4.48
+    => Global user-weigthed Chi2 (Bragg contrib.):   4.483
+    => ---------> Pattern#       1
+    => Phase:       1
+    =>    Bragg R-factor:   3.654
+    =>    RF-factor     :   3.348
+    =>      Nuclear  R-factor:   3.448
+    =>      Magnetic R-factor:   8.704
+    => Pure Magnetic R-factor:   9.635
+    => Phase:       2
+    =>    Bragg R-factor:   1.087
+    =>    RF-factor     :  0.5551
+ =>  Conv. not yet reached -> [Max] Shift(Cell_B_ph2_pat1)/(eps*Sigma)=   -3.04 abs> 1
+  
+    ===================>>> CYCLE:      23
+  
+ => Control file *.pcr: HoBaCuO-LT_y0modes
+ => Pattern:   1  ../Data-D1B/hog_14
+ => Calculation of Yi for all points + Normal Matrix & Vector...
+ => Calculation for pattern:       1
+ =>  Solving L.S. equations...
+ => Writing results for cycle      23
+ => R-Factors:   1.32      1.81     Chi2:  4.48     DW-Stat.:  1.4513   Patt#:  1
+ => Expected :           0.854                                2.0183
+ => Conventional Rietveld R-factors for Pattern:       1
+ => Rp:  7.85     Rwp:  6.90     Rexp:    3.26                        Chi2:  4.48
+    => Global user-weigthed Chi2 (Bragg contrib.):   4.482
+    => ---------> Pattern#       1
+    => Phase:       1
+    =>    Bragg R-factor:   3.653
+    =>    RF-factor     :   3.347
+    =>      Nuclear  R-factor:   3.447
+    =>      Magnetic R-factor:   8.701
+    => Pure Magnetic R-factor:   9.628
+    => Phase:       2
+    =>    Bragg R-factor:   1.083
+    =>    RF-factor     :  0.5530
+ =>  Conv. not yet reached -> [Max] Shift(Cell_B_ph2_pat1)/(eps*Sigma)=   -2.24 abs> 1
+  
+    ===================>>> CYCLE:      24
+  
+ => Control file *.pcr: HoBaCuO-LT_y0modes
+ => Pattern:   1  ../Data-D1B/hog_14
+ => Calculation of Yi for all points + Normal Matrix & Vector...
+ => Calculation for pattern:       1
+ =>  Solving L.S. equations...
+ => Writing results for cycle      24
+ => R-Factors:   1.32      1.81     Chi2:  4.48     DW-Stat.:  1.4515   Patt#:  1
+ => Expected :           0.854                                2.0183
+ => Conventional Rietveld R-factors for Pattern:       1
+ => Rp:  7.85     Rwp:  6.90     Rexp:    3.26                        Chi2:  4.48
+    => Global user-weigthed Chi2 (Bragg contrib.):   4.482
+    => ---------> Pattern#       1
+    => Phase:       1
+    =>    Bragg R-factor:   3.652
+    =>    RF-factor     :   3.346
+    =>      Nuclear  R-factor:   3.446
+    =>      Magnetic R-factor:   8.697
+    => Pure Magnetic R-factor:   9.624
+    => Phase:       2
+    =>    Bragg R-factor:   1.079
+    =>    RF-factor     :  0.5507
+ =>  Conv. not yet reached -> [Max] Shift(Cell_B_ph2_pat1)/(eps*Sigma)=   -1.67 abs> 1
+  
+    ===================>>> CYCLE:      25
+  
+ => Control file *.pcr: HoBaCuO-LT_y0modes
+ => Pattern:   1  ../Data-D1B/hog_14
+ => Calculation of Yi for all points + Normal Matrix & Vector...
+ => Calculation for pattern:       1
+ =>  Solving L.S. equations...
+ => Writing results for cycle      25
+ => R-Factors:   1.32      1.81     Chi2:  4.48     DW-Stat.:  1.4515   Patt#:  1
+ => Expected :           0.854                                2.0183
+ => Conventional Rietveld R-factors for Pattern:       1
+ => Rp:  7.85     Rwp:  6.90     Rexp:    3.26                        Chi2:  4.48
+    => Global user-weigthed Chi2 (Bragg contrib.):   4.482
+    => ---------> Pattern#       1
+    => Phase:       1
+    =>    Bragg R-factor:   3.653
+    =>    RF-factor     :   3.347
+    =>      Nuclear  R-factor:   3.446
+    =>      Magnetic R-factor:   8.699
+    => Pure Magnetic R-factor:   9.627
+    => Phase:       2
+    =>    Bragg R-factor:   1.078
+    =>    RF-factor     :  0.5506
+ =>  Conv. not yet reached -> [Max] Shift(Cell_B_ph2_pat1)/(eps*Sigma)=   -1.21 abs> 1
+  
+    ===================>>> CYCLE:      26
+  
+ => Control file *.pcr: HoBaCuO-LT_y0modes
+ => Pattern:   1  ../Data-D1B/hog_14
+ => Calculation of Yi for all points + Normal Matrix & Vector...
+ => Calculation for pattern:       1
+ =>  Solving L.S. equations...
+ => Writing results for cycle      26
+ => R-Factors:   1.32      1.81     Chi2:  4.48     DW-Stat.:  1.4515   Patt#:  1
+ => Expected :           0.854                                2.0183
+ => Conventional Rietveld R-factors for Pattern:       1
+ => Rp:  7.85     Rwp:  6.90     Rexp:    3.26                        Chi2:  4.48
+    => Global user-weigthed Chi2 (Bragg contrib.):   4.482
+    => ---------> Pattern#       1
+    => Phase:       1
+    =>    Bragg R-factor:   3.653
+    =>    RF-factor     :   3.346
+    =>      Nuclear  R-factor:   3.446
+    =>      Magnetic R-factor:   8.697
+    => Pure Magnetic R-factor:   9.625
+    => Phase:       2
+    =>    Bragg R-factor:   1.076
+    =>    RF-factor     :  0.5494
+  
+ => Convergence reached at this CYCLE !!!!: CYCLE No.      26
+ => R-Factors:   1.32      1.81     Chi2:  4.48     DW-Stat.:  1.4515   Patt#:  1
+ => Expected :           0.854                                2.0183
+ => Conventional Rietveld R-factors for Pattern:       1
+ => Rp:  7.85     Rwp:  6.90     Rexp:    3.26                        Chi2:  4.48
+    => Global user-weigthed Chi2 (Bragg contrib.):   4.482
+    => ---------> Pattern#       1
+    => Phase:       1
+    =>    Bragg R-factor:   3.653
+    =>    RF-factor     :   3.346
+    =>      Nuclear  R-factor:   3.446
+    =>      Magnetic R-factor:   8.697
+    => Pure Magnetic R-factor:   9.625
+    => Phase:       2
+    =>    Bragg R-factor:   1.076
+    =>    RF-factor     :  0.5494
+ => Normal end, final calculations and writing...
+forrtl: severe (174): SIGSEGV, segmentation fault occurred
+Image              PC                Routine            Line        Source             
+libc.so.6          00007FE7E57014B0  Unknown               Unknown  Unknown
+fp2k               000000000062F943  Unknown               Unknown  Unknown
+fp2k               0000000000656B5D  Unknown               Unknown  Unknown
+fp2k               0000000000686B0B  Unknown               Unknown  Unknown
+fp2k               00000000006912BC  Unknown               Unknown  Unknown
+fp2k               0000000000405B3D  Unknown               Unknown  Unknown
+libc.so.6          00007FE7E56E8D90  Unknown               Unknown  Unknown
+libc.so.6          00007FE7E56E8E40  __libc_start_main     Unknown  Unknown
+fp2k               0000000000405A55  Unknown               Unknown  Unknown

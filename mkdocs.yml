@@ -224,6 +224,7 @@ nav:
           - user/cli/pd-neut-tof_ceo2-pearl/index.md
           - "LBCO and Si, McStas": user/cli/pd-neut-tof_lbco-si-mcstas/index.md
           - user/cli/pd-neut-tof_ncaf-wish/index.md
+          - "Ho₂BaCuO₅, WISH": user/cli/pd-neut-tof_ho2bacuo5-wish/index.md
           - "Ferrite and austenite, BEER": user/cli/pd-neut-tof_ferrite-austenite-beer/index.md
           - "PbSO₄, laboratory X-ray": user/cli/pd-xray-cwl_pbso4-lab/index.md
           - "Perovskite, P02.1": user/cli/pd-xray-cwl_lam7o3-p021/index.md
@@ -271,6 +272,7 @@ nav:
           - "Calibration fit: CeO₂, PEARL": user/tutorials/pd-neut-tof_ceo2-pearl.ipynb
           - "LBCO and Si, McStas": user/tutorials/pd-neut-tof_lbco-si-mcstas.ipynb
           - "Joint fit: Na₂Ca₃Al₂F₁₄, WISH": user/tutorials/pd-neut-tof_ncaf-wish.ipynb
+          - "Symmetry-mode fit: Ho₂BaCuO₅, WISH": user/tutorials/pd-neut-tof_ho2bacuo5-wish.ipynb
           - "Ferrite and austenite, BEER": user/tutorials/pd-neut-tof_ferrite-austenite-beer.ipynb
           - "PbSO₄, laboratory X-ray": user/tutorials/pd-xray-cwl_pbso4-lab.ipynb
           - "Perovskite, P02.1": user/tutorials/pd-xray-cwl_lam7o3-p021.ipynb
