@@ -765,13 +765,6 @@ reason = "The Experiment sidebar fails the admission check before the replacemen
 expires = 2026-12-13
 
 [[test]]
-nodeid = "tests/system/app/test_ui_responsiveness.py::test_actual_watchdog_and_blocking_control[e58-pages]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The native trace fails the responsiveness event or state checks."
-expires = 2026-12-13
-
-[[test]]
 nodeid = "tests/system/app/test_ui_responsiveness.py::test_actual_watchdog_and_blocking_control[e58-pattern]"
 platforms = ["Linux"]
 owner = "slot B"
