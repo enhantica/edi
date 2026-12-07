@@ -12,6 +12,8 @@
 #include <set>
 #include <sstream>
 #include <stdexcept>
+#include <string_view>
+#include <utility>
 
 #include "crysta/dictionary_items.hpp"
 #include "edi/categories.hpp"
@@ -237,8 +239,18 @@ std::string spelling(const std::string& name) {
 // compares names and codes (canonical caseless matching, CIF 2.0 §3.4 and Table 1).
 std::string name_key(const std::string& tag) {
     const std::string folded = unicode_text::caseless(crysta::current_edi_name(lower(tag), true));
-    if (folded == "_audit_dataset_id") return "_audit_dataset.id";
-    if (folded == "_pd_diffractogram_id") return "_pd_diffractogram.id";
+    constexpr std::pair<std::string_view, std::string_view> aliases[] = {
+        {"_audit_dataset_id", "_audit_dataset.id"},
+        {"_pd_diffractogram_id", "_pd_diffractogram.id"},
+        {"_pd_calib_d_to_tof_diffractogram_id", "_pd_calib_d_to_tof.diffractogram_id"},
+        {"_pd_calib_d_to_tof_id", "_pd_calib_d_to_tof.id"},
+        {"_pd_calib_d_to_tof_power", "_pd_calib_d_to_tof.power"},
+        {"_pd_calib_d_to_tof_coeff", "_pd_calib_d_to_tof.coeff"},
+        {"_pd_calib_d_to_tof_coeff_su", "_pd_calib_d_to_tof.coeff_su"},
+    };
+    for (const auto& [alias, canonical] : aliases) {
+        if (folded == alias) return std::string(canonical);
+    }
     return folded;
 }
 
@@ -500,8 +512,8 @@ bool stated_scalar(const CifToken& value) {
     return !value.compound && (value.quoted || (value.text != "?" && value.text != "."));
 }
 
-std::vector<const CifToken*> block_values(const CifBlock& block, std::string_view dotted, std::string_view underscored) {
-    const auto matches = [&](const CifToken& name) { return name.text == dotted || name.text == underscored; };
+std::vector<const CifToken*> block_values(const CifBlock& block, std::string_view key) {
+    const auto matches = [&](const CifToken& name) { return name_key(name.text) == key; };
     std::vector<const CifToken*> values;
     for (const CifItem& item : block.items) {
         if (matches(item.name)) values.push_back(&item.value);
@@ -522,7 +534,7 @@ struct DatasetMembership {
 
 DatasetMembership dataset_membership(const CifBlock& block) {
     DatasetMembership membership;
-    for (const CifToken* value : block_values(block, "_audit_dataset.id", "_audit_dataset_id")) {
+    for (const CifToken* value : block_values(block, "_audit_dataset.id")) {
         // DDLm Word compares as written and contains no ASCII whitespace.
         if (!stated_scalar(*value) || value->text.empty() || value->text.find_first_of(" \t\r\n") != std::string::npos) {
             membership.error = "dataset membership must be a stated Word (_audit_dataset.id)";
@@ -534,7 +546,7 @@ DatasetMembership dataset_membership(const CifBlock& block) {
 }
 
 bool is_diffractogram_id(const CifToken& name) {
-    return name.text == "_pd_diffractogram.id" || name.text == "_pd_diffractogram_id";
+    return name_key(name.text) == "_pd_diffractogram.id";
 }
 
 const CifToken* diffractogram_key(const CifBlock& block, const std::string& where) {
@@ -613,16 +625,16 @@ TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std:
         std::vector<std::string> columns;
         for (const CifToken& column : loop.columns) {
             if (single_name(column.text)) fail(lower(column.text) + " holds one value, so it is no loop column");
-            columns.push_back(lower(column.text));
+            columns.push_back(name_key(column.text));
         }
-        const auto column = [&](const char* dotted, const char* underscored) {
+        const auto column = [&](std::string_view key) {
             for (std::size_t c = 0; c < columns.size(); ++c) {
-                if (columns[c] == dotted || columns[c] == underscored) return int(c);
+                if (columns[c] == key) return int(c);
             }
             return -1;
         };
-        const int power = column("_pd_calib_d_to_tof.power", "_pd_calib_d_to_tof_power");
-        const int coeff = column("_pd_calib_d_to_tof.coeff", "_pd_calib_d_to_tof_coeff");
+        const int power = column("_pd_calib_d_to_tof.power");
+        const int coeff = column("_pd_calib_d_to_tof.coeff");
         if (power < 0 && coeff < 0) {
             for (std::size_t v = 0; v < loop.values.size(); ++v) {
                 const CifToken& name = loop.columns[v % loop.columns.size()];
@@ -638,10 +650,9 @@ TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std:
         for (std::size_t c = 0; c < columns.size(); ++c) {
             if (int(c) == power || int(c) == coeff) continue;
             const std::string& name = columns[c];
-            const bool su = name == "_pd_calib_d_to_tof.coeff_su" || name == "_pd_calib_d_to_tof_coeff_su";
-            const bool term_id = name == "_pd_calib_d_to_tof.id" || name == "_pd_calib_d_to_tof_id";
-            const bool diffractogram_id = name == "_pd_calib_d_to_tof.diffractogram_id" ||
-                                         name == "_pd_calib_d_to_tof_diffractogram_id";
+            const bool su = name == "_pd_calib_d_to_tof.coeff_su";
+            const bool term_id = name == "_pd_calib_d_to_tof.id";
+            const bool diffractogram_id = name == "_pd_calib_d_to_tof.diffractogram_id";
             if (!su && !term_id && !diffractogram_id) fail(name + " is no column of the _pd_calib_d_to_tof loop");
             for (std::size_t v = c; !su && v < loop.values.size(); v += columns.size()) {
                 const CifToken& cell = loop.values[v];

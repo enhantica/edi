@@ -173,8 +173,10 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    to be MAUD's is read from the same bytes. MAUD or edi's own is told block by block, so a MAUD block beside native
    ones adds its instruments (named by the block) and never hides them; a file of MAUD blocks only is read as MAUD's
    whole. A pdCIF calibration loop's coefficient is decoded like any value, never sliced as text, and its power is the
-   Real pdCIF types it (`1.0` is power 1), compared exactly, so `1.00000000000000001` is no power edi draws; a column the loop names twice, in either spelling, is refused, and so is a column pdCIF does not give the loop
-   (its id, the diffractogram's id and the coefficient's uncertainty are read, the uncertainty as a number). pdCIF
+   Real pdCIF types it (`1.0` is power 1), compared exactly, so `1.00000000000000001` is no power edi draws. The two
+   spellings of each calibration column share a name for both duplicate detection and column lookup. The reader
+   refuses repeats before reading row values or resolving diffractogram links. It also refuses columns outside the
+   pdCIF calibration category. The term id, diffractogram id and coefficient uncertainty are read, the uncertainty as a number. pdCIF
    keys a row by its diffractogram, and a bank is one calibration, so a loop holding the rows of two diffractograms
    is refused, never merged by power, and a term id is a Code (one word, matched without regard to case) naming one row. Where the loop has a key
    column, every cell of it is one stated scalar: a CIF 2.0 list or table (as the lexer reads it, so a CIF 1.1 bare
