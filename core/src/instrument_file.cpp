@@ -479,19 +479,80 @@ struct TypedBlock {
     std::set<std::size_t> uncertain;  // where a number with a standard uncertainty starts: the bank reads its value
 };
 
-TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std::string& where) {
+std::optional<std::string> collect_names(const CifDocument& doc, const CifBlock& block, std::set<std::string>& seen) {
+    for (const auto* items : {&doc.preamble, &block.items}) {
+        for (const CifItem& item : *items) {
+            if (!seen.insert(name_key(item.name.text)).second) return lower(item.name.text);
+        }
+    }
+    for (const CifLoop& loop : block.loops) {
+        for (const CifToken& column : loop.columns) {
+            if (!seen.insert(name_key(column.text)).second) return lower(column.text);
+        }
+    }
+    return std::nullopt;
+}
+
+bool stated_scalar(const CifToken& value) {
+    return !value.compound && (value.quoted || (value.text != "?" && value.text != "."));
+}
+
+std::vector<const CifToken*> block_values(const CifBlock& block, std::string_view dotted, std::string_view underscored) {
+    const auto matches = [&](const CifToken& name) { return name.text == dotted || name.text == underscored; };
+    std::vector<const CifToken*> values;
+    for (const CifItem& item : block.items) {
+        if (matches(item.name)) values.push_back(&item.value);
+    }
+    for (const CifLoop& loop : block.loops) {
+        for (std::size_t k = 0; k < loop.columns.size(); ++k) {
+            if (!matches(loop.columns[k])) continue;
+            for (std::size_t v = k; v < loop.values.size(); v += loop.columns.size()) values.push_back(&loop.values[v]);
+        }
+    }
+    return values;
+}
+
+std::set<std::string> dataset_ids(const CifBlock& block) {
+    std::set<std::string> ids;
+    for (const CifToken* value : block_values(block, "_audit_dataset.id", "_audit_dataset_id")) {
+        // DDLm Word compares as written and contains no ASCII whitespace.
+        if (!stated_scalar(*value) || value->text.empty() || value->text.find_first_of(" \t\r\n") != std::string::npos ||
+            !ids.insert(value->text).second) return {};
+    }
+    return ids;
+}
+
+std::set<std::string> diffractograms_in_dataset(const CifDocument& doc, const CifBlock& block,
+                                               const std::map<std::string, int>& code_count) {
+    const auto ids = dataset_ids(block);
+    std::set<std::string> diffractograms;
+    for (const CifBlock& candidate : doc.blocks) {
+        if (&candidate != &block) {
+            if (ids.empty() || !candidate.error.empty() || code_count.at(unicode_text::caseless(candidate.code)) > 1) continue;
+            const auto sibling_ids = dataset_ids(candidate);
+            if (std::none_of(sibling_ids.begin(), sibling_ids.end(), [&](const std::string& id) { return ids.contains(id); })) {
+                continue;
+            }
+            std::set<std::string> names;
+            if (collect_names(doc, candidate, names)) continue;
+        }
+        const auto targets = block_values(candidate, "_pd_diffractogram.id", "_pd_diffractogram_id");
+        if (&candidate != &block && std::any_of(targets.begin(), targets.end(), [](const CifToken* value) {
+                return !stated_scalar(*value);
+            })) continue;
+        for (const CifToken* value : targets) {
+            if (stated_scalar(*value)) diffractograms.insert(value->text);
+        }
+    }
+    return diffractograms;
+}
+
+TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std::map<std::string, int>& code_count,
+                       const std::string& where) {
     if (!block.error.empty()) throw IoError(block.error);
     const auto fail = [&](const std::string& what) { throw IoError(where + ": " + what); };
-    // Every name is declared once, as an item or a loop column, the preamble's included.
     std::set<std::string> seen;
-    const auto declare = [&](const CifToken& name) {
-        if (!seen.insert(name_key(name.text)).second) fail(lower(name.text) + " is given twice");
-    };
-    for (const CifItem& item : doc.preamble) declare(item.name);
-    for (const CifItem& item : block.items) declare(item.name);
-    for (const CifLoop& loop : block.loops) {
-        for (const CifToken& column : loop.columns) declare(column);
-    }
+    if (const auto duplicate = collect_names(doc, block, seen)) fail(*duplicate + " is given twice");
     TypedBlock out;
     // A standard uncertainty is no part of an instrument term (profile_of drops it), so the bank reads the number
     // alone; edi's own `()` mark is kept.
@@ -531,25 +592,16 @@ TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std:
             continue;
         }
         if (power < 0 || coeff < 0) fail("_pd_calib_d_to_tof needs its power and coeff columns");
-        // Every column of the loop is pdCIF's and typed (pdCIF dictionary, PD_CALIB_D_TO_TOF): the id and the
-        // diffractogram's id are codes, the coefficient's standard uncertainty a number. edi reads no uncertainty,
-        // yet a column that does not type is the source's error, not one to skip.
+        // See PD_CALIB_D_TOF for the types of its term id, diffractogram link and uncertainty.
         for (std::size_t c = 0; c < columns.size(); ++c) {
             if (int(c) == power || int(c) == coeff) continue;
             const std::string& name = columns[c];
             const bool su = name == "_pd_calib_d_to_tof.coeff_su" || name == "_pd_calib_d_to_tof_coeff_su";
-            const bool code = name == "_pd_calib_d_to_tof.id" || name == "_pd_calib_d_to_tof_id" ||
-                              name == "_pd_calib_d_to_tof.diffractogram_id" ||
-                              name == "_pd_calib_d_to_tof_diffractogram_id";
-            if (!su && !code) fail(name + " is no column of the _pd_calib_d_to_tof loop");
-            // pdCIF keys a calibration row by its diffractogram and term (PD_CALIB_D_TO_TOF), so a loop may hold
-            // one polynomial per diffractogram. A bank is one calibration: rows of two diffractograms are refused
-            // rather than merged by power.
-            // A key column, when the loop has one, keys every row: each cell is one scalar (a CIF 2.0 list or table,
-            // as the lexer read it, is a compound, never a key; a CIF 1.1 bare `{t1}` is a scalar) and known (an unquoted `?` or `.` addresses no row). A quoted `'?'` is a
-            // value. A loop without the diffractogram's column keeps the dictionary's implicit owner.
-            const bool key = name.ends_with("diffractogram_id") || name.ends_with("_tof.id") || name.ends_with("_tof_id");
-            for (std::size_t v = c; key && v < loop.values.size(); v += columns.size()) {
+            const bool term_id = name == "_pd_calib_d_to_tof.id" || name == "_pd_calib_d_to_tof_id";
+            const bool diffractogram_id = name == "_pd_calib_d_to_tof.diffractogram_id" ||
+                                         name == "_pd_calib_d_to_tof_diffractogram_id";
+            if (!su && !term_id && !diffractogram_id) fail(name + " is no column of the _pd_calib_d_to_tof loop");
+            for (std::size_t v = c; !su && v < loop.values.size(); v += columns.size()) {
                 const CifToken& cell = loop.values[v];
                 if (cell.compound) {
                     fail(name + " " + cell.text + " is a list or table; a calibration row's key is one value");
@@ -558,34 +610,11 @@ TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std:
                     fail(name + " is " + cell.text + " in a row: a calibration row's key must be stated");
                 }
             }
-            if (name.ends_with("diffractogram_id")) {
+            if (diffractogram_id) {
                 std::set<std::string> owners;
                 for (std::size_t v = c; v < loop.values.size(); v += columns.size()) owners.insert(loop.values[v].text);
-                // The column links each row to its diffractogram (pdCIF: _pd_diffractogram.id, Text, compared as
-                // written): a link names a diffractogram this block declares, by the same rule as the link, one
-                // stated scalar (never a list or table, an unquoted ? or .). Another block is another scope.
-                std::set<std::string> diffractograms;
-                const auto stated = [](const CifToken& value) {
-                    return !value.compound && (value.quoted || (value.text != "?" && value.text != "."));
-                };
-                const auto parent = [&](const CifToken& name) {
-                    const std::string key = name_key(name.text);
-                    return key == name_key("_pd_diffractogram.id") || key == name_key("_pd_diffractogram_id");
-                };
-                const auto collect = [&](const std::vector<CifItem>& items, const std::vector<CifLoop>& loops) {
-                    for (const CifItem& item : items) {
-                        if (parent(item.name) && stated(item.value)) diffractograms.insert(item.value.text);
-                    }
-                    for (const CifLoop& other : loops) {
-                        for (std::size_t k = 0; k < other.columns.size(); ++k) {
-                            if (!parent(other.columns[k])) continue;
-                            for (std::size_t v = k; v < other.values.size(); v += other.columns.size()) {
-                                if (stated(other.values[v])) diffractograms.insert(other.values[v].text);
-                            }
-                        }
-                    }
-                };
-                collect(block.items, block.loops);
+                // Only the link target may come from a block in the same declared dataset.
+                const auto diffractograms = diffractograms_in_dataset(doc, block, code_count);
                 for (const std::string& owner : owners) {
                     if (!diffractograms.contains(owner)) {
                         fail(name + " " + owner + " links to a diffractogram the file does not declare (_pd_diffractogram.id)");
@@ -599,7 +628,7 @@ TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std:
             // The term's id is the rest of the row's key, typed Code (pdCIF; DDLm: a case-insensitive sequence with no
             // ASCII white space, two equal under canonical caseless matching): under one diffractogram it names one
             // term. The diffractogram's id is Text, compared as written (above).
-            if (name.ends_with("_tof.id") || name.ends_with("_tof_id")) {
+            if (term_id) {
                 std::set<std::string> ids;
                 for (std::size_t v = c; v < loop.values.size(); v += columns.size()) {
                     const CifToken& id = loop.values[v];
@@ -770,7 +799,7 @@ InstrumentFile read_cif(const std::string& path) {
         InstrumentBank bank;
         bank.name = name;
         try {
-            TypedBlock typed = typed_block(doc, block, where);
+            TypedBlock typed = typed_block(doc, block, code_count, where);
             const auto has_value = [](const CifToken& token) { return token.quoted || (token.text != "?" && token.text != "."); };
             // An offset or setup item named without a value states nothing, so the experiment keeps its own; it is
             // left out of what is read, as an item the file does not name.

@@ -69,6 +69,25 @@ FOREIGN_DIALECT_SOURCES = {
     'core/src/gpx_records.cpp': "Python pickle names in GSAS-II's .gpx (ADR-0097)",
     'core/src/maud_instrument.cpp': "MAUD's .par and instrument tags (ADR-0129)",
 }
+# External CIF names the instrument reader accepts without storing their categories (ADR-0129).
+INSTRUMENT_SOURCE_TAGS = {
+    '_audit_dataset.id',
+    '_audit_dataset_id',
+    '_diffrn_radiation',
+    '_pd_instr',
+    '_pd_calib_d_to_tof.power',
+    '_pd_calib_d_to_tof_power',
+    '_pd_calib_d_to_tof.coeff',
+    '_pd_calib_d_to_tof_coeff',
+    '_pd_calib_d_to_tof.coeff_su',
+    '_pd_calib_d_to_tof_coeff_su',
+    '_pd_calib_d_to_tof.id',
+    '_pd_calib_d_to_tof_id',
+    '_pd_calib_d_to_tof.diffractogram_id',
+    '_pd_calib_d_to_tof_diffractogram_id',
+    '_pd_diffractogram.id',
+    '_pd_diffractogram_id',
+}
 
 # Classes of model.hpp that hold no model category, each with its reason.
 NOT_MODEL = {
@@ -599,6 +618,11 @@ class Census:
                     and where not in FOREIGN_DIALECT_SOURCES
                 )
                 for literal in LITERAL.finditer(text):
+                    if (
+                        where == 'core/src/instrument_file.cpp'
+                        and literal.group(1) in INSTRUMENT_SOURCE_TAGS
+                    ):
+                        continue
                     dotted = FILE_TAG.match(literal.group(1))
                     plain = CIF_TAG.fullmatch(literal.group(1)) if cif_source else None
                     if dotted or plain:
