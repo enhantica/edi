@@ -140,7 +140,9 @@ void list_members(const HighFive::Group& group, const std::string& prefix, std::
                   std::vector<ProjectH5Member>& members) {
     if (depth > kMaxDepth) throw std::invalid_argument(std::string(kCollection) + " nests deeper than allowed");
     for (const std::string& name : group.listObjectNames()) {
-        const std::string relative = prefix.empty() ? name : prefix + '/' + name;
+        std::string relative = prefix;
+        if (!relative.empty()) relative += '/';
+        relative += name;
         std::string shown(kCollection);
         shown += '/';
         shown += relative;
@@ -154,6 +156,15 @@ void list_members(const HighFive::Group& group, const std::string& prefix, std::
         } else if (type == HighFive::ObjectType::Dataset) {
             const HighFive::DataSet set = group.getDataSet(name);
             if (set.getInfo().getRefCount() != 1) throw std::invalid_argument(shown + " is reached more than once");
+            // Its bytes must be in this file: external raw storage or a virtual dataset would read other files.
+            {
+                const hid_t create = H5Dget_create_plist(set.getId());
+                const int external = create < 0 ? -1 : H5Pget_external_count(create);
+                const H5D_layout_t layout = create < 0 ? H5D_LAYOUT_ERROR : H5Pget_layout(create);
+                if (create >= 0) H5Pclose(create);
+                if (external != 0 || layout == H5D_VIRTUAL || layout == H5D_LAYOUT_ERROR)
+                    throw std::invalid_argument(shown + " keeps its bytes outside the file");
+            }
             const std::vector<std::size_t> dims = set.getDimensions();
             if (dims.size() != 1 || set.getDataType() != HighFive::create_datatype<std::uint8_t>())
                 throw std::invalid_argument(shown + " is not a project file (a one-dimensional uint8 dataset)");
@@ -227,6 +238,21 @@ void read_project_h5(const std::string& path, const std::function<void(const std
             const HighFive::File file(path, HighFive::File::ReadOnly);
             if (!file.exist(kCollection) || file.getObjectType(kCollection) != HighFive::ObjectType::Group)
                 throw std::invalid_argument(path + " is not an edi project: it holds no " + std::string(kCollection));
+            // The collection itself is this file's: every step of its path a hard link, never a link to another file.
+            {
+                const std::string_view whole(kCollection);
+                HighFive::Group at = file.getGroup("/");
+                std::size_t from = whole.find_first_not_of('/');
+                while (from != std::string_view::npos) {
+                    const std::size_t end = whole.find('/', from);
+                    const std::string step(whole.substr(from, end == std::string_view::npos ? std::string_view::npos : end - from));
+                    if (at.getLinkType(step) != HighFive::LinkType::Hard)
+                        throw std::invalid_argument(path + " is not an edi project: " + std::string(kCollection) +
+                                                    " is a link, not part of the file");
+                    at = at.getGroup(step);
+                    from = end == std::string_view::npos ? end : whole.find_first_not_of('/', end);
+                }
+            }
             std::vector<ProjectH5Member> members;
             list_members(file.getGroup(kCollection), "", 0, members);
             std::sort(members.begin(), members.end(),
