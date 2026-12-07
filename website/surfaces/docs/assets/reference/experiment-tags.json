@@ -1,101 +1,111 @@
 {
   "schema": 1,
   "tones": {
-    "technique": {
-      "light": "#0084c7",
-      "dark": "#4fc3f7"
+    "type": {
+      "light": "#0168a6",
+      "dark": "#64b5f6"
+    },
+    "structure": {
+      "light": "#ad1457",
+      "dark": "#f48fb1"
+    },
+    "workflow": {
+      "light": "#276b2b",
+      "dark": "#81c784"
     },
     "neutral": {
       "light": "#424242",
       "dark": "#dedede"
-    },
-    "simulation": {
-      "light": "#8354a9",
-      "dark": "#cba1eb"
-    },
-    "fitting": {
-      "light": "#398648",
-      "dark": "#9ac776"
-    },
-    "mode": {
-      "light": "#96601d",
-      "dark": "#e3b06d"
-    },
-    "structure": {
-      "light": "#00796b",
-      "dark": "#4db6ac"
-    },
-    "magnetic": {
-      "light": "#c2185b",
-      "dark": "#f06292"
     }
   },
   "tags": {
-    "purpose": {
-      "refinement": {
-        "label": "Fitting",
-        "meaning": "Fitting measured data",
-        "tone": "fitting",
-        "anchor": "fitting",
-        "icon": "bullseye",
-        "glyph": ""
+    "model": {
+      "atom": {
+        "label": "atom",
+        "meaning": "Atom-based structure",
+        "tone": "structure",
+        "anchor": "atom-based",
+        "icon": "",
+        "glyph": "",
+        "default": true
       },
-      "simulation": {
-        "label": "Simulation",
-        "meaning": "Calculation without measured data",
-        "tone": "simulation",
-        "anchor": "simulation",
-        "icon": "wave-square",
-        "glyph": ""
+      "mode": {
+        "label": "mode",
+        "meaning": "Mode-based structure",
+        "tone": "structure",
+        "anchor": "mode-based",
+        "icon": "",
+        "glyph": ""
+      },
+      "atom/mode": {
+        "label": "atom/mode",
+        "meaning": "Atom- and mode-based structures",
+        "tone": "structure",
+        "anchor": "atom-and-mode-based",
+        "icon": "",
+        "glyph": ""
       }
     },
-    "fittingMode": {
-      "single": {
-        "label": "Single dataset",
-        "meaning": "Fit one experiment",
-        "tone": "mode",
-        "anchor": "single-fit",
-        "icon": "dot-circle",
-        "glyph": ""
+    "structure": {
+      "crystal": {
+        "label": "crystal",
+        "meaning": "Crystal structure",
+        "tone": "structure",
+        "anchor": "crystal-structure",
+        "icon": "ed:structure",
+        "glyph": "",
+        "default": true
       },
-      "joint": {
-        "label": "Joint",
-        "meaning": "Fit several experiments together",
-        "tone": "mode",
-        "anchor": "joint-fit",
-        "icon": "link",
-        "glyph": ""
+      "magnetic": {
+        "label": "magnetic",
+        "meaning": "Magnetic structure",
+        "tone": "structure",
+        "anchor": "magnetic-structure",
+        "icon": "ed:magnetic",
+        "glyph": ""
+      }
+    },
+    "calculation": {
+      "rietveld": {
+        "label": "Rietveld",
+        "meaning": "Rietveld calculation",
+        "tone": "structure",
+        "anchor": "rietveld",
+        "icon": "",
+        "glyph": "",
+        "default": true
       },
-      "sequential": {
-        "label": "Sequential",
-        "meaning": "Fit a scan using the preceding result",
-        "tone": "mode",
-        "anchor": "sequential-fit",
-        "icon": "angle-double-right",
-        "glyph": ""
+      "le bail": {
+        "label": "Le Bail",
+        "meaning": "Le Bail fit of the intensities",
+        "tone": "structure",
+        "anchor": "le-bail",
+        "icon": "",
+        "glyph": ""
       },
-      "independent": {
-        "label": "Independent",
-        "meaning": "Fit a scan from common starting values",
-        "tone": "mode",
-        "anchor": "independent-fit",
-        "icon": "random",
-        "glyph": ""
+      "pawley": {
+        "label": "Pawley",
+        "meaning": "Pawley fit of the intensities",
+        "tone": "structure",
+        "anchor": "pawley",
+        "icon": "",
+        "glyph": ""
       }
     },
     "sampleForm": {
       "powder": {
         "label": "pd",
         "meaning": "Powder diffraction",
-        "tone": "technique",
+        "tone": "type",
         "anchor": "powder-diffraction",
         "icon": "",
-        "glyph": ""
+        "glyph": "",
+        "default": true
       },
       "single crystal": {
         "label": "sc",
         "meaning": "Single-crystal diffraction",
-        "tone": "neutral",
+        "tone": "type",
         "anchor": "single-crystal-diffraction",
         "icon": "",
         "glyph": ""
@@ -105,15 +115,16 @@
       "neutron": {
         "label": "neut",
         "meaning": "Neutron diffraction",
-        "tone": "technique",
+        "tone": "type",
         "anchor": "neutron-diffraction",
         "icon": "",
-        "glyph": ""
+        "glyph": "",
+        "default": true
       },
       "x-ray": {
         "label": "xray",
         "meaning": "X-ray diffraction",
-        "tone": "neutral",
+        "tone": "type",
         "anchor": "x-ray-diffraction",
         "icon": "",
         "glyph": ""
@@ -121,7 +132,7 @@
       "xray": {
         "label": "xray",
         "meaning": "X-ray diffraction",
-        "tone": "neutral",
+        "tone": "type",
         "anchor": "x-ray-diffraction",
         "icon": "",
         "glyph": ""
@@ -131,15 +142,16 @@
       "constant wavelength": {
         "label": "cwl",
         "meaning": "Constant wavelength",
-        "tone": "neutral",
+        "tone": "type",
         "anchor": "constant-wavelength",
         "icon": "",
-        "glyph": ""
+        "glyph": "",
+        "default": true
       },
       "time-of-flight": {
         "label": "tof",
         "meaning": "Time of flight",
-        "tone": "technique",
+        "tone": "type",
         "anchor": "time-of-flight",
         "icon": "",
         "glyph": ""
@@ -149,38 +161,84 @@
       "bragg": {
         "label": "Bragg",
         "meaning": "Bragg diffraction",
-        "tone": "technique",
+        "tone": "type",
         "anchor": "bragg-diffraction",
+        "icon": "",
+        "glyph": "",
+        "default": true
+      },
+      "total": {
+        "label": "total",
+        "meaning": "Total scattering",
+        "tone": "type",
+        "anchor": "total-scattering",
         "icon": "",
         "glyph": ""
       }
     },
-    "structure": {
-      "crystal": {
-        "label": "Crystal structure",
-        "meaning": "Crystal structure",
-        "tone": "structure",
-        "anchor": "crystal-structure",
-        "icon": "ed:structure",
-        "glyph": ""
+    "purpose": {
+      "refinement": {
+        "label": "fitting",
+        "meaning": "Fitting measured data",
+        "tone": "workflow",
+        "anchor": "fitting",
+        "icon": "ed:minimizer",
+        "glyph": "",
+        "default": true
       },
-      "magnetic": {
-        "label": "Magnetic structure",
-        "meaning": "Magnetic structure",
-        "tone": "magnetic",
-        "anchor": "magnetic-structure",
-        "icon": "ed:magnetic-form-factors",
-        "glyph": ""
+      "simulation": {
+        "label": "simulation",
+        "meaning": "Calculation without measured data",
+        "tone": "workflow",
+        "anchor": "simulation",
+        "icon": "ed:pattern",
+        "glyph": ""
+      }
+    },
+    "fittingMode": {
+      "single": {
+        "label": "single",
+        "meaning": "Fit one dataset",
+        "tone": "workflow",
+        "anchor": "single-fit",
+        "icon": "ed:fit-single",
+        "glyph": "",
+        "default": true
+      },
+      "joint": {
+        "label": "joint",
+        "meaning": "Fit several datasets together",
+        "tone": "workflow",
+        "anchor": "joint-fit",
+        "icon": "ed:fit-joint",
+        "glyph": ""
+      },
+      "sequential": {
+        "label": "sequential",
+        "meaning": "Fit a scan using the preceding result",
+        "tone": "workflow",
+        "anchor": "sequential-fit",
+        "icon": "ed:fit-sequential",
+        "glyph": ""
+      },
+      "independent": {
+        "label": "independent",
+        "meaning": "Fit a scan from common starting values",
+        "tone": "workflow",
+        "anchor": "independent-fit",
+        "icon": "ed:fit-independent",
+        "glyph": ""
       }
     },
     "interface": {
       "assistant": {
-        "label": "AI assistant",
+        "label": "AI",
         "meaning": "Uses an AI assistant",
         "tone": "neutral",
         "anchor": "ai-assistant",
-        "icon": "robot",
-        "glyph": ""
+        "icon": "ed:assistant",
+        "glyph": "",
+        "default": true
       }
     }
   }

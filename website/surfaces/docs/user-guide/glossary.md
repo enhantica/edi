@@ -21,63 +21,80 @@ These terms are shared by the application, Python library and command line. The 
 These coloured labels mark the attributes of a measurement. They are generated from the experiment registry and shared by the app, the example catalogue and the guides.
 
 <!-- experiment-type-tables -->
-An experiment combines one label from each family below. For example, the first fitting is <a class="ed-tag ed-tag--technique" data-ed-tag="sampleForm" data-ed-token="powder" href="../user-guide/glossary/#powder-diffraction" title="Powder diffraction">pd</a> <a class="ed-tag ed-tag--technique" data-ed-tag="probe" data-ed-token="neutron" href="../user-guide/glossary/#neutron-diffraction" title="Neutron diffraction">neut</a> <a class="ed-tag ed-tag--neutral" data-ed-tag="beamMode" data-ed-token="constant wavelength" href="../user-guide/glossary/#constant-wavelength" title="Constant wavelength">cwl</a>. Choose the measurement type before loading data; a listed attribute does not imply every combination is available.
+An experiment combines one label from each family below. For example, the first fitting is <a class="ed-tag ed-tag--type" data-ed-tag="sampleForm" data-ed-token="powder" href="../user-guide/glossary/#powder-diffraction" title="Powder diffraction">pd</a> <a class="ed-tag ed-tag--type" data-ed-tag="probe" data-ed-token="neutron" href="../user-guide/glossary/#neutron-diffraction" title="Neutron diffraction">neut</a> <a class="ed-tag ed-tag--type" data-ed-tag="beamMode" data-ed-token="constant wavelength" href="../user-guide/glossary/#constant-wavelength" title="Constant wavelength">cwl</a>. Choose the measurement type before loading data; a listed attribute does not imply every combination is available.
 
-### Purpose
-
-| Label | Meaning |
-| --- | --- |
-| <span id="fitting"></span><a class="ed-tag ed-tag--fitting" data-ed-tag="purpose" data-ed-token="refinement" href="../user-guide/glossary/#fitting" title="Fitting measured data"><span class="ed-reference-icon" aria-hidden="true"></span>Fitting</a> | Compare a calculated model with measured intensities and fit its parameters. |
-| <span id="simulation"></span><a class="ed-tag ed-tag--simulation" data-ed-tag="purpose" data-ed-token="simulation" href="../user-guide/glossary/#simulation" title="Calculation without measured data"><span class="ed-reference-icon" aria-hidden="true"></span>Simulation</a> | Calculate the pattern from the current model without measured intensities. |
-
-### Fitting mode
+### Model
 
 | Label | Meaning |
 | --- | --- |
-| <span id="single-fit"></span><a class="ed-tag ed-tag--mode" data-ed-tag="fittingMode" data-ed-token="single" href="../user-guide/glossary/#single-fit" title="Fit one experiment"><span class="ed-reference-icon" aria-hidden="true"></span>Single dataset</a> | Fit one experiment. |
-| <span id="joint-fit"></span><a class="ed-tag ed-tag--mode" data-ed-tag="fittingMode" data-ed-token="joint" href="../user-guide/glossary/#joint-fit" title="Fit several experiments together"><span class="ed-reference-icon" aria-hidden="true"></span>Joint</a> | Fit several experiments together with shared model quantities. |
-| <span id="sequential-fit"></span><a class="ed-tag ed-tag--mode" data-ed-tag="fittingMode" data-ed-token="sequential" href="../user-guide/glossary/#sequential-fit" title="Fit a scan using the preceding result"><span class="ed-reference-icon" aria-hidden="true"></span>Sequential</a> | Fit a scan in order, using the preceding result as the next starting point. |
-| <span id="independent-fit"></span><a class="ed-tag ed-tag--mode" data-ed-tag="fittingMode" data-ed-token="independent" href="../user-guide/glossary/#independent-fit" title="Fit a scan from common starting values"><span class="ed-reference-icon" aria-hidden="true"></span>Independent</a> | Fit each dataset from the same starting model. |
-
-### Sample form
-
-| Label | Meaning |
-| --- | --- |
-| <span id="powder-diffraction"></span><a class="ed-tag ed-tag--technique" data-ed-tag="sampleForm" data-ed-token="powder" href="../user-guide/glossary/#powder-diffraction" title="Powder diffraction">pd</a> | Diffraction from many crystallite orientations, usually measured as an intensity profile. |
-| <span id="single-crystal-diffraction"></span><a class="ed-tag ed-tag--neutral" data-ed-tag="sampleForm" data-ed-token="single crystal" href="../user-guide/glossary/#single-crystal-diffraction" title="Single-crystal diffraction">sc</a> | Diffraction from an oriented crystal, measured as individual reflection intensities. |
-
-### Probe
-
-| Label | Meaning |
-| --- | --- |
-| <span id="neutron-diffraction"></span><a class="ed-tag ed-tag--technique" data-ed-tag="probe" data-ed-token="neutron" href="../user-guide/glossary/#neutron-diffraction" title="Neutron diffraction">neut</a> | Diffraction using neutrons; nuclear scattering and, where modelled, magnetic scattering contribute. |
-| <span id="x-ray-diffraction"></span><a class="ed-tag ed-tag--neutral" data-ed-tag="probe" data-ed-token="x-ray" href="../user-guide/glossary/#x-ray-diffraction" title="X-ray diffraction">xray</a> | Diffraction using X-rays; the scattering model depends on the electron distribution. |
-
-### Beam mode
-
-| Label | Meaning |
-| --- | --- |
-| <span id="constant-wavelength"></span><a class="ed-tag ed-tag--neutral" data-ed-tag="beamMode" data-ed-token="constant wavelength" href="../user-guide/glossary/#constant-wavelength" title="Constant wavelength">cwl</a> | A specified incident wavelength; powder patterns are commonly expressed against 2θ. |
-| <span id="time-of-flight"></span><a class="ed-tag ed-tag--technique" data-ed-tag="beamMode" data-ed-token="time-of-flight" href="../user-guide/glossary/#time-of-flight" title="Time of flight">tof</a> | Neutron wavelengths are separated by arrival time. Calibration relates flight time to diffraction geometry. |
-
-### Scattering type
-
-| Label | Meaning |
-| --- | --- |
-| <span id="bragg-diffraction"></span><a class="ed-tag ed-tag--technique" data-ed-tag="scatteringType" data-ed-token="bragg" href="../user-guide/glossary/#bragg-diffraction" title="Bragg diffraction">Bragg</a> | Model the crystalline contribution from lattice reflections. |
+| <span id="atom-based"></span><a class="ed-tag ed-tag--structure" data-ed-tag="model" data-ed-token="atom" href="../user-guide/glossary/#atom-based" title="Atom-based structure">atom</a> | The structure is described by its atoms. |
+| <span id="mode-based"></span><a class="ed-tag ed-tag--structure" data-ed-tag="model" data-ed-token="mode" href="../user-guide/glossary/#mode-based" title="Mode-based structure">mode</a> | The structure is described by symmetry-mode amplitudes from a parent structure. |
+| <span id="atom-and-mode-based"></span><a class="ed-tag ed-tag--structure" data-ed-tag="model" data-ed-token="atom/mode" href="../user-guide/glossary/#atom-and-mode-based" title="Atom- and mode-based structures">atom/mode</a> | Structures of both kinds in one project. |
 
 ### Structure
 
 | Label | Meaning |
 | --- | --- |
-| <span id="crystal-structure"></span><a class="ed-tag ed-tag--structure" data-ed-tag="structure" data-ed-token="crystal" href="../user-guide/glossary/#crystal-structure" title="Crystal structure"><span class="ed-reference-icon" aria-hidden="true"></span>Crystal structure</a> | Atoms, their positions and displacements in the unit cell. |
-| <span id="magnetic-structure"></span><a class="ed-tag ed-tag--magnetic" data-ed-tag="structure" data-ed-token="magnetic" href="../user-guide/glossary/#magnetic-structure" title="Magnetic structure"><span class="ed-reference-icon" aria-hidden="true"></span>Magnetic structure</a> | A crystal structure whose magnetic atoms also carry moments, related by magnetic symmetry. |
+| <span id="crystal-structure"></span><a class="ed-tag ed-tag--structure" data-ed-tag="structure" data-ed-token="crystal" href="../user-guide/glossary/#crystal-structure" title="Crystal structure"><span class="ed-reference-icon" aria-hidden="true"></span>crystal</a> | Atoms, their positions and displacements in the unit cell. |
+| <span id="magnetic-structure"></span><a class="ed-tag ed-tag--structure" data-ed-tag="structure" data-ed-token="magnetic" href="../user-guide/glossary/#magnetic-structure" title="Magnetic structure"><span class="ed-reference-icon" aria-hidden="true"></span>magnetic</a> | A crystal structure whose magnetic atoms also carry moments, related by magnetic symmetry. |
+
+### Calculation
+
+| Label | Meaning |
+| --- | --- |
+| <span id="rietveld"></span><a class="ed-tag ed-tag--structure" data-ed-tag="calculation" data-ed-token="rietveld" href="../user-guide/glossary/#rietveld" title="Rietveld calculation">Rietveld</a> | Reflection intensities calculated from the structure. |
+| <span id="le-bail"></span><a class="ed-tag ed-tag--structure" data-ed-tag="calculation" data-ed-token="le bail" href="../user-guide/glossary/#le-bail" title="Le Bail fit of the intensities">Le Bail</a> | Reflection intensities fitted freely, iterated from the observed pattern. |
+| <span id="pawley"></span><a class="ed-tag ed-tag--structure" data-ed-tag="calculation" data-ed-token="pawley" href="../user-guide/glossary/#pawley" title="Pawley fit of the intensities">Pawley</a> | Reflection intensities fitted freely as parameters. |
+
+### Sample form
+
+| Label | Meaning |
+| --- | --- |
+| <span id="powder-diffraction"></span><a class="ed-tag ed-tag--type" data-ed-tag="sampleForm" data-ed-token="powder" href="../user-guide/glossary/#powder-diffraction" title="Powder diffraction">pd</a> | Diffraction from many crystallite orientations, usually measured as an intensity profile. |
+| <span id="single-crystal-diffraction"></span><a class="ed-tag ed-tag--type" data-ed-tag="sampleForm" data-ed-token="single crystal" href="../user-guide/glossary/#single-crystal-diffraction" title="Single-crystal diffraction">sc</a> | Diffraction from an oriented crystal, measured as individual reflection intensities. |
+
+### Probe
+
+| Label | Meaning |
+| --- | --- |
+| <span id="neutron-diffraction"></span><a class="ed-tag ed-tag--type" data-ed-tag="probe" data-ed-token="neutron" href="../user-guide/glossary/#neutron-diffraction" title="Neutron diffraction">neut</a> | Diffraction using neutrons; nuclear scattering and, where modelled, magnetic scattering contribute. |
+| <span id="x-ray-diffraction"></span><a class="ed-tag ed-tag--type" data-ed-tag="probe" data-ed-token="x-ray" href="../user-guide/glossary/#x-ray-diffraction" title="X-ray diffraction">xray</a> | Diffraction using X-rays; the scattering model depends on the electron distribution. |
+
+### Beam mode
+
+| Label | Meaning |
+| --- | --- |
+| <span id="constant-wavelength"></span><a class="ed-tag ed-tag--type" data-ed-tag="beamMode" data-ed-token="constant wavelength" href="../user-guide/glossary/#constant-wavelength" title="Constant wavelength">cwl</a> | A specified incident wavelength; powder patterns are commonly expressed against 2θ. |
+| <span id="time-of-flight"></span><a class="ed-tag ed-tag--type" data-ed-tag="beamMode" data-ed-token="time-of-flight" href="../user-guide/glossary/#time-of-flight" title="Time of flight">tof</a> | Neutron wavelengths are separated by arrival time. Calibration relates flight time to diffraction geometry. |
+
+### Scattering type
+
+| Label | Meaning |
+| --- | --- |
+| <span id="bragg-diffraction"></span><a class="ed-tag ed-tag--type" data-ed-tag="scatteringType" data-ed-token="bragg" href="../user-guide/glossary/#bragg-diffraction" title="Bragg diffraction">Bragg</a> | Model the crystalline contribution from lattice reflections. |
+| <span id="total-scattering"></span><a class="ed-tag ed-tag--type" data-ed-tag="scatteringType" data-ed-token="total" href="../user-guide/glossary/#total-scattering" title="Total scattering">total</a> | Bragg and diffuse scattering together, as a pair distribution function uses. |
+
+### Purpose
+
+| Label | Meaning |
+| --- | --- |
+| <span id="fitting"></span><a class="ed-tag ed-tag--workflow" data-ed-tag="purpose" data-ed-token="refinement" href="../user-guide/glossary/#fitting" title="Fitting measured data"><span class="ed-reference-icon" aria-hidden="true"></span>fitting</a> | Compare a calculated model with measured intensities and fit its parameters. |
+| <span id="simulation"></span><a class="ed-tag ed-tag--workflow" data-ed-tag="purpose" data-ed-token="simulation" href="../user-guide/glossary/#simulation" title="Calculation without measured data"><span class="ed-reference-icon" aria-hidden="true"></span>simulation</a> | Calculate the pattern from the current model without measured intensities. |
+
+### Fitting mode
+
+| Label | Meaning |
+| --- | --- |
+| <span id="single-fit"></span><a class="ed-tag ed-tag--workflow" data-ed-tag="fittingMode" data-ed-token="single" href="../user-guide/glossary/#single-fit" title="Fit one dataset"><span class="ed-reference-icon" aria-hidden="true"></span>single</a> | Fit one experiment. |
+| <span id="joint-fit"></span><a class="ed-tag ed-tag--workflow" data-ed-tag="fittingMode" data-ed-token="joint" href="../user-guide/glossary/#joint-fit" title="Fit several datasets together"><span class="ed-reference-icon" aria-hidden="true"></span>joint</a> | Fit several experiments together with shared model quantities. |
+| <span id="sequential-fit"></span><a class="ed-tag ed-tag--workflow" data-ed-tag="fittingMode" data-ed-token="sequential" href="../user-guide/glossary/#sequential-fit" title="Fit a scan using the preceding result"><span class="ed-reference-icon" aria-hidden="true"></span>sequential</a> | Fit a scan in order, using the preceding result as the next starting point. |
+| <span id="independent-fit"></span><a class="ed-tag ed-tag--workflow" data-ed-tag="fittingMode" data-ed-token="independent" href="../user-guide/glossary/#independent-fit" title="Fit a scan from common starting values"><span class="ed-reference-icon" aria-hidden="true"></span>independent</a> | Fit each dataset from the same starting model. |
 
 ### Interface
 
 | Label | Meaning |
 | --- | --- |
-| <span id="ai-assistant"></span><a class="ed-tag ed-tag--neutral" data-ed-tag="interface" data-ed-token="assistant" href="../user-guide/glossary/#ai-assistant" title="Uses an AI assistant"><span class="ed-reference-icon" aria-hidden="true"></span>AI assistant</a> | An assistant such as ChatGPT or Claude sets up and fits the project from your request. |
+| <span id="ai-assistant"></span><a class="ed-tag ed-tag--neutral" data-ed-tag="interface" data-ed-token="assistant" href="../user-guide/glossary/#ai-assistant" title="Uses an AI assistant"><span class="ed-reference-icon" aria-hidden="true"></span>AI</a> | An assistant such as ChatGPT or Claude sets up and fits the project from your request. |
 <!-- /experiment-type-tables -->
 
 ## Analysis
