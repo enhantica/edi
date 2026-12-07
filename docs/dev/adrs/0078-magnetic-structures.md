@@ -175,7 +175,9 @@ without computing any of them itself.
   description. Edit Undo restores the previous basis and its fit state together.
   Editing a file in Text keeps the session's parent choices for surviving structures. Replacing a mode basis
   in Text clears that family's old fit starts and relations, and prompts for a new parent if a project structure
-  was selected. Edit Undo restores the previous selection and fit state.
+  was selected. A magnetic matrix row names its moment component through the numbered deltamoment table.
+  Changing that assignment changes the basis even when the matrix numbers stay the same. Edit Undo
+  restores the previous selection and fit state.
   Making a magnetic structure a Crystal removes its magnetic amplitudes and the relations to them and to its
   removed moments and form factors. Distortion families and their fit state stay when the crystal setting has
   the same spatial operations. For a different crystal setting the Kind edit clears the incompatible families

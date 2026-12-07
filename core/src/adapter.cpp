@@ -2772,6 +2772,7 @@ std::vector<std::string> detail::changed_mode_bases(const Structure& before, con
         (frame_changed || old.iso_magnetic_modes.get() != next.iso_magnetic_modes.get() ||
          old.iso_magnetic_mode_matrix.get() != next.iso_magnetic_mode_matrix.get() ||
          old.iso_magnetic_mode_norms.get() != next.iso_magnetic_mode_norms.get() ||
+         !std::ranges::is_permutation(old.iso_delta_moments.get(), next.iso_delta_moments.get()) ||
          old.iso_moments.get() != next.iso_moments.get() ||
          old.magnetic_operations.get() != next.magnetic_operations.get() ||
          old.magnetic_centerings.get() != next.magnetic_centerings.get())) {
