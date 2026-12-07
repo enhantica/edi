@@ -234,7 +234,7 @@ void ParameterItem::refreshStart() {
     // The s.u.'s red and its reasons, after a fit of a free parameter.
     QStringList reasons;
     const std::optional<double> su = parameter_->uncertainty.get();
-    if (own_ == nullptr && parameter_->spec != nullptr && parameter_->free.get() && su.has_value() && std::isfinite(*su) &&
+    if (own_ == nullptr && parameter_->spec != nullptr && isFree() && su.has_value() && std::isfinite(*su) &&
         *su != 0.0) {
         const crysta::DictionaryItem* item = crysta::find_dictionary_item(uid_.toStdString());
         if (item != nullptr && !item->near_zero && std::fabs(*su) > std::fabs(parameter_->value.get())) {
@@ -320,6 +320,7 @@ void ParameterItem::setInstrumentLocked(bool locked) {
     if (instrument_locked_ != locked) {
         instrument_locked_ = locked;
         emit instrumentLockedChanged();
+        if (free_) emit freeChanged();
     }
 }
 
@@ -355,6 +356,10 @@ void ParameterItem::setValue(double value) {
 }
 
 void ParameterItem::setFree(bool free) {
+    if (instrument_locked_) {
+        setLastError(tr("Unlock the instrument to change this refinement selection."));
+        return;
+    }
     // A flag is set only where a fit can vary it; one set before a change that blocked it can still be cleared.
     if (free && !fittable_) {
         setLastError(tr("Cannot be fitted: %1").arg(fit_reason_));
@@ -568,7 +573,7 @@ double ParameterItem::sliderUpper() const {
 
 // A free parameter whose s.u. the last fit could not compute: NaN, or named in the fit's record (crysta's su_undefined).
 bool ParameterItem::suUndefined() const {
-    if (own_ != nullptr || parameter_ == nullptr || !parameter_->free.get()) return false;
+    if (own_ != nullptr || parameter_ == nullptr || !isFree()) return false;
     const std::optional<double> su = parameter_->uncertainty.get();
     if (su.has_value() && std::isnan(*su)) return true;
     if (su.has_value()) return false;

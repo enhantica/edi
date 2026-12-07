@@ -272,9 +272,9 @@ void ParameterRegistry::refreshEstimated(const edi::Project& project) {
     // The items a locked instrument holds (ADR-0129), which the lock and unlock edits change in the same way.
     std::unordered_set<const edi::Parameter*> locked;
     for (const auto& experiment : project.experiments) {
-        if (experiment->instrument_file_locked != "yes") continue;
+        if (!edi::is_instrument_locked(*experiment)) continue;
         for (const edi::Parameter* parameter : const_cast<edi::BraggPdExperiment&>(*experiment).parameters()) {
-            if (edi::locking_item(*experiment, *parameter) != nullptr) locked.insert(parameter);
+            if (edi::instrument_parameter_locked(*experiment, *parameter)) locked.insert(parameter);
         }
     }
     for (ParameterItem* item : items_) {

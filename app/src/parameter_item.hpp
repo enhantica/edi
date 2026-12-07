@@ -120,7 +120,7 @@ class ParameterItem : public QObject {
     void setValue(double value);
     double uncertainty() const { return uncertainty_.value_or(0.0); }
     bool hasUncertainty() const { return uncertainty_.has_value(); }
-    bool isFree() const { return free_; }
+    bool isFree() const { return free_ && !instrument_locked_; }
     void setFree(bool free);
     bool isShared() const { return shared_; }
     bool isSharedFollower() const { return shared_follower_; }

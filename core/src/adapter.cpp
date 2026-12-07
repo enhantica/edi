@@ -7781,12 +7781,12 @@ void refresh_fittability_rule(Project& project);
 void refresh_fittability(Project& project) {
     refresh_fittability_rule(project);
     for (const auto& experiment : project.experiments) {
-        if (experiment->instrument_file_locked != "yes") continue;
+        if (!is_instrument_locked(*experiment)) continue;
         for (Parameter* parameter : experiment->parameters()) {
             if (std::string refusal = lock_refusal(*experiment, *parameter); !refusal.empty()) {
                 parameter->fit_blocker = FitBlocker::Locked;
                 parameter->fit_reason = std::move(refusal);
-                parameter->fit_idle = false;
+                parameter->fit_idle = experiment->instrument_file_locked == "all";
                 parameter->fit_method_idle = false;
             }
         }
@@ -7924,7 +7924,7 @@ std::vector<detail::FullProfRelationDirection> detail::fullprof_relation_directi
     std::vector<const crysta::Parameter*> seeds;
     for (const auto& slot : named_slots(model)) {
         native.emplace(slot.unique_name, slot.parameter);
-        if (slot.parameter->free.get()) {
+        if (effectively_free(*slot.parameter)) {
             native_seeds.push_back(slot.parameter);
             seeds.push_back(&crysta::resolve_unique_name(*converted.project, slot.unique_name));
         }

@@ -4567,7 +4567,7 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     // ADR-0129: the instrument resolution table, used when `peak.resolution_kind` is `table`.
     ItemVec<PeakTableRow> peak_table;
     // ADR-0129: the instrument file the resolution came from, empty without one, and exactly the items it supplied.
-    // While `instrument_file_locked` is `yes` those items cannot be edited or freed.
+    // A source lock holds its listed items. A manual lock holds all instrument terms except zero offsets.
     std::string instrument_file_name;
     std::string instrument_file_format;
     std::string instrument_file_bank;
@@ -6926,37 +6926,23 @@ inline bool is_zero_offset_tag(std::string_view tag) {
            tag == "_instrument.calib_d_to_tof_thermal_offset";
 }
 
-// ADR-0129: the row of a locked instrument file that supplied `parameter`, or null when nothing locks it. The lock
-// covers exactly the file's listed items, matched by the parameter's written tag; a zero offset never.
-inline const InstrumentFileItem* locking_item(const ExperimentBase& experiment, const Parameter& parameter) {
-    if (experiment.instrument_file_locked != "yes" || parameter.spec == nullptr || parameter.spec->edi_names.empty()) {
-        return nullptr;
-    }
-    const std::string_view tag = parameter.spec->edi_names[0];
-    if (is_zero_offset_tag(tag)) return nullptr;
-    for (const auto& row : experiment.instrument_file_items) {
-        if (row->tag.value() == tag) return row.get();
-    }
-    return nullptr;
+inline bool is_instrument_locked(const ExperimentBase& experiment) {
+    return experiment.instrument_file_locked == "yes" || experiment.instrument_file_locked == "all";
 }
 
-// Why an edit of `parameter` is refused by its experiment's instrument file; empty when it is not locked.
-inline std::string lock_refusal(const ExperimentBase& experiment, const Parameter& parameter) {
-    if (const InstrumentFileItem* item = locking_item(experiment, parameter); item != nullptr) {
-        if (experiment.instrument_file_name.empty()) {
-            return item->tag.value() + " is locked with the instrument; unlock the instrument to change it";
-        }
-        return item->tag.value() + " is locked by the instrument file " + experiment.instrument_file_name +
-               "; unlock the file to change it";
-    }
-    return {};
+bool instrument_parameter_locked(const ExperimentBase& experiment, const Parameter& parameter);
+std::string lock_refusal(const ExperimentBase& experiment, const Parameter& parameter);
+
+inline bool effectively_free(const Parameter& parameter) {
+    const auto* experiment = parameter.category.experiment();
+    return parameter.free.get() && (experiment == nullptr || !instrument_parameter_locked(*experiment, parameter));
 }
 
 // Why a change of the peak profile is refused: a locked instrument's values live in the profile's slots, and another
 // profile would drop or reinterpret them under the lock. Empty when the instrument is not locked.
 inline std::string profile_lock_refusal(const ExperimentBase& experiment) {
-    if (experiment.instrument_file_locked != "yes") return {};
-    if (experiment.instrument_file_name.empty()) {
+    if (!is_instrument_locked(experiment)) return {};
+    if (experiment.instrument_file_name.empty() || experiment.instrument_file_locked == "all") {
         return "the peak profile is locked with the instrument; unlock the instrument to change it";
     }
     return "the peak profile is locked by the instrument file " + experiment.instrument_file_name +
@@ -7209,6 +7195,7 @@ inline std::vector<Parameter*> ExperimentBase::free_parameters() {
     canonicalize_peak_specs(peak);
     require_peak_slots_fit_type(*this);
     std::vector<Parameter*> out = detail::free_of(parameters());
+    std::erase_if(out, [this](const Parameter* parameter) { return instrument_parameter_locked(*this, *parameter); });
     // The limit angle is a descriptor (ADR-0053), known by its slot whatever it carries.
     if (peak.asym_beba_limit) {
         std::erase(out, &*peak.asym_beba_limit);
@@ -7292,6 +7279,11 @@ inline std::vector<Parameter*> Project::free_parameters() {
         }
     }
     for (const std::shared_ptr<BraggPdExperiment>& experiment : experiments) {
+        if (is_instrument_locked(*experiment)) {
+            for (const Parameter* parameter : experiment->parameters()) {
+                if (instrument_parameter_locked(*experiment, *parameter)) idle.push_back(parameter);
+            }
+        }
         if (experiment->peak.asym_beba_limit) {  // a fixed setting, known by its slot
             idle.push_back(&*experiment->peak.asym_beba_limit);
         }

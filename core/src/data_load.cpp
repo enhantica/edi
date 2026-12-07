@@ -108,7 +108,7 @@ std::vector<EssentialValue> essential_values(const ExperimentBase& experiment) {
     // A value a locked instrument file supplied names the file (ADR-0129), so the popup shows it filled, for an OK.
     // Once unlocked the value is the user's to change, whatever the file said, so it is asked like any other.
     const auto source = [&experiment](const char* item) {
-        if (experiment.instrument_file_name.empty() || experiment.instrument_file_locked != "yes") return std::string();
+        if (experiment.instrument_file_name.empty() || !is_instrument_locked(experiment)) return std::string();
         const std::string tag = edi_name(item);
         for (const auto& row : experiment.instrument_file_items) {
             if (row->tag.value() == tag) return experiment.instrument_file_name;
@@ -222,7 +222,7 @@ std::string value_write_refusal(const Project* project, const ValueWrites& write
         }
         if (project == nullptr) continue;
         for (const auto& experiment : project->experiments) {
-            if (experiment->instrument_file_locked != "yes") continue;
+            if (!is_instrument_locked(*experiment)) continue;
             auto& held = const_cast<std::remove_cvref_t<decltype(*experiment)>&>(*experiment);
             const std::vector<Parameter*> owned = held.parameters();
             if (std::find(owned.begin(), owned.end(), parameter) == owned.end()) continue;

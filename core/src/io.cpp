@@ -2343,8 +2343,8 @@ void read_instrument_resolution(const Block& block, ExperimentBase& experiment, 
     if (const std::string* bank = block.find("_instrument_file.bank")) experiment.instrument_file_bank = *bank;
     if (const std::string* note = block.find("_instrument_file.note")) experiment.instrument_file_note = *note;
     if (const std::string* locked = block.find("_instrument_file.locked")) {
-        if (*locked != "yes" && *locked != "no") {
-            fail_schema(where, "unknown-token", "_instrument_file.locked '" + *locked + "' is not yes or no");
+        if (*locked != "yes" && *locked != "no" && *locked != "all") {
+            fail_schema(where, "unknown-token", "_instrument_file.locked '" + *locked + "' is not yes, no or all");
         }
         experiment.instrument_file_locked = *locked;
     }

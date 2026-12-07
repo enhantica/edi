@@ -1338,25 +1338,47 @@ std::vector<OptionalParameter*> instrument_corrections(ExperimentBase& experimen
             &experiment.instrument.correction_calib_d_to_tof_linear, &experiment.instrument.correction_calib_d_to_tof_quadratic, &experiment.instrument.correction_calib_d_to_tof_thermal_offset, &experiment.instrument.correction_calib_d_to_tof_thermal_linear, &experiment.instrument.correction_calib_d_to_tof_thermal_reciprocal, &experiment.instrument.correction_calib_crossover_position, &experiment.instrument.correction_calib_crossover_width};
 }
 
+bool instrument_parameter_locked(const ExperimentBase& experiment, const Parameter& parameter) {
+    if (!is_instrument_locked(experiment) || parameter.spec == nullptr || parameter.spec->edi_names.empty()) {
+        return false;
+    }
+    const std::string_view tag = parameter.spec->edi_names[0];
+    if (is_zero_offset_tag(tag)) return false;
+    if (experiment.instrument_file_locked == "all") {
+        return tag != "_instrument_correction.calib_d_to_tof_thermal_offset" &&
+               (tag.starts_with("_peak.") || tag.starts_with("_instrument.") ||
+                tag.starts_with("_peak_correction.") || tag.starts_with("_instrument_correction.")) &&
+               is_instrument_item(*parameter.spec);
+    }
+    return std::any_of(experiment.instrument_file_items.begin(), experiment.instrument_file_items.end(),
+                       [&](const auto& row) { return row->tag.value() == tag; });
+}
+
+std::string lock_refusal(const ExperimentBase& experiment, const Parameter& parameter) {
+    if (!instrument_parameter_locked(experiment, parameter)) return {};
+    const std::string tag = tag_of(parameter);
+    if (experiment.instrument_file_name.empty() || experiment.instrument_file_locked == "all") {
+        return tag + " is locked with the instrument; unlock the instrument to change it";
+    }
+    return tag + " is locked by the instrument file " + experiment.instrument_file_name +
+           "; unlock the file to change it";
+}
+
 void lock_instrument(ExperimentBase& experiment) {
-    std::set<std::string> listed;
-    for (const auto& row : experiment.instrument_file_items) listed.insert(row->tag.value());
-    // Without a file the lock lists the experiment's own instrument terms, refreshed at each lock.
-    const bool own = experiment.instrument_file_name.empty();
-    std::vector<std::shared_ptr<InstrumentFileItem>> items;
-    for (Parameter* parameter : instrument_parameters(experiment)) {
-        const std::string tag = tag_of(*parameter);
-        if (zero_offset(tag) || (!own && !listed.contains(tag))) continue;
-        parameter->free = false;
-        if (own) {
+    // Keep the fit selection and the original source inventory for Unlock and export.
+    if (experiment.instrument_file_name.empty()) {
+        std::vector<std::shared_ptr<InstrumentFileItem>> items;
+        for (const Parameter* parameter : instrument_parameters(experiment)) {
+            const std::string tag = tag_of(*parameter);
+            if (zero_offset(tag)) continue;
             auto row = std::make_shared<InstrumentFileItem>();
             row->tag = tag;
             row->value = number(parameter->value.get());
             items.push_back(std::move(row));
         }
+        experiment.instrument_file_items.assign(std::move(items));
     }
-    if (own) experiment.instrument_file_items.assign(std::move(items));
-    experiment.instrument_file_locked = "yes";
+    experiment.instrument_file_locked = "all";
 }
 
 std::vector<InstrumentTerm> instrument_terms(ExperimentBase& experiment) {

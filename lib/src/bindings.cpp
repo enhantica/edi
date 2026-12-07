@@ -2901,9 +2901,14 @@ NB_MODULE(_edi, m) {
                 p.start_uncertainty = start_uncertainty;
             })
         .def_prop_rw(
-            "free", [](const edi::Parameter& p) { return p.free.get(); },
+            "free", [](const edi::Parameter& p) { return edi::effectively_free(p); },
             [](edi::Parameter& p, bool free) {
                 refuse_detached(p);
+                if (const auto* experiment = p.category.experiment()) {
+                    if (const auto refusal = edi::lock_refusal(*experiment, p); !refusal.empty()) {
+                        throw std::invalid_argument(refusal);
+                    }
+                }
                 (void)dependence_now(p);  // the marks as the relations are now
                 fittability_now(p);       // and as the fit rule is now (ADR-0053)
                 if (const std::string refusal = edi::free_refusal(p); free && !refusal.empty()) {
@@ -2972,7 +2977,7 @@ NB_MODULE(_edi, m) {
             if (!shown.units.empty()) {
                 text += " " + shown.units;
             }
-            return text + (p.free.get() ? " (free=True)>" : " (free=False)>");
+            return text + (edi::effectively_free(p) ? " (free=True)>" : " (free=False)>");
         });
 
     nb::class_<edi::AtomSite> atom_site(m, "AtomSite", nb::is_weak_referenceable());
@@ -4410,7 +4415,7 @@ NB_MODULE(_edi, m) {
             "What reading the instrument file converted (a MAUD asymmetry to S/L, D/L), or None.")
         .def_prop_rw(
             "instrument_locked",
-            [](const edi::ExperimentBase& self) { return self.instrument_file_locked == "yes"; },
+            [](const edi::ExperimentBase& self) { return edi::is_instrument_locked(self); },
             [](edi::ExperimentBase& self, bool locked) {
                 if (locked) {
                     edi::lock_instrument(self);

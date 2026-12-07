@@ -856,7 +856,7 @@ void ExperimentViewModel::sync() {
     update(absorption_type_, QString::fromStdString(experiment_.absorption.type.value_or("none")),
            &ExperimentViewModel::absorptionTypeChanged);
     update(instrument_file_, QString::fromStdString(experiment_.instrument_file_name), &ExperimentViewModel::instrumentFileChanged);
-    update(instrument_lock_, QString(experiment_.instrument_file_locked == "yes" ? "locked" : "unlocked"),
+    update(instrument_lock_, QString(edi::is_instrument_locked(experiment_) ? "locked" : "unlocked"),
            &ExperimentViewModel::instrumentFileChanged);
     update(resolution_table_, experiment_.peak.resolution_kind == "table", &ExperimentViewModel::instrumentFileChanged);
     {
