@@ -121,12 +121,16 @@ std::vector<Instrument> instruments(const Source& file) {
     // MAUD declares the 2θ offset on the Instrument and on its AngularDisalignment, and each angular calibration reads
     // only its own (Instrument.getCorrectedCoordinate, AngularDisalignment.calibrateX): a name both may declare is
     // kept with its owning object, `name@object`, when a subordinate object's markers enclose it.
-    std::vector<std::string> objects;  // the open object markers, outermost first
+    struct OpenObject {
+        std::string name;
+        std::size_t first_instrument;
+    };
+    std::vector<OpenObject> objects;
     std::size_t instrument_depth = 0;
     const auto owned = [&](const std::string& tag) {
         if (!inside || objects.size() <= instrument_depth) return tag;
         if (tag != "_riet_par_2-theta_offset" && tag != "_inst_ang_calibration_coeff") return tag;
-        return tag + "@" + objects.back();
+        return tag + "@" + objects.back().name;
     };
     // MAUD brackets each object separately (XRDcat): an object closes before its parent does, under its own name.
     const auto marker_name = [&](std::size_t i, std::string_view prefix) { return lower(marker_rest(file, i, prefix)); };
@@ -139,6 +143,26 @@ std::vector<Instrument> instruments(const Source& file) {
             out.back().error_line = line;
         }
     };
+    const auto object_error = [&](const OpenObject& object, const std::string& what, std::size_t line) {
+        for (std::size_t k = object.first_instrument; k < out.size(); ++k) {
+            if (!out[k].error.empty()) continue;
+            out[k].error = what;
+            out[k].error_line = line;
+        }
+    };
+    const auto check_open_objects = [&](std::size_t line, std::string_view boundary) {
+        if (inside && objects.size() > instrument_depth) {
+            record_error("the object '" + objects.back().name + "' is not closed before the instrument ends", line);
+        }
+        if (inside && rooted) {
+            record_error("the Instrument's object is not closed before the " + std::string(boundary) + " ends", line);
+        }
+        if (!objects.empty()) {
+            const auto& outer = objects.front();
+            object_error(outer, "the object '" + outer.name + "' is not closed before the " + std::string(boundary) + " ends",
+                         line);
+        }
+    };
     for (std::size_t i = 0; i < file.lines.size(); ++i) {
         if (line_starts(file, i, "#end_subordinateObject_")) {
             close_loop();
@@ -148,35 +172,43 @@ std::vector<Instrument> instruments(const Source& file) {
             // stands in) ends it, and any other close names the innermost open object.
             const std::string name = marker_name(i, "#end_subordinateObject_");
             const auto out_of_order = [&] {
-                record_error("#end_subordinateObject_" + name + " closes while the object '" + objects.back() +
-                                 "' is open",
-                             i);
+                const auto& open = objects.back();
+                const std::string what = "#end_subordinateObject_" + name + " closes while the object '" + open.name +
+                                         "' is open";
+                if (inside && objects.size() > instrument_depth) record_error(what, i);
+                object_error(open, what, i);
             };
             if (inside && name == "diffraction instrument") {
-                if (objects.size() > instrument_depth) out_of_order();
-                if (!objects.empty() && objects.back() == name) objects.pop_back();
+                if (objects.size() > instrument_depth) {
+                    out_of_order();
+                    continue;
+                }
+                if (!objects.empty() && objects.back().name == name) objects.pop_back();
                 inside = false;
                 ended_by_close = true;
                 continue;
             }
             if (!inside && name == "diffraction instrument" && ended_by_close &&
-                (objects.empty() || objects.back() != name)) {
+                (objects.empty() || objects.back().name != name)) {
                 instrument_error("#end_subordinateObject_Diffraction Instrument closes no open Instrument", i);
                 continue;
             }
-            if (inside && objects.empty()) {
+            if (objects.empty()) {
                 record_error("#end_subordinateObject_" + name + " closes no open object", i);
-            } else if (inside && objects.back() != name) {
+                continue;
+            }
+            if (objects.back().name != name) {
                 out_of_order();
+                continue;
             }
             if (inside && objects.size() <= instrument_depth) inside = false;
-            if (!objects.empty()) objects.pop_back();
+            objects.pop_back();
             continue;
         }
         if (line_starts(file, i, "#subordinateObject_")) {
             close_loop();
             close_item();
-            objects.push_back(marker_name(i, "#subordinateObject_"));
+            objects.push_back({marker_name(i, "#subordinateObject_"), out.size()});
             if (inside) out.back().marked = true;
             continue;
         }
@@ -185,10 +217,7 @@ std::vector<Instrument> instruments(const Source& file) {
             if (opens_block(cif)) {
                 close_loop();
                 close_item();
-                if (inside && objects.size() > instrument_depth) {
-                    record_error("the object '" + objects.back() + "' is not closed before the instrument ends", i);
-                }
-                if (inside && rooted) record_error("the Instrument's object is not closed before the block ends", i);
+                check_open_objects(i, "block");
                 inside = false;
                 ended_by_close = false;
                 objects.clear();
@@ -221,19 +250,19 @@ std::vector<Instrument> instruments(const Source& file) {
                     const bool same_object = inside && instrument_depth > 0 && objects.size() >= instrument_depth;
                     if (same_object) {
                         record_error("a second _diffrn_measurement_device is declared before the object '" +
-                                         objects[instrument_depth - 1] + "' holding this instrument closes",
+                                         objects[instrument_depth - 1].name + "' holding this instrument closes",
                                      i);
                     }
                     out.push_back({});
                     if (same_object) {
-                        out.back().error = "the object '" + objects[instrument_depth - 1] +
+                        out.back().error = "the object '" + objects[instrument_depth - 1].name +
                                            "' already holds an instrument; this is a second _diffrn_measurement_device";
                         out.back().error_line = i;
                     }
                     out.back().start = i;
                     inside = true;
                     instrument_depth = objects.size();
-                    rooted = !objects.empty() && objects.back() == "diffraction instrument";
+                    rooted = !objects.empty() && objects.back().name == "diffraction instrument";
                     ended_by_close = false;
                 }
                 declare(owned(token), i);
@@ -261,12 +290,8 @@ std::vector<Instrument> instruments(const Source& file) {
     }
     close_loop();
     close_item();
-    // An instrument that ends with an object of its own still open lost that object's close.
     const std::size_t last = file.lines.empty() ? 0 : file.lines.size() - 1;
-    if (inside && objects.size() > instrument_depth) {
-        record_error("the object '" + objects.back() + "' is not closed before the instrument ends", last);
-    }
-    if (inside && rooted) record_error("the Instrument's object is not closed before the file ends", last);
+    check_open_objects(last, "file");
     return out;
 }
 
