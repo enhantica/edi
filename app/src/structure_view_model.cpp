@@ -65,9 +65,8 @@ std::vector<std::array<std::string, 3>> rotational_modes_of(const edi::Structure
     return out;
 }
 
-bool has_mode_family(const edi::Structure& structure, std::string_view type) {
-    return std::any_of(structure.mode_amplitudes.begin(), structure.mode_amplitudes.end(),
-                       [type](const auto& row) { return row->type() == type; });
+bool has_mode_family(const edi::Structure& structure, std::string_view token) {
+    return std::ranges::find(structure.mode_families, token) != structure.mode_families.end();
 }
 
 std::vector<edi::Category> shown_categories(edi::Structure& structure) {
@@ -94,8 +93,8 @@ std::vector<edi::Category> shown_categories(edi::Structure& structure) {
             categories.push_back({"space_group_symop_magn_operation", true, structure.magnetic->operations.size()});
         categories.push_back({"space_group_magn_symbols"});
     }
-    // Imported rotational modes are listed, not fitted.
-    if (edi::structure_mode_based(structure)) {
+    // Held rotations describe the displacements and are listed with them.
+    if (has_mode_family(structure, "displ")) {
         const std::size_t rotational = rotational_modes_of(structure).size();
         if (rotational > 0) categories.push_back({"iso_rotationalmode", true, rotational});
     }
@@ -121,11 +120,13 @@ std::vector<std::string> hidden_categories(const edi::Structure& structure) {
     for (const char* id : {"atom_site", "atom_site_aniso", "atom_site_moment"}) {
         if (edi::structure_page_hides(structure, id)) hidden.emplace_back(id);
     }
-    for (const char* type : {"magnetic", "displacive", "occupancy", "strain"}) {
-        if (!has_mode_family(structure, type))
-            hidden.emplace_back(std::string("iso_") + type + "mode");
+    static constexpr std::pair<const char*, const char*> mode_categories[] = {
+        {"displ", "iso_displacivemode"}, {"occ", "iso_occupancymode"}, {"strain", "iso_strainmode"},
+        {"mag", "iso_magneticmode"}, {"displ", "iso_rotationalmode"},
+    };
+    for (const auto& [token, category] : mode_categories) {
+        if (!has_mode_family(structure, token)) hidden.emplace_back(category);
     }
-    if (!edi::structure_mode_based(structure)) hidden.emplace_back("iso_rotationalmode");
     return hidden;
 }
 }  // namespace
