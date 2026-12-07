@@ -476,6 +476,11 @@ std::vector<Token> tokenize(const std::string& text, const std::string& where, b
                 fail_syntax(where, "unterminated-text-field",
                             cif_line_prefix(text, opened) + "unterminated ; text field");
             }
+            // White space separates the closing `;` from what follows (CIF 1.1 and 2.0).
+            if (strict && index < size && !is_space(text[index])) {
+                fail_syntax(where, "values-run-together",
+                            cif_line_prefix(text, index) + "a value runs into the end of its text field");
+            }
             tokens.push_back({token, true, opened, index});
             continue;
         }
