@@ -579,6 +579,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The arms of k's star for structure `index`, k first, one per ±k; empty when k does not read.
     Q_INVOKABLE QStringList magneticArms(int index, const QString& k) const;
     Q_INVOKABLE QStringList magneticStoredMembers(int index) const;
+    Q_INVOKABLE QVariantMap magneticAnalysisInput(int index) const;
     // Whether a magnetic group or k-vector search is running on its worker (the fast replay waits for it).
     bool magneticSearchRunning() const;
     // Finds the magnetic groups the propagation vectors `members` allow for structure `index` (one k, or several arms

@@ -20,7 +20,11 @@ SideBarGroup {
     // The popup this group opens (MagneticPopup), declared on the page.
     property Component popupComponent: null
 
-    readonly property bool crystal: structure !== null && !structure.magnetic
+    readonly property int parentIndex: {
+        if (project === null || structure === null || project.structures.count === 0)
+            return -1;
+        return structure.magnetic ? project.magneticAnalysisInput(project.currentStructureIndex).parent : project.currentStructureIndex;
+    }
 
     readonly property string openKey: "Tools:magnetic_analysis"
     pinKey: openKey
@@ -39,20 +43,23 @@ SideBarGroup {
             width: parent.width
             wrapMode: Text.Wrap
             color: EaStyle.Colors.themeForegroundMinor
-            text: group.crystal ? qsTr("The magnetic space groups of this structure for a propagation vector k, to add as magnetic structures.") : qsTr("Choose the Crystal structure a magnetic structure came from to analyse it.")
+            text: group.parentIndex >= 0 ? qsTr("Find magnetic space groups of the crystal for the selected propagation vectors.") : qsTr("Load the matching Crystal parent to analyse this magnetic structure.")
         }
         EaElements.SideBarButton {
             objectName: "spaceGroup.magneticAnalysis"
             wide: true  // the row to itself, as the sidebar's other single actions
-            enabled: group.crystal && group.project !== null && group.popupComponent !== null
+            enabled: group.parentIndex >= 0 && group.popupComponent !== null
             fontIcon: "ed:magnetic-form-factors"
             text: qsTr("Magnetic symmetry analysis…")
             onClicked: {
+                const input = group.project.magneticAnalysisInput(group.project.currentStructureIndex);
+                if (input.parent < 0)
+                    return;
                 const popup = group.popupComponent.createObject(Overlay.overlay, {
                     project: group.project,
-                    structureIndex: group.project.currentStructureIndex,
-                    initialMembers: group.project.magneticStoredMembers(group.project.currentStructureIndex),
-                    structure: group.structure
+                    structureIndex: input.parent,
+                    initialMembers: input.members,
+                    structure: group.project.structureAt(input.parent)
                 }) as MagneticPopup;
                 popup.open();
             }

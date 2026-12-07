@@ -89,6 +89,9 @@ MagneticCandidateGraph magnetic_candidate_graph(const Structure& parent, const s
 /// Throws std::invalid_argument with crysta's message for a k it does not read.
 std::vector<std::string> magnetic_star_arms(const Structure& parent, const std::string& k);
 
+/// Whether a loaded magnetic child names this crystal's setting and its transformed cell.
+bool magnetic_child_matches_parent(const Structure& child, const Structure& parent);
+
 /// One symmetry mode of a Magnetic structure (ADR-0078), its amplitude derived from the current
 /// moments.
 struct SymmetryModeRow {

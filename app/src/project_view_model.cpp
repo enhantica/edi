@@ -5054,6 +5054,58 @@ QStringList ProjectViewModel::magneticStoredMembers(int index) const {
     return out;
 }
 
+QVariantMap ProjectViewModel::magneticAnalysisInput(int index) const {
+    const int count = static_cast<int>(project_->structures.size());
+    const auto result = [](int parent, const QStringList& members = {}) {
+        return QVariantMap{{QStringLiteral("parent"), parent},
+                           {QStringLiteral("members"), members}};
+    };
+    if (index < 0 || index >= count) return result(-1);
+    const auto structure = [this](int i) -> const edi::Structure& {
+        return *project_->structures[static_cast<std::size_t>(i)];
+    };
+    const auto matches = [&](int child, int parent) {
+        try {
+            return child != parent &&
+                   edi::magnetic_child_matches_parent(structure(child), structure(parent));
+        } catch (const std::invalid_argument&) {
+            return false;
+        }
+    };
+    const auto members_from = [&](int child, int parent) {
+        QStringList members;
+        for (const auto& vector : structure(child).magnetic->propagation_vectors) {
+            const QString written = QString::fromStdString(vector.second);
+            const auto arms = magneticArms(parent, written);
+            members.push_back(arms.isEmpty() ? written : arms.front());
+        }
+        return members;
+    };
+    if (edi::structure_magnetic(structure(index))) {
+        int parent = -1;
+        for (int i = 0; i < count; ++i) {
+            if (!matches(index, i)) continue;
+            if (parent >= 0) return result(-1);
+            parent = i;
+        }
+        return parent < 0 ? result(-1) : result(parent, members_from(index, parent));
+    }
+    const int selected = currentStructureIndex();
+    if (selected >= 0 && selected < count && matches(selected, index)) {
+        return result(index, members_from(selected, index));
+    }
+    const QStringList stored = magneticStoredMembers(index);
+    if (!stored.isEmpty()) return result(index, stored);
+    QStringList inherited;
+    for (int i = 0; i < count; ++i) {
+        if (!matches(i, index)) continue;
+        const QStringList candidate = members_from(i, index);
+        if (!inherited.isEmpty() && inherited != candidate) return result(index);
+        inherited = candidate;
+    }
+    return result(index, inherited);
+}
+
 QStringList ProjectViewModel::magneticArms(int index, const QString& k) const {
     QStringList out;
     if (index < 0 || index >= static_cast<int>(project_->structures.size())) return out;

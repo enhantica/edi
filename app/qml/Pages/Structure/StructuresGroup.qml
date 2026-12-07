@@ -155,10 +155,11 @@ SideBarGroup {
                             // An atom-based Crystal structure opens the magnetic popup (edi ADR-0078); Cancel changes
                             // nothing.
                             if (index === 1) {
+                                const input = group.project.magneticAnalysisInput(row.index);
                                 const popup = magneticPopupComponent.createObject(Overlay.overlay, {
                                     project: group.project,
-                                    structureIndex: row.index,
-                                    initialMembers: group.project.magneticStoredMembers(row.index),
+                                    structureIndex: input.parent,
+                                    initialMembers: input.members,
                                     structure: structure
                                 }) as AppDialog;
                                 popup.open();

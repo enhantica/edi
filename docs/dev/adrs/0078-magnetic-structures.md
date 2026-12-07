@@ -128,11 +128,16 @@ without computing any of them itself.
   the whole Add, naming the reason.
   Add reuses the graph's order parameters. The worker builds the children, checks magnetic intensities and validates
   their constraints on a project snapshot. The application checks that snapshot before publishing the batch.
+- **Analysis from a loaded magnetic file.** The Structure Tools action finds the crystal whose setting, elements and
+  cell match the file's parent record and child transform. It opens analysis on that crystal with the file's vectors
+  in order. Crystal → Magnetic takes the same vectors from the selected matching child, or from the matching files
+  when they agree and the crystal has no vectors of its own.
 - **Magnetic analysis toolbar.** The first line holds the structure and sites, a read-only cell field for the
   selected vectors, and the arms selector and vector fields together with Remove and Add at the end. A single
   vector uses `k`. A set names its fields `k1`, `k2`, and so on. Every special-point field includes its star
   letter. The second line holds the levels, net moment, isotropy and starting-moment controls, followed by the
   graph/list toggle. The parent grey group card shows two lines.
+  The Symmetry modes table shows each mode's Fourier support in its k column, beside the site and amplitude.
 - **The irreps on the cards** (2026-11-30, the owner's direction of the same day). Every card of the magnetic popup
   carries a third line: the irrep of the little group on the arm ±k and the order-parameter direction (`mΓ1⁺ (a)`)
   the group is the isotropy subgroup of, or, greyed, why it is none: the irreps it needs together (`needs mΓ5⁺ ⊕ mΓ7⁺`), the one it sits inside, or the missing arm by name (`only with k2`). A coupled order parameter puts each

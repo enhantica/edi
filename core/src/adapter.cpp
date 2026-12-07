@@ -12751,6 +12751,63 @@ std::vector<std::string> magnetic_star_arms(const Structure& parent, const std::
     return crysta::star_of(crysta::symmetry_group(to_crysta_structure(parent)), k);
 }
 
+bool magnetic_child_matches_parent(const Structure& child, const Structure& parent) {
+    const auto& declared = child.magnetic->parent;
+    if (!structure_magnetic(child) || structure_magnetic(parent) || declared.derived == "true" ||
+        declared.name_h_m_alt.empty() || child.magnetic->propagation_vectors.empty()) {
+        return false;
+    }
+    const auto transform = crysta::parse_setting_transform(
+        declared.child_transform_pp_abc.empty() ? "a,b,c;0,0,0" : declared.child_transform_pp_abc);
+    if (!transform) return false;
+    const auto setting = crysta::parent_group_of(to_crysta_structure(child, StructureModes::None));
+    const auto candidate = resolve_group(parent);
+    if (setting.it_number != candidate.it_number ||
+        setting.coord_system_code != candidate.coord_system_code ||
+        (!declared.it_number.empty() &&
+         declared.it_number != std::to_string(candidate.it_number))) {
+        return false;
+    }
+    const auto elements = [](const Structure& structure) {
+        std::set<std::string> types;
+        for (const auto& site : structure.atom_sites) {
+            if (site->occupancy.value.get() > 0) types.insert(site->type_symbol.value());
+        }
+        return types;
+    };
+    if (elements(child) != elements(parent)) return false;
+
+    const auto tensor = [](const Structure& structure) {
+        const auto metric = crysta::CellMetric::from_cell(completed_cell(structure));
+        const auto [a, b, c] = metric.lengths();
+        const auto [alpha, beta, gamma] = metric.angles_deg();
+        constexpr double rad = std::numbers::pi / 180;
+        const double ab = a * b * std::cos(gamma * rad);
+        const double ac = a * c * std::cos(beta * rad);
+        const double bc = b * c * std::cos(alpha * rad);
+        return std::array<double, 9>{a * a, ab, ac, ab, b * b, bc, ac, bc, c * c};
+    };
+    const auto parent_metric = tensor(parent);
+    const auto child_metric = tensor(child);
+    for (std::size_t i = 0; i < 3; ++i) {
+        for (std::size_t j = i; j < 3; ++j) {
+            double carried = 0;
+            for (std::size_t m = 0; m < 3; ++m) {
+                for (std::size_t n = 0; n < 3; ++n) {
+                    carried += transform->basis[3 * m + i] * parent_metric[3 * m + n] *
+                               transform->basis[3 * n + j];
+                }
+            }
+            // Compare against the lengths of both child axes so a rounded right angle has the same
+            // tolerance.
+            if (std::abs(carried - child_metric[3 * i + j]) >
+                1e-3 * std::sqrt(child_metric[4 * i] * child_metric[4 * j]))
+                return false;
+        }
+    }
+    return true;
+}
+
 std::vector<SymmetryModeRow> symmetry_modes(const Structure& structure) {
     const crysta::SymmetryModes modes = crysta::magnetic_modes(to_crysta_structure(structure));
     std::vector<SymmetryModeRow> out;
