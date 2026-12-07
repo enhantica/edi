@@ -1608,15 +1608,16 @@ std::vector<std::pair<std::string, std::string>> moved_tch_terms(const Block& bl
         {"broad_lorentz_x", &experiment.peak.broad_lorentz_x, "strain_lorentz"},
         {"broad_lorentz_y", &experiment.peak.broad_lorentz_y, "size_lorentz"},
     }};
-    if (crysta::experiment_schema_version(block.require("_edi.schema_version", where)) >= 5 ||
+    if (experiment.effective_beam_mode() != BeamModeEnum::CONSTANT_WAVELENGTH ||
+        experiment.sample_broadening.empty() ||
+        crysta::experiment_schema_version(block.require("_edi.schema_version", where)) >= 5 ||
         block.loop_with(detail::microstructure_structure_id_tag()) != nullptr) {
         return out;
     }
     for (const auto& [old_name, now, new_name] : kinds) {
         const std::string* token = block.find(std::string("_instrument_profile.") + old_name);
         if (token == nullptr || !*now || (*now)->value.get() != 0. || (*now)->free.get()) continue;
-        const Parameter declared = parse_parameter(*token, where);
-        if (declared.value.get() != 0. || declared.free.get()) out.emplace_back(old_name, new_name);
+        out.emplace_back(old_name, new_name);
     }
     return out;
 }
@@ -1706,6 +1707,7 @@ void group_legacy_isotropic(Project& project, const LegacyTerms& legacy) {
         std::set<std::string> dependent;
         const std::size_t declared = project.constraints.size();
         for (std::size_t c = 0; c < declared; ++c) {
+            if (!project.constraints[c]->enabled.get()) continue;
             const std::string text = project.constraints[c]->expression.value();
             const auto target = term_of.find(lhs_of(text));
             if (target == term_of.end()) continue;
@@ -3432,7 +3434,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         // they become the phases' isotropic Lorentzian terms. A schema-5 file's X and Y are instrument terms and
         // stay, whether or not a phase has a model.
         if (crysta::experiment_schema_version(block.require("_edi.schema_version", where)) < 5 && block.loop_with(sb + "structure_id") == nullptr) {
-            move_tch_lorentz(experiment, nullptr, [](const std::string&) {});
+            move_tch_lorentz(experiment, nullptr, [](const std::string&) {}, true);
         }
         try {
             settle_isotropic_models(experiment);

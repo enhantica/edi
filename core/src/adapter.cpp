@@ -9914,7 +9914,8 @@ void drop_unused_microstructure_rows(ExperimentBase& experiment) {
 }
 
 std::vector<std::pair<std::string, std::string>> move_tch_lorentz(ExperimentBase& experiment, Project* project,
-                                                                 const std::function<void(const std::string&)>& on_kept) {
+                                                                 const std::function<void(const std::string&)>& on_kept,
+                                                                 bool preserve_fixed_zero) {
     std::vector<std::pair<std::string, std::string>> moved;
     if (experiment.effective_beam_mode() != BeamModeEnum::CONSTANT_WAVELENGTH || experiment.linked_structures.empty()) {
         return moved;
@@ -9942,7 +9943,7 @@ std::vector<std::pair<std::string, std::string>> move_tch_lorentz(ExperimentBase
     };
     for (const Kind& kind : kKinds) {
         OptionalParameter& source = experiment.peak.*kind.from;
-        if (!source || (source->value.get() == 0. && !source->free.get())) continue;
+        if (!source || (!preserve_fixed_zero && source->value.get() == 0. && !source->free.get())) continue;
         // X tan θ and Y / cos θ add to every phase's Lorentzian strain and size, which read the same way, so each
         // phase's term takes their sum. A phase whose model of that kind reads no isotropic term cannot hold it, so
         // the term stays an instrument term, named through `on_kept` (or refused without it). FullProf's platelet and

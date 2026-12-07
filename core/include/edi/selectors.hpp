@@ -304,7 +304,7 @@ void drop_unused_microstructure_rows(ExperimentBase& experiment);
 // old and new term name (`broad_lorentz_x` and `broad_lorentz_strain`, `broad_lorentz_y` and `broad_lorentz_size`).
 std::vector<std::pair<std::string, std::string>> move_tch_lorentz(
     ExperimentBase& experiment, Project* project = nullptr,
-    const std::function<void(const std::string&)>& on_kept = {});
+    const std::function<void(const std::string&)>& on_kept = {}, bool preserve_fixed_zero = false);
 // A Uniaxial's axis [h k l] as every edi entry point admits it (file, FullProf and GSAS-II imports, the app's cell,
 // Python): three integers, not all zero, each at most kPreferredOrientationAxisBound in magnitude, kept as written.
 // crysta's own reader and model apply the same rule (crysta::admit_axis). Throws std::invalid_argument naming why.
