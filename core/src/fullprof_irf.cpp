@@ -678,8 +678,7 @@ Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_
     if (!table.empty()) {
         // The table's axis is declared by N_POINTS (CrysFML's writer, µs) or by a column heading among the comment
         // lines between the list and the bank's record before it, as FullProf's template and edi's writer head it
-        // ("! d-spacing Sigma^2 Gamma Alpha Beta Shift", or TOF in the first column). The bank's TOFRG and D2TOF
-        // place the knots too: a placement must agree with a declaration, and places an undeclared table alone.
+        // ("! d-spacing Sigma^2 Gamma Alpha Beta Shift", or TOF in the first column).
         std::optional<TableAxis> heading;
         for (std::size_t k = list_line; k-- > 0;) {
             const std::string text = lower(python_strip(file.lines[k]));
@@ -694,28 +693,16 @@ Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_
             file.fail("the look-up table's column heading and its N_POINTS state different axes", list_line);
         }
         if (heading && table.axis == TableAxis::unstated) table = {*heading, list_line, std::move(table.rows)};
-        std::optional<TableAxis> placed;
-        if (bank.range) {
+        // Range overlap can infer an unstated axis. Declared d tables hold their end knots outside the table.
+        if (table.axis == TableAxis::unstated && bank.range) {
             const double low = (*bank.range)[0], high = (*bank.range)[2];
             const double first = table.rows.front()[0], last = table.rows.back()[0];
             const bool as_d = first > 0. && tof_of(*d2tof, first) <= high && tof_of(*d2tof, last) >= low;
             const bool as_tof = first <= high && last >= low;
-            if (as_d != as_tof) placed = as_d ? TableAxis::d_spacing : TableAxis::time_of_flight;
-        }
-        if (placed && table.axis != TableAxis::unstated && *placed != table.axis) {
-            file.fail(std::string("the look-up table is declared by ") +
-                          (table.axis == TableAxis::d_spacing ? "d" : "time of flight") + ", and its knots reach TOFRG only as " +
-                          (*placed == TableAxis::d_spacing ? "d" : "time of flight"),
-                      list_line);
-        }
-        if (table.axis == TableAxis::unstated) {
-            if (!placed) {
-                file.fail("the look-up table's first column may be d (FullProf) or time of flight (CrysFML): no column "
-                          "heading or N_POINTS declares it, and its bank's TOFRG does not place it",
-                          list_line);
+            if (as_d != as_tof) {
+                table.axis = as_d ? TableAxis::d_spacing : TableAxis::time_of_flight;
+                table.marked_at = list_line;
             }
-            table.axis = *placed;
-            table.marked_at = list_line;
         }
         // Every axis is answered: only FullProf's d table is edi's.
         switch (table.axis) {
@@ -725,7 +712,9 @@ Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_
             file.fail("the look-up table's knots are times of flight (µs), CrysFML's table; edi reads FullProf's, by d",
                       table.marked_at);
         case TableAxis::unstated:
-            file.fail("the look-up table's axis is not known", list_line);
+            file.fail("the look-up table's first column may be d (FullProf) or time of flight (CrysFML): no column "
+                      "heading or N_POINTS declares it, and its bank's TOFRG does not place it",
+                      list_line);
         }
         bank.line("_peak.resolution_kind table");
         bank.line("loop_\n_peak_table.id\n_peak_table.d_spacing\n_peak_table.broad_gauss_variance\n"
