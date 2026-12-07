@@ -542,6 +542,20 @@ TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std:
                               name == "_pd_calib_d_to_tof.diffractogram_id" ||
                               name == "_pd_calib_d_to_tof_diffractogram_id";
             if (!su && !code) fail(name + " is no column of the _pd_calib_d_to_tof loop");
+            // pdCIF keys a calibration row by its diffractogram and term (PD_CALIB_D_TO_TOF), so a loop may hold
+            // one polynomial per diffractogram. A bank is one calibration: rows of two diffractograms, or of a named
+            // one and an unnamed one, are refused rather than merged by power.
+            if (name.ends_with("diffractogram_id")) {
+                std::set<std::string> owners;
+                for (std::size_t v = c; v < loop.values.size(); v += columns.size()) {
+                    const CifToken& owner = loop.values[v];
+                    owners.insert(!owner.quoted && (owner.text == "?" || owner.text == ".") ? std::string() : owner.text);
+                }
+                if (owners.size() > 1) {
+                    fail("_pd_calib_d_to_tof holds the calibrations of " + std::to_string(owners.size()) +
+                         " diffractograms; a bank reads one");
+                }
+            }
             if (!su) continue;
             for (std::size_t v = c; v < loop.values.size(); v += columns.size()) {
                 if (const auto refusal = number_refusal(loop.columns[c], loop.values[v])) fail(*refusal);
