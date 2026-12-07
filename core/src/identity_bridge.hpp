@@ -15,7 +15,15 @@ namespace crysta {
 struct KeptDeclaration;
 }
 
+namespace edi {
+struct Structure;
+}
+
 namespace edi::detail {
+
+// Remove fit relations that name coordinates replaced by a mode conversion.
+void discard_mode_relations(Structure& structure, const std::string& family);
+
 
 // Whether a lone token is crysta's unknown or inapplicable marker (`?`, `.`) and not a literal; throws
 // std::invalid_argument for text that is no token on its own.

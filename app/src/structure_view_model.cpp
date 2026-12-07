@@ -1382,7 +1382,7 @@ QString StructureViewModel::setModeBased(const QString& type, bool modeBased, St
     }
     const edi::Structure* reference = parent ? &parent->structure_ : nullptr;
     return plain_refusal(editor_.apply_mode_edit(
-        edi::Edit::mode_based(structure_, type.toStdString(), modeBased, reference)));
+        edi::Edit::mode_based(structure_, type.toStdString(), modeBased, reference), type));
 }
 
 QString StructureViewModel::setModeParent(const QString& type, StructureViewModel* parent) {
@@ -1392,9 +1392,11 @@ QString StructureViewModel::setModeParent(const QString& type, StructureViewMode
         return tr("Choose another structure as the parent of a displacive, occupancy or strain mode");
     }
     const edi::Structure* reference = parent ? &parent->structure_ : nullptr;
-    return plain_refusal(editor_.apply_mode_edit(
-        hasModes(type) ? edi::Edit::mode_based(structure_, family, true, reference)
-                       : edi::Edit::mode_parent(structure_, family, reference)));
+    if (hasModes(type)) {
+        return plain_refusal(editor_.apply_mode_edit(
+            edi::Edit::mode_based(structure_, family, true, reference), type));
+    }
+    return plain_refusal(editor_.apply_mode_edit(edi::Edit::mode_parent(structure_, family, reference)));
 }
 
 QString StructureViewModel::modeParent(const QString& type) const {

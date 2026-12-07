@@ -162,6 +162,10 @@ without computing any of them itself.
   structure clears the selector until the user picks a reference again. Undo restores the original selection
   with the structure. The saved structure carries the resulting basis. Magnetic
   conversion uses its zero-moment reference. Returning to Atom-based retains the derived values.
+  Changing a family's basis gives its new amplitudes their own parameter rows. The edit discards old amplitude
+  uncertainties, fit starts and relations for the replaced coordinates and reports this in Messages. Other mode
+  families retain their rows and fit history. Fit Undo restores only starts that still belong to the current
+  description. Edit Undo restores the previous basis and its fit state together.
   A Mode-based structure also lists imported rotational rows with their held amplitudes.
 - **Find k from data.** Beside the k list, Find k from data offers each powder experiment linking the parent whose
   kept fit still matches its inputs (recorded when a fit is kept, compared again before a row is chosen; Calculate

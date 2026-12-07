@@ -46,7 +46,9 @@ class ProjectEditor {
     // warning); nonempty only for a refusal before the core operation writes.
     // Native callers use ProjectViewModel's explicit applied/published outcome.
     virtual QString apply(const edi::Edit& change, bool structural) = 0;
-    virtual QString apply_mode_edit(const edi::Edit& change) { return apply(change, true); }
+    virtual QString apply_mode_edit(const edi::Edit& change, const QString& = {}) {
+        return apply(change, true);
+    }
     // The same closed typed writes used by genuine parameter widgets. A native
     // recorded-input scope may own their Undo without replacing widget events.
     virtual QString assign_parameter_value(edi::Parameter& parameter, double value) {

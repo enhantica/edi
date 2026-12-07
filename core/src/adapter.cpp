@@ -2237,13 +2237,13 @@ const ParameterSpec* amplitude_spec_of(const std::string& type) {
     return &spec::iso_displacivemode_value;
 }
 
-bool distortion_declaration(const crysta::KeptDeclaration& declaration) {
-    for (const std::string& name : declaration.names) {
-        for (const std::string& type : distortion_mode_types()) {
-            if (crysta::is_distortion_family_name(type, name)) return true;
-        }
-    }
-    return false;
+bool distortion_declaration(const crysta::KeptDeclaration& declaration, std::string_view family) {
+    return std::ranges::any_of(declaration.names, [family](const std::string& name) {
+        if (!family.empty()) return crysta::is_distortion_family_name(family, name);
+        return std::ranges::any_of(distortion_mode_types(), [&name](const std::string& type) {
+            return crysta::is_distortion_family_name(type, name);
+        });
+    });
 }
 
 // The typed copy's amplitude rows, as the host keys them: a magnetic family's first (`magnetic.<number>`), then the
@@ -2260,39 +2260,38 @@ std::vector<std::pair<std::string, const crysta::Parameter*>> amplitude_rows_of(
     return out;
 }
 
-// The host's amplitude rows from the typed copy's, keeping a row's parameter state where its id stays.
-void adopt_amplitude_rows(Structure& s, const crysta::Structure& built) {
-    const auto rows = amplitude_rows_of(built);
-    bool same = s.mode_amplitudes.size() == rows.size();
-    for (std::size_t i = 0; same && i < s.mode_amplitudes.size(); ++i) {
-        same = s.mode_amplitudes[i]->id.value() == rows[i].first;
-    }
-    if (!same) {
-        while (!s.mode_amplitudes.empty()) s.mode_amplitudes.erase_at(s.mode_amplitudes.size() - 1);
-        for (const auto& row : rows) {
-            ModeAmplitude added;
-            added.id = row.first;
-            added.value.spec = amplitude_spec_of(added.type());
-            s.mode_amplitudes.push_back(added);
+// A new decomposition numbers its own columns, so even the same IDs denote new parameters.
+void adopt_amplitude_rows(Structure& s, const crysta::Structure& built, const std::string& family = {}) {
+    for (std::size_t i = s.mode_amplitudes.size(); i > 0; --i) {
+        if (family.empty() || s.mode_amplitudes[i - 1]->type() == family) {
+            s.mode_amplitudes.erase_at(i - 1);
         }
     }
-    for (std::size_t i = 0; i < rows.size(); ++i) {
-        const crysta::Parameter& from = *rows[i].second;
-        Parameter& to = s.mode_amplitudes[i]->value;
-        if (to.value.get() != from.value()) to.value = from.value();
-        if (to.uncertainty.get() != from.uncertainty()) to.uncertainty = from.uncertainty();
-        if (to.free.get() != from.free()) to.free = from.free();
+    const std::string prefix = family + ".";
+    for (const auto& [id, from] : amplitude_rows_of(built)) {
+        if (!family.empty() && !id.starts_with(prefix)) continue;
+        ModeAmplitude added;
+        added.id = id;
+        added.value.spec = amplitude_spec_of(added.type());
+        added.value.value = from->value();
+        if (family.empty()) {
+            added.value.uncertainty = from->uncertainty();
+        } else if (from->free()) {
+            added.value.uncertainty = std::nullopt;
+        }
+        added.value.free = from->free();
+        s.mode_amplitudes.push_back(std::move(added));
     }
 }
 
 // The host's family text replaced by the copy's typed families, every other `_iso_` declaration kept.
-void adopt_family_text(Structure& s, const crysta::Structure& built) {
+void adopt_family_text(Structure& s, const crysta::Structure& built, std::string_view family = {}) {
     std::vector<crysta::KeptDeclaration> kept;
     for (const crysta::KeptDeclaration& declaration : s.magnetic->kept_iso) {
-        if (!distortion_declaration(declaration)) kept.push_back(declaration);
+        if (!distortion_declaration(declaration, family)) kept.push_back(declaration);
     }
     const std::string text = crysta::distortion_family_text(built);
-    if (text.find("_iso_rotationalmode_ID") != std::string::npos) {
+    if (family.empty() && text.find("_iso_rotationalmode_ID") != std::string::npos) {
         std::erase_if(kept, [](const crysta::KeptDeclaration& declaration) {
             return std::all_of(declaration.names.begin(), declaration.names.end(),
                                [](const std::string& name) { return name.starts_with("_iso_rotationalmode_"); });
@@ -2300,7 +2299,9 @@ void adopt_family_text(Structure& s, const crysta::Structure& built) {
     }
     if (!text.empty()) {
         for (crysta::KeptDeclaration& declaration : crysta::kept_iso_declarations_of("data_modes\n" + text)) {
-            kept.push_back(std::move(declaration));
+            if (family.empty() || distortion_declaration(declaration, family)) {
+                kept.push_back(std::move(declaration));
+            }
         }
     }
     if (kept != s.magnetic->kept_iso) {
@@ -2317,7 +2318,7 @@ const std::vector<std::string>& distortion_mode_types() {
 
 void sync_mode_amplitudes(Structure& s) {
     if (s.magnetic->kept_iso.empty() && s.mode_amplitudes.empty()) return;
-    while (!s.mode_amplitudes.empty()) s.mode_amplitudes.erase_at(s.mode_amplitudes.size() - 1);
+    s.mode_amplitudes.clear();
     adopt_amplitude_rows(s, to_crysta_structure(s));
 }
 
@@ -2469,32 +2470,59 @@ void adopt_magnetic_family_text(Structure& s, const crysta::Structure& built) {
 // What a conversion moves, as the copy has it: the coordinates, occupancies, cell and moments with their
 // uncertainties. Converting to atom-based gives the targets the uncertainties crysta carries from the amplitudes;
 // converting to mode-based can place a site at an equivalent position, which the next rebuild then starts from.
-void adopt_targets(Structure& s, const crysta::Structure& built) {
+void adopt_targets(Structure& s, const crysta::Structure& built, crysta::ModeType mode) {
     const auto take = [](Parameter& to, const crysta::Parameter& from) {
         if (to.value.get() != from.value()) to.value = from.value();
         if (to.uncertainty.get() != from.uncertainty()) to.uncertainty = from.uncertainty();
+        if (to.start_value.get()) to.start_value = std::nullopt;
+        if (to.start_uncertainty.get()) to.start_uncertainty = std::nullopt;
     };
-    for (const crysta::AtomSite& site : built.atom_sites) {
-        for (const auto& item : s.atom_sites) {
-            if (item->id.value() != site.site_id.value()) continue;
-            take(item->fract_x, site.fract[0]);
-            take(item->fract_y, site.fract[1]);
-            take(item->fract_z, site.fract[2]);
-            take(item->occupancy, site.occupancy);
+    if (mode == crysta::ModeType::Displacive || mode == crysta::ModeType::Occupational) {
+        for (const crysta::AtomSite& site : built.atom_sites) {
+            for (const auto& item : s.atom_sites) {
+                if (item->id.value() != site.site_id.value()) continue;
+                if (mode == crysta::ModeType::Displacive) {
+                    take(item->fract_x, site.fract[0]);
+                    take(item->fract_y, site.fract[1]);
+                    take(item->fract_z, site.fract[2]);
+                } else {
+                    take(item->occupancy, site.occupancy);
+                }
+            }
         }
-    }
-    Parameter* const cell[6] = {&s.cell.length_a,    &s.cell.length_b,   &s.cell.length_c,
-                                &s.cell.angle_alpha, &s.cell.angle_beta, &s.cell.angle_gamma};
-    for (std::size_t k = 0; k < 6 && k < built.cell.parameters.size(); ++k) take(*cell[k], built.cell.parameters[k]);
-    for (const crysta::AtomSiteMoment& row : built.atom_site_moment) {
-        for (const auto& item : s.atom_site_moment) {
-            if (item->id.value() != row.site_id.value()) continue;
-            take(item->crystalaxis_x, row.moment[0]);
-            take(item->crystalaxis_y, row.moment[1]);
-            take(item->crystalaxis_z, row.moment[2]);
+    } else if (mode == crysta::ModeType::Strain) {
+        const auto cell = s.cell.parameters();
+        for (std::size_t k = 0; k < cell.size() && k < built.cell.parameters.size(); ++k) {
+            take(*cell[k], built.cell.parameters[k]);
+        }
+    } else {
+        for (const crysta::AtomSiteMoment& row : built.atom_site_moment) {
+            for (const auto& item : s.atom_site_moment) {
+                if (item->id.value() != row.site_id.value()) continue;
+                take(item->crystalaxis_x, row.moment[0]);
+                take(item->crystalaxis_y, row.moment[1]);
+                take(item->crystalaxis_z, row.moment[2]);
+                for (auto* parameter : item->spherical_parameters()) {
+                    if (parameter->start_value.get()) parameter->start_value = std::nullopt;
+                    if (parameter->start_uncertainty.get()) parameter->start_uncertainty = std::nullopt;
+                }
+            }
         }
     }
 }
+
+// The working copy has already accepted the decomposition before a live row or a relation changes.
+void adopt_mode_basis(Structure& s, const crysta::Structure& built, crysta::ModeType mode, const std::string& family) {
+    detail::discard_mode_relations(s, family);
+    adopt_targets(s, built, mode);
+    if (mode == crysta::ModeType::Magnetic) {
+        adopt_magnetic_family_text(s, built);
+    } else {
+        adopt_family_text(s, built, family);
+    }
+    adopt_amplitude_rows(s, built, family);
+}
+
 }  // namespace
 
 void convert_to_mode_based(Structure& s, const std::string& type, const Structure* parent) {
@@ -2511,26 +2539,14 @@ void convert_to_mode_based(Structure& s, const std::string& type, const Structur
     } else {
         crysta::decompose_distortion(built, mode, nullptr);
     }
-    adopt_targets(s, built);
-    if (mode == crysta::ModeType::Magnetic) {
-        adopt_magnetic_family_text(s, built);
-    } else {
-        adopt_family_text(s, built);
-    }
-    adopt_amplitude_rows(s, built);
+    adopt_mode_basis(s, built, mode, type);
 }
 
 void convert_to_atom_based(Structure& s, const std::string& type) {
     const crysta::ModeType mode = mode_type_of(type);
     crysta::Structure built = to_crysta_structure(s);
     crysta::clear_distortion_modes(built, mode);
-    adopt_targets(s, built);
-    if (mode == crysta::ModeType::Magnetic) {
-        adopt_magnetic_family_text(s, built);
-    } else {
-        adopt_family_text(s, built);
-    }
-    adopt_amplitude_rows(s, built);
+    adopt_mode_basis(s, built, mode, type);
 }
 
 bool structure_mode_based(const Structure& s) {

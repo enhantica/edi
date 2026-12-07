@@ -5822,6 +5822,70 @@ std::vector<std::string> constraint_aliases(const std::string& expression) {
 }
 }  // namespace
 
+void detail::discard_mode_relations(Structure& structure, const std::string& family) {
+    auto* project = structure.mode_amplitudes.host();
+    if (!project) return;
+
+    std::set<const Parameter*> targets;
+    if (family == "strain") {
+        for (const auto* parameter : structure.cell.parameters()) targets.insert(parameter);
+    } else if (family == "magnetic") {
+        for (const auto& moment : structure.atom_site_moment) {
+            for (const auto* parameter : moment->parameters()) targets.insert(parameter);
+            for (const auto* parameter : moment->spherical_parameters()) targets.insert(parameter);
+        }
+    } else {
+        for (const auto& site : structure.atom_sites) {
+            if (family == "occupancy") {
+                targets.insert(&site->occupancy);
+            } else {
+                targets.insert({&site->fract_x, &site->fract_y, &site->fract_z});
+            }
+        }
+    }
+
+    std::set<std::string> target_names;
+    for (const auto& slot : parameter_slots(*project)) {
+        if (!targets.contains(slot.parameter)) continue;
+        target_names.insert(slot.id);
+        target_names.insert(slot.unique_name);
+    }
+    const std::string block = datablock_key(structure.name.value(), "structure");
+    const std::string category = ".iso_" + family + "mode.";
+    const std::string prefix = block + category;
+    const std::string fit_prefix = (project->structures.size() > 1 ? "structure." + block : "structure") + category;
+    const auto changed = [&](const std::string& name) {
+        return name.starts_with(prefix) || name.starts_with(fit_prefix) || target_names.contains(name);
+    };
+    std::set<std::string> aliases;
+    for (const auto& alias : project->aliases) {
+        if (changed(alias->parameter_unique_name.value())) aliases.insert(alias->id.value());
+    }
+    for (std::size_t i = project->constraints.size(); i > 0; --i) {
+        const auto names = constraint_aliases(project->constraints[i - 1]->expression.value());
+        if (std::ranges::any_of(names, [&aliases](const std::string& name) { return aliases.contains(name); })) {
+            project->constraints.erase_at(i - 1);
+        }
+    }
+    for (std::size_t i = project->aliases.size(); i > 0; --i) {
+        if (aliases.contains(project->aliases[i - 1]->id.value())) project->aliases.erase_at(i - 1);
+    }
+    const auto drop_changed = [&changed](auto& rows) {
+        for (std::size_t i = rows.size(); i > 0; --i) {
+            if (changed(rows[i - 1]->parameter_unique_name.value())) rows.erase_at(i - 1);
+        }
+    };
+    drop_changed(project->sequential_fit.shared);
+    drop_changed(project->sequential_fit.starts);
+    auto& correlations = project->fit_result.correlations;
+    for (std::size_t i = correlations.size(); i > 0; --i) {
+        const auto& row = *correlations[i - 1];
+        if (changed(row.parameter_unique_name_i.value()) || changed(row.parameter_unique_name_j.value())) {
+            correlations.erase_at(i - 1);
+        }
+    }
+}
+
 bool ActiveView::shown(const ParameterConstraint& constraint) const {
     if (hidden_aliases_.empty()) return true;
     for (const std::string& alias : constraint_aliases(constraint.expression.value()))

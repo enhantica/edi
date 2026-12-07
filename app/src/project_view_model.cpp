@@ -8185,7 +8185,7 @@ QString ProjectViewModel::apply(const edi::Edit& change, bool structural) {
     return result.applied ? QString{} : result.message;
 }
 
-QString ProjectViewModel::apply_mode_edit(const edi::Edit& change) {
+QString ProjectViewModel::apply_mode_edit(const edi::Edit& change, const QString& family) {
     const PublicationScope publication(*this);
     const QPointer<ProjectViewModel> self(this);
     if (const QString pending = editReadinessRefusal(false); !pending.isEmpty()) return pending;
@@ -8210,6 +8210,11 @@ QString ProjectViewModel::apply_mode_edit(const edi::Edit& change) {
     } catch (...) {
         if (!result.applied) throw;
         holdPublicationFailure(warning);
+    }
+    if (self && !retired_ && result.applied && !family.isEmpty()) {
+        emit information(tr("The %1 basis changed. Previous amplitude uncertainties, fit starts and relations "
+                            "for that basis were discarded. Fit Undo can still restore other parameters.")
+                             .arg(family));
     }
     return result.applied ? QString{} : result.message;
 }
