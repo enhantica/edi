@@ -195,8 +195,7 @@ void type_magnetic_amplitudes(const Structure& s, crysta::Structure& built) {
     }
 }
 
-void type_mode_amplitudes(const Structure& s, crysta::Structure& built) {
-    type_magnetic_amplitudes(s, built);
+void type_distortion_amplitudes(const Structure& s, crysta::Structure& built) {
     if (built.kept_iso.empty()) return;
     const crysta::Structure before = built;
     try {
@@ -356,13 +355,15 @@ crysta::CellFreedom structure_freedom(const Structure& s, const crysta::SpaceGro
                : crysta::cell_freedom(space_group);
 }
 
-crysta::Structure to_crysta_structure(const Structure& s, bool type_mode_family = true) {
+enum class StructureModes { All, Nuclear, None };
+
+crysta::Structure to_crysta_structure(const Structure& s, StructureModes modes = StructureModes::All) {
     crysta::SpaceGroup space_group = resolve_group(s);
     const crysta::CellFreedom freedom = structure_freedom(s, space_group);
     // Built in place: a crysta structure never moves.
     return crysta::Structure(to_completed_crysta_cell(s.cell, freedom), std::move(space_group),
                              detail::to_crysta_atom_sites(s.atom_sites),
-                             [&s, type_mode_family](crysta::Structure& built) {
+                             [&s, modes](crysta::Structure& built) {
                                  // Crysta proves a texture row's key against this identity
                                  built.name = s.name;
                                  // A calculation of this structure (a fit's quality) reads the declared
@@ -405,10 +406,13 @@ crysta::Structure to_crysta_structure(const Structure& s, bool type_mode_family 
                                  // The mode family accepted when the file was read is typed here, so the
                                  // modes shown, an amplitude edit and a save all use the file's basis,
                                  // whatever the moments are now. A refused family stays text.
-                                 if (type_mode_family && !s.magnetic->mode_family_refused) {
-                                     (void)crysta::type_kept_symmetry_mode_family(built, false);
+                                 if (modes == StructureModes::All) {
+                                     if (!s.magnetic->mode_family_refused) {
+                                         (void)crysta::type_kept_symmetry_mode_family(built, false);
+                                     }
+                                     type_magnetic_amplitudes(s, built);
                                  }
-                                 if (type_mode_family) type_mode_amplitudes(s, built);
+                                 if (modes != StructureModes::None) type_distortion_amplitudes(s, built);
                              });
 }
 
@@ -426,7 +430,7 @@ std::vector<ParameterTie> structure_ties(const Structure& s) {
     std::optional<crysta::CellFreedom> freedom;
     try {
         // crysta's one symmetry decision (an operator-defined magnetic cell has no ties).
-        freedom = crysta::cell_freedom(to_crysta_structure(s));
+        freedom = crysta::cell_freedom(to_crysta_structure(s, StructureModes::Nuclear));
     } catch (const std::exception&) {
         freedom.reset();
     }
@@ -443,7 +447,7 @@ std::vector<ParameterTie> structure_ties(const Structure& s) {
     }
     const std::size_t cell_rows = ties.size();
     try {
-        const crysta::Structure engine = to_crysta_structure(s);
+        const crysta::Structure engine = to_crysta_structure(s, StructureModes::Nuclear);
         const crysta::PositionalConstraints constraints = engine.positional_constraints();
         const auto& positions = constraints.sites();
         for (std::size_t i = 0; i < s.atom_sites.size(); ++i) {
@@ -497,7 +501,7 @@ std::vector<ParameterTie> structure_ties(const Structure& s) {
             rows.push_back({component});
         }
         try {
-            const crysta::Structure engine = to_crysta_structure(s);
+            const crysta::Structure engine = to_crysta_structure(s, StructureModes::Nuclear);
             for (const crysta::AtomSite& candidate : engine.atom_sites) {
                 if (candidate.site_id.value() != site->id.value()) {
                     continue;
@@ -523,7 +527,7 @@ std::vector<ParameterTie> structure_ties(const Structure& s) {
         // Each site's ties, or none when crysta refuses the structure or an operator.
         std::map<std::string, std::vector<crysta::MomentTie>> site_ties;
         try {
-            const crysta::Structure engine = to_crysta_structure(s);
+            const crysta::Structure engine = to_crysta_structure(s, StructureModes::Nuclear);
             for (const crysta::AtomSiteMoment& candidate : engine.atom_site_moment) {
                 site_ties[candidate.site_id.value()] = crysta::moment_ties(engine, candidate);
             }
@@ -757,7 +761,7 @@ void check_magnetic_acceptance(const Structure& structure) {
 
 std::optional<std::string> check_mode_family(Structure& structure) {
     if (structure.magnetic->kept_iso.empty()) return std::nullopt;
-    crysta::Structure built = to_crysta_structure(structure, false);
+    crysta::Structure built = to_crysta_structure(structure, StructureModes::None);
     std::optional<std::string> why = crysta::type_kept_symmetry_mode_family(built);
     structure.magnetic.modify([&why](MagneticDescription& magnetic) { magnetic.mode_family_refused = why.has_value(); });
     return why;
@@ -879,7 +883,7 @@ LetterSource letter_source(const Structure& structure) {
     }
     try {
         // The operator route needs the geometry and signed operations only.
-        const crysta::Structure engine = to_crysta_structure(structure, false);
+        const crysta::Structure engine = to_crysta_structure(structure, StructureModes::None);
         if (crysta::type_iv_route(engine)) return LetterSource::Magnetic;
         return crysta::operator_defined_symmetry(engine) ? LetterSource::None : LetterSource::Table;
     } catch (const std::exception&) {
@@ -3074,7 +3078,7 @@ void change_adp_type(Structure& s, AtomSite& site, const std::string& adp_type) 
 // uncertainty presence. Runs between write_back and the completions, while every
 // non-representative axis still holds its pre-fit state, so the hand-off is lossless.
 void rebalance_positional_fit_state(Structure& s) {
-    const crysta::Structure engine = to_crysta_structure(s);
+    const crysta::Structure engine = to_crysta_structure(s, StructureModes::Nuclear);
     const crysta::PositionalConstraints constraints = engine.positional_constraints();
     const auto& positions = constraints.sites();
     for (std::size_t i = 0; i < s.atom_sites.size(); ++i) {
@@ -3148,7 +3152,7 @@ void rebalance_positional_fit_state(Structure& s) {
 // its OWN snapshot takes the restored axis's uncertainty (after a load only the designated
 // row exists); a fixed axis's uncertainty is never touched.
 void restore_positional_dependents(Structure& s, const std::set<const Parameter*>& restored) {
-    const crysta::Structure engine = to_crysta_structure(s);
+    const crysta::Structure engine = to_crysta_structure(s, StructureModes::Nuclear);
     const crysta::PositionalConstraints constraints = engine.positional_constraints();
     const auto& positions = constraints.sites();
     for (std::size_t i = 0; i < s.atom_sites.size(); ++i) {
@@ -3224,7 +3228,7 @@ void seed_positional_start_companions(
     std::map<const Parameter*, Home> homes;
     for (std::size_t k = 0; k < project.structures.size(); ++k) {
         Structure& s = *project.structures[k];
-        constraints.push_back(to_crysta_structure(s).positional_constraints());
+        constraints.push_back(to_crysta_structure(s, StructureModes::Nuclear).positional_constraints());
         const auto& positions = constraints.back().sites();
         for (std::size_t i = 0; i < s.atom_sites.size(); ++i) {
             const crysta::SpecialPosition& position = positions[i].second;
