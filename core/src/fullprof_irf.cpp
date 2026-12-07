@@ -658,8 +658,7 @@ Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_
     if (!table.empty()) {
         // The table's axis is declared by N_POINTS (CrysFML's writer, µs) or by a column heading among the comment
         // lines between the list and the bank's record before it, as FullProf's template and edi's writer head it
-        // ("! d-spacing Sigma^2 ...", a time column "! TOF Sigma^2 ..."). A heading names the columns, its second
-        // word Sigma^2; any other comment is text and declares nothing. The bank's TOFRG (µs) and D2TOF (d to µs)
+        // ("! d-spacing Sigma^2 Gamma Alpha Beta Shift", or TOF in the first column). The bank's TOFRG and D2TOF
         // place the knots too: a placement must agree with a declaration, and places an undeclared table alone.
         std::optional<TableAxis> heading;
         for (std::size_t k = list_line; k-- > 0;) {
@@ -667,9 +666,9 @@ Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_
             if (text.empty()) continue;
             if (text.front() != '!' && text.front() != '#') break;
             std::istringstream words(text.substr(1));
-            std::string first, second;
-            words >> first >> second;
-            if (!second.starts_with("sigma")) continue;
+            std::string first, sigma, gamma, alpha, beta, shift;
+            if (!(words >> first >> sigma >> gamma >> alpha >> beta >> shift) || sigma != "sigma^2" ||
+                gamma != "gamma" || alpha != "alpha" || beta != "beta" || shift != "shift") continue;
             std::optional<TableAxis> axis;
             if (first == "d-spacing" || first == "d" || first == "d-spacing(a)") axis = TableAxis::d_spacing;
             if (first == "tof" || first == "t.o.f." || first == "time" || first == "tof(microsecs)") {
