@@ -6996,6 +6996,8 @@ void check_instrument_readable(const ExperimentBase& experiment, const std::stri
                                          : std::vector<double>{row->two_theta.get(), row->broad_gauss_fwhm.get(),
                                                                row->broad_lorentz_fwhm.get()};
         values.push_back(row->centre_shift.get());
+        if (tof && (!std::isfinite(values[0]) || values[0] <= 0.))
+            refuse("resolution-table", "a TOF resolution knot needs a finite, positive d-spacing");
         if (!std::all_of(values.begin(), values.end(), [](double x) { return std::isfinite(x); }) || values[1] < 0.)
             refuse("resolution-table", "a _peak_table row holds a value that is not finite, or a negative Gaussian width");
         if (!(values[0] > last)) refuse("resolution-table", "the _peak_table positions must ascend strictly");

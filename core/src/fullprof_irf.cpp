@@ -837,10 +837,13 @@ std::string row(std::initializer_list<double> values) {
 
 namespace {
 void write_irf_file(const ExperimentBase& experiment, const std::string& path, bool standalone) {
-    std::ostringstream out;
     const PeakBase& peak = experiment.peak;
     const InstrumentBase& instrument = experiment.instrument;
     const bool table = peak.resolution_kind == "table";
+    if (table && experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT) {
+        check_instrument_readable(experiment, path);
+    }
+    std::ostringstream out;
     if (experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH) {
         const std::string type = effective_peak_type(experiment);
         if (type != "cwl-tch-pseudo-voigt" && type != "cwl-tch-pseudo-voigt-fcj") {
