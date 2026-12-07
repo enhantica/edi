@@ -47,9 +47,21 @@ struct Instrument {
 
 // Whether a line is an object marker or starts a data block, as MAUD writes them; never a line inside a text field.
 // MAUD's tokenizer lowercases a marker's keyword (CIFtoken), so the prefix matches without regard to case.
+// It skips the line's leading white space first, as MAUD's tokenizer does (CIFtoken).
 bool line_starts(const Source& file, std::size_t i, std::string_view prefix) {
-    if (file.in_text[i] || file.lines[i].size() < prefix.size()) return false;
-    return lower(file.lines[i].substr(0, prefix.size())) == lower(std::string(prefix));
+    if (file.in_text[i]) return false;
+    const std::string& line = file.lines[i];
+    const std::size_t from = line.find_first_not_of(" \t");
+    if (from == std::string::npos || line.size() - from < prefix.size()) return false;
+    return lower(line.substr(from, prefix.size())) == lower(std::string(prefix));
+}
+
+// The object name after a marker's prefix (`line_starts` holds), its trailing white space dropped.
+std::string marker_rest(const Source& file, std::size_t i, std::string_view prefix) {
+    const std::string& line = file.lines[i];
+    std::string name = line.substr(line.find_first_not_of(" \t") + prefix.size());
+    while (!name.empty() && std::isspace(static_cast<unsigned char>(name.back()))) name.pop_back();
+    return name;
 }
 
 // The unquoted token `word` (a tag or keyword: a quoted value is never one).
@@ -117,10 +129,15 @@ std::vector<Instrument> instruments(const Source& file) {
         return tag + "@" + objects.back();
     };
     // MAUD brackets each object separately (XRDcat): an object closes before its parent does, under its own name.
-    const auto marker_name = [&](std::size_t i, std::string_view prefix) {
-        std::string name = file.lines[i].substr(prefix.size());
-        while (!name.empty() && std::isspace(static_cast<unsigned char>(name.back()))) name.pop_back();
-        return lower(name);
+    const auto marker_name = [&](std::size_t i, std::string_view prefix) { return lower(marker_rest(file, i, prefix)); };
+    // An Instrument opened by its own marker (rooted) must close by its own marker; a flat one ends at its close, or
+    // at the close of the data set holding it. A second Instrument close after the first closes nothing.
+    bool rooted = false, ended_by_close = false;
+    const auto instrument_error = [&](const std::string& what, std::size_t line) {
+        if (!out.empty() && out.back().error.empty()) {
+            out.back().error = what;
+            out.back().error_line = line;
+        }
     };
     for (std::size_t i = 0; i < file.lines.size(); ++i) {
         if (line_starts(file, i, "#end_subordinateObject_")) {
@@ -139,6 +156,12 @@ std::vector<Instrument> instruments(const Source& file) {
                 if (objects.size() > instrument_depth) out_of_order();
                 if (!objects.empty() && objects.back() == name) objects.pop_back();
                 inside = false;
+                ended_by_close = true;
+                continue;
+            }
+            if (!inside && name == "diffraction instrument" && ended_by_close &&
+                (objects.empty() || objects.back() != name)) {
+                instrument_error("#end_subordinateObject_Diffraction Instrument closes no open Instrument", i);
                 continue;
             }
             if (inside && objects.empty()) {
@@ -165,7 +188,9 @@ std::vector<Instrument> instruments(const Source& file) {
                 if (inside && objects.size() > instrument_depth) {
                     record_error("the object '" + objects.back() + "' is not closed before the instrument ends", i);
                 }
+                if (inside && rooted) record_error("the Instrument's object is not closed before the block ends", i);
                 inside = false;
+                ended_by_close = false;
                 objects.clear();
                 continue;
             }
@@ -194,6 +219,8 @@ std::vector<Instrument> instruments(const Source& file) {
                     out.back().start = i;
                     inside = true;
                     instrument_depth = objects.size();
+                    rooted = !objects.empty() && objects.back() == "diffraction instrument";
+                    ended_by_close = false;
                 }
                 declare(owned(token), i);
                 pending = owned(token);
@@ -221,10 +248,11 @@ std::vector<Instrument> instruments(const Source& file) {
     close_loop();
     close_item();
     // An instrument that ends with an object of its own still open lost that object's close.
+    const std::size_t last = file.lines.empty() ? 0 : file.lines.size() - 1;
     if (inside && objects.size() > instrument_depth) {
-        record_error("the object '" + objects.back() + "' is not closed before the instrument ends",
-                     file.lines.empty() ? 0 : file.lines.size() - 1);
+        record_error("the object '" + objects.back() + "' is not closed before the instrument ends", last);
     }
+    if (inside && rooted) record_error("the Instrument's object is not closed before the file ends", last);
     return out;
 }
 
@@ -486,10 +514,10 @@ Scope owner_scope(const Source& file, std::size_t start) {
     std::vector<Object> objects, open;
     std::vector<std::size_t> devices;  // the lines naming an instrument
     for (std::size_t i = scope.from; i < scope.to; ++i) {
-        const std::string& line = file.lines[i];
         if (line_starts(file, i, begin)) {
-            open.push_back({line.substr(begin.size()), i, i, false});
-        } else if (line_starts(file, i, end) && !open.empty() && open.back().name == line.substr(end.size())) {
+            open.push_back({marker_rest(file, i, begin), i, i, false});
+        } else if (line_starts(file, i, end) && !open.empty() &&
+                   lower(open.back().name) == lower(marker_rest(file, i, end))) {
             open.back().last = i;
             open.back().closed = true;
             objects.push_back(open.back());
@@ -507,7 +535,7 @@ Scope owner_scope(const Source& file, std::size_t start) {
     const auto holds = [](const Object& object, std::size_t line) { return line > object.first && line < object.last + 1; };
     const Object* owner = nullptr;
     for (const Object& object : objects) {
-        if (!holds(object, start) || object.name.rfind("Diffraction Instrument", 0) == 0) continue;
+        if (!holds(object, start) || lower(object.name).rfind("diffraction instrument", 0) == 0) continue;
         if (owner == nullptr || object.first > owner->first) owner = &object;
     }
     if (owner != nullptr) {
