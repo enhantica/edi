@@ -19,6 +19,79 @@
     }
   },
   "tags": {
+    "model": {
+      "atom": {
+        "label": "atom",
+        "meaning": "Atom-based structure",
+        "tone": "structure",
+        "anchor": "atom-based",
+        "icon": "",
+        "glyph": "",
+        "default": true
+      },
+      "mode": {
+        "label": "mode",
+        "meaning": "Mode-based structure",
+        "tone": "structure",
+        "anchor": "mode-based",
+        "icon": "",
+        "glyph": ""
+      },
+      "atom/mode": {
+        "label": "atom/mode",
+        "meaning": "Atom- and mode-based structures",
+        "tone": "structure",
+        "anchor": "atom-and-mode-based",
+        "icon": "",
+        "glyph": ""
+      }
+    },
+    "structure": {
+      "crystal": {
+        "label": "crystal",
+        "meaning": "Crystal structure",
+        "tone": "structure",
+        "anchor": "crystal-structure",
+        "icon": "ed:structure",
+        "glyph": "",
+        "default": true
+      },
+      "magnetic": {
+        "label": "magnetic",
+        "meaning": "Magnetic structure",
+        "tone": "structure",
+        "anchor": "magnetic-structure",
+        "icon": "ed:magnetic",
+        "glyph": ""
+      }
+    },
+    "calculation": {
+      "rietveld": {
+        "label": "Rietveld",
+        "meaning": "Rietveld calculation",
+        "tone": "structure",
+        "anchor": "rietveld",
+        "icon": "",
+        "glyph": "",
+        "default": true
+      },
+      "le bail": {
+        "label": "Le Bail",
+        "meaning": "Le Bail fit of the intensities",
+        "tone": "structure",
+        "anchor": "le-bail",
+        "icon": "",
+        "glyph": ""
+      },
+      "pawley": {
+        "label": "Pawley",
+        "meaning": "Pawley fit of the intensities",
+        "tone": "structure",
+        "anchor": "pawley",
+        "icon": "",
+        "glyph": ""
+      }
+    },
     "sampleForm": {
       "powder": {
         "label": "pd",
@@ -99,79 +172,6 @@
         "meaning": "Total scattering",
         "tone": "type",
         "anchor": "total-scattering",
-        "icon": "",
-        "glyph": ""
-      }
-    },
-    "model": {
-      "atom": {
-        "label": "atom",
-        "meaning": "Atom-based structure",
-        "tone": "structure",
-        "anchor": "atom-based",
-        "icon": "",
-        "glyph": "",
-        "default": true
-      },
-      "mode": {
-        "label": "mode",
-        "meaning": "Mode-based structure",
-        "tone": "structure",
-        "anchor": "mode-based",
-        "icon": "",
-        "glyph": ""
-      },
-      "atom/mode": {
-        "label": "atom/mode",
-        "meaning": "Atom- and mode-based structures",
-        "tone": "structure",
-        "anchor": "atom-and-mode-based",
-        "icon": "",
-        "glyph": ""
-      }
-    },
-    "structure": {
-      "crystal": {
-        "label": "crystal",
-        "meaning": "Crystal structure",
-        "tone": "structure",
-        "anchor": "crystal-structure",
-        "icon": "ed:structure",
-        "glyph": "",
-        "default": true
-      },
-      "magnetic": {
-        "label": "magnetic",
-        "meaning": "Magnetic structure",
-        "tone": "structure",
-        "anchor": "magnetic-structure",
-        "icon": "ed:magnetic",
-        "glyph": ""
-      }
-    },
-    "calculation": {
-      "rietveld": {
-        "label": "Rietveld",
-        "meaning": "Rietveld calculation",
-        "tone": "structure",
-        "anchor": "rietveld",
-        "icon": "",
-        "glyph": "",
-        "default": true
-      },
-      "le bail": {
-        "label": "Le Bail",
-        "meaning": "Le Bail fit of the intensities",
-        "tone": "structure",
-        "anchor": "le-bail",
-        "icon": "",
-        "glyph": ""
-      },
-      "pawley": {
-        "label": "Pawley",
-        "meaning": "Pawley fit of the intensities",
-        "tone": "structure",
-        "anchor": "pawley",
         "icon": "",
         "glyph": ""
       }
