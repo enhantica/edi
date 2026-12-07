@@ -529,12 +529,20 @@ TestCase {
         verify(/µm|μm/.test(radius.parameter.units) && /rad/.test(mosaic.parameter.units) && crystal.parameter.units === "mm", "Extinction units must distinguish domain micrometres, plain inverse radians and crystal millimetres");
         verify(!crystal.parameter.fittable && !crystal.parameter.free && Probe.rows(Session.project.parameters).some(row => row.category === "extinction" && row.name === "crystal_radius" && row.fitReason === "a descriptor, never fitted"), "Crystal radius must remain a fixed descriptor visible in the Analysis inputs");
         const experiment = Session.project.currentExperiment;
-        const choices = [["none", "None", []], ["becker-coppens-type-1", "Isotropic Becker-Coppens type I", ["crystal_radius", "mosaic_spread"]], ["becker-coppens-type-2", "Isotropic Becker-Coppens type II", ["crystal_radius", "domain_radius"]], ["becker-coppens-mixed", "Isotropic Becker-Coppens mixed", ["crystal_radius", "domain_radius", "mosaic_spread"]], ["larson-isotropic", "Isotropic Larson", ["coefficient"]], ["larson-anisotropic", "Anisotropic Larson", ["coefficient_11", "coefficient_22", "coefficient_33", "coefficient_12", "coefficient_13", "coefficient_23"]]];
+        const choices = [
+            ["none", "None", []],
+            ["becker-coppens-type-1", "Isotropic Becker-Coppens type I (analytical)", ["crystal_radius", "mosaic_spread"]],
+            ["becker-coppens-type-2", "Isotropic Becker-Coppens type II (analytical)", ["crystal_radius", "domain_radius"]],
+            ["becker-coppens-mixed", "Isotropic Becker-Coppens mixed (analytical)", ["crystal_radius", "domain_radius", "mosaic_spread"]],
+            ["larson-isotropic", "Isotropic Larson (empirical)", ["coefficient"]],
+            ["larson-anisotropic", "Anisotropic Larson (empirical)", ["coefficient_11", "coefficient_22", "coefficient_33", "coefficient_12", "coefficient_13", "coefficient_23"]]
+        ];
         const options = Probe.rows(experiment.extinctionTypeOptions);
         compare(options.length, choices.length, "The extinction selector must offer exactly the owner-selected six types");
         for (const choice of choices) {
             const option = options.find(row => row.token === choice[0]);
-            verify(option !== undefined && option.label === choice[1], "Each extinction selector entry must have its descriptive scientific label");
+            verify(option !== undefined, "Each supported extinction token must have an entry in the selector");
+            compare(option.label, choice[1], "ADR-0049: extinction choices distinguish analytical and empirical models for " + choice[0]);
             tryVerify(() => !Session.project.calculating, 10000, "Changing extinction type must finish its normal calculation before the next choice");
             const selector = Review.find(group, "extinction.type");
             tryVerify(() => selector !== null && selector.enabled, 3000, "The extinction selector must be enabled between completed calculations");
@@ -596,15 +604,23 @@ TestCase {
         tryVerify(() => dialog !== null && dialog.opened && !Session.project.fit.running, 15000, "Start fitting must finish and open its real result dialog");
         const chi = rows.reduce((sum, row, i) => sum + Math.pow((row[3] - model.calculated[i]) / row[4], 2), 0) / (rows.length - 1);
         verify(chi < before, "The app fit must lower the independently calculated reflection objective");
-        const columns = dialog.factorColumns.map(column => column.factor.replace(/<[^>]*>/g, ""));
-        compare(JSON.stringify(columns), JSON.stringify(["R(F²)", "wR(F²)"]), "A single-crystal fit result must name its two single-crystal agreement factors");
+        const columns = ["R(F²)", "wR(F²)", "Rint", "Rsigma", "Merge", "Measured", "Unique", "Used", "Excluded", "Absent"];
         const table = Review.find(dialog.contentItem, "fit.results.agreement");
-        verify(table !== null && table.count === 1 && table.itemAtIndex(0) !== null, "The actual agreement table must render the fitted single-crystal dataset row");
-        const values = cellTexts(table.itemAtIndex(0)).slice(-2);
+        tryVerify(() => table !== null && table.count === 1 && table.headerItem !== null && table.itemAtIndex(0) !== null, 2000, "The actual agreement table must render the fitted single-crystal dataset row and header");
+        compare(dialog.factorColumns.length, columns.length, "The agreement table must contain the two F-squared factors and the reflection admission columns");
+        for (const [index, label] of columns.entries()) {
+            const header = Review.find(table.headerItem, "fit.results.agreement.header." + index);
+            verify(header !== null && header.visible, "The agreement table must render the header for " + label);
+            compare(header.text.replace(/<[^>]*>/g, ""), label, "Each agreement and admission header must label its own column");
+        }
+        const row = table.itemAtIndex(0);
+        const rCell = Review.find(row, "fit.results.agreement.value.0.0");
+        const wrCell = Review.find(row, "fit.results.agreement.value.0.1");
+        verify(rCell !== null && rCell.visible && wrCell !== null && wrCell.visible, "The fitted row must render a cell under each F-squared factor");
         const calc = Array.from(model.calculated);
         const r = 100 * rows.reduce((sum, row, i) => sum + Math.abs(row[3] - calc[i]), 0) / rows.reduce((sum, row) => sum + Math.abs(row[3]), 0);
         const wr = 100 * Math.sqrt(rows.reduce((sum, row, i) => sum + Math.pow((row[3] - calc[i]) / row[4], 2), 0) / rows.reduce((sum, row) => sum + Math.pow(row[3] / row[4], 2), 0));
-        verify(matchesDisplayed(values[0], r) && matchesDisplayed(values[1], wr), "Rendered R-F-squared and weighted-R-F-squared percentages must match independent residual formulas");
+        verify(matchesDisplayed(rCell.text, r) && matchesDisplayed(wrCell.text, wr), "Rendered R-F-squared and weighted-R-F-squared percentages must match independent residual formulas");
         for (const label of Render.texts(dialog.contentItem))
             verify(label.truncated !== true && !label.text.includes("…"), "The real fit-results dialog must show complete names without truncation");
         verify(matchesDisplayed(Session.project.fit.results.text(3, "value"), chi), "The actual fit result summary must report the independently calculated reduced chi square");
@@ -743,7 +759,8 @@ TestCase {
     function exampleRows(compound) {
         Session.examples.searchText = "";
         Session.examples.filterValue = "";
-        return Probe.rows(Session.examples).filter(row => row.exampleId.toLowerCase().includes(compound));
+        return Probe.rows(Session.examples).filter(row => row.exampleId.toLowerCase().includes(compound)
+                    && Session.examples.propertyValues(row.exampleId, "purpose").includes("refinement"));
     }
     function openCompoundExample(compound) {
         Ui.click(test, Probe, appWindow, "appBar.tab.home");
@@ -753,6 +770,8 @@ TestCase {
         expand("group.examples");
         const rows = exampleRows(compound);
         compare(rows.length, 1, "The app example catalogue must offer exactly one fitting exercise per single-crystal compound");
+        compare(rows[0].exampleId, compound === "tb2ti2o7" ? "sc-neut-cwl_tb2ti2o7-heidi" : "sc-neut-cwl_pr2nio4-5c2",
+                "Each FullProf-based exercise must open its measured-data example");
         const expected = compound === "tb2ti2o7" ? "HEiDi @ MLZ (FRM II)" : "5C2 @ LLB";
         compare(rows[0].origin, expected, "The compound's app example must display the owner-selected instrument and facility label");
         const all = Probe.rows(Session.examples);
@@ -1013,7 +1032,7 @@ TestCase {
         let source = Probe.readReferenceFile("projects/sc-neut-cwl_tbti_basic/experiments/experiment.edi");
         source = source.slice(0, source.indexOf("loop_\n_refln.index_h")) + "loop_\n_refln.index_h\n_refln.index_k\n_refln.index_l\n_refln.intensity_meas\n_refln.intensity_meas_su\n2 2 2 -4 .7\n4 0 0 0 1.3\n2 2 0 .04 .8\n4 4 0 9 .6\n";
         verify(SettingsProof.write(location, "experiments/experiment.edi", source), "The F-axis witness must write signed measured reflections");
-        const chart = openSingle({
+        const chart = openComparison({
             dark: false,
             page: "experiment"
         }, location);
