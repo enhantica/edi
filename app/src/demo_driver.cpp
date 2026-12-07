@@ -455,11 +455,11 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                           {"chart.kVector.0.press", "wait-enabled:chart.kVectorPopup.analyse",
                            "chart.kVectorPopup.analyse", "wait:magnetic.kChip.1",
                            "wait:magnetic.node.0.card"}});
-        steps_.push_back({"magnetic-multik-search-03-mode-rows",
+        steps_.push_back({"magnetic-multik-search-03-child",
                           {"magnetic.selectAll", "magnetic.add", "wait-hidden:magnetic.add", structure, basic,
-                           "wait:group.iso_magneticmode", "reveal:group.iso_magneticmode",
-                           "expand:group.iso_magneticmode", "wait:symmetryModes.list",
-                           "assert-table:symmetryModes.list"}});
+                           "wait:group.parent_propagation_vector", "reveal:group.parent_propagation_vector",
+                           "expand:group.parent_propagation_vector", "wait:propagationVectors.list",
+                           "assert-table:propagationVectors.list"}});
         if (only.startsWith(QLatin1String("magnetic-multik-search-cancel-"))) {
             steps_.push_back(
                 {"magnetic-multik-search-cancel-01-running",
