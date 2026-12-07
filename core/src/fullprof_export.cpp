@@ -249,6 +249,7 @@ bool portable_irf_name(std::string_view name) {
 
 Bank bank_for(const BraggPdExperiment& experiment, std::size_t index) {
     const auto prefix = experiment.name.value() + ": ";
+    check_instrument_readable(experiment, experiment.name.value());
     if (experiment.experiment_type.effective_sample_form() != SampleFormEnum::POWDER ||
         !experiment.data || experiment.experiment_type.effective_scattering_type() != ScatteringTypeEnum::BRAGG) {
         unsupported(prefix + "requires a nuclear powder pattern with an observation or calculation grid");
@@ -359,7 +360,8 @@ Bank bank_for(const BraggPdExperiment& experiment, std::size_t index) {
     if (!tof && value(instrument.setup_wavelength) <= 0.) {
         unsupported(prefix + "a positive wavelength is required");
     }
-    if (!experiment.instrument_file_name.empty()) {
+    const bool table = experiment.peak.resolution_kind == "table";
+    if (table || !experiment.instrument_file_name.empty()) {
         if (tof) {
             if (npr != 9 && npr != 10) {
                 unsupported(prefix + "a FullProf resolution file here is the Jorgensen-Von Dreele profile (Res=5, 6)");
@@ -368,7 +370,7 @@ Bank bank_for(const BraggPdExperiment& experiment, std::size_t index) {
         } else {
             if (npr != 7) unsupported(prefix + "a FullProf resolution file here is the TCH profile (PROF 7)");
             const bool g2 = experiment.peak.gauss_law == "two_theta", l2 = experiment.peak.lorentz_law == "two_theta";
-            bank.res = experiment.peak.resolution_kind == "table" ? 4 : g2 ? 3 : l2 ? 2 : 1;
+            bank.res = table ? 4 : g2 ? 3 : l2 ? 2 : 1;
         }
         // A PCR reference occupies one unquoted line. Use a numbered name if the source basename cannot go there.
         const std::string& own = experiment.instrument_file_name;
@@ -561,8 +563,8 @@ void write_calibration(std::ostream& out, const Bank& bank, Codes& codes, std::s
         field(codes.field(instrument.calib_twotheta_offset));
         field(codes.field(instrument.calib_sample_displacement));
         field(codes.field(instrument.calib_sample_transparency));
-        field(bank.from_file("_instrument.setup_wavelength") ? Field{value(instrument.setup_wavelength)}
-                                                              : codes.field(instrument.setup_wavelength));
+        field(bank.res != 4 && bank.from_file("_instrument.setup_wavelength") ? Field{value(instrument.setup_wavelength)}
+                                                                             : codes.field(instrument.setup_wavelength));
         out << " 0\n";
     }
 }
@@ -666,12 +668,12 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
                                  texture ? field(texture->march_random_fract) : Field{0.},
                                  low[0], low[1], high[0], high[1]};
         if (bank.npr == 7) {
-            // The file's FCJ apertures are in the `.irf` (ASYM).
-            const bool file_fcj = bank.from_file("_peak.asym_fcj_1");
-            const auto aperture_1 = file_fcj ? Field{0.} : field(peak.asym_fcj_1);
-            const auto aperture_2 = file_fcj ? Field{0.} : field(peak.asym_fcj_2);
+            // A law IRF has ASYM. A Res=4 table leaves both apertures to the PCR.
+            const bool pcr_fcj = peak.type == "cwl-tch-pseudo-voigt-fcj" && (bank.res == 0 || bank.res == 4);
+            const auto aperture_1 = pcr_fcj ? field(peak.asym_fcj_1) : Field{0.};
+            const auto aperture_2 = pcr_fcj ? field(peak.asym_fcj_2) : Field{0.};
             if ((aperture_1.value == 0.) != (aperture_2.value == 0.)) {
-                unsupported("FullProf interprets a single nonzero FCJ aperture as an equal-aperture model");
+                unsupported("FullProf interprets a single nonzero FCJ aperture as an equal-aperture model (S/L and D/L)");
             }
             shape.push_back(aperture_1);
             shape.push_back(aperture_2);

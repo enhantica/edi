@@ -224,7 +224,9 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    and GSAS-II `.instprm`.
 8. **FullProf.** A pcr beside an `.irf` imports as the file, locked, plus the pcr's own terms: U and X are the
    strains, Y with LorSiz the Lorentzian size, GauSiz the Gaussian size, V and W the correction; the export writes
-   them back the same way, with the `.irf` beside it. The FullProf columns follow what `fp2k` computes, which in
+   them back the same way, with the `.irf` beside it. Every table gets a companion `.irf` on export, including
+   native tables without a source filename. A CW Res=4 table has no aperture record, so the pair writes S/L
+   and D/L in the pcr. The FullProf columns follow what `fp2k` computes, which in
    places differs from CrysFML's notes: the Res=2 and Res=3 polynomials are in 2θ degrees, a Res=4 table has
    three columns, and the Lorentzian size goes in Y, since `fp2k` does not compute LorSiz as Y/cos θ beside a table.
    With Res=6 (Npr 10) `fp2k` ignores the file's epithermal Dtt1, so the pcr holds the whole value, while the

@@ -840,9 +840,7 @@ void write_irf_file(const ExperimentBase& experiment, const std::string& path, b
     const PeakBase& peak = experiment.peak;
     const InstrumentBase& instrument = experiment.instrument;
     const bool table = peak.resolution_kind == "table";
-    if (table && experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT) {
-        check_instrument_readable(experiment, path);
-    }
+    check_instrument_readable(experiment, path);
     std::ostringstream out;
     if (experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH) {
         const std::string type = effective_peak_type(experiment);
@@ -850,7 +848,7 @@ void write_irf_file(const ExperimentBase& experiment, const std::string& path, b
             throw IoError("a FullProf .irf holds a TCH pseudo-Voigt (PROF 7) resolution; this experiment's is " + type);
         }
         const bool g2 = peak.gauss_law == "two_theta", l2 = peak.lorentz_law == "two_theta";
-        if (g2 && !l2) throw IoError("FullProf has no Res for a 2θ Gaussian law with a tan Lorentzian law");
+        if (!table && g2 && !l2) throw IoError("FullProf has no Res for a 2θ Gaussian law with a tan Lorentzian law");
         const int res = table ? 4 : (g2 ? 3 : (l2 ? 2 : 1));
         // A file that cannot hold an active term is refused, naming it, rather than written without it.
         if (standalone &&
