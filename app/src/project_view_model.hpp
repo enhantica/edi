@@ -685,7 +685,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE bool duplicateExperiment();
     // Load data…: the plain-data file's rows (crysta's reader) become the measured data of experiment `index`, one
     // made with Create experiment; its type then locks and its range shows the data's. An experiment still named
-    // experiment1, experiment2, … takes the file's name. A second load replaces the data. One undoable step, and
+    // experiment1, experiment2, … takes the file's name. One undoable step, and
     // one message saying what the reader skipped or changed.
     //
     // Every Load data route reads its files off the GUI thread (edi ADR-0110): it returns false when it refused in the
@@ -817,7 +817,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// The selected experiment's linked data file when it was not found, else empty: the Experiment
     /// page marks it "data not found" and offers Locate file….
     QString missingDataFile() const;
-    /// Reads the selected experiment's data from `file` instead and links it there (one undoable change).
+    /// Reads a missing linked measurement from `file` and updates its name and location (one undoable change).
     Q_INVOKABLE bool locateDataFile(edi_app::ExperimentViewModel* experiment, const QUrl& file);
     /// The selected experiment's collection entry when its data is not here yet, else empty: the Experiment page says
     /// it is downloaded when a fit starts and offers Download.

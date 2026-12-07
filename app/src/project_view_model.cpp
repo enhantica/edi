@@ -2417,22 +2417,29 @@ bool ProjectViewModel::locateDataFile(ExperimentViewModel* experiment, const QUr
         return false;
     };
     if (const QString refusal = editReadinessRefusal(false); !refusal.isEmpty()) return refuse(refusal);
-    edi::Project next(*project_);
     const auto at = static_cast<std::size_t>(index);
+    const edi::BraggPdExperiment& original = *project_->experiments[at];
+    if (scan_ || original.data_path.empty() || edi::holds_measured_data(original)) {
+        return refuse(tr("Experiment '%1' has no missing data file to locate")
+                          .arg(QString::fromStdString(original.name)));
+    }
+    const QString path = file.toLocalFile();
+    edi::Project next(*project_);
     try {
         // The same experiment reading its file from the new place: its declarations stay, only the data is read.
         auto located = std::make_shared<edi::BraggPdExperiment>(*next.experiments[at]);
-        attempt.reading(file.toLocalFile());
-        edi::read_linked_file(*located, file.toLocalFile().toStdString());
+        attempt.reading(path);
+        edi::read_linked_file(*located, path.toStdString());
         attempt.read();
-        located->data_path = declared_folder(project_->path, file.toLocalFile()).toStdString();
+        located->data_path = declared_folder(project_->path, path).toStdString();
+        located->data_file = QFileInfo(path).fileName().toStdString();
         std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held;
         held.reserve(next.experiments.size());
         for (std::size_t i = 0; i < next.experiments.size(); ++i) held.push_back(i == at ? located : next.experiments[i]);
         next.experiments.assign(std::move(held));
         next.adopt_experiments();
     } catch (const std::exception& problem) {
-        return refuse(tr("%1 could not be read: %2").arg(file.toLocalFile(), QString::fromUtf8(problem.what())));
+        return refuse(tr("%1 could not be read: %2").arg(path, QString::fromUtf8(problem.what())));
     }
     auto before = std::make_shared<const edi::Project>(*project_);
     const QString error = apply(edi::Edit::replace_project(*project_, std::move(next)), true);

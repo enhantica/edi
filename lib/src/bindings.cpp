@@ -1718,7 +1718,7 @@ static void def_collection_views(nb::module_& m) {
                 "beam_mode"_a = beam_mode.value_or(""),
                 "radiation_probe"_a = radiation_probe.value_or(""),
                 "scattering_type"_a = scattering_type.value_or(""));
-            self.set_item(name, nb::cast<std::shared_ptr<edi::BraggPdExperiment>>(built));
+            edi::add_loaded_experiment(*self.owner, std::move(nb::cast<edi::BraggPdExperiment&>(built)));
         },
         nb::kw_only(), "name"_a, "sample_form"_a = nb::none(), "beam_mode"_a = nb::none(),
         "radiation_probe"_a = nb::none(), "scattering_type"_a = nb::none(),
@@ -1731,11 +1731,7 @@ static void def_collection_views(nb::module_& m) {
         [](ExperimentsView& self, const std::string& cif_str) {
             nb::object built =
                 nb::module_::import_("edi").attr("ExperimentFactory").attr("from_cif_str")(cif_str);
-            auto item = nb::cast<std::shared_ptr<edi::BraggPdExperiment>>(built);
-            // An import into the project: its links are checked before anything changes.
-            edi::require_held_links(*self.owner, *item);
-            const std::string key = self.key_of(*item);
-            self.set_item(key, std::move(item));
+            edi::add_loaded_experiment(*self.owner, std::move(nb::cast<edi::BraggPdExperiment&>(built)));
         },
         "cif_str"_a,
         "Add an experiment from a CIF string (upstream Experiments.add_from_cif_str).");
@@ -1744,24 +1740,15 @@ static void def_collection_views(nb::module_& m) {
         [](ExperimentsView& self, const std::filesystem::path& cif_path) {
             nb::object built = nb::module_::import_("edi").attr("ExperimentFactory").attr(
                 "from_cif_path")(cif_path);
-            auto item = nb::cast<std::shared_ptr<edi::BraggPdExperiment>>(built);
-            // An import into the project: its links are checked before anything changes.
-            edi::require_held_links(*self.owner, *item);
-            const std::string key = self.key_of(*item);
-            self.set_item(key, std::move(item));
+            edi::add_loaded_experiment(*self.owner, std::move(nb::cast<edi::BraggPdExperiment&>(built)));
         },
         "cif_path"_a,
         "Add an experiment from a CIF file path (upstream Experiments.add_from_cif_path).");
     experiments_view.def(
         "add_from_edi_path",
         [](ExperimentsView& self, const std::filesystem::path& edi_path) {
-            nb::object built = nb::module_::import_("edi").attr("ExperimentFactory").attr(
-                "from_cif_path")(edi_path);
-            auto item = nb::cast<std::shared_ptr<edi::BraggPdExperiment>>(built);
-            // An import into the project: its links are checked before anything changes.
-            edi::require_held_links(*self.owner, *item);
-            const std::string key = self.key_of(*item);
-            self.set_item(key, std::move(item));
+            auto loaded = edi::load_experiment_edi_files(*self.owner, {edi_path.string()}, warn_python);
+            edi::add_loaded_experiment(*self.owner, std::move(loaded.front()));
         },
         "edi_path"_a,
         "Add an experiment from an .edi file (upstream Experiments.add_from_edi_path).");
@@ -1778,8 +1765,7 @@ static void def_collection_views(nb::module_& m) {
                     "beam_mode"_a = beam_mode.value_or(""),
                     "radiation_probe"_a = radiation_probe.value_or(""),
                     "scattering_type"_a = scattering_type.value_or(""));
-            auto item = nb::cast<std::shared_ptr<edi::BraggPdExperiment>>(built);
-            self.set_item(name, std::move(item));
+            edi::add_loaded_experiment(*self.owner, std::move(nb::cast<edi::BraggPdExperiment&>(built)));
         },
         nb::kw_only(), "name"_a, "data_path"_a, "sample_form"_a = nb::none(),
         "beam_mode"_a = nb::none(), "radiation_probe"_a = nb::none(),
