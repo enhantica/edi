@@ -3,15 +3,19 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <memory>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
+#include "crysta/magnetic_modes.hpp"
 #include "crysta/model.hpp"
 #include "edi/edit.hpp"
 #include "edi/io.hpp"
@@ -80,7 +84,18 @@ std::vector<std::string> candidate_snapshot(const edi::Project& project) {
             edi::block_edi_text(project, edi::BlockKind::EXPERIMENT, experiment->name.value()));
     return out;
 }
-void batch_with_different_primaries() {
+using PrimaryRows = std::set<std::pair<std::string, std::string>>;
+
+struct MixedBatch {
+    edi::Project project;
+    std::size_t parent;
+    edi::MagneticCandidateGraph graph;
+    std::vector<std::size_t> cards;
+    std::vector<std::size_t> choices;
+    std::vector<PrimaryRows> primaries;
+};
+
+MixedBatch mixed_batch(bool fallback = false) {
     auto project = candidate_project();
     const auto parent =
         std::find_if(project.structures.begin(), project.structures.end(),
@@ -88,12 +103,10 @@ void batch_with_different_primaries() {
     REQUIRE_MESSAGE(parent != project.structures.end(),
                     "The measured banks name the batch parent");
     const auto index = static_cast<std::size_t>(parent - project.structures.begin());
-    project.structures.replace_at(
-        index, std::make_shared<edi::Structure>(edi::structure_from_edi_text(R"(data_parent
-_edi.schema_version 3
-_space_group.name_h_m 'P 2 2 2'
-_cell.length_a 6
-_cell.length_b 7
+    const std::string group = fallback ? "P 4/m m m" : "P 2 2 2";
+    const std::string parent_text = "data_parent\n_edi.schema_version 3\n_space_group.name_h_m '" +
+                                    group + "'\n_cell.length_a 6\n_cell.length_b " +
+                                    (fallback ? "6" : "7") + R"(
 _cell.length_c 8
 _cell.angle_alpha 90
 _cell.angle_beta 90
@@ -108,92 +121,145 @@ _atom_site.fract_z
 _atom_site.occupancy
 _atom_site.adp_iso
 _atom_site.adp_type
-Co1 Co u .13 .23 .31 1 .17 Biso
-)")));
-    const auto graph = edi::magnetic_candidate_graph(
-        *project.structures[index], std::vector<std::string>{"0,0,0", "1/2,0,0"}, {"Co1"}, false);
-    const auto labels = [](const std::string& entry) {
-        const auto text = entry.substr(0, entry.find(" ("));
-        std::set<std::string> result;
-        for (std::size_t start = 0;;) {
-            const auto next = text.find(" + ", start);
-            result.insert(text.substr(start, next == std::string::npos ? next : next - start));
-            if (next == std::string::npos) break;
-            start = next + 3;
+)" + (fallback ? "Co1 Co a 0 0 0 1 .17 Biso\n" : "Co1 Co u .13 .23 .31 1 .17 Biso\n");
+    project.structures.replace_at(
+        index, std::make_shared<edi::Structure>(edi::structure_from_edi_text(parent_text)));
+    const std::vector<std::string> waves = fallback
+                                               ? std::vector<std::string>{"1/2,0,0", "0,1/2,0"}
+                                               : std::vector<std::string>{"0,0,0", "1/2,0,0"};
+    auto graph = edi::magnetic_candidate_graph(*project.structures[index], waves, {"Co1"}, false);
+    const auto displayed_rows = [](const std::string& entry) {
+        const auto first_direction = entry.find(" (");
+        REQUIRE_MESSAGE(first_direction != std::string::npos,
+                        "The displayed choice identifies its irrep directions");
+        std::istringstream labels(entry.substr(0, first_direction));
+        std::istringstream directions(entry.substr(first_direction + 1));
+        PrimaryRows result;
+        for (std::string label; labels >> label;) {
+            if (label == "+") continue;
+            std::string direction;
+            REQUIRE_MESSAGE(std::getline(directions, direction, '|'),
+                            "Every displayed primary irrep has a direction");
+            result.emplace(std::move(label), std::move(direction));
         }
         return result;
     };
     std::vector<std::size_t> cards;
-    std::vector<std::set<std::string>> requested;
-    const std::vector<std::size_t> choices{1, 0};
-    for (std::size_t card = 0; card < graph.nodes.size() && cards.size() < choices.size();
-         ++card) {
-        const auto& alternatives = graph.nodes[card].isotropy;
-        if (alternatives.size() < 2 || alternatives[0].ends_with("inactive") ||
-            alternatives[1].ends_with("inactive") ||
-            labels(alternatives[0]) == labels(alternatives[1]))
-            continue;
-        const auto selected = labels(alternatives[choices[cards.size()]]);
-        if (!requested.empty() && selected == requested.front()) continue;
-        cards.push_back(card);
-        requested.push_back(selected);
+    std::vector<PrimaryRows> requested;
+    std::vector<std::size_t> choices{1, 0};
+    if (fallback) {
+        const auto primary = std::ranges::find_if(graph.nodes, [](const auto& node) {
+            return !node.bns.empty() && node.isotropy.size() == 1 &&
+                   !node.isotropy.front().ends_with("inactive");
+        });
+        const auto full_order = std::ranges::find_if(graph.nodes, [](const auto& node) {
+            return node.bns == "1.3" && node.moment_allowed && node.isotropy.empty();
+        });
+        REQUIRE_MESSAGE((primary != graph.nodes.end() && full_order != graph.nodes.end()),
+                        "The P4/mmm X pair has one primary card and a translation-only card");
+        cards = {static_cast<std::size_t>(primary - graph.nodes.begin()),
+                 static_cast<std::size_t>(full_order - graph.nodes.begin())};
+        choices = {0, 0};
+        requested = {displayed_rows(primary->isotropy.front()), {}};
+    } else {
+        for (std::size_t card = 0; card < graph.nodes.size() && cards.size() < choices.size();
+             ++card) {
+            const auto& alternatives = graph.nodes[card].isotropy;
+            if (alternatives.size() < 2 || alternatives[0].ends_with("inactive") ||
+                alternatives[1].ends_with("inactive") ||
+                displayed_rows(alternatives[0]) == displayed_rows(alternatives[1]))
+                continue;
+            const auto selected = displayed_rows(alternatives[choices[cards.size()]]);
+            if (!requested.empty() && selected == requested.front()) continue;
+            cards.push_back(card);
+            requested.push_back(selected);
+        }
+        REQUIRE_MESSAGE(cards.size() == 2,
+                        "The parent supplies two cards with different observable primary choices");
     }
-    REQUIRE_MESSAGE(cards.size() == 2,
-                    "The parent supplies two cards with different observable primary choices");
+    return {std::move(project),  index, std::move(graph), std::move(cards), std::move(choices),
+            std::move(requested)};
+}
 
-    // Exercise the previously shared scalar on older builds to keep the red-first replay runnable.
-    auto prepare = [&]<class Graph>(const Graph& candidates) {
-        if constexpr (requires {
-                          prepare_magnetic_candidates(project, index, candidates, cards, true,
-                                                      true, choices);
-                      })
-            return prepare_magnetic_candidates(project, index, candidates, cards, true, true,
-                                               choices);
-        else
-            return prepare_magnetic_candidates(project, index, candidates, cards, true, true,
-                                               choices.front());
-    };
-    const auto batch = prepare(graph);
-    REQUIRE_MESSAGE(batch->size() == 2, "Batch Add stages both selected magnetic structures");
+struct CardRows {
+    std::vector<std::pair<std::string, crysta::IrrepRow>> order;
+    std::vector<std::string> free;
+    std::vector<std::string> held;
+    bool operator==(const CardRows&) const = default;
+};
+
+void batch_with_different_primaries(bool restricted, bool fallback = false) {
+    auto input = mixed_batch(fallback);
+    auto& project = input.project;
+    const auto batch = edi::prepare_magnetic_candidates(
+        project, input.parent, input.graph, input.cards, true, restricted, input.choices);
+    REQUIRE_MESSAGE(batch->size() == input.cards.size(),
+                    "The batch stages every selected magnetic structure");
     edi::Edit::add_magnetic_candidates(project, batch)();
-    auto check = [&](const edi::Project& model) {
+
+    const auto inspect = [&](edi::Project& model) {
+        std::vector<CardRows> result;
         bool retained = true;
-        for (std::size_t i = 0; i < cards.size(); ++i) {
+        bool has_held = false;
+        for (std::size_t i = 0; i < batch->size(); ++i) {
             const auto name = batch->name(i);
             CAPTURE(name);
             const auto child = crysta::structure_from_edi_text(
                 edi::block_edi_text(model, edi::BlockKind::STRUCTURE, name));
-            std::set<std::string> actual;
+            const bool listed = restricted && !input.primaries[i].empty();
+            PrimaryRows actual;
             for (const auto& [id, row] : child.irrep_rows.get())
-                if (row.action == "primary") actual.insert(id.substr(0, id.find('(')));
-            CHECK_MESSAGE(actual == requested[i],
-                          "Each added structure retains the irrep labels chosen for its own card");
-            CHECK_MESSAGE(child.k_selection->admits == "listed",
-                          "Both cards keep the chosen-order restriction");
-            retained &= actual == requested[i] && child.k_selection->admits == "listed";
+                if (row.action == "primary")
+                    actual.emplace(id.substr(0, id.find('(')), row.direction);
+            CHECK_MESSAGE(actual == input.primaries[i],
+                          "Every card keeps precisely its selected primary labels and directions");
+            const auto& admits = child.k_selection->admits;
+            const bool right_admission =
+                listed ? admits == "listed" : admits.empty() || admits == "all";
+            CHECK_MESSAGE(right_admission,
+                          "Only selected cards in restricted Add keep the listed restriction");
+            retained &= actual == input.primaries[i] && right_admission;
+            if (actual != input.primaries[i] || !right_admission) continue;
+
+            const auto classified = crysta::family_admission(child);
+            CHECK_MESSAGE(classified.state == (listed ? crysta::SelectionAdmission::Selected
+                                                      : crysta::SelectionAdmission::Full),
+                          "Each written card remains fit-ready in its own admission state");
+            CardRows rows{child.irrep_rows.get(), {}, {}};
+            for (std::size_t mode = 0; mode < classified.ids.size(); ++mode) {
+                if (classified.kind.at(mode) == 'h')
+                    rows.held.push_back(classified.ids[mode]);
+                else if (classified.kind.at(mode) == 'f')
+                    rows.free.push_back(classified.ids[mode]);
+            }
+            // Full-order admission may return no classification when no complement is needed.
+            if (!listed && rows.free.empty())
+                for (const auto& [id, mode] : child.iso_magnetic_modes.get())
+                    rows.free.push_back(id);
+            if (!listed)
+                CHECK_MESSAGE(rows.held.empty(), "A full-order card has no held amplitudes");
+            has_held |= !rows.held.empty();
+
+            std::set<std::string> wanted, visible;
+            const std::string prefix = name + ".iso_magneticmode.";
+            for (const auto& id : rows.free) wanted.insert(prefix + id + ".value");
+            for (const auto& slot : edi::named_slots(model))
+                if (slot.unique_name.starts_with(prefix)) visible.insert(slot.unique_name);
+            CHECK_MESSAGE(visible == wanted,
+                          "Edi exposes precisely the admitted amplitude ids and no held id");
+            REQUIRE_MESSAGE(
+                (!wanted.empty() || input.primaries[i].empty()),
+                "Every card with a chosen primary exposes actual magnetic fit amplitudes");
+            result.push_back(std::move(rows));
         }
-        REQUIRE_MESSAGE(retained, "Fit and reopen require both requested restricted bases");
+        REQUIRE_MESSAGE(retained,
+                        "Fit and reopen require the chosen order on every published card");
+        CHECK_MESSAGE((!restricted || fallback || has_held),
+                      "The restricted batch actually contains a held amplitude");
+        return result;
     };
-    check(project);
-    project.minimizer_max_iterations = 1;
-    for (std::size_t i = 0; i < batch->size(); ++i) {
-        const auto active = batch->name(i);
-        for (auto& bank : project.experiments)
-            for (auto& link : bank->linked_structures)
-                if (link->structure_id.value() == batch->name(0) ||
-                    link->structure_id.value() == batch->name(1)) {
-                    const bool enabled = link->structure_id.value() == active;
-                    link->enabled = enabled;
-                    link->scale.free = enabled;
-                }
-        const auto fit = project.fit();
-        CHECK_MESSAGE(std::any_of(fit.start.begin(), fit.start.end(),
-                                  [&](const auto& entry) {
-                                      return entry.first.find(active) != std::string::npos;
-                                  }),
-                      "The fit report includes a parameter for the active candidate");
-        check(project);
-    }
+
+    const auto published = inspect(project);
     const auto scratch =
         std::filesystem::temp_directory_path() /
         ("magnetic-batch-primary-" +
@@ -205,14 +271,85 @@ Co1 Co u .13 .23 .31 1 .17 Biso
             std::filesystem::remove_all(path, error);
         }
     } cleanup{scratch};
-    edi::save_project(project, scratch.string());
-    check(edi::load_project(scratch.string()));
+    edi::save_project(project, (scratch / "before").string());
+    auto reopened = edi::load_project((scratch / "before").string());
+    CHECK_MESSAGE(inspect(reopened) == published,
+                  "Reopen retains the complete order rows and separate free and held identities");
+
+    reopened.minimizer_max_iterations = 1;
+    for (std::size_t i = 0; i < batch->size(); ++i) {
+        if (published[i].free.empty()) continue;
+        const auto active = batch->name(i);
+        for (auto& bank : reopened.experiments)
+            for (auto& link : bank->linked_structures) {
+                link->enabled = link->structure_id.value() == active;
+                link->scale.free = false;
+            }
+        const std::string prefix = active + ".iso_magneticmode.";
+        const auto slots = edi::named_slots(reopened);
+        edi::Parameter* chosen = nullptr;
+        std::string id;
+        for (const auto& slot : slots) {
+            slot.parameter->free = false;
+            if (chosen || !slot.unique_name.starts_with(prefix) ||
+                std::abs(slot.parameter->value.get()) < 1e-8)
+                continue;
+            const auto suffix = slot.unique_name.substr(prefix.size());
+            id = suffix.substr(0, suffix.find('.'));
+            if (std::ranges::find(published[i].free, id) != published[i].free.end())
+                chosen = slot.parameter;
+        }
+        REQUIRE_MESSAGE(chosen, "The active card supplies a seeded admitted magnetic amplitude");
+        REQUIRE_MESSAGE(edi::set_free(*chosen, true),
+                        "The admitted amplitude can be freed in the reopened project");
+        const double seed = chosen->value.get();
+        const auto fit = reopened.fit();
+        const std::string key = "structures[" + active + "].iso_magneticmode[" + id + "].value";
+        REQUIRE_MESSAGE(
+            (fit.start.size() == 1 && fit.start.contains(key) && fit.values.contains(key) &&
+             fit.iterations > 0),
+            "The fit varies only the selected magnetic amplitude, with all scales fixed");
+        CHECK_MESSAGE(fit.start.at(key) == doctest::Approx(seed),
+                      "The fitted identity names the chosen nonzero amplitude and its start");
+        CHECK_MESSAGE(
+            inspect(reopened) == published,
+            "Fitting an admitted amplitude retains the batch's order rows and slot identities");
+    }
+    edi::save_project(reopened, (scratch / "after").string());
+    auto saved = edi::load_project((scratch / "after").string());
+    CHECK_MESSAGE(
+        inspect(saved) == published,
+        "Saving and reopening the fitted batch keeps every card's order and restriction");
 }
 }  // namespace
 
 TEST_CASE("The candidate transaction accepts three independently valid staged rows") {
-    SUBCASE("Distinct cards keep their chosen primaries through fit and reopen") {
-        batch_with_different_primaries();
+    SUBCASE("Ordinary Add keeps per-card primaries through fit and reopen") {
+        batch_with_different_primaries(false);
+    }
+    SUBCASE("Restricted Add keeps per-card restrictions through fit and reopen") {
+        batch_with_different_primaries(true);
+    }
+    SUBCASE("Restricted Add gives full order only to the no-primary card") {
+        batch_with_different_primaries(true, true);
+    }
+    SUBCASE("A short order choice list refuses before staging any card") {
+        const auto input = mixed_batch();
+        auto choices = input.choices;
+        choices.pop_back();
+        CHECK_THROWS_AS_MESSAGE(
+            edi::prepare_magnetic_candidates(input.project, input.parent, input.graph, input.cards,
+                                             true, true, choices),
+            std::invalid_argument, "Every selected card needs one order choice when supplied");
+    }
+    SUBCASE("An extra order choice refuses before staging any card") {
+        const auto input = mixed_batch();
+        auto choices = input.choices;
+        choices.push_back(0);
+        CHECK_THROWS_AS_MESSAGE(
+            edi::prepare_magnetic_candidates(input.project, input.parent, input.graph, input.cards,
+                                             true, true, choices),
+            std::invalid_argument, "The batch must not silently drop an extra order choice");
     }
     SUBCASE("Three valid staged rows use the normal transaction") {
         auto project = candidate_project();
