@@ -3,9 +3,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
-import EasyApplication.Gui.Globals as EaGlobals
-import EasyApplication.Gui.Elements as EaElements
-
 import edi.app
 
 // One `.edi` category of a block as a sidebar group: the base's GroupBox, named `group.<category
@@ -59,13 +56,7 @@ SideBarGroup {
     title: extrasPart && model.extrasTitle !== "" ? model.extrasTitle : model.isLoop ? `${model.title} (${model.itemCount})` : model.title
     icon: ParameterNames.categoryIcon(categoryId, model.icon)
 
-    // The title says what the group is, so its sentence shows at level All only (edi ADR-0076).
-    EaElements.ToolTip {
-        parent: group.titleArea
-        text: group.model.toolTip
-        requested: group.titleArea.hovered
-        selfExplanatory: true
-    }
+    titleHelp: model.toolTip
 
     // Made the first time the group is open, then kept: a page's folded groups are not made or bound to its block on
     // the page's first visit, which held the switch for half a second (the owner, 2026-11-23). Made at once: made

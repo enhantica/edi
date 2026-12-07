@@ -3,7 +3,6 @@ import QtQuick
 import QtQuick.Templates as T
 
 import EasyApplication.Gui.Style as EaStyle
-import EasyApplication.Gui.Globals as EaGlobals
 import EasyApplication.Gui.Animations as EaAnimations
 import EasyApplication.Gui.Elements as EaElements
 
@@ -11,6 +10,7 @@ T.CheckBox {
     id: control
 
     property color color: EaStyle.Colors.themeAccent
+    property bool toolTipSelfExplanatory: false
 
     implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset, implicitContentWidth + leftPadding + rightPadding)
     implicitHeight: Math.max(implicitBackgroundHeight + topInset + bottomInset, implicitContentHeight + topPadding + bottomPadding, implicitIndicatorHeight + topPadding + bottomPadding)
@@ -54,6 +54,7 @@ T.CheckBox {
             parent: control
             text: control.ToolTip.text
             requested: mouseHoverHandler.hovered  // reported on a disabled control too, whose tooltip says why
+            selfExplanatory: control.toolTipSelfExplanatory
         }
     }
 

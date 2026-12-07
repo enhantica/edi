@@ -16,7 +16,6 @@ TYPE_FIELDS = {
     'experimentType.radiationProbe',
     'experimentType.scatteringType',
     'experimentType.dimensionality',
-    'experimentType.polarisation',
 }
 
 
@@ -62,9 +61,13 @@ def test_actual_rendered_captions_follow_the_capitalisation_rule(actor, context)
     rows = matching[0]['rows']
     found = {row['owner'] for row in rows if row['kind'] == 'field'}
     if context in {'measured', 'cwl', 'tof', 'single'}:
-        assert found >= TYPE_FIELDS, (
+        polarisation = 'experimentType.polarisation'
+        if context == 'measured':  # The retained measured project uses X-rays.
+            assert polarisation not in found, 'The X-ray sidebar omits neutron polarisation'
+        expected = TYPE_FIELDS if context == 'measured' else TYPE_FIELDS | {polarisation}
+        assert found >= expected, (
             'Every real Experiment type selector, including disabled ones, has a painted title: '
-            + repr(TYPE_FIELDS - found)
+            + repr(expected - found)
         )
     if context in {'cwl', 'tof'}:
         assert {'range.minimum', 'range.maximum', 'range.step'} <= found, (

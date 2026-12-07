@@ -58,8 +58,6 @@ Column {
                 }
                 onToggled: group.report(group.modes.setSpeciesFree(modelData, checkState !== Qt.Unchecked))
                 ToolTip.text: qsTr("Free or fix the amplitude of every %1 mode that moves %2").arg(group.modeType).arg(modelData)
-                ToolTip.visible: hovered
-                ToolTip.delay: 300
             }
         }
     }
@@ -127,8 +125,6 @@ Column {
                 text: row.irrepRow ? `${IrrepLabels.display(row.irrep)} ${row.direction}` : ` ${row.mode}`
                 font.bold: row.irrepRow
                 ToolTip.text: row.irrepRow ? qsTr("The irrep and its order-parameter direction; the amplitude is the total over its modes") : row.fullName
-                ToolTip.visible: hovered
-                ToolTip.delay: 300
             }
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight

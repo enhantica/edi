@@ -550,10 +550,10 @@ void PatternChartController::setBraggSeries(int place, QXYSeries* series) {
 }
 
 void PatternChartController::setExperiment(ExperimentViewModel* experiment) {
-    keeps_panes_ = false;
     if (experiment == experiment_) {
         return;
     }
+    keeps_panes_ = false;
     if (experiment_) {
         disconnect(experiment_, nullptr, this, nullptr);
         experiment_->setChartShown(this, false);
@@ -1504,7 +1504,8 @@ void PatternChartController::refresh() {
         return text;
     };
     publish(y_title_, styled(shown_.y_main), &PatternChartController::yTitleChanged);
-    publish(residual_title_, styled(shown_.y_residual), &PatternChartController::residualTitleChanged);
+    if (!pending || residual != nullptr)
+        publish(residual_title_, styled(shown_.y_residual), &PatternChartController::residualTitleChanged);
     // Each Bragg row's label at its left: the structure's name in its colour, at the row's centre.
     QList<BraggLabel> labels;
     for (const edi::BraggRowLabel& label : shown_.bragg_labels) {
@@ -1524,6 +1525,7 @@ void PatternChartController::refresh() {
     if (ui_trace_on()) {
         ++trace_generation_;
         const edi::PatternSource* source = !report_ && experiment_ ? &shownSource() : nullptr;
+        trace_source_generation_ = source ? static_cast<qint64>(experiment_->patternGeneration()) : 0;
         trace_identity_ = source != nullptr ? ui_trace_identity(source->meas.get()) : QString();
         trace_series_.clear();
         for (const auto* series : {&measured_series_, &calculated_series_, &background_series_, &residual_series_})

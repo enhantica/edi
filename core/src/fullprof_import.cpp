@@ -2951,8 +2951,9 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
                 if (tokens.size() < 10) {
                     pcr.fail("Incomplete FullProf special reflection row");
                 }
-                const Row values = numbers(Words(tokens.begin(), tokens.begin() + std::min<std::size_t>(tokens.size(), 14)),
-                                           pcr.path.string());
+                const auto field_count =
+                    static_cast<Words::difference_type>(std::min<Words::size_type>(tokens.size(), 14));
+                const Row values = numbers(Words(tokens.begin(), tokens.begin() + field_count), pcr.path.string());
                 if (values[3] != 0. || (values.size() > 10 && values[10] != 0.) ||
                     (values.size() > 12 && values[12] != 0.)) {
                     pcr.fail("Unsupported FullProf special reflection of a propagation vector or with Del_alpha or "

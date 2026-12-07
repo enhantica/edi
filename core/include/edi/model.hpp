@@ -2997,8 +2997,11 @@ struct RowSchema<edi::AtomSiteMoment> {
     static constexpr const char* name = "_atom_site_moment";
     static constexpr auto fields = std::tuple{&edi::AtomSiteMoment::id, &edi::AtomSiteMoment::crystalaxis_x,
                                               &edi::AtomSiteMoment::crystalaxis_y, &edi::AtomSiteMoment::crystalaxis_z,
-                                              &edi::AtomSiteMoment::symmform};
-    static constexpr std::array items{"id", "crystalaxis_x", "crystalaxis_y", "crystalaxis_z", "symmform"};
+                                              &edi::AtomSiteMoment::symmform, &edi::AtomSiteMoment::spherical_form,
+                                              &edi::AtomSiteMoment::spherical_modulus, &edi::AtomSiteMoment::spherical_polar,
+                                              &edi::AtomSiteMoment::spherical_azimuthal};
+    static constexpr std::array items{"id", "crystalaxis_x", "crystalaxis_y", "crystalaxis_z", "symmform",
+                                      "spherical_form", "spherical_modulus", "spherical_polar", "spherical_azimuthal"};
 };
 
 // The columns of the `_magnetic_form_factor` table.
@@ -6677,6 +6680,21 @@ struct AtomTypeScatCategory {
 struct SpaceGroupMagnTransformsCategory {
     static constexpr const char* name = "_space_group_magn_transforms";
     static constexpr const char* derived = "held as written in the structure's magnetic description; crysta checks it";
+};
+struct IsoRotationalModeCategory {
+    static constexpr const char* name = "_iso_rotationalmode";
+    static constexpr const char* derived = "held as CIF declarations in the structure's magnetic description";
+    static constexpr std::array cif{"_iso_rotationalmode_ID", "_iso_rotationalmode_"};
+};
+struct IsoDeltaMomentCategory {
+    static constexpr const char* name = "_iso_deltamoment";
+    static constexpr const char* derived = "held as CIF declarations in the structure's magnetic description";
+    static constexpr std::array cif{"_iso_deltamoment"};
+};
+struct IsoMomentCategory {
+    static constexpr const char* name = "_iso_moment";
+    static constexpr const char* derived = "held as CIF declarations in the structure's magnetic description";
+    static constexpr std::array cif{"_iso_moment"};
 };
 
 // The computed categories: columns crysta published, shared and read-only here, with ordinal ids.

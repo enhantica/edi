@@ -971,13 +971,7 @@ SideBarGroup {
                         text: resolvedIcon.text
                     }
 
-                    HoverHandler {
-                        id: suHover
-                    }
-                    EaElements.ToolTip {
-                        text: row.parameter ? row.parameter.suReason : ""
-                        requested: suHover.hovered && text !== ""
-                    }
+                    ToolTip.text: row.parameter ? row.parameter.suReason : ""
                 }
                 // The change in % right-aligned on its last digit, then its direction as an arrow icon of a fixed
                 // width, as the report and notebook tables draw it.
@@ -1040,25 +1034,18 @@ SideBarGroup {
 
                     // Enabled where the parameter can be shared, its reason otherwise, as Free shows one that cannot be fitted.
                     EaComponents.ListViewCheckBox {
-                        id: sharedBox
                         anchors.right: parent.right
                         horizontalAlignment: Text.AlignRight
                         objectName: `parameters.shared.${row.index}`
                         color: AppColors.shared
                         enabled: group.measured && row.parameter !== null && (row.parameter.shareReason === "" || row.parameter.shared)
                         checked: row.parameter ? row.parameter.shared : false
+                        ToolTip.text: !enabled && row.parameter && row.parameter.shareReason !== "" ? qsTr("Cannot be shared: %1").arg(row.parameter.shareReason) : ""
                         // The row Shared is ticked on stays and carries the group.
                         onToggled: {
                             row.parameter.shared = checked;
                             checked = Qt.binding(() => row.parameter ? row.parameter.shared : false);
                         }
-                    }
-                    HoverHandler {
-                        id: sharedHover
-                    }
-                    EaElements.ToolTip {
-                        text: row.parameter && row.parameter.shareReason !== "" ? qsTr("Cannot be shared: %1").arg(row.parameter.shareReason) : ""
-                        requested: sharedHover.hovered && !sharedBox.enabled && text !== ""
                     }
                 }
                 // Enabled where a fit can vary the value, or while it is free so a flag set before a change can be

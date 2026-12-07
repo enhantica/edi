@@ -60,6 +60,14 @@ def test_app_estimate_equals_python_after_undo_and_exact_reload(app_estimates, c
         'The app comparison must execute the live Python estimation API'
     )
     background.auto_estimate(tolerance=2.0, in_peaks='drop', use_model=False)
+    estimated = [
+        (
+            getattr(point.position, 'value', point.position),
+            point.intensity.value,
+            point.intensity.free,
+        )
+        for point in background
+    ]
     destination = tmp_path / 'python-estimate'
     project.save_as(destination)
     identifiers = [
@@ -68,18 +76,13 @@ def test_app_estimate_equals_python_after_undo_and_exact_reload(app_estimates, c
             (destination / 'experiments/bank.edi').read_bytes(), b'_background'
         )
     ]
-    assert len(identifiers) == len(background), (
+    assert len(identifiers) == len(estimated), (
         'The Python estimate must serialize exactly one stored identity per background point'
     )
     expected = [
-        {
-            'id': identity,
-            'position': getattr(p.position, 'value', p.position),
-            'intensity': p.intensity.value,
-            'free': p.intensity.free,
-        }
-        for identity, p in zip(identifiers, background, strict=True)
+        {'id': identity, 'position': position, 'intensity': intensity, 'free': free}
+        for identity, (position, intensity, free) in zip(identifiers, estimated, strict=True)
     ]
     assert matches[0]['points'] == expected, (
-        'The Background action and saved/reloaded points must equal the Python call exactly'
+        'The Background action and Python call must produce identical points before save rounding'
     )
