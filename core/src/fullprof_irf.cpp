@@ -28,10 +28,16 @@ namespace {
 
 using namespace instrument_text;
 
-int res_note(const std::string& text) {
-    static const std::regex note(R"((?:ireso|res)\s*=?\s*([1-6])\b)", std::regex::icase);
+int res_note(const std::string& text, const std::string& path) {
+    static const std::regex note(
+        R"((?:ireso|res)(?:[ 	]*=[ 	]*|[ 	]+(?=[+.0-9-]))([^\s),;]+))", std::regex::icase);
     std::smatch found;
-    return std::regex_search(text, found, note) ? std::stoi(found[1]) : 0;
+    if (!std::regex_search(text, found, note)) return 0;
+    const auto res = crysta::fullprof_integer(found[1].str());
+    if (!res || *res < 1 || *res > 6) {
+        throw IoError(path + ": invalid FullProf Res '" + found[1].str() + "'");
+    }
+    return *res;
 }
 
 // ---- the file's records -------------------------------------------------------------------------------------------
@@ -39,7 +45,7 @@ int res_note(const std::string& text) {
 // FullProf reads its numeric records free-format: a Fortran list-directed read (`read(line,*)`, as CrysFML's IRF
 // reader Pow_IRF.f90 reads THRG, TOFRG, ASYM and TWOTH). Values split by blanks, or by a comma or slash with blanks
 // around it; `r*c` is r copies of c; a slash ends the values; a null value (`,,` or `r*`) is no number. Each value is a
-// Fortran real, so a d or q exponent and `1.0-3` read. Every numeric record, rows and tables included, is read so.
+// signed decimal with an optional E or D exponent. Rows and tables use the same grammar.
 struct Values {
     Row numbers;
     std::vector<std::string> spelled;  // each value as written, for an integer field
@@ -775,7 +781,7 @@ InstrumentFile read_irf(const std::string& path, int res) {
         }();
         for (std::size_t i = 0; i < heading_end; ++i) text += file.lines[i] + "\n";
     }
-    if (res == 0) res = res_note(text);
+    if (res == 0) res = res_note(text, path);
     // A Res the caller or the file's note states holds for every bank; otherwise each TOF bank's own lines say
     // whether it is Res=6, so one bank never decides how its siblings are read.
     const bool stated = res != 0;

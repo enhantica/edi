@@ -24,6 +24,8 @@
 #include "cif_lexer.hpp"
 #include "unicode_text.hpp"
 
+#include "crysta/fullprof_number.hpp"
+
 namespace edi::instrument_text {
 
 using Row = std::vector<double>;
@@ -133,6 +135,11 @@ inline std::optional<Written> scan_number(std::string_view raw, Grammar grammar,
     }
     const std::string_view text = raw;
     const bool underscores = grammar == Grammar::python;
+    std::optional<double> fullprof;
+    if (grammar == Grammar::fortran && !integer) {
+        fullprof = crysta::fullprof_number(text);
+        if (!fullprof) return std::nullopt;
+    }
     std::size_t at = 0;
     bool broken = false;
     Written out;
@@ -164,11 +171,8 @@ inline std::optional<Written> scan_number(std::string_view raw, Grammar grammar,
     bool down = false;
     if (!integer && at < text.size()) {
         const char letter = static_cast<char>(std::tolower(static_cast<unsigned char>(text[at])));
-        const bool lettered = letter == 'e' || (grammar == Grammar::fortran && (letter == 'd' || letter == 'q'));
-        // Fortran also writes the exponent's sign alone after the mantissa (`1.0-3`).
-        const bool signed_only = grammar == Grammar::fortran && (letter == '+' || letter == '-') && is_digit(at + 1);
-        if (lettered || signed_only) {
-            if (lettered) ++at;
+        if (letter == 'e' || (grammar == Grammar::fortran && letter == 'd')) {
+            ++at;
             down = at < text.size() && text[at] == '-';
             if (at < text.size() && (text[at] == '+' || text[at] == '-')) ++at;
             power = digits();
@@ -195,6 +199,10 @@ inline std::optional<Written> scan_number(std::string_view raw, Grammar grammar,
     mantissa.resize(last + 1);
     out.digits = mantissa;
     out.exponent = exponent;
+    if (fullprof) {
+        out.value = *fullprof;
+        return out;
+    }
     // Its order of magnitude: beyond a double's range it is infinite (refused) or reads as zero.
     const long long magnitude = exponent + static_cast<long long>(mantissa.size()) - 1;
     if (magnitude > 400) return std::nullopt;

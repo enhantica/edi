@@ -6,7 +6,6 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
-#include <charconv>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -20,6 +19,8 @@
 #include <set>
 #include <sstream>
 #include <string_view>
+
+#include "crysta/fullprof_number.hpp"
 
 #include "edi/categories.hpp"
 #include "edi/edit.hpp"
@@ -92,13 +93,9 @@ std::string heading(const std::string& comment) {
     return result;
 }
 
-double number(std::string token, const std::string& where) {
-    for (char& c : token) {
-        if (c == 'd' || c == 'D') {
-            c = 'E';
-        }
-    }
-    return parse_edi_double(token, where);
+double number(std::string_view token, const std::string& where) {
+    if (const auto value = crysta::fullprof_number(token)) return *value;
+    throw IoError(where + ": invalid FullProf number '" + std::string(token) + "'");
 }
 
 Row numbers(const Words& fields, const std::string& where) {
@@ -489,13 +486,12 @@ Grid uniform_grid(double first, double step, double last, const fs::path& path) 
 }
 
 Grid grid_from_line(const std::string& line, const fs::path& path) {
-    std::istringstream stream(line);
-    stream.imbue(std::locale::classic());
-    double first = 0., step = 0., last = 0.;
-    if (!(stream >> first >> step >> last)) {
+    const auto fields = words(std::string_view(line).substr(0, line.find_first_of("!#")));
+    if (fields.size() < 3) {
         throw IoError(path.string() + ": expected the FullProf start, step and end header");
     }
-    return uniform_grid(first, step, last, path);
+    const auto where = path.string();
+    return uniform_grid(number(fields[0], where), number(fields[1], where), number(fields[2], where), path);
 }
 
 Data stepped_data(const fs::path& path) {
@@ -503,11 +499,9 @@ Data stepped_data(const fs::path& path) {
     std::string line;
     std::optional<Grid> grid;
     for (int i = 0; i <= 7 && std::getline(file, line); ++i) {
-        std::istringstream header(line);
-        header.imbue(std::locale::classic());
-        double first = 0., step = 0., last = 0.;
-        if (header >> first >> step >> last) {
-            grid = uniform_grid(first, step, last, path);
+        const auto fields = words(line);
+        if (fields.size() >= 3 && fields[0].find_first_of("0123456789+-.") == 0) {
+            grid = grid_from_line(line, path);
             break;
         }
     }
@@ -515,7 +509,8 @@ Data stepped_data(const fs::path& path) {
         throw IoError(path.string() + ": expected the FullProf start, step and end header");
     }
     Data result;
-    for (double y; result.x.size() < grid->count && file >> y;) {
+    for (std::string field; result.x.size() < grid->count && file >> field;) {
+        const double y = number(field, path.string());
         result.push(grid->first + static_cast<double>(result.x.size()) * grid->step, y, std::sqrt(std::max(1., y)));
     }
     if (result.x.size() != grid->count) {
@@ -688,8 +683,10 @@ Data gsas_data(const fs::path& path, bool isis) {
             raw.push(row[0], row[1], row[2]);
         }
     } else {
-        for (double x, y, sigma; file >> x >> y >> sigma;) {
-            raw.push(x, y, sigma);
+        for (std::string x, y, sigma; file >> x;) {
+            if (!(file >> y >> sigma)) throw IoError(path.string() + ": incomplete GSAS X Y sigma row");
+            const auto where = path.string();
+            raw.push(number(x, where), number(y, where), number(sigma, where));
         }
     }
     if (count < (ralf ? 2 : 1) || raw.x.size() != static_cast<std::size_t>(count)) {
@@ -2011,9 +2008,9 @@ std::vector<std::array<int, 4>> reflection_rows(const PCR& pcr, const fs::path& 
         std::array<int, 4> row{};
         bool valid = fields.size() >= 4;
         for (std::size_t i = 0; valid && i < row.size(); ++i) {
-            const auto [end, result] =
-                std::from_chars(fields[i].data(), fields[i].data() + fields[i].size(), row[i]);
-            valid = result == std::errc{} && end == fields[i].data() + fields[i].size();
+            const auto value = crysta::fullprof_integer(fields[i]);
+            valid = value.has_value();
+            if (valid) row[i] = *value;
         }
         if (!valid || row[3] < 1 || (row[0] == 0 && row[1] == 0 && row[2] == 0)) {
             throw IoError(
