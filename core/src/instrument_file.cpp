@@ -162,11 +162,12 @@ std::vector<std::string> missing_terms(BraggPdExperiment& source, const ParsedBl
     std::vector<const Parameter*> used;
     const Category peak = peak_category(source), instrument = instrument_category(source);
     if (!table) {
-        for (const auto* fields : {&peak.fields, &peak.asymmetry}) {
-            for (const CategoryField& field : *fields) {
-                if (field.used_by_profile) used.push_back(field.parameter);
-            }
+        for (const CategoryField& field : peak.fields) {
+            if (field.used_by_profile) used.push_back(field.parameter);
         }
+    }
+    for (const CategoryField& field : peak.asymmetry) {
+        if (field.used_by_profile) used.push_back(field.parameter);
     }
     for (const CategoryField& field : instrument.fields) {
         if (field.used_by_profile) used.push_back(field.parameter);

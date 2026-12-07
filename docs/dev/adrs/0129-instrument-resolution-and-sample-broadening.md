@@ -196,8 +196,10 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    item named twice is refused before an unset occurrence could be dropped. A CIF block must name `_peak.type` and state every resolution term its
    kind and calibration law use; under the table kind that means the block's one `_peak_table` loop, with the axis
    and every width column its beam mode reads and no other column but `id` and `centre_shift`, the same loop a
-   project's reader takes, which refuses a missing column as crysta's does rather than read it as zeros; and a
-   second wavelength comes with its ratio. A block lacking any is refused with one message naming every missing
+   project's reader takes, which refuses a missing column as crysta's does rather than read it as zeros. The loop
+   replaces the width laws. A table still needs the declared profile's asymmetry terms, including both FCJ
+   apertures when one or both are zero. A second wavelength comes with its ratio. A block lacking a required
+   value is refused with one message naming every missing
    item, and nothing changes. A bank is chosen by its own name only, which must name one bank; a bank whose own
    lines do not frame or parse, in a file of several of any format, is refused only when chosen, and its lines never
    decide how a sibling is read (a FullProf TOF bank is Res=6 by its own lines unless the Res is stated, and the file
