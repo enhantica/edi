@@ -556,6 +556,15 @@ TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std:
                          " diffractograms; a bank reads one");
                 }
             }
+            // The term's id is the rest of the row's key: under one diffractogram it names one term.
+            if (name.ends_with("_tof.id") || name.ends_with("_tof_id")) {
+                std::set<std::string> ids;
+                for (std::size_t v = c; v < loop.values.size(); v += columns.size()) {
+                    const CifToken& id = loop.values[v];
+                    if (!id.quoted && (id.text == "?" || id.text == ".")) continue;
+                    if (!ids.insert(id.text).second) fail("_pd_calib_d_to_tof term " + id.text + " is given twice");
+                }
+            }
             if (!su) continue;
             for (std::size_t v = c; v < loop.values.size(); v += columns.size()) {
                 if (const auto refusal = number_refusal(loop.columns[c], loop.values[v])) fail(*refusal);
