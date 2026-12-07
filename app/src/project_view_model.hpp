@@ -1146,7 +1146,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     };
     std::map<qint64, std::shared_ptr<const KSearchSnapshot>> k_snapshots_;
     // The rows each snapshot's search ranked, by their k, kept with the snapshot.
-    std::map<qint64, std::vector<std::string>> k_rows_;
+    std::map<qint64, std::vector<QStringList>> k_rows_;
     std::map<qint64, std::vector<QStringList>> k_row_roles_;  // each ranked row's roles for the snapshot's marks
     qint64 k_next_snapshot_ = 0;
     int magnetic_graph_id_ = 0;  // the request the held graph answered

@@ -5066,13 +5066,13 @@ int ProjectViewModel::findMagneticGroups(int index, const QStringList& members, 
         return refuse(tr("the project has no such structure"));
     QStringList searched = members;
     if (snapshot != 0) {
-        // From Find k: the ranked row of a current snapshot of this parent, searched at that row's own k.
+        // From Find k: the ranked selection belongs to this snapshot and parent.
         const auto rows = k_rows_.find(snapshot);
         const auto held = k_snapshots_.find(snapshot);
         if (held == k_snapshots_.end() || held->second->parent != index || !kSnapshotCurrent(snapshot) ||
             rows == k_rows_.end() || row < 0 || row >= static_cast<int>(rows->second.size()))
             return refuse(tr("The data, the structures or the marked peaks changed since Find k; search again."));
-        searched = {QString::fromStdString(rows->second[static_cast<std::size_t>(row)])};
+        searched = rows->second[static_cast<std::size_t>(row)];
     }
     auto parent = std::make_shared<const edi::Structure>(*project_->structures[static_cast<std::size_t>(index)]);
     std::vector<std::string> ticked;
@@ -5761,7 +5761,7 @@ void ProjectViewModel::findPropagationVectors(qint64 id, bool multi) {
         }
         QList<KVectorRow> rows;
         const auto& found = std::get<std::vector<edi::MagneticKRow>>(result);
-        std::vector<std::string>& ranked = k_rows_[id];
+        std::vector<QStringList>& ranked = k_rows_[id];
         std::vector<QStringList>& ranked_roles = k_row_roles_[id];
         ranked.clear();
         ranked_roles.clear();
@@ -5780,7 +5780,7 @@ void ProjectViewModel::findPropagationVectors(qint64 id, bool multi) {
             row.estimate = QString::fromStdString(r.estimate);
             for (const std::string& role : r.roles) row.roles.append(QString::fromStdString(role));
             for (const std::string& member : r.members) row.members.append(QString::fromStdString(member));
-            ranked.push_back(r.k);
+            ranked.push_back(row.members.isEmpty() ? QStringList{row.k} : row.members);
             ranked_roles.push_back(row.roles);
             rows.push_back(std::move(row));
         }

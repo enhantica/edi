@@ -32,10 +32,9 @@ AppDialog {
     // Opened from Find k: the snapshot the chosen k was found for; Add refuses once it is no longer
     // current. Empty from the Structure page.
     property real kSnapshotId: 0
-    // The ranked row of that search the analysis was opened for, and the k it set; a k typed or picked here instead
-    // is a choice of the user's own, which leaves the Find k search.
+    // Editing the ranked row's propagation vectors leaves the Find k snapshot.
     property int kRow: -1
-    property string openedK: ""
+    property var openedMembers: []""
     // The graph search this popup made; it settles on that request's answer only, and Add names the graph shown.
     property int graphRequest: 0
     signal added(int count)
@@ -222,13 +221,16 @@ AppDialog {
         busy = false;
         graphRequest = -1;
     }
-    function invalidateGraph() {
-        retireRequest();
-        refusal = qsTr("Enter k and press Enter to find its magnetic groups.");
-        if (kSnapshotId !== 0 && k !== openedK) {
+    function leaveEditedSearch() {
+        if (kSnapshotId !== 0 && (members.length !== openedMembers.length || members.some((member, i) => member !== openedMembers[i]))) {
             kSnapshotId = 0;
             kRow = -1;
         }
+    }
+    function invalidateGraph() {
+        retireRequest();
+        refusal = qsTr("Enter k and press Enter to find its magnetic groups.");
+        leaveEditedSearch();
     }
     // The project's Crystal structures, in the project's order, for the structure box: the analysis runs on one.
     readonly property var crystals: {
@@ -260,7 +262,7 @@ AppDialog {
         kRow = -1;
         kIndex = 0;
         extraArms = [];
-        openedK = k;
+        openedMembers = members.slice();
         graphView.pinned = -1;
         // Every opening starts in the Graph view, where a candidate is chosen by its box.
         listMode = false;
@@ -288,11 +290,7 @@ AppDialog {
             return;
         }
         busy = true;
-        // Find k ranked single vectors: a search with further arms leaves its row.
-        if (kSnapshotId !== 0 && (k !== openedK || extraArms.length > 0)) {
-            kSnapshotId = 0;
-            kRow = -1;
-        }
+        leaveEditedSearch();
         // A group in which every chosen site must carry no moment is never shown (owner, 2026-11-28).
         graphRequest = project.findMagneticGroups(structureIndex, members, ticked, false, kSnapshotId, kRow);
     }
@@ -314,7 +312,7 @@ AppDialog {
             } else if (popup.initialK !== "") {
                 popup.setK(popup.initialK);
             }
-            popup.openedK = popup.k;
+            popup.openedMembers = popup.members.slice();
             popup.find();
         });
     }
