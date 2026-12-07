@@ -18,13 +18,13 @@ python -m edi calc srco2fe16o27
 python -m edi fit srco2fe16o27 --dry
 ```
 
-| Pattern            | Released TOPAS Rwp | Edi start Rwp |
-| ------------------ | -----------------: | ------------: |
-| High-angle neutron |             7.037% |        7.447% |
-| 90° neutron        |             3.854% |        4.084% |
-| Low-angle neutron  |             4.226% |        5.121% |
-| Synchrotron X-ray  |            12.162% |       13.774% |
-| Joint              |             6.949% |        7.635% |
+| Pattern            | Released TOPAS Rwp | Edi start Rwp | Edi joint fit Rwp |
+| ------------------ | -----------------: | ------------: | ----------------: |
+| High-angle neutron |             7.037% |        7.447% |            7.446% |
+| 90° neutron        |             3.854% |        4.084% |            4.082% |
+| Low-angle neutron  |             4.226% |        5.121% |            5.110% |
+| Synchrotron X-ray  |            12.162% |       13.774% |           13.774% |
+| Joint              |             6.949% |        7.635% |            7.634% |
 
 The TOF width settings come from fits to the measured patterns. The project includes the quadratic and quartic
 Gaussian variance terms, the bank-specific cutoff, and the 12-term Chebyshev background for the 90° bank.
