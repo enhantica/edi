@@ -751,7 +751,7 @@ SideBarGroup {
                     objectName: "experiments.kafka.broker"
                     width: parent.width
                     horizontalAlignment: TextInput.AlignLeft
-                    text: "localhost:9092"
+                    text: "127.0.0.1:9092"
                 }
                 EaElements.Label {
                     text: qsTr("Topic")

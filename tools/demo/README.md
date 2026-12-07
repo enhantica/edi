@@ -12,7 +12,7 @@ pixi run kafka-broker
 ```
 
 Pixi installs Kafka and Java in the dedicated broker environment. The task starts a local broker
-at `localhost:9092` and creates the single-partition `easydiffraction` topic. Wait for
+at `127.0.0.1:9092` and creates the single-partition `easydiffraction` topic. Wait for
 **Kafka is ready**, then leave the broker terminal open while you run Edi and the simulator.
 Press Control+C to stop the broker. Data persists in `build/kafka-broker`.
 
@@ -23,7 +23,7 @@ Use the same topic and server settings if you already have a broker.
 ```sh
 brew install kafka
 brew services run kafka
-kafka-topics --bootstrap-server localhost:9092 --create --if-not-exists \
+kafka-topics --bootstrap-server 127.0.0.1:9092 --create --if-not-exists \
   --topic easydiffraction --partitions 1 --replication-factor 1
 ```
 
@@ -35,7 +35,7 @@ and installs Java as a dependency. When you're done, run `brew services stop kaf
 ```sh
 docker run --rm -d --name edi-kafka -p 127.0.0.1:9092:9092 apache/kafka:4.1.1
 docker exec edi-kafka /opt/kafka/bin/kafka-topics.sh \
-  --bootstrap-server localhost:9092 --create --if-not-exists \
+  --bootstrap-server 127.0.0.1:9092 --create --if-not-exists \
   --topic easydiffraction --partitions 1 --replication-factor 1
 ```
 
@@ -55,7 +55,7 @@ pixi run -e app app-live-kafka
    [the single-pattern D20 project](../../docs/user/cli/pd-neut-cwl_cosio-d20/project/project.edi).
 2. On the Experiment page, open the **Data file** menu for the powder experiment with **⋯**.
    If the experiment has no data, use **Load data…**. Select **Live from Kafka…**.
-3. Enter `localhost:9092` and `easydiffraction`, then click **Connect**. The first message
+3. Enter `127.0.0.1:9092` and `easydiffraction`, then click **Connect**. The first message
    starts a new scan. Each new scan row shows its fit result, and the pattern view follows the
    latest fit. **Disconnect** stops reception and lets an active fit finish.
 

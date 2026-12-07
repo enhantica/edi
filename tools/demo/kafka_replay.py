@@ -10,7 +10,7 @@ from pathlib import Path
 
 from confluent_kafka import KafkaException, Producer
 
-BROKER = 'localhost:9092'
+BROKER = '127.0.0.1:9092'
 TOPIC = 'easydiffraction'
 SCAN = (
     Path(__file__).resolve().parents[2]
