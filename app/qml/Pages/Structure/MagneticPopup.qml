@@ -127,7 +127,9 @@ AppDialog {
     readonly property string k: kIndex >= 0 && kIndex < presets.length ? presets[kIndex].k : [0, 1, 2].map(i => kFields.itemAt(i) ? (kFields.itemAt(i) as EaElements.TextField).text : "0").join(",")
 
     function vectorLabel(arm, equivalentArms) {
-        const preset = presets.find(p => p.k === arm) ?? presets.find(p => equivalentArms.indexOf(p.k) >= 0);
+        const key = vectorKey(arm);
+        const star = equivalentArms.map(vectorKey);
+        const preset = presets.find(p => vectorKey(p.k) === key) ?? presets.find(p => star.includes(vectorKey(p.k)));
         const coordinates = `(${arm.split(",").join(", ")})`;
         return preset?.label ? `${preset.label} ${coordinates}` : coordinates;
     }
