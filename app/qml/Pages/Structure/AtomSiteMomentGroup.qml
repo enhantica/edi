@@ -112,6 +112,55 @@ Column {
 
     spacing: AppSizes.groupContentSpacing
 
+    component AxisCell: Loader {
+        id: axisCell
+
+        required property int axis
+        required property int siteRow
+        required property string axisName
+        required property var momentParameter
+        required property bool magnetic
+        required property bool spherical
+        readonly property string cellName: "atomSiteMoment." + axisName + "." + siteRow
+        property int columnAlignment: Text.AlignHCenter
+        // The loaded parameter cell takes its parent's height.
+        height: parent ? parent.height : 0
+        sourceComponent: spherical ? sphericalEditor : componentEditor
+
+        Component {
+            id: componentEditor
+
+            ParameterCell {
+                columnAlignment: axisCell.columnAlignment
+                significantDigits: 5
+                objectName: axisCell.cellName
+                enabled: axisCell.magnetic && !!item && refinable && !group.derivedFromModes
+                item: axisCell.momentParameter ?? null
+                ToolTip.text: item !== null ? qsTr("%1, %2 (%3)").arg(item.shortName).arg(item.displayUnits).arg("_" + item.uid) : ""
+                helpToolTip: true
+            }
+        }
+
+        Component {
+            id: sphericalEditor
+
+            DerivedCell {
+                readonly property var componentItem: axisCell.momentParameter
+                columnAlignment: axisCell.columnAlignment
+                objectName: axisCell.cellName
+                shownValue: componentItem ? componentItem.fileValue : ""
+                fullValue: componentItem ? NumberText.plainFull(componentItem.value) : ""
+                uid: componentItem ? componentItem.uid : ""
+                derivedName: componentItem ? componentItem.fullName : ""
+                derivedUnits: componentItem ? componentItem.displayUnits : ""
+                editText: fullValue
+                editable: axisCell.magnetic && !group.derivedFromModes
+                enabled: !group.derivedFromModes
+                onCommitted: number => group.moments.setComponent(axisCell.siteRow, "crystal_axes", axisCell.axis, number)
+            }
+        }
+    }
+
     SelectorField {
         objectName: "atomSiteMoments.form"
         width: EaStyle.Sizes.sideBarContentWidth
@@ -243,58 +292,29 @@ Column {
                     ToolTip.text: qsTr("The magnetic ion whose form factor the moment takes, shared by every site of the atom type; none: the site has no moment")
                 }
             }
-            Component {
-                id: crystalInput
-
-                ParameterCell {
-                    readonly property var host: parent
-                    columnAlignment: Text.AlignHCenter
-                    significantDigits: 5
-                    objectName: host.cellName
-                    enabled: row.magnetic && !!item && refinable && !group.derivedFromModes
-                    item: host.parameter
-                    text: item !== null ? value : ""
-                    ToolTip.text: item !== null ? qsTr("%1, %2 (%3)").arg(item.shortName).arg(item.displayUnits).arg("_" + item.uid) : ""
-                    helpToolTip: true
-                }
+            AxisCell {
+                axis: 0
+                siteRow: row.index
+                axisName: "mx"
+                momentParameter: row.mx
+                magnetic: row.magnetic
+                spherical: row.sphericalForm
             }
-
-            Component {
-                id: sphericalCrystalComponent
-
-                DerivedCell {
-                    readonly property var host: parent
-                    readonly property var componentItem: host.parameter
-                    objectName: host.cellName
-                    shownValue: componentItem ? componentItem.fileValue : ""
-                    fullValue: componentItem ? NumberText.plainFull(componentItem.value) : ""
-                    uid: componentItem ? componentItem.uid : ""
-                    derivedName: componentItem ? componentItem.fullName : ""
-                    derivedUnits: componentItem ? componentItem.displayUnits : ""
-                    editText: fullValue
-                    editable: row.magnetic && !group.derivedFromModes
-                    enabled: !group.derivedFromModes
-                    onCommitted: number => group.moments.setComponent(row.index, "crystal_axes", host.axis, number)
-                }
+            AxisCell {
+                axis: 1
+                siteRow: row.index
+                axisName: "my"
+                momentParameter: row.my
+                magnetic: row.magnetic
+                spherical: row.sphericalForm
             }
-
-            Loader {
-                readonly property int axis: 0
-                readonly property var parameter: row.mx
-                readonly property string cellName: `atomSiteMoment.mx.${row.index}`
-                sourceComponent: row.sphericalForm ? sphericalCrystalComponent : crystalInput
-            }
-            Loader {
-                readonly property int axis: 1
-                readonly property var parameter: row.my
-                readonly property string cellName: `atomSiteMoment.my.${row.index}`
-                sourceComponent: row.sphericalForm ? sphericalCrystalComponent : crystalInput
-            }
-            Loader {
-                readonly property int axis: 2
-                readonly property var parameter: row.mz
-                readonly property string cellName: `atomSiteMoment.mz.${row.index}`
-                sourceComponent: row.sphericalForm ? sphericalCrystalComponent : crystalInput
+            AxisCell {
+                axis: 2
+                siteRow: row.index
+                axisName: "mz"
+                momentParameter: row.mz
+                magnetic: row.magnetic
+                spherical: row.sphericalForm
             }
             // The moment's modulus, read only.
             DerivedCell {
