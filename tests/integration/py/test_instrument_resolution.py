@@ -389,6 +389,8 @@ def test_native_instrument_round_trip_preserves_every_table_knot(tmp_path, tof):
         setup = (
             "_experiment_type.beam_mode 'constant wavelength'\n"
             '_peak.type cwl-tch-pseudo-voigt-fcj\n'
+            '_peak.asym_fcj_1 0\n'
+            '_peak.asym_fcj_2 0\n'
             '_instrument.setup_wavelength 1.54056\n'
             '_instrument.calib_twotheta_offset 0\n'
             '_peak.broad_gauss_u 0\n'
