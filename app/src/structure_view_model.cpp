@@ -1375,7 +1375,9 @@ bool StructureViewModel::modeBased() const { return edi::structure_mode_based(st
 
 QString StructureViewModel::setModeBased(const QString& type, bool modeBased, StructureViewModel* parent) {
     if (parent == this) return tr("Choose a different structure as the parent");
-    if (modeBased && parent == nullptr && !modeParent(type).isEmpty()) {
+    const auto selected = structure_.mode_parents.find(type.toStdString());
+    if (modeBased && selected != structure_.mode_parents.end() &&
+        (!parent || parent->structure_.mode_identity != selected->second)) {
         return tr("Choose the parent structure or select Parent record before converting");
     }
     const edi::Structure* reference = parent ? &parent->structure_ : nullptr;
@@ -1387,32 +1389,42 @@ QString StructureViewModel::setModeParent(const QString& type, StructureViewMode
     const std::string family = type.toStdString();
     const auto& types = edi::distortion_mode_types();
     if (parent == this || std::find(types.begin(), types.end(), family) == types.end()) {
-        return tr(
-            "Choose another structure as the parent of a displacive, occupancy or strain mode");
+        return tr("Choose another structure as the parent of a displacive, occupancy or strain mode");
     }
-    if (hasModes(type)) {
-        const edi::Structure* reference = parent ? &parent->structure_ : nullptr;
-        return plain_refusal(
-            editor_.apply_mode_edit(edi::Edit::mode_based(structure_, family, true, reference)));
-    }
-    if (parent)
-        structure_.mode_parents.insert_or_assign(family, parent->structure_.name.value());
-    else
-        structure_.mode_parents.erase(family);
-    emit modeBasedChanged();
-    return {};
+    const edi::Structure* reference = parent ? &parent->structure_ : nullptr;
+    return plain_refusal(editor_.apply_mode_edit(
+        hasModes(type) ? edi::Edit::mode_based(structure_, family, true, reference)
+                       : edi::Edit::mode_parent(structure_, family, reference)));
 }
 
 QString StructureViewModel::modeParent(const QString& type) const {
-    const auto found = structure_.mode_parents.find(type.toStdString());
-    return found == structure_.mode_parents.end() ? QString()
-                                                  : QString::fromStdString(found->second);
+    return modeParents().value(type).toString();
 }
 
 QVariantMap StructureViewModel::modeParents() const {
+    QVariantMap parents = modeParentIndices();
+    const auto* project = editor_.currentProject();
+    for (auto it = parents.begin(); it != parents.end(); ++it) {
+        const auto index = it.value().toInt();
+        it.value() = index < 0 ? QString{} : QString::fromStdString(project->structures[index]->name.value());
+    }
+    return parents;
+}
+
+QVariantMap StructureViewModel::modeParentIndices() const {
     QVariantMap parents;
-    for (const auto& [type, name] : structure_.mode_parents) {
-        parents.insert(QString::fromStdString(type), QString::fromStdString(name));
+    const auto* project = editor_.currentProject();
+    for (const auto& [type, identity] : structure_.mode_parents) {
+        int index = -1;
+        if (project && identity != 0) {
+            for (std::size_t i = 0; i < project->structures.size(); ++i) {
+                if (project->structures[i]->mode_identity == identity) {
+                    index = static_cast<int>(i);
+                    break;
+                }
+            }
+        }
+        parents.insert(QString::fromStdString(type), index);
     }
     return parents;
 }

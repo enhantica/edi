@@ -486,6 +486,7 @@ class StructureViewModel : public QObject {
     // Mode-based (a symmetry-mode family whose amplitudes are fitted) or atom-based: the Structures table's Type.
     Q_PROPERTY(bool modeBased READ modeBased NOTIFY modeBasedChanged)
     Q_PROPERTY(QVariantMap modeParents READ modeParents NOTIFY modeBasedChanged)
+    Q_PROPERTY(QVariantMap modeParentIndices READ modeParentIndices NOTIFY modeBasedChanged)
     // The propagation vector a Magnetic structure without one has from its magnetic group: k = 0,0,0 for a group in
     // its parent's cell (types I-III, table-resolved); empty when the file gives vectors or none can be derived.
     Q_PROPERTY(QString derivedPropagationVector READ derivedPropagationVector NOTIFY derivedPropagationVectorChanged)
@@ -544,6 +545,7 @@ class StructureViewModel : public QObject {
     // The session's reference choice, or empty for the parent record.
     Q_INVOKABLE QString modeParent(const QString& type) const;
     QVariantMap modeParents() const;
+    QVariantMap modeParentIndices() const;
     ScatteringLengthListModel* scatteringLengths() const { return scattering_lengths_; }
     CategoryListModel* categories() const { return categories_; }
     BlockText* text() const { return text_; }

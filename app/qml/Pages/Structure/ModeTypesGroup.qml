@@ -30,18 +30,20 @@ Column {
         const parentGroup = structure ? structure.parentGroup.name_h_m_alt : "";
         return parentGroup !== "" ? qsTr("%1 parent record").arg(parentGroup) : qsTr("Parent record");
     }
-    readonly property var parents: {
-        const out = [parentRecord];
+    readonly property var parentChoices: {
+        const out = [null];
         const count = project ? project.structures.count : 0;
         for (let i = 0; i < count; ++i) {
             const other = project.structureAt(i);
             if (other && other !== structure)
-                out.push(other.name);
+                out.push(other);
         }
         return out;
     }
+    readonly property var parents: parentChoices.map(other => other ? other.name : parentRecord)
+
     function parentStructure(index: int): StructureViewModel {
-        return index > 0 ? group.project.structureAt(group.project.structureIndex(group.parents[index])) : null;
+        return group.parentChoices[index] ?? null;
     }
 
     spacing: AppSizes.groupContentSpacing
@@ -91,8 +93,12 @@ Column {
             required property string modelData
             // Read again whenever the structure publishes, as the Structures table's Type is.
             readonly property bool modeBased: group.structure !== null && group.structure.modeBased && group.structure.hasModes(modelData)
-            readonly property string parentName: group.structure?.modeParents[modelData] ?? ""
-            readonly property int parentIndex: parentName === "" ? 0 : group.parents.indexOf(parentName, 1)
+            readonly property int parentIndex: {
+                const index = group.structure?.modeParentIndices[modelData];
+                if (index === undefined)
+                    return 0;
+                return index < 0 ? -1 : group.parentChoices.indexOf(group.project.structureAt(index));
+            }
 
             objectName: `modeTypes.row.${index}`
             EaComponents.ListViewLabel {

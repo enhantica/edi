@@ -4140,6 +4140,8 @@ std::vector<BraggPdExperiment> load_experiment_edi_files(const Project& project,
 }
 
 void add_loaded_structure(Project& project, Structure structure) {
+    structure.mode_identity = crysta::next_row_token();
+    structure.mode_parents.clear();
     if (std::any_of(project.structures.begin(), project.structures.end(),
                     [&](const std::shared_ptr<Structure>& held) {
                         return datablock_key(held->name, "structure") ==

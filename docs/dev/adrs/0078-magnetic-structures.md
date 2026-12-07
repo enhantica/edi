@@ -158,7 +158,9 @@ without computing any of them itself.
   switching **Description** to Mode-based. The reference can come from the parent record or a matching structure
   in the project. Changing the parent of a Mode-based row replaces the decomposition in one edit. If the new
   reference is refused, the existing modes and parent selection stay in place. Undo restores both together.
-  The selection belongs to the open session. The saved structure carries the resulting basis. Magnetic
+  The selection belongs to the open session and follows the chosen structure through a rename. Removing that
+  structure clears the selector until the user picks a reference again. Undo restores the original selection
+  with the structure. The saved structure carries the resulting basis. Magnetic
   conversion uses its zero-moment reference. Returning to Atom-based retains the derived values.
   A Mode-based structure also lists imported rotational rows with their held amplitudes.
 - **Find k from data.** Beside the k list, Find k from data offers each powder experiment linking the parent whose

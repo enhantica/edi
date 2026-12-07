@@ -4541,8 +4541,13 @@
       ]
     },
     {
+      "member": "Structure::mode_identity",
+      "type": "crysta::RowToken",
+      "not_storage": "the identity of a structure in a session, kept for Undo and never saved"
+    },
+    {
       "member": "Structure::mode_parents",
-      "type": "std::map<std::string, std::string>",
+      "type": "std::map<std::string, crysta::RowToken>",
       "not_storage": "the session's parent selections, kept for Undo and never saved"
     },
     {
