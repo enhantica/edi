@@ -13,7 +13,7 @@
 # Compatible native consumers share this run's validated Edi artifacts and qualified SDK.
 # Qt and browser configurations keep their own builds; compiler caches cover both.
 name: Tests
-run-name: ${{ inputs.replay_app_from && 'Verify desktop app reuse' || inputs.release == true && inputs.core_only != true && 'Tests release' || inputs.scheduled == true && 'Tests scheduled dev' || github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev' && inputs.core_only != true && 'Tests full dev' || ' ' }}
+run-name: ${{ inputs.pr_cadence == true && 'Tests PR cadence' || inputs.replay_app_from && 'Verify desktop app reuse' || inputs.release == true && inputs.core_only != true && 'Tests release' || inputs.scheduled == true && 'Tests scheduled dev' || github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev' && inputs.core_only != true && 'Tests full dev' || ' ' }}
 
 on:
   push:
@@ -30,6 +30,10 @@ on:
       # cli-native placeholder). It skips required jobs, so its head is not merge evidence.
       core_only:
         description: Run only the native builds and the core test jobs (not evidence)
+        type: boolean
+        default: false
+      pr_cadence:
+        description: Time the four platforms on dev with the Linux App and browser PR checks
         type: boolean
         default: false
       static_capture:
@@ -88,6 +92,7 @@ jobs:
     runs-on: &linux ubuntu-24.04
     outputs:
       mode: ${{ steps.cadence.outputs.mode }}
+      test_cadence: ${{ steps.cadence.outputs.test_cadence }}
       fast_core: ${{ steps.fast-inputs.outputs.core }}
       fast_cli: ${{ steps.fast-inputs.outputs.cli }}
       fast_crysta: ${{ steps.fast-crysta.outputs.run }}
@@ -126,13 +131,23 @@ jobs:
                  github.event_name == 'pull_request' && github.base_ref == 'main' && github.head_ref == 'dev' &&
                    github.event.pull_request.head.repo.full_name == github.repository) && 'full' || 'fast' }}
           RELEASE: ${{ inputs.release }}
+          PR_CADENCE: ${{ inputs.pr_cadence }}
+          OTHER_DISPATCH: ${{ inputs.scheduled == true || inputs.weekly == true || inputs.release == true || inputs.static_capture == true }}
         run: |
           if [ "$RELEASE" = true ] && [ "$MODE" != full ]; then
             echo 'Release requires the full matrix.' >&2
             exit 1
           fi
+          if [ "$PR_CADENCE" = true ] &&
+            { [ "$GITHUB_REF" != refs/heads/dev ] || [ "$MODE" != full ] || [ "$OTHER_DISPATCH" = true ]; }; then
+            echo 'PR cadence requires a dev dispatch without another run option.' >&2
+            exit 1
+          fi
+          test_cadence=pr
+          if [ "$MODE" = full ] && [ "$PR_CADENCE" != true ]; then test_cadence=night; fi
           echo "mode=$MODE" >> "$GITHUB_OUTPUT"
-          echo "edi-ci mode=$MODE"
+          echo "test_cadence=$test_cadence" >> "$GITHUB_OUTPUT"
+          echo "edi-ci mode=$MODE test_cadence=$test_cadence"
       - name: Select the fast Linux test groups
         id: fast-inputs
         if: steps.cadence.outputs.mode == 'fast'
@@ -257,6 +272,9 @@ jobs:
       - name: Installer boundary checks offline
         if: ${{ !cancelled() }}
         run: pixi run --manifest-path tools/installer/pixi.toml python -m pytest tests/fixtures/installer --noconftest -o addopts= -o python_files="check_*.py" -q
+      - name: Check WebAssembly browser startup on the fast route
+        if: ${{ !cancelled() && needs.changes.outputs.mode == 'fast' }}
+        run: pixi run python tools/ci/wasm_static.py
 
   motif-check:
     timeout-minutes: 4
@@ -457,7 +475,7 @@ jobs:
           exit "$status"
       - name: Replay the changed lesson area
         if: ${{ !cancelled() && needs.changes.outputs.mode == 'fast' && needs.changes.outputs.fast_lessons == 'true' && steps.apphost.outcome == 'success' }}
-        run: pixi run -e app --skip-deps docs-replay
+        run: &walkthrough-smoke pixi run -e app --skip-deps docs-replay --checked-lessons 2.2
       # Keep the platform report's required verdict while the test shards run after a lint failure.
       - name: The app producer passed QML lint
         if: ${{ !cancelled() && steps.app-lint.outcome == 'success' }}
@@ -575,7 +593,7 @@ jobs:
       # edi's own C++ builds without a warning (ADR-0093).
       EDI_WERROR: 'ON'
       SHARD: ${{ matrix.shard }}
-      CI_CADENCE: ${{ needs.changes.outputs.mode == 'full' && 'night' || 'pr' }}
+      CI_CADENCE: ${{ needs.changes.outputs.test_cadence }}
     strategy:
       fail-fast: false
       matrix:
@@ -666,7 +684,7 @@ jobs:
           EDI_TEST_SHARD: ${{ matrix.shard }}
           # Name every test over a second, so a slow one shows in the log.
           PYTEST_ADDOPTS: --durations=0 --durations-min=1
-          EDI_RUN_NIGHTLY_ONLY: ${{ needs.changes.outputs.mode == 'full' }}
+          EDI_RUN_NIGHTLY_ONLY: ${{ needs.changes.outputs.test_cadence == 'night' }}
           EDI_RUN_WEEKLY_ONLY: ${{ inputs.weekly == true && github.ref == 'refs/heads/dev' }}
       - name: Keep this shard's test times
         if: ${{ (needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_core == 'true') && !cancelled() && steps.build.outcome == 'success' }}
@@ -756,9 +774,11 @@ jobs:
       - name: qmlformat changes nothing
         if: ${{ needs.changes.outputs.mode == 'full' && steps.shard.outputs.qml == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.inputs.outputs.run == 'true')) }}
         run: pixi run -e app --skip-deps app-format-check
-      # The documentation walkthroughs replayed fast with real input and no images (ADR-0060): each must finish.
+      - name: Replay the CIF import lesson
+        if: ${{ steps.shard.outputs.replay == 'true' && runner.os == 'Linux' && !cancelled() && env.CI_CADENCE == 'pr' && steps.apphost.outcome == 'success' }}
+        run: *walkthrough-smoke
       - name: Fast replay of the documentation walkthroughs
-        if: ${{ steps.shard.outputs.replay == 'true' && runner.os == 'Linux' && !cancelled() && steps.apphost.outcome == 'success' }}
+        if: ${{ steps.shard.outputs.replay == 'true' && runner.os == 'Linux' && !cancelled() && env.CI_CADENCE == 'night' && steps.apphost.outcome == 'success' }}
         run: pixi run -e app --skip-deps docs-replay
       # The Qt test prerequisites, made before the tests that use them and outside their timing: standalone
       # log, feedback and browser-geometry probes, plus a documentation capture from the app just built.
@@ -1061,7 +1081,7 @@ jobs:
       # The CI evidence accepts this job's skipped static checks only after this step succeeded.
       - name: App inputs unchanged, so the static checks do not run
         if: steps.inputs.outputs.run == 'false'
-        run: echo "No app input changed since ${{ github.event.pull_request.base.sha }}; main's last run checked this code."
+        run: echo "The core-only plan omits app and static checks."
       - name: Fetch the build job's list and the static parts' reports
         if: ${{ steps.inputs.outputs.run == 'true' && env.STATIC_PARTS != '0' }}
         uses: actions/download-artifact@v4
@@ -1110,43 +1130,48 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Run all CLI lessons and their declared result checks'
       - name: Fast replay of the documentation walkthroughs
-        if: ${{ !cancelled() && env.APP_PLATFORM == 'Linux' && inputs.core_only != true && steps.inputs.outputs.run == 'true' }}
+        if: ${{ !cancelled() && env.APP_PLATFORM == 'Linux' && needs.changes.outputs.test_cadence == 'night' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Fast replay of the documentation walkthroughs'
+      - name: Replay the CIF import lesson
+        if: ${{ !cancelled() && env.APP_PLATFORM == 'Linux' && inputs.pr_cadence == true }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Replay the CIF import lesson'
       - name: qmllint over edi's QML (zero warnings)
-        if: ${{ !cancelled() && env.APP_PLATFORM != 'Windows' }}
+        if: ${{ !cancelled() && env.APP_PLATFORM != 'Windows' && steps.inputs.outputs.run == 'true' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'The app producer passed QML lint' --app
       - name: qmlformat changes nothing
-        if: ${{ !cancelled() && env.APP_PLATFORM != 'Windows' }}
+        if: ${{ !cancelled() && env.APP_PLATFORM != 'Windows' && steps.inputs.outputs.run == 'true' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'qmlformat changes nothing' --app
       - name: Check that the bundled fonts cover the app's authored text
-        if: ${{ !cancelled() && env.APP_PLATFORM != 'Windows' }}
+        if: ${{ !cancelled() && env.APP_PLATFORM != 'Windows' && steps.inputs.outputs.run == 'true' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Check that the bundled fonts cover the app'"'"'s authored text' --app
       - name: Native wiring vectors on this run's test runner
-        if: ${{ !cancelled() && env.APP_PLATFORM != 'Windows' }}
+        if: ${{ !cancelled() && env.APP_PLATFORM != 'Windows' && steps.inputs.outputs.run == 'true' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Native wiring vectors on this run'"'"'s test runner' --app
       - name: App cases on Windows
-        if: ${{ !cancelled() && env.APP_PLATFORM == 'Windows' }}
+        if: ${{ !cancelled() && env.APP_PLATFORM == 'Windows' && steps.inputs.outputs.run == 'true' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'App cases on Windows'
       - name: The two-thread witness (ThreadSanitizer)
-        if: ${{ !cancelled() && env.APP_PLATFORM == 'Linux' && (needs.changes.outputs.mode == 'full') }}
+        if: ${{ !cancelled() && env.APP_PLATFORM == 'Linux' && needs.changes.outputs.test_cadence == 'night' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'The two-thread witness (ThreadSanitizer)'
       - name: The app group's Python tests (tests/integration/app)
         timeout-minutes: 147
-        if: ${{ !cancelled() && env.APP_PLATFORM != 'Windows' && (needs.changes.outputs.mode == 'full') }}
+        if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && (env.APP_PLATFORM == 'macOS' || env.APP_PLATFORM == 'Linux' && needs.changes.outputs.test_cadence == 'night') }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'The app group'"'"'s Python tests (tests/integration/app)' --app --test-shards "$APP_TEST_SHARDS"
@@ -1154,7 +1179,8 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM"
+          MODE: ${{ needs.changes.outputs.mode }}
+        run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --mode "$MODE"
 
   build-macos:
     timeout-minutes: 165
@@ -2396,7 +2422,7 @@ jobs:
       # The wasm crysta CLI's fit against the native reference, the zip's contents, and the app in headless
       # Chrome for each build.
       - name: Check the site in the browser
-        if: ${{ !cancelled() && steps.site.outcome == 'success' }}
+        if: &wasm-nightly ${{ !cancelled() && steps.site.outcome == 'success' && needs.changes.outputs.test_cadence == 'night' }}
         run: >-
           pixi run --skip-deps wasm-check "$RUNNER_TEMP/edi-webapp-checks" tests/system/manual/e04_t11_browser.mjs
           tests/system/py/test_e04_t11_wasm_fit.py tests/system/py/test_e04_t11_wasm_delivery.py tests/system/py/test_web_multithread_loader.py
@@ -2408,19 +2434,23 @@ jobs:
       # Each phase uses the same kit and source pin. The timing step runs only the short NCAF pair.
       - name: Check the parallel engine in the browser
         timeout-minutes: 20
-        if: &wasm-parallel-phase ${{ !cancelled() && steps.site.outcome == 'success' && (needs.changes.outputs.mode == 'full') }}
+        if: *wasm-nightly
         run: pixi run --skip-deps wasm-parallel-check --ci-timing-only "$RUNNER_TEMP/edi-webapp-checks/parallel"
       - name: Check the browser fit routes and science
         timeout-minutes: 35
-        if: *wasm-parallel-phase
+        if: *wasm-nightly
         run: pixi run --skip-deps wasm-parallel-check --ci-functional-only "$RUNNER_TEMP/edi-webapp-checks/parallel"
+      - name: Check the one-worker browser fits and science
+        timeout-minutes: 30
+        if: *wasm-nightly
+        run: pixi run --skip-deps wasm-parallel-check --ci-one-worker-only "$RUNNER_TEMP/edi-webapp-checks/parallel"
       - name: Check the parallel worker observers
         timeout-minutes: 30
-        if: *wasm-parallel-phase
+        if: *wasm-nightly
         run: pixi run --skip-deps wasm-parallel-check --thread-observers "$RUNNER_TEMP/edi-webapp-checks/parallel"
       - name: Check the scalar and SIMD observers
         timeout-minutes: 65
-        if: *wasm-parallel-phase
+        if: *wasm-nightly
         run: pixi run --skip-deps wasm-parallel-check --simd-observers "$RUNNER_TEMP/edi-webapp-checks/parallel"
       - name: Upload the browser checks' screenshots and logs
         if: always()
@@ -2470,8 +2500,8 @@ jobs:
   report-webassembly:
     timeout-minutes: 2
     name: report · WebAssembly
-    needs: [build-webassembly, test-webassembly, static-webassembly]
-    if: ${{ !cancelled() && needs.build-webassembly.result != 'skipped' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
+    needs: [changes, build-webassembly, test-webassembly, static-webassembly]
+    if: *wasm-qualified
     runs-on: *linux
     steps:
       - uses: actions/checkout@v5

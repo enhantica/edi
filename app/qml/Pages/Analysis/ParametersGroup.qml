@@ -193,6 +193,12 @@ SideBarGroup {
             id: filters
             objectName: "parameters.filters"
 
+            function clearAll() {
+                nameApply.stop();
+                parameterFilter.clearFilters();
+                nameField.text = Qt.binding(() => parameterFilter.nameFilter);
+            }
+
             // Shown with or without measured data: a calculation-only project filters its parameters too.
             // In the bottom layout there is no name filter, and the reset sits at the end of the pickers' row (the
             // owner, 2026-11-23).
@@ -369,7 +375,7 @@ SideBarGroup {
                     fontIcon: "ed:eraser"
                     text: ""
                     ToolTip.text: qsTr("Clear all filters")
-                    onClicked: parameterFilter.clearFilters()
+                    onClicked: filters.clearAll()
                 }
             }
             Row {
@@ -399,7 +405,7 @@ SideBarGroup {
                     fontIcon: "ed:eraser"
                     text: ""
                     ToolTip.text: toolTip
-                    onClicked: parameterFilter.clearFilters()
+                    onClicked: filters.clearAll()
                 }
             }
         }

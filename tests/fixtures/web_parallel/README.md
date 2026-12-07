@@ -58,9 +58,11 @@ Run `pixi run wasm-parallel-check --controlled-benchmark <out dir>` on fixed
 hardware to enforce the 1.4× target. The workflow paths and scientific checks
 are required in both modes.
 
-CI runs the route and scientific matrix once per case and route. Its timing
-step uses fresh one-worker and Auto NCAF fits on one route. The threaded and
-SIMD observers have separate step budgets and still use the app's Crysta pin.
+CI runs the route and scientific matrix once per case and route, with a
+separate blocking step for the full direct one-worker LBCO and NCAF fits.
+Those fits check the native-written reference and run the save and reopen checks.
+The timing step uses fresh one-worker and Auto NCAF fits on one route. The
+threaded and SIMD observers have separate step budgets and use the app's Crysta pin.
 
 The matrix also runs `tests/system/manual/web_parallel_routes.mjs` in WebKit
 against the shipped site: initial load, reload, a second page in the same browser
