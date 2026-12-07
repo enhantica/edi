@@ -5851,7 +5851,7 @@
     {
       "member": "ExperimentBase::pending_axis",
       "type": "std::string",
-      "not_storage": "a NeXus axis a load holds until its popup's answers convert it, never saved"
+      "not_storage": "a NeXus axis held until the load's answers convert it"
     },
     {
       "member": "ExperimentBase::background_estimate_mode",
