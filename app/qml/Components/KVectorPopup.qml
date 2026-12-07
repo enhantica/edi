@@ -149,12 +149,19 @@ AppDialog {
             color: EaStyle.Colors.red
             text: popup.refusal
         }
+        EaElements.Label {
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            visible: popup.searching
+            text: popup.searchProgress
+        }
         // The ranked vectors, in the app's table (DataTable, as Excluded regions and the parameter table): the row
         // number marks the chosen k, a click chooses it and a double click analyses it.
         DataTable {
             id: list
             objectName: "chart.kVectors"
             Layout.fillWidth: true
+            visible: !popup.searching
             // Measure the room without depending on the table's fitted height.
             roomHeight: popup.listRoom
             Layout.preferredHeight: shownHeight
@@ -163,7 +170,7 @@ AppDialog {
             // The marker draws the base's currentRow: the row a click or the keys made current.
             currentRow: currentIndex
             sourceModel: popup.rows
-            defaultInfoText: popup.searching ? popup.searchProgress : qsTr("No propagation vector")
+            defaultInfoText: qsTr("No propagation vector")
             columnKinds: ["index", "short", "text", "number", "number", "text"]
             spreadColumns: [5]
             header: EaComponents.ListViewHeader {
