@@ -109,8 +109,8 @@ class DemoDriver : public QObject {
     void check_assistant_panel();
     void next_action();
     bool perform(const QString& action);
-    QQuickItem* find(const QString& object_name, bool must_be_usable);
-    QQuickItem* locate(const QString& object_name, bool must_be_usable);
+    QQuickItem* find(const QString& object_name, bool must_be_usable, QQuickItem* scope = nullptr);
+    QQuickItem* locate(const QString& object_name, bool must_be_usable, QQuickItem* scope = nullptr);
     bool on_screen(QQuickItem* item) const;  // any part of it shown: inside the window and every clip
     // Visible and on the tab shown: no ancestor at opacity 0 (a sidebar or main-area tab not shown).
     bool drawn_on_tab(QQuickItem* item) const;
@@ -274,7 +274,10 @@ class DemoDriver : public QObject {
     QHash<QString, QPointer<QQuickItem>> app_bar_tabs_;  // the settle poll's tabs, found once
     // find(), reusing the item found last for the name while it is still visible, usable and on screen: for the
     // presses of a held key.
-    QQuickItem* find_held(const QString& object_name, bool must_be_usable);
+    QQuickItem* find_held(const QString& object_name, bool must_be_usable, QQuickItem* scope = nullptr);
+    QQuickItem* find_navigation_item(const QString& object_name, bool must_be_usable);
+    QPointer<QQuickItem> navigation_tab_;
+    QElapsedTimer navigation_wait_;
     QHash<QString, QPointer<QQuickItem>> held_items_;
     qint64 nav_base_ = -1;
     int nav_index_ = 0;

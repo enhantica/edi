@@ -2110,6 +2110,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                     steps_.push_back({QStringLiteral("e58-pattern-%1-%2-%3-%4").arg(++n, 2, 10, QLatin1Char('0')).arg(page, direction).arg(i),
                                       {next ? "mainArea.blocks.down" : "mainArea.blocks.up"}});
                     steps_.back().capture = false;
+                    steps_.back().page = page;
                     named(QStringLiteral("%1-%2-%3").arg(page, direction).arg(i), next ? 1 : -1);
                 }
                 steps_.push_back({QStringLiteral("e58-pattern-%1-%2-%3-settled").arg(++n, 2, 10, QLatin1Char('0')).arg(page, direction), {"wait-settled"}});
@@ -3146,13 +3147,27 @@ void DemoDriver::run_step() {
         std::fflush(stdout);
     }
     const Step& step = steps_[current_];
+    const bool start_navigation = step.navigation != 0 && (current_ == 0 || steps_[current_ - 1].navigation == 0);
+    if (start_navigation) {
+        // Start the held-key schedule only when its own page's arrow can receive a press.
+        if (!navigation_wait_.isValid()) {
+            navigation_tab_ = find(QStringLiteral("appBar.tab.") + step.page, false);
+            navigation_wait_.start();
+        }
+        const QQuickItem* button = find_navigation_item(step.actions.first(), true);
+        if ((!button || !button->isEnabled() || !isItemShown(button)) && navigation_wait_.elapsed() < kFrameWaitMs) {
+            QTimer::singleShot(20, this, &DemoDriver::run_step);
+            return;
+        }
+        navigation_wait_.invalidate();
+    }
     if (!step.trace.isEmpty()) trace_step_begin(step);
     action_ = 0;
     // Next and previous presses go out on a 100 ms schedule from the first of a run of them, as a held key would.
     if (step.navigation != 0) {
         if (!nav_clock_.isValid()) nav_clock_.start();
         const qint64 now = nav_clock_.elapsed();
-        if (current_ == 0 || steps_[current_ - 1].navigation == 0) {
+        if (start_navigation) {
             nav_base_ = now;
             nav_index_ = 0;
         }
@@ -3288,7 +3303,7 @@ void DemoDriver::trace_issue(const QString& action) {
             pending.direction = step.navigation > 0 ? QStringLiteral("next") : QStringLiteral("previous");
             FrameWatch watch;
             watch.request = pending.request;
-            watch.chart = find_held(QStringLiteral("chart"), false);
+            watch.chart = find_navigation_item(QStringLiteral("chart"), false);
             if (watch.chart) watch.controller = watch.chart->findChild<PatternChartController*>();
             if (watch.controller) watch.base = watch.controller->traceGeneration();
             frame_watches_.append(watch);
@@ -6779,26 +6794,27 @@ bool DemoDriver::perform(const QString& action) {
     return click(action);
 }
 
-QQuickItem* DemoDriver::find(const QString& object_name, bool must_be_usable) {
+QQuickItem* DemoDriver::find(const QString& object_name, bool must_be_usable, QQuickItem* scope) {
     // Looking a control up walks every item of the window for the driver, not for the user: like the grab, the GUI
     // watchdog leaves it out (ui_probe.hpp). The click that follows is the user's and stays measured.
 #if EDI_UI_INSTRUMENTATION
     const int id = ++tool_id_;
     trace_measurement(true, id, QStringLiteral("DemoDriver::find"));
-    QQuickItem* found = locate(object_name, must_be_usable);
+    QQuickItem* found = locate(object_name, must_be_usable, scope);
     trace_measurement(false, id, QStringLiteral("DemoDriver::find"));
     return found;
 #else
-    return locate(object_name, must_be_usable);
+    return locate(object_name, must_be_usable, scope);
 #endif
 }
 
-QQuickItem* DemoDriver::locate(const QString& object_name, bool must_be_usable) {
+QQuickItem* DemoDriver::locate(const QString& object_name, bool must_be_usable, QQuickItem* scope) {
     // Every page stays loaded, side by side in the content area's SwipeView, so a name can match on a
     // page not shown, and such an item still counts as visible: the visible, enabled one on screen
     // counts, before any other. Declared items are the window's QObject children; view delegates only
     // visual ones.
-    QList<QQuickItem*> matches = window_.findChildren<QQuickItem*>(object_name);
+    QList<QQuickItem*> matches;
+    if (!scope) matches = window_.findChildren<QQuickItem*>(object_name);
     std::function<void(QQuickItem*)> walk = [&](QQuickItem* parent) {
         for (QQuickItem* child : parent->childItems()) {
             if (child->objectName() == object_name && !matches.contains(child)) {
@@ -6807,11 +6823,11 @@ QQuickItem* DemoDriver::locate(const QString& object_name, bool must_be_usable) 
             walk(child);
         }
     };
-    walk(window_.contentItem());
+    walk(scope ? scope : window_.contentItem());
     // A page's tab names repeat on other pages (Structure's and Analysis' mainArea.tab.structure), and while pages
     // slide the new one is not yet on screen: a tab is looked for on the page its app-bar tab has checked.
-    if ((object_name.startsWith(QLatin1String("mainArea.")) && object_name.contains(QLatin1String(".tab."))) ||
-        object_name.startsWith(QLatin1String("sideBar.tab."))) {
+    if (!scope && ((object_name.startsWith(QLatin1String("mainArea.")) && object_name.contains(QLatin1String(".tab."))) ||
+                   object_name.startsWith(QLatin1String("sideBar.tab.")))) {
         QQuickItem* page = nullptr;
         for (QQuickItem* tab : window_.findChildren<QQuickItem*>()) {
             if (tab->objectName().startsWith(QLatin1String("appBar.tab.")) && tab->property("checked").toBool()) {
@@ -6830,7 +6846,7 @@ QQuickItem* DemoDriver::locate(const QString& object_name, bool must_be_usable) 
     QQuickItem* off_screen = nullptr;
     for (QQuickItem* match : matches) {
         if (match->isVisible() && (!must_be_usable || match->isEnabled())) {
-            if (on_screen(match)) {
+            if (scope ? isItemShown(match) : on_screen(match)) {
                 return match;
             }
             off_screen = off_screen != nullptr ? off_screen : match;
@@ -6865,18 +6881,25 @@ bool DemoDriver::on_screen(QQuickItem* item) const {
     return !shown.isEmpty();
 }
 
-QQuickItem* DemoDriver::find_held(const QString& object_name, bool must_be_usable) {
+QQuickItem* DemoDriver::find_held(const QString& object_name, bool must_be_usable, QQuickItem* scope) {
     // A press of a held key repeats on one control: the one found last, while it can still take the press, rather than
     // a walk of every item in the window at each press, which made the presses themselves the slowest part.
     QPointer<QQuickItem>& held = held_items_[object_name];
-    if (held && held->isVisible() && (!must_be_usable || held->isEnabled()) && on_screen(held)) return held;
-    held = find(object_name, must_be_usable);
+    if (held && held->isVisible() && (!must_be_usable || held->isEnabled()) &&
+        (scope ? scope->isAncestorOf(held) && isItemShown(held) : on_screen(held))) return held;
+    held = find(object_name, must_be_usable, scope);
     return held;
+}
+
+QQuickItem* DemoDriver::find_navigation_item(const QString& object_name, bool must_be_usable) {
+    if (!navigation_tab_ || !navigation_tab_->property("checked").toBool()) return nullptr;
+    auto* page = qvariant_cast<QQuickItem*>(navigation_tab_->property("page"));
+    return page ? find_held(object_name, must_be_usable, page) : nullptr;
 }
 
 bool DemoDriver::click(const QString& object_name) {
     const bool navigation = current_ < steps_.size() && steps_[current_].navigation != 0;
-    QQuickItem* item = navigation ? find_held(object_name, true) : find(object_name, true);
+    QQuickItem* item = navigation ? find_navigation_item(object_name, true) : find(object_name, true);
     const QRectF navigation_bounds = navigation ? visibleSceneRect(item) : QRectF();
     // A partly clipped navigation button can take a press inside the exposed part of its bounds.
     if (item == nullptr || !item->isVisible() || !item->isEnabled() ||
