@@ -98,7 +98,12 @@ def test_cif_nonzero_mixing_survives_import_without_default_substitution(
     prefix = '_easydiffraction_peak.' if spelling == 'classic' else '_peak_profile.'
     text += f'\n{prefix}mixing_eta_0 .23\n{prefix}mixing_eta_1 .0031\n'
     if token == profiles.TOKENS[3]:
-        text += f'{prefix}asym_bb_limit 160\n'
+        limit_tag = (
+            '_easydiffraction_peak.asym_beba_limit'
+            if spelling == 'classic'
+            else '_instrument_profile.asym_bb_limit'
+        )
+        text += f'{limit_tag} 160\n'
     project = engine.Project.load(directory)
     experiment = load_route(route, text, path, project)
     if experiment is None:

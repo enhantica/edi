@@ -81,16 +81,39 @@ def _stage(tmp_path, name):
     return root, reference
 
 
-def _check_save(path, experiments):
-    for name in experiments:
+def _historical_profile_settings(root):
+    settings = {}
+    for experiment in (root / 'experiments').glob('*.edi'):
+        block = gemmi.cif.read_file(str(experiment)).sole_block()
+        function = block.find_value('_peak.type').replace('-', '_')
+        cutoff = gemmi.cif.as_number(block.find_value('_peak.cutoff_fwhm'))
+        settings[experiment.stem] = function, cutoff
+    return settings
+
+
+def _check_profile_settings(project, settings):
+    for experiment in project.experiments:
+        function, cutoff = settings[experiment.name]
+        assert experiment.peak_profile.function == getattr(
+            edi.PeakProfileTypeEnum, function.upper()
+        ), f'{experiment.name}: loading must preserve the historical selector'
+        assert experiment.peak_profile.cutoff_widths == cutoff, (
+            f'{experiment.name}: loading must preserve the historical cutoff'
+        )
+
+
+def _check_save(path, settings):
+    for name, (function, cutoff) in settings.items():
         experiment = path / 'experiments' / f'{name}.edi'
         block = gemmi.cif.read_file(str(experiment)).sole_block()
         assert block.find_value('_edi.schema_version') == '6', (
             'Saving any older instrument must emit schema 6'
         )
-        function = block.find_value('_peak_profile.function')
-        assert function and re.fullmatch(r'[a-z][a-z0-9_]*', function), (
-            'The saved profile function must use the current snake-case selector'
+        assert block.find_value('_peak_profile.function') == function, (
+            'The saved profile must carry the original function under its current selector'
+        )
+        assert gemmi.cif.as_number(block.find_value('_peak_profile.cutoff_widths')) == cutoff, (
+            'The saved profile must carry the original cutoff under its current setting'
         )
     for file in path.rglob('*.edi'):
         for line in file.read_text().splitlines():
@@ -135,15 +158,18 @@ def _check_pattern(project, profiles, name, *, fit=False):
 @pytest.mark.parametrize('name', GENERATOR['VERSIONS'])
 def test_saved_profile_schema_preserves_values_fit_and_rewrites_names(tmp_path, name):
     source, expected = _stage(tmp_path, name)
+    settings = _historical_profile_settings(source)
     project = edi.Project.load(source)
     assert (
         sorted(experiment.name for experiment in project.experiments) == expected['experiments']
     ), 'Migration must preserve every original bank'
+    _check_profile_settings(project, settings)
     _check_model(project, expected)
     saved = tmp_path / 'saved'
     project.save_as(saved)
-    _check_save(saved, expected['experiments'])
+    _check_save(saved, settings)
     reopened = edi.Project.load(saved)
+    _check_profile_settings(reopened, settings)
     assert_written_parameters(reopened, parameter_state(project))
     assert GENERATOR['relation_state'](reopened) == GENERATOR['relation_state'](project), (
         'The schema-six reopen must preserve all migrated aliases and constraints'
@@ -171,17 +197,15 @@ def _check_stale_refusal(refusal, stale):
 
 
 def test_current_save_never_writes_hand_inserted_old_profile_items(tmp_path):
-    source, expected = _stage(tmp_path, 'v3')
+    source, _reference = _stage(tmp_path, 'v3')
+    settings = _historical_profile_settings(source)
     current = tmp_path / 'current'
     original = edi.Project.load(source)
     original.save_as(current)
-    _check_save(current, expected['experiments'])
+    _check_save(current, settings)
     path = current / 'experiments/d20.edi'
     saved_values = GENERATOR['model_values'](edi.Project.load(current))
     current_text = path.read_text()
-    function = (
-        gemmi.cif.read_string(current_text).sole_block().find_value('_peak_profile.function')
-    )
     for stale, payload in (
         ('_peak.broad_gauss_u', '9876543'),
         ('_peak.type', 'cwl-gaussian'),
@@ -199,11 +223,7 @@ def test_current_save_never_writes_hand_inserted_old_profile_items(tmp_path):
         )
         again = tmp_path / 'again'
         reloaded.save_as(again)
-        _check_save(again, expected['experiments'])
-        saved_block = gemmi.cif.read_file(str(again / 'experiments/d20.edi')).sole_block()
-        assert saved_block.find_value('_peak_profile.function') == function, (
-            f'An obsolete handwritten {stale} must leave the current profile function unchanged'
-        )
+        _check_save(again, settings)
 
 
 @pytest.mark.parametrize('alias', ['_pd_calib.2theta_offset', '_instr.2theta_offset'])
