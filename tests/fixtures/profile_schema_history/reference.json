@@ -1741,18 +1741,18 @@
     },
     "v3": {
       "inputs": {
-        "analysis/analysis.edi": "1e59c0da22d1a5246a031013c7dc61ac906ee4aa6c1cc4c72b321be27c9480d3",
-        "experiments/sepd.edi": "0b4d62e18dc5313073dc3cca68c2812c29ff09b4c3b04b39bdba42995adc4ea9",
-        "project.edi": "d7fc9c889ec1947876ca7fa01bd6931b429862f1fd19629efafc97ff693f7745",
-        "structures/si.edi": "a873319a522398a2c26fbd3b155bb8974a9af54f4fe381277f66f72777f448bc"
+        "analysis/analysis.edi": "ac6dc09c04b367bb0ccdba2ef4dfe86dfacd79da57e48011a6fdb3e3549df691",
+        "experiments/d20.edi": "2eeed51ae5edf75c2ec571c710970674098f723c1b804a3f8cb51a944988da77",
+        "project.edi": "eccdcf0e86a1801524f44a5abe2b7201bab88d9d19517e1e3af88cd9ef5b5555",
+        "structures/cosio.edi": "1e2166e842987e3577181981ce8901641f646e7c3ca8fd22b32420b52c4d9cce"
       },
       "experiments": [
-        "sepd"
+        "d20"
       ],
       "parameters": [
         [
           "length_a",
-          5.431,
+          10.3081,
           null,
           true,
           false,
@@ -1761,18 +1761,18 @@
         ],
         [
           "length_b",
-          5.431,
-          0.0,
-          false,
+          6.00219,
+          null,
+          true,
           false,
           null,
           null
         ],
         [
           "length_c",
-          5.431,
-          0.0,
-          false,
+          4.78739,
+          null,
+          true,
           false,
           null,
           null
@@ -1806,7 +1806,7 @@
         ],
         [
           "fract_x",
-          0.125,
+          0.0,
           0.0,
           false,
           false,
@@ -1815,7 +1815,7 @@
         ],
         [
           "fract_y",
-          0.125,
+          0.0,
           0.0,
           false,
           false,
@@ -1824,7 +1824,7 @@
         ],
         [
           "fract_z",
-          0.125,
+          0.0,
           0.0,
           false,
           false,
@@ -1842,9 +1842,315 @@
         ],
         [
           "adp_iso",
-          0.5,
+          0.269,
           null,
           true,
+          false,
+          null,
+          null
+        ],
+        [
+          "fract_x",
+          0.2809,
+          null,
+          true,
+          false,
+          null,
+          null
+        ],
+        [
+          "fract_y",
+          0.25,
+          0.0,
+          false,
+          false,
+          null,
+          null
+        ],
+        [
+          "fract_z",
+          0.9836,
+          null,
+          true,
+          false,
+          null,
+          null
+        ],
+        [
+          "occupancy",
+          1.0,
+          0.0,
+          false,
+          false,
+          null,
+          null
+        ],
+        [
+          "adp_iso",
+          0.269,
+          0.0,
+          false,
+          true,
+          null,
+          null
+        ],
+        [
+          "fract_x",
+          0.0933,
+          null,
+          true,
+          false,
+          null,
+          null
+        ],
+        [
+          "fract_y",
+          0.25,
+          0.0,
+          false,
+          false,
+          null,
+          null
+        ],
+        [
+          "fract_z",
+          0.4278,
+          null,
+          true,
+          false,
+          null,
+          null
+        ],
+        [
+          "occupancy",
+          1.0,
+          0.0,
+          false,
+          false,
+          null,
+          null
+        ],
+        [
+          "adp_iso",
+          0.466,
+          null,
+          true,
+          false,
+          null,
+          null
+        ],
+        [
+          "fract_x",
+          0.0896,
+          null,
+          true,
+          false,
+          null,
+          null
+        ],
+        [
+          "fract_y",
+          0.25,
+          0.0,
+          false,
+          false,
+          null,
+          null
+        ],
+        [
+          "fract_z",
+          0.773,
+          null,
+          true,
+          false,
+          null,
+          null
+        ],
+        [
+          "occupancy",
+          1.0,
+          0.0,
+          false,
+          false,
+          null,
+          null
+        ],
+        [
+          "adp_iso",
+          0.778,
+          null,
+          true,
+          false,
+          null,
+          null
+        ],
+        [
+          "fract_x",
+          0.4478,
+          null,
+          true,
+          false,
+          null,
+          null
+        ],
+        [
+          "fract_y",
+          0.25,
+          0.0,
+          false,
+          false,
+          null,
+          null
+        ],
+        [
+          "fract_z",
+          0.2179,
+          null,
+          true,
+          false,
+          null,
+          null
+        ],
+        [
+          "occupancy",
+          1.0,
+          0.0,
+          false,
+          false,
+          null,
+          null
+        ],
+        [
+          "adp_iso",
+          0.642,
+          null,
+          true,
+          false,
+          null,
+          null
+        ],
+        [
+          "fract_x",
+          0.1639,
+          null,
+          true,
+          false,
+          null,
+          null
+        ],
+        [
+          "fract_y",
+          0.0321,
+          null,
+          true,
+          false,
+          null,
+          null
+        ],
+        [
+          "fract_z",
+          0.2805,
+          null,
+          true,
+          false,
+          null,
+          null
+        ],
+        [
+          "occupancy",
+          1.0,
+          0.0,
+          false,
+          false,
+          null,
+          null
+        ],
+        [
+          "adp_iso",
+          0.917,
+          null,
+          true,
+          false,
+          null,
+          null
+        ],
+        [
+          "crystalaxis_x",
+          2.0,
+          null,
+          true,
+          false,
+          null,
+          null
+        ],
+        [
+          "crystalaxis_y",
+          2.0,
+          null,
+          true,
+          false,
+          null,
+          null
+        ],
+        [
+          "crystalaxis_z",
+          2.0,
+          null,
+          true,
+          false,
+          null,
+          null
+        ],
+        [
+          "crystalaxis_x",
+          0.0,
+          0.0,
+          false,
+          false,
+          null,
+          null
+        ],
+        [
+          "crystalaxis_y",
+          2.0,
+          null,
+          true,
+          false,
+          null,
+          null
+        ],
+        [
+          "crystalaxis_z",
+          0.0,
+          0.0,
+          false,
+          false,
+          null,
+          null
+        ],
+        [
+          "j2_coefficient",
+          0.0,
+          null,
+          true,
+          false,
+          null,
+          null
+        ],
+        [
+          "j4_coefficient",
+          0.0,
+          0.0,
+          false,
+          false,
+          null,
+          null
+        ],
+        [
+          "j6_coefficient",
+          0.0,
+          0.0,
+          false,
           false,
           null,
           null
@@ -1860,7 +2166,7 @@
         ],
         [
           "rise_alpha_1",
-          0.5971,
+          0.0,
           0.0,
           false,
           false,
@@ -1869,36 +2175,36 @@
         ],
         [
           "decay_beta_0",
-          0.04,
-          null,
-          true,
+          0.0,
+          0.0,
+          false,
           false,
           null,
           null
         ],
         [
           "decay_beta_1",
-          0.01,
-          null,
-          true,
+          0.0,
+          0.0,
+          false,
           false,
           null,
           null
         ],
         [
           "broad_gauss_sigma_0",
-          3.0,
-          null,
-          true,
+          0.0,
+          0.0,
+          false,
           false,
           null,
           null
         ],
         [
           "broad_gauss_sigma_1",
-          30.0,
-          null,
-          true,
+          0.0,
+          0.0,
+          false,
           false,
           null,
           null
@@ -1923,9 +2229,9 @@
         ],
         [
           "broad_lorentz_gamma_1",
-          3.0,
-          null,
-          true,
+          0.0,
+          0.0,
+          false,
           false,
           null,
           null
@@ -1940,7 +2246,61 @@
           null
         ],
         [
-          "calib_d_to_tof_offset",
+          "broad_gauss_u",
+          0.273527,
+          null,
+          true,
+          false,
+          null,
+          null
+        ],
+        [
+          "broad_gauss_v",
+          -0.589718,
+          null,
+          true,
+          false,
+          null,
+          null
+        ],
+        [
+          "broad_gauss_w",
+          0.413007,
+          null,
+          true,
+          false,
+          null,
+          null
+        ],
+        [
+          "broad_lorentz_x",
+          0.0,
+          0.0,
+          false,
+          false,
+          null,
+          null
+        ],
+        [
+          "broad_lorentz_y",
+          0.0,
+          0.0,
+          false,
+          false,
+          null,
+          null
+        ],
+        [
+          "broad_lorentz_z",
+          0.0,
+          0.0,
+          false,
+          false,
+          null,
+          null
+        ],
+        [
+          "asym_fcj_1",
           0.0,
           null,
           true,
@@ -1949,8 +2309,26 @@
           null
         ],
         [
+          "asym_fcj_2",
+          0.0,
+          0.0,
+          false,
+          true,
+          null,
+          null
+        ],
+        [
+          "calib_d_to_tof_offset",
+          0.0,
+          0.0,
+          false,
+          false,
+          null,
+          null
+        ],
+        [
           "calib_d_to_tof_linear",
-          7476.91,
+          0.0,
           0.0,
           false,
           false,
@@ -1959,7 +2337,7 @@
         ],
         [
           "calib_d_to_tof_quadratic",
-          -1.54,
+          0.0,
           0.0,
           false,
           false,
@@ -1977,7 +2355,7 @@
         ],
         [
           "setup_twotheta_bank",
-          144.845,
+          152.827,
           0.0,
           false,
           false,
@@ -1985,8 +2363,98 @@
           null
         ],
         [
+          "setup_wavelength",
+          1.87,
+          0.0,
+          false,
+          false,
+          null,
+          null
+        ],
+        [
+          "calib_twotheta_offset",
+          0.29433,
+          null,
+          true,
+          false,
+          null,
+          null
+        ],
+        [
           "scale",
-          600.0,
+          1.817226,
+          null,
+          true,
+          false,
+          null,
+          null
+        ],
+        [
+          "mu_r",
+          0.23,
+          0.0,
+          false,
+          false,
+          null,
+          null
+        ],
+        [
+          "size_mixing",
+          1.0,
+          0.0,
+          false,
+          false,
+          null,
+          null
+        ],
+        [
+          "strain_mixing",
+          0.0,
+          0.0,
+          false,
+          false,
+          null,
+          null
+        ],
+        [
+          "broad_gauss_size",
+          0.0,
+          0.0,
+          false,
+          false,
+          null,
+          null
+        ],
+        [
+          "broad_gauss_strain",
+          0.0,
+          0.0,
+          false,
+          false,
+          null,
+          null
+        ],
+        [
+          "broad_lorentz_size",
+          0.017548,
+          null,
+          true,
+          false,
+          null,
+          null
+        ],
+        [
+          "broad_lorentz_strain",
+          0.0,
+          0.0,
+          false,
+          false,
+          null,
+          null
+        ],
+        [
+          "intensity",
+          603.5,
           null,
           true,
           false,
@@ -1995,7 +2463,7 @@
         ],
         [
           "intensity",
-          120.0,
+          585.0,
           null,
           true,
           false,
@@ -2004,7 +2472,7 @@
         ],
         [
           "intensity",
-          120.0,
+          568.5,
           null,
           true,
           false,
@@ -2013,7 +2481,7 @@
         ],
         [
           "intensity",
-          120.0,
+          528.8,
           null,
           true,
           false,
@@ -2022,7 +2490,7 @@
         ],
         [
           "intensity",
-          120.0,
+          418.9,
           null,
           true,
           false,
@@ -2031,7 +2499,7 @@
         ],
         [
           "intensity",
-          120.0,
+          420.2,
           null,
           true,
           false,
@@ -2040,7 +2508,7 @@
         ],
         [
           "intensity",
-          120.0,
+          416.5,
           null,
           true,
           false,
@@ -2049,7 +2517,7 @@
         ],
         [
           "intensity",
-          120.0,
+          416.0542,
           null,
           true,
           false,
@@ -2058,7 +2526,7 @@
         ],
         [
           "intensity",
-          120.0,
+          394.7747,
           null,
           true,
           false,
@@ -2067,7 +2535,7 @@
         ],
         [
           "intensity",
-          120.0,
+          373.1628,
           null,
           true,
           false,
@@ -2076,7 +2544,7 @@
         ],
         [
           "intensity",
-          120.0,
+          406.3737,
           null,
           true,
           false,
@@ -2085,7 +2553,7 @@
         ],
         [
           "intensity",
-          120.0,
+          408.5056,
           null,
           true,
           false,
@@ -2094,7 +2562,7 @@
         ],
         [
           "intensity",
-          120.0,
+          395.9971,
           null,
           true,
           false,
@@ -2103,7 +2571,7 @@
         ],
         [
           "intensity",
-          120.0,
+          345.9223,
           null,
           true,
           false,
@@ -2112,7 +2580,16 @@
         ],
         [
           "intensity",
-          120.0,
+          279.0409,
+          null,
+          true,
+          false,
+          null,
+          null
+        ],
+        [
+          "intensity",
+          230.6987,
           null,
           true,
           false,
@@ -2121,36 +2598,58 @@
         ]
       ],
       "relations": {
-        "aliases": {},
-        "constraints": {}
+        "aliases": {
+          "biso_Co1": "cosio.atom_site.Co1.adp_iso",
+          "biso_Co2": "cosio.atom_site.Co2.adp_iso",
+          "sl": "d20.peak.asym_fcj_1",
+          "dl": "d20.peak.asym_fcj_2"
+        },
+        "constraints": {
+          "biso_Co2": [
+            "biso_Co2 = biso_Co1",
+            true
+          ],
+          "dl": [
+            "dl = sl",
+            true
+          ]
+        }
       },
       "fit": {
         "values": {
-          "experiment.background[10].intensity": 129.79535788307692,
-          "experiment.background[11].intensity": 143.77608103721917,
-          "experiment.background[12].intensity": 179.2341219080914,
-          "experiment.background[13].intensity": 164.6623137830701,
-          "experiment.background[14].intensity": 205.0085792012045,
-          "experiment.background[1].intensity": 205.37269675345402,
-          "experiment.background[2].intensity": 104.22167411247285,
-          "experiment.background[3].intensity": 125.7160762371284,
-          "experiment.background[4].intensity": 119.80068843037094,
-          "experiment.background[5].intensity": 131.83464817288365,
-          "experiment.background[6].intensity": 123.09609913896259,
-          "experiment.background[7].intensity": 121.4574238229581,
-          "experiment.background[8].intensity": 147.18152293052677,
-          "experiment.background[9].intensity": 134.94114302655547,
-          "experiment.instrument.calib_d_to_tof_offset": -8.415591540041072,
-          "experiment.linked_structures[si].scale": 383.1618011877944,
-          "experiment.peak.broad_gauss_sigma_0": 5.253296893794153,
-          "experiment.peak.broad_gauss_sigma_1": 34.16214724451353,
-          "experiment.peak.broad_lorentz_gamma_1": 2.0206000116480123,
-          "experiment.peak.decay_beta_0": 0.04046343733191724,
-          "experiment.peak.decay_beta_1": 0.012260933269145237,
-          "structure.atom_sites[Si].adp_iso": 0.5294464341640195,
-          "structure.cell.length_a": 5.430881285063647
+          "experiment.instrument.calib_twotheta_offset": 0.38153826058411944,
+          "experiment.linked_structures[cosio].scale": 1.830704450170945,
+          "experiment.microstructure[cosio].broad_lorentz_size": 0.003809706754260584,
+          "experiment.peak.asym_fcj_1": 0.05954227852935765,
+          "experiment.peak.broad_gauss_u": 0.20339964070112146,
+          "experiment.peak.broad_gauss_v": -0.4246416251701546,
+          "experiment.peak.broad_gauss_w": 0.3285933719673883,
+          "structure.atom_site_moment[Co1].crystalaxis_x": 0.9340783384720146,
+          "structure.atom_site_moment[Co1].crystalaxis_y": 2.929162590329028,
+          "structure.atom_site_moment[Co1].crystalaxis_z": -0.038403044023898845,
+          "structure.atom_site_moment[Co2].crystalaxis_y": 2.5402835861817166,
+          "structure.atom_sites[Co1].adp_iso": 0.5475748553298854,
+          "structure.atom_sites[Co2].fract_x": 0.27678406203546024,
+          "structure.atom_sites[Co2].fract_z": 0.9805893277310371,
+          "structure.atom_sites[O1].adp_iso": 1.0384644044468783,
+          "structure.atom_sites[O1].fract_x": 0.09013337988177215,
+          "structure.atom_sites[O1].fract_z": 0.7708695224639882,
+          "structure.atom_sites[O2].adp_iso": 0.8775337394447226,
+          "structure.atom_sites[O2].fract_x": 0.44874291516983045,
+          "structure.atom_sites[O2].fract_z": 0.21543941666865998,
+          "structure.atom_sites[O3].adp_iso": 1.2298961906860553,
+          "structure.atom_sites[O3].fract_x": 0.16342949342205967,
+          "structure.atom_sites[O3].fract_y": 0.032117297614044124,
+          "structure.atom_sites[O3].fract_z": 0.2785039853708843,
+          "structure.atom_sites[Si].adp_iso": 0.7497901516199662,
+          "structure.atom_sites[Si].fract_x": 0.0952894707627263,
+          "structure.atom_sites[Si].fract_z": 0.4280825385951127,
+          "structure.cell.length_a": 10.314388524980206,
+          "structure.cell.length_b": 6.005788074006384,
+          "structure.cell.length_c": 4.790459860696479,
+          "structure.magnetic_form_factor[Co].j2_coefficient": 0.694895934706582
         },
-        "reduced_chi_square": 3.610940857444362,
+        "reduced_chi_square": 6.685546512679198,
         "converged": true
       }
     },

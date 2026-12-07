@@ -6,7 +6,7 @@ The experiment file declares the version that controls profile naming. The archi
 | --- | --- |
 | v1 | `tests/fixtures/multiphase/beer/reference-run/initial`, the saved two-bank BEER project |
 | v2 | `docs/user/cli/pd-neut-cwl_cosio-d20_start-1/project` |
-| v3 | `docs/user/cli/pd-neut-tof_si-sepd/project` |
+| v3 | `docs/user/cli/pd-neut-cwl_cosio-d20_2k/project. It includes the saved FCJ aliases and their constraint` |
 | v4 | `tests/fixtures/background_estimate/projects/fitted-auto-chebyshev` |
 | v5 | A pre-rename edi `save_as` of `docs/user/cli/pd-neut-cwl_lab6-11b-echidna_tch-fcj/project` from the same main revision. It has a nonzero phase size width and nonzero FCJ coefficients. |
 

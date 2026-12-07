@@ -176,21 +176,34 @@ def test_current_save_never_writes_hand_inserted_old_profile_items(tmp_path):
     original = edi.Project.load(source)
     original.save_as(current)
     _check_save(current, expected['experiments'])
-    path = current / 'experiments/sepd.edi'
+    path = current / 'experiments/d20.edi'
     saved_values = GENERATOR['model_values'](edi.Project.load(current))
-    stale = '_peak.broad_gauss_sigma_1'
-    path.write_text(path.read_text() + f'\n{stale} 9876543\n')
-    try:
-        reloaded = edi.Project.load(current)
-    except edi.ValidationError as refusal:
-        _check_stale_refusal(refusal, stale)
-        return
-    assert GENERATOR['model_values'](reloaded) == GENERATOR['model_values'](original), (
-        'An obsolete handwritten item must not overwrite the current instrument value'
+    current_text = path.read_text()
+    function = (
+        gemmi.cif.read_string(current_text).sole_block().find_value('_peak_profile.function')
     )
-    again = tmp_path / 'again'
-    reloaded.save_as(again)
-    _check_save(again, expected['experiments'])
+    for stale, payload in (
+        ('_peak.broad_gauss_u', '9876543'),
+        ('_peak.type', 'cwl-gaussian'),
+        ('_peak.cutoff_fwhm', '1'),
+        ('_peak.asym_fcj_1', '0.973'),
+    ):
+        path.write_text(current_text + f'\n{stale} {payload}\n')
+        try:
+            reloaded = edi.Project.load(current)
+        except edi.ValidationError as refusal:
+            _check_stale_refusal(refusal, stale)
+            continue
+        assert GENERATOR['model_values'](reloaded) == saved_values, (
+            f'An obsolete handwritten {stale} must leave every current parameter unchanged'
+        )
+        again = tmp_path / 'again'
+        reloaded.save_as(again)
+        _check_save(again, expected['experiments'])
+        saved_block = gemmi.cif.read_file(str(again / 'experiments/d20.edi')).sole_block()
+        assert saved_block.find_value('_peak_profile.function') == function, (
+            f'An obsolete handwritten {stale} must leave the current profile function unchanged'
+        )
 
 
 @pytest.mark.parametrize('alias', ['_pd_calib.2theta_offset', '_instr.2theta_offset'])
