@@ -13,6 +13,7 @@
 #include "edi/parameter_walk.hpp"
 #include "edi/symmetry.hpp"
 #include "irrep_label.hpp"
+#include "label_case.hpp"
 #include "parameter_item.hpp"
 #include "project_editor.hpp"
 
@@ -61,7 +62,8 @@ void ParameterRegistry::rebuild(edi::Project& project) {
                                      : mode.type == "occupancy" ? tr("Occupancy mode amplitude")
                                                                 : tr("Strain mode amplitude");
                 mode_names[{structure->name.value(), "iso_" + mode.type + "mode", mode.number}] = {
-                    irrep_label(QString::fromStdString(mode.irrep)), QString::fromStdString(mode.short_name),
+                    irrep_label(QString::fromStdString(mode.irrep)),
+                    label_case(QString::fromStdString(mode.short_name)),
                     QStringLiteral("%1: %2").arg(type, QString::fromStdString(mode.label))};
             }
         } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) the Structure page reports the refusal
@@ -89,8 +91,7 @@ void ParameterRegistry::rebuild(edi::Project& project) {
             const QString row_name = mode->second.irrep.isEmpty()
                                          ? QString::fromStdString(entry.row_label)
                                          : mode->second.irrep;
-            item->setModeName(row_name, mode->second.tip);
-            item->setLabel(mode->second.short_name, item->displayUnits());
+            item->setModeName(row_name, mode->second.short_name, mode->second.tip);
         }
         items.append(item);
         by_key.emplace(key, item);

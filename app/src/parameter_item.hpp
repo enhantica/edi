@@ -169,10 +169,14 @@ class ParameterItem : public QObject {
     QString category() const { return category_; }
     QString rowLabel() const { return row_label_; }
     QString modeLabel() const { return mode_label_; }
-    void setModeName(const QString& row, const QString& label) {
+    void setModeName(const QString& row, const QString& name, const QString& label) {
         if (row_label_ != row) {
             row_label_ = row;
             emit rowLabelChanged();
+        }
+        if (short_name_ != name) {
+            short_name_ = name;
+            emit shortNameChanged();
         }
         if (mode_label_ != label) {
             mode_label_ = label;
