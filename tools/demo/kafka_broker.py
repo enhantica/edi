@@ -61,7 +61,10 @@ def _provision(server: subprocess.Popen, cluster_id: str) -> None:
 
 def _serve(prefix: Path) -> int:
     kafka = prefix / 'share/apache-kafka/bin'
-    environment = os.environ | {'JAVA_HOME': str(prefix), 'LOG_DIR': str(STATE / 'logs')}
+    environment = os.environ | {
+        'JAVA_HOME': str(prefix / 'lib/jvm'),
+        'LOG_DIR': str(STATE / 'logs'),
+    }
     environment.setdefault('KAFKA_HEAP_OPTS', '-Xms256m -Xmx512m')
     cluster_id = _prepare_storage(kafka, environment)
     print(f'Starting local Kafka at {BROKER}')
