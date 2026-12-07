@@ -32,7 +32,7 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             font.family: resolvedIcon.family
             font.styleName: resolvedIcon.style
-            font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
+            font.pixelSize: EaStyle.Sizes.smallIconPixelSize
             color: chip.ink
             text: resolvedIcon.text
         }
