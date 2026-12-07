@@ -143,6 +143,19 @@ void add_loaded_experiment(Project& project, BraggPdExperiment experiment);
 // Rename an experiment of the project, the adder's rule: refused when the new name is already in the
 // project, so a rename never makes two experiments share one name.
 void rename_experiment(Project& project, ExperimentBase& experiment, const std::string& name);
+// ADR-0129: an experiment and its datasets, each dataset an index into `project.experiments`, in the blocks' order.
+struct ExperimentGroup {
+    std::string name;
+    std::vector<std::size_t> datasets;
+};
+// The project's experiments: the groups `_experiment` declares, and each block no row names as an experiment of its own.
+// The experiments follow the order of their first datasets; a row naming no block is ignored.
+std::vector<ExperimentGroup> experiment_groups(const Project& project);
+// The experiment holding the block `dataset` (an index into `project.experiments`), or -1.
+int experiment_group_of(const std::vector<ExperimentGroup>& groups, std::size_t dataset);
+// Declare that `datasets` (block names) form the experiment `name`, replacing any earlier membership of each. A single
+// dataset named as its experiment needs no row and gets none.
+void set_experiment_datasets(Project& project, const std::string& name, const std::vector<std::string>& datasets);
 // A copy of one of the project's experiments, for Duplicate experiment: everything it holds, its data included,
 // but no fit result, under the first name of `<name>_copy`, `<name>_copy2`, … that no experiment of the project has
 // (compared as a save compares names, without letter case). The caller adds it (Edit::create_experiment).

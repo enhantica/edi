@@ -13136,6 +13136,7 @@ void prepare_magnetic_bank(Project& model, std::size_t experiment, bool require_
     model.aliases.clear();
     model.experiment_set_members.clear();
     model.experiment_sets.clear();
+    model.experiment_datasets.clear();
     if (require_residual) {
         model.calculate();
     } else {

@@ -5322,6 +5322,20 @@ struct KeyTraits<ExperimentSetMember> {
     static const char* category() { return "experiment set member"; }
 };
 
+// ADR-0129: one dataset of an experiment, keyed by the dataset (an experiment block belongs to at most one experiment).
+struct ExperimentDataset {
+    ItemKey dataset_id;
+    detail::WrittenText experiment_id;
+};
+
+template <>
+struct KeyTraits<ExperimentDataset> {
+    static ItemKey& key(ExperimentDataset& row) { return row.dataset_id; }
+    static const ItemKey& key(const ExperimentDataset& row) { return row.dataset_id; }
+    static std::string canonical(const std::string& id) { return datablock_key(id, "experiment"); }
+    static const char* category() { return "experiment dataset"; }
+};
+
 }  // namespace edi
 
 // ADR-0018: the columns of the `_sequential_fit_extract` table.
@@ -5364,6 +5378,12 @@ struct RowSchema<edi::ExperimentSetMember> {
     static constexpr const char* name = "_experiment_set_member";
     static constexpr auto fields = std::tuple{&edi::ExperimentSetMember::experiment_id, &edi::ExperimentSetMember::set_id};
     static constexpr std::array items{"experiment_id", "set_id"};
+};
+template <>
+struct RowSchema<edi::ExperimentDataset> {
+    static constexpr const char* name = "_experiment";
+    static constexpr auto fields = std::tuple{&edi::ExperimentDataset::experiment_id, &edi::ExperimentDataset::dataset_id};
+    static constexpr std::array items{"id", "datasets"};
 };
 }  // namespace crysta
 
@@ -5849,6 +5869,9 @@ class Project : public detail::ProjectAnchor {
     // `_experiment_set_member`).
     ItemVec<ExperimentSet> experiment_sets;
     ItemVec<ExperimentSetMember> experiment_set_members;
+    // ADR-0129: which experiment each dataset (experiment block) belongs to (analysis.edi `_experiment`); a block no
+    // row names is an experiment of its own.
+    ItemVec<ExperimentDataset> experiment_datasets;
     // The last fit's result (`_fit_result`; see FitResultRecord).
     FitResultRecord fit_result;
     // ADR-0018: the row of this object's non-loop categories.

@@ -4261,6 +4261,59 @@ void add_loaded_experiment(Project& project, BraggPdExperiment experiment) {
     project.experiments.push_back(std::move(experiment));
 }
 
+std::vector<ExperimentGroup> experiment_groups(const Project& project) {
+    std::map<std::string, std::string> owner;  // dataset key -> experiment name
+    for (const auto& member : project.experiment_datasets) {
+        owner[KeyTraits<BraggPdExperiment>::canonical(member->dataset_id.value())] = member->experiment_id.value();
+    }
+    std::vector<ExperimentGroup> groups;
+    std::map<std::string, std::size_t> at;  // experiment name -> index into groups
+    std::size_t index = 0;
+    for (const auto& experiment : project.experiments) {
+        const auto found = owner.find(KeyTraits<BraggPdExperiment>::canonical(experiment->name));
+        const std::string name = found == owner.end() ? experiment->name.value() : found->second;
+        const auto [place, fresh] = at.try_emplace(name, groups.size());
+        if (fresh) {
+            groups.push_back({name, {}});
+        }
+        groups[place->second].datasets.push_back(index++);
+    }
+    return groups;
+}
+
+int experiment_group_of(const std::vector<ExperimentGroup>& groups, std::size_t dataset) {
+    for (std::size_t group = 0; group < groups.size(); ++group) {
+        if (std::ranges::find(groups[group].datasets, dataset) != groups[group].datasets.end()) {
+            return static_cast<int>(group);
+        }
+    }
+    return -1;
+}
+
+void set_experiment_datasets(Project& project, const std::string& name, const std::vector<std::string>& datasets) {
+    std::set<std::string> keys;
+    for (const std::string& dataset : datasets) {
+        keys.insert(KeyTraits<BraggPdExperiment>::canonical(dataset));
+    }
+    std::vector<ItemVec<ExperimentDataset>::Ptr> kept;
+    for (const auto& member : project.experiment_datasets) {
+        if (!keys.contains(KeyTraits<BraggPdExperiment>::canonical(member->dataset_id.value()))) {
+            kept.push_back(member);
+        }
+    }
+    project.experiment_datasets.assign(kept);
+    if (datasets.size() == 1 && KeyTraits<BraggPdExperiment>::canonical(datasets.front()) ==
+                                    KeyTraits<BraggPdExperiment>::canonical(name)) {
+        return;
+    }
+    for (const std::string& dataset : datasets) {
+        ExperimentDataset member;
+        member.dataset_id = dataset;
+        member.experiment_id = name;
+        project.experiment_datasets.push_back(member);
+    }
+}
+
 void rename_experiment(Project& project, ExperimentBase& experiment, const std::string& name) {
     if (name == experiment.name) {
         return;
@@ -4291,6 +4344,11 @@ void rename_experiment(Project& project, ExperimentBase& experiment, const std::
     for (const auto& set : project.experiment_sets) {
         if (KeyTraits<BraggPdExperiment>::canonical(set->template_experiment_id.value()) == before) {
             set->template_experiment_id = name;
+        }
+    }
+    for (const auto& member : project.experiment_datasets) {
+        if (KeyTraits<BraggPdExperiment>::canonical(member->dataset_id.value()) == before) {
+            member->dataset_id = name;
         }
     }
     // ADR-0116: the shared names and the points' starts name the experiment's parameters by unique name.
@@ -4876,6 +4934,20 @@ static Project load_project_folder(const std::string& directory, const WarningSi
                     loop_cell(*members, row, "_experiment_set_member.experiment_id", analysis_file.string());
                 member.set_id = loop_cell(*members, row, "_experiment_set_member.set_id", analysis_file.string());
                 project.experiment_set_members.push_back(member);
+            }
+        }
+        // ADR-0129: which experiment each dataset belongs to, a row per dataset.
+        if (const Loop* members = block.loop_with("_experiment.datasets")) {
+            for (const auto& row : members->rows) {
+                ExperimentDataset member;
+                member.dataset_id = loop_cell(*members, row, "_experiment.datasets", analysis_file.string());
+                member.experiment_id = loop_cell(*members, row, "_experiment.id", analysis_file.string());
+                if (member.experiment_id.value().empty()) {
+                    throw IoError("analysis.edi: _experiment row for dataset '" +
+                                  detail::printable_id(member.dataset_id.value()) + "' names no experiment: " +
+                                  analysis_file.string());
+                }
+                project.experiment_datasets.push_back(member);
             }
         }
         if (const Loop* aliases = block.loop_with("_alias.id")) {
