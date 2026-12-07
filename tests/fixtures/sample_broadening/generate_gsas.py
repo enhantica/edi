@@ -120,7 +120,11 @@ def save_with_observations(project, histogram, x, ycalc, portable_path):
     columns[2] = np.ones_like(ycalc)
     columns[3] = ycalc.copy()
     columns[5] = np.zeros_like(ycalc)
-    project.save(str(portable_path))
+    for phase in project.phases():
+        phase.data['General']['Mydir'] = '.'
+    project.data['Controls']['data']['LastSavedAs'] = portable_path.name
+    project.filename = str(portable_path)
+    project.save()
     return portable_path.read_bytes()
 
 
