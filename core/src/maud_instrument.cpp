@@ -158,6 +158,9 @@ std::vector<Instrument> instruments(const Source& file) {
                     out.back().scalars.insert(pending);
                 }
                 pending.clear();
+            } else {
+                // A second value after an item's one, or a value before any name: no name holds it.
+                record_error("a value stands without a name", i);
             }
         }
     }
@@ -543,7 +546,8 @@ Span data_span(const Source& file, std::size_t start) {
                 if (loop) {
                     rows = true;
                     if (!columns.empty()) declared[columns[next++ % columns.size()]].values.push_back(token);
-                } else if (!declared.empty() && !declared.back().column && declared.back().values.empty()) {
+                } else if (!declared.empty() && !declared.back().column) {
+                    // Every value up to the next name is the item's, so a second one is seen, never dropped.
                     declared.back().values.push_back(token);
                 }
             }
@@ -556,6 +560,9 @@ Span data_span(const Source& file, std::size_t start) {
             if (++(min ? seen_min : seen_max) > 1) file.fail(entry.name->text + " is declared twice in the data set", i);
             if (entry.column) file.fail(entry.name->text + " is a loop column: a range bound is one value", i);
             if (entry.values.empty()) file.fail(entry.name->text + " has no value", i);
+            if (entry.values.size() > 1) {
+                file.fail(entry.name->text + " is one value; the data set gives " + std::to_string(entry.values.size()), i);
+            }
             const CifToken* given = entry.values.front();
             const auto value = decode(*given);
             if (!value) file.fail((given->quoted ? "'" + given->text + "'" : given->text) + " is not a number", i);
@@ -679,10 +686,14 @@ Bank maud_bank(const Source& file, const Instrument& instrument) {
         return found == instrument.lines.end() ? instrument.start : found->second;
     };
     // A property MAUD holds as one value (a flag, a model, an angle): a loop giving it several states two values.
+    // It is an item, never a loop column, even one of one row (MAUD writes it as an item).
     const auto single = [&](const std::string& tag) {
         const auto found = tokens(tag);
         if (found.size() > 1) {
             file.fail(tag + " is one value; the file gives " + std::to_string(found.size()), line_of(tag));
+        }
+        if (!found.empty() && !instrument.scalars.contains(tag)) {
+            file.fail(tag + " is one value, written as an item, not a loop column", line_of(tag));
         }
         return found;
     };
