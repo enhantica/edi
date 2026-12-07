@@ -258,6 +258,41 @@ def _catalogue_tree_bytes(root: Path) -> dict[str, bytes]:
     }
 
 
+def _declared_fullprof_origin(node_file: str, origin: str | None) -> bool:
+    """Admit a registered FullProf capture from an exact copy of its input files."""
+    if origin is None:
+        return False
+    repo = Path(__file__).resolve().parents[2]
+    try:
+        sites = yaml.safe_load((repo / 'tests/fit-sites.yml').read_text())['sites']
+        matches = [row for row in sites if row.get('file') == node_file]
+        return len(matches) == 1 and _fullprof_origin_matches(
+            repo, matches[0]['fullprof'], Path(origin)
+        )
+    except (OSError, KeyError, TypeError, ValueError, yaml.YAMLError):
+        return False
+
+
+def _fullprof_origin_matches(repo: Path, capture: dict[str, str], staged: Path) -> bool:
+    fixtures = (repo / 'tests/fixtures').resolve()
+    control = (fixtures / capture['control']).resolve()
+    companions = (fixtures / capture['companions']).resolve()
+    if (
+        staged.name != control.name
+        or control.suffix != '.pcr'
+        or not control.is_relative_to(fixtures)
+        or not companions.is_relative_to(fixtures)
+    ):
+        return False
+    inputs = {
+        path.name: path.read_bytes()
+        for path in companions.iterdir()
+        if path.suffix in {'.gss', '.irf'} and path.resolve().is_relative_to(companions)
+    }
+    inputs[control.name] = control.read_bytes()
+    return len(inputs) > 1 and _catalogue_tree_bytes(staged.parent) == inputs
+
+
 def _declared_tutorial_stage_origin(node_file: str, origin: str | None) -> bool:
     """Admit the registered real CLI lesson, with its catalogue measurements unchanged.
 
@@ -420,7 +455,7 @@ def _refuse(entry: str, why: str) -> None:
     node = _current_node or '<no node>'
     message = (
         f'fit policy: {node} may not reach edi.Project.{entry} — {why}. A unit test never fits; '
-        f'an integration/system test fits only a case of the pinned crysta corpus.'
+        f'an integration/system test fits only a pinned corpus case or a registered reference.'
     )
     raise FitPolicyViolation(message)
 
@@ -438,6 +473,8 @@ def _check(entry: str, origin: str | None) -> None:
     if root is not None and _declared_catalogue_origin(node_file, origin):
         return
     if root is not None and _declared_tutorial_stage_origin(node_file, origin):
+        return
+    if root is not None and _declared_fullprof_origin(node_file, origin):
         return
     if not _is_corpus(origin):
         _refuse(entry, f'its project does not resolve to a corpus case ({origin or "no origin"})')

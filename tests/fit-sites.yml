@@ -344,6 +344,13 @@ sites:
     why: The independent ISODISTORT children use the pinned D20 observations with only the linked scale free.
     assertion_feed: Signed values from the external child, file declaration uniqueness, and a fitted signal preserved through reopen.
 
+  - file: tests/system/py/test_wish_mode_fullprof.py
+    fullprof:
+      control: symmetry_mode_fitting/wish/fit/wish.pcr
+      companions: symmetry_mode_fitting/wish/source
+    why: The FullProf importer fits the four measured WISH banks from a disposable copy of the captured inputs.
+    assertion_feed: FullProf magnetic-mode amplitudes and their standard uncertainties.
+
   - file: tests/integration/py/test_fitting_corpus_witness.py
     case: single-crystal-cwl-tbti-basic
     why: Fit a byte-identical copy of the pinned measured project.
