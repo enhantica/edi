@@ -398,6 +398,9 @@ def test_calibrated_type_and_parameter_slots(tmp_path):
                     attribute,
                     True if attribute == 'free' else 1.7,
                 )
+        profile_refusal = r'locked.*new experiment' if file_backed else r'locked.*Unlock'
+        with pytest.raises(ValueError, match=profile_refusal):
+            sample.peak.type = edi.PeakProfileTypeEnum.CWL_GAUSSIAN
         assert sample.instrument.setup_wavelength.value == original
         sample.instrument_locked = False
         sample.instrument.setup_wavelength = 1.7
@@ -413,6 +416,9 @@ def test_calibrated_type_and_parameter_slots(tmp_path):
             project.experiment = sample
             with pytest.raises(ValueError, match=r'sample.*new experiment'):
                 project.experiment = edi.ExperimentFactory.from_scratch(name='other')
+        else:
+            sample.peak.type = edi.PeakProfileTypeEnum.CWL_GAUSSIAN
+            assert sample.peak.type == edi.PeakProfileTypeEnum.CWL_GAUSSIAN
 
 
 def test_locked_tof_values_refuse_whole_parameter_assignment():

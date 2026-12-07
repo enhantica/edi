@@ -6940,18 +6940,21 @@ inline bool effectively_free(const Parameter& parameter) {
     return parameter.free.get() && (experiment == nullptr || !instrument_parameter_locked(*experiment, parameter));
 }
 
-// Why a change of the peak profile is refused: a locked instrument's values live in the profile's slots, and another
-// profile would drop or reinterpret them under the lock. Empty when the instrument is not locked.
+// A profile change can drop or reinterpret instrument slots. File and table calibrations keep their profile;
+// an ordinary fileless lock keeps it until Unlock.
 inline std::string profile_lock_refusal(const ExperimentBase& experiment) {
     if (!is_instrument_locked(experiment)) {
         if (!has_instrument_calibration(experiment)) return {};
         return "experiment '" + experiment.name + "': choose a new experiment to change the calibrated peak profile";
     }
-    if (experiment.instrument_file_name.empty() || experiment.instrument_file_locked == "all") {
-        return "the peak profile is locked with the instrument; unlock the instrument to change it";
+    if (!experiment.instrument_file_name.empty()) {
+        return "the peak profile is locked by the instrument file " + experiment.instrument_file_name +
+               ". Choose a new experiment to change the profile";
     }
-    return "the peak profile is locked by the instrument file " + experiment.instrument_file_name +
-           "; unlock the file to change it";
+    if (experiment.peak.resolution_kind == "table") {
+        return "experiment '" + experiment.name + "': choose a new experiment to change the locked calibration profile";
+    }
+    return "the peak profile is locked with the instrument. Unlock the instrument to change it";
 }
 
 // Unlocking keeps the file's name and its list of items, so the record still says where the values came from. A lock
