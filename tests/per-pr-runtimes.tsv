@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-07T18:16:57Z
+# measured_utc = 2026-12-07T19:42:00Z
 #
-# Recorded from: carried bank and isolated cubic order witnesses
-# Collected tests: 276157; with a reported duration: 94864
+# Recorded from: carried bank and isolated Bilbao replay
+# Collected tests: 276158; with a reported duration: 94864
 # Module-scoped fixture costs recorded: 244
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 276136
+# inventory_python = 276137
 # inventory_cpp = 21
 # inventory_measured = 197052
-# inventory_unmeasured = 79105
+# inventory_unmeasured = 79106
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94228
+# inventory_pr_python = 94229
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -195683,6 +195683,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_background_estimate_series_cl
 0.000	tests/system/py/test_beer_fullprof_agreement.py::test_fullprof_beer_reference_preserves_all_independent_variables
 1.360	tests/system/py/test_beer_multiphase.py::test_beer_joint_fit_preserves_both_phases_and_independent_bank_scales
 0.930	tests/system/py/test_beer_multiphase.py::test_beer_two_phases_and_independent_bank_scales_survive_two_save_cycles
+UNMEASURED:over-tier-bound-in-isolated-baseline-replay	tests/system/py/test_bilbao_magnetic_selection.py::test_bilbao_immm_pair_reaches_edi_hand_and_file_graphs
 1.580	tests/system/py/test_browser_dataset_copy.py::test_copied_folder_survives_save_upload_removal_and_reload[saved]
 1.250	tests/system/py/test_browser_dataset_copy.py::test_copied_folder_survives_save_upload_removal_and_reload[unsaved]
 0.490	tests/system/py/test_browser_dataset_copy.py::test_load_menu_hints_share_a_column_and_remain_bounded
