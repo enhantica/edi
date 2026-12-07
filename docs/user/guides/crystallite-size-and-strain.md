@@ -42,11 +42,11 @@ model cannot break the symmetry of the pattern.
 A Uniaxial size is a platelet or a needle, which add to the isotropic size along or across the axis (FullProf's size
 models 1 and -1), or a spheroid, an ellipsoid of revolution given by its sizes across and along the axis (GSAS-II's
 uniaxial size). Choose the form in the Form column and the axis, such as [001] or [111], in the Shape axis column;
-in Python, `axis_h`, `axis_k` and `axis_l` set any axis.
+in Python, `size_index_h`, `size_index_k` and `size_index_l` set any axis.
 
 An imported Ellipsoid keeps the frame its program writes it in, so it gives that program's pattern: FullProf's quadratic
 form (`Str=2`) is linear in h, k and l squared ("Quadratic form in hkl"), and a GSAS-II ellipsoid is written along the
-direct axes ("Direct-axes frame"). The project file writes that frame (`ellipsoid_basis`), and the app shows it
+direct axes ("Direct-axes frame"). The project file writes that frame (`size_ellipsoid_form`), and the app shows it
 read-only in the Form column. It is never a choice: picking a size model gives it the Cartesian frame.
 
 ## Anisotropic strain

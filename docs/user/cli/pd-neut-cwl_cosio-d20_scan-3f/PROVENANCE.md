@@ -33,7 +33,7 @@ from outside every engine under test. The source case's own `PROVENANCE.md` in c
 is which and why.
 
 **Re-pinned.** The CW generation limit (FullProf's rule: a reflection contributes only if centred within the axis
-end plus `cutoff_fwhm` × the width there) moved this project's regression pins: 52.345 K 4.783623 → 4.784745,
+end plus `cutoff_widths` × the width there) moved this project's regression pins: 52.345 K 4.783623 → 4.784745,
 299.394 K 4.381672 → 4.382172, 497.379 K 3.887563 → 3.887746 at 10 iterations (was 11), measured by
 `tools/checks/cli_projects.py` on crysta `9c1caaec`.
 

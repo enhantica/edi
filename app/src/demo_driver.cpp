@@ -797,8 +797,8 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"t76shots-02-cw-popup-instrument",
                           {"reveal:instrument_profile.broad_gauss_u", "instrument_profile.broad_gauss_u", "wait-settled"}});
         steps_.push_back({"t76shots-03-cw-popup-microstructure",
-                          {"key:Escape", "wait-settled", "reveal:microstructure.lbco.size.broad_lorentz_size",
-                           "microstructure.lbco.size.broad_lorentz_size", "wait-settled"}});
+                          {"key:Escape", "wait-settled", "reveal:microstructure.lbco.size.size_lorentz",
+                           "microstructure.lbco.size.size_lorentz", "wait-settled"}});
         steps_.push_back({"t76shots-04-cw-reflections",
                           {"key:Escape", "wait-settled", "preference:experimentReflectionSizes=true", info,
                            "expand:group.refln", "wait-settled"}});

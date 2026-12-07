@@ -3,7 +3,7 @@
     "fit_phase": "",
     "gui_components_revision": "e7e096ff8c6e4ed7395af1d7e937f211bb582ae4",
     "highlights": [
-        "peak.broad_gauss_w"
+        "instrument_profile.broad_gauss_w"
     ],
     "id": "09-profile-broad-gauss-w",
     "image": "09-profile-broad-gauss-w.webp",
@@ -931,7 +931,7 @@
                 42
             ]
         },
-        "group.peak": {
+        "group.peak_profile": {
             "bounds": [
                 789,
                 329,
@@ -948,7 +948,7 @@
                 189
             ]
         },
-        "group.peak.pin": {
+        "group.peak_profile.pin": {
             "bounds": [
                 1445,
                 329,
@@ -1116,7 +1116,7 @@
                 42
             ]
         },
-        "peak.broad_gauss_u": {
+        "instrument_profile.broad_gauss_u": {
             "bounds": [
                 803,
                 448,
@@ -1132,7 +1132,7 @@
                 56
             ]
         },
-        "peak.broad_gauss_v": {
+        "instrument_profile.broad_gauss_v": {
             "bounds": [
                 936.3,
                 448,
@@ -1148,7 +1148,7 @@
                 56
             ]
         },
-        "peak.broad_gauss_w": {
+        "instrument_profile.broad_gauss_w": {
             "bounds": [
                 1069.6,
                 448,
@@ -1164,7 +1164,7 @@
                 56
             ]
         },
-        "peak.broad_lorentz_x": {
+        "instrument_profile.broad_lorentz_x": {
             "bounds": [
                 1202.9,
                 448,
@@ -1180,7 +1180,7 @@
                 56
             ]
         },
-        "peak.broad_lorentz_y": {
+        "instrument_profile.broad_lorentz_y": {
             "bounds": [
                 1336.2,
                 448,
@@ -1196,7 +1196,7 @@
                 56
             ]
         },
-        "peak.type": {
+        "peak_profile.function": {
             "bounds": [
                 803,
                 378,
@@ -1208,31 +1208,31 @@
             "options": [
                 {
                     "label": "Gaussian",
-                    "token": "cwl-gaussian"
+                    "token": "cwl_gaussian"
                 },
                 {
                     "label": "Lorentzian",
-                    "token": "cwl-lorentzian"
+                    "token": "cwl_lorentzian"
                 },
                 {
                     "label": "Pseudo-Voigt",
-                    "token": "cwl-pseudo-voigt"
+                    "token": "cwl_pseudo_voigt"
                 },
                 {
                     "label": "Pseudo-Voigt + Bérar-Baldinozzi asymmetry",
-                    "token": "cwl-pseudo-voigt-berar-baldinozzi"
+                    "token": "cwl_pseudo_voigt_berar_baldinozzi"
                 },
                 {
                     "label": "Thompson-Cox-Hastings pseudo-Voigt (TCH)",
-                    "token": "cwl-tch-pseudo-voigt"
+                    "token": "cwl_tch_pseudo_voigt"
                 },
                 {
                     "label": "Thompson-Cox-Hastings pseudo-Voigt (TCH) + Finger-Cox-Jephcoat asymmetry (FCJ)",
-                    "token": "cwl-tch-pseudo-voigt-fcj"
+                    "token": "cwl_tch_pseudo_voigt_fcj"
                 }
             ],
-            "selected": "cwl-tch-pseudo-voigt",
-            "uid": "peak.type",
+            "selected": "cwl_tch_pseudo_voigt",
+            "uid": "peak_profile.function",
             "visible_bounds": [
                 803,
                 378,

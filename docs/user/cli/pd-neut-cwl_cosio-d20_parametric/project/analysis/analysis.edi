@@ -22,9 +22,9 @@ _sequential_fit.reverse true
 
 loop_
 _parametric_fit_shared.parameter_unique_name
-d20.peak.broad_gauss_u
-d20.peak.broad_gauss_v
-d20.peak.broad_gauss_w
+d20.instrument_profile.broad_gauss_u
+d20.instrument_profile.broad_gauss_v
+d20.instrument_profile.broad_gauss_w
 
 loop_
 _sequential_fit_extract.id

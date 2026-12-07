@@ -42,7 +42,7 @@ profile-broadening terms only).
 
 | parameter | parent start | this start | why this is a physically reasonable start |
 | --- | --- | --- | --- |
-| `_peak.broad_gauss_sigma_2` (both banks) | 18. / 15.5 | 6. / 5. | ~3× Gaussian-broadening underestimate; α/β stay declared |
+| `_instrument_profile.broad_gauss_sigma_2` (both banks) | 18. / 15.5 | 6. / 5. | ~3× Gaussian-broadening underestimate; α/β stay declared |
 | `_instrument.calib_d_to_tof_offset` (both banks) | −15. / −13.5 | 0. | the ignorant default |
 | scale (`ncaf`, both banks) | 37. / 78. | 18. / 39. | half the declared scales |
 

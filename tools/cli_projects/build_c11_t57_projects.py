@@ -35,6 +35,7 @@ import sys
 from pathlib import Path
 
 import edi
+from catalogue_common import sample_lorentzian
 
 ROOT = Path(__file__).resolve().parents[2]
 FULLPROF = ROOT / 'knowledge' / 'verification' / 'fullprof'
@@ -83,7 +84,7 @@ def read_d1a(path: Path) -> tuple[list[float], list[float], list[float]]:
 
 
 def experiment_edi(
-    name: str, lines: list[str], excluded, structure: str, scale: float
+    name: str, lines: list[str], excluded, structure: str, scale: float, *, size_lorentz: float = 0
 ) -> edi.BraggPdExperiment:
     """An experiment from ``.edi`` text declaring Sears (1992) as its neutron source.
 
@@ -93,7 +94,7 @@ def experiment_edi(
     rows = [f'{index} {start} {end}' for index, (start, end) in enumerate(excluded, start=1)]
     text = '\n'.join([
         f'data_{name}',
-        '_edi.schema_version 3',
+        '_edi.schema_version 6',
         '_scattering_source.neutron_scattering_length sears1992',
         *lines,
         'loop_',
@@ -105,6 +106,7 @@ def experiment_edi(
         '_linked_structure.structure_id',
         '_linked_structure.scale',
         f'{structure} {scale}()',
+        *(sample_lorentzian(structure, size=size_lorentz) if size_lorentz else []),
         '',
     ])
     return edi.ExperimentFactory.from_cif_str(text)
@@ -179,15 +181,15 @@ def lab6() -> edi.Project:
         'echidna',
         [
             '_experiment_type.beam_mode "constant wavelength"',
-            '_peak.type cwl-tch-pseudo-voigt-fcj',
-            '_peak.cutoff_fwhm 12.0',
-            '_peak.broad_gauss_u 0.143431',
-            '_peak.broad_gauss_v -0.523140',
-            '_peak.broad_gauss_w 0.590412',
-            '_peak.broad_lorentz_x 0.0',
-            '_peak.broad_lorentz_y 0.054515',
-            '_peak.asym_fcj_1 0.08',
-            '_peak.asym_fcj_2 0.08',
+            '_peak_profile.function cwl_tch_pseudo_voigt_fcj',
+            '_peak_profile.cutoff_widths 12.0',
+            '_instrument_profile.broad_gauss_u 0.143431',
+            '_instrument_profile.broad_gauss_v -0.523140',
+            '_instrument_profile.broad_gauss_w 0.590412',
+            '_instrument_profile.broad_lorentz_x 0.0',
+            '_instrument_profile.broad_lorentz_y 0',
+            '_instrument_profile.asym_fcj_sl 0.08',
+            '_instrument_profile.asym_fcj_dl 0.08',
             '_instrument.setup_wavelength 1.623899',
             f'_instrument.calib_twotheta_offset {zero}',
         ],
@@ -197,6 +199,7 @@ def lab6() -> edi.Project:
         [(0.0, 10.0), (163.756378, 180.0)],
         'lab6',
         42.98374,
+        size_lorentz=0.054515,
     )
     experiment.background = line_background(background)
     rows = read_columns(reference / 'ECH0030684_LaB6_1p622A_fcj.dat', skip=0)
@@ -220,20 +223,20 @@ def pbso4() -> edi.Project:
         'd1a',
         [
             '_experiment_type.beam_mode "constant wavelength"',
-            '_peak.type cwl-pseudo-voigt-berar-baldinozzi',
-            '_peak.cutoff_fwhm 30.0',
+            '_peak_profile.function cwl_pseudo_voigt_berar_baldinozzi',
+            '_peak_profile.cutoff_widths 30.0',
             # Starts: FullProf's Gaussian widths, and the TCH mixing near mid-angle for eta.
-            '_peak.broad_gauss_u 0.153402()',
-            '_peak.broad_gauss_v -0.453103()',
-            '_peak.broad_gauss_w 0.419409()',
-            '_peak.mixing_eta_0 0.25()',
-            '_peak.mixing_eta_1 0.0()',
+            '_instrument_profile.broad_gauss_u 0.153402()',
+            '_instrument_profile.broad_gauss_v -0.453103()',
+            '_instrument_profile.broad_gauss_w 0.419409()',
+            '_peak_profile.mixing_eta_0 0.25()',
+            '_peak_profile.mixing_eta_1 0.0()',
             # diffraction-lib issue 166's inferred map from FullProf's P1..P4, as starts.
-            f'_peak.asym_beba_a0 {round(-p1 - 3.0 * p2, 6)}()',
-            f'_peak.asym_beba_b0 {-p2}()',
-            f'_peak.asym_beba_a1 {round(-p3 - 3.0 * p4, 6)}()',
-            f'_peak.asym_beba_b1 {-p4}()',
-            '_peak.asym_beba_limit 180.0',
+            f'_instrument_profile.asym_bb_a0 {round(-p1 - 3.0 * p2, 6)}()',
+            f'_instrument_profile.asym_bb_b0 {-p2}()',
+            f'_instrument_profile.asym_bb_a1 {round(-p3 - 3.0 * p4, 6)}()',
+            f'_instrument_profile.asym_bb_b1 {-p4}()',
+            '_instrument_profile.asym_bb_limit 180.0',
             '_instrument.setup_wavelength 1.912',
             '_instrument.calib_twotheta_offset -0.08424',
         ],
@@ -275,14 +278,14 @@ def fe() -> edi.Project:
     experiment = experiment_edi(
         'beer',
         [
-            '_peak.type tof-pseudo-voigt',
-            '_peak.cutoff_fwhm 12.0',
-            '_peak.broad_gauss_sigma_0 893.6397',
-            '_peak.broad_gauss_sigma_1 1283.6387',
-            '_peak.broad_gauss_sigma_2 311.7041',
-            '_peak.broad_lorentz_gamma_0 5.033',
-            '_peak.broad_lorentz_gamma_1 0.0',
-            '_peak.broad_lorentz_gamma_2 0.0',
+            '_peak_profile.function tof_pseudo_voigt',
+            '_peak_profile.cutoff_widths 12.0',
+            '_instrument_profile.broad_gauss_sigma_0 893.6397',
+            '_instrument_profile.broad_gauss_sigma_1 1283.6387',
+            '_instrument_profile.broad_gauss_sigma_2 311.7041',
+            '_instrument_profile.broad_lorentz_gamma_0 5.033',
+            '_instrument_profile.broad_lorentz_gamma_1 0.0',
+            '_instrument_profile.broad_lorentz_gamma_2 0.0',
             '_instrument.calib_d_to_tof_offset -10.29183',
             '_instrument.calib_d_to_tof_linear 54902.1875',
             '_instrument.calib_d_to_tof_quadratic 0.0',

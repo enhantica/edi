@@ -37,7 +37,7 @@ the reference does not record converged `u/v/w`, so grading them would be guessi
 
 ## This start, exactly
 
-**This variant IS the parent’s own declared start** — byte-identical apart from this README and the `project.edi` metadata card (distinct `_metadata.name`, owner requirement — metadata only, never a model or start value) — and it is the corpus’s **one retained `y = 0` variant**: `_peak.broad_lorentz_y` stays declared `0.()`, zero *and* refinable, which crysta  measures as an absorbing state (the AD Jacobian column for `y` is exactly zero there, so `y` can never leave 0). Retained deliberately — owner directive — so the absorbing state stays visible at the far end of the ladder rather than being designed away. Every other CW rung in this corpus starts `y` > 0.
+**This variant IS the parent’s own declared start** — byte-identical apart from this README and the `project.edi` metadata card (distinct `_metadata.name`, owner requirement — metadata only, never a model or start value) — and it is the corpus’s **one retained `y = 0` variant**: `_microstructure.size_lorentz` stays declared `0.()`, zero *and* refinable, which crysta  measures as an absorbing state (the AD Jacobian column for `y` is exactly zero there, so `y` can never leave 0). Retained deliberately — owner directive — so the absorbing state stays visible at the far end of the ladder rather than being designed away. Every other CW rung in this corpus starts `y` > 0.
 
 The parent’s declared start, stated (the parent README’s own table): reduced χ² **38189.53** — deliberately unhelpful in four ways at once (scale 10 vs reference 1.3191, offset 0 vs 0.2878, all 14 backgrounds 0 vs 609…243, `y` 0 vs 0.0139).
 

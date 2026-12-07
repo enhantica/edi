@@ -111,9 +111,9 @@ def instrument_lines(
 
 
 def peak_lines(peak_type: str, cutoff: float, profile: dict) -> list[str]:
-    """The `_peak` items; `profile` maps an item to its start text (free or fixed)."""
-    return [f'_peak.type {peak_type}', f'_peak.cutoff_fwhm {cutoff}'] + [
-        f'_peak.{item} {value}' for item, value in profile.items()
+    """Write the profile selector, cutoff and instrument terms with their start flags."""
+    return [f'_peak_profile.function {peak_type}', f'_peak_profile.cutoff_widths {cutoff}'] + [
+        f'_instrument_profile.{item} {value}' for item, value in profile.items()
     ]
 
 
@@ -142,7 +142,7 @@ def tof_experiment(
 ) -> str:
     """One TOF experiment; `setup` is its instrument and absorption lines."""
     return text(
-        [f'data_{name}', '', '_edi.schema_version 3'],
+        [f'data_{name}', '', '_edi.schema_version 6'],
         [
             '_experiment_type.sample_form powder',
             '_experiment_type.beam_mode "time-of-flight"',
@@ -253,7 +253,7 @@ def pd_neut_tof_si_sepd() -> dict[str, str]:
             'sepd',
             rows,
             setup=instrument_lines(144.845, 7476.91, difa=-1.54) + NO_ABSORPTION,
-            peak=peak_lines('tof-jorgensen-von-dreele', 8.2, profile),
+            peak=peak_lines('tof_jorgensen_von_dreele', 8.2, profile),
             scales=[('si', free(sig1(600.0)))],
             excluded=[],
             background=line_segment(positions, flat_level(rows)),
@@ -397,7 +397,7 @@ def ncaf_bank(name: str, spec: dict) -> str:
         rows,
         setup=instrument_lines(spec['bank'], spec['difc'], difc_free=True, difa=spec['difa'])
         + cylinder(is_free=spec['absorption_free']),
-        peak=peak_lines('tof-jorgensen-von-dreele', 8, dict(sorted(profile.items()))),
+        peak=peak_lines('tof_jorgensen_von_dreele', 8, dict(sorted(profile.items()))),
         scales=[('ncaf', free(sig1(37.0)))],
         excluded=spec['excluded'],
         background=line_segment(
@@ -482,7 +482,7 @@ def diamond_dream() -> dict[str, str]:
             'dream',
             rows,
             setup=instrument_lines(90, 28385.86133) + NO_ABSORPTION,
-            peak=peak_lines('tof-jorgensen', 30, profile),
+            peak=peak_lines('tof_jorgensen', 30, profile),
             scales=[('diamond', free(sig1(14.569629)))],
             excluded=excluded,
             background=line_segment(
@@ -537,7 +537,7 @@ def pd_neut_tof_cecoal_polaris() -> dict[str, str]:
             'polaris',
             rows,
             setup=instrument_lines(145.0, 6176.03076, difa=-1.92194, difa_free=True) + cylinder(),
-            peak=peak_lines('tof-jorgensen-von-dreele', 4.2, profile),
+            peak=peak_lines('tof_jorgensen_von_dreele', 4.2, profile),
             scales=[('cecoal', free(sig1(16658.97)))],
             excluded=excluded,
             background=series(
@@ -592,7 +592,7 @@ def pd_neut_tof_ceo2_pearl() -> dict[str, str]:
             rows,
             setup=instrument_lines(90.0, 4680, difc_free=True, difa=1.7621, difa_free=True)
             + cylinder(),
-            peak=peak_lines('tof-jorgensen-von-dreele', 8.0, profile),
+            peak=peak_lines('tof_jorgensen_von_dreele', 8.0, profile),
             scales=[('ceo2', free(sig1(2115.274)))],
             excluded=excluded,
             background=series(
@@ -625,7 +625,7 @@ def beer_bank(name: str, difc: float, *, scales_free: bool) -> str:
         name,
         rows,
         setup=instrument_lines(90.0, difc) + NO_ABSORPTION,
-        peak=peak_lines('tof-pseudo-voigt', 12, profile),
+        peak=peak_lines('tof_pseudo_voigt', 12, profile),
         # Both banks use the shared phase scales declared on S2 in analysis.edi.
         scales=[
             ('ferrite', maybe_free(sig1(401.4629), is_free=scales_free)),

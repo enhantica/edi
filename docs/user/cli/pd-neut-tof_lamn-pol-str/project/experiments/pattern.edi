@@ -38,18 +38,18 @@ _linked_structure.scale
 _linked_structure.weight_fraction
 LaMnO3 403.036() 1.0
 
-_peak.rise_alpha_0 0
-_peak.rise_alpha_1 0.2971
-_peak.decay_beta_0 0.05358
-_peak.decay_beta_1 0.00777
-_peak.broad_gauss_sigma_0 4.092
-_peak.broad_gauss_sigma_1 57.1045()
-_peak.broad_gauss_sigma_2 1.2141()
-_peak.broad_lorentz_gamma_0 0
-_peak.broad_lorentz_gamma_1 4.6218()
-_peak.broad_lorentz_gamma_2 0
-_peak.cutoff_fwhm 3.2
-_peak.type tof-jorgensen-von-dreele
+_instrument_profile.rise_alpha_0 0
+_instrument_profile.rise_alpha_1 0.2971
+_instrument_profile.decay_beta_0 0.05358
+_instrument_profile.decay_beta_1 0.00777
+_instrument_profile.broad_gauss_sigma_0 4.092
+_instrument_profile.broad_gauss_sigma_1 57.1045()
+_instrument_profile.broad_gauss_sigma_2 1.2141()
+_instrument_profile.broad_lorentz_gamma_0 0
+_instrument_profile.broad_lorentz_gamma_1 4.6218()
+_instrument_profile.broad_lorentz_gamma_2 0
+_peak_profile.cutoff_widths 3.2
+_peak_profile.function tof_jorgensen_von_dreele
 
 _absorption.type cylinder
 _absorption.abscor1 0.11624()
@@ -63,7 +63,7 @@ LaMnO3 none stephens 0
 
 loop_
 _microstructure_strain_coefficient.structure_id
-_microstructure_strain_coefficient.label
+_microstructure_strain_coefficient.basis_label
 _microstructure_strain_coefficient.value
 LaMnO3 S400 0
 LaMnO3 S040 2546.19()
@@ -76,7 +76,7 @@ _scattering_source.neutron_scattering_length sears1992
 
 _calculator.type crysta
 
-_edi.schema_version 3
+_edi.schema_version 6
 
 _data_source.file_name lamn_pol.dat
 

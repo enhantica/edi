@@ -11,7 +11,7 @@ is ).
 
 ## The ladder (far → near)
 
-**`y` on this ladder, stated.** The parent authors `_peak.broad_lorentz_y` at **0.083038** —
+**`y` on this ladder, stated.** The parent authors `_microstructure.size_lorentz` at **0.083038** —
 nonzero, refinable, already fitted — so crysta 's absorbing state does not arise at the
 declared start, and the CW `y`-floor instruction ("as gauss `y` is not fixed yet to start from
 zero…") has **no subject** here; the packet's original claim that it applied to this project is
@@ -44,12 +44,12 @@ measured selecting a wrong basin; `s1` compounds every axis at its far value.
 
 | parameter | parent start | this start | why this is a physically reasonable start |
 | --- | --- | --- | --- |
-| `_peak.broad_gauss_u/v/w` | 0.081547 / −0.115345 / 0.121125 | 0.1 / −0.1 / 0.1 | the upstream tutorial’s own published profile start — reasonable by construction |
-| `_peak.broad_lorentz_y` | 0.083038 | 0.001 | a cold Lorentzian-share start — the uncalibrated user’s near-Gaussian guess; the same 0.001 on every graded rung so `y` is not a confound between them, and never exactly 0 (crysta ) |
+| `_instrument_profile.broad_gauss_u/v/w` | 0.081547 / −0.115345 / 0.121125 | 0.1 / −0.1 / 0.1 | the upstream tutorial’s own published profile start — reasonable by construction |
+| `_microstructure.size_lorentz` | 0.083038 | 0.001 | a cold Lorentzian-share start — the uncalibrated user’s near-Gaussian guess; the same 0.001 on every graded rung so `y` is not a confound between them, and never exactly 0 (crysta ) |
 
 The `u/v/w` here are the profile-start family crysta  measured landing this measurement in a wrong basin reported `DONE` (see `../fit_lbco_hrpt.py`’s docstring — the authoritative statement of that run); scale/offset/backgrounds stay declared.
 
-**Deviation from the parent’s declared `y`, stated:** the parent authors `_peak.broad_lorentz_y` at 0.083038 (in-basin); this rung starts it cold at **0.001** as a graded-start *perturbation* — not the CW `y`-floor rule, whose subject is a zero-and-refinable authored `y` that this project does not have (packet fact 3’s contrary claim is retracted) — held at the same value on every graded rung so `y` is never a confound between rungs, and never exactly 0 (crysta ).
+**Deviation from the parent’s declared `y`, stated:** the parent authors `_microstructure.size_lorentz` at 0.083038 (in-basin); this rung starts it cold at **0.001** as a graded-start *perturbation* — not the CW `y`-floor rule, whose subject is a zero-and-refinable authored `y` that this project does not have (packet fact 3’s contrary claim is retracted) — held at the same value on every graded rung so `y` is never a confound between rungs, and never exactly 0 (crysta ).
 
 ## Reference
 

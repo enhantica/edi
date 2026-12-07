@@ -35,13 +35,13 @@ _linked_structure.scale
 _linked_structure.weight_fraction
 LaMnO3 0.08681293() 1.0
 
-_peak.broad_gauss_u 0.169298()
-_peak.broad_gauss_v -0.193726()
-_peak.broad_gauss_w 0.088766()
-_peak.broad_lorentz_x 0
-_peak.broad_lorentz_y 0
-_peak.cutoff_fwhm 10
-_peak.type cwl-tch-pseudo-voigt
+_instrument_profile.broad_gauss_u 0.169298()
+_instrument_profile.broad_gauss_v -0.193726()
+_instrument_profile.broad_gauss_w 0.088766()
+_instrument_profile.broad_lorentz_x 0
+_instrument_profile.broad_lorentz_y 0
+_peak_profile.cutoff_widths 10
+_peak_profile.function cwl_tch_pseudo_voigt
 
 _absorption.type none
 
@@ -50,13 +50,13 @@ _microstructure.structure_id
 _microstructure.size_model
 _microstructure.strain_model
 _microstructure.strain_mixing
-_microstructure.broad_gauss_size
-_microstructure.broad_lorentz_size
+_microstructure.size_gauss
+_microstructure.size_lorentz
 LaMnO3 isotropic stephens 0 0 0.033741()
 
 loop_
 _microstructure_strain_coefficient.structure_id
-_microstructure_strain_coefficient.label
+_microstructure_strain_coefficient.basis_label
 _microstructure_strain_coefficient.value
 LaMnO3 S400 0
 LaMnO3 S040 1656.178()
@@ -69,7 +69,7 @@ _scattering_source.neutron_scattering_length sears1992
 
 _calculator.type crysta
 
-_edi.schema_version 4
+_edi.schema_version 6
 
 _data_source.file_name lamn_3t2.dat
 

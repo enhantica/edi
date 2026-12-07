@@ -691,8 +691,8 @@ steps:
         near(f'peak {name}', actual.value, expected.value, tolerance)
     # TCH X and Y open as the phase's Lorentzian strain and size
     mine, theirs = e.microstructure['lbco'], f.microstructure['lbco']
-    near('Lorentzian strain', mine.broad_lorentz_strain.value, theirs.broad_lorentz_strain.value, 0)
-    near('Lorentzian size', mine.broad_lorentz_size.value, theirs.broad_lorentz_size.value, 0.002)
+    near('Lorentzian strain', mine.strain_lorentz.value, theirs.strain_lorentz.value, 0)
+    near('Lorentzian size', mine.size_lorentz.value, theirs.size_lorentz.value, 0.002)
     check('linked structures and whether they are enabled',
           [(link.structure_id, link.enabled) for link in e.linked_structures]
           == [(link.structure_id, link.enabled) for link in f.linked_structures])

@@ -47,14 +47,14 @@ project.display.pattern('pattern')
 
 # %%
 broadening.strain_model = 'isotropic'
-broadening.broad_lorentz_strain.free = True
+broadening.strain_lorentz.free = True
 
 # %%
 result = project.analysis.fit()
 project.display.fit.results()
 print(f'reduced χ² {result.reduced_chi_square:.2f}, Rwp {result.rwp:.2%}')
-print(broadening.broad_lorentz_size)
-print(broadening.broad_lorentz_strain)
+print(broadening.size_lorentz)
+print(broadening.strain_lorentz)
 
 # %% [markdown]
 # Reduced χ² rises from 2.48 to 2.54, and the Lorentzian strain comes out negative, about
@@ -67,25 +67,25 @@ print(broadening.broad_lorentz_strain)
 # 0 and fixed before another model of its kind is chosen, so no width is dropped unseen.
 
 # %%
-broadening.broad_lorentz_strain = 0
-broadening.broad_lorentz_strain.free = False
+broadening.strain_lorentz = 0
+broadening.strain_lorentz.free = False
 broadening.strain_model = 'stephens'
 for coefficient in experiment.microstructure_strain_coefficients:
-    print(coefficient.label, coefficient.value.value)
+    print(coefficient.basis_label, coefficient.value.value)
 
 # %% [markdown]
 # Free S040, as FullProf does, and fit again.
 
 # %%
 for coefficient in experiment.microstructure_strain_coefficients:
-    coefficient.value.free = coefficient.label == 'S040'
+    coefficient.value.free = coefficient.basis_label == 'S040'
 
 # %%
 result = project.analysis.fit()
 project.display.fit.results()
 print(f'reduced χ² {result.reduced_chi_square:.2f}, Rwp {result.rwp:.2%}')
 for coefficient in experiment.microstructure_strain_coefficients:
-    print(coefficient.label, coefficient.value)
+    print(coefficient.basis_label, coefficient.value)
 
 # %% [markdown]
 # Reduced χ² is back at 2.48, and S040 at about 1630, FullProf's value in edi's units: the
@@ -98,8 +98,8 @@ for coefficient in experiment.microstructure_strain_coefficients:
 # changes. A new shape starts from 50, 80 and 120 nm.
 
 # %%
-broadening.broad_lorentz_size = 0
-broadening.broad_lorentz_size.free = False
+broadening.size_lorentz = 0
+broadening.size_lorentz.free = False
 broadening.size_model = 'shape'
 shape = experiment.microstructure_shape['LaMnO3']
 shape.shape = 'ellipsoid'
@@ -116,7 +116,7 @@ print(shape.length_1)
 print(shape.length_2)
 print(shape.length_3)
 for coefficient in experiment.microstructure_strain_coefficients:
-    print(coefficient.label, coefficient.value)
+    print(coefficient.basis_label, coefficient.value)
 
 # %% [markdown]
 # Reduced χ² drops to 2.34. The crystallite comes out about 155, 80 and 122 nm long, shortest

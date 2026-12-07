@@ -3,8 +3,8 @@
 """Tutorial code is code a user copies, so it names every parameter plainly and fits in stages.
 
 Tutorials and lessons name each parameter by plain attribute access, such as
-``experiment.peak.broad_gauss_u.free = True``. Check authored lesson cells and the Python
-notebooks generated from them. Site IDs and other data can still be iterated.
+``experiment.instrument_profile.broad_gauss_u.free = True``. Check authored lesson cells and the
+Python notebooks generated from them. Site IDs and other data can still be iterated.
 
 A legacy tutorial that fits teaches it in stages: it fits at least twice and frees parameters
 after its first fit, so it does not free everything at once.

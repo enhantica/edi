@@ -66,9 +66,7 @@ experiment.instrument_profile.broad_gauss_w = 0.4
 for position in (8, 9, 10, 11, 12, 15, 25, 30, 50, 70, 90, 110, 130, 150):
     experiment.background.create(position=position, intensity=340)
 experiment.linked_structures.create(structure_id='cosio', scale=1)
-experiment.microstructure.create(
-    structure_id='cosio', size_model='isotropic', broad_lorentz_size=0.01
-)
+experiment.microstructure.create(structure_id='cosio', size_model='isotropic', size_lorentz=0.01)
 
 # %%
 project.display.pattern('d20')
@@ -127,7 +125,7 @@ for parameter in (
     experiment.instrument_profile.broad_gauss_u,
     experiment.instrument_profile.broad_gauss_v,
     experiment.instrument_profile.broad_gauss_w,
-    experiment.microstructure['cosio'].broad_lorentz_size,
+    experiment.microstructure['cosio'].size_lorentz,
 ):
     parameter.free = True
 

@@ -6,7 +6,7 @@ The five-bank NCAF WISH project started at **every value of FullProf's own `.pcr
 ## Sources
 
 - **Everything but the start:** `pd-neut-tof_ncaf-wish-5bank_start-5` (data, excluded regions, background nodes, the
-  193-parameter free set, `_peak.cutoff_fwhm 8`, `_minimizer.chi_square_tolerance 1e-4`). See its `PROVENANCE.md`.
+  193-parameter free set, `_peak_profile.cutoff_widths 8`, `_minimizer.chi_square_tolerance 1e-4`). See its `PROVENANCE.md`.
 - **The start:** every refinable value from `tmpl_five_banks_p1.pcr` (crysta `tools/spikes/fullprof_ncaf_multibank/` at
   `fb9ffbe3`): atomic positions and Biso, and per bank the scale, Zero, Dtt1, peak shape, ABSCOR1 and all 136 background
   values. That `.pcr` is FullProf's converged state (its header records a global χ² of 9.961), so this project starts

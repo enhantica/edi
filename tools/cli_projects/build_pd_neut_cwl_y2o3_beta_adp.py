@@ -55,16 +55,16 @@ COMPONENTS = ('adp_11', 'adp_22', 'adp_33', 'adp_12', 'adp_13', 'adp_23')
 # section 5). The .pcr's excluded regions; edi's bounds are inclusive and FullProf fits neither
 # 12.00 nor 137.50 deg, so the two regions keep exactly FullProf's points.
 EXPERIMENT = """data_y2o3
-_edi.schema_version 3
+_edi.schema_version 6
 _experiment_type.beam_mode "constant wavelength"
 _scattering_source.neutron_scattering_length sears1992
-_peak.type cwl-tch-pseudo-voigt
-_peak.cutoff_fwhm 20.0
-_peak.broad_gauss_u 0.036631
-_peak.broad_gauss_v -0.068345
-_peak.broad_gauss_w 0.131426
-_peak.broad_lorentz_x 0.0
-_peak.broad_lorentz_y 0.0
+_peak_profile.function cwl_tch_pseudo_voigt
+_peak_profile.cutoff_widths 20.0
+_instrument_profile.broad_gauss_u 0.036631
+_instrument_profile.broad_gauss_v -0.068345
+_instrument_profile.broad_gauss_w 0.131426
+_instrument_profile.broad_lorentz_x 0.0
+_instrument_profile.broad_lorentz_y 0.0
 _instrument.setup_wavelength 1.54822
 _instrument.calib_twotheta_offset -0.01625
 loop_

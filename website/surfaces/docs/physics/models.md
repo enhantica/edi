@@ -28,7 +28,7 @@ Use the exact model identifier to select its explanation. Planned and proposed c
 | --- | --- | --- |
 | `tof_jorgensen` | <a class="ed-tag ed-tag--technique" data-ed-tag="beamMode" data-ed-token="time-of-flight" href="../user-guide/glossary/#time-of-flight" title="Time of flight">tof</a> neutron powder | [Physics](profiles/tof.md#eq-jorgensen) |
 | `tof_jorgensen_von_dreele` | <a class="ed-tag ed-tag--technique" data-ed-tag="beamMode" data-ed-token="time-of-flight" href="../user-guide/glossary/#time-of-flight" title="Time of flight">tof</a> neutron powder | [Physics](profiles/tof.md#eq-jorgensen-von-dreele) |
-| `tof_pseudo_voigt` | <a class="ed-tag ed-tag--technique" data-ed-tag="beamMode" data-ed-token="time-of-flight" href="../user-guide/glossary/#time-of-flight" title="Time of flight">tof</a> neutron powder | [Physics](profiles/tof.md#tof-pseudo-voigt) |
+| `tof_pseudo_voigt` | <a class="ed-tag ed-tag--technique" data-ed-tag="beamMode" data-ed-token="time-of-flight" href="../user-guide/glossary/#time-of-flight" title="Time of flight">tof</a> neutron powder | [Physics](profiles/tof.md#tof_pseudo_voigt) |
 | Ikeda–Carpenter · **Planned** | <a class="ed-tag ed-tag--technique" data-ed-tag="beamMode" data-ed-token="time-of-flight" href="../user-guide/glossary/#time-of-flight" title="Time of flight">tof</a> pulse profile | [Planned model](profiles/tof.md#ikeda-carpenter) |
 
 ## <span class="ed-reference-icon" data-reference-category="absorption" aria-hidden="true">&#61507;</span> Absorption {#absorption}

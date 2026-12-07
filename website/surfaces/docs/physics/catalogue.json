@@ -65,7 +65,7 @@
       "id": "tof_pseudo_voigt",
       "category": "peak_profile",
       "scope": "TOF neutron powder",
-      "explanation_url": "profiles/tof/#tof-pseudo-voigt",
+      "explanation_url": "profiles/tof/#tof_pseudo_voigt",
       "status": "implemented"
     },
     {

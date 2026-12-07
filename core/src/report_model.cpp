@@ -855,7 +855,7 @@ ReportExperiment experiment_of(const BraggPdExperiment& experiment, const std::s
         } else if (listed.id == crysta::microstructure::kSizeCoefficientCategory ||
                    listed.id == crysta::microstructure::kStrainCoefficientCategory) {
             const std::string category_id(listed.id);
-            next.table.columns = {header(category_id + ".structure_id"), header(category_id + ".label"),
+            next.table.columns = {header(category_id + ".structure_id"), header(category_id + ".basis_label"),
                                   header(category_id + ".value")};
             const auto rows = [&](const auto& loop) {
                 for (const auto& row : loop) {

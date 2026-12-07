@@ -65,8 +65,8 @@
           "title": "Free Lₑ",
           "text": "Tick **Free** for **LaMnO3 Lₑ** in the **Parameters** table.",
           "page": "analysis",
-          "target": "parameters.free@experiment.microstructure.LaMnO3.broad_lorentz_strain",
-          "check": "tick:experiment.microstructure.LaMnO3.broad_lorentz_strain",
+          "target": "parameters.free@experiment.microstructure.LaMnO3.strain_lorentz",
+          "check": "tick:experiment.microstructure.LaMnO3.strain_lorentz",
           "tab": "basic"
         },
         {
@@ -94,8 +94,8 @@
           "title": "Fix Lₑ",
           "text": "Clear **Free** for **LaMnO3 Lₑ**.",
           "page": "analysis",
-          "target": "parameters.free@experiment.microstructure.LaMnO3.broad_lorentz_strain",
-          "check": "untick:experiment.microstructure.LaMnO3.broad_lorentz_strain",
+          "target": "parameters.free@experiment.microstructure.LaMnO3.strain_lorentz",
+          "check": "untick:experiment.microstructure.LaMnO3.strain_lorentz",
           "tab": "basic"
         },
         {
@@ -161,8 +161,8 @@
           "title": "Fix Lₛ",
           "text": "Clear **Free** for **LaMnO3 Lₛ**.",
           "page": "analysis",
-          "target": "parameters.free@experiment.microstructure.LaMnO3.broad_lorentz_size",
-          "check": "untick:experiment.microstructure.LaMnO3.broad_lorentz_size",
+          "target": "parameters.free@experiment.microstructure.LaMnO3.size_lorentz",
+          "check": "untick:experiment.microstructure.LaMnO3.size_lorentz",
           "tab": "basic"
         },
         {

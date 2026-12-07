@@ -1,6 +1,6 @@
 data_wish_3_8
 
-_edi.schema_version 2
+_edi.schema_version 6
 
 _experiment_type.sample_form powder
 _experiment_type.beam_mode time-of-flight
@@ -18,22 +18,18 @@ _diffrn.ambient_electric_field ?
 
 _calculator.type crysta
 
-_peak.rise_alpha_0 -0.012131()
-_peak.rise_alpha_1 0.122897()
-_peak.decay_beta_0 0.005991()
-_peak.decay_beta_1 0.027663()
-_peak.broad_gauss_sigma_0 0
-_peak.broad_gauss_sigma_1 62.2430()
-_peak.broad_gauss_sigma_2 16.8600()
-_peak.broad_gauss_size 0.
-_peak.broad_gauss_strain 0.
-_peak.broad_lorentz_gamma_0 0
-_peak.broad_lorentz_gamma_1 0.0002
-_peak.broad_lorentz_gamma_2 0
-_peak.broad_lorentz_size 0.
-_peak.broad_lorentz_strain 0.
-_peak.cutoff_fwhm 8
-_peak.type tof-jorgensen-von-dreele
+_instrument_profile.rise_alpha_0 -0.012131()
+_instrument_profile.rise_alpha_1 0.122897()
+_instrument_profile.decay_beta_0 0.005991()
+_instrument_profile.decay_beta_1 0.027663()
+_instrument_profile.broad_gauss_sigma_0 0
+_instrument_profile.broad_gauss_sigma_1 62.2430()
+_instrument_profile.broad_gauss_sigma_2 16.8600()
+_instrument_profile.broad_lorentz_gamma_0 0
+_instrument_profile.broad_lorentz_gamma_1 0.0002
+_instrument_profile.broad_lorentz_gamma_2 0
+_peak_profile.cutoff_widths 8
+_peak_profile.function tof_jorgensen_von_dreele
 
 _instrument.setup_twotheta_bank 90
 _instrument.calib_d_to_tof_offset -12.72588()
@@ -84,6 +80,18 @@ _background.intensity
 20 99649.2188 235.3399()
 21 107356.7656 239.0639()
 22 115337.3203 246.8555()
+
+loop_
+_microstructure.structure_id
+_microstructure.size_model
+_microstructure.strain_model
+_microstructure.size_mixing
+_microstructure.strain_mixing
+_microstructure.size_gauss
+_microstructure.strain_gauss
+_microstructure.size_lorentz
+_microstructure.strain_lorentz
+"ncaf" none none 1 0 0 0 0 0
 
 loop_
 _data.time_of_flight

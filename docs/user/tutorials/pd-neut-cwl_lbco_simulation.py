@@ -65,9 +65,7 @@ experiment.data_range.two_theta_min = 10
 experiment.data_range.two_theta_max = 160
 experiment.data_range.two_theta_inc = 0.05
 experiment.linked_structures.create(structure_id='lbco', scale=10.0)
-experiment.microstructure.create(
-    structure_id='lbco', size_model='isotropic', broad_lorentz_size=0.1
-)
+experiment.microstructure.create(structure_id='lbco', size_model='isotropic', size_lorentz=0.1)
 experiment.background.create(position=10, intensity=20)
 experiment.background.create(position=160, intensity=20)
 

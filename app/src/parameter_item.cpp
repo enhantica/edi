@@ -501,13 +501,13 @@ constexpr double kLatticeConstantSliderHalfWidth = 0.05;
 // | magnetic moments                   | atom_site_moment.crystalaxis_*          | μB        | 0.5            | moments are 0-5 μB                         |
 // | peak width U, V, W                 | instrument_profile.broad_gauss_u, _v, _w              | deg²      | 0.05           | typical values are ±0.01-0.5               |
 // | peak width X, Y                    | instrument_profile.broad_lorentz_x, _y                | deg       | 0.05           | typical values are 0-0.3                   |
-// | size and strain                    | peak.broad_*_size, peak.broad_*_strain  | —         | 0.01           | small broadening terms                     |
-// | asymmetry (FCJ S/L, D/L)           | peak.asym_fcj_*                         | —         | 0.01           | typical values are 0.005-0.05              |
-// | asymmetry (Bérar-Baldinozzi)       | peak.asym_beba_a*, _b*                  | —         | 0.05           | typical values are ±0.01-0.2               |
-// | pseudo-Voigt mixing                | peak.mixing_eta_*                       | —, 1/deg  | 0.1            | η runs from 0 to 1                         |
-// | TOF Gaussian width                 | peak.broad_gauss_sigma_*                | µs², …    | 1              | values are 0-100 in their units            |
-// | TOF Lorentzian width               | peak.broad_lorentz_gamma_*              | µs, …     | 1              | values are 0-10 in their units             |
-// | TOF rise and decay                 | peak.rise_alpha_*, peak.decay_beta_*    | —         | 0.01           | values are 0.01-1                          |
+// | size and strain                    | microstructure size and strain widths  | —         | 0.01           | small broadening terms                     |
+// | asymmetry (FCJ S/L, D/L)           | instrument_profile.asym_fcj_*                         | —         | 0.01           | typical values are 0.005-0.05              |
+// | asymmetry (Bérar-Baldinozzi)       | instrument_profile.asym_bb_a*, _b*                  | —         | 0.05           | typical values are ±0.01-0.2               |
+// | pseudo-Voigt mixing                | peak_profile.mixing_eta_*                       | —, 1/deg  | 0.1            | η runs from 0 to 1                         |
+// | TOF Gaussian width                 | instrument_profile.broad_gauss_sigma_*                | µs², …    | 1              | values are 0-100 in their units            |
+// | TOF Lorentzian width               | instrument_profile.broad_lorentz_gamma_*              | µs, …     | 1              | values are 0-10 in their units             |
+// | TOF rise and decay                 | instrument_profile.rise_alpha_*, decay_beta_*    | —         | 0.01           | values are 0.01-1                          |
 // | background                         | background.intensity, background.coef   | counts    | 1              | at least one count; larger values use half |
 // | scale                              | linked_structure.scale                  | —         | 0.001          | scales span decades: half the value rules  |
 // | extinction coefficients            | extinction.coefficient*                 | —         | 0.01           | small corrections                          |

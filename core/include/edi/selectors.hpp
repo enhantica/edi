@@ -130,7 +130,7 @@ std::vector<std::string> supported_descents();
 void select_peak_profile(ExperimentBase& experiment, const std::string& token);
 // The peak block reshaped to what a constant-wavelength token carries: the slots it keeps stay as
 // they are, the ones it adds start at their defaults, the rest are cleared. Nothing for a TOF token,
-// whose block is the whole family. select_peak_profile and the Python `peak.type` setter call it.
+// whose block is the whole family. select_peak_profile and the Python `peak_profile.function` setter call it.
 void conform_peak_slots(PeakBase& peak, const std::string& token);
 // Switch the absorption family within the experiment's beam mode, with the Python
 // AbsorptionBase.type setter's vocabulary and messages (a TOF "cylinder-hewat" is its "cylinder"),
@@ -301,7 +301,7 @@ void drop_unused_microstructure_rows(ExperimentBase& experiment);
 // instrument, named through `on_kept`, or refused by name (std::invalid_argument) without it; FullProf's platelet/needle
 // size model reads the isotropic size and takes Y. With `project`, a
 // free term moved into two or more phases is listed as one shared group, as an older file's is. Returns the moved pairs,
-// old and new term name (`broad_lorentz_x` and `broad_lorentz_strain`, `broad_lorentz_y` and `broad_lorentz_size`).
+// old and new term name (`broad_lorentz_x` and `strain_lorentz`, `broad_lorentz_y` and `size_lorentz`).
 std::vector<std::pair<std::string, std::string>> move_tch_lorentz(
     ExperimentBase& experiment, Project* project = nullptr,
     const std::function<void(const std::string&)>& on_kept = {}, bool preserve_fixed_zero = false);

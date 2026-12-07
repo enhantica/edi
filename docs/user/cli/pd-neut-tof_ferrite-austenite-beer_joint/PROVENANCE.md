@@ -14,9 +14,9 @@ non-zero:
 | edi | FullProf |
 | --- | --- |
 | `_instrument.calib_d_to_tof_offset`, `_linear` | `Zero` (free), `Dtt1` (fixed), per pattern |
-| `_peak.broad_gauss_sigma_0`, `_1`, `_2` | `Sigma-0`, `Sigma-1`, `Sigma-2`: both use the variance `sigma2 d^4 + sigma1 d^2 + sigma0` |
-| `_peak.broad_lorentz_gamma_0` | `Gamma-0` |
-| `_peak.cutoff_fwhm` | `Wdt`, 12 |
+| `_instrument_profile.broad_gauss_sigma_0`, `_1`, `_2` | `Sigma-0`, `Sigma-1`, `Sigma-2`: both use the variance `sigma2 d^4 + sigma1 d^2 + sigma0` |
+| `_instrument_profile.broad_lorentz_gamma_0` | `Gamma-0` |
+| `_peak_profile.cutoff_widths` | `Wdt`, 12 |
 | `_linked_structure.scale` | each phase's `Scale` in that pattern |
 | `_atom_site.adp_iso` | `Biso`, 1.71513 |
 | `_atom_site.occupancy` | 1: a `.pcr` `Occ` is occupancy x site multiplicity / general multiplicity (2/96, 4/192) |

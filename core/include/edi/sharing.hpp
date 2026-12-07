@@ -18,7 +18,7 @@ namespace edi {
 std::vector<std::string> sharing_scope(const Project& project, const std::string& experiment);
 
 /// "Same for all experiments": whether every other experiment of `experiment`'s scope follows the leader's
-/// parameter `path` (a unique name without its datablock, `peak.broad_gauss_sigma_2`) through the alias and
+/// parameter `path` (a unique name without its datablock, `instrument_profile.broad_gauss_sigma_2`) through the alias and
 /// constraint rows the switch writes, in that form.
 bool shared_across_experiments(const Project& project, const std::string& experiment, const std::string& path);
 

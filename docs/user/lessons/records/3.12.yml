@@ -102,7 +102,7 @@ steps:
 
     print(''strain model:'', broadening.strain_model)
 
-    print(broadening.broad_lorentz_size)'
+    print(broadening.size_lorentz)'
   cli: "# A small awk program that reads or sets items of the LaMnO3 rows of the microstructure loops\ncat > sample.awk <<'EOF'\n\
     # awk -f sample.awk -v get='size_model strain_model' FILE       prints those items\n# awk -f sample.awk -v set='strain_model=isotropic'\
     \ FILE > NEW  the file with those items set\n# A file has only the items its models use, so an item set here that a loop\
@@ -122,7 +122,7 @@ steps:
     cols { flush(); pending = 0 }\n{ pending = 0; if (m) print }\nEND {\n  flush()\n  for (i = 1; i <= m; i++) if (home[item[i]]\
     \ == \"_microstructure_shape\" && !done[\"_microstructure_shape\"]) {\n    cat = \"_microstructure_shape\"; col[++cols]\
     \ = cat \".structure_id\"; row[++rows] = \"LaMnO3\"\n    if (m) print \"\"\n    flush()\n  }\n}\nEOF\nawk -f sample.awk\
-    \ -v get='size_model strain_model broad_lorentz_size' lamn/experiments/pattern.edi\n# The Stephens coefficients; () marks\
+    \ -v get='size_model strain_model size_lorentz' lamn/experiments/pattern.edi\n# The Stephens coefficients; () marks\
     \ the free one\ngrep '^LaMnO3 S' lamn/experiments/pattern.edi"
   callouts:
   - title: Open the Experiment page
@@ -153,10 +153,10 @@ steps:
   page: experiment
   python: 'broadening.strain_model = ''isotropic''
 
-    broadening.broad_lorentz_strain.free = True'
+    broadening.strain_lorentz.free = True'
   cli: '# Isotropic strain, its Lorentzian term free at 0, and no Stephens coefficients
 
-    awk -f sample.awk -v set=''strain_model=isotropic broad_lorentz_strain=0()'' lamn/experiments/pattern.edi > pattern.edi
+    awk -f sample.awk -v set=''strain_model=isotropic strain_lorentz=0()'' lamn/experiments/pattern.edi > pattern.edi
 
     mv pattern.edi lamn/experiments/pattern.edi
 
@@ -164,7 +164,7 @@ steps:
 
     mv pattern.edi lamn/experiments/pattern.edi
 
-    awk -f sample.awk -v get=''strain_model broad_lorentz_strain'' lamn/experiments/pattern.edi'
+    awk -f sample.awk -v get=''strain_model strain_lorentz'' lamn/experiments/pattern.edi'
   callouts:
   - title: Choose Isotropic strain
     text: 'Choose **Isotropic** in **Strain model**: one strain for every direction. The Stephens coefficients go, and **Gₑ** and **Lₑ**, its Gaussian and Lorentzian strain, appear.'
@@ -180,8 +180,8 @@ steps:
   - title: Free Lₑ
     text: Tick **Free** for **LaMnO3 Lₑ** in the **Parameters** table.
     page: analysis
-    target: parameters.free@experiment.microstructure.LaMnO3.broad_lorentz_strain
-    check: tick:experiment.microstructure.LaMnO3.broad_lorentz_strain
+    target: parameters.free@experiment.microstructure.LaMnO3.strain_lorentz
+    check: tick:experiment.microstructure.LaMnO3.strain_lorentz
     tab: basic
   explain: The Isotropic strain model has a Gaussian and a Lorentzian term; the Lorentzian one is now free, beside the Lorentzian
     size.
@@ -198,16 +198,16 @@ steps:
 
     print(f''reduced χ² {result.reduced_chi_square:.2f}, Rwp {result.rwp:.2%}'')
 
-    print(broadening.broad_lorentz_size)
+    print(broadening.size_lorentz)
 
-    print(broadening.broad_lorentz_strain)'
+    print(broadening.strain_lorentz)'
   cli: 'python -m edi fit lamn
 
     # The saved reduced χ²
 
     grep ''^_fit_result.reduced_chi_square'' lamn/analysis/analysis.edi
 
-    awk -f sample.awk -v get=''broad_lorentz_size broad_lorentz_strain'' lamn/experiments/pattern.edi'
+    awk -f sample.awk -v get=''size_lorentz strain_lorentz'' lamn/experiments/pattern.edi'
   callouts:
   - title: Fit
     text: Press **Fit** in the status bar.
@@ -236,12 +236,12 @@ steps:
   - python
   - cli
   page: analysis
-  python: "# An isotropic term must be 0 and fixed before another model of its kind is chosen\nbroadening.broad_lorentz_strain\
-    \ = 0\nbroadening.broad_lorentz_strain.free = False\nbroadening.strain_model = 'stephens'\nfor coefficient in experiment.microstructure_strain_coefficients:\n\
-    \    coefficient.value.free = coefficient.label == 'S040'\n    print(coefficient.label, coefficient.value)"
+  python: "# An isotropic term must be 0 and fixed before another model of its kind is chosen\nbroadening.strain_lorentz\
+    \ = 0\nbroadening.strain_lorentz.free = False\nbroadening.strain_model = 'stephens'\nfor coefficient in experiment.microstructure_strain_coefficients:\n\
+    \    coefficient.value.free = coefficient.basis_label == 'S040'\n    print(coefficient.basis_label, coefficient.value)"
   cli: '# Stephens strain, the isotropic term back at 0 and fixed, and its six coefficients with S040 free
 
-    awk -f sample.awk -v set=''strain_model=stephens broad_lorentz_strain=0'' lamn/experiments/pattern.edi > pattern.edi
+    awk -f sample.awk -v set=''strain_model=stephens strain_lorentz=0'' lamn/experiments/pattern.edi > pattern.edi
 
     mv pattern.edi lamn/experiments/pattern.edi
 
@@ -274,8 +274,8 @@ steps:
   - title: Fix Lₑ
     text: Clear **Free** for **LaMnO3 Lₑ**.
     page: analysis
-    target: parameters.free@experiment.microstructure.LaMnO3.broad_lorentz_strain
-    check: untick:experiment.microstructure.LaMnO3.broad_lorentz_strain
+    target: parameters.free@experiment.microstructure.LaMnO3.strain_lorentz
+    check: untick:experiment.microstructure.LaMnO3.strain_lorentz
     tab: basic
   - title: Open the Experiment page
     text: Open the **Experiment** page.
@@ -317,7 +317,7 @@ steps:
   - cli
   page: analysis
   python: "result = project.analysis.fit()\nproject.display.fit.results()\nprint(f'reduced χ² {result.reduced_chi_square:.2f},\
-    \ Rwp {result.rwp:.2%}')\nfor coefficient in experiment.microstructure_strain_coefficients:\n    print(coefficient.label, coefficient.value)"
+    \ Rwp {result.rwp:.2%}')\nfor coefficient in experiment.microstructure_strain_coefficients:\n    print(coefficient.basis_label, coefficient.value)"
   cli: 'python -m edi fit lamn
 
     # The saved reduced χ²
@@ -351,9 +351,9 @@ steps:
   - python
   - cli
   page: analysis
-  python: 'broadening.broad_lorentz_size = 0
+  python: 'broadening.size_lorentz = 0
 
-    broadening.broad_lorentz_size.free = False
+    broadening.size_lorentz.free = False
 
     broadening.size_model = ''shape''
 
@@ -376,7 +376,7 @@ steps:
     shape.length_3.free = True'
   cli: '# An ellipsoid of three free lengths in nm along a, b and c, the isotropic size back at 0 and fixed
 
-    awk -f sample.awk -v set=''size_model=shape shape=ellipsoid broad_lorentz_size=0 length_1=50() length_2=80() length_3=120()''
+    awk -f sample.awk -v set=''size_model=shape shape=ellipsoid size_lorentz=0 length_1=50() length_2=80() length_3=120()''
     lamn/experiments/pattern.edi > pattern.edi
 
     mv pattern.edi lamn/experiments/pattern.edi
@@ -386,8 +386,8 @@ steps:
   - title: Fix Lₛ
     text: Clear **Free** for **LaMnO3 Lₛ**.
     page: analysis
-    target: parameters.free@experiment.microstructure.LaMnO3.broad_lorentz_size
-    check: untick:experiment.microstructure.LaMnO3.broad_lorentz_size
+    target: parameters.free@experiment.microstructure.LaMnO3.size_lorentz
+    check: untick:experiment.microstructure.LaMnO3.size_lorentz
     tab: basic
   - title: Open the Experiment page
     text: Open the **Experiment** page.
@@ -460,7 +460,7 @@ steps:
   page: analysis
   python: "result = project.analysis.fit()\nproject.display.fit.results()\nprint(f'reduced χ² {result.reduced_chi_square:.2f},\
     \ Rwp {result.rwp:.2%}')\nprint(shape.length_1)\nprint(shape.length_2)\nprint(shape.length_3)\nfor coefficient\
-    \ in experiment.microstructure_strain_coefficients:\n    print(coefficient.label, coefficient.value)"
+    \ in experiment.microstructure_strain_coefficients:\n    print(coefficient.basis_label, coefficient.value)"
   cli: 'python -m edi fit lamn
 
     # The saved reduced χ²

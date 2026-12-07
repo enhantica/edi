@@ -71,7 +71,7 @@ steps:
 
     # Fix the four asymmetry terms: drop their () free marks
 
-    perl -pi -e ''s/^(_peak\.asym_beba_[ab][01] \S+)\(\)$/$1/'' hs/experiments/hrpt.edi
+    perl -pi -e ''s/^(_instrument_profile\.asym_bb_[ab][01] \S+)\(\)$/$1/'' hs/experiments/hrpt.edi
 
     grep ''^_instrument_profile.asym'' hs/experiments/hrpt.edi
 
@@ -169,11 +169,11 @@ steps:
   - app
   - python
   - cli
-  python: "peak = experiment.peak\n# Gaussian width terms, in deg²\nfor parameter in (instrument_profile.broad_gauss_u, instrument_profile.broad_gauss_v,\
+  python: "instrument_profile = experiment.instrument_profile\npeak_profile = experiment.peak_profile\n# Gaussian width terms, in deg²\nfor parameter in (instrument_profile.broad_gauss_u, instrument_profile.broad_gauss_v,\
     \ instrument_profile.broad_gauss_w):\n    print(parameter)\n# Lorentzian share of the shape, no unit\nprint(peak_profile.mixing_eta_0)"
   cli: '# Gaussian width terms U, V, W in deg², then the Lorentzian share Eta0, no unit
 
-    grep -E ''^_peak.(broad_gauss_[uvw]|mixing_eta_0) '' hs/experiments/hrpt.edi'
+    grep -E ''^(_instrument_profile\.broad_gauss_[uvw]|_peak_profile\.mixing_eta_0) '' hs/experiments/hrpt.edi'
   callouts:
   - title: Read U
     text: '**U**, 0.2852 deg², makes the peaks wider as 2θ grows.'
@@ -248,7 +248,7 @@ steps:
   python: "for parameter in asymmetry:\n    parameter.free = True"
   cli: '# Free A0, B0, A1 and B1
 
-    perl -pi -e ''s/^_peak\.asym_beba_[ab][01] \S+$/$&()/'' hs/experiments/hrpt.edi
+    perl -pi -e ''s/^_instrument_profile\.asym_bb_[ab][01] \S+$/$&()/'' hs/experiments/hrpt.edi
 
     grep ''^_instrument_profile.asym'' hs/experiments/hrpt.edi'
   callouts:

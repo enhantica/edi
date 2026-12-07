@@ -1,19 +1,19 @@
 data_echidna
 
-_edi.schema_version 3
+_edi.schema_version 6
 
 _experiment_type.beam_mode "constant wavelength"
 _scattering_source.neutron_scattering_length sears1992
 
-_peak.broad_gauss_u 0.143431
-_peak.broad_gauss_v -0.52314
-_peak.broad_gauss_w 0.590412
-_peak.broad_lorentz_x 0
-_peak.broad_lorentz_y 0
-_peak.asym_fcj_1 0.08
-_peak.asym_fcj_2 0.08
-_peak.cutoff_fwhm 12
-_peak.type cwl-tch-pseudo-voigt-fcj
+_instrument_profile.broad_gauss_u 0.143431
+_instrument_profile.broad_gauss_v -0.52314
+_instrument_profile.broad_gauss_w 0.590412
+_instrument_profile.broad_lorentz_x 0
+_instrument_profile.broad_lorentz_y 0
+_instrument_profile.asym_fcj_sl 0.08
+_instrument_profile.asym_fcj_dl 0.08
+_peak_profile.cutoff_widths 12
+_peak_profile.function cwl_tch_pseudo_voigt_fcj
 
 _instrument.setup_wavelength 1.623899
 _instrument.calib_twotheta_offset -0.45778
@@ -36,8 +36,8 @@ loop_
 _microstructure.structure_id
 _microstructure.size_model
 _microstructure.strain_model
-_microstructure.broad_gauss_size
-_microstructure.broad_lorentz_size
+_microstructure.size_gauss
+_microstructure.size_lorentz
 lab6 isotropic none 0 0.054515
 
 _background.type line-segment

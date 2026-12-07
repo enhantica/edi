@@ -10,12 +10,12 @@ is the committed `.pcr`'s own number, which is FullProf's converged fit, free wh
 
 | edi | FullProf |
 | --- | --- |
-| `_peak.type cwl-pseudo-voigt-berar-baldinozzi` | `Npr` 5 with Asy1..Asy4, shared by both phases |
-| `_peak.broad_gauss_u`, `_v`, `_w` | `U`, `V`, `W` |
-| `_peak.mixing_eta_0`, `_peak.mixing_eta_1` | `Shape1` (Eta0), and `X` fixed at 0 |
-| `_peak.asym_beba_*` | Asy1..Asy4 through diffraction-lib issue 166's map `(-P1 - 3·P2, -P2, -P3 - 3·P4, -P4)` |
-| `_peak.asym_beba_limit` | `AsyLim`, 160 |
-| `_peak.cutoff_fwhm` | `Wdt`, 20 |
+| `_peak_profile.function cwl_pseudo_voigt_berar_baldinozzi` | `Npr` 5 with Asy1..Asy4, shared by both phases |
+| `_instrument_profile.broad_gauss_u`, `_v`, `_w` | `U`, `V`, `W` |
+| `_peak_profile.mixing_eta_0`, `_peak_profile.mixing_eta_1` | `Shape1` (Eta0), and `X` fixed at 0 |
+| `_instrument_profile.asym_bb_*` | Asy1..Asy4 through diffraction-lib issue 166's map `(-P1 - 3·P2, -P2, -P3 - 3·P4, -P4)` |
+| `_instrument_profile.asym_bb_limit` | `AsyLim`, 160 |
+| `_peak_profile.cutoff_widths` | `Wdt`, 20 |
 | `_absorption.type cylinder-hewat`, `_absorption.mu_r` | `muR`, 0.0221, fixed |
 | `_atom_site.occupancy` | 1: a `.pcr` `Occ` is occupancy x site multiplicity / general multiplicity |
 | background points | the 25 points of the `.pcr`, all free |

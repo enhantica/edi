@@ -48,7 +48,7 @@ $$A(\theta)=A_0/\tan\theta+A_1/\tan2\theta,\qquad B(\theta)=B_0/\tan\theta+B_1/\
 
 $$\Omega(\Delta)=pV(\Delta)[1+A(\theta)F_a(z)+B(\theta)F_b(z)].$$
 
-Parameters are `asym_beba_a0`, `asym_beba_b0`, `asym_beba_a1`, `asym_beba_b1` and the limit angle `asym_beba_limit`. At or above that limit in degrees $2\theta$, the asymmetry correction is omitted. It is a descriptor, not an independent free fit parameter. The production per-reflection evaluation keeps the odd factor centred on each reflection.
+Parameters are `asym_bb_a0`, `asym_bb_b0`, `asym_bb_a1`, `asym_bb_b1` and the limit angle `asym_bb_limit`. At or above that limit in degrees $2\theta$, the asymmetry correction is omitted. It is a descriptor, not an independent free fit parameter. The production per-reflection evaluation keeps the odd factor centred on each reflection.
 
 ## Finger–Cox–Jephcoat asymmetry {#eq-fcj}
 
@@ -67,7 +67,7 @@ Integrate between $2\phi_{\min}$ and $2\theta_h$. The inner branch applies when 
 
 $$\Omega(x)=\frac{\sum_k w_kG(\delta_k)\,pV(x-\delta_k+2\theta_h)}{\sum_k w_kG(\delta_k)}.$$
 
-`asym_fcj_1` is $S_L$ and `asym_fcj_2` is $D_L$. The implementation handles zero/equal-height limits and uses the symmetric profile within 0.4° of $2\theta_h=90°$; these evaluation conventions are part of the model, not new free parameters.
+`asym_fcj_sl` is $S_L$ and `asym_fcj_dl` is $D_L$. The implementation handles zero/equal-height limits and uses the symmetric profile within 0.4° of $2\theta_h=90°$; these evaluation conventions are part of the model, not new free parameters.
 
 ## References
 

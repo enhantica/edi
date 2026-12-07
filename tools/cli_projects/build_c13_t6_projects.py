@@ -21,8 +21,8 @@ refined values and standard uncertainties are independent references for
   LaB6 the structure declares both values FullProf used, La 8.24 fm (its table) and 11B 6.65 fm
   (its additional scattering factor), since a declared map and a source cannot be combined
   (ADR-0067 section 6);
-- FullProf's ``Wdt`` is ``_peak.cutoff_fwhm``; the Chebyshev domain is the ``.pcr``'s TOF-min and
-  TOF-max, and the polynomial origin its ``Bkpos``.
+- FullProf's ``Wdt`` is ``_peak_profile.cutoff_widths``; the Chebyshev domain is the PCR TOF range,
+  and the polynomial origin its ``Bkpos``.
 
 CeCoAl3's reference is the project's own ``fullprof/ls-fit.sum``, FullProf's least-squares refit:
 the vendored ``.pcr`` refines by maximum likelihood (``Iwg 1``), a different estimator.
@@ -42,6 +42,8 @@ import json
 import re
 import sys
 from pathlib import Path
+
+from catalogue_common import sample_lorentzian
 
 ROOT = Path(__file__).resolve().parents[2]
 FULLPROF = ROOT / 'knowledge' / 'fitting' / 'fullprof'
@@ -246,14 +248,17 @@ def background_lines(case: str, pcr: Pcr) -> list[str]:
     else:
         origin = pcr.after('Bkpos')[0] if case == 'pearl' else pcr.after('Lambda1')[3]
         head = ['_background.type polynomial', f'_background.origin {fmt(origin)}']
-    rows = [f'{order} {param(value, code)}' for order, (value, code) in enumerate(coefficients)]
-    return [*head, '', 'loop_', '_background.order', '_background.coef', *rows]
+    rows = [
+        f'{order + 1} {order} {param(value, code)}'
+        for order, (value, code) in enumerate(coefficients)
+    ]
+    return [*head, '', 'loop_', '_background.id', '_background.order', '_background.coef', *rows]
 
 
 def experiment_text(case: str, pcr: Pcr, name: str, structure: str, data) -> str:
     cw = case == 'lab6'
     scale = pcr.pairs('!  Scale')[0]
-    lines = [f'data_{name}', '', '_edi.schema_version 3', '']
+    lines = [f'data_{name}', '', '_edi.schema_version 6', '']
     lines += [
         '_experiment_type.sample_form powder',
         f'_experiment_type.beam_mode "{"constant wavelength" if cw else "time-of-flight"}"',
@@ -270,18 +275,18 @@ def experiment_text(case: str, pcr: Pcr, name: str, structure: str, data) -> str
         shape = pcr.pairs('alph0')
         wdt = pcr.after('Bkpos')[1]
         lines += [
-            f'_peak.rise_alpha_0 {param(*shape[2])}',
-            f'_peak.rise_alpha_1 {param(*shape[4])}',
-            f'_peak.decay_beta_0 {param(*shape[3])}',
-            f'_peak.decay_beta_1 {param(*shape[5])}',
-            f'_peak.broad_gauss_sigma_0 {param(*sigma[2])}',
-            f'_peak.broad_gauss_sigma_1 {param(*sigma[1])}',
-            f'_peak.broad_gauss_sigma_2 {param(*sigma[0])}',
-            f'_peak.broad_lorentz_gamma_0 {param(*gamma[2])}',
-            f'_peak.broad_lorentz_gamma_1 {param(*gamma[1])}',
-            f'_peak.broad_lorentz_gamma_2 {param(*gamma[0])}',
-            f'_peak.cutoff_fwhm {fmt(wdt)}',
-            '_peak.type tof-jorgensen-von-dreele',
+            f'_instrument_profile.rise_alpha_0 {param(*shape[2])}',
+            f'_instrument_profile.rise_alpha_1 {param(*shape[4])}',
+            f'_instrument_profile.decay_beta_0 {param(*shape[3])}',
+            f'_instrument_profile.decay_beta_1 {param(*shape[5])}',
+            f'_instrument_profile.broad_gauss_sigma_0 {param(*sigma[2])}',
+            f'_instrument_profile.broad_gauss_sigma_1 {param(*sigma[1])}',
+            f'_instrument_profile.broad_gauss_sigma_2 {param(*sigma[0])}',
+            f'_instrument_profile.broad_lorentz_gamma_0 {param(*gamma[2])}',
+            f'_instrument_profile.broad_lorentz_gamma_1 {param(*gamma[1])}',
+            f'_instrument_profile.broad_lorentz_gamma_2 {param(*gamma[0])}',
+            f'_peak_profile.cutoff_widths {fmt(wdt)}',
+            '_peak_profile.function tof_jorgensen_von_dreele',
             '',
         ]
         calib = pcr.after('2ThetaBank')
@@ -305,15 +310,17 @@ def experiment_text(case: str, pcr: Pcr, name: str, structure: str, data) -> str
         wave = pcr.after('Lambda1')
         zero = pcr.after('!  Zero ')
         lines += [
-            f'_peak.broad_gauss_u {param(*uvw[0])}',
-            f'_peak.broad_gauss_v {param(*uvw[1])}',
-            f'_peak.broad_gauss_w {param(*uvw[2])}',
-            f'_peak.broad_lorentz_x {param(*uvw[3])}',
-            f'_peak.broad_lorentz_y {param(*uvw[4])}',
-            f'_peak.asym_fcj_1 {param(*asymmetry[6])}',
-            f'_peak.asym_fcj_2 {param(*asymmetry[7])}',
-            f'_peak.cutoff_fwhm {fmt(wave[4])}',
-            '_peak.type cwl-tch-pseudo-voigt-fcj',
+            f'_instrument_profile.broad_gauss_u {param(*uvw[0])}',
+            f'_instrument_profile.broad_gauss_v {param(*uvw[1])}',
+            f'_instrument_profile.broad_gauss_w {param(*uvw[2])}',
+            '_instrument_profile.broad_lorentz_x 0',
+            '_instrument_profile.broad_lorentz_y 0',
+            f'_instrument_profile.asym_fcj_sl {param(*asymmetry[6])}',
+            f'_instrument_profile.asym_fcj_dl {param(*asymmetry[7])}',
+            f'_peak_profile.cutoff_widths {fmt(wave[4])}',
+            '_peak_profile.function cwl_tch_pseudo_voigt_fcj',
+            '',
+            *sample_lorentzian(structure, size=param(*uvw[4]), strain=param(*uvw[3])),
             '',
             f'_instrument.setup_wavelength {param(zero[6], zero[7])}',
             f'_instrument.calib_twotheta_offset {param(zero[0], zero[1])}',
@@ -398,7 +405,7 @@ def sum_references(case: str, path: Path) -> dict[str, tuple[float, float]]:
         refs['calib_sample_transparency'] = sum_pair(lines, 'Sin(2theta)-shift')
         for name, offset in (('broad_gauss_u', 0), ('broad_gauss_v', 1), ('broad_gauss_w', 2)):
             refs[name] = sum_pair(lines, 'Halfwidth parameters', offset)
-        refs['broad_lorentz_y'] = sum_pair(lines, 'X and y parameters', 1)
+        refs['microstructure.size_lorentz'] = sum_pair(lines, 'X and y parameters', 1)
     else:
         refs['calib_d_to_tof_offset'] = sum_pair(lines, 'Zero-point')
         refs['calib_d_to_tof_linear'] = sum_pair(lines, 'T.O.F.- dtt1')

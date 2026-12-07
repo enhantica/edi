@@ -73,9 +73,7 @@ experiment.absorption.mu_r = 0.3
 experiment.excluded_regions.create(start=0, end=12)
 experiment.excluded_regions.create(start=162, end=180)
 experiment.linked_structures.create(structure_id='lmo', scale=10)
-experiment.microstructure.create(
-    structure_id='lmo', size_model='isotropic', broad_lorentz_size=0.1
-)
+experiment.microstructure.create(structure_id='lmo', size_model='isotropic', size_lorentz=0.1)
 experiment.background.create(position=12, intensity=550.0)
 experiment.background.create(position=30, intensity=550.0)
 experiment.background.create(position=50, intensity=550.0)
@@ -178,7 +176,7 @@ for parameter in (
     experiment.instrument_profile.broad_gauss_u,
     experiment.instrument_profile.broad_gauss_v,
     experiment.instrument_profile.broad_gauss_w,
-    experiment.microstructure['lmo'].broad_lorentz_size,
+    experiment.microstructure['lmo'].size_lorentz,
 ):
     parameter.free = True
 

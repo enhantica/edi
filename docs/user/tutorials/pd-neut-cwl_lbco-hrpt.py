@@ -123,9 +123,7 @@ experiment.excluded_regions.create(start=165, end=180)
 
 # %%
 experiment.linked_structures.create(structure_id='lbco', scale=9)
-experiment.microstructure.create(
-    structure_id='lbco', size_model='isotropic', broad_lorentz_size=0.08
-)
+experiment.microstructure.create(structure_id='lbco', size_model='isotropic', size_lorentz=0.08)
 
 # %%
 project.display.pattern('hrpt')
@@ -182,7 +180,7 @@ for parameter in (
     experiment.instrument_profile.broad_gauss_u,
     experiment.instrument_profile.broad_gauss_v,
     experiment.instrument_profile.broad_gauss_w,
-    experiment.microstructure['lbco'].broad_lorentz_size,
+    experiment.microstructure['lbco'].size_lorentz,
 ):
     parameter.free = True
 

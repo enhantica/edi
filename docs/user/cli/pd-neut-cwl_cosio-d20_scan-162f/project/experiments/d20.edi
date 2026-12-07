@@ -1,6 +1,6 @@
 data_d20
 
-_edi.schema_version 3
+_edi.schema_version 6
 
 _experiment_type.sample_form "powder"
 _experiment_type.beam_mode "constant wavelength"
@@ -11,13 +11,13 @@ _experiment_type.polarisation unpolarised
 _instrument.name D20
 _instrument.facility ILL
 
-_peak.broad_gauss_u 0.23091065335098124(0.00783695876908294987)
-_peak.broad_gauss_v -0.5140245672916492(0.0168765310559782812)
-_peak.broad_gauss_w 0.37261626098763034(0.0105275767476970521)
-_peak.broad_lorentz_x 0
-_peak.broad_lorentz_y 0
-_peak.cutoff_fwhm 8
-_peak.type cwl-tch-pseudo-voigt
+_instrument_profile.broad_gauss_u 0.23091065335098124(0.00783695876908294987)
+_instrument_profile.broad_gauss_v -0.5140245672916492(0.0168765310559782812)
+_instrument_profile.broad_gauss_w 0.37261626098763034(0.0105275767476970521)
+_instrument_profile.broad_lorentz_x 0
+_instrument_profile.broad_lorentz_y 0
+_peak_profile.cutoff_widths 8
+_peak_profile.function cwl_tch_pseudo_voigt
 
 _instrument.setup_wavelength 1.87
 _instrument.calib_twotheta_offset 0.2900788119975914(0.00226711371912989958)
@@ -40,8 +40,8 @@ loop_
 _microstructure.structure_id
 _microstructure.size_model
 _microstructure.strain_model
-_microstructure.broad_gauss_size
-_microstructure.broad_lorentz_size
+_microstructure.size_gauss
+_microstructure.size_lorentz
 cosio isotropic none 0 0.012941642271138643(0.0051587065099400484)
 
 _background.type line-segment

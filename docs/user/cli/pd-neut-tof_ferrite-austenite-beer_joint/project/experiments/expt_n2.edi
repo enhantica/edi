@@ -1,6 +1,6 @@
 data_expt_n2
 
-_edi.schema_version 3
+_edi.schema_version 6
 
 _experiment_type.sample_form powder
 _experiment_type.beam_mode time-of-flight
@@ -20,14 +20,14 @@ _calculator.type cryspy
 
 _scattering_source.neutron_scattering_length sears1992
 
-_peak.broad_lorentz_gamma_0 5.0279()
-_peak.broad_lorentz_gamma_1 0.0000
-_peak.broad_lorentz_gamma_2 0.0000
-_peak.broad_gauss_sigma_0 914.6177()
-_peak.broad_gauss_sigma_1 1249.5679()
-_peak.broad_gauss_sigma_2 325.2586()
-_peak.cutoff_fwhm 12.00
-_peak.type tof-pseudo-voigt
+_instrument_profile.broad_lorentz_gamma_0 5.0279()
+_instrument_profile.broad_lorentz_gamma_1 0.0000
+_instrument_profile.broad_lorentz_gamma_2 0.0000
+_instrument_profile.broad_gauss_sigma_0 914.6177()
+_instrument_profile.broad_gauss_sigma_1 1249.5679()
+_instrument_profile.broad_gauss_sigma_2 325.2586()
+_peak_profile.cutoff_widths 12.00
+_peak_profile.function tof_pseudo_voigt
 
 _instrument.setup_twotheta_bank 90.
 _instrument.calib_d_to_tof_offset -2.09073()

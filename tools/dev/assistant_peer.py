@@ -325,7 +325,7 @@ def shared(tools: Tools, experiment: str) -> None:
     edit('exclusion_start', region=name, value=160.5)
     edit('exclusion_end', region=name, value=164.5)
     edit('exclusion_remove', region=name)
-    edit('cutoff_fwhm', value=25.0)
+    edit('cutoff_widths', value=25.0)
     edit('absorption_type', value='cylinder-hewat')
     # Fields of two groups, one on each tab of the page.
     rows = parameters(tools)
@@ -360,7 +360,7 @@ def shared(tools: Tools, experiment: str) -> None:
     if flags:
         tools.call('set_parameters', 'on Analysis', values=[{'path': flags[0], 'value': value}])
     # The Free column's menu sets the parameters of a whole category.
-    whole = [path for path in rows if '.peak.' in path and rows[path]['fittable']]
+    whole = [path for path in rows if '.instrument_profile.' in path and rows[path]['fittable']]
     for free in (True, False):
         tools.call(
             'set_free', f'category {free}', flags=[{'path': p, 'free': free} for p in whole]
@@ -415,7 +415,7 @@ def spoiled_items(tools: Tools, experiment: str) -> None:
         'set_parameters',
         'first of three',
         spoil='once-absent cell.length_a',
-        shown=('instrument.setup_wavelength', 'peak.broad_gauss_u'),
+        shown=('instrument.setup_wavelength', 'instrument_profile.broad_gauss_u'),
         limit=60,
         values=[{'path': path, 'value': value} for path, value in wanted.items()],
     )
@@ -559,7 +559,7 @@ def scan(tools: Tools) -> None:
     rows = parameters(tools)
     if experiment:
         tools.call('inspect_data', dataset_id=experiment, start=0, count=100, view='rows')
-    ends = ('cell.length_a', '.adp_iso', 'broad_gauss_u', 'asym_fcj_1', 'scale')
+    ends = ('cell.length_a', '.adp_iso', 'broad_gauss_u', 'asym_fcj_sl', 'scale')
     paths = [path for path in ending(rows, *ends) if rows[path]['refinable']][:6]
     for path in paths:
         value = float(f'{rows[path]["value"] * 1.0001 + 1e-5:.6g}')
