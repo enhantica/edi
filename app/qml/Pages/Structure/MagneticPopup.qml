@@ -431,7 +431,8 @@ AppDialog {
                         // Measure and draw each entry's icon with the same font.
                         QtObject {
                             id: structureIconStyle
-                            readonly property var icon: EaStyle.Fonts.icon("ed:structure")
+                            readonly property string name: "ed:structure"
+                            readonly property var icon: EaStyle.Fonts.icon(name)
                             readonly property font font: ApplicationInfo.bundledFont(structureIconStyle.icon.family, EaStyle.Sizes.smallIconPixelSize, structureIconStyle.icon.style, structureIconStyle.icon.style === "Solid" ? Font.Black : Font.Normal)
                             readonly property string glyph: structureIconStyle.icon.text
                         }
@@ -441,6 +442,7 @@ AppDialog {
                         }
                         delegate: EaElements.MenuItem {
                             id: structureEntry
+                            fontIcon: structureIconStyle.name
                             required property int index
                             readonly property var crystal: popup.crystals[index]
                             width: parent !== null ? parent.width : 0
