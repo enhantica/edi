@@ -118,36 +118,6 @@ struct SymmetryModeMoment {
 std::vector<SymmetryModeMoment> symmetry_mode_moments(const Structure& structure,
                                                       const std::vector<double>& amplitudes_as);
 
-/// One symmetry mode of a Magnetic structure (ADR-0078), its amplitude derived from the current
-/// moments.
-struct SymmetryModeRow {
-    std::string name;       ///< ISODISTORT's mode name
-    std::string irrep;      ///< the irrep's label as crysta spells it (ASCII, `mGM1+`)
-    std::string direction;  ///< the group's order-parameter direction in the irrep, `(a)`
-    std::string k;          ///< the sector the irrep is listed at, `0,0,0`
-    std::string orbit;      ///< the parent site the mode lives on
-    bool primary = false;   ///< on the arm ±k of the propagation vector
-    double amplitude_as = 0.0;    ///< ISODISTORT's As, μB
-    double amplitude_ap = 0.0;    ///< Ap = As √(Vp/Vs)
-    double uncertainty_as = 0.0;  ///< through the free moment parameters' s.u.; 0 when none
-    double norm = 0.0;            ///< ISODISTORT's modenorm
-};
-/// The modes of a Magnetic structure's own group over every Fourier sector of its cell, in crysta's
-/// order. Throws std::invalid_argument with crysta's reason for a structure whose modes crysta does not
-/// compute (no parent record, several propagation vectors, a lattice that is not a single-k magnetic
-/// cell). Reads only `structure`, so it runs where the caller is.
-std::vector<SymmetryModeRow> symmetry_modes(const Structure& structure);
-
-/// The moments one set of amplitudes gives through the structure's own mode basis, one per moment row by its
-/// site id, in crystal axes (μB): what an amplitude edit writes, since the moments own the value (the owner,
-/// 2026-11-30). `amplitudes_as` holds one value per row of symmetry_modes, in its order.
-struct SymmetryModeMoment {
-    std::string site_id;
-    std::array<double, 3> moment{};
-};
-std::vector<SymmetryModeMoment> symmetry_mode_moments(const Structure& structure,
-                                                      const std::vector<double>& amplitudes_as);
-
 /// One node's allowed moment components per magnetic site, `Mn1_1 Mx,My,Mz · Mn2 0,0,Mz`.
 /// Safe to call off the GUI thread: it reads only `graph`.
 std::string magnetic_candidate_moments(const MagneticCandidateGraph& graph, std::size_t node);
@@ -237,12 +207,6 @@ std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
     const Project& project, std::size_t parent, const MagneticCandidateGraph& graph,
     const std::vector<std::size_t>& nodes, bool start_moments, bool chosen_order_only = false,
     std::size_t primary_choice = 0);
-
-/// Reduce a disposable project to the named command's bank and its phases, then try the forward
-/// calculation there. Apply declared relations before dropping the banks they reference. With
-/// `require_residual`, a refused calculation is reported to the caller. Otherwise the bank is
-/// still usable for measured peak marks. The caller owns `model`; nothing is written to disk.
-void prepare_magnetic_bank(Project& model, std::size_t experiment, bool require_residual);
 
 /// Reduce a disposable project to the named command's bank and its phases, then try the forward
 /// calculation there. Apply declared relations before dropping the banks they reference. With
