@@ -459,13 +459,25 @@ TEST_CASE("WISH restores each distortion family while preserving fitted magnetic
     reference_structure.name = "wish-reference-parent";
     project.structures.push_back(std::move(reference_structure));
     auto& reference = named_structure(project, "wish-reference-parent");
-    // A real measured WISH bank exercises the fitting/history route. The separate
-    // FullProf fit gate covers the simultaneous fit to every archive bank.
-    // Materialize the imported cross-bank relations before removing the banks.
-    project.calculate();
+    // Retain both indexed magnetic peak windows in the first FullProf bank's
+    // fixed-per-bank PLT (about 79,000 and 89,000 microseconds). The separate
+    // WISH parity gate fits every archive bank and its full window together.
     project.constraints.clear();
     project.aliases.clear();
     for (std::size_t i = project.experiments.size(); i > 1; --i) project.experiments.erase_at(i - 1);
+    auto& experiment = *project.experiments.front();
+    REQUIRE_MESSAGE(experiment.data.has_value(), "The captured WISH bank has observed counts");
+    auto& data = *experiment.data;
+    const auto& tof = data.axis();
+    const auto first = std::ranges::lower_bound(tof, 78'000.0) - tof.begin();
+    const auto last = std::ranges::upper_bound(tof, 90'000.0) - tof.begin();
+    REQUIRE_MESSAGE(last > first, "The WISH bank covers both indexed magnetic peak windows");
+    const auto window = [first, last](const std::vector<double>& column) {
+        return std::vector<double>(column.begin() + first, column.begin() + last);
+    };
+    data.intensity_meas = window(data.intensity_meas.get());
+    data.intensity_meas_su = window(data.intensity_meas_su.get());
+    data.time_of_flight = window(tof);
     fix_all(project);
     amplitude(child, "magnetic.2").free = true;
     amplitude(child, "magnetic.2").uncertainty = 0.01;
@@ -545,10 +557,10 @@ TEST_CASE("WISH restores each distortion family while preserving fitted magnetic
     CHECK_MESSAGE(project.aliases.empty(),
                   "Crystal removes aliases for the materialized magnetic and distortion modes");
     project.calculate();
-    project.experiments.front()->linked_structures.front()->scale.free = true;
+    mixed.cell.length_a.free = true;
     project.fit_joint();
     CHECK_MESSAGE(project.fit_result.n_free_parameters == 1,
-                  "After materialization the scale fits without orphan mode variables");
+                  "After materialization the cell length fits without orphan mode variables");
     const auto crystal = scratch.root / "wish-crystal";
     edi::save_project(project, crystal.string());
     auto nonmagnetic = edi::load_project(crystal.string());
@@ -760,9 +772,12 @@ TEST_CASE("Spherical-only and component-only moment fits persist their starts fo
         auto& moment = *project.structure().atom_site_moment.front();
         moment.spherical_form = spherical;
         fix_all(project);
-        for (auto* parameter : project.parameters()) {
-            parameter->start_value = std::nullopt;
-            parameter->start_uncertainty = std::nullopt;
+        // A kept uncertainty on a fixed parameter can also create a fit start
+        // when a fit clears that uncertainty. Start with a moment-only snapshot.
+        for (const auto& slot : edi::named_slots(project)) {
+            slot.parameter->uncertainty = std::nullopt;
+            slot.parameter->start_value = std::nullopt;
+            slot.parameter->start_uncertainty = std::nullopt;
         }
         project.fit_result = edi::FitResultRecord{};
         auto& fitted = spherical ? moment.spherical_modulus : moment.crystalaxis_x;
@@ -788,6 +803,15 @@ TEST_CASE("Spherical-only and component-only moment fits persist their starts fo
         REQUIRE_MESSAGE((start.first && start.second), "Moment-only fit captures a value and s.u. start");
         CHECK_MESSAGE((*start.first == initial_value && *start.second == initial_su),
                       "The fit records the selected parameter's supplied start and s.u.");
+        const std::array moment_slots{&moment.crystalaxis_x, &moment.crystalaxis_y,
+                                      &moment.crystalaxis_z, &moment.spherical_modulus,
+                                      &moment.spherical_polar, &moment.spherical_azimuthal};
+        for (const auto& slot : edi::named_slots(project)) {
+            if (std::ranges::find(moment_slots, slot.parameter) == moment_slots.end()) {
+                REQUIRE_MESSAGE(!slot.parameter->start_value.get(),
+                                "No non-moment parameter can trigger the fit snapshot writer");
+            }
+        }
         const auto output = scratch.root / label;
         edi::save_project(project, output.string());
         auto reopened = edi::load_project(output.string());
