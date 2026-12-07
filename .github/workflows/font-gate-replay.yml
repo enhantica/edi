@@ -1,0 +1,72 @@
+name: Replay bundled display font gates
+
+on:
+  push:
+    branches: [fix-font-gate-replay]
+    paths: [.github/workflows/font-gate-replay.yml]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  CRYSTA_SDK_ARCHIVES: ${{ github.workspace }}/crysta-sdk-archives
+  CMAKE_BUILD_PARALLEL_LEVEL: '4'
+  QT_QPA_PLATFORM: offscreen
+  QT_QUICK_BACKEND: software
+
+jobs:
+  native:
+    name: Display fonts · ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {platform: Linux, runner: ubuntu-24.04, sdk: linux-64}
+          - {platform: macOS, runner: macos-15, sdk: osx-arm64}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup-pixi
+        with:
+          environments: app
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: '47626962405'
+          name: edi-crysta-sdk-${{ matrix.sdk }}
+          path: crysta-sdk-archives
+      - id: ccache
+        uses: ./.github/actions/ccache
+        with:
+          max-size: 400M
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/edi-ccache
+          key: font-gate-app-${{ steps.ccache.outputs.key-prefix }}-${{ github.run_id }}
+          restore-keys: |
+            ccache2-app-${{ steps.ccache.outputs.key-prefix }}-
+            ccache2-app-${{ runner.os }}-${{ runner.arch }}-
+      - name: Build this checkout's Qt test runner
+        env:
+          EDI_APP_TARGETS: edi_app_tests
+        run: pixi run --frozen -e app app-build
+      - name: Replay font shaping and fallback
+        run: |
+          pixi run --frozen -e app --skip-deps python -m pytest --noconftest -p no:tools.ci.known_reds -o addopts= -vv tests/integration/app/test_display_fonts.py
+      - name: Replay native theme and catalogue font checks
+        if: ${{ !cancelled() && success() || failure() }}
+        run: |
+          status=0
+          pixi run --frozen -e app --skip-deps bash tools/ci/app-test.sh \
+            -input tests/unit/app/tst_e04_t2.qml \
+            E04T2OwnerReview::test_every_text_theme_and_font \
+            E04T2OwnerReview::test_bundled_fonts || status=1
+          pixi run --frozen -e app --skip-deps bash tools/ci/app-test.sh \
+            -input tests/unit/app/tst_example_filters.qml \
+            ExampleFilters::test_filtered_delegate_opens_its_identity || status=1
+          exit "$status"
