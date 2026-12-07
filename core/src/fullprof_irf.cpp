@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // FullProf's `.irf` (ADR-0129). Each bank is written as `.edi` text and read by edi's own reader, so a bank meets every
 // rule a project's experiment does. The file part keeps its own laws or table: nothing is added to anything.
+#include "fullprof_wavelength.hpp"
+
 #include "edi/fullprof_irf.hpp"
 
 #include <algorithm>
@@ -282,9 +284,15 @@ Bank cw_bank(const Source& file, const std::vector<Record>& records, int res) {
         if (record.is("wave") || record.is("prof") || record.is("cthm") || record.is("thrg") || record.is("asym")) {
             const Row& values = numbers(file, record);
             if (record.is("wave") && values.size() == 3) {
+                if (const char* problem = detail::fullprof_wavelength_problem(values[0], values[1], values[2])) {
+                    file.fail(std::string("WAVE: ") + problem, i);
+                }
                 wave = values;
             } else if (record.is("wave") && values.size() == 1) {
                 // One wavelength (CrysFML's IRF reader takes it so).
+                if (const char* problem = detail::fullprof_wavelength_problem(values[0], 0., 0.)) {
+                    file.fail(std::string("WAVE: ") + problem, i);
+                }
                 wave = Row{values[0], values[0], 0.};
             } else if (record.is("prof") && !values.empty()) {
                 const std::string& spelled = record.values.spelled[0];
@@ -369,7 +377,7 @@ Bank cw_bank(const Source& file, const std::vector<Record>& records, int res) {
     }
     if (res != 4 && !widths) file.fail("no U V W X Y Z row", file.lines.empty() ? 0 : file.lines.size() - 1);
 
-    const bool doublet = wave && (*wave)[2] != 0. && (*wave)[0] != (*wave)[1];
+    const bool doublet = wave && detail::fullprof_doublet((*wave)[0], (*wave)[1], (*wave)[2]);
     if (probe == "neutron") {
         if (doublet) file.fail("a neutron file has one wavelength", file.lines.size() - 1);
         // FullProf applies CTHM to X-rays only; a neutron file may carry it as 0 (Studsvik.irf in CrysFML's examples).
@@ -836,7 +844,7 @@ std::string row(std::initializer_list<double> values) {
 }  // namespace
 
 namespace {
-void write_irf_file(const ExperimentBase& experiment, const std::string& path, bool standalone) {
+void write_irf_file(const ExperimentBase& experiment, const std::string& path, bool standalone, bool owns_wavelength) {
     const PeakBase& peak = experiment.peak;
     const InstrumentBase& instrument = experiment.instrument;
     const bool table = peak.resolution_kind == "table";
@@ -867,6 +875,22 @@ void write_irf_file(const ExperimentBase& experiment, const std::string& path, b
                 throw IoError("FullProf's Res=4 table holds no second wavelength; this experiment has a doublet");
             }
         }
+        const auto write_wave = [&] {
+            if (!owns_wavelength || !instrument.setup_wavelength ||
+                (standalone && instrument.setup_wavelength->placeholder)) return;
+            const double first = held(instrument.setup_wavelength);
+            const double second = held(instrument.setup_wavelength_2);
+            const double ratio = held(instrument.setup_wavelength_2_to_1_ratio);
+            if (const char* problem = detail::fullprof_wavelength_export_problem(first, second, ratio)) {
+                throw IoError(std::string("FullProf WAVE: ") + problem);
+            }
+            const bool doublet = detail::fullprof_doublet(first, second, ratio);
+            if (doublet && experiment.experiment_type.effective_radiation_probe() == RadiationProbeEnum::NEUTRON) {
+                throw IoError("FullProf WAVE: a neutron pattern has one wavelength");
+            }
+            out << "!     lambda1    lambda2    Ratio\nWAVE"
+                << row({first, doublet ? second : first, doublet ? ratio : 0.}) << "\n";
+        };
         out << "! Instrument resolution written by EasyDiffraction\n";
         out << "! To be used with IRESO=" << res << " in FullProf\n";
         if (table) {
@@ -876,15 +900,10 @@ void write_irf_file(const ExperimentBase& experiment, const std::string& path, b
                 if (knot->centre_shift.get() != 0.) throw IoError("FullProf's Res=4 table has no peak shift column");
                 out << row({knot->two_theta.get(), knot->broad_gauss_fwhm.get(), knot->broad_lorentz_fwhm.get()}) << "\n";
             }
+            // FullProf's Res=4 reader expects the counted rows first.
+            write_wave();
         } else {
-            if (instrument.setup_wavelength) {
-                const bool doublet = held(instrument.setup_wavelength_2_to_1_ratio) > 0.;
-                out << "!     lambda1    lambda2    Ratio\nWAVE"
-                    << row({held(instrument.setup_wavelength),
-                            doublet ? held(instrument.setup_wavelength_2) : held(instrument.setup_wavelength),
-                            doublet ? held(instrument.setup_wavelength_2_to_1_ratio) : 0.})
-                    << "\n";
-            }
+            write_wave();
             if (held(instrument.setup_polarization_coefficient) != 0.) {
                 if (held(instrument.setup_polarization_coefficient) != 0.5) {
                     throw IoError("FullProf's CTHM is a monochromator with K = 0.5; this experiment's K is " +
@@ -909,7 +928,13 @@ void write_irf_file(const ExperimentBase& experiment, const std::string& path, b
                         held(peak.broad_lorentz_x), held(peak.broad_lorentz_y), held(peak.broad_lorentz_z)})
                 << "\n";
         }
+        if (standalone && experiment.experiment_type.radiation_probe) {
+            out << "JOBT " << token(experiment.experiment_type.effective_radiation_probe()) << "\n";
+        }
     } else {
+        if (experiment.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY) {
+            throw IoError("a FullProf TOF .irf requires a neutron instrument");
+        }
         const bool crossover = instrument.calib_d_to_tof_law == "crossover";
         const std::string type = effective_peak_type(experiment);
         // NPROF 9 and 10 are FullProf's back-to-back exponentials convolved with a pseudo-Voigt: edi's
@@ -980,10 +1005,10 @@ void write_irf_file(const ExperimentBase& experiment, const std::string& path, b
 }
 }  // namespace
 
-void write_irf(const ExperimentBase& experiment, const std::string& path) { write_irf_file(experiment, path, true); }
+void write_irf(const ExperimentBase& experiment, const std::string& path) { write_irf_file(experiment, path, true, true); }
 
-void write_irf_beside_pcr(const ExperimentBase& experiment, const std::string& path) {
-    write_irf_file(experiment, path, false);
+void write_irf_beside_pcr(const ExperimentBase& experiment, const std::string& path, bool owns_wavelength) {
+    write_irf_file(experiment, path, false, owns_wavelength);
 }
 
 }  // namespace edi

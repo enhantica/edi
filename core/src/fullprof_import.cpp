@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include "fullprof_wavelength.hpp"
+
 #include "fullprof_project_io.hpp"
 
 #include <algorithm>
@@ -880,7 +882,7 @@ void reflection_data(const PCR& pcr, Pattern& pattern, Refinement& refine, Proje
         exp->calculation_only = false;
         if (!pattern.tof()) {
             const auto& wavelength = data.instrument.setup_wavelength;
-            if (!wavelength || wavelength->value <= 0.) {
+            if (!wavelength || !std::isfinite(wavelength->value.get()) || wavelength->value <= 0.) {
                 pcr.fail("Missing positive wavelength in FullProf reflection data " + path.filename().string());
             }
             exp->instrument.setup_wavelength->value = wavelength->value.get();
@@ -1325,6 +1327,14 @@ void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
         pcr.fail("Invalid FullProf calculation range", range);
     }
     auto values = pcr.after(setup, end, pattern.tof() ? 3 : 8);
+    if (!pattern.tof()) {
+        if (const char* problem = detail::fullprof_wavelength_problem(values[0], values[1], values[2])) {
+            pcr.fail(std::string("FullProf PCR: ") + problem, setup);
+        }
+        if (!pattern.xray() && detail::fullprof_doublet(values[0], values[1], values[2])) {
+            pcr.fail("EDI supports one constant wavelength for neutron patterns", setup);
+        }
+    }
     // The file's wavelengths and monochromator stand for the pcr's, as FullProf reads them.
     if (const InstrumentBank* file = pattern.resolution_bank(); file != nullptr && !pattern.tof()) {
         const InstrumentBase& source = file->experiment.instrument;
@@ -1405,7 +1415,10 @@ void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
         pattern.background_origin = values[3];
         exp.peak.cutoff_fwhm = values[4];
         pattern.asymmetry_limit = values[7];
-        if (values[0] <= 0. || zero[8] != 0. ||
+        if (!std::isfinite(zero[6]) || zero[6] < 0.) {
+            pcr.fail("FullProf PCR Lambda must be finite and non-negative (0 leaves the setup wavelength)", calibration);
+        }
+        if (zero[8] != 0. ||
             (values.size() >= 10 && values[9] != 0. && values[9] != values[6])) {
             pcr.fail("Unsupported FullProf wavelength, secondary absorption or additional CW instrument terms", setup);
         }
@@ -1424,7 +1437,7 @@ void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
             if (values[2] < 0. || cthm < 0. || cthm > 1. || polarization < 0. || polarization > 1.) {
                 pcr.fail("Unsupported FullProf X-ray doublet or polarization coefficients", setup);
             }
-            const bool doublet = values[2] > 0. && values[1] != values[0];
+            const bool doublet = detail::fullprof_doublet(values[0], values[1], values[2]);
             refine.set(instrument.setup_wavelength_2, spec::instrument_wavelength_2, {doublet ? values[1] : 0., 0.});
             refine.set(instrument.setup_wavelength_2_to_1_ratio, spec::instrument_wavelength_2_to_1_ratio,
                        {doublet ? values[2] : 0., 0.});
@@ -1445,8 +1458,6 @@ void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
                 refine.set(instrument.setup_polarization_coefficient, spec::instrument_polarization_coefficient, {0., 0.});
                 refine.set(instrument.setup_monochromator_twotheta, spec::instrument_monochromator_twotheta, {0., 0.});
             }
-        } else if (values[2] != 0. && values[1] != values[0]) {
-            pcr.fail("EDI supports one constant wavelength for neutron patterns", setup);
         }
         if (values[6] != 0.) {
             if (pattern.xray() && pattern.polarization_model != 0) {

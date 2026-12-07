@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include "fullprof_wavelength.hpp"
+
 #include "edi/fullprof.hpp"
 #include "edi/fullprof_irf.hpp"
 #include "edi/io.hpp"
@@ -232,11 +234,12 @@ struct Bank {
     std::map<std::string, double> neutron_lengths{};
     // The instrument file part, written as a FullProf `.irf` beside the pcr (ADR-0129): its Res and file name.
     int res = 0;
+    bool irf_owns_wavelength = false;
     std::string resolution_file;
 
     // Whether the instrument file supplied this item: it is in the `.irf`, so the pcr carries only the correction.
     bool from_file(const char* tag) const {
-        if (res == 0) return false;
+        if (res == 0 || model->instrument_file_locked != "yes") return false;
         return std::any_of(model->instrument_file_items.begin(), model->instrument_file_items.end(),
                            [&](const auto& row) { return row->tag.value() == tag; });
     }
@@ -374,8 +377,16 @@ Bank bank_for(const BraggPdExperiment& experiment, std::size_t index) {
     if (absorption != "none" && absorption != (tof ? "cylinder" : "cylinder-hewat")) {
         unsupported(prefix + "absorption model " + absorption);
     }
-    if (!tof && value(instrument.setup_wavelength) <= 0.) {
-        unsupported(prefix + "a positive wavelength is required");
+    if (!tof) {
+        const double first = value(instrument.setup_wavelength);
+        const double second = value(instrument.setup_wavelength_2);
+        const double ratio = value(instrument.setup_wavelength_2_to_1_ratio);
+        if (const char* problem = detail::fullprof_wavelength_export_problem(first, second, ratio)) {
+            unsupported(prefix + problem);
+        }
+        if (!xray && detail::fullprof_doublet(first, second, ratio)) {
+            unsupported(prefix + "a neutron pattern has one wavelength");
+        }
     }
     const bool table = experiment.peak.resolution_kind == "table";
     if (table || !experiment.instrument_file_name.empty()) {
@@ -392,6 +403,16 @@ Bank bank_for(const BraggPdExperiment& experiment, std::size_t index) {
         // A PCR reference occupies one unquoted line. Use a numbered name if the source basename cannot go there.
         const std::string& own = experiment.instrument_file_name;
         bank.resolution_file = portable_irf_name(own) ? own : "pattern_" + std::to_string(index) + ".irf";
+    }
+    if (!tof && bank.res >= 1 && bank.res <= 3) {
+        bank.irf_owns_wavelength = bank.from_file("_instrument.setup_wavelength");
+        const bool doublet = detail::fullprof_doublet(value(instrument.setup_wavelength),
+                                                     value(instrument.setup_wavelength_2),
+                                                     value(instrument.setup_wavelength_2_to_1_ratio));
+        if (doublet && (bank.irf_owns_wavelength != bank.from_file("_instrument.setup_wavelength_2") ||
+                        bank.irf_owns_wavelength != bank.from_file("_instrument.setup_wavelength_2_to_1_ratio"))) {
+            unsupported(prefix + "FullProf requires one owner for both wavelengths and their intensity ratio");
+        }
     }
     return bank;
 }
@@ -580,7 +601,7 @@ void write_calibration(std::ostream& out, const Bank& bank, Codes& codes, std::s
         field(codes.field(instrument.calib_twotheta_offset));
         field(codes.field(instrument.calib_sample_displacement));
         field(codes.field(instrument.calib_sample_transparency));
-        field(bank.res != 4 && bank.from_file("_instrument.setup_wavelength") ? Field{value(instrument.setup_wavelength)}
+        field(bank.irf_owns_wavelength ? Field{value(instrument.setup_wavelength)}
                                                                              : codes.field(instrument.setup_wavelength));
         out << " 0\n";
     }
@@ -1077,7 +1098,7 @@ void write_single_crystal(Project& project, const fs::path& folder, Codes& codes
     const auto extinction_type = first.extinction.type.value_or("none");
     const bool anisotropic = extinction_type == "larson-anisotropic";
     const bool isotropic = extinction_type == "larson-isotropic";
-    if ((tof && xray) || (magnetic && xray) || (!tof && wavelength <= 0.) ||
+    if ((tof && xray) || (magnetic && xray) || (!tof && (!std::isfinite(wavelength) || wavelength <= 0.)) ||
         (!anisotropic && !isotropic && extinction_type != "none")) {
         unsupported("single-crystal wavelength, probe or extinction law");
     }
@@ -1338,7 +1359,7 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
     for (std::size_t i = 0; i < banks.size(); ++i) {
         if (banks[i].res == 0) continue;
         out << "!  Resolution file for Pattern#   " << i + 1 << '\n' << banks[i].resolution_file << '\n';
-        write_irf_beside_pcr(*banks[i].model, (folder / banks[i].resolution_file).string());
+        write_irf_beside_pcr(*banks[i].model, (folder / banks[i].resolution_file).string(), banks[i].irf_owns_wavelength);
     }
     out << "!Mat Pcr NLI Rpa Sym Sho\n0 2 0 1 0 0\n!Ipr Ppl Ioc Ls1 Ls2 Ls3 Prf Ins Hkl Fou Ana\n";
     for (std::size_t i = 0; i < banks.size(); ++i) {
