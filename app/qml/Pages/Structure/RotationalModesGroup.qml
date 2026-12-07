@@ -54,7 +54,7 @@ Column {
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignLeft
                 objectName: `rotationalMode.label.${row.index}`
-                text: row.modelData.label
+                text: IrrepLabels.safeName(row.modelData.label)
                 ToolTip.text: qsTr("Listed as the file gives it: a rotational mode is not fitted")
             }
             EaComponents.ListViewLabel {

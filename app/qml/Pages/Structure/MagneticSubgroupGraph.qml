@@ -76,8 +76,7 @@ Flickable {
             return qsTr("inside %1").arg(needs[0]);
         return qsTr("needs another arm of k");
     }
-    // The third line's tooltip: every label whole, why a greyed group is not one irrep's isotropy subgroup, and
-    // what a `~` means.
+    // The third line's tooltip explains the order parameter of the group.
     function irrepToolTipOf(n) {
         if (isotropyRefusal !== "")
             return qsTr("The irreps were not computed: %1").arg(isotropyRefusal);
@@ -94,8 +93,6 @@ Flickable {
             else
                 lines = [qsTr("No irrep on the arm \u00b1k fixes a direction for it: it needs another arm of k")];
         }
-        if (labels.concat(needsOf(n)).some(s => String(s).indexOf("~") >= 0))
-            lines.push(qsTr("~: crysta's own numbering; not yet aligned with ISODISTORT"));
         return lines.join("\n");
     }
     onIsotropyOnlyChanged: pinned = -1
@@ -123,7 +120,7 @@ Flickable {
                 cells.push(site.slice(0, at), site.slice(at + 1));
         }
         for (const s of isotropyOf(n))
-            cells.push(qsTr("Isotropy subgroup of"), displayLabel(s) + (s.indexOf("~") >= 0 ? " · " + qsTr("crysta's own numbering; not yet confirmed against ISODISTORT") : ""));
+            cells.push(qsTr("Isotropy subgroup of"), displayLabel(s));
         return cells;
     }
     onNodesChanged: pinned = -1

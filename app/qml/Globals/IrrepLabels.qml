@@ -13,6 +13,11 @@ QtObject {
         return Session.irrepLabel(String(s));
     }
 
+    function safeName(s) {
+        const name = String(s);
+        return name.includes("~") ? display(name) : name;
+    }
+
     // A mode's short name: what follows the site in ISODISTORT's grammar
     // (`Pnma[0,0,0]mGM1+(a)[Co1:a:mag]Ag_1(a)` → `Ag_1(a)`); the full name stays the tooltip.
     function shortMode(name) {

@@ -36,7 +36,7 @@ void ParameterRegistry::rebuild(edi::Project& project) {
     std::unordered_map<const edi::Parameter*, QString> names;
     for (const edi::NamedSlot& slot : edi::named_slots(project)) names.emplace(slot.parameter, QString::fromStdString(slot.unique_name));
     const edi::ActiveView view(project);  // the one view of what a disabled link hides
-    // A mode amplitude named as a site's parameter is, its irrep then its short name (`X~10⁺ d1(a)`), which ISODISTORT
+    // A mode amplitude named as a site's parameter is, its irrep then its short name (`X2⁺ d1(a)`), which ISODISTORT
     // starts with the type's letter (d, o, strain); the tooltip names the type and the full label. Every displacive
     // mode of a structure can be d1(a), so the mode number alone named none. Keyed by structure, category and number;
     // a family crysta refuses keeps the numbers.
@@ -51,9 +51,10 @@ void ParameterRegistry::rebuild(edi::Project& project) {
                 const QString type = mode.type == "displacive"  ? tr("Displacive mode amplitude")
                                      : mode.type == "occupancy" ? tr("Occupancy mode amplitude")
                                                                 : tr("Strain mode amplitude");
+                const QString label = QString::fromStdString(mode.label);
                 mode_names[{structure->name.value(), "iso_" + mode.type + "mode", mode.number}] = {
                     irrep_label(QString::fromStdString(mode.irrep)), QString::fromStdString(mode.short_name),
-                    QStringLiteral("%1: %2").arg(type, QString::fromStdString(mode.label))};
+                    QStringLiteral("%1: %2").arg(type, label.contains(QLatin1Char('~')) ? irrep_label(label) : label)};
             }
         } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) the Structure page reports the refusal
         }

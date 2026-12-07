@@ -118,9 +118,9 @@ Column {
                 horizontalAlignment: Text.AlignLeft
                 objectName: `symmetryMode.name.${row.index}`
                 // An irrep row names the irrep and its direction; a mode its short name, indented under it.
-                text: row.irrepRow ? `${IrrepLabels.display(row.irrep)} ${row.direction}` : ` ${row.mode}`
+                text: row.irrepRow ? `${IrrepLabels.display(row.irrep)} ${row.direction}` : ` ${IrrepLabels.safeName(row.mode)}`
                 font.bold: row.irrepRow
-                ToolTip.text: row.irrepRow ? qsTr("The irrep and its order-parameter direction; the amplitude is the total over its modes") : row.fullName
+                ToolTip.text: row.irrepRow ? qsTr("The irrep and its order-parameter direction; the amplitude is the total over its modes") : IrrepLabels.safeName(row.fullName)
             }
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight
