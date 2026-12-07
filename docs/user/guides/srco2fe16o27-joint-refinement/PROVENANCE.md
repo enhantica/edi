@@ -22,3 +22,5 @@ coefficient for each such power per bank. The numerical peak cutoffs come from f
 the same observations. The synchrotron background ordinates and the two phase scales were fitted to the
 entire measured grid, using 20 fixed, geometrically spaced knot positions. A c-axis March–Dollase fit gave
 the hexaferrite texture ratio 0.97490. Each phase has one scale per bank.
+
+The saved starting values come from the converged simultaneous refinement. The model varies the hexaferrite cells and magnetic components together with the per-pattern profiles, scales and backgrounds. The spinel basal lattice lengths stay equal at their instrument-calibrated starts in each radiation model. The synchrotron Gaussian variance uses a fixed positive minimum and a fitted width coefficient. Its two dependent Caglioti coefficients are recorded as constraints in the project.

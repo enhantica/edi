@@ -20,15 +20,17 @@ python -m edi calc srco2fe16o27
 
 | Pattern            | Released TOPAS Rwp | Edi start Rwp |
 | ------------------ | -----------------: | ------------: |
-| High-angle neutron |             7.037% |        7.446% |
-| 90° neutron        |             3.854% |        4.082% |
-| Low-angle neutron  |             4.226% |        5.110% |
-| Synchrotron X-ray  |            12.162% |       11.516% |
-| Joint              |             6.949% |        6.993% |
+| High-angle neutron |             7.037% |        6.871% |
+| 90° neutron        |             3.854% |        3.858% |
+| Low-angle neutron  |             4.226% |        4.985% |
+| Synchrotron X-ray  |            12.162% |       11.224% |
+| Joint              |             6.949% |        6.649% |
 
 The synchrotron model uses a fitted 20-knot background, axial divergence and a mild c-axis preferred orientation
 for the hexaferrite. The three TOF banks have separate effective widths and numerical peak cutoffs. The 90° bank
 uses a 12-term Chebyshev background. [Data and model provenance](PROVENANCE.md)
+
+The example starts with the saved model from a simultaneous refinement that converged in 5 accepted iterations.
 
 To refine the selected shared and per-pattern parameters together, run `python -m edi fit srco2fe16o27 --stream`.
 The fit uses all 173,149 observations and reports accepted iterations as it runs.

@@ -1,3 +1,8 @@
+_minimizer.descent fast_descent
+_minimizer.max_iterations 30
+_minimizer.chi_square_tolerance 0.000025
+_minimizer.stop_rules "chi_square_change"
+
 _fitting_mode.type joint
 
 loop_
@@ -33,6 +38,9 @@ m_CoFe2O4_Fe2O_1_y CoFe2O4_Magnetic_0.atom_site_moment.Fe2O_1.crystalaxis_y
 m_CoFe2O4_Co2O_1_y CoFe2O4_Magnetic_0.atom_site_moment.Co2O_1.crystalaxis_y
 m_CoFe2O4_Fe2O_1_z CoFe2O4_Magnetic_0.atom_site_moment.Fe2O_1.crystalaxis_z
 m_CoFe2O4_Co2O_1_z CoFe2O4_Magnetic_0.atom_site_moment.Co2O_1.crystalaxis_z
+sx_width_u sxrd.peak.broad_gauss_u
+sx_width_v sxrd.peak.broad_gauss_v
+sx_width_w sxrd.peak.broad_gauss_w
 
 loop_
 _constraint.id
@@ -52,6 +60,8 @@ m_SrCo2Fe16O27_Co5_2_y "m_SrCo2Fe16O27_Co5_2_y = 0.6 * m_SrCo2Fe16O27_Fe5_2_y"
 m_SrCo2Fe16O27_Co5_2_z "m_SrCo2Fe16O27_Co5_2_z = 0.6 * m_SrCo2Fe16O27_Fe5_2_z"
 m_CoFe2O4_Co2O_1_y "m_CoFe2O4_Co2O_1_y = 0.6 * m_CoFe2O4_Fe2O_1_y"
 m_CoFe2O4_Co2O_1_z "m_CoFe2O4_Co2O_1_z = 0.6 * m_CoFe2O4_Fe2O_1_z"
+sx_width_v "sx_width_v = -1.00196563969375 * sx_width_u"
+sx_width_w "sx_width_w = 0.250983785781725 * sx_width_u + 0.000000150000000"
 
 loop_
 _joint_fit.experiment_id
@@ -62,6 +72,3 @@ ninety_degree 1
 sxrd 1
 
 _edi.schema_version 3
-_minimizer.max_iterations 30
-_minimizer.chi_square_tolerance 0.000025
-_minimizer.stop_rules chi_square_change

@@ -7,7 +7,7 @@ _experiment_type.radiation_probe "xray"
 _experiment_type.scattering_type "bragg"
 
 _instrument.setup_wavelength 0.826555
-_instrument.calib_twotheta_offset 0.000929()
+_instrument.calib_twotheta_offset 0.001030(41)
 _instrument.setup_polarization_coefficient 0.01
 
 _background.type line-segment
@@ -16,33 +16,46 @@ loop_
 _background.id
 _background.position
 _background.intensity
-1 2.5 450.935976727()
-2 3.10117849852 447.881849672()
-3 3.84692323186 365.114593519()
-4 4.77199824484 294.553069948()
-5 5.91952734074 231.741336692()
-6 7.3430043642 178.528580312()
-7 9.10878689951 144.10195982()
-8 11.2991896321 130.31143345()
-9 14.0163215751 111.316546001()
-10 17.3868460388 81.887854135()
-11 21.5678852371 52.7315914836()
-12 26.7543447823 48.704131555()
-13 33.1879995123 40.6113262491()
-14 41.1687641985 33.0232068206()
-15 51.0686745371 27.8443943291()
-16 63.3492301689 23.634797292()
-17 78.582908199 19.7889568801()
-18 97.479850103 16.2630441839()
-19 120.920966071 16.8061624618()
-20 149.999 16.9032905968()
+1 2.5 449.2(21)
+2 3.10117849852 446.9(14)
+3 3.84692323186 365.3(12)
+4 4.77199824484 294.50(89)
+5 5.91952734074 231.72(71)
+6 7.3430043642 178.41(56)
+7 9.10878689951 144.29(47)
+8 11.2991896321 130.39(40)
+9 14.0163215751 111.02(33)
+10 17.3868460388 83.36(30)
+11 21.5678852371 53.10(20)
+12 26.7543447823 48.64(17)
+13 33.1879995123 40.79(15)
+14 41.1687641985 32.99(13)
+15 51.0686745371 27.94(11)
+16 63.3492301689 23.639(83)
+17 78.582908199 19.806(70)
+18 97.479850103 16.278(57)
+19 120.920966071 16.810(53)
+20 149.999 16.889(66)
 
 loop_
 _linked_structure.structure_id
 _linked_structure.scale
 _linked_structure.weight_fraction
-SrCo2Fe16O27_Synchrotron_0 0.000004122465101() 0.9535494839468123(0.000190134187523986281)
-CoFe2O4_Synchrotron_0 0.000008830779084() 0.04645051605318767(0.000190134187523986308)
+SrCo2Fe16O27_Synchrotron_0 0.0000041359(34) 0.9533183127844946(0.000220908833044787442)
+CoFe2O4_Synchrotron_0 0.000008907(43) 0.04668168721550537(0.000220908833044787442)
+
+_peak.broad_gauss_u 0.0000512(75)
+_peak.broad_gauss_v -0.0000513
+_peak.broad_gauss_w 0.0000130
+_peak.broad_lorentz_x 0.05091(22)
+_peak.broad_lorentz_y 0.001990(61)
+_peak.asym_fcj_1 0.009368(82)
+_peak.asym_fcj_2 0.00341(11)
+_peak.cutoff_fwhm 20
+_peak.type cwl-tch-pseudo-voigt-fcj
+
+_absorption.type cylinder-lobanov
+_absorption.mu_r 0.381
 
 loop_
 _preferred_orientation.structure_id
@@ -51,20 +64,7 @@ _preferred_orientation.index_h
 _preferred_orientation.index_k
 _preferred_orientation.index_l
 _preferred_orientation.march_random_fract
-SrCo2Fe16O27_Synchrotron_0 0.97490() 0 0 1 0
-
-_peak.broad_gauss_u 0.000209()
-_peak.broad_gauss_v -0.000209()
-_peak.broad_gauss_w 0.0000524()
-_peak.broad_lorentz_x 0.05208()
-_peak.broad_lorentz_y 0.001975()
-_peak.asym_fcj_1 0.008373()
-_peak.asym_fcj_2 0.00420()
-_peak.cutoff_fwhm 20
-_peak.type cwl-tch-pseudo-voigt-fcj
-
-_absorption.type cylinder-lobanov
-_absorption.mu_r 0.381
+SrCo2Fe16O27_Synchrotron_0 0.97194(60) 0 0 1 0
 
 _calculator.type crysta
 
