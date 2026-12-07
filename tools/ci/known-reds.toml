@@ -51,13 +51,6 @@ reason = "The magnetic workflow fails its native case or bounded completion chec
 expires = 2026-12-13
 
 [[test]]
-nodeid = "tests/system/app/test_rendered_caption_capitalisation.py::test_actual_rendered_captions_follow_the_capitalisation_rule[single]"
-platforms = ["macOS"]
-owner = "slot B"
-reason = "An Experiment field caption is missing from the rendered panel."
-expires = 2026-12-13
-
-[[test]]
 nodeid = "tests/system/app/test_ui_responsiveness.py::test_actual_watchdog_and_blocking_control[e58-pattern]"
 platforms = ["Linux"]
 owner = "slot B"
