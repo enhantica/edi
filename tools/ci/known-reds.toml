@@ -2,34 +2,6 @@
 # List the platforms where the failure recurs and set a future UTC expiry date.
 
 [[test]]
-nodeid = "tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]"
-platforms = ["Linux", "macOS"]
-owner = "slot B"
-reason = "Dependency popup columns overflow or have incorrect cell margins."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]"
-platforms = ["Linux", "macOS"]
-owner = "slot B"
-reason = "Dependency popup columns overflow or have incorrect cell margins."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/integration/app/test_about_components.py::test_actual_dependency_popup[columns_fit_content:dark]"
-platforms = ["Linux", "macOS"]
-owner = "slot B"
-reason = "Dependency popup columns overflow or have incorrect cell margins."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/integration/app/test_about_components.py::test_actual_dependency_popup[columns_fit_content:light]"
-platforms = ["Linux", "macOS"]
-owner = "slot B"
-reason = "Dependency popup columns overflow or have incorrect cell margins."
-expires = 2026-12-13
-
-[[test]]
 nodeid = "tests/integration/app/test_sequential_pattern_drawing.py::test_current_scan_pattern_is_drawn_without_stale_curve_or_missing_fill[fills]"
 platforms = ["Linux", "macOS"]
 owner = "slot B"
@@ -80,7 +52,7 @@ expires = 2026-12-13
 
 [[test]]
 nodeid = "tests/system/app/test_rendered_caption_capitalisation.py::test_actual_rendered_captions_follow_the_capitalisation_rule[single]"
-platforms = ["Linux", "macOS"]
+platforms = ["macOS"]
 owner = "slot B"
 reason = "An Experiment field caption is missing from the rendered panel."
 expires = 2026-12-13
