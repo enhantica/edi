@@ -239,7 +239,9 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    Y, LorSiz, the correction Y and the Lorentzian size share one law (Y/cos θ), so a pcr cannot keep them apart:
    beside a file a correction Y comes back as Lorentzian size, and without one the size comes back inside Y. The
    split changes and the pattern does not; the FullProf round trip checks that the re-imported pattern equals the
-   exported one. A pcr's refinement code frees what it codes on every term, the crossover law's and the
+   exported one. Each of the CW columns U, X and Y carries at most one refinement direction. If two independent
+   free terms contribute to one column, export names the column and refuses the project. A pcr's refinement
+   code frees what it codes on every term, the crossover law's and the
    corrections included: what a fit can vary lists every engaged crossover term and correction, and a correction the
    file's load clears and the import restores keeps its code.
 9. **GSAS, GSAS-II and MAUD.** GSAS-II `.instprm` is read and written, GSAS `.prm`/`.iparm` and MAUD's "Caglioti

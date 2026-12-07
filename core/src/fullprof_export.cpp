@@ -117,12 +117,16 @@ public:
         return parameter ? field(*parameter, factor) : Field{0.};
     }
 
+    Field profile_sum(Field a, Field b, std::string_view column) const {
+        if (a.code != 0. && b.code != 0. && code_ordinal(a.code) != code_ordinal(b.code)) {
+            unsupported("FullProf " + std::string(column) + " cannot carry two independent refinement directions");
+        }
+        return profile_pair(a, b, 1., 1., 1.)[0];
+    }
+
     std::array<Field, 2> profile_pair(Field a, Field b, double first, double coupled, double second) const {
-        const auto ordinal = [](double code) {
-            return static_cast<std::size_t>(std::floor(std::abs(code) / 10.));
-        };
         const auto shift = [&](double code) {
-            return std::copysign(std::abs(code) - 10. * static_cast<double>(ordinal(code)), code);
+            return std::copysign(std::abs(code) - 10. * static_cast<double>(code_ordinal(code)), code);
         };
         const auto encode = [](std::size_t group, double step) {
             if (step == 0.) {
@@ -135,15 +139,15 @@ public:
             return std::copysign(base + std::abs(step), step);
         };
         double combined = first * shift(a.code);
-        if (a.code != 0. && b.code != 0. && ordinal(a.code) != ordinal(b.code)) {
-            if (group_maximum_.contains(ordinal(a.code)) || group_maximum_.contains(ordinal(b.code))) {
+        if (a.code != 0. && b.code != 0. && code_ordinal(a.code) != code_ordinal(b.code)) {
+            if (group_maximum_.contains(code_ordinal(a.code)) || group_maximum_.contains(code_ordinal(b.code))) {
                 unsupported("two linked native directions contribute to one FullProf profile field");
             }
         } else {
             combined += coupled * shift(b.code);
         }
-        return {{{first * a.value + coupled * b.value, encode(ordinal(a.code != 0. ? a.code : b.code), combined)},
-                 {second * b.value, encode(ordinal(b.code), second * shift(b.code))}}};
+        return {{{first * a.value + coupled * b.value, encode(code_ordinal(a.code != 0. ? a.code : b.code), combined)},
+                 {second * b.value, encode(code_ordinal(b.code), second * shift(b.code))}}};
     }
 
     std::size_t count() const { return count_; }
@@ -157,6 +161,10 @@ public:
     }
 
 private:
+    static std::size_t code_ordinal(double code) {
+        return static_cast<std::size_t>(std::floor(std::abs(code) / 10.));
+    }
+
     std::size_t count_ = 0;
     std::map<const Parameter*, Direction> directions_;
     std::map<std::size_t, double> group_maximum_;
@@ -608,18 +616,21 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
             return file ? field(correction) : field(own);
         };
         const bool tch = bank.npr == 7;
-        const auto u = tch ? codes.profile_pair(term(peak.correction_broad_gauss_u, peak.broad_gauss_u),
-                                                field(peak.broad_gauss_strain), 1., 1., 1.)[0]
+        const auto u = tch ? codes.profile_sum(term(peak.correction_broad_gauss_u, peak.broad_gauss_u),
+                                                field(peak.broad_gauss_strain),
+                                               "U (instrument Gaussian width and sample Gaussian strain)")
                            : field(peak.broad_gauss_u);
-        const auto x = tch ? codes.profile_pair(term(peak.correction_broad_lorentz_x, peak.broad_lorentz_x),
-                                                field(peak.broad_lorentz_strain), 1., 1., 1.)[0]
+        const auto x = tch ? codes.profile_sum(term(peak.correction_broad_lorentz_x, peak.broad_lorentz_x),
+                                                field(peak.broad_lorentz_strain),
+                                               "X (instrument Lorentzian width and sample Lorentzian strain)")
                            : peak.mixing_eta_1 ? field(peak.mixing_eta_1) : field(peak.broad_lorentz_x);
         if (!tch && (value(peak.broad_gauss_size) != 0. || value(peak.broad_gauss_strain) != 0. ||
                      value(peak.broad_lorentz_size) != 0. || value(peak.broad_lorentz_strain) != 0.)) {
             unsupported(bank.model->name.value() + ": FullProf's size and strain columns need the TCH profile");
         }
-        const auto y = tch ? codes.profile_pair(term(peak.correction_broad_lorentz_y, peak.broad_lorentz_y),
-                                                field(peak.broad_lorentz_size), 1., 1., 1.)[0]
+        const auto y = tch ? codes.profile_sum(term(peak.correction_broad_lorentz_y, peak.broad_lorentz_y),
+                                                field(peak.broad_lorentz_size),
+                                               "Y (instrument Lorentzian width and sample Lorentzian size)")
                            : field(peak.broad_lorentz_y);
         std::vector<Field> widths{u, term(peak.correction_broad_gauss_v, peak.broad_gauss_v),
                                   term(peak.correction_broad_gauss_w, peak.broad_gauss_w), x, y,
