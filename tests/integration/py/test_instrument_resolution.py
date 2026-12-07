@@ -637,24 +637,26 @@ def test_cli_sample_fit_keeps_the_native_standard_calibration(tmp_path):
         intensity_meas=np.array(measured.intensity_meas, copy=True),
         intensity_meas_su=np.array(measured.intensity_meas_su, copy=True),
     )
-    sample.experiments.clear()
-    sample.experiments.add(
-        edi.ExperimentFactory.from_cif_path(standard_path / 'experiments' / 'bank.edi')
+    block = gemmi.cif.read_file(str(standard_path / 'experiments' / 'bank.edi')).sole_block()
+    (observations,) = (
+        item
+        for item in block
+        if item.loop is not None and '_data.intensity_meas' in item.loop.tags
     )
+    observations.erase()
+    sample.experiments.clear()
+    sample.experiments.add(edi.ExperimentFactory.from_cif_str(block.as_string()))
     target = sample.experiments['bank']
     assert instrument_values(target) == fitted, (
-        'The standard loaded as an experiment must contain its fitted calibration exactly.'
-    )
-    assert not np.array_equal(target.data.intensity_meas, replacement.intensity_meas), (
-        'The newly loaded experiment must still carry the sharp standard observations.'
+        'The unmeasured experiment must retain the fitted instrument.'
     )
     target.data = replacement
     for field in ('two_theta', 'intensity_meas', 'intensity_meas_su'):
         assert np.array_equal(getattr(target.data, field), getattr(replacement, field)), (
-            f'Replacing the data must install the new sample observations for {field}.'
+            f'First observation loading must install the sample values for {field}.'
         )
     assert instrument_values(target) == fitted, (
-        'Replacing the observations must keep every fitted instrument value exactly.'
+        'Loading the first observations must keep every fitted instrument value.'
     )
     parameters = instrument_parameters(target)
     for parameter in parameters:

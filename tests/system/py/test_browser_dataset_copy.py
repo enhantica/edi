@@ -20,11 +20,10 @@ TestCase {
     function test_copy() {
         verify(Session.createProject("browser_copy", ""), "Create the actual unsaved project");
         const project = Session.project;
+        project.askDataLoadOptions = false;
         verify(project.loadStructure(Probe.referenceUrl("structure.cif")),
                "Load the authored structure");
         verify(project.createExperiment(), "Create the real measured-data target");
-        verify(project.loadDataInto(project.currentExperiment, Probe.referenceUrl("upload/a.xye")),
-               "Load the initial measured template");
         if (SAVED)
             verify(Session.saveAs(Probe.referenceUrl("initial")),
                    "Save the ordinary project first");
@@ -32,7 +31,17 @@ TestCase {
         const beforeMetadata = project.metadataText.text;
         project.loadDatasetFolder(project.currentExperiment, Probe.referenceUrl("upload"), true);
         tryCompare(project, "listingDatasetFolder", false, 5000);
-        verify(project.scan, "Copied folder becomes a real scan: " + project.lastError);
+        tryVerify(() => project.scan || project.dataLoadQuestion.active || !project.loadingData,
+                  5000, "The first dataset read settles");
+        if (project.dataLoadQuestion.active) {
+            const answers = Array.from(project.dataLoadQuestion.essentials)
+                .filter(item => item.present || !item.optional)
+                .map(item => project.dataLoadAnswer(item.item, item.present ? item.value : 1.54));
+            verify(project.applyDataLoad(answers, false, false, false),
+                   "Supply the initial scan's essential instrument values");
+        }
+        tryCompare(project, "scan", true, 5000,
+                   "Copied folder becomes a real scan: " + project.lastError);
         compare(project.path, beforePath, "Copying datasets does not assign a project location");
         compare(project.metadataText.text, beforeMetadata,
                "Dataset copying preserves project metadata");
@@ -48,21 +57,36 @@ RELOAD = """import QtQuick
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
-TestCase {
-    name: "BrowserDatasetReload"
-    when: true
-    function test_reload() {
-        verify(Session.openProject(Probe.referenceUrl("saved")), "Reopen the copied scan project");
-        const project = Session.project;
-        verify(project.scan, "The saved scan retains its dataset declaration");
-        compare(project.missingDataFolder, "", "No uploaded folder is needed after saving");
-        project.scanViews.wanted = true;
-        tryCompare(project.scanViews, "loaded", 2, 5000);
-        compare(project.scanViews.failed, 0,
-               "Both actual copied datasets are independently readable");
-        verify(Session.saveAs(Probe.referenceUrl("resaved")),
-               "A reopened copied scan remains portable");
-        Session.closeProject();
+Item {
+    width: 400
+    height: 240
+    ScanLayer {
+        anchors.fill: parent
+        model: Session.project ? Session.project.scanViews : null
+        active: model !== null
+        mode: "stacked"
+        xMin: 10
+        xMax: 16
+        yMin: -1
+        yMax: 3
+    }
+    TestCase {
+        name: "BrowserDatasetReload"
+        when: true
+        function test_reload() {
+            verify(Session.openProject(Probe.referenceUrl("saved")),
+                   "Reopen the copied scan project");
+            const project = Session.project;
+            verify(project.scan, "The saved scan retains its dataset declaration");
+            compare(project.missingDataFolder, "", "No uploaded folder is needed after saving");
+            project.scanViews.wanted = true;
+            tryCompare(project.scanViews, "loaded", 2, 5000);
+            compare(project.scanViews.failed, 0,
+                   "Both actual copied datasets are independently readable");
+            verify(Session.saveAs(Probe.referenceUrl("resaved")),
+                   "A reopened copied scan remains portable");
+            Session.closeProject();
+        }
     }
 }
 """

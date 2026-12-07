@@ -246,48 +246,32 @@ def evaluate(expression, context=''):
 
 
 def require_availability(text):
-    enabled = property_value(object_id(text, 'loadDataButton'), 'enabled')
-    more_visible = property_value(object_id(text, 'moreButton'), 'visible')
-    created_empty = {'canLoadData': True, 'calculationOnly': True}
-    created_loaded = {'canLoadData': True, 'calculationOnly': False}
-    imported_empty = {'canLoadData': False, 'calculationOnly': True}
-    imported_loaded = {'canLoadData': False, 'calculationOnly': False}
-    contexts = [
-        (False, created_empty, True, True, True),
-        (False, created_loaded, True, True, True),
-        (False, imported_empty, True, True, False),
-        (False, imported_loaded, True, True, False),
-        (False, None, True, True, False),
-        (False, None, False, True, False),
-        (False, None, False, False, False),
-        (True, created_empty, True, True, True),
-        (True, created_loaded, True, True, True),
-        (True, imported_empty, True, True, False),
-        (True, imported_loaded, True, True, False),
-        (True, None, True, True, False),
-    ]
-    groups = [
-        {
-            'scan': scan,
-            'project': {'currentExperiment': experiment, 'canCreateExperiment': can_create}
-            if has_project
-            else None,
-        }
-        for scan, experiment, can_create, has_project, _ in contexts
+    control = object_id(text, 'loadDataButton')
+    enabled = property_value(control, 'enabled')
+    visible = property_value(control, 'visible')
+    cell = object_id(text, 'fileCell')
+    empty = property_value(cell, 'empty')
+    cases = [
+        (False, {'canLoadData': True, 'calculationOnly': True}, True),
+        (False, {'canLoadData': True, 'calculationOnly': False}, False),
+        (False, {'canLoadData': False, 'calculationOnly': True}, False),
+        (False, {'canLoadData': False, 'calculationOnly': False}, False),
+        (False, None, False),
+        (True, {'canLoadData': True, 'calculationOnly': True}, False),
     ]
     program = (
-        'const groups=' + json.dumps(groups) + ';'
-        'const observed=groups.map(group=>{'
-        'const row={experiment:group.project?group.project.currentExperiment:null};'
-        'return [Boolean(' + enabled + '),Boolean(' + more_visible + ')];});'
+        'const cases=' + json.dumps(cases) + ';'
+        'const observed=cases.map(([scan,experiment])=>{'
+        'const group={scan};const row={experiment};'
+        'const fileCell={empty:Boolean(' + empty + ')};'
+        'return Boolean((' + enabled + ')&&(' + visible + '));});'
         'console.log(JSON.stringify(observed));'
     )
-    assert javascript(program) == [
-        [expected, not scan and expected] for scan, *_, expected in contexts
-    ], (
-        'Load data availability: both empty and measured selected experiments follow '
-        'their admitted type in ordinary and scan projects; scan replacement is confirmed '
-        'after selection, while an empty selection requires explicit creation'
+    assert javascript(program) == [expected for *_, expected in cases], (
+        'Load data availability: only an eligible empty row may offer an initial measurement.'
+    )
+    assert not re.search(r'objectName:\s*`experiments\.dataMore\.', text), (
+        'A measured row must not offer a data replacement menu.'
     )
 
 

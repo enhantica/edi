@@ -645,19 +645,17 @@ def project(case, fields, knots):
     fallback = {}
     if knots:
         fallback = native.TOF_WIDTHS | native.TOF_RATES if case.tof else native.CW_TERMS
-    made = native.make_project(
-        native.cif_text(fallback | fields | native.sample_terms(case.tof), knots), tof=case.tof
-    )
-    bank = made.experiments['bank']
     if case.tof:
         difc = case.expected[native.DIFC]
-        axis = np.linspace(0.58 * difc, 1.04 * difc, 640)
-        bank.data = edi.PdTofData(
-            time_of_flight=axis,
-            intensity_meas=np.ones_like(axis),
-            intensity_meas_su=np.ones_like(axis),
-        )
-    return made
+        lo, hi = 0.58 * difc, 1.04 * difc
+        grid = (lo, hi, (hi - lo) / 639)
+    else:
+        grid = native.default_grid(tof=False)
+    return native.make_project(
+        native.cif_text(fallback | fields | native.sample_terms(case.tof), knots),
+        tof=case.tof,
+        grid=grid,
+    )
 
 
 def source_path(root, case):

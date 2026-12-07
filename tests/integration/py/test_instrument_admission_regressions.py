@@ -116,22 +116,23 @@ def test_native_lock_admission_refuses_ineligible_provenance(body, tag, value):
         edi.ExperimentFactory.from_cif_str(HEADER + body + LOCKED + f"'{tag}' {value}\n")
 
 
-def test_instrument_replacement_discards_previous_correction(tmp_path):
+def test_initial_instrument_load_rejects_replacement_of_existing_correction(tmp_path):
     receiver = edi.ExperimentFactory.from_cif_str(
         witness.cif_text(witness.CW_LAW, {})
         + '_instrument_file.name previous.irf\n_peak_correction.broad_gauss_w 0.077\n'
     )
     source = tmp_path / 'replacement.cif'
     source.write_text(witness.cif_text(witness.CW_LAW, {}))
-    receiver.load_instrument_file(str(source))
+    with pytest.raises(witness.ERRORS, match='new experiment'):
+        receiver.load_instrument_file(str(source))
     project = edi.Project(name='replacement')
     project.experiments.clear()
     project.experiments.add(receiver)
     save = tmp_path / 'saved'
     project.save_as(save)
     text = (save / 'experiments/bank.edi').read_text()
-    assert '_peak_correction.broad_gauss_w' not in text, (
-        'An earlier PCR correction must not change the effective width of a replacement file.'
+    assert '_peak_correction.broad_gauss_w 0.077' in text, (
+        'A refused replacement must preserve the previous PCR correction.'
     )
 
 

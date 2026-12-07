@@ -240,7 +240,17 @@ def source_text(case):
     return (PHASE + '\n' if case.mixed else '') + cif_text(declared | {SAMPLE: 0.37}, table)
 
 
-def make_project(text, *, tof):
+def default_grid(tof):
+    return (1840, 3056, 4) if tof else (54, 104.96, 0.08)
+
+
+def make_project(text, *, tof, grid=None):
+    if grid is not None:
+        axis_name = 'time_of_flight' if tof else 'two_theta'
+        text += ''.join(
+            f'_data_range.{axis_name}_{key} {value:.12g}\n'
+            for key, value in zip(('min', 'max', 'step'), grid, strict=True)
+        )
     project = edi.Project(name='instrument_source')
     project.experiments.clear()
     project.structures.clear()
@@ -248,6 +258,8 @@ def make_project(text, *, tof):
     bank = edi.ExperimentFactory.from_cif_str(text)
     project.experiments.add(bank)
     bank.linked_structures.create(structure_id='phase', scale=1)
+    if grid is not None:
+        return project
     if tof:
         axis = np.arange(1840.0, 3060.0, 4)
         bank.data = edi.PdTofData(
@@ -266,27 +278,17 @@ def make_project(text, *, tof):
 def stage(root, case):
     root.mkdir(exist_ok=True, parents=True)
     (root / 'source.cif').write_text(source_text(case))
-    fields, knots, inactive = PROFILES[case.target]
+    target = (
+        ('tof-law' if case.tof else 'cw-law') if case.target.endswith('-table') else case.target
+    )
+    fields, knots, inactive = PROFILES[target]
     old = (
         {DIFC: 3000, TOF_ZERO: '8()'}
         if case.tof
         else {WAVELENGTH: 1, SECOND: 1.06, RATIO: 0.4, CW_ZERO: '0.125()'}
     )
     text = cif_text(inactive | fields | sample_terms(case.tof) | old, knots)
-    if case.locked:
-        held = DIFC if case.tof else WAVELENGTH
-        previous = {held: old[held]}
-        if case.target == 'cw-law':
-            previous[WIDTH] = fields[WIDTH]
-        if case.target == 'tof-law':
-            previous[QUADRATIC] = fields[QUADRATIC]
-        text += (
-            '_instrument_file.name original.irf\n_instrument_file.format fullprof\n'
-            '_instrument_file.locked yes\nloop_\n_instrument_file_item.tag\n'
-            '_instrument_file_item.value\n'
-            + ''.join(f"'{tag}' {value}\n" for tag, value in previous.items())
-        )
-    project = make_project(text, tof=case.tof)
+    project = make_project(text, tof=case.tof, grid=default_grid(case.tof))
     profile(project)
     project.save_as(root / 'before')
     return project
@@ -356,7 +358,9 @@ def assert_replaced(case, accepted, error, before, after):
         )
     assert_source_locks(case, bank, block, fields)
     expected = make_project(
-        cif_text(inactive | fields | sample_terms(case.tof), knots), tof=case.tof
+        cif_text(inactive | fields | sample_terms(case.tof), knots),
+        tof=case.tof,
+        grid=default_grid(case.tof),
     )
     reference = profile(expected)
     original = profile(edi.Project.load(before))
