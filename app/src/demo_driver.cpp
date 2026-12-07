@@ -432,8 +432,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"magnetic-multik-ho-05-pinned-card",
                           {"magnetic.node.0.pin", "magnetic.node.0.card", "hover:magnetic.node.1.card"}});
         steps_.push_back({"magnetic-multik-ho-06-mode-rows",
-                          {"magnetic.startMoments", "choose:chosen order only", "magnetic.add",
-                           "wait:chart.findK.openStructure", "chart.findK.openStructure", structure, basic,
+                          {"magnetic.startMoments", "choose:chosen order only", "magnetic.add", structure, basic,
                            "wait:group.iso_magneticmode", "reveal:group.iso_magneticmode",
                            "expand:group.iso_magneticmode", "wait:symmetryModes.list",
                            "assert-table:symmetryModes.list"}});
