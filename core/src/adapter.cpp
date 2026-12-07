@@ -3676,6 +3676,30 @@ InstrumentPreset experiment_calibration(const BraggPdExperiment& experiment) {
     return known;
 }
 
+void convert_pending_axis(ExperimentBase& experiment) {
+    if (experiment.pending_axis.empty()) return;
+    auto* powder = dynamic_cast<BraggPdExperiment*>(&experiment);
+    if (powder == nullptr || !powder->data) throw std::invalid_argument("no pattern waits for its axis");
+    nexus::Layout layout;
+    layout.kind = experiment.pending_axis == "Q" ? nexus::Axis::Q : nexus::Axis::DSpacing;
+    layout.units = layout.kind == nexus::Axis::Q ? "1/Angstrom" : "Angstrom";
+    layout.axis = experiment.data_file.empty() ? std::string("the file's axis") : experiment.data_file + "'s axis";
+    const BeamModeEnum mode = powder->effective_beam_mode();
+    const bool cw = mode == BeamModeEnum::CONSTANT_WAVELENGTH;
+    PdDataBase& data = *powder->data;
+    const std::optional<std::vector<double>>& x = cw ? data.two_theta : data.time_of_flight;
+    if (!x) throw std::invalid_argument("no pattern waits for its axis");
+    nexus::Rows rows;
+    rows.x = *x;
+    rows.y = static_cast<const std::vector<double>&>(data.intensity_meas);
+    rows.sigma = static_cast<const std::vector<double>&>(data.intensity_meas_su);
+    to_experiment_axis(layout, experiment_calibration(*powder), mode, rows);
+    (cw ? data.two_theta : data.time_of_flight) = std::move(rows.x);
+    data.intensity_meas = std::move(rows.y);
+    data.intensity_meas_su = std::move(rows.sigma);
+    experiment.pending_axis.clear();
+}
+
 DataKind data_kind(const BraggPdExperiment& experiment) {
     return DataKind{experiment.reflections.has_value(), experiment.effective_beam_mode(), experiment_calibration(experiment)};
 }
@@ -3736,13 +3760,19 @@ PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path) {
 // wavelength, at constant wavelength, or time of flight in µs. The file's wavelength or bank calibration presets the
 // instrument. A series gives its first point here; loading it as a series is the scan route.
 PlainDataRows read_nexus_bank(const std::string& path, const nexus::Layout& layout, BeamModeEnum beam_mode,
-                              const InstrumentPreset& known) {
+                              const InstrumentPreset& known, bool defer_axis) {
     {
         const nexus::Metadata metadata = nexus::metadata(path, layout);
         const bool cw = beam_mode == BeamModeEnum::CONSTANT_WAVELENGTH;
         nexus::Rows rows = nexus::read_rows(path, layout, 0);
-        to_experiment_axis(layout, known_calibration(metadata, known), beam_mode, rows);
+        const InstrumentPreset calibration = known_calibration(metadata, known);
+        // Kept in the file's axis for the popup when nothing known converts it (DataKind::defer_axis).
+        const bool convertible = layout.kind == nexus::Axis::TwoTheta || layout.kind == nexus::Axis::TimeOfFlight ||
+                                 (cw ? calibration.wavelength.has_value() : calibration.d_to_tof_linear.has_value());
+        const bool keep = defer_axis && !convertible;
+        if (!keep) to_experiment_axis(layout, calibration, beam_mode, rows);
         PlainDataRows read = plain_rows_of(rows, path);
+        if (keep) read.pending_axis = layout.kind == nexus::Axis::Q ? "Q" : "d";
         if (cw) {
             read.preset.wavelength = metadata.wavelength;
         } else if (metadata.difc) {
@@ -3758,10 +3788,11 @@ PlainDataRows read_nexus_bank(const std::string& path, const nexus::Layout& layo
 
 // A NeXus pattern, or a file's TOF banks: the first bank's pattern holding the others (S7c), each converted to the
 // experiment's axis with its own bank's calibration.
-PlainDataRows read_nexus_pattern(const std::string& path, BeamModeEnum beam_mode, const InstrumentPreset& known) {
+PlainDataRows read_nexus_pattern(const std::string& path, BeamModeEnum beam_mode, const InstrumentPreset& known,
+                                 bool defer_axis) {
     try {
         const std::vector<nexus::Layout> layouts = nexus::bank_layouts(path);
-        PlainDataRows read = read_nexus_bank(path, layouts.front(), beam_mode, known);
+        PlainDataRows read = read_nexus_bank(path, layouts.front(), beam_mode, known, defer_axis);
         if (layouts.size() > 1) {
             if (beam_mode == BeamModeEnum::CONSTANT_WAVELENGTH)
                 throw std::invalid_argument(path + " holds " + std::to_string(layouts.size()) +
@@ -3772,7 +3803,7 @@ PlainDataRows read_nexus_pattern(const std::string& path, BeamModeEnum beam_mode
             };
             read.bank = bank_of(layouts.front());
             for (std::size_t i = 1; i < layouts.size(); ++i) {
-                PlainDataRows next = read_nexus_bank(path, layouts[i], beam_mode, known);
+                PlainDataRows next = read_nexus_bank(path, layouts[i], beam_mode, known, defer_axis);
                 next.bank = bank_of(layouts[i]);
                 read.banks.push_back(std::move(next));
             }
@@ -3790,7 +3821,7 @@ DataFileRead read_data_file(const DataKind& kind, const std::string& reader_path
     read.source_path = source_path;
     read.kind = kind;
     if (!kind.reflections) {
-        read.pattern = nexus::has_hdf5_extension(source_path) ? read_nexus_pattern(reader_path, kind.beam_mode, kind.known)
+        read.pattern = nexus::has_hdf5_extension(source_path) ? read_nexus_pattern(reader_path, kind.beam_mode, kind.known, kind.defer_axis)
                                                               : read_plain_data(reader_path);
         return read;
     }
@@ -3922,6 +3953,7 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
         into.data = std::move(data);
         into.calculation_only = false;
         into.data_file = load.file_name;
+        into.pending_axis = pattern.pending_axis;
         // The instrument values the file gives preset their fields, which stay editable.
         InstrumentBase& instrument = into.instrument;
         const InstrumentPreset& preset = pattern.preset;

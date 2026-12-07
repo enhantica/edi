@@ -4438,6 +4438,9 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     // Whether a data file was loaded into the experiment in this session, so the app lets the user choose its
     // facility and instrument (ADR-0054). Never saved or read: a reopened file states its own description.
     bool description_chosen = false;
+    // A NeXus pattern a load holds in its file's own axis ("Q" or "d") until the load's popup gives the wavelength or
+    // d-to-TOF conversion that turns it into the experiment's x (ADR-0126). Never saved; empty once converted.
+    std::string pending_axis;
     // The automatic background estimate's settings (`_background_estimate`, ADR-0040), each empty until
     // declared: the mode (`manual` or `auto`; empty is manual), the method (`auto`, `arpls`, `snip` or
     // `fabc`; empty is auto), the width, smoothness and point count (empty is derived from the data), the

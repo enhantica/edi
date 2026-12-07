@@ -1678,7 +1678,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // needs (a copied scan's files copied first), then the route's own code runs again here with those reads.
     struct DataReadOrder {
         DataReadOrder(std::string reader_path, std::string source_path, edi::DataKind read_kind)
-            : reader(std::move(reader_path)), source(std::move(source_path)), kind(read_kind) {}
+            : reader(std::move(reader_path)), source(std::move(source_path)), kind(read_kind) {
+            // Every such read ends in the load's popup, which asks for what a NeXus axis conversion lacks.
+            kind.defer_axis = true;
+        }
         std::string reader;  // the file read, the key the second phase asks for
         std::string source;  // the user's file, for its name
         edi::DataKind kind;

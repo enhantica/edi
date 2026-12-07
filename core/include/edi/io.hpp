@@ -497,6 +497,8 @@ struct PlainDataRows {
     // each loaded as its own experiment named `<name>_bank<k>`. Empty otherwise.
     std::string bank{};
     std::vector<PlainDataRows> banks{};
+    // A NeXus axis kept as it is for the popup ("Q" or "d"); empty when converted (DataKind::defer_axis).
+    std::string pending_axis{};
 };
 PlainDataRows read_plain_data(const std::string& path);
 
@@ -542,8 +544,15 @@ struct DataKind {
     // The experiment's wavelength and d-to-TOF conversion, which turn a NeXus Q or d axis into its x when the file
     // gives none (ADR-0130, S7).
     InstrumentPreset known;
+    // The app's load, whose popup asks for what a conversion lacks: a NeXus Q or d axis with neither the file nor the
+    // experiment giving the value that converts it is kept as it is (ExperimentBase::pending_axis) instead of refused.
+    bool defer_axis = false;
 };
 DataKind data_kind(const BraggPdExperiment& experiment);
+/// Turns a pattern a load kept in its file's axis (ExperimentBase::pending_axis) into the experiment's x with the
+/// experiment's own wavelength or d-to-TOF conversion, as a NeXus read does; nothing when none is pending. Throws
+/// naming the value still missing or a point the wavelength does not reach.
+void convert_pending_axis(ExperimentBase& experiment);
 /// The experiment's own wavelength and d-to-TOF conversion, each left empty while it is the start value nobody set
 /// (ADR-0126): what a NeXus axis conversion falls back on.
 InstrumentPreset experiment_calibration(const BraggPdExperiment& experiment);

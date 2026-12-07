@@ -394,6 +394,33 @@ private slots:
         QVERIFY2(!text.contains(QStringLiteral("online_links")), qPrintable(text));
     }
 
+    // A NeXus pattern in Q with no wavelength in the file or the experiment: the load asks for it, then turns Q into
+    // 2θ = 2·asin(Qλ/4π) with the answer (λ = 1.5406 Å, Q = 2 Å⁻¹ → 28.3866°, the closed form).
+    void nexusQAsksForTheWavelength() {
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QVERIFY(project->createExperiment());
+        const int index = static_cast<int>(project->experimentModels().size()) - 1;
+        const QUrl file = QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/app/tests/fixtures/q_no_wavelength.h5"));
+        QCOMPARE(wait_for_load_question(*project, project->loadData(index, file)), LoadWait::asking);
+        const int load = project->startedDataLoad();
+        bool asked = false;
+        for (const DataLoadEssential& value : project->dataLoadQuestion().essentials)
+            asked = asked || value.item == QStringLiteral("instrument.setup_wavelength");
+        QVERIFY(asked);
+        QVERIFY2(project->applyDataLoad({project->dataLoadAnswer(QStringLiteral("instrument.setup_wavelength"), 1.5406)},
+                                        false, false, false),
+                 qPrintable(project->lastError()));
+        QVERIFY2(wait_for_settled(*project, load), qPrintable(project->lastError()));
+        const auto& experiment = *project->project().experiments[static_cast<std::size_t>(index)];
+        QVERIFY(experiment.data.has_value() && experiment.pending_axis.empty());
+        const std::optional<std::vector<double>>& two_theta = experiment.data->two_theta;
+        QVERIFY(two_theta && two_theta->size() == 31);
+        QVERIFY(std::abs((*two_theta)[10] - 28.386610072324036) < 1e-9);
+        QVERIFY(std::abs(two_theta->front() - 14.084019367344904) < 1e-9);
+    }
+
     // What the browser stores or downloads for a place named .h5 is a NeXus project holding the folder's files; any
     // other name gets the .zip (ADR-0130).
     void browserArchiveFollowsThePlaceName() {
