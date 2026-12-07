@@ -3400,12 +3400,13 @@ void DemoDriver::trace_watch() {
         const QJsonObject displayed = trace_state();
         const int selection = displayed.value(QStringLiteral("selection")).toInt();
         QJsonArray frames, presented;
-        // One observation a swap, so the swap's render names one request: a press's first frame comes first (it must
-        // be the first swap after the press); a settled frame waits for the next swap, which checks it again.
+        // A swap belongs to the newest press that reached synchronization. A press replaced before that point
+        // has no first frame of its own.
         FrameWatch* chosen = nullptr;
         bool settling = false;
         for (FrameWatch& watch : frame_watches_) {
-            if (watch.chart && !watch.first) {
+            if (watch.request == navigation_request_ && watch.dataset == selection && watch.chart &&
+                drawn_on_tab(watch.chart) && on_screen(watch.chart) && !watch.first) {
                 chosen = &watch;
                 break;
             }
@@ -3414,7 +3415,8 @@ void DemoDriver::trace_watch() {
         if (chosen == nullptr) {
             for (FrameWatch& watch : frame_watches_) {
                 if (watch.request != navigation_request_ || watch.dataset != selection ||
-                    !watch.chart || !watch.presented || watch.settled || !watch.controller) continue;
+                    !watch.chart || !drawn_on_tab(watch.chart) || !on_screen(watch.chart) ||
+                    !watch.presented || watch.settled || !watch.controller) continue;
                 // Settled: the chart's current upload was made from the selected dataset's data, the series objects
                 // hold that upload now (read back from them), and every measured point they draw is a point of the
                 // selected data as the project holds it. The generation named is the one drawn.
@@ -3433,6 +3435,7 @@ void DemoDriver::trace_watch() {
             FrameWatch& watch = *chosen;
             QJsonObject frame = trace_geometry(watch.chart);
             frame.insert(QStringLiteral("request"), watch.request);
+            frame.insert(QStringLiteral("dataset"), watch.dataset);
             if (!settling) {
                 watch.first = true;
                 frame.insert(QStringLiteral("phase"), QStringLiteral("first"));
@@ -3490,10 +3493,10 @@ void DemoDriver::trace_watch() {
 }
 
 QJsonObject DemoDriver::trace_geometry(QQuickItem* chart) const {
-    // The pattern chart's three panes and its three axes (their titles), each a scene rectangle and whether it shows.
+    // The pane and title slots have fixed layout. Record the text separately because series change the title.
     static const std::pair<const char*, const char*> kEntries[] = {
         {"pattern", "chart.view.main"},  {"bragg", "chart.view.bragg"},      {"residual", "chart.view.residual"},
-        {"x", "chart.title.x"},          {"intensity", "chart.title.y"},     {"residual-axis", "chart.title.residual"}};
+        {"x", "chart.title.x"},          {"intensity", "chart.axis.y"},      {"residual-axis", "chart.axis.residual"}};
     QJsonObject rects, shown;
     for (const auto& [name, object] : kEntries) {
         auto* item = chart->findChild<QQuickItem*>(QString::fromLatin1(object));
@@ -3502,8 +3505,13 @@ QJsonObject DemoDriver::trace_geometry(QQuickItem* chart) const {
         shown.insert(QString::fromLatin1(name),
                      item != nullptr && item->isVisible() && item->opacity() > 0 && r.width() > 0 && r.height() > 0);
     }
+    QJsonObject titles;
+    for (const auto* name : {"chart.title.x", "chart.title.y", "chart.title.residual"}) {
+        if (const auto* label = chart->findChild<QQuickItem*>(QString::fromLatin1(name)))
+            titles.insert(QString::fromLatin1(name), label->property("text").toString());
+    }
     return {{"panes", QJsonArray{"pattern", "bragg", "residual"}}, {"axes", QJsonArray{"x", "intensity", "residual"}},
-            {"geometry", rects}, {"visible", shown}};
+            {"geometry", rects}, {"visible", shown}, {"titles", titles}};
 }
 
 QString DemoDriver::trace_input() {
@@ -3598,10 +3606,10 @@ void DemoDriver::trace_frame() {
     const QString native = trace_native_identity();
     // Only the latest press can claim an upload, even if it returns to a dataset an earlier press selected.
     for (FrameWatch& watch : frame_watches_) {
-        if (watch.request != navigation_request_ || watch.presented || !watch.controller ||
+        if (watch.request != navigation_request_ || watch.settled || !watch.controller ||
             watch.dataset < 0 || selection != watch.dataset) continue;
         if (watch.native.isEmpty()) watch.native = native;
-        if (!watch.native.isEmpty() && watch.controller->traceGeneration() > watch.base &&
+        if (!watch.presented && !watch.native.isEmpty() && watch.controller->traceGeneration() > watch.base &&
             watch.controller->traceIdentity() == watch.native && !watch.controller->traceUploadIdentity().isEmpty()) {
             watch.presented = true;
             watch.generation = watch.controller->traceGeneration();
@@ -3612,7 +3620,10 @@ void DemoDriver::trace_frame() {
                                   {"upload_identity", watch.upload}};
             EDI_UI_TRACE("presented", watch.presentation);
         }
-        if (watch.presented && !watch.settled && watch.controller) trace_expect(watch);
+        if (watch.presented && watch.controller->traceIdentity() == watch.native) {
+            trace_expect(watch);
+            if (!watch.first) window_.requestUpdate();
+        }
     }
     // The steps' actions, in order: each writes its state, its publication and then the step, once the native state
     // shows what it asked for.
