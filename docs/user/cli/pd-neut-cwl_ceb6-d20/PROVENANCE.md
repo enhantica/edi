@@ -75,8 +75,8 @@ on Ce_1 and Ce_2, respectively. FullProf gives Rwp 3.97% and reduced χ² 2.41. 
 outside the excluded regions.
 
 The replay command was `crysta fit <case project> --verbosity full --stream` using the two
-stored amplitudes and the fixed scale. Only the amplitude and profile references, Rwp and point
-count are checked in `expected.json`.
+stored amplitudes and the fixed scale. The checked quantities in `expected.json` are the two amplitudes, η, Rwp,
+the number of fitted points and the number of free parameters.
 
 ## Files (sha256)
 
