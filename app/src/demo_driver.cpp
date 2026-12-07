@@ -438,6 +438,29 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
               "wait-hidden:magnetic.add", structure, basic, "wait:group.parent_propagation_vector",
               "reveal:group.parent_propagation_vector", "expand:group.parent_propagation_vector",
               "wait:propagationVectors.list", "assert-table:propagationVectors.list"}});
+        if (qEnvironmentVariableIsSet("EDI_DEMO_MAGNETIC_MODE_TABLE")) {
+            steps_.push_back({"magnetic-multik-ho-07-mode-support",
+                              {"wait:group.iso_magneticmode", "reveal:group.iso_magneticmode",
+                               "expand:group.iso_magneticmode", "assert-table:symmetryModes.list",
+                               "wait:symmetryMode.k.1", "wait-enabled:symmetryMode.amplitude.1"}});
+        }
+        if (only.startsWith(QLatin1String("magnetic-multik-file-"))) {
+            const QString parent = qEnvironmentVariable("EDI_DEMO_MAGNETIC_PARENT_CIF");
+            const QString child = qEnvironmentVariable("EDI_DEMO_MAGNETIC_CHILD_CIF");
+            steps_.push_back(
+                {"magnetic-multik-file-01-tools",
+                 startMagnetic +
+                     QStringList{
+                         "open-project:" + qEnvironmentVariable("EDI_DEMO_MAGNETIC_FILE_PROJECT"),
+                         structure, "load-structure:" + parent, "load-structure:" + child,
+                         "sideBar.tab.tools", "expand:group.magnetic_analysis",
+                         "wait-enabled:spaceGroup.magneticAnalysis", "spaceGroup.magneticAnalysis",
+                         "wait:magnetic.kChip.1", "wait:magnetic.node.0.card"}});
+            steps_.push_back(
+                {"magnetic-multik-file-02-kind",
+                 {"magnetic.cancel", "wait-hidden:magnetic.cancel", basic, "structures.kind.1",
+                  "choose:Magnetic", "wait:magnetic.kChip.1", "wait:magnetic.node.0.card"}});
+        }
         steps_.push_back({"magnetic-multik-nio-01-all-four-arms",
                           openMagnetic("EDI_DEMO_MAGNETIC_PROJECT_NIO", "L (1/2, 1/2, 1/2)")
                               + QStringList{"magnetic.arms", "choose:all", "wait:magnetic.kChip.3",
@@ -6241,6 +6264,18 @@ bool DemoDriver::perform(const QString& action) {
             return false;
         }
         return true;
+    }
+    if (action.startsWith(QLatin1String("load-structure:"))) {
+        QQmlEngine* engine = qmlEngine(window_.contentItem());
+        auto* session =
+            engine ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
+        const QString path = action.mid(QStringLiteral("load-structure:").size());
+        if (session != nullptr && session->project() != nullptr &&
+            session->project()->loadStructure(QUrl::fromLocalFile(path))) {
+            return true;
+        }
+        fail(QStringLiteral("step %1: could not load %2").arg(steps_[current_].image, path));
+        return false;
     }
     if (action.startsWith(QLatin1String("save-as:")) || action.startsWith(QLatin1String("open-project:"))) {
         QQmlEngine* engine = qmlEngine(window_.contentItem());
