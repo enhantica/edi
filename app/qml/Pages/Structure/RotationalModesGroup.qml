@@ -8,8 +8,7 @@ import EasyApplication.Gui.Components as EaComponents
 
 import edi.app
 
-// The rotational modes an ISODISTORT file gave the structure, read-only: edi has no rigid-unit model for them to move,
-// so the structure stays atom-based and they are listed as the file wrote them, each with its label and amplitude.
+// A Mode-based structure's imported rotational modes, with their amplitudes held as the file wrote them.
 Column {
     id: group
 
@@ -22,7 +21,8 @@ Column {
         defaultInfoText: qsTr("No rotational mode")
         sourceModel: group.structure ? group.structure.rotationalModes : []
 
-        columnKinds: ["index", "name", "short"]
+        columnKinds: ["index", "name", "value"]
+        spreadColumns: [1, 2]
 
         header: EaComponents.ListViewHeader {
             EaComponents.ListViewLabel {
@@ -48,7 +48,7 @@ Column {
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignHCenter
                 marksCurrentRow: true
-                text: row.modelData.number !== "" ? row.modelData.number : row.index + 1
+                text: row.index + 1
             }
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight

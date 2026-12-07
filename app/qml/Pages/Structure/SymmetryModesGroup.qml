@@ -62,7 +62,8 @@ Column {
         defaultInfoText: group.modes && group.modes.refusal !== "" ? group.modes.refusal : qsTr("No symmetry mode")
         sourceModel: group.modes
 
-        columnKinds: ["index", "name", "short", "short", "short", "control"]
+        columnKinds: ["index", "name", "short", "short", "value", "control"]
+        spreadColumns: [1, 2, 3, 4]
 
         header: EaComponents.ListViewHeader {
             EaComponents.ListViewLabel {
@@ -113,14 +114,13 @@ Column {
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignHCenter
                 marksCurrentRow: true
-                text: row.irrepRow ? "" : row.index + 1
+                text: row.index + 1
             }
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignLeft
                 objectName: `symmetryMode.name.${row.index}`
-                // An irrep row names the irrep and its direction; a mode its short name, indented under it.
-                text: row.irrepRow ? `${IrrepLabels.display(row.irrep)} ${row.direction}` : ` ${row.mode}`
+                text: row.irrepRow ? `${IrrepLabels.display(row.irrep)} ${row.direction}` : row.mode
                 font.bold: row.irrepRow
                 ToolTip.text: row.irrepRow ? qsTr("The irrep and its order-parameter direction; the amplitude is the total over its modes") : row.fullName
             }
