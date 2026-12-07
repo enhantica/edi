@@ -30,6 +30,7 @@ Column {
         const parentGroup = structure ? structure.parentGroup.name_h_m_alt : "";
         return parentGroup !== "" ? qsTr("%1 parent record").arg(parentGroup) : qsTr("Parent record");
     }
+    readonly property string chooseParent: qsTr("Choose parent")
     readonly property var parentChoices: {
         const out = [null];
         const count = project ? project.structures.count : 0;
@@ -63,7 +64,7 @@ Column {
             font.family: EaStyle.Fonts.fontFamily
             font.pixelSize: EaStyle.Sizes.fontPixelSize
         }
-        columnKinds: ["index", "text", selectorWidth(group.descriptions), selectorWidth(group.parents)]
+        columnKinds: ["index", "text", selectorWidth(group.descriptions), selectorWidth(group.parents.concat(group.chooseParent))]
 
         header: EaComponents.ListViewHeader {
             EaComponents.ListViewLabel {
@@ -144,6 +145,7 @@ Column {
                     anchors.verticalCenter: parent.verticalCenter
                     model: group.parents
                     currentIndex: row.parentIndex
+                    displayText: row.parentIndex < 0 ? group.chooseParent : currentText
                     ToolTip.text: qsTr("The reference the amplitudes are measured from: the parent record's undistorted positions and averaged cell, or another structure in the parent's cell and group")
                     onActivated: index => {
                         currentIndex = Qt.binding(() => row.parentIndex);

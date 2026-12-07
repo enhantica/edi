@@ -4543,7 +4543,7 @@
     {
       "member": "Structure::mode_identity",
       "type": "crysta::RowToken",
-      "not_storage": "the identity of a structure in a session, kept for Undo and never saved"
+      "not_storage": "session identity retained for Undo"
     },
     {
       "member": "Structure::mode_parents",
