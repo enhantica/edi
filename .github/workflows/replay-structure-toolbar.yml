@@ -1,0 +1,76 @@
+name: Replay saved structure toolbar state
+
+on:
+  push:
+    branches: [fix-kr-startup-toolbar]
+    paths:
+      - .github/workflows/replay-structure-toolbar.yml
+      - app/**
+      - core/**
+      - lib/**
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  toolbar:
+    name: Saved structure toolbar state · Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CRYSTA_SDK_ARCHIVES: ${{ github.workspace }}/crysta-sdk-archives
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup-pixi
+        with:
+          environments: app
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: '47943900106'
+          name: edi-crysta-sdk-linux-64
+          path: crysta-sdk-archives
+      - name: Build Qt Quick Test host
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: '4'
+          EDI_APP_TARGETS: edi_app_tests
+          EDI_WERROR: 'ON'
+        run: pixi run -e app --skip-deps app-build
+      - name: Install Xvfb when absent
+        run: |
+          if ! command -v xvfb-run >/dev/null || ! command -v xauth >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y xvfb xauth
+          fi
+      - id: current
+        name: Run both dev cases and report the native failure
+        run: |
+          if xvfb-run -a pixi run -e app --skip-deps python -m pytest --noconftest \
+            -o addopts= -p no:tools.ci.known_reds -vv --tb=no \
+            'tests/integration/app/test_structure_toolbar.py::test_structure_toolbar_saved_state[off]' \
+            'tests/integration/app/test_structure_toolbar.py::test_structure_toolbar_saved_state[on]'; then
+            exit 0
+          fi
+          xvfb-run -a pixi run -e app --skip-deps bash tools/ci/app-test.sh \
+            -input tests/unit/app/tst_structure_scan_views.qml -o -,txt \
+            StructureScanViews::test_structure_toolbar_toggle_and_saved_state:off \
+            StructureScanViews::test_structure_toolbar_toggle_and_saved_state:on || true
+          exit 1
+      - name: Check out the existing visible-chart test revision
+        if: ${{ !cancelled() && steps.current.outcome == 'failure' }}
+        uses: actions/checkout@v5
+        with:
+          ref: 73cbbe612df52f0e9419ab71e3dfd39859e52fc1
+          path: toolbar-test-revision
+      - name: Replay the existing test revision against the same binary
+        if: ${{ !cancelled() && steps.current.outcome == 'failure' }}
+        run: |
+          pixi run -e app --skip-deps bash -ec '
+            export EDI_APP_TEST_RUNNER="$GITHUB_WORKSPACE/build/app/app/edi_app_tests"
+            cd "$GITHUB_WORKSPACE/toolbar-test-revision"
+            xvfb-run -a python -m pytest --noconftest \
+              -o addopts= -p no:tools.ci.known_reds -vv --tb=no \
+              "tests/integration/app/test_structure_toolbar.py::test_structure_toolbar_saved_state[off]" \
+              "tests/integration/app/test_structure_toolbar.py::test_structure_toolbar_saved_state[on]"
+          '
