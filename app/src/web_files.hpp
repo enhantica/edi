@@ -66,8 +66,8 @@ class WebFiles : public QObject {
     // The project archive a place named `name` holds: a NeXus project when the name ends in .h5 (ADR-0130), else `pack`'s
     // .zip. Throws the core's IoError.
     static QByteArray packAs(const QString& directory, const QString& name);
-    // In the browser, refuses (the core's IoError) when a member a stored or saved copy of `directory` holds is
-    // larger than the web app reads whole, before any of it is read; elsewhere it does nothing.
+    // In the browser, refuses (the core's IoError) when a member a stored or saved copy of `directory` holds, or all of
+    // them together, is larger than the web app reads whole, before any of it is read; elsewhere it does nothing.
     static void requireMembersBounded(const QString& directory);
     // An archive of the given files, each stored under its path (e.g. reports/<name>.html), in the order given.
     static QByteArray packFiles(const QList<QPair<QString, QByteArray>>& files);

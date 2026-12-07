@@ -1146,6 +1146,13 @@ void WebStorage::publishUntitled(const QString& untitledKey, quint64 op, const Q
         answer(answer_of(json));
     }));
     checks_.insert(job, std::move(check));
+    // Staged whole like a stored copy, so held to the same bound, each member and all together.
+    try {
+        WebFiles::requireMembersBounded(folder);
+    } catch (const std::exception& error) {
+        finish(job, refusal(QString::fromUtf8(error.what())));
+        return;
+    }
     const QDir root(folder);
     QDirIterator files(folder, QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
     while (files.hasNext()) {
