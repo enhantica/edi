@@ -63,7 +63,7 @@ differently and why.
 | --- | --- | --- |
 | [Joint fit: PbSO₄, neutron and X-ray](pd-neut-xray-cwl_pbso4-d1a-lab/index.md) | PbSO₄ [Pnma] · D1A @ ILL and laboratory X-ray | [pd-neut-xray-cwl_pbso4-d1a-lab](../tutorials/pd-neut-xray-cwl_pbso4-d1a-lab.ipynb) |
 
-[Joint refinement of SrCo₂Fe₁₆O₂₇](pd-neut-tof-xray-cwl_srco2fe16o27-superhrpd/index.md)
+[Joint refinement of SrCo₂Fe₁₆O₂₇](../guides/srco2fe16o27-joint-refinement/index.md)
 builds the project from the SuperHRPD and synchrotron patterns in the published supplement.
 
 ## Scans

@@ -23,8 +23,8 @@ SEED = (
     Path(__file__).resolve().parents[2]
     / 'docs'
     / 'user'
-    / 'cli'
-    / 'pd-neut-tof-xray-cwl_srco2fe16o27-superhrpd'
+    / 'guides'
+    / 'srco2fe16o27-joint-refinement'
     / 'seed'
 )
 
