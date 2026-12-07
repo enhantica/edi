@@ -119,6 +119,11 @@ without computing any of them itself.
   keeps the parent's link disabled, and carries a March-Dollase texture row with its axis in the child's basis. A
   texture axis component above 1000, a child that cannot be built, or a link to a single-crystal experiment refuses
   the whole Add, naming the reason.
+- **Magnetic analysis toolbar.** The first line holds the structure and sites, a read-only cell field for the
+  selected vectors, and the arms selector and vector fields together with Remove and Add at the end. A single
+  vector uses `k`. A set names its fields `k1`, `k2`, and so on. Every special-point field includes its star
+  letter. The second line holds the levels, net moment, isotropy and starting-moment controls, followed by the
+  graph/list toggle. The parent grey group card shows two lines.
 - **The irreps on the cards** (2026-11-30, the owner's direction of the same day). Every card of the magnetic popup
   carries a third line: the irrep of the little group on the arm ±k and the order-parameter direction (`mΓ1⁺ (a)`)
   the group is the isotropy subgroup of, or, greyed, why it is none: the irreps it needs together (`needs mΓ5⁺ ⊕ mΓ7⁺`), the one it sits inside, or the missing arm by name (`only with k2`). A coupled order parameter puts each

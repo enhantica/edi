@@ -275,9 +275,9 @@ Flickable {
         }
         return Math.ceil(Math.max(EaStyle.Sizes.fontPixelSize * 6, widest) + 2 * cardPadding + 2);
     }
-    // As tall as its two lines with the left padding above the capitals and below the lowest descender, so all four
-    // inner paddings read the same (owner, 2026-11-28).
-    readonly property int nodeHeight: Math.ceil(cardMargin + nameMetrics.height + cardSpacing + lineMetrics.height + cardSpacing + lineMetrics.height + cardPadding)
+    readonly property real twoLineHeight: cardMargin + nameMetrics.height + cardSpacing + lineMetrics.height + cardPadding
+    readonly property int rootHeight: Math.ceil(twoLineHeight)
+    readonly property int nodeHeight: Math.ceil(twoLineHeight + cardSpacing + lineMetrics.height)
     // About twice the earlier spacing between cards, in the font's units as the app's other spacings.
     readonly property int gap: Math.round(EaStyle.Sizes.fontPixelSize * 1.4)
     readonly property int headerHeight: Math.round(EaStyle.Sizes.fontPixelSize * 2)
@@ -358,7 +358,7 @@ Flickable {
     // Each level's top, its header first and its cards in lines of perLine.
     readonly property var levelTops: {
         const out = [];
-        let y = gap + (rootShown ? headerHeight + nodeHeight + levelGap : 0);
+        let y = gap + (rootShown ? headerHeight + rootHeight + levelGap : 0);
         for (const level of levels) {
             out.push(y);
             // The same edge-routing band below every level as below the parent's card (owner, 2026-11-29).
@@ -380,12 +380,12 @@ Flickable {
     // across to the gap left of the child's column, down that gap to the child's middle and onto its left side (owner,
     // 2026-11-27: shorter lines), so no edge crosses a card.
     function route(i, j) {
-        return routeFrom(positionOf(i), j);
+        return routeFrom(positionOf(i), nodeHeight, j);
     }
     readonly property point rootPosition: Qt.point(gap, gap + headerHeight)
     // The maximal groups shown, which the parent's card has an edge to.
     readonly property var maximalShown: levels.length > 0 ? levels[0].filter(i => Math.max(1, nodes[i].row) === 1) : []
-    function routeFrom(from, j) {
+    function routeFrom(from, fromHeight, j) {
         const to = positionOf(j);
         let top = to.y;
         for (let l = 0; l < levels.length; ++l)
@@ -396,7 +396,7 @@ Flickable {
         const lane = Math.round(to.x - gap / 2);
         const middle = Math.round(to.y + nodeHeight / 2);
         const down = Math.round(from.x + nodeWidth / 2);
-        return [Qt.point(down, from.y + nodeHeight), Qt.point(down, band), Qt.point(lane, band), Qt.point(lane, middle), Qt.point(to.x, middle)];
+        return [Qt.point(down, from.y + fromHeight), Qt.point(down, band), Qt.point(lane, band), Qt.point(lane, middle), Qt.point(to.x, middle)];
     }
     // The shown card's whole lineage (owner, 2026-11-27): every ancestor up to the maximal level and every descendant
     // down to the last, each as a set of node indices, the card itself in both.
@@ -492,7 +492,7 @@ Flickable {
         delegate: Shape {
             id: rootEdge
             required property int modelData
-            readonly property var corners: graph.routeFrom(graph.rootPosition, modelData)
+            readonly property var corners: graph.routeFrom(graph.rootPosition, graph.rootHeight, modelData)
             visible: graph.shownNode >= 0 && graph.ancestors[modelData] === true
             z: -1
             preferredRendererType: Shape.CurveRenderer
@@ -515,7 +515,7 @@ Flickable {
         x: graph.rootPosition.x
         y: graph.rootPosition.y
         width: graph.nodeWidth
-        height: graph.nodeHeight
+        height: graph.rootHeight
         radius: 2
         color: EaStyle.Colors.chartBackground
         // In the shown lineage it takes the accent border its relatives take.

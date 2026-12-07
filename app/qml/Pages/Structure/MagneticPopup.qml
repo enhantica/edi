@@ -75,20 +75,8 @@ AppDialog {
     // As tall as its content, up to the height that keeps the navigation bar and the status bar clear, centred as the
     // app's other dialogs are.
     readonly property real maximumHeight: parent ? parent.height - 2 * (EaStyle.Sizes.appBarHeight + EaStyle.Sizes.fontPixelSize) : AppSizes.unit * 57
-    // As wide as the card grid with the dialog's padding on both sides, so the space right of the last column equals
-    // the space left of the first (owner, 2026-11-28 addendum): as many columns as fit in 90 % of the window, and no
-    // more than the widest level holds. The toolbar and the footer take that width.
-    readonly property real widest: (parent ? parent.width * 0.9 : AppSizes.unit * 71) - leftPadding - rightPadding
-    readonly property int levelWidest: Math.max(1, ...graphView.levels.map(level => level.length))
-    // The scroll bar's room beyond what the graph takes from the right padding.
-    readonly property real barExtra: Math.max(0, graphView.scrollBarReserve - graphView.scrollRoom)
-    readonly property int columns: Math.max(1, Math.min(levelWidest, Math.floor((widest - barExtra + graphView.gap) / (graphView.nodeWidth + graphView.gap))))
-    // Never narrower than the toolbar's one row or the footer's two button rows side by side, so neither
-    // overlaps nor wraps while the window has room; at most the window less a margin, where the toolbar then wraps.
-    // The graph's columns fit in what is left.
-    readonly property real footerWidth: selectionActions.implicitWidth + actions.implicitWidth + EaStyle.Sizes.fontPixelSize * 2
-    readonly property real gridWidth: columns * graphView.nodeWidth + (columns - 1) * graphView.gap
-    width: Math.round(Math.min(Math.max(gridWidth + barExtra, footerWidth, toolbar.rowWidth, viewRow.rowWidth) + leftPadding + rightPadding, parent ? parent.width - 2 * EaStyle.Sizes.fontPixelSize : AppSizes.unit * 71))
+    // Keep the input controls anchored when adding a vector changes the number of cards.
+    width: Math.round(parent ? parent.width * 0.9 : AppSizes.unit * 71)
     contentHeight: content.implicitHeight
     height: Math.round(Math.min(maximumHeight, implicitHeight))
     // Measure the list's room from fixed content. The list's fitted height helps size the dialog itself.
@@ -115,6 +103,21 @@ AppDialog {
     // The arms of k's star, k first, one per ±k: what + k and arms: choose from. One entry when k is alone in its star.
     readonly property var starArms: project !== null && structureIndex >= 0 ? project.magneticArms(structureIndex, k) : []
     readonly property string k: kIndex >= 0 && kIndex < presets.length ? presets[kIndex].k : [0, 1, 2].map(i => kFields.itemAt(i) ? (kFields.itemAt(i) as EaElements.TextField).text : "0").join(",")
+
+    function vectorLabel(arm, equivalentArms) {
+        const preset = presets.find(p => p.k === arm) ?? presets.find(p => equivalentArms.indexOf(p.k) >= 0);
+        const coordinates = `(${arm.split(",").join(", ")})`;
+        return preset?.label ? `${preset.label} ${coordinates}` : coordinates;
+    }
+    function vectorField(index, label) {
+        if (members.length === 1)
+            return qsTr("k: %1").arg(label);
+        return qsTr("k%1: %2").arg(index + 1).arg(label);
+    }
+    readonly property string cellLabel: {
+        const cell = found?.cell ?? (members.length === 1 ? (presets[kIndex]?.cell ?? "") : "");
+        return qsTr("cell: %1").arg(cell ? cell.split(";")[0].split(",").join(", ") : "—");
+    }
 
     function selectable(i) {
         const n = nodes[i];
@@ -343,13 +346,8 @@ AppDialog {
         anchors.fill: parent
         spacing: AppSizes.groupContentSpacing
 
-        // Two toolbar rows of the charts' own boxes and buttons (owner, 2026-11-28, header design B; 2026-12-04, two
-        // rows). The input row changes which groups exist: the structure, the propagation vectors as chips with + k
-        // and arms:, the sites. The view row only filters and shows them: levels, net moment and isotropy, what Add
-        // creates (the starting moments), and Graph or List, in groups the charts' group gap apart. Each row wraps
-        // onto a further line where the dialog is narrower than it, so every control stays in its place in the order
-        // and on screen, whatever the window, the labels, the number of k or of sites.
-        // The toolbar in an item of its height, so its width follows the dialog directly.
+        // The input line groups structure and sites, the cell, and the propagation-vector controls.
+        // The view line groups the filters, starting moments and graph/list controls.
         Item {
             Layout.fillWidth: true
             Layout.preferredHeight: toolbarRows.height
@@ -380,27 +378,8 @@ AppDialog {
                     // The charts' gap between groups (ToolbarLines.groupSpacing), less the spacing around the gap item, on
                     // whole pixels.
                     readonly property real groupGap: Math.round(EaStyle.Sizes.fontPixelSize * 0.5 + 2 * AppSizes.toolbarSpacing - 2 * spacing)
-                    // Its width on one line: every shown control and gap with the spacing between them.
-                    readonly property real rowWidth: {
-                        let total = 0;
-                        let count = 0;
-                        for (const child of children) {
-                            if (!child.visible)
-                                continue;
-                            // A box capped by this toolbar's width counts its natural width, so the cap cannot feed back.
-                            total += child.naturalWidth !== undefined ? child.naturalWidth : child.width;
-                            ++count;
-                        }
-                        return Math.ceil(total + Math.max(0, count - 1) * spacing);
-                    }
-
-                    readonly property var kEntries: popup.presets.map(p => {
-                        const k = p.k.split(",").join(", ");
-                        const named = p.label === "" ? `(${k})` : `${p.label} (${k})`;
-                        return p.cell === undefined || p.cell === "" ? named : `${named} · ${p.cell.split(",").join(", ")}`;
-                    }).concat([qsTr("Other…")])
-                    // Other, closed: the k typed and, once found, its magnetic cell, as a preset shows its own.
-                    readonly property string otherShown: popup.found !== null && popup.kIndex === popup.presets.length ? `(${popup.k.split(",").join(", ")}) · ${popup.found.cell.replace(";0,0,0", "").split(",").join(", ")}` : qsTr("Other…")
+                    readonly property var kEntries: popup.presets.map(p => popup.vectorLabel(p.k, [])).concat([qsTr("Other…")])
+                    readonly property string otherShown: popup.found !== null ? popup.vectorLabel(popup.k, popup.starArms) : qsTr("Other…")
 
                     // Every box of this toolbar is a BoundedToolbarComboBox given at most the dialog's content width, the
                     // toolbar's own, so none is ever wider than the toolbar; a longer label (a typed k) is cut in the middle and the tooltip gives it
@@ -484,15 +463,59 @@ AppDialog {
                         }
                         onActivated: index => popup.chooseStructure(popup.crystals[index].index)
                     }
+                    MagneticSitesBox {
+                        objectName: "magnetic.sites"
+                        allocatedWidth: popup.availableWidth
+                        enabled: !popup.busy
+                        structure: popup.structure
+                        sites: popup.sites
+                        chosen: popup.chosenSites
+                        onToggled: (id, on) => popup.setSite(id, on)
+                    }
+                    Item {
+                        width: toolbar.groupGap
+                        height: 1
+                    }
+                    EaElements.TextField {
+                        id: cellField
+                        objectName: "magnetic.cell"
+                        width: Math.min(popup.availableWidth, Math.ceil(cellMetrics.advanceWidth(text) + leftPadding + rightPadding))
+                        height: AppSizes.toolbarControlSize
+                        readOnly: true
+                        activeFocusOnTab: false
+                        text: popup.cellLabel
+                        FontMetrics {
+                            id: cellMetrics
+                            font: cellField.font
+                        }
+                    }
+                    Item {
+                        width: toolbar.groupGap
+                        height: 1
+                    }
+                    BoundedToolbarComboBox {
+                        id: armsChoice
+                        objectName: "magnetic.arms"
+                        visible: popup.starArms.length > 1
+                        enabled: !popup.busy
+                        allocatedWidth: popup.availableWidth
+                        baseToolTip: qsTr("How many arms of k's star are searched together; all is the whole star")
+                        readonly property var counts: popup.starArms.map((a, i) => i + 1 === popup.starArms.length ? qsTr("all") : String(i + 1))
+                        model: counts
+                        closedTexts: counts.map(c => qsTr("arms: %1").arg(c))
+                        fitShown: true
+                        shownIndex: popup.members.length - 1
+                        onActivated: index => popup.setArmCount(index + 1)
+                    }
                     // The first chip: k, a preset or Other with its three fields. It has no ✕: a search needs one k.
                     BoundedToolbarComboBox {
                         id: kChoice
                         objectName: "magnetic.k"
                         enabled: !popup.busy
                         allocatedWidth: popup.availableWidth
-                        baseToolTip: qsTr("Propagation vector k and its magnetic cell")
+                        baseToolTip: qsTr("First propagation vector")
                         model: toolbar.kEntries
-                        closedTexts: toolbar.kEntries.map((e, i) => qsTr("k: %1").arg(i === popup.presets.length ? toolbar.otherShown : e))
+                        closedTexts: toolbar.kEntries.map((e, i) => popup.vectorField(0, i === popup.presets.length ? toolbar.otherShown : e))
                         fitShown: true
                         shownIndex: popup.kIndex
                         onActivated: index => {
@@ -527,39 +550,39 @@ AppDialog {
                             }
                         }
                     }
-                    // The further arms, one chip each: the k box's look, its list the star's arms, and the app's remove button.
+                    // Each additional field selects one arm from its own star.
                     Repeater {
-                        model: popup.extraArms.length
-                        delegate: Row {
+                        model: popup.extraArms
+                        delegate: BoundedToolbarComboBox {
                             id: chip
                             required property int index
-                            readonly property string arm: popup.extraArms[index] ?? ""
-                            // The chip's own star: k's for an arm of it, another's for a member of a multi search row.
+                            required property string modelData
                             readonly property var arms: {
-                                const own = popup.project !== null && popup.structureIndex >= 0 && arm !== "" ? popup.project.magneticArms(popup.structureIndex, arm) : [];
-                                return own.indexOf(arm) >= 0 ? own : [arm].concat(own);
+                                const own = popup.project !== null && popup.structureIndex >= 0 ? popup.project.magneticArms(popup.structureIndex, modelData) : [];
+                                return own.indexOf(modelData) >= 0 ? own : [modelData].concat(own);
                             }
-                            objectName: `magnetic.kChip.${index + 1}.row`
-                            spacing: 0
-                            BoundedToolbarComboBox {
-                                objectName: `magnetic.kChip.${chip.index + 1}`
-                                enabled: !popup.busy
-                                allocatedWidth: popup.availableWidth
-                                baseToolTip: qsTr("Another propagation vector searched with k: an arm of its star")
-                                model: chip.arms.map(a => `(${a.split(",").join(", ")})`)
-                                closedTexts: chip.arms.map(a => qsTr("k: %1").arg(`(${a.split(",").join(", ")})`))
-                                fitShown: true
-                                shownIndex: chip.arms.indexOf(chip.arm)
-                                onActivated: index => popup.setArm(chip.index, chip.arms[index])
-                            }
-                            ChartToolButton {
-                                objectName: `magnetic.kChip.${chip.index + 1}.remove`
-                                enabled: !popup.busy
-                                fontIcon: "ed:fit-skipped-or-superseded"
-                                toolTip: qsTr("Drop this arm")
-                                onClicked: popup.removeArm(chip.index)
+                            objectName: `magnetic.kChip.${index + 1}`
+                            enabled: !popup.busy
+                            allocatedWidth: popup.availableWidth
+                            baseToolTip: qsTr("Choose an arm of this propagation vector’s star")
+                            model: arms.map(arm => popup.vectorLabel(arm, arms)).concat([qsTr("Remove k%1").arg(index + 1)])
+                            closedTexts: arms.map(arm => popup.vectorField(index + 1, popup.vectorLabel(arm, arms)))
+                            fitShown: true
+                            shownIndex: arms.indexOf(modelData)
+                            onActivated: choice => {
+                                if (choice === arms.length)
+                                    popup.removeArm(index);
+                                else
+                                    popup.setArm(index, arms[choice]);
                             }
                         }
+                    }
+                    ChartToolButton {
+                        objectName: "magnetic.removeK"
+                        enabled: !popup.busy && popup.extraArms.length > 0
+                        fontIcon: "ed:fit-skipped-or-superseded"
+                        toolTip: qsTr("Remove the last propagation vector")
+                        onClicked: popup.removeArm(popup.extraArms.length - 1)
                     }
                     ChartToolButton {
                         objectName: "magnetic.addK"
@@ -567,29 +590,6 @@ AppDialog {
                         fontIcon: "ed:add-an-item"
                         toolTip: qsTr("Add another arm of k's star")
                         onClicked: popup.addArm()
-                    }
-                    BoundedToolbarComboBox {
-                        id: armsChoice
-                        objectName: "magnetic.arms"
-                        visible: popup.starArms.length > 1
-                        enabled: !popup.busy
-                        allocatedWidth: popup.availableWidth
-                        baseToolTip: qsTr("How many arms of k's star are searched together; all is the whole star")
-                        readonly property var counts: popup.starArms.map((a, i) => i + 1 === popup.starArms.length ? qsTr("all") : String(i + 1))
-                        model: counts
-                        closedTexts: counts.map(c => qsTr("arms: %1").arg(c))
-                        fitShown: true
-                        shownIndex: popup.members.length - 1
-                        onActivated: index => popup.setArmCount(index + 1)
-                    }
-                    MagneticSitesBox {
-                        objectName: "magnetic.sites"
-                        allocatedWidth: popup.availableWidth
-                        enabled: !popup.busy
-                        structure: popup.structure
-                        sites: popup.sites
-                        chosen: popup.chosenSites
-                        onToggled: (id, on) => popup.setSite(id, on)
                     }
                 }
                 Flow {
@@ -606,17 +606,6 @@ AppDialog {
                     }
                     onWidthChanged: forceLayout()
                     onShownWidthsChanged: forceLayout()
-                    readonly property real rowWidth: {
-                        let total = 0;
-                        let count = 0;
-                        for (const child of children) {
-                            if (!child.visible)
-                                continue;
-                            total += child.naturalWidth !== undefined ? child.naturalWidth : child.width;
-                            ++count;
-                        }
-                        return Math.ceil(total + Math.max(0, count - 1) * spacing);
-                    }
                     BoundedToolbarComboBox {
                         // Levels, net moment and start filter or set up what a search shows, so they stay open while it runs:
                         // a click on one ends a k edit, which starts the search, and must still open it.
@@ -680,6 +669,24 @@ AppDialog {
                             popup.startMoments = index !== 1;
                         }
                     }
+                    Item {
+                        width: toolbar.groupGap
+                        height: 1
+                    }
+                    ChartToolButton {
+                        objectName: "magnetic.graphView"
+                        fontIcon: "ed:magnetic-graph"
+                        toolTip: qsTr("Graph")
+                        checked: !popup.listMode
+                        onClicked: popup.listMode = false
+                    }
+                    ChartToolButton {
+                        objectName: "magnetic.listView"
+                        fontIcon: "ed:magnetic-list"
+                        toolTip: qsTr("List")
+                        checked: popup.listMode
+                        onClicked: popup.listMode = true
+                    }
                     // The order parameter Add records for each picked card whose group has several (ADR-0143 A6): one box per
                     // card, since an alternative of one group names nothing in another.
                     Repeater {
@@ -706,24 +713,6 @@ AppDialog {
                             }
                         }
                     }
-                    Item {
-                        width: toolbar.groupGap
-                        height: 1
-                    }
-                    ChartToolButton {
-                        objectName: "magnetic.graphView"
-                        fontIcon: "ed:magnetic-graph"
-                        toolTip: qsTr("Graph")
-                        checked: !popup.listMode
-                        onClicked: popup.listMode = false
-                    }
-                    ChartToolButton {
-                        objectName: "magnetic.listView"
-                        fontIcon: "ed:magnetic-list"
-                        toolTip: qsTr("List")
-                        checked: popup.listMode
-                        onClicked: popup.listMode = true
-                    }
                 }
             }
         }
@@ -747,7 +736,7 @@ AppDialog {
             Layout.fillHeight: true
             Layout.minimumHeight: EaStyle.Sizes.fontPixelSize * 8
             // Its content's own height, so the dialog fits what it shows.
-            Layout.preferredHeight: popup.listMode ? (listLoader.item ? listLoader.item.shownHeight : EaStyle.Sizes.tableRowHeight) : graphView.contentHeight
+            Layout.preferredHeight: popup.listMode ? ((listLoader.item as DataTable)?.shownHeight ?? EaStyle.Sizes.tableRowHeight) : graphView.contentHeight
             currentIndex: popup.listMode ? 1 : 0
 
             // The graph's cards and level titles start one gap in, where the edges into the first column run: the
@@ -767,7 +756,7 @@ AppDialog {
                     multipleArms: popup.members.length > 1
                     missingArms: popup.starArms.map((arm, i) => ({
                                 arm,
-                                name: `k${i + 1} (${arm.split(",").join(", ")})`
+                                name: `k${i + 1}`
                             })).filter(item => popup.members.indexOf(item.arm) < 0).map(item => item.name)
                     parentGroup: popup.found ? popup.found.parent : null
                     selected: popup.selected

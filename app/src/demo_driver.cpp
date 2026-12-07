@@ -414,7 +414,8 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                           + QStringList{"wait-fit", structure, info, "expand:group.expanded_atom_site"}});
     if (only.startsWith(QLatin1String("magnetic-multik-"))) {
         const QString theme = qEnvironmentVariable("EDI_DEMO_MAGNETIC_THEME", "light");
-        const QStringList startMagnetic{"resize:1480x800", "platform:" + theme, "theme:" + theme};
+        const QString platform = qEnvironmentVariable("EDI_DEMO_MAGNETIC_PLATFORM", theme);
+        const QStringList startMagnetic{"resize:1480x800", "platform:" + platform, "theme:" + theme};
         const auto openMagnetic = [&](const char* variable, const QString& preset) {
             return startMagnetic + QStringList{"open-project:" + qEnvironmentVariable(variable), structure,
                                                "sideBar.tab.tools", "expand:group.magnetic_analysis",
@@ -422,7 +423,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                                "magnetic.k", "choose:" + preset, "wait:magnetic.node.0.card"};
         };
         steps_.push_back({"magnetic-multik-ho-01-single-arm",
-                          openMagnetic("EDI_DEMO_MAGNETIC_PROJECT_HO", "R (1/2, 0, 1/2) · 2a, b, 2c")});
+                          openMagnetic("EDI_DEMO_MAGNETIC_PROJECT_HO", "R (1/2, 0, 1/2)")});
         steps_.push_back({"magnetic-multik-ho-02-two-arms",
                           {"magnetic.arms", "choose:all", "wait:magnetic.kChip.1", "wait:magnetic.node.0.card"}});
         steps_.push_back({"magnetic-multik-ho-03-list", {"magnetic.listView", "wait:magnetic.row.0"}});
@@ -437,7 +438,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                            "expand:group.iso_magneticmode", "wait:symmetryModes.list",
                            "assert-table:symmetryModes.list"}});
         steps_.push_back({"magnetic-multik-nio-01-all-four-arms",
-                          openMagnetic("EDI_DEMO_MAGNETIC_PROJECT_NIO", "L (1/2, 1/2, 1/2) · 2a, 2b, 2c")
+                          openMagnetic("EDI_DEMO_MAGNETIC_PROJECT_NIO", "L (1/2, 1/2, 1/2)")
                               + QStringList{"magnetic.arms", "choose:all", "wait:magnetic.kChip.3",
                                             "wait:magnetic.node.0.card"}});
         steps_.push_back(
@@ -470,11 +471,29 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         if (only.startsWith(QLatin1String("magnetic-multik-order-"))) {
             steps_.push_back(
                 {"magnetic-multik-order-01-single-arm",
-                 openMagnetic("EDI_DEMO_MAGNETIC_PROJECT_HO", "R (1/2, 0, 1/2) · 2a, b, 2c") +
+                 openMagnetic("EDI_DEMO_MAGNETIC_PROJECT_HO", "R (1/2, 0, 1/2)") +
                      QStringList{"magnetic.levels", "choose:All"}});
             steps_.push_back({"magnetic-multik-order-02-two-arms",
                               {"magnetic.arms", "choose:all", "wait:magnetic.kChip.1",
                                "wait:magnetic.node.0.card"}});
+        }
+        if (only.startsWith(QLatin1String("magnetic-multik-toolbar-"))) {
+            steps_.push_back({"magnetic-multik-toolbar-one-graph",
+                              openMagnetic("EDI_DEMO_MAGNETIC_PROJECT_HO", "R (1/2, 0, 1/2)")});
+            steps_.push_back({"magnetic-multik-toolbar-one-list",
+                              {"magnetic.listView", "wait:magnetic.row.0"}});
+            steps_.push_back({"magnetic-multik-toolbar-one-pinned",
+                              {"magnetic.graphView", "wait:magnetic.node.0.card",
+                               "hover:magnetic.node.0.card", "wait:magnetic.node.0.pin",
+                               "magnetic.node.0.pin", "hover:magnetic.node.1.card"}});
+            steps_.push_back({"magnetic-multik-toolbar-two-graph",
+                              {"magnetic.addK", "wait:magnetic.kChip.1", "wait:magnetic.node.0.card"}});
+            steps_.push_back({"magnetic-multik-toolbar-two-list",
+                              {"magnetic.listView", "wait:magnetic.row.0"}});
+            steps_.push_back({"magnetic-multik-toolbar-two-pinned",
+                              {"magnetic.graphView", "wait:magnetic.node.2.card",
+                               "hover:magnetic.node.2.card", "wait:magnetic.node.2.pin",
+                               "magnetic.node.2.pin", "hover:magnetic.node.3.card"}});
         }
     }
     // The Analysis page's Extra fit groups of a fitted example: the fit result's flags as titled
