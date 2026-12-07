@@ -181,6 +181,81 @@ _atom_site.adp_type
             std::move(requested)};
 }
 
+std::set<std::string> alternative_labels(const std::string& row) {
+    std::istringstream labels(row);
+    std::set<std::string> result;
+    for (std::string label; labels >> label;)
+        if (label.starts_with("m") && label.size() > 2) result.insert(label);
+    return result;
+}
+
+void add_cubic_order(bool gamma) {
+    const auto fixture = std::filesystem::path(__FILE__).parent_path() /
+                         "../../fixtures/magnetic_k_set/gui/cubic_order_choices";
+    auto project = edi::load_project(fixture.string());
+    std::vector<std::string> waves{"1/2,0,0", "0,1/2,0"};
+    if (gamma) waves.push_back("0,0,0");
+    const auto graph = edi::magnetic_candidate_graph(*project.structures[0], waves, {"Fe"}, false);
+    std::set<std::string> first{"mX5+"};
+    std::set<std::string> disjoint{"mX1+", "mX3+"};
+    if (gamma) {
+        first.insert("mGM4+");
+        disjoint.insert("mGM4+");
+    }
+    const std::string bns = gamma ? "12.58" : "12.64";
+    const auto card = std::ranges::find_if(graph.nodes, [&](const auto& node) {
+        return node.bns == bns && std::ranges::any_of(node.isotropy, [&](const auto& row) {
+                   return alternative_labels(row) == first;
+               });
+    });
+    REQUIRE_MESSAGE(card != graph.nodes.end(),
+                    "The analytically specified card carries its first X order alternative");
+    const auto alternative = std::ranges::find_if(
+        card->isotropy, [&](const auto& row) { return alternative_labels(row) == disjoint; });
+    REQUIRE_MESSAGE(alternative != card->isotropy.end(),
+                    "The card also carries the disjoint A1g and A2g choice");
+    const auto index = static_cast<std::size_t>(card - graph.nodes.begin());
+    const auto choice = static_cast<std::size_t>(alternative - card->isotropy.begin());
+    const auto batch =
+        edi::prepare_magnetic_candidates(project, 0, graph, {index}, true, gamma, {choice});
+    REQUIRE_MESSAGE(batch->size() == 1,
+                    "The card's selected primary alternative stages one child");
+    edi::Edit::add_magnetic_candidates(project, batch)();
+    const auto inspect = [&](const edi::Project& model) {
+        const auto text = edi::block_edi_text(model, edi::BlockKind::STRUCTURE, batch->name(0));
+        const auto structure = crysta::structure_from_edi_text(text);
+        CHECK_MESSAGE(structure.magnetic_group->number_bns == bns,
+                      "The chosen direction publishes the analytically identified signed class");
+        std::set<std::string> actual;
+        for (const auto& [id, row] : structure.irrep_rows.get()) {
+            if (row.action == "primary") actual.insert(id.substr(0, id.find('(')));
+            CHECK_MESSAGE(!row.direction.empty(),
+                          "Each primary block carries its graph direction");
+        }
+        CHECK_MESSAGE(actual == disjoint,
+                      "Only the selected disjoint blocks are saved as primary");
+        CHECK_MESSAGE((structure.k_selection->admits == "listed") == gamma,
+                      "Full Add and chosen-order Add preserve their respective admission");
+        return structure.irrep_rows.get();
+    };
+    const auto actual = inspect(project);
+    const auto scratch =
+        std::filesystem::temp_directory_path() /
+        ("edi-cubic-order-" +
+         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    struct Cleanup {
+        std::filesystem::path directory;
+        ~Cleanup() {
+            std::error_code ignored;
+            std::filesystem::remove_all(directory, ignored);
+        }
+    } cleanup{scratch};
+    edi::save_project(project, scratch.string());
+    const auto reopened = edi::load_project(scratch.string());
+    CHECK_MESSAGE(inspect(reopened) == actual,
+                  "The native project reopens with the same signed primary directions");
+}
+
 struct CardRows {
     std::vector<std::pair<std::string, crysta::IrrepRow>> order;
     std::vector<std::string> free;
@@ -394,4 +469,12 @@ TEST_CASE("An invalid disabled second candidate row refuses the whole transactio
         std::exception, "The transaction validates the disabled second row before publishing");
     CHECK_MESSAGE(candidate_snapshot(project) == before,
                   "The disabled-row refusal preserves every structure, link and texture byte");
+}
+
+TEST_CASE("Cubic same-star Add offers a singleton and its disjoint primary choice") {
+    add_cubic_order(false);
+}
+
+TEST_CASE("Cubic Gamma and X Add saves the restricted disjoint primary choice") {
+    add_cubic_order(true);
 }

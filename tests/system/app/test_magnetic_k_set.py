@@ -7,6 +7,8 @@ from tests.integration.app.native_actor import NativeActor
 CASES = [
     'all_l_arms_are_four_distinct_chips',
     'chosen_order_uses_the_existing_start_selector',
+    'cubic_order_choices:same_star',
+    'cubic_order_choices:different_stars',
     'gamma_can_add_a_member_from_another_star',
     'input_and_view_are_two_rendered_rows',
     'two_arms_make_two_chips_and_issue_a_request',
@@ -32,6 +34,7 @@ def actor(request, tmp_path_factory):
         tmp_path_factory.mktemp('magnetic-k-owner'),
         NATIVE_FILE,
         [NATIVE_SELECTORS[name] for name in selected],
+        timeout=75 if any('cubic_order_choices' in name for name in selected) else 20,
     )
     try:
         yield native
