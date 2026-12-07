@@ -1861,12 +1861,22 @@ std::optional<SpaceGroupSettingName> family_setting(const MagneticDescription& m
     }
     return std::nullopt;
 }
+std::vector<std::string> texts(const std::vector<std::pair<std::string, std::string>>& rows) {
+    std::vector<std::string> out;
+    out.reserve(rows.size());
+    for (const auto& row : rows) out.push_back(row.second);
+    return out;
+}
 }  // namespace
 
 bool bns_transform_consistent(const MagneticDescription& magnetic) {
     std::optional<crysta::MagneticSettingTransform> transform;
+    std::string setting_text;
     for (const auto& row : magnetic.transforms) {
-        if (row.second.source == "BNS") transform = crysta::parse_setting_transform(row.second.pp_abc);
+        if (row.second.source == "BNS") {
+            setting_text = row.second.pp_abc;
+            transform = crysta::parse_setting_transform(setting_text);
+        }
     }
     const std::string& bns = magnetic.group.number_bns;
     if (!transform || magnetic.operations.empty() || bns.empty()) {
@@ -1888,6 +1898,15 @@ bool bns_transform_consistent(const MagneticDescription& magnetic) {
     if (const auto [end, error] = std::from_chars(first, last, number);
         error != std::errc() || end != last || number < 1 || number > 230) {
         return false;
+    }
+    // The signed BNS setting can have a different origin from its ordinary family table.
+    try {
+        if (crysta::magnetic_group_verifies(texts(magnetic.operations), texts(magnetic.centerings),
+                                            crysta::magnetic_space_group(bns), setting_text)) {
+            return true;
+        }
+    } catch (const std::invalid_argument&) {
+        // A number outside the magnetic table can still name an operators-only model.
     }
     for (const SpaceGroupSettingName& setting : space_group_settings()) {
         if (setting.it_number != number || setting.setting != 0) continue;
@@ -1927,13 +1946,6 @@ std::set<SignedKey> signed_group(const std::vector<std::string>& operations, con
             out.emplace(operation.rotation, t, operation.theta * shift.theta);
         }
     }
-    return out;
-}
-
-std::vector<std::string> texts(const std::vector<std::pair<std::string, std::string>>& rows) {
-    std::vector<std::string> out;
-    out.reserve(rows.size());
-    for (const auto& row : rows) out.push_back(row.second);
     return out;
 }
 
