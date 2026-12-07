@@ -98,6 +98,12 @@ steps:
 
     head -c 4 lbco.h5 | tail -c 3; echo'
   callouts:
+  - title: Open Get started
+    text: In the sidebar, expand **Get started** if it is closed. It holds **Save project as** and **Load project**.
+    page: project
+    target: group.getStarted
+    tab: basic
+    check: open:group.getStarted
   - title: Open the Save project as menu
     text: Click **Save project as**. The button opens a menu.
     page: project
