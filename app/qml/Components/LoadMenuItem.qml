@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
+import QtQuick.Controls
 
 import EasyApplication.Gui.Animations as EaAnimations
 import EasyApplication.Gui.Style as EaStyle
