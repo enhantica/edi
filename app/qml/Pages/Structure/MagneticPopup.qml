@@ -24,7 +24,7 @@ AppDialog {
     property StructureViewModel structure: null
     // A k to start from (the k-vector popup's choice), else the first preset.
     property string initialK: ""
-    // Several arms of one star to start from (a multi row of the k search): the first is k, the others its chips.
+    // The stored or ranked propagation vectors in their original order.
     property var initialMembers: []
     // After Add the first new structure becomes the Structure page's current one, from either origin; the page shown
     // stays as it is (owner, 2026-11-27).
@@ -96,11 +96,14 @@ AppDialog {
     // The chosen k's place in the list (a preset, or presets.length for Other): the one owner of the choice, which the
     // box shows, the fields follow and every search reads.
     property int kIndex: 0
-    // The further arms of k's star searched with it, in the toolbar's order (its chips after the first).
+    // The propagation vectors after the first, in toolbar order.
     property var extraArms: []
+    property int extraEditIndex: -1
+    property string extraEditText: ""
+    readonly property int primaryArmCount: 1 + extraArms.filter(arm => isPrimaryArm(arm)).length
     // What a search reads: k, then the further arms.
     readonly property var members: [k].concat(extraArms)
-    // The arms of k's star, k first, one per ±k: what + k and arms: choose from. One entry when k is alone in its star.
+    // The arms of the first vector's star, with the selected vector first.
     readonly property var starArms: project !== null && structureIndex >= 0 ? project.magneticArms(structureIndex, k) : []
     readonly property string k: kIndex >= 0 && kIndex < presets.length ? presets[kIndex].k : [0, 1, 2].map(i => kFields.itemAt(i) ? (kFields.itemAt(i) as EaElements.TextField).text : "0").join(",")
 
@@ -181,32 +184,75 @@ AppDialog {
         for (let i = 0; i < 3; ++i)
             (kFields.itemAt(i) as EaElements.TextField).text = parts[i];
     }
-    // arms: n searches k with the next n - 1 arms of its star; + k adds the first arm not yet shown; a chip's ✕ drops
-    // its arm and its box picks another. Each is a new search.
+    function vectorKey(text) {
+        return text.replace(/\s/g, "");
+    }
+    function isPrimaryArm(arm) {
+        const key = vectorKey(arm);
+        return starArms.slice(1).some(candidate => vectorKey(candidate) === key);
+    }
     function setArmCount(n) {
-        extraArms = starArms.slice(1, Math.max(1, n));
+        let remaining = n - 1;
+        const next = extraArms.filter(arm => {
+            if (!isPrimaryArm(arm))
+                return true;
+            if (remaining <= 0)
+                return false;
+            --remaining;
+            return true;
+        });
+        for (const arm of starArms.slice(1))
+            if (remaining > 0 && !next.some(existing => vectorKey(existing) === vectorKey(arm))) {
+                next.push(arm);
+                --remaining;
+            }
+        extraArms = next;
+        extraEditIndex = -1;
         find();
     }
     function addArm() {
-        const next = starArms.slice(1).find(arm => extraArms.indexOf(arm) < 0);
+        const next = starArms.slice(1).find(arm => !extraArms.some(existing => vectorKey(existing) === vectorKey(arm)));
+        const index = extraArms.length;
+        extraArms = extraArms.concat([next ?? ""]);
         if (next === undefined)
-            return;
-        extraArms = extraArms.concat([next]);
-        find();
+            editExtra(index);
+        else
+            find();
     }
     function removeArm(at) {
         const next = extraArms.slice();
         next.splice(at, 1);
         extraArms = next;
+        extraEditIndex = -1;
         find();
     }
     function setArm(at, arm) {
-        if (extraArms[at] === arm || extraArms.indexOf(arm) >= 0 || arm === starArms[0])
+        const key = vectorKey(arm);
+        if (key === vectorKey(k) || extraArms.some((existing, i) => i !== at && vectorKey(existing) === key)) {
+            refusal = qsTr("That propagation vector is already selected.");
             return;
+        }
         const next = extraArms.slice();
         next[at] = arm;
         extraArms = next;
+        extraEditIndex = -1;
         find();
+    }
+    function editExtra(at) {
+        extraEditText = extraArms[at];
+        extraEditIndex = at;
+        invalidateGraph();
+    }
+    function commitExtra(at, text) {
+        const arms = project.magneticArms(structureIndex, text);
+        if (arms.length === 0) {
+            refusal = qsTr("Enter three commensurate propagation-vector components separated by commas.");
+            return;
+        }
+        setArm(at, arms[0]);
+    }
+    function cleanPrimaryDuplicate() {
+        extraArms = extraArms.filter(arm => vectorKey(arm) !== vectorKey(k));
     }
     // The shown graph and selection belong to the k they were found for: switching to Other, or typing a k not yet
     // committed, takes them away at once and ignores any answer still on its way. A k other than the Find k row's
@@ -262,6 +308,12 @@ AppDialog {
         kRow = -1;
         kIndex = 0;
         extraArms = [];
+        extraEditIndex = -1;
+        const stored = project.magneticStoredMembers(index);
+        if (stored.length > 0) {
+            setK(stored[0]);
+            extraArms = stored.slice(1);
+        }
         openedMembers = members.slice();
         graphView.pinned = -1;
         // Every opening starts in the Graph view, where a candidate is chosen by its box.
@@ -284,6 +336,10 @@ AppDialog {
     function find() {
         retireRequest();
         refusal = "";
+        if (extraArms.some(arm => arm === "") || extraEditIndex >= 0) {
+            refusal = qsTr("Choose a propagation vector or enter its components and press Enter.");
+            return;
+        }
         const ticked = tickedSites();
         if (ticked.length === 0) {
             refusal = qsTr("tick at least one magnetic site");
@@ -503,7 +559,7 @@ AppDialog {
                         model: counts
                         closedTexts: counts.map(c => qsTr("arms: %1").arg(c))
                         fitShown: true
-                        shownIndex: popup.members.length - 1
+                        shownIndex: popup.primaryArmCount - 1
                         onActivated: index => popup.setArmCount(index + 1)
                     }
                     // The first chip: k, a preset or Other with its three fields. It has no ✕: a search needs one k.
@@ -519,11 +575,12 @@ AppDialog {
                         shownIndex: popup.kIndex
                         onActivated: index => {
                             popup.kIndex = index;
-                            popup.extraArms = [];
-                            if (index < popup.presets.length)
+                            if (index < popup.presets.length) {
+                                popup.cleanPrimaryDuplicate();
                                 popup.find();
-                            else
+                            } else {
                                 popup.invalidateGraph();
+                            }
                         }
                     }
                     // Other k: its three components, kept together as one item of the row.
@@ -541,38 +598,57 @@ AppDialog {
                                 height: AppSizes.toolbarControlSize
                                 placeholderText: ["k₁", "k₂", "k₃"][index]
                                 text: "0"
-                                onTextEdited: {
-                                    popup.extraArms = [];
-                                    popup.invalidateGraph();
+                                onTextEdited: popup.invalidateGraph()
+                                onAccepted: {
+                                    popup.cleanPrimaryDuplicate();
+                                    popup.find();
                                 }
-                                onAccepted: popup.find()
                             }
                         }
                     }
-                    // Each additional field selects one arm from its own star.
                     Repeater {
                         model: popup.extraArms
-                        delegate: BoundedToolbarComboBox {
+                        delegate: Row {
                             id: chip
                             required property int index
                             required property string modelData
-                            readonly property var arms: {
-                                const own = popup.project !== null && popup.structureIndex >= 0 ? popup.project.magneticArms(popup.structureIndex, modelData) : [];
-                                return own.indexOf(modelData) >= 0 ? own : [modelData].concat(own);
+                            spacing: AppSizes.toolbarSpacing
+                            readonly property var ownArms: modelData === "" ? [] : popup.project.magneticArms(popup.structureIndex, modelData)
+                            readonly property var choices: {
+                                const vectors = modelData === "" ? [] : [modelData];
+                                for (const arm of ownArms.concat(popup.presets.map(preset => preset.k)))
+                                    if (!vectors.some(v => popup.vectorKey(v) === popup.vectorKey(arm)))
+                                        vectors.push(arm);
+                                return vectors;
                             }
-                            objectName: `magnetic.kChip.${index + 1}`
-                            enabled: !popup.busy
-                            allocatedWidth: popup.availableWidth
-                            baseToolTip: qsTr("Choose an arm of this propagation vector’s star")
-                            model: arms.map(arm => popup.vectorLabel(arm, arms)).concat([qsTr("Remove k%1").arg(index + 1)])
-                            closedTexts: arms.map(arm => popup.vectorField(index + 1, popup.vectorLabel(arm, arms)))
-                            fitShown: true
-                            shownIndex: arms.indexOf(modelData)
-                            onActivated: choice => {
-                                if (choice === arms.length)
-                                    popup.removeArm(index);
-                                else
-                                    popup.setArm(index, arms[choice]);
+                            BoundedToolbarComboBox {
+                                objectName: `magnetic.kChip.${chip.index + 1}`
+                                enabled: !popup.busy
+                                allocatedWidth: popup.availableWidth
+                                baseToolTip: qsTr("Choose a preset, an arm, or enter a propagation vector")
+                                model: chip.choices.map(arm => popup.vectorLabel(arm, chip.ownArms)).concat([qsTr("Other…"), qsTr("Remove k%1").arg(chip.index + 2)])
+                                closedTexts: model.map(label => popup.vectorField(chip.index + 1, label))
+                                fitShown: true
+                                shownIndex: chip.modelData === "" || popup.extraEditIndex === chip.index ? chip.choices.length : 0
+                                onActivated: choice => {
+                                    if (choice === chip.choices.length)
+                                        popup.editExtra(chip.index);
+                                    else if (choice > chip.choices.length)
+                                        popup.removeArm(chip.index);
+                                    else
+                                        popup.setArm(chip.index, chip.choices[choice]);
+                                }
+                            }
+                            EaElements.TextField {
+                                objectName: `magnetic.kChipText.${chip.index + 1}`
+                                visible: popup.extraEditIndex === chip.index
+                                enabled: !popup.busy
+                                width: Math.round(EaStyle.Sizes.fontPixelSize * 12)
+                                height: AppSizes.toolbarControlSize
+                                placeholderText: qsTr("e.g. 1/2, 0, 0")
+                                text: visible ? popup.extraEditText : ""
+                                onVisibleChanged: if (visible) forceActiveFocus()
+                                onAccepted: popup.commitExtra(chip.index, text)
                             }
                         }
                     }
@@ -585,9 +661,9 @@ AppDialog {
                     }
                     ChartToolButton {
                         objectName: "magnetic.addK"
-                        enabled: !popup.busy && popup.members.length < popup.starArms.length
+                        enabled: !popup.busy && popup.extraEditIndex < 0 && !popup.extraArms.some(arm => arm === "")
                         fontIcon: "ed:add-an-item"
-                        toolTip: qsTr("Add another arm of k's star")
+                        toolTip: qsTr("Add a propagation vector")
                         onClicked: popup.addArm()
                     }
                 }

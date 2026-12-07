@@ -51,6 +51,7 @@ SideBarGroup {
                 const popup = group.popupComponent.createObject(Overlay.overlay, {
                     project: group.project,
                     structureIndex: group.project.currentStructureIndex,
+                    initialMembers: group.project.magneticStoredMembers(group.project.currentStructureIndex),
                     structure: group.structure
                 }) as MagneticPopup;
                 popup.open();
