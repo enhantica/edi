@@ -512,9 +512,41 @@ bool has_kept_modes(const Structure& structure) {
            });
 }
 
-std::string mode_amplitude_refusal(const Project& trial) {
-    for (const auto& structure : trial.structures) {
-        if (!has_kept_modes(*structure)) continue;
+bool same_mode_inputs(const Structure& before, const Structure& after) {
+    const auto same_parameter = [](const Parameter& a, const Parameter& b) {
+        const auto su_a = a.uncertainty.get();
+        const auto su_b = b.uncertainty.get();
+        return a.value.get() == b.value.get() && a.free.get() == b.free.get() && a.dependence == b.dependence &&
+               (su_a == su_b || (su_a && su_b && std::isnan(*su_a) && std::isnan(*su_b)));
+    };
+    const bool same_cell = std::apply(
+        [&](auto... field) { return (same_parameter(before.cell.*field, after.cell.*field) && ...); },
+        CellCategory::columns);
+    return same_cell &&
+           std::ranges::equal(before.atom_site_moment, after.atom_site_moment, [&](const auto& a, const auto& b) {
+               return a->id.value() == b->id.value() && a->symmform.value() == b->symmform.value() &&
+                      same_parameter(a->crystalaxis_x, b->crystalaxis_x) &&
+                      same_parameter(a->crystalaxis_y, b->crystalaxis_y) &&
+                      same_parameter(a->crystalaxis_z, b->crystalaxis_z);
+           }) &&
+           std::ranges::equal(before.atom_sites, after.atom_sites, [&](const auto& a, const auto& b) {
+               return a->id.value() == b->id.value() && a->wyckoff_letter.value() == b->wyckoff_letter.value() &&
+                      a->signed_site_symmetry.value() == b->signed_site_symmetry.value() &&
+                      same_parameter(a->fract_x, b->fract_x) && same_parameter(a->fract_y, b->fract_y) &&
+                      same_parameter(a->fract_z, b->fract_z);
+           });
+}
+
+std::string mode_amplitude_refusal(const Project& project, const Project& trial) {
+    if (!std::ranges::any_of(trial.structures, [](const auto& structure) { return has_kept_modes(*structure); })) {
+        return {};
+    }
+    // Complete both sides so a pre-existing relation or a symmetry completion cannot look like the edit.
+    Project baseline = project;
+    const auto& before = apply_relations(baseline) ? baseline.structures : project.structures;
+    for (std::size_t i = 0; i < trial.structures.size(); ++i) {
+        const auto& structure = trial.structures[i];
+        if (!has_kept_modes(*structure) || same_mode_inputs(*before[i], *structure)) continue;
         try {
             const crysta::Structure engine = to_crysta_structure(*structure);
             const auto amplitudes = crysta::symmetry_mode_values(engine).amplitudes;
@@ -559,7 +591,7 @@ void detail::check_moment_value_writes(Project& project, const std::vector<std::
     if (!apply_relations(trial)) {
         throw std::invalid_argument("The constraints cannot hold with this value");
     }
-    if (const std::string refusal = mode_amplitude_refusal(trial); !refusal.empty()) {
+    if (const std::string refusal = mode_amplitude_refusal(project, trial); !refusal.empty()) {
         throw std::invalid_argument(refusal);
     }
 }
@@ -693,7 +725,7 @@ MomentEdit moment_edit(const Project& project, const Structure& s, const AtomSit
                                    : std::string("A constraint on this moment or its cell does not allow this edit");
         return out;
     }
-    out.refusal = mode_amplitude_refusal(trial);
+    out.refusal = mode_amplitude_refusal(project, trial);
     if (out.refusal.empty()) {
         out.writes = std::move(writes);
     }
