@@ -48,17 +48,14 @@ broadened = project.structures['broadened']
 # %% [markdown]
 # ## Define the experiments
 #
-# Load the measured standard from the collection. Read the sample's setup and observations
-# separately so the new experiment can load the instrument file first.
+# Load the measured standard. Read the sample's starting settings separately from its observations.
 
 # %%
 path = edi.download_data('pd-xray-cwl_ceo2-round-robin-standard', destination='data')
 project.experiments.add_from_edi_path(path)
 path = edi.download_data('pd-xray-cwl_ceo2-round-robin-sample', destination='data')
 standard = project.experiments['standard']
-sample_source = edi.ExperimentFactory.from_cif_path(path)
 setup, _, _ = Path(path).read_text(encoding='utf-8').partition('\nloop_\n_data.two_theta\n')
-sample = edi.ExperimentFactory.from_cif_str(setup)
 
 # %%
 project.display.pattern('standard')
@@ -97,21 +94,30 @@ project.display.pattern('standard')
 # ## Save the instrument as a file
 #
 # The fitted widths, the wavelengths and the monochromator are the instrument. Save them as a
-# FullProf instrument resolution file.
+# FullProf instrument resolution file after locking the standard's instrument.
 
 # %%
+standard.instrument_locked = True
 standard.save_instrument_file('lemans.irf')
 print(Path('lemans.irf').read_text(encoding='utf-8'))
 
 # %% [markdown]
 # ## Load the instrument file for the sample
 #
-# Loading the file gives the sample the standard's instrument, locked: a fit leaves it as the file
-# gives it, and it cannot be freed until it is unlocked.
+# Load the file into a fresh experiment. The instrument arrives locked. Read the broadened
+# pattern from its own XYE file and give the sample experiment its first observations.
 
 # %%
+sample = edi.ExperimentFactory.from_cif_str(setup)
 sample.load_instrument_file('lemans.irf')
-sample.data = sample_source.data
+path = edi.download_data('pd-xray-cwl_ceo2-round-robin-sample-data', destination='data')
+observations = edi.ExperimentFactory.from_data_path(
+    name='sample_observations',
+    data_path=path,
+    beam_mode='constant wavelength',
+    radiation_probe='xray',
+).data
+sample.data = observations
 project.experiments.add(sample)
 project.analysis.fitting_mode = 'joint'
 print(sample.instrument_file, sample.instrument_locked)
@@ -124,7 +130,7 @@ print(sample.instrument_file, sample.instrument_locked)
 # Gaussian width, squared.
 
 # %%
-for parameter in calibration:
+for parameter in project.free_parameters:
     parameter.free = False
 for parameter in [
     sample.peak.broad_lorentz_size,

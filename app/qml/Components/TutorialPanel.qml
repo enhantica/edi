@@ -417,10 +417,11 @@ Popup {
             "excludedRegions.append": "excludedRegions.list",
             "structures.create": "structures.list",
             "experiments.create": "experiments.list",
+            "background.appendTerm": "background.terms",
             "linkedStructure.append": "linkedStructure.list"
         })
     function rowCount(button) {
-        const list = panel.locate(panel.buttonLists[button] ?? "");
+        const list = panel.locate(panel.buttonLists[button] ?? button);
         return list !== null && list.count !== undefined ? list.count : -1;
     }
     // The option of `box` whose text starts with `text`, else the first that holds it; -1 for none.
@@ -1205,6 +1206,8 @@ Popup {
             return !!panel.savedInstruments[argument];
         case "instrument-file":
             return experiment !== null && experiment.instrumentFile === argument;
+        case "data-file":
+            return experiment !== null && experiment.dataFile === argument;
         case "opened":
             {
                 if (Session.projectGeneration() <= panel.projectAtStep)
@@ -2007,6 +2010,8 @@ Popup {
             return qsTr("Export the instrument as %1 in the file dialog first.").arg(argument);
         case "instrument-file":
             return qsTr("Load %1 from Instrument file ▾ first.").arg(argument);
+        case "data-file":
+            return qsTr("Load %1 into the selected experiment first.").arg(argument);
         case "opened":
         case "opened-local":
             return qsTr("Open %1 in the file dialog first.").arg(argument);
@@ -2150,7 +2155,7 @@ Popup {
             data: "experiments.load.dataWeb"
         })
     // The button whose menu holds `entry`: the group's Load ▾ ("structures.load" of "structures.load.web"); measured
-    // data loads from the selected experiment's Data file cell, its Load data… ▾ while empty, else its three-dots button.
+    // Data loads from the selected calculation-only experiment's Load data button.
     function menuButton(entry) {
         const row = Session.project ? Session.project.currentExperimentIndex : -1;
         // The Instrument file menu opens from the row's Load instrument… button, or its file's name once one is loaded.

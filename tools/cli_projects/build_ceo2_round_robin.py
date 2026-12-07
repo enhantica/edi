@@ -89,12 +89,12 @@ def structure(name: str) -> edi.Structure:
     })
 
 
-def experiment(name: str, structure_id: str, pattern: edi.PdCwlData) -> edi.ExperimentBase:
+def experiment(name: str, structure_id: str) -> edi.ExperimentBase:
     """A Le Mans experiment with the widths, scale, zero and background free."""
     terms = '\n'.join(
         f'{order + 1} {order} {100.0 if order == 0 else 0.0}()' for order in range(CHEBYSHEV_TERMS)
     )
-    built = edi.ExperimentFactory.from_cif_str(f"""data_{name}
+    return edi.ExperimentFactory.from_cif_str(f"""data_{name}
 _edi.schema_version 3
 _experiment_type.sample_form powder
 _experiment_type.radiation_probe xray
@@ -126,8 +126,6 @@ _linked_structure.structure_id
 _linked_structure.scale
 {structure_id} 1.0()
 """)
-    built.data = pattern
-    return built
 
 
 def project(name: str, title: str, description: str = '') -> edi.Project:
@@ -147,6 +145,29 @@ def fix_all(experiment: edi.ExperimentBase) -> None:
         parameter.free = False
 
 
+def build_sample(standard: edi.ExperimentBase, data: edi.PdCwlData) -> edi.Project:
+    sample = project(
+        SAMPLE_ID,
+        'CeO₂ [Fm-3m] · Laboratory X-ray',
+        'Size-strain round robin · broadened sample, instrument file',
+    )
+    sample.structures.add(structure('broadened'))
+    fitted = experiment('sample', 'broadened')
+    with tempfile.TemporaryDirectory() as folder:
+        irf = Path(folder) / 'lemans.irf'
+        standard.instrument_locked = True
+        standard.save_instrument_file(str(irf))
+        fitted.load_instrument_file(str(irf))
+    fitted.data = data
+    sample.experiments.add(fitted)
+    sample.structures['broadened'].cell.length_a.free = True
+    fitted.peak.broad_lorentz_size = 0.1
+    fitted.peak.broad_gauss_size = 0.03
+    fitted.peak.broad_lorentz_size.free = True
+    fitted.peak.broad_gauss_size.free = True
+    return sample
+
+
 def main(argv: list[str]) -> int:
     if len(argv) != 2:
         print(__doc__, file=sys.stderr)
@@ -164,29 +185,13 @@ def main(argv: list[str]) -> int:
     # The calibration: the standard alone, its cell free with the instrument.
     calibration = project('calibration', 'calibration')
     calibration.structures.add(structure('annealed'))
-    calibration.experiments.add(experiment('standard', 'annealed', standard_data))
+    standard = experiment('standard', 'annealed')
+    standard.data = standard_data
+    calibration.experiments.add(standard)
     calibration.structures['annealed'].cell.length_a.free = True
     calibration.analysis.fit()
 
-    # The end: the sample alone, the instrument from lemans.irf, the size terms free.
-    sample = project(
-        SAMPLE_ID,
-        'CeO₂ [Fm-3m] · Laboratory X-ray',
-        'Size-strain round robin · broadened sample, instrument file',
-    )
-    sample.structures.add(structure('broadened'))
-    sample.experiments.add(experiment('sample', 'broadened', sample_data))
-    with tempfile.TemporaryDirectory() as folder:
-        irf = Path(folder) / 'lemans.irf'
-        calibration.experiments['standard'].save_instrument_file(str(irf))
-        sample.experiments['sample'].load_instrument_file(str(irf))
-    fitted = sample.experiments['sample']
-    sample.structures['broadened'].cell.length_a.free = True
-    # The sample's size terms start near the broadened widths and are free.
-    fitted.peak.broad_lorentz_size = 0.1
-    fitted.peak.broad_gauss_size = 0.03
-    fitted.peak.broad_lorentz_size.free = True
-    fitted.peak.broad_gauss_size.free = True
+    sample = build_sample(standard, sample_data)
     sample.save_as(str(targets[SAMPLE_ID]))
 
     # The tutorial's start: the standard to calibrate, the sample fixed at the scale, zero, cell
@@ -200,11 +205,15 @@ def main(argv: list[str]) -> int:
     )
     case.structures.add(structure('annealed'))
     case.structures.add(structure('broadened'))
-    case.experiments.add(experiment('standard', 'annealed', standard_data))
-    case.experiments.add(experiment('sample', 'broadened', sample_data))
+    standard = experiment('standard', 'annealed')
+    standard.data = standard_data
+    case.experiments.add(standard)
+    fitted = experiment('sample', 'broadened')
+    fitted.data = sample_data
+    case.experiments.add(fitted)
     case.structures['annealed'].cell.length_a.free = True
     case.structures['broadened'].cell.length_a = start.structures['broadened'].cell.length_a.value
-    fitted, settled = case.experiments['sample'], start.experiments['sample']
+    settled = start.experiments['sample']
     scale = settled.linked_structures['broadened'].scale.value
     fitted.linked_structures['broadened'].scale = scale
     fitted.instrument.calib_twotheta_offset = settled.instrument.calib_twotheta_offset.value

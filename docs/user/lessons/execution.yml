@@ -281,7 +281,7 @@
 
 '3.13':
   app:
-    manual: Verify the new experiment lists lemans.irf and shows Locked before loading data.
+    manual: Check that the new X-ray experiment lists lemans.irf and is Locked before loading its first observations. Run the sample fit and verify Success and the reduced chi-square shown in the lesson.
   python:
     result:
       step-04:

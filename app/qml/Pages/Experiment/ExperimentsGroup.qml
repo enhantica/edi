@@ -15,8 +15,7 @@ import edi.app
 // experiments, one current, each with how the last fit ended on it (Fit) and the file its data is in; under
 // the table the selected experiment's type (ExperimentTypeGroup), then Create experiment (a new experiment without
 // data, a simulation) and Load experiment (`.edi` block files, several at once, each with its type, data and
-// parameters). Each row's Data file cell loads its measured data: Load data… ▾ while it has none, the file's name and
-// a selector, "d20.edi ▾", to replace it once it has (the owner, 2026-11-16, 2026-12-04). Before it, the Instrument file
+// parameters). Each row's Data file cell shows Load data… until it has measurements, then the filename. The Instrument file
 // cell takes the instrument resolution from another program's file (edi ADR-0129): Load instrument… ▾ while there is
 // none, then the file's name as the same kind of selector, its menu also exporting the instrument. A series of joint fits lists a row per run, "5 banks" in its
 // Data file cell; its banks are chosen with the Bank selector in the main view. Start marks the experiment a scan starts from. Create, Load and Load data are each one undoable step.
@@ -648,8 +647,7 @@ SideBarGroup {
                     }
                 }
             }
-            // A copy of the selected experiment with its data, named <name>_copy; its Data file cell then loads
-            // another file in place of the copied one.
+            // A copy of the selected experiment with its data, named <name>_copy.
             EaElements.SideBarButton {
                 objectName: "experiments.duplicate"
                 width: buttons.buttonWidth

@@ -14,8 +14,9 @@ Le Mans laboratory diffractometer: Cu Kα1 and Kα2 with a graphite monochromato
 
 The project holds both: the experiment **standard** (structure **annealed**) and the experiment **sample** (structure
 **broadened**). Each powder has its own structure, so a joint fit of the two shares no parameter. The tutorial fits
-the standard's instrument widths, exports them as `lemans.irf`, loads that file into a fresh sample experiment before its first observations,
-and fits only the sample's size terms. The size they give is compared with the round robin's in `PROVENANCE.md`.
+the standard's instrument widths and locks them before exporting `lemans.irf`. It loads that file into a fresh X-ray
+experiment, reads the broadened sample's own XYE as its first observations and fits only the sample's parameters.
+The size terms are compared with the round robin's in `PROVENANCE.md`.
 The app lists it as **CeO₂ [Fm-3m] · Laboratory X-ray**.
 
 ## Run it
