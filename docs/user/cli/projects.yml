@@ -137,6 +137,9 @@ projects:
   - id: pd-neut-cwl_lbco-hrpt_nexus
     # pd-neut-cwl_lbco-hrpt with its pattern read from a NeXus file in the project (ADR-0130).
     executing: true
+  - id: pd-neut-cwl_lbco-hrpt_h5
+    # pd-neut-cwl_lbco-hrpt kept as one NeXus file, project.h5, instead of a folder (ADR-0130).
+    executing: true
   - id: pd-neut-cwl_hs-hrpt
     title: "ZnCu₃(OD)₆Cl₂ on HRPT"
     short-name: "HS"
