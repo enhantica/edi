@@ -2740,7 +2740,9 @@ void set_structure_magnetic(Structure& s, bool magnetic) {
     }
     // Back to Crystal: the magnetic group's own space group (time reversal ignored), declared, and no magnetic data.
     Structure trial = s;
-    if (const std::optional<SpaceGroupSettingName> setting = family_setting(trial.magnetic, true)) {
+    auto setting = family_setting(trial.magnetic, false);
+    if (!setting) setting = family_setting(trial.magnetic, true);
+    if (setting) {
         trial.space_group.name_h_m = setting->name_h_m;
         trial.space_group.coord_system_code = setting->coord_system_code;
     } else if (!trial.magnetic->space_group_declared) {
@@ -2765,10 +2767,12 @@ void set_structure_magnetic(Structure& s, bool magnetic) {
     for (std::size_t i = trial.mode_amplitudes.size(); i > 0; --i) {
         if (trial.mode_amplitudes[i - 1]->type() == "magnetic") trial.mode_amplitudes.erase_at(i - 1);
     }
-    if (!trial.mode_amplitudes.empty()) {
-        const auto old = to_crysta_structure(s);
+    const auto crystal_group = resolve_group(trial);
+    std::vector<std::string> cleared;
+    if (!trial.magnetic->kept_iso.empty()) {
+        auto old = to_crysta_structure(s);
         const auto before = crysta::symmetry_operations(crysta::symmetry_group(old));
-        const auto after = crysta::symmetry_operations(resolve_group(trial));
+        const auto after = crysta::symmetry_operations(crystal_group);
         const auto same = [](const auto& a, const auto& b) {
             if (a.rotation != b.rotation) return false;
             for (std::size_t i = 0; i < a.translation.size(); ++i) {
@@ -2777,10 +2781,29 @@ void set_structure_magnetic(Structure& s, bool magnetic) {
             return true;
         };
         if (!std::ranges::is_permutation(before, after, same)) {
-            throw std::invalid_argument("Clear the distortion modes before changing to a different crystal setting");
+            for (const auto& family : distortion_mode_types()) {
+                if (!old.distortion_modes.get().contains(family)) continue;
+                const auto type = mode_type_of(family);
+                crysta::clear_distortion_modes(old, type);
+                adopt_mode_basis(trial, old, type, family);
+                cleared.push_back(family);
+            }
+            trial.magnetic.modify([](MagneticDescription& description) {
+                std::erase_if(description.kept_iso, [](const crysta::KeptDeclaration& declaration) {
+                    return std::ranges::any_of(declaration.names, [](std::string_view tag) {
+                        if (!tag.starts_with("_iso_")) return false;
+                        tag.remove_prefix(5);
+                        return tag.starts_with("rotation") || tag.starts_with("deltarotation");
+                    });
+                });
+            });
         }
     }
+    for (const auto& site : trial.atom_sites) {
+        site->wyckoff_letter = native_wyckoff_match(trial, *site, crystal_group).letter;
+    }
     detail::discard_mode_relations(s, "magnetic", true);
+    for (const auto& family : cleared) detail::discard_mode_relations(s, family);
     s = trial;  // Structure assigns by copy
     rekey_extracted_intensities(s);
 }

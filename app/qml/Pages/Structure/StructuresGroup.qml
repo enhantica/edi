@@ -233,7 +233,7 @@ SideBarGroup {
                 EaElements.Label {
                     width: toCrystal.contentWidth
                     wrapMode: Text.Wrap
-                    text: qsTr("The structure takes its magnetic group's space group, and its magnetic moments and form factors are removed. Undo brings them back.")
+                    text: qsTr("The structure loses its magnetic moments, form factors and magnetic modes. If the crystal setting has different symmetry operations, distortion modes are cleared and their values are kept on the sites and cell. Undo restores the previous description.")
                 }
             }
         }
