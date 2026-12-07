@@ -1076,7 +1076,7 @@ bool in_listed_group(const Project& project, const std::string& name) {
 // phase with a row, if there is one. An alias reading another of its parameters refuses.
 std::map<std::string, std::string> successors(Project& project, ExperimentBase& experiment, const std::string& key,
                                               const Names& names, bool strict = true) {
-    const SampleBroadening* next = nullptr;
+    SampleBroadening* next = nullptr;
     const SampleBroadening* going = nullptr;
     std::set<std::string> staying;
     for (const auto& link : experiment.linked_structures)
@@ -1090,8 +1090,16 @@ std::map<std::string, std::string> successors(Project& project, ExperimentBase& 
         for (Parameter SampleBroadening::*term : kIsotropicTerms) {
             const auto from = names.find(&((*going).*term));
             const auto to = names.find(&((*next).*term));
-            if (from != names.end() && to != names.end() && in_listed_group(project, from->second))
+            if (from != names.end() && to != names.end() && in_listed_group(project, from->second)) {
                 out.emplace(from->second, to->second);
+                // The group's recorded fit start goes with its name, so a saved fit row follows it.
+                Parameter& kept = (*next).*term;
+                const Parameter& leaving = (*going).*term;
+                if (leaving.start_value.get() && !kept.start_value.get()) {
+                    kept.start_value = leaving.start_value.get();
+                    kept.start_uncertainty = leaving.start_uncertainty.get();
+                }
+            }
         }
     }
     const std::set<const Parameter*> goes = phase_parameters(experiment, key);
