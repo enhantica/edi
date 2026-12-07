@@ -479,21 +479,23 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         }
         if (only.startsWith(QLatin1String("magnetic-multik-toolbar-"))) {
             steps_.push_back({"magnetic-multik-toolbar-one-graph",
-                              openMagnetic("EDI_DEMO_MAGNETIC_PROJECT_HO", "R (1/2, 0, 1/2)")});
+                              openMagnetic("EDI_DEMO_MAGNETIC_PROJECT_HO", "R (1/2, 0, 1/2)") +
+                                  QStringList{"hover:magnetic.cell"}});
             steps_.push_back({"magnetic-multik-toolbar-one-list",
-                              {"magnetic.listView", "wait:magnetic.row.0"}});
+                              {"magnetic.listView", "wait:magnetic.row.0", "hover:magnetic.cell"}});
             steps_.push_back({"magnetic-multik-toolbar-one-pinned",
                               {"magnetic.graphView", "wait:magnetic.node.0.card",
                                "hover:magnetic.node.0.card", "wait:magnetic.node.0.pin",
-                               "magnetic.node.0.pin", "hover:magnetic.node.1.card"}});
+                               "magnetic.node.0.pin", "hover:magnetic.cell"}});
             steps_.push_back({"magnetic-multik-toolbar-two-graph",
-                              {"magnetic.addK", "wait:magnetic.kChip.1", "wait:magnetic.node.0.card"}});
+                              {"magnetic.addK", "wait:magnetic.kChip.1", "wait:magnetic.node.0.card",
+                               "hover:magnetic.cell"}});
             steps_.push_back({"magnetic-multik-toolbar-two-list",
-                              {"magnetic.listView", "wait:magnetic.row.0"}});
+                              {"magnetic.listView", "wait:magnetic.row.0", "hover:magnetic.cell"}});
             steps_.push_back({"magnetic-multik-toolbar-two-pinned",
-                              {"magnetic.graphView", "wait:magnetic.node.2.card",
-                               "hover:magnetic.node.2.card", "wait:magnetic.node.2.pin",
-                               "magnetic.node.2.pin", "hover:magnetic.node.3.card"}});
+                              {"magnetic.graphView", "wait:magnetic.node.0.card",
+                               "hover:magnetic.node.0.card", "wait:magnetic.node.0.pin",
+                               "magnetic.node.0.pin", "hover:magnetic.cell"}});
         }
     }
     // The Analysis page's Extra fit groups of a fitted example: the fit result's flags as titled

@@ -483,6 +483,7 @@ AppDialog {
                         height: AppSizes.toolbarControlSize
                         readOnly: true
                         activeFocusOnTab: false
+                        color: EaStyle.Colors.themeForeground
                         text: popup.cellLabel
                         FontMetrics {
                             id: cellMetrics
