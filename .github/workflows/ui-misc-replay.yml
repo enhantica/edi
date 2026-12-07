@@ -29,6 +29,8 @@ jobs:
       matrix:
         include:
           - {platform: Linux, runner: ubuntu-24.04, sdk: linux-64}
+          - {platform: macOS, runner: macos-15, sdk: osx-arm64}
+          - {platform: Windows, runner: windows-2025, sdk: win-64}
     defaults:
       run:
         shell: bash
