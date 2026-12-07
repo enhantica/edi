@@ -101,7 +101,9 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    error inside a block refuses that block's bank. A save frame's items are the frame's, never the bank's: the
    frames are set aside after their own framing is checked (closed, inside a block, never nested, as CIF 2.0 §4(a)
    has it, each name and frame code once). Block codes, frame codes and names compare by Unicode canonical caseless
-   matching (`unicode_text::caseless`, tables from Python's `unicodedata`), so `data_Å` and `data_å` are one code.
+   matching (`unicode_text::caseless`, tables from Python's `unicodedata`), so `data_Å` and `data_å` are one code,
+   and a name whose canonical form is ASCII is that name to every reader of the block (`_peaK.type` with a Kelvin
+   sign is `_peak.type`).
    An item the dictionary types as a number is an unquoted number, `?` or `.`: a quoted value is text in CIF, so
    `'0.01'` is refused, and so is a single-valued item written as a loop column. The experiment reader is given text
    made from the typed blocks alone, each kept token at its own place. White space follows a text field's closing
@@ -115,8 +117,16 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    below a double's range is zero, and one above it is refused. Integer fields take the sign and digits alone. An
    INSTPRM section is typed before its bank is built: every item its Type reads, every numeric item a number whether
    or not the profile uses it (`Gonio.radius`, `fltPath`, `Azimuth`), `Source`, `Diff-type` and `InstrName` free
-   text. A FullProf bank gives each labelled record once, and its END stands alone. Every reader takes a line
-   ending in LF, CRLF or a lone CR. A MAUD range bound is a scalar of its data set, never a loop column. Which
+   text. A FullProf bank gives each labelled record once, and its END stands alone;
+   its width rows may carry their keyword (`UVWXYZ`, `UVWXYZ1`, an equal `UVWXYZ2`), on any line, the first
+   included, `ASYMM` is `ASYM`, and `IRFTYPE` names the tan θ law edi reads (`TCH_pV_IRF1`) or the file is refused.
+   GSAS-II's files split and strip as Python does, at any Unicode white space: a bank header, an item's line, and a
+   legacy record's values. A legacy bank's DETAZM is one number in either beam mode, and a coefficient row past a
+   profile's stated count must be numbers and zeros. Every reader takes a line
+   ending in LF, CRLF or a lone CR. A MAUD range bound is a scalar of its data set, never a loop column, and holds one value. A MAUD
+   instrument's item holds one value (a second is no one's and refuses the instrument), and a property MAUD writes
+   as an item is never read from a loop column. A MAUD CIF is framed as any CIF first, so a block that does not
+   frame or a code given twice refuses it. Which
    blocks there are, whether a file is MAUD's, whether it names its schema, which tokens are a MAUD instrument, a
    loop header or its values, so nothing inside a comment, a quoted value or a text field decides them; a CIF found
    to be MAUD's is read from the same bytes. MAUD or edi's own is told block by block, so a MAUD block beside native
