@@ -1,5 +1,6 @@
 #include <QElapsedTimer>
 #include <QEventLoop>
+#include <QScopeGuard>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QJsonArray>
@@ -9,6 +10,7 @@
 #include <QUrl>
 #include <QtQml>
 #include <filesystem>
+#include <map>
 #include <array>
 #include <fstream>
 #include <iostream>
@@ -843,11 +845,30 @@ bool create(edi_app::ProjectViewModel& view) {
            result;
 }
 bool load(edi_app::ProjectViewModel& view, int index, const QString& file) {
-    bool result = false;
-    return QMetaObject::invokeMethod(&view, "loadData", Q_RETURN_ARG(bool, result),
-                                     Q_ARG(int, index), Q_ARG(QUrl, QUrl::fromLocalFile(file))) &&
-           result;
+    std::map<int, bool> outcomes;
+    const auto connection = QObject::connect(&view, &edi_app::ProjectViewModel::dataLoadSettled,
+        [&](int number, bool loaded) { outcomes.emplace(number, loaded); });
+    const auto disconnect = qScopeGuard([&] { QObject::disconnect(connection); });
+    const bool started = view.loadData(index, QUrl::fromLocalFile(file));
+    const int number = view.startedDataLoad();
+    if (!started || number == 0) return started;
+
+    QElapsedTimer timer;
+    timer.start();
+    while (!outcomes.contains(number) && timer.elapsed() < 10000) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+        const auto question = view.dataLoadQuestion();
+        if (!question.active) continue;
+        QList<edi_app::DataLoadAnswer> answers;
+        for (const auto& value : question.essentials)
+            if ((value.present || !value.optional) && value.source.isEmpty())
+                answers.append(view.dataLoadAnswer(value.item, value.value));
+        view.applyDataLoad(answers, false, false, false);
+    }
+    if (!outcomes.contains(number)) throw std::runtime_error("measured-data request did not settle");
+    return outcomes.at(number);
 }
+
 QJsonArray messages(edi_app::Session& session) {
     QJsonArray result;
     auto* model = session.loadWarnings();
@@ -1112,6 +1133,7 @@ int main(int argc, char** argv) {
                 result["ediImported"] = state(opened);
                 result["ediLoadSucceeded"] =
                     load(opened, 0, fixture + "/" + beam + "/three_columns/pattern.xye");
+                result["ediLoadMessage"] = opened.lastError();
                 result["afterEdiLoadAttempt"] = state(opened);
                 edi_app::Session live(nullptr);
                 live.createProject("Live", "");
@@ -1126,8 +1148,7 @@ int main(int argc, char** argv) {
                     replacement.toStdString());
                 result["secondLoad"] = load(v, 0, replacement);
                 result["secondData"] = state(v);
-                v.undo();
-                result["undoSecond"] = state(v);
+                result["secondLoadMessage"] = v.lastError();
                 v.undo();
                 result["undoFirst"] = state(v);
                 result["undoTypeEditable"] = v.setExperimentType(

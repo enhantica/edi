@@ -154,8 +154,8 @@ ExperimentWorkflowSession {
         const project = restoreD20(data.kind);
         const before = snapshotOf(project);
         const held = valueOfStep(project.currentExperiment, data.kind);
-        verify(before.measured.length > 0 && before.measured[0][0] === 8,
-               "The reload starts from the independently authored earlier observations");
+        verify(project.currentExperiment.calculationOnly && before.measured.length === 0,
+               "The earlier values belong to an unmeasured experiment");
         if (data.kind === "regions")
             compare(held.length, 2, "The prepared region witness has two independently authored intervals");
         else if (data.kind === "background")
@@ -290,14 +290,14 @@ ExperimentWorkflowSession {
         compare(settled.count, 0, "Reading the data and showing the question does not settle the load");
         const wavelength = "instrument.setup_wavelength";
         verify(panel.essentials.some(field => field.item === wavelength),
-               "The reload asks for the missing D20 wavelength before changing the earlier data");
+               "The first load asks for the missing D20 wavelength before publishing observations");
         const invalid = project.dataLoadAnswer(wavelength, -1.87);
         verify(project.applyDataLoad([invalid], true, true, true),
                "The typed load boundary receives a negative wavelength even when called outside the form");
         compare(settled.count, 0, "Submitting choices returns before the terminal publication signal");
         tryCompare(settled, "count", 1, 5000, "A refused options transaction settles exactly once");
         compare(settled.signalArguments[0][1], false, "The settled outcome names the refused load");
-        compare(snapshotOf(project), before, "A refused option preserves the earlier observations, values and Undo");
+        compare(snapshotOf(project), before, "A refused option preserves the unmeasured setup, values and Undo");
     }
 
     function check_preserved_auto_background() {
@@ -624,10 +624,9 @@ ExperimentWorkflowSession {
                 roles: parameters(experiment), undo: project.canUndo};
     }
 
-    function dataAction(project, name, replacing) {
+    function dataAction(project, name) {
         const row = project.currentExperimentIndex;
-        const rowAction = replacing ? "experiments.dataMore." : "experiments.loadData.";
-        click(pageControl(rowAction + row));
+        click(pageControl("experiments.loadData." + row));
         let menu;
         tryVerify(() => {
             settle();
@@ -643,7 +642,7 @@ ExperimentWorkflowSession {
     function openMeasured(project, route) {
         const file = inputs().measured;
         if (route === "web") {
-            click(dataAction(project, "dataWeb", false));
+            click(dataAction(project, "dataWeb"));
             onlineDialog = findChild(pageItem(), "onlineLoad");
             verify(onlineDialog !== null, "The measured-data route opens the actual web loader");
             tryCompare(onlineDialog, "opened", true, 3000, "The collection loader is ready before search");
@@ -657,14 +656,13 @@ ExperimentWorkflowSession {
             verify(project.loadDatasets(project.currentExperiment, [file, inputs().second], false, false),
                    "The batch load reads two distinct files as separate experiments");
         } else {
-            const replacing = route === "replace";
             const chooser = Probe.objectsWithProperty(app, "selectedFile").find(
                 item => /load measured data/i.test(item.title));
             verify(chooser !== undefined && !chooser.visible,
                    "The measured-data chooser is available before its route is opened");
             chooser.currentFolder = inputs().directory;
             chooser.selectedFile = file;
-            click(dataAction(project, "dataFile", replacing));
+            click(dataAction(project, "dataFile"));
             tryCompare(chooser, "visible", true, 3000, "The real menu opens the prepared chooser");
             compare(String(chooser.selectedFile), file, "The chooser carries the requested input file");
             chooser.accept();
@@ -673,16 +671,16 @@ ExperimentWorkflowSession {
     }
 
     function check_cancel_options_data() {
-        return ["file", "web", "batch", "replace"].map(tag => ({tag: tag}));
+        return ["file", "web", "batch", "prepared"].map(tag => ({tag: tag}));
     }
 
     function check_cancel_options(data) {
-        const replacing = data.tag === "replace";
-        const project = restoreD20(replacing ? "all" : undefined);
+        const prepared = data.tag === "prepared";
+        const project = restoreD20(prepared ? "all" : undefined);
         const original = snapshotOf(project);
-        if (replacing) {
-            verify(!project.currentExperiment.calculationOnly && original.measured[0][0] === 8,
-                   "Replacement starts with the independently authored earlier measured data");
+        if (prepared) {
+            verify(project.currentExperiment.calculationOnly && original.measured.length === 0,
+                   "The prepared setup has no observations before its first load");
             project.currentExperiment.name = "earlier-scan";
             verify(project.canUndo, "A real edit exists in the history before Cancel");
         }
@@ -695,9 +693,9 @@ ExperimentWorkflowSession {
                    "The collection's explicit neutron metadata does not prompt for radiation");
         answer(panel, "Cancel");
         compare(snapshotOf(project), before, "Cancel retains the selected experiment, measurements and Undo history");
-        if (replacing) {
+        if (prepared) {
             project.undo();
-            compare(snapshotOf(project), original, "The first Undo still reaches the earlier edit after cancelled Replace");
+            compare(snapshotOf(project), original, "The first Undo still reaches the earlier edit after cancelling the first load");
         }
     }
 
@@ -1008,12 +1006,12 @@ ExperimentWorkflowSession {
     }
 
     function check_skip_options_data() {
-        return ["file", "web", "batch", "replace"].map(tag => ({tag: tag}));
+        return ["file", "web", "batch", "prepared"].map(tag => ({tag: tag}));
     }
 
     function check_skip_options(data) {
-        const replacing = data.tag === "replace";
-        const project = restoreD20(replacing ? "all" : "fresh");
+        const prepared = data.tag === "prepared";
+        const project = restoreD20(prepared ? "all" : "fresh");
         const before = snapshotOf(project);
         try {
             if (data.tag === "file")
@@ -1022,26 +1020,26 @@ ExperimentWorkflowSession {
                 Preferences.askDataLoadOptions = false;
             tryCompare(project, "askDataLoadOptions", false, 3000,
                        "The production setting disables optional questions on the project");
-            if (replacing)
+            if (prepared)
                 loadD20(project);
             else
                 openMeasured(project, data.tag);
             tryCompare(settled, "count", 1, 5000, "A calibrated load applies defaults with the switch off");
             compare(optionPanel(), undefined, "The opt-out suppresses the optional prompt");
-            if (replacing) {
+            if (prepared) {
                 waitForD20(project);
                 const loaded = project.currentExperiment;
                 directBeamRegion(loaded);
                 compare(loaded.backgroundEstimateMode, "auto",
-                        "The silent reload computes background for the new observations");
+                        "The silent initial load computes background for the new observations");
                 const background = parameters(loaded).background;
                 verify(background.length >= 2 && JSON.stringify(background) !== JSON.stringify(before.roles.background),
-                       "The silent reload computes a new background envelope");
+                       "The silent initial load computes a new background envelope");
                 verify(Number.isFinite(loaded.scale.value) && loaded.scale.value > 0 &&
                        loaded.scale.value !== before.roles.scale.value,
-                       "The silent reload recomputes the earlier scale");
+                       "The silent initial load recomputes the earlier scale");
                 project.undo();
-                compare(snapshotOf(project), before, "One Undo restores the previous measured data and values");
+                compare(snapshotOf(project), before, "One Undo restores the unmeasured setup and values");
                 return;
             }
             if (data.tag === "batch") {

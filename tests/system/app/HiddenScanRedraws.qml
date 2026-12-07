@@ -50,8 +50,15 @@ Item {
         function show(pageName, mode) {
             Ui.click(test, Probe, app, "appBar.tab." + pageName);
             settle();
-            const tab = Array.from(page(pageName).mainTabs).find(item => item.text === (mode === "map" ? "Map" : "Stacked"));
-            verify(tab !== undefined && tab.enabled, "Each real page offers the requested scan-view tab");
+            let tab;
+            tryVerify(() => {
+                const owner = page(pageName);
+                tab = owner && owner.pageViewItem
+                    ? Array.from(owner.pageViewItem.tabs)
+                        .find(item => item.objectName === "mainArea.tab." + mode)
+                    : null;
+                return tab && tab.visible && tab.enabled;
+            }, 5000, "The measured joint project offers the requested scan-view tab");
             Ui.click(test, Probe, app, tab.objectName);
             settle();
             const result = Render.descendants(page(pageName)).find(item => item.objectName === "scanView." + mode && item.shown && item.visible);
@@ -67,16 +74,43 @@ Item {
         }
         function dataText(shape) {
             const knots = shape === "left" ? [[10, 0], [20, 255], [30, 255], [40, 0], [65, 0], [80, 0]] : shape === "middle" ? [[10, 0], [25, 0], [35, 255], [45, 255], [55, 0], [80, 0]] : [[10, 0], [25, 0], [40, 0], [55, 255], [65, 255], [80, 0]];
-            return knots.map(point => point[0] + " " + (point[1] === 0 ? 10 : point[1]) + " 1").join("\n") + "\n";
+            return knots.map(point => point[0] + " " + (point[1] === 0 ? 245 : 0));
+        }
+        function backgroundBlock(shape) {
+            return "_background.type line-segment\nloop_\n_background.id\n_background.position\n_background.intensity\n"
+                + dataText(shape).map((row, index) => (index + 1) + " " + row).join("\n") + "\n\n";
+        }
+        function prepareObservations() {
+            const columns = "loop_\n_data.two_theta\n_data.intensity_meas\n_data.intensity_meas_su\n";
+            for (const name of ["expt_n2", "expt_s2"]) {
+                const file = "experiments/" + name + ".edi";
+                const source = SettingsProof.text(projectRoot, file);
+                const start = source.indexOf(columns);
+                verify(start >= 0, "The fixture has a writable measured column loop");
+                const input = source.slice(0, start)
+                    .replace(/^_background\.type[^\n]*\n/m, "")
+                    .replace(/loop_\n_background\.id[\s\S]*?(?=\n\n|$)/, "");
+                const rows = [10, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 80]
+                    .map(axis => axis + " 255 1").join("\n");
+                verify(SettingsProof.write(projectRoot, file, input + backgroundBlock("left") + columns + rows + "\n"),
+                       "Author fixed measurements and a line-segment background before opening");
+            }
+        }
+        function editBackgrounds(shape) {
+            for (const item of Probe.rows(Session.project.experiments)) {
+                const block = item.experiment.text;
+                const text = block.inputText.replace(/^_background\.type[^\n]*\n/m, "")
+                    .replace(/loop_\n_background\.id[\s\S]*?(?=\n\n|$)/, "");
+                compare(Session.project.applyText(block.file, block.withOutputs(text + "\n" + backgroundBlock(shape))),
+                        "", "An admitted background edit changes the plotted signal without a new measurement");
+            }
         }
         function reload(shape) {
-            for (let index = 0; index < 2; ++index) {
-                const name = "observations-" + index + ".xy";
-                verify(SettingsProof.write(projectRoot, name, dataText(shape)), "The data-change stimulus writes independently specified measured points to a private file");
-                verify(Session.project.loadData(index, Qt.resolvedUrl(String(projectRoot) + "/" + name)), "Actual data loading replaces a joint experiment's measured points");
-            }
-            tryVerify(() => !Session.project.calculating, 15000, "The real measured-data edit and its calculation settle before the hidden view is exposed");
-            compare(Session.project.currentExperiment.pattern.count, 6, "Every actual reloaded experiment retains all six independently supplied positive measured knots");
+            editBackgrounds(shape);
+            tryVerify(() => !Session.project.calculating, 15000,
+                      "Background edits settle before the hidden view is exposed");
+            compare(Session.project.currentExperiment.pattern.count, 12,
+                    "Both plots retain the authored measured grid after background edits");
             frame();
         }
         function work() {
@@ -141,15 +175,6 @@ Item {
                 }
             }
         }
-        function rawReload(shape) {
-            // Do not yield to the event loop: the queued-polish case must hide the
-            // actual page before the first frame can consume this new data.
-            for (let index = 0; index < 2; ++index) {
-                const name = "request-" + index + ".xy";
-                verify(SettingsProof.write(projectRoot, name, dataText(shape)), "An inactive-request stimulus writes its independent latest measured points");
-                verify(Session.project.loadData(index, Qt.resolvedUrl(String(projectRoot) + "/" + name)), "The queued redraw comes from an actual measured-data replacement");
-            }
-        }
         function requestWork(chart) {
             const item = traceLayer(chart);
             return {
@@ -185,6 +210,7 @@ Item {
             Preferences.scanStackedPalette = "earth";
             Preferences.scanMapColours = "viridis";
             Preferences.scanMapSmooth = false;
+            Preferences.chartSubtractBackground = true;
 
             app = factory.createObject(null);
             verify(app !== null, "Inactive request coverage uses the real application on each page");
@@ -194,11 +220,14 @@ Item {
             const homeIndex = app.appBarCentralTabs.currentIndex;
             projectRoot = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project"));
             Input.joint(SettingsProof, projectRoot, false, "cwl");
+            prepareObservations();
             verify(Session.openProject(projectRoot), "Each inactive request starts from an independent saved joint project");
+            tryCompare(Session.project.scanViews, "joint", true, 5000,
+                       "Both fixed measurement banks contribute to a joint display");
             Session.project.patternDSpacing = false;
             Session.project.stackedSpacing = "separate";
             Session.project.mapDirection = "normal";
-            reload("left");
+
             const target = show(data.page, data.mode), item = traceLayer(target);
             const pageIndex = app.appBarCentralTabs.currentIndex;
             verify(pageIndex !== homeIndex, "The actual target page differs from the measured Home navigation index");
@@ -210,7 +239,7 @@ Item {
             let before;
             if (data.trigger === "queued") {
                 const prior = requestWork(target);
-                rawReload("right");
+                editBackgrounds("right");
                 verify(isPolishScheduled(item), "Actual changed data has queued this shown scan layer's polish before deactivation");
                 compare(item.traceBuildCount, prior.traces, "The queued redraw has not consumed its new data before the page is deactivated");
                 before = requestWork(target);
@@ -298,6 +327,7 @@ Item {
             Preferences.scanStackedPalette = "earth";
             Preferences.scanMapColours = "viridis";
             Preferences.scanMapSmooth = false;
+            Preferences.chartSubtractBackground = true;
 
             app = factory.createObject(null);
             verify(app !== null, "The redraw rule is exercised in the actual Main application");
@@ -305,11 +335,14 @@ Item {
             tryCompare(app, "active", true, 2000, "Actual page and tab navigation reaches the active window");
             projectRoot = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project"));
             Input.joint(SettingsProof, projectRoot, false, "cwl");
+            prepareObservations();
             verify(Session.openProject(projectRoot), "The hidden-redraw gate opens an independent two-experiment joint project");
+            tryCompare(Session.project.scanViews, "joint", true, 5000,
+                       "Both fixed measurement banks contribute to a joint display");
             Session.project.patternDSpacing = false;
             Session.project.stackedSpacing = "separate";
             Session.project.mapDirection = "normal";
-            reload("left");
+
             for (const name of ["experiment", "analysis"])
                 for (const mode of ["stacked", "map"])
                     charts.push(show(name, mode));
@@ -320,7 +353,7 @@ Item {
                 if (context === "page")
                     Ui.click(test, Probe, app, "appBar.tab.home");
                 else
-                    Ui.click(test, Probe, app, "mainArea." + data.page + ".tab." + (data.page === "experiment" ? "chart" : "fitting"));
+                    Ui.click(test, Probe, app, "mainArea.tab.pattern");
                 settle();
                 const before = work();
                 reload("middle");

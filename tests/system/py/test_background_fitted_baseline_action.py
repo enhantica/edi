@@ -38,7 +38,7 @@ def test_app_free_auto_fit_retains_its_baseline_and_reports_due_replacement(kind
     output = result.stdout + result.stderr
     assert result.returncode == 0 and f'PASS   : edi_app::{case}()' in output, (
         'Auto free-point/term fit must retain the calculated pattern and fitted baseline until '
-        'data/settings change, then report replacement as information; reason: ' + output
+        'settings change or a repeat load is refused; outcome: ' + output
     )
     assert (
         'BACKGROUND_FITTED_BASELINE '

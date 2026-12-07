@@ -1,4 +1,4 @@
-"""Explicit experiment creation and selected-data replacement preserve scientific inputs."""
+"""Explicit experiment creation and first-load admission preserve scientific inputs."""
 
 import pytest
 
@@ -18,7 +18,7 @@ def experiment_host(tmp_path_factory):
 
 
 @pytest.mark.parametrize('state', ['none', 'empty', 'loaded'])
-def test_measured_menu_requires_creation_and_names_load_or_replace(experiment_host, state):
+def test_measured_menu_requires_creation_and_an_unmeasured_row(experiment_host, state):
     experiment_host.check('menu_state', state)
 
 
@@ -31,13 +31,8 @@ def test_retired_new_experiment_type_group_is_absent(experiment_host, state):
     experiment_host.check('no_new_type_group', state)
 
 
-def test_replace_preserves_parameters_matches_fresh_and_undoes(experiment_host):
-    experiment_host.check('replace_model')
-
-
-@pytest.mark.parametrize('route', ['file', 'web'])
-def test_both_replace_actions_keep_the_selected_experiment(experiment_host, route):
-    experiment_host.check('replace_ui', route)
+def test_repeat_load_refusal_preserves_selected_experiment(experiment_host):
+    experiment_host.check('repeat_load_refused')
 
 
 @pytest.mark.parametrize('target', ['powder-target', 'single-crystal-target'])

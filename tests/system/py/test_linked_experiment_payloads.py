@@ -121,9 +121,12 @@ def test_linked_sources_survive_every_replacement_and_save(
     assert initial['rows'] == expected_rows(form), (
         'The seed source identity is established with independently authored measurements'
     )
-    assert row['replaced'], (
-        'Every declared common replacement route admits its independent successor input'
-    )
+    if transition == 'ordinary':
+        assert not row['replaced'] and 'new experiment' in row['measurementRefusal'].lower(), (
+            'An ordinary measured row refuses replacement and names the new-row requirement'
+        )
+    else:
+        assert row['replaced'], 'Supported first-load and scan routes admit their input'
     assert row['sourcesUnchanged'], (
         'Importing and saving never change either original external input folder'
     )
@@ -131,19 +134,19 @@ def test_linked_sources_survive_every_replacement_and_save(
         'Each original save route reaches actual native publication or browser write payload'
     )
     saved = one_experiment(row['saved'])
-    changed = transition not in {'unchanged', 'relocate'}
+    changed = transition not in {'unchanged', 'relocate', 'ordinary'}
     assert saved['rows'] == expected_rows(form, successor=changed), (
         'Reopening the final saved model retains the independently different '
         'replacement measurements'
     )
     if transition.startswith('scan-'):
         assert not saved['declared'], (
-            'Every scan constructor and replacement clears an inherited experiment-file link'
+            'The scan template uses the scan dataset source rather than an ordinary file link'
         )
         assert row['saved']['physicalScan'], (
             'A saved scan retains its admitted dataset-folder identity'
         )
-    elif mode == 'linked' and transition not in {'ordinary', 'batch-copy'}:
+    elif mode == 'linked' and transition != 'batch-copy':
         check_link(saved, row['sourceB'] if changed else row['sourceA'])
     else:
         assert not saved['declared'], (

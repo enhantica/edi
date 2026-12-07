@@ -347,11 +347,7 @@ def test_c09_t8_classic_numeric_corpus_and_comma_counterfactual_are_deterministi
 
 
 def test_c09_t8_writer_round_trips_presence_of_embedded_data(tmp_path: Path) -> None:
-    """Measured data survives save/reload; clearing it writes an unloadable project.
-
-    The one loader makes the latter direction an explicit refusal: a saved experiment must
-    declare measured data or a calculation range before it can be loaded again.
-    """
+    """Measured data survives save and reopen and cannot be cleared by assignment."""
     import edi
 
     project = edi.Project.load(_single_project())
@@ -361,17 +357,13 @@ def test_c09_t8_writer_round_trips_presence_of_embedded_data(tmp_path: Path) -> 
     restored = edi.Project.load(destination)
     assert all(experiment.data is not None for experiment in restored.experiments)
 
-    # Strip the data and prove the writer does not fabricate an observation; the one loader then
-    # refuses because the resulting experiment declares neither category.
+    before = [list(experiment.data.intensity_meas) for experiment in project.experiments]
     for experiment in project.experiments:
-        experiment.data = None
-    stripped = tmp_path / 'stripped'
-    project.save_as(stripped)
-    assert all(
-        '_data.' not in path.read_text(encoding='utf-8') for path in stripped.rglob('*.edi')
-    )
-    with pytest.raises(edi.IoError, match=r'(?i)(complete|embedded|data)'):
-        edi.Project.load(stripped)
+        with pytest.raises(ValueError, match='new experiment'):
+            experiment.data = None
+    assert [
+        list(experiment.data.intensity_meas) for experiment in project.experiments
+    ] == before, 'Refusing to clear observations preserves every measured count'
 
 
 def test_c09_t8_existing_constructors_and_model_only_fit_signatures_remain_available() -> None:

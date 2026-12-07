@@ -233,7 +233,12 @@ private slots:
         edi::Edit::restore_experiment_controls(model, std::move(before))();
         QCOMPARE(experiment.background.size(), std::size_t(0));
         QCOMPARE(experiment.linked_structures.size(), std::size_t(1));
-        QVERIFY(wait_for_load_answered(project, project.loadData(0, data)));  // the same file again is still a load
+        const auto observations = project.assistantProject()->experiments[0]->data->intensity_meas.get();
+        QVERIFY2(!project.loadData(0, data), "A measured row must refuse another load");
+        QVERIFY2(project.lastError().contains("new experiment"),
+                 "The repeat load must explain how to load new observations");
+        QVERIFY2(project.assistantProject()->experiments[0]->data->intensity_meas.get() == observations,
+                 "The refused repeat must preserve the measured values");
         QVERIFY(std::abs(peakRatioOf(*project.assistantProject()) - 1.0) < 1e-6);
     }
     // A new project declares no minimizer settings and shows the defaults the owner chose (2026-11-17): 50 iterations,

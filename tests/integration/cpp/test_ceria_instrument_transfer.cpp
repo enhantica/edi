@@ -277,29 +277,31 @@ void check_transfer(Measurement measurement) {
     const auto measured = target.experiments[0];
     const auto observations = measured->data->intensity_meas.get();
     target.experiments.clear();
-    edi::add_loaded_experiment(
-        target, edi::load_experiment_file((saved / "experiments/ceria.edi").string()));
-    const auto loaded = target.experiments[0];
-    CHECK_MESSAGE(calibration_values(calibration_slots(*loaded, tof)) == saved_instrument,
-                  "The loaded experiment must match the saved standard calibration exactly");
-    REQUIRE_MESSAGE(
-        (loaded->data.has_value() && loaded->data->intensity_meas.get() != observations),
-        "The saved experiment must initially carry the sharp observations");
+    auto sample = edi::load_experiment_file((saved / "experiments/ceria.edi").string());
+    sample.data.reset();
+    sample.data_path.clear();
+    sample.data_file.clear();
+    sample.calculation_only = true;
+    edi::add_loaded_experiment(target, std::move(sample));
+    const auto fresh = target.experiments[0];
+    CHECK_MESSAGE(calibration_values(calibration_slots(*fresh, tof)) == saved_instrument,
+                  "The new unmeasured experiment must match the saved standard calibration");
+    REQUIRE_MESSAGE(!fresh->data.has_value(), "The sample must start without measurements");
 
     const auto source = fixtures / measurement.name / "broadened.tsv";
-    auto replacement = edi::experiment_with_plain_data(*loaded, source.string(), false);
-    edi::Edit::load_data(target, *loaded, std::move(replacement.experiment))();
+    auto loaded = edi::experiment_with_plain_data(*fresh, source.string(), false);
+    edi::Edit::load_data(target, *fresh, std::move(loaded.experiment))();
     auto& experiment = *target.experiments[0];
     REQUIRE_MESSAGE(experiment.data.has_value(),
-                    "Replacing Data file must leave the experiment with measured data");
+                    "The first load must supply the new sample experiment with observations");
     CHECK_MESSAGE(experiment.data->intensity_meas.get() == observations,
-                  "Replacing Data file must publish the independent broadened observations");
+                  "The first load must publish the independent broadened observations");
     CHECK_MESSAGE(
         experiment.data->intensity_meas_su.get() == measured->data->intensity_meas_su.get(),
-        "Replacing Data file must publish the independent measurement uncertainties");
+        "The first load must publish the independent measurement uncertainties");
     const auto target_slots = calibration_slots(experiment, tof);
     CHECK_MESSAGE(calibration_values(target_slots) == saved_instrument,
-                  "Replacing Data file must keep every saved calibration value exactly");
+                  "The first measurement must preserve every saved calibration value");
     for (const auto& [tag, parameter] : target_slots) {
         CAPTURE(tag);
         REQUIRE_MESSAGE(
@@ -321,8 +323,8 @@ void check_transfer(Measurement measurement) {
             continue;
         }
         CHECK_MESSAGE(
-            (!parameter->free.get() && parameter->fit_blocker == edi::FitBlocker::Locked),
-            "Explicit Lock must fix the wavelength, conversion and width terms of the standard");
+            (parameter->free.get() && parameter->fit_blocker == edi::FitBlocker::Locked),
+            "Lock must block fitting while retaining the previously selected flag for Unlock");
         CHECK_THROWS_WITH_AS_MESSAGE(
             edi::set_free(*parameter, true), doctest::Contains("lock"), std::invalid_argument,
             "The owner parameter must refuse freeing until calibration is unlocked");

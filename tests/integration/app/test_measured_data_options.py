@@ -89,20 +89,17 @@ def prepared_setups(project, before, links, grid):
         '1 8 93\n2 147 227\n\n'
     )
     link_loop = 'loop_\n_linked_structure.structure_id\n' + links
-    earlier = 'loop_\n_data.two_theta\n_data.intensity_meas\n_data.intensity_meas_su\n' + ''.join(
-        f'{x} {40 + x // 4 + max(0, 100 - 10 * abs(x - 42))} 3\n' for x in range(8, 149)
-    )
     prepared = {}
     for kind, setup in {
         'fresh': grid,
-        'regions': regions + earlier,
-        'background': background + earlier,
-        'auto-background': background + '_background_estimate.mode auto\n\n' + earlier,
-        'scale': link_loop + earlier,
-        'all': link_loop + regions + background + earlier,
-        'all-uncalibrated': link_loop + regions + background + earlier,
+        'regions': regions + grid,
+        'background': background + grid,
+        'auto-background': background + '_background_estimate.mode auto\n\n' + grid,
+        'scale': link_loop + grid,
+        'all': link_loop + regions + background + grid,
+        'all-uncalibrated': link_loop + regions + background + grid,
         'series-uncalibrated': link_loop + grid,
-        'order': link_loop + background + '_background_estimate.use_model subtract\n\n' + earlier,
+        'order': link_loop + background + '_background_estimate.use_model subtract\n\n' + grid,
     }.items():
         target = project.parent / kind
         shutil.copytree(project, target)
@@ -178,7 +175,7 @@ def options_host(tmp_path_factory):
         yield host
 
 
-@pytest.mark.parametrize('route', ['file', 'web', 'batch', 'replace'])
+@pytest.mark.parametrize('route', ['file', 'web', 'batch', 'prepared'])
 def test_cancel_after_read_leaves_project_and_undo_unchanged(options_host, route):
     options_host.check('cancel_options', route)
 
@@ -193,7 +190,7 @@ def test_wavelength_is_only_requested_when_missing(options_host, source):
     options_host.check('wavelength', source)
 
 
-@pytest.mark.parametrize('route', ['file', 'web', 'batch', 'replace'])
+@pytest.mark.parametrize('route', ['file', 'web', 'batch', 'prepared'])
 def test_settings_skip_uses_defaults_when_values_are_available(options_host, route):
     options_host.check('skip_options', route)
 

@@ -1,4 +1,4 @@
-"""Real Qt Graphs hover and data freshness after the experiment row replaces data."""
+"""Real Qt Graphs hover and data freshness after first loading a new experiment."""
 
 import os
 import re
@@ -15,8 +15,8 @@ NATIVE_FILE = 'tst_replaced_data_drawn.qml'
 CASES = [
     'a_hover_all_chart_panes:powder',
     'a_hover_all_chart_panes:single',
-    'b_replacement_recalculates_on_the_new_grid',
-    'c_replacement_retires_old_quality_and_status',
+    'b_first_load_recalculates_on_the_measured_grid',
+    'c_refused_reload_keeps_fit_quality_and_status',
 ]
 
 
@@ -79,4 +79,4 @@ def test_replaced_data(case, replacement_observations):
     rows = [line for line in output.splitlines() if marker in line]
     assert any(line.startswith('PASS ') for line in rows) and not any(
         line.startswith(('FAIL!', 'SKIP')) for line in rows
-    ), 'The requested real row-replacement and native-hover case passes: ' + '\n'.join(rows)
+    ), 'The requested initial-load, refusal or native-hover case passes: ' + '\n'.join(rows)

@@ -948,9 +948,7 @@ private slots:
         QVERIFY(c2() != nullptr && c2()->free.get());
     }
 
-    // The owner's path of 2026-11-19 (a crash after two binding-loop warnings): the Experiments row's data file is
-    // replaced, the new data is calculated, and Pattern, Meas vs calc and the pages switch without a warning or a fault.
-    void replacedDataIsCalculatedAndPagesSwitch() {
+    void firstDataIsCalculatedAndPagesSwitch() {
         static QStringList loops;
         loops.clear();
         static QtMessageHandler previous = nullptr;
@@ -1011,7 +1009,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(project->currentExperiment()->pattern()->calculatedPointCount() > 0, 60000);
 
         // Hover moves across the middle of the window, where the charts are (the owner's crash came from a mouse move
-        // over a chart after the replacement).
+        // over a chart after the measurements changed).
         const auto hover = [window] {
             for (int x = 420; x < window->width() - 40; x += 23) {
                 QTest::mouseMove(window, QPoint(x, window->height() / 2 + (x % 97) - 48));
@@ -1019,23 +1017,16 @@ private slots:
             }
         };
         hover();
-        // A fit first, as the owner had one: its results are what the replacement makes outdated.
-        project->fit()->start();
-        QTRY_VERIFY_WITH_TIMEOUT(project->fit()->running(), 20000);
-        QTRY_VERIFY_WITH_TIMEOUT(!project->fit()->running(), 900000);
-        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 60000);
-        QVERIFY2(!project->currentExperiment()->fitOutcome().isEmpty(), "the fit left its outcome on the experiment");
-        QVERIFY(!project->fit()->outOfDate());
-        QVERIFY2(wait_for_load_answered(*project, project->loadDataInto(project->currentExperiment(), QUrl::fromLocalFile(data))), qPrintable(project->lastError()));
+        QVERIFY2(project->createExperiment(), "First observations use a new experiment");
+        project->setAskDataLoadOptions(false);
+        QVERIFY2(wait_for_load_answered(*project, project->loadDataInto(
+                    project->currentExperiment(), QUrl::fromLocalFile(data))),
+                 qPrintable(project->lastError()));
         hover();
         QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 60000);
-        hover();
-        // The new data is calculated as any other edit's is.
         QTRY_VERIFY_WITH_TIMEOUT(project->currentExperiment()->pattern()->calculatedPointCount() > 0, 60000);
-        // The fit described the old data: the project no longer holds it, so the experiment's line drops its outcome
-        // (and a save writes none).
-        QVERIFY(project->currentExperiment()->fitOutcome().isEmpty());
-        QVERIFY(project->project().fit_result.result_kind.empty());
+        QVERIFY2(project->currentExperiment()->fitOutcome().isEmpty(),
+                 "The new experiment has no inherited fit outcome");
         for (const char* name : {"mainArea.tab.pattern", "mainArea.tab.measCalc", "appBar.tab.structure", "appBar.tab.analysis",
                                  "mainArea.tab.measCalc", "mainArea.tab.pattern", "appBar.tab.experiment", "mainArea.tab.measCalc"}) {
             click(name);
@@ -1045,22 +1036,16 @@ private slots:
         }
         QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 60000);
         QVERIFY2(loops.isEmpty(), qPrintable(loops.join(u'\n')));
-        // A second replacement, then one Undo: the data is the first replacement's, which no fit described.
-        const QString second = copy.path() + QStringLiteral("/d20_second.dat");
-        QVERIFY(QFile::copy(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_scan-162f/project/experiments/d20_scan/01_002_497p3410.dat"), second));
-        QVERIFY2(wait_for_load_answered(*project, project->loadDataInto(project->currentExperiment(), QUrl::fromLocalFile(second))), qPrintable(project->lastError()));
-        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 60000);
-        project->undo();
-        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 60000);
-        QVERIFY(project->project().fit_result.result_kind.empty());
-        QVERIFY(project->currentExperiment()->fitOutcome().isEmpty());
-        // A second Undo brings back the fitted data and the fit that described it.
-        project->undo();
-        QTRY_VERIFY_WITH_TIMEOUT(!project->project().fit_result.result_kind.empty(), 20000);
-        QTRY_VERIFY_WITH_TIMEOUT(!project->currentExperiment()->fitOutcome().isEmpty(), 20000);
+        const auto* measured = project->currentExperiment();
+        const auto held = measured->dataFile();
+        QVERIFY2(!project->loadDataInto(project->currentExperiment(), QUrl::fromLocalFile(data)),
+                 "A second load into the measured experiment must refuse");
+        QVERIFY2(project->lastError().contains("new experiment"),
+                 "The load refusal identifies the required new row");
+        QCOMPARE(measured->dataFile(), held);
     }
 
-    void undoReplacementRestoresTheAbsenceOfFit() {
+    void undoFirstLoadRestoresTheAbsenceOfFit() {
         edi_app::Session session(nullptr);
         QVERIFY2(session.openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_2k/project"))),
                  qPrintable(session.lastError()));
@@ -1068,11 +1053,13 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 60000);
         auto& model = const_cast<edi::Project&>(project->project());
         edi::clear_fit_result(model);
+        QVERIFY2(project->createExperiment(), "Undo coverage loads data into a new row");
+        project->setAskDataLoadOptions(false);
         const QString data = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_scan-162f/project/experiments/d20_scan/01_001_497p3790.dat");
         QVERIFY2(wait_for_load_answered(*project, project->loadDataInto(project->currentExperiment(), QUrl::fromLocalFile(data))), qPrintable(project->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 60000);
         model.fit_result.result_kind = "single";
-        model.fit_result.message = "describes only the replacement";
+        model.fit_result.message = "describes only the initial observations";
         model.experiments.front()->fit_n_data_points = 7;
         project->undo();
         QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 60000);

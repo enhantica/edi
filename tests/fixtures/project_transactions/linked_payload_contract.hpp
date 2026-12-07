@@ -144,18 +144,22 @@ QJsonObject linkedPayload(const QString& source, const QStringList& spec) {
     auto* project = session.project();
     while (!project->project().experiments.empty()) project->removeExperiment(0);
     const bool sc = form.startsWith("single-crystal"), tof = form.endsWith("tof");
-    const bool created = project->loadDataIntoNewExperiment(
-        QUrl::fromLocalFile(a), sc ? "single crystal" : "powder",
-        tof ? "time-of-flight" : "constant wavelength", "neutron");
-    if (!created) return {{"admitted", false}, {"error", project->lastError()}};
-    linkedReady(session);
-    if (auto* item =
-            project->currentExperiment()->instrument()->parameterNamed("setup_wavelength"))
-        item->setValue(1.6);
-    if (auto* item =
-            project->currentExperiment()->instrument()->parameterNamed("calib_d_to_tof_linear"))
-        item->setValue(10000);
-    linkedReady(session);
+    const auto fresh = [&] {
+        need(project->createExperiment(), "A measurement source needs a new experiment");
+        const int row = project->currentExperimentIndex();
+        if (sc)
+            need(project->setExperimentType(row, "sampleForm", "single crystal"),
+                 "The empty experiment admits its single-crystal form");
+        if (tof)
+            need(project->setExperimentType(row, "beamMode", "time-of-flight"),
+                 "The empty experiment admits its time-of-flight mode");
+        if (auto* item = project->currentExperiment()->instrument()->parameterNamed("setup_wavelength"))
+            item->setValue(1.6);
+        if (auto* item = project->currentExperiment()->instrument()->parameterNamed("calib_d_to_tof_linear"))
+            item->setValue(10000);
+        linkedReady(session);
+    };
+    fresh();
     const bool linked = project->loadDatasets(project->currentExperiment(),
                                               {QUrl::fromLocalFile(a)}, false, false);
     if (!linked) return {{"admitted", false}, {"error", project->lastError()}};
@@ -171,8 +175,11 @@ QJsonObject linkedPayload(const QString& source, const QStringList& spec) {
     const auto initial = finalLinkedObservation(seed);
     project = session.project();
     bool replaced = true;
-    if (transition == "ordinary")
+    QString measurementRefusal;
+    if (transition == "ordinary") {
         replaced = project->loadDataInto(project->currentExperiment(), QUrl::fromLocalFile(b));
+        measurementRefusal = project->lastError();
+    }
     else if (transition == "full-experiment") {
         const auto directory = temp.filePath("full-source");
         need(QDir().mkpath(directory),
@@ -214,23 +221,30 @@ QJsonObject linkedPayload(const QString& source, const QStringList& spec) {
                 "Dataset witness\n(3i4,2f12.4,i4)\n1.6 0 0\n2 1 3 9 .3 2\n1 2 3 -4 .7 7\n2 1 3 12 "
                 ".4 2\n3 1 2 5 .2 4\n0 0 0 0 0 7\n");
         out.close();
+        fresh();
         replaced = project->loadDatasets(project->currentExperiment(), {QUrl::fromLocalFile(file)},
                                          false, true);
         if (replaced) {
             linkedReady(session);
             project->removeExperiment(0);
+            project->removeExperiment(0);
             project->setCurrentExperimentIndex(0);
         }
     } else if (transition == "batch-copy" || transition == "batch-link") {
+        fresh();
         replaced = project->loadDatasets(project->currentExperiment(), {QUrl::fromLocalFile(b)},
                                          false, transition == "batch-copy");
         if (replaced) {
             linkedReady(session);
             project->removeExperiment(0);
+            project->removeExperiment(0);
             project->setCurrentExperimentIndex(0);
         }
     } else if (QStringList{"scan-copy", "scan-link", "scan-replace-copy", "scan-replace-link"}
                    .contains(transition)) {
+        fresh();
+        project->removeExperiment(0);
+        project->setCurrentExperimentIndex(0);
         const bool replacing = transition.startsWith("scan-replace-");
         const bool copying = transition.endsWith("copy");
         const QList<QUrl> files =
@@ -278,6 +292,7 @@ QJsonObject linkedPayload(const QString& source, const QStringList& spec) {
     const auto published = publishedLinkedFolder(session, route, destination, temp);
     QJsonObject result{{"admitted", true},
                        {"replaced", replaced},
+                       {"measurementRefusal", measurementRefusal},
                        {"initial", initial},
                        {"sourceA", QFileInfo(a).canonicalFilePath()},
                        {"sourceB", QFileInfo(b).canonicalFilePath()},

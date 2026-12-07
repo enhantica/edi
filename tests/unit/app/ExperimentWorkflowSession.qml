@@ -42,6 +42,15 @@ PopupContractSession {
             result[key] = normalized(experiment[key]);
         return result;
     }
+    function admitFirstObservations(project, file) {
+        const experiment = project.currentExperiment;
+        project.askDataLoadOptions = false;
+        experiment.instrument.parameterNamed("setup_wavelength").value = 1.54;
+        verify(project.loadDataInto(experiment, file), "The new row accepts its first measurement request");
+        tryVerify(() => !experiment.calculationOnly && !project.loadingData, 5000,
+                  "The first measurements publish before inspecting the measured row");
+    }
+
     function check_menu_state_data() {
         return ["none", "empty", "loaded"].map(tag => ({tag:tag}));
     }
@@ -50,7 +59,7 @@ PopupContractSession {
         const project = Session.project;
         if (data.tag !== "none") {
             verify(project.createExperiment(), "The measured-data target is explicitly created before any load");
-            if (data.tag === "loaded") verify(project.loadDataInto(project.currentExperiment, workflowFile("replacement.xye")), "The Replace-label witness starts with measured data");
+            if (data.tag === "loaded") admitFirstObservations(project, workflowFile("replacement.xye"));
         }
         menuAction({page:AppState.Page.Experiment, group:"experiments", action:"experimentWeb"});
         const menu = renderedLoadMenu;
@@ -58,14 +67,12 @@ PopupContractSession {
         for (const name of ["experimentFile", "experimentWeb"])
             verify(items.find(item => item.objectName === "experiments.load." + name).enabled,
                    "Full experiment actions stay available regardless of the current selection");
-        for (const name of ["dataFile", "dataWeb"])
-            compare(items.find(item => item.objectName === "experiments.load." + name).enabled, data.tag !== "none",
-                    "Measured-data actions require an explicitly selected experiment");
-        const text = Render.descendants(menu.contentItem).filter(item => typeof item.text === "string" && Ui.exposed(item)).map(item => item.text).join("\n");
-        if (data.tag === "none") verify(text.includes("Create an experiment first to load data into it"),
-                                        "The disabled measured-data section visibly explains the create-first prerequisite");
-        else verify(text.includes(data.tag === "loaded" ? "Replace measured data" : "Load measured data"),
-                    "The measured-data section names Load or Replace according to data presence");
+        menu.close();
+        const rowAction = Ui.find(pageItem(), "experiments.loadData.0", true);
+        compare(Boolean(rowAction && rowAction.enabled), data.tag === "empty",
+                "Only a new experiment offers initial measurement loading");
+        verify(Ui.find(pageItem(), "experiments.dataMore.0", true) === null,
+               "Measured rows have no replacement menu");
     }
     function check_default_creation() {
         resetProject(false);
@@ -81,7 +88,7 @@ PopupContractSession {
                 "Every newly created constant-wavelength experiment starts at one angstrom");
         for (const name of ["sampleForm", "beamMode", "radiationProbe"])
             verify(pageControl("experimentType." + name).enabled, "The created experiment's selectors remain editable while it has no data");
-        verify(project.loadDataInto(experiment, workflowFile("replacement.xye")), "The new experiment accepts its first measured dataset");
+        admitFirstObservations(project, workflowFile("replacement.xye"));
         settle();
         for (const name of ["sampleForm", "beamMode", "radiationProbe"])
             verify(!pageControl("experimentType." + name).enabled, "Measured data fixes the selected experiment's type selectors");
@@ -96,13 +103,12 @@ PopupContractSession {
         verify(!Render.descendants(pageItem()).some(item => typeof item.text === "string" && item.text === "New experiment type" && Ui.exposed(item)),
                "The retired New experiment type heading is absent from the actual page");
     }
-    function prepareReplacement() {
+    function prepareMeasuredTarget() {
         resetProject(false);
         const project = Session.project;
         verify(project.loadStructure(fixture({file:"easydiffraction/structures/lbco.cif"})), "Replacement inputs use the retained independent LBCO structure");
         verify(project.createExperiment(), "The fresh reference is explicitly created with the same default type");
-        verify(project.loadDataInto(project.currentExperiment, workflowFile("replacement.xye")), "The fresh reference loads the independent replacement file");
-        const reference = measured(project.currentExperiment);
+        admitFirstObservations(project, workflowFile("replacement.xye"));
         verify(project.loadExperiments([fixture({file:"easydiffraction/experiments/lbco_hrpt.edi"})]), "The selected target starts with the retained full experiment and its parameters");
         const held = project.currentExperiment;
         held.name = "held-experiment";
@@ -115,78 +121,53 @@ PopupContractSession {
         compare(wavelength.value, 1.79, "The retained target uses a non-default wavelength before replacement");
         compare(broadening.value, 0.231, "The retained target uses a non-default profile parameter before replacement");
         verify(project.currentExperimentIndex > 0, "Replacement exercises a selected experiment after another row");
-        return {reference:reference, old:measured(held), type:typeOf(held), parameters:parameters(held), input:held.text.inputText, index:project.currentExperimentIndex, count:project.experiments.count};
+        return {index:project.currentExperimentIndex, count:project.experiments.count,
+                parameters:parameters(held)};
     }
-    function proveReplacement(before) {
-        const project = Session.project, held = project.currentExperiment;
-        compare(project.experiments.count, before.count, "Replacing data adds no experiment");
-        compare(project.currentExperimentIndex, before.index, "Replacement remains on the selected non-first row");
-        compare(held.name, "held-experiment", "Replacement retains the user's experiment name");
-        compare(typeOf(held), before.type, "Replacement retains every experiment type axis");
-        compare(parameters(held), before.parameters, "Replacement retains the experiment's numerical parameters and settings");
-        compare(measured(held), before.reference, "Replacement equals loading the same file into a fresh experiment of the same type");
-        project.undo();
-        compare(project.experiments.count, before.count, "Undo replacement retains both existing experiments");
-        compare(typeOf(project.currentExperiment), before.type, "Undo replacement restores the original type");
-        compare(parameters(project.currentExperiment), before.parameters, "Undo replacement restores the original parameter state");
-        compare(measured(project.currentExperiment), before.old, "One Undo restores every previous measured point");
-        compare(project.currentExperiment.text.inputText, before.input, "Undo restores the complete old persisted experiment input");
-    }
-    function check_replace_model() {
-        const before = prepareReplacement();
-        verify(Session.project.loadDataInto(Session.project.currentExperiment, workflowFile("replacement.xye")), "The ordinary selected-target loader accepts replacement data");
-        proveReplacement(before);
-    }
-    function check_replace_ui_data() { return ["file", "web"].map(tag => ({tag:tag})); }
-    function check_replace_ui(data) {
-        const before = prepareReplacement();
-        if (data.tag === "web") {
-            const entry = sourceDocument().entries.find(row => row.kind === "data");
-            entry.id = "replacement-data";
-            entry.files = [{path:"data/replacement.xye", format:"xye"}];
-            const search = searchDocument("data", {schema:"edi-data-index/1", entries:[entry]}, {id:entry.id});
-            verify(OnlineHttpFixture.enqueueFile(200, workflowFile("replacement.xye")), "The actual web action receives the independent replacement bytes");
-            loadResult(0);
-            tryCompare(search, "busy", false, 3000, "The web replacement completes through the shipped file callback");
-        } else {
-            const route = {page:AppState.Page.Experiment, group:"experiments", action:"dataFile"};
-            click(menuAction(route));
-            let chooser;
-            tryVerify(() => {
-                chooser = Probe.objectsWithProperty(app, "selectedFile").find(item => item.visible && /measured data/i.test(item.title));
-                return chooser !== undefined;
-            }, 3000, "Replace From file opens the actual measured-data chooser");
-            chooser.reject();
-            tryCompare(chooser, "visible", false, 3000, "The chooser closes before its file input is prepared");
-            chooser.currentFolder = workflowFile("");
-            chooser.selectedFile = workflowFile("replacement.xye");
-            click(menuAction(route));
-            tryCompare(chooser, "visible", true, 3000, "The real Replace menu action reopens the prepared chooser");
-            chooser.accept();
-            tryCompare(chooser, "visible", false, 3000, "The actual accepted file closes its chooser");
-        }
-        tryVerify(() => !Session.project.calculating && Probe.datasetReady(Session.project), 5000,
-                  "The selected experiment finishes its replacement read and projection before the independent comparison");
-        proveReplacement(before);
+    function check_repeat_load_refused() {
+        const before = prepareMeasuredTarget();
+        const project = Session.project;
+        const held = project.currentExperiment;
+        const observations = measured(held);
+        const input = held.text.inputText;
+        const undo = project.canUndo;
+        verify(!project.loadDataInto(held, workflowFile("replacement.xye")),
+               "An ordinary measured experiment refuses a second load");
+        verify(/create a new experiment/i.test(project.lastError),
+               "The repeat load explains that new measurements need a new experiment");
+        compare(project.experiments.count, before.count, "The refusal leaves both rows intact");
+        compare(project.currentExperimentIndex, before.index, "The refusal keeps the selected row");
+        compare(parameters(held), before.parameters, "The refusal preserves the calibrated input");
+        compare(measured(held), observations, "The refusal leaves all measured points intact");
+        compare(held.text.inputText, input, "The refusal preserves the saved experiment body");
+        compare(project.canUndo, undo, "The refusal creates no Undo entry");
     }
     function check_wrong_type_data() { return ["powder-target", "single-crystal-target"].map(tag => ({tag:tag})); }
     function check_wrong_type(data) {
-        const before = prepareReplacement();
+        resetProject(false);
         const project = Session.project;
+        verify(project.createExperiment(), "Create a fresh powder target");
+        const powderIndex = project.currentExperimentIndex;
         const reflections = Qt.resolvedUrl("../../fixtures/single_crystal/fullprof/sc-neut-cwl_tbti_basic/tbti.int");
         // A successful same-format control proves this is a type refusal, not an unsupported-file escape.
         verify(project.createExperiment(), "The reflection-file control begins with explicit creation");
         verify(project.setExperimentType(project.currentExperimentIndex, "sampleForm", "single crystal"), "The positive reflection control uses its declared sample form");
-        verify(project.loadDataInto(project.currentExperiment, reflections), "The retained FullProf reflection input is valid for a single crystal");
+        admitFirstObservations(project, reflections);
         let file;
         if (data.tag === "powder-target") {
-            project.currentExperimentIndex = before.index;
+            project.currentExperimentIndex = powderIndex;
             file = reflections;
-        } else file = workflowFile("replacement.xye");
+        } else {
+            verify(project.createExperiment(), "Create a fresh single-crystal target");
+            verify(project.setExperimentType(project.currentExperimentIndex, "sampleForm", "single crystal"),
+                   "Declare the reflection target before the wrong-type attempt");
+            file = workflowFile("replacement.xye");
+        }
         const held = project.currentExperiment;
         const snapshot = {count:project.experiments.count, index:project.currentExperimentIndex, type:typeOf(held), parameters:parameters(held), data:measured(held), input:held.text.inputText};
-        verify(!project.loadDataInto(held, file), "A different-type file is refused instead of retyping the selected experiment");
-        verify(project.lastError !== "", "A type refusal returns a factual reason");
+        project.loadDataInto(held, file);
+        tryVerify(() => !project.loadingData && project.lastError !== "", 5000,
+                  "A different-type file settles with a factual refusal");
         compare(project.experiments.count, snapshot.count, "A type refusal leaves the experiment list unchanged");
         compare(project.currentExperimentIndex, snapshot.index, "A type refusal leaves the selection unchanged");
         compare(typeOf(project.currentExperiment), snapshot.type, "A type refusal preserves all type axes");
