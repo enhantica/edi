@@ -5936,6 +5936,9 @@ std::string ProjectViewModel::scanDeclaration(const edi::Project& project) {
     const edi::SequentialFitConfig& scan = project.sequential_fit;
     std::string declared = scan.data_dir + '\x1f' + scan.file_pattern + '\x1f' + (scan.reverse ? "1" : "0") + '\x1f' +
                            scan.template_file;
+    for (const auto& bank : scan.experiments) {
+        declared += '\x1e' + bank->experiment_id.value() + '\x1f' + bank->file_pattern.value();
+    }
     for (const auto& rule : scan.extract) {
         declared += '\x1e' + rule->id.value() + '\x1f' + rule->target.value() + '\x1f' + rule->pattern.value() + '\x1f' +
                     (rule->required.get() ? "1" : "0");
@@ -9254,12 +9257,6 @@ QString ProjectViewModel::applyText(const QString& file, const QString& text) {
             return tr("The type of experiment '%1' is fixed once it holds measured data")
                 .arg(QString::fromStdString(held.name.value()));
         }
-    }
-    // While a dataset is shown the model holds that dataset's data: a text ending the scan keeps the template's, as any
-    // edit made there does (apply), since nothing is left to take it back from once the scan has gone.
-    if (scan_template_ && !read->sequential_fit.declared() && read->experiments.size() == 1) {
-        read->experiment().data = scan_template_->experiment().data;
-        read->experiment().calculation_only = scan_template_->experiment().calculation_only;
     }
     auto before = std::make_shared<const edi::Project>(*project_);
     QString error = apply(edi::Edit::replace_project(*project_, std::move(*read)), true);

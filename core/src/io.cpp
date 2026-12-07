@@ -6930,10 +6930,6 @@ std::vector<std::string> saved_file_order(const Project& project) {
 
 // Compare two reads of the writer's representation so rounding on save does not look like a text edit.
 bool same_observations(const ExperimentBase& before, const ExperimentBase& after) {
-    if (std::tie(before.data_file, before.data_path, before.collection_id, before.data_digest) !=
-        std::tie(after.data_file, after.data_path, after.collection_id, after.data_digest)) {
-        return false;
-    }
     if (!before.data_path.empty() || !before.collection_id.empty()) return true;
     if (before.calculation_only != after.calculation_only ||
         before.data.has_value() != after.data.has_value() ||
@@ -6952,6 +6948,61 @@ bool same_observations(const ExperimentBase& before, const ExperimentBase& after
     return !before.reflections || fields(*before.reflections) == fields(*after.reflections);
 }
 
+void protect_scan_sources(const SequentialFitConfig& before, const SequentialFitConfig& after) {
+    if (!before.declared() && !after.declared()) return;
+    const auto refuse = [](const std::string& source) {
+        throw IoError("Text cannot change scan measurements at " + source +
+                      ". Use the scan controls to select a dataset or load a new scan");
+    };
+    if (before.data_dir != after.data_dir) refuse("_sequential_fit.data_dir");
+    if (before.file_pattern != after.file_pattern) refuse("_sequential_fit.file_pattern");
+    if (before.template_file != after.template_file) refuse("_sequential_fit.template_file");
+    const auto patterns = [](const SequentialFitConfig& scan) {
+        std::map<std::string, std::string> by_bank;
+        for (const auto& bank : scan.experiments) {
+            by_bank.emplace(KeyTraits<SequentialFitExperiment>::canonical(bank->experiment_id),
+                            bank->file_pattern.value());
+        }
+        return by_bank;
+    };
+    const auto previous = patterns(before);
+    auto edited = patterns(after);
+    const auto refuse_bank = [&refuse](const std::string& bank) {
+        refuse("_sequential_fit_experiment.file_pattern for experiment '" + bank + "'");
+    };
+    for (const auto& [bank, pattern] : previous) {
+        const auto found = edited.find(bank);
+        if (found == edited.end() || found->second != pattern) refuse_bank(bank);
+        edited.erase(found);
+    }
+    if (!edited.empty()) refuse_bank(edited.begin()->first);
+}
+
+void protect_experiment_sources(const ExperimentBase& before, const ExperimentBase& after) {
+    const std::pair<std::string_view, std::string ExperimentBase::*> fields[] = {
+        {"_instrument_file.name", &ExperimentBase::instrument_file_name},
+        {"_instrument_file.format", &ExperimentBase::instrument_file_format},
+        {"_instrument_file.bank", &ExperimentBase::instrument_file_bank},
+        {"_instrument_file.note", &ExperimentBase::instrument_file_note},
+        {"_instrument_file.locked", &ExperimentBase::instrument_file_locked},
+        {"_data_source.file_name", &ExperimentBase::data_file},
+        {"_data_source.path", &ExperimentBase::data_path},
+        {"_data_source.collection_id", &ExperimentBase::collection_id},
+        {"_data_source.digest", &ExperimentBase::data_digest},
+    };
+    for (const auto& [tag, field] : fields) {
+        if (before.*field != after.*field)
+            throw IoError("Experiment '" + before.name + "': text cannot change " + std::string(tag) +
+                          ". Use the instrument or data controls");
+    }
+    const auto file_item = [](const auto& item) {
+        return std::tie(item->id.value(), item->tag.value(), item->value.value());
+    };
+    if (!std::ranges::equal(before.instrument_file_items, after.instrument_file_items, {}, file_item, file_item))
+        throw IoError("Experiment '" + before.name +
+                      "': text cannot change _instrument_file_item. Use the instrument controls");
+}
+
 void protect_calibration(BraggPdExperiment& held, BraggPdExperiment& before, BraggPdExperiment& after) {
     const auto refuse = [&](std::string_view item) {
         throw IoError("Experiment '" + held.name + "' has a calibrated instrument; text cannot change " +
@@ -6963,11 +7014,6 @@ void protect_calibration(BraggPdExperiment& held, BraggPdExperiment& before, Bra
     };
     if (effective_peak_type(before) != effective_peak_type(after) || laws(before) != laws(after))
         refuse("the peak profile or calibration law");
-    const auto file_item = [](const auto& item) { return std::tie(item->tag.value(), item->value.value()); };
-    if (before.instrument_file_name != after.instrument_file_name ||
-        before.instrument_file_locked != after.instrument_file_locked ||
-        !std::ranges::equal(before.instrument_file_items, after.instrument_file_items, {}, file_item, file_item))
-        refuse("the instrument file or its lock; use the instrument controls");
     const auto knot = [](const auto& row) {
         return std::tuple(row->id.value(), row->two_theta.get(), row->d_spacing.get(),
                           row->broad_gauss_fwhm.get(), row->broad_gauss_variance.get(),
@@ -6991,22 +7037,27 @@ void protect_calibration(BraggPdExperiment& held, BraggPdExperiment& before, Bra
     };
     const auto previous = parameters(before);
     const auto edited = parameters(after);
+    const bool calibrated_profile = !held.instrument_file_name.empty() || held.peak.resolution_kind == "table";
+    const auto protected_term = [&](const Parameter& term) {
+        return calibrated_profile || instrument_parameter_locked(held, term);
+    };
     for (const auto& [tag, term] : parameters(held)) {
         const auto was = previous.find(tag);
         if (was == previous.end()) continue;
         const auto now = edited.find(tag);
         if (now == edited.end()) refuse(tag);
-        if (!instrument_parameter_locked(held, *term)) continue;
+        if (!protected_term(*term)) continue;
         if (fields(*was->second) != fields(*now->second)) refuse(tag);
         std::tie(now->second->value, now->second->uncertainty, now->second->free,
                  now->second->start_value, now->second->start_uncertainty) = fields(*term);
     }
     for (const auto& [tag, term] : edited) {
-        if (instrument_parameter_locked(held, *term) && !previous.contains(tag)) refuse(tag);
+        if (protected_term(*term) && !previous.contains(tag)) refuse(tag);
     }
 }
 
 void protect_experiment_text_edits(const Project& held, Project& before, Project& after) {
+    protect_scan_sources(before.sequential_fit, after.sequential_fit);
     // The Text tab checks block names before publishing the replacement.
     if (held.experiments.size() != before.experiments.size() || held.experiments.size() != after.experiments.size())
         return;
@@ -7015,6 +7066,7 @@ void protect_experiment_text_edits(const Project& held, Project& before, Project
         auto& original = *before.experiments[i];
         auto& edited = *after.experiments[i];
         if (current.name != edited.name) continue;
+        protect_experiment_sources(original, edited);
         const auto type = [](const BraggPdExperiment& experiment) {
             const auto& declared = experiment.experiment_type;
             return std::tuple(declared.effective_sample_form(), experiment.effective_beam_mode(),
@@ -7154,15 +7206,17 @@ Project project_with_file_text(const Project& project, const std::string& relati
     }
     const ScratchSave save(project);
     std::optional<Project> before;
-    const bool protected_experiments = std::ranges::any_of(project.experiments, [](const auto& experiment) {
-            return !can_load_initial_measurements(*experiment) || has_instrument_calibration(*experiment);
-    });
-    if (protected_experiments && save.text(relative) != text) {
+    const bool check_sources = relative == "analysis/analysis.edi" || relative.starts_with("experiments/") ||
+                               std::ranges::any_of(project.experiments, [](const auto& experiment) {
+                                   return !can_load_initial_measurements(*experiment) ||
+                                          has_instrument_calibration(*experiment);
+                               });
+    if (check_sources && save.text(relative) != text) {
         const SourcedWarningsScope quiet(nullptr);
         before = save.load({});
     }
     Project read = save.load_with(relative, text, on_warning);
-    if (protected_experiments) protect_experiment_text_edits(project, before ? *before : read, read);
+    if (check_sources) protect_experiment_text_edits(project, before ? *before : read, read);
     // The copy lives where the project does, so a later save writes back to it, and keeps what the scratch save
     // stamped: the project's record is the project's unless the edit is of it, and its times always are.
     read.path = project.path;

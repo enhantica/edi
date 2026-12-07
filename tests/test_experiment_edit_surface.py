@@ -287,6 +287,33 @@ def test_fitted_standard_cannot_be_overwritten(tmp_path):
 
 
 @pytest.mark.parametrize(
+    'loader', ['add_from_cif_str', 'add_from_cif_path', 'add_from_edi_path']
+)
+def test_native_text_import_keeps_the_held_experiments_source(tmp_path, loader):
+    project = edi.Project.load(CERIA)
+    held = project.experiments['standard']
+    observations = held.data.intensity_meas
+    content = STANDARD.read_text() + (
+        '\n_instrument_file.name different.irf\n'
+        '_instrument_file.format fullprof-irf\n'
+        '_instrument_file.bank 2\n'
+        "_instrument_file.note 'imported calibration'\n"
+    )
+    source = tmp_path / 'incoming.edi'
+    source.write_text(content)
+    with pytest.raises((ValueError, RuntimeError), match=r'standard.*already in the project'):
+        getattr(project.experiments, loader)(content if loader == 'add_from_cif_str' else source)
+    assert held.instrument_file is None
+    assert held.data.intensity_meas == observations
+
+    content = content.replace('data_standard', 'data_incoming', 1)
+    source.write_text(content)
+    getattr(project.experiments, loader)(content if loader == 'add_from_cif_str' else source)
+    assert project.experiments['incoming'].instrument_file == 'different.irf'
+    assert project.experiments['incoming'].instrument_file_note == 'imported calibration'
+
+
+@pytest.mark.parametrize(
     ('beam', 'axis', 'data_class', 'points'),
     [
         ('constant wavelength', 'two_theta', edi.PdCwlData, [20, 21, 22]),

@@ -397,15 +397,17 @@ and `stepMaximum`.
   enabled only while the text differs from the block's; it applies the edit as opening a file holding it would: the
   project's files are saved to a scratch folder, the block's file replaced by the edit with the output categories it
   did not show added back, and the folder opened with every check an open runs (`edi::project_with_file_text`).
-  Text edits keep existing observation columns and data links. They also keep a calibrated profile and its terms,
-  and preserve locked values and refinement state. Use the instrument controls to Lock or Unlock.
+  Text edits keep existing observation columns and data links, including a scan's folder, selected file and
+  per-bank filename patterns. They keep the recorded instrument source and its bank, format and conversion note,
+  calibrated profile, terms and refinement state. Use the instrument controls to Lock or Unlock and the scan
+  controls to select a dataset or locate a missing folder.
   A refused edit changes nothing, stays in the view, and the reason shows under the controls. An applied edit
   replaces the project in one Undo step. Under Everything ✓ is disabled and its tooltip says to switch Show to
   Editable. Leaving an unapplied edit (another block, page or Show choice) asks "Discard changes?": Apply applies it
   as ✓ does and leaves, a refused apply staying on the text; Don't apply drops it; Cancel keeps it and returns to it.
   ✓ is red with a white check while enabled, and Show and ✓ float over the text's top right. One category's items
   follow each other without blank lines, one blank line between categories. A scan project's text applies too: an
-  edit reaches its template as a page's edit does, and a changed scan declaration lists and reads the scan again.
+  edit reaches its template as a page's edit does, and changing scan order or extraction rules refreshes its listing.
 - **Continue is a pill** (the owner, 2026-09-29), on every page and tab that shows it: the base button's own
   background (`themeBackground`, hovered `themeBackgroundHovered1`) and 1-px border (`appBarComboBoxBorder`)
   shown, fully rounded ends (radius half its height, `sideBarButtonHeight`), as wide as its icon and text plus

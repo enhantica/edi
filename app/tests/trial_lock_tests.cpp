@@ -16,6 +16,7 @@
 #include "assistant_view_model.hpp"
 #include "edi/categories.hpp"
 #include "edi/display.hpp"
+#include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
 #include "edi/selectors.hpp"
 #include "engine_setup.hpp"
@@ -278,6 +279,58 @@ private slots:
         }
         QVERIFY(refused);
     }
+    void textKeepsTheLoadedInstrumentSource() {
+        edi::Project input;
+        input.structures.clear();
+        input.experiments.clear();
+        edi::ExperimentTypeTokens type;
+        type.radiation_probe = "neutron";
+        auto sample = edi::simulation_experiment("sample", type, std::string{});
+        const auto file = edi::read_instrument_file(std::string(EDI_SOURCE_DIR) +
+            "/tests/fixtures/instrument_resolution/gsas2_written/two-sections.instprm");
+        edi::load_initial_instrument(sample, file, "1");
+        sample.instrument_file_note = "recorded conversion";
+        input.experiments.push_back(std::move(sample));
+        ProjectViewModel project(std::move(input), nullptr);
+        const std::string path = "experiments/sample.edi";
+        const std::string original = project.savedFile(path);
+        for (const auto& [tag, new_value] : {std::pair{"_instrument_file.bank", "2"},
+                                             {"_instrument_file.format", "cif"},
+                                             {"_instrument_file.note", "edited"}}) {
+            std::string draft = original;
+            const auto start = draft.find(std::string(tag) + " ");
+            QVERIFY(start != std::string::npos);
+            const auto end = draft.find('\n', start);
+            draft.replace(start, end - start, std::string(tag) + " " + new_value);
+            const QString refusal = project.applyText(QString::fromStdString(path), QString::fromStdString(draft));
+            QVERIFY2(refusal.contains("sample"), qPrintable(refusal));
+            QVERIFY2(refusal.contains(QString::fromLatin1(tag)), qPrintable(refusal));
+            QCOMPARE(project.savedFile(path), original);
+        }
+    }
+
+    void textKeepsEachWishBanksMeasuredFiles() {
+        const auto path = std::string(EDI_SOURCE_DIR) +
+            "/docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/project.edi";
+        ProjectViewModel project(edi::load_project(path), nullptr);
+        const std::string analysis = "analysis/analysis.edi";
+        const std::string original = project.savedFile(analysis);
+        std::string draft = original;
+        const std::string first = "*_wish_1_10.xye";
+        const std::string second = "*_wish_2_9.xye";
+        const auto at = draft.find(first);
+        const auto next = draft.find(second);
+        QVERIFY(at != std::string::npos);
+        QVERIFY(next != std::string::npos);
+        draft.replace(at, first.size(), "__first_pattern__");
+        draft.replace(draft.find(second), second.size(), first);
+        draft.replace(draft.find("__first_pattern__"), std::string_view("__first_pattern__").size(), second);
+        const QString refusal = project.applyText(QString::fromStdString(analysis), QString::fromStdString(draft));
+        QVERIFY2(refusal.contains("wish_1_10"), qPrintable(refusal));
+        QVERIFY2(refusal.contains("_sequential_fit_experiment.file_pattern"), qPrintable(refusal));
+        QCOMPARE(project.savedFile(analysis), original);
+    }
+
     // The Analysis slider never reaches outside a parameter's admissible range. The expectations are worked by hand from
     // the rule: value ± half width rounded outward to a whole unit, a side cut at a limit giving its width to the other.
     void sliderStaysInsideTheLimits() {
