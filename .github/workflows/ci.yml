@@ -13,7 +13,7 @@
 # Compatible native consumers share this run's validated Edi artifacts and qualified SDK.
 # Qt and browser configurations keep their own builds; compiler caches cover both.
 name: Tests
-run-name: ${{ inputs.pr_cadence == true && 'Tests PR cadence' || inputs.replay_app_from && 'Verify desktop app reuse' || inputs.release == true && inputs.core_only != true && 'Tests release' || inputs.scheduled == true && 'Tests scheduled dev' || github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev' && inputs.core_only != true && 'Tests full dev' || ' ' }}
+run-name: ${{ inputs.qualify_app_cases == true && 'Qualify Linux App cases' || inputs.pr_cadence == true && 'Tests PR cadence' || inputs.replay_app_from && 'Verify desktop app reuse' || inputs.release == true && inputs.core_only != true && 'Tests release' || inputs.scheduled == true && 'Tests scheduled dev' || github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev' && inputs.core_only != true && 'Tests full dev' || ' ' }}
 
 on:
   push:
@@ -26,6 +26,10 @@ on:
         description: Verify desktop reuse from a dev Tests producer given as RUN/ATTEMPT
         type: string
         required: false
+      qualify_app_cases:
+        description: Run the selected Linux App cases from the exact replay producer
+        type: boolean
+        default: false
       # A repair round's fast signal: changes, pin currency, native and core (and the dispatch-only
       # cli-native placeholder). It skips required jobs, so its head is not merge evidence.
       core_only:
@@ -132,6 +136,7 @@ jobs:
                    github.event.pull_request.head.repo.full_name == github.repository) && 'full' || 'fast' }}
           RELEASE: ${{ inputs.release }}
           PR_CADENCE: ${{ inputs.pr_cadence }}
+          QUALIFY_APP_CASES: ${{ inputs.qualify_app_cases }}
           OTHER_DISPATCH: ${{ inputs.scheduled == true || inputs.weekly == true || inputs.release == true || inputs.static_capture == true }}
         run: |
           if [ "$RELEASE" = true ] && [ "$MODE" != full ]; then
@@ -141,6 +146,11 @@ jobs:
           if [ "$PR_CADENCE" = true ] &&
             { [ "$GITHUB_REF" != refs/heads/dev ] || [ "$MODE" != full ] || [ "$OTHER_DISPATCH" = true ]; }; then
             echo 'PR cadence requires a dev dispatch without another run option.' >&2
+            exit 1
+          fi
+          if [ "$QUALIFY_APP_CASES" = true ] &&
+            { [ "$GITHUB_REF" != refs/heads/dev ] || [ "$MODE" != replay ] || [ "$OTHER_DISPATCH" = true ]; }; then
+            echo 'Linux App qualification requires a dev replay producer.' >&2
             exit 1
           fi
           test_cadence=pr
@@ -1630,7 +1640,7 @@ jobs:
   cli-native:
     timeout-minutes: 3
     name: cli-native · ${{ matrix.platform }}
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.qualify_app_cases != true
     needs: changes
     env:
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
@@ -2499,11 +2509,13 @@ jobs:
   # A separate run at the same dev commit verifies the finished producers' artifacts without rebuilding.
   replay-app:
     name: replay · ${{ matrix.platform }}
-    if: ${{ github.event_name == 'workflow_dispatch' && needs.changes.outputs.mode == 'replay' && github.repository == 'enhantica/edi' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && needs.changes.outputs.mode == 'replay' && inputs.qualify_app_cases != true && github.repository == 'enhantica/edi' }}
     needs: changes
     timeout-minutes: 45
     runs-on: ${{ matrix.runner }}
     env:
+      APP_PLATFORM: ${{ matrix.platform }}
+      APP_SDK: ${{ matrix.sdk }}
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
     strategy:
       fail-fast: false
@@ -2512,7 +2524,10 @@ jobs:
           - {platform: Linux, runner: *linux, sdk: linux-64}
           - {platform: macOS, runner: *macos, sdk: osx-arm64}
           - {platform: Windows, runner: windows-2022, sdk: win-64}
-    steps:
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    steps: &replay-app-steps
       - name: Require a dev replay
         shell: bash
         run: test "$GITHUB_REF" = refs/heads/dev
@@ -2524,7 +2539,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPLAY_SOURCE: ${{ inputs.replay_app_from }}
-          APP_PLATFORM: ${{ matrix.platform }}
         shell: bash
         run: python3 tools/ci/find_native_artifact.py --app "$APP_PLATFORM" --from-run "$REPLAY_SOURCE"
       - name: Fetch the earlier app from its producer run
@@ -2539,13 +2553,14 @@ jobs:
         with:
           github-token: ${{ github.token }}
           run-id: ${{ steps.producer.outputs.run-id }}
-          name: edi-crysta-sdk-${{ matrix.sdk }}
+          name: edi-crysta-sdk-${{ env.APP_SDK }}
           path: crysta-sdk-archives
       - name: Verify the earlier app and toolchain against this run
         env:
           APP_RUN: ${{ steps.producer.outputs.run-id }}
           APP_ATTEMPT: ${{ steps.producer.outputs.attempt }}
           CRYSTA_SDK_ARCHIVES: ${{ github.workspace }}/crysta-sdk-archives
+          QUALIFY_APP_CASES: ${{ inputs.qualify_app_cases }}
         shell: bash
         run: |
           if [ "$RUNNER_OS" = Windows ]; then
@@ -2553,10 +2568,54 @@ jobs:
             pixi run --manifest-path tools/installer/pixi.toml python tools/ci/windows_app_artifact.py \
               --artifact build/earlier-app --work build/app-windows --run "$APP_RUN" --attempt "$APP_ATTEMPT"
           else
-            pixi run -e app --skip-deps bash tools/ci/build-crysta.sh
+            if [ "$QUALIFY_APP_CASES" = true ]; then
+              pixi run -e app --skip-deps app-configure
+            else
+              pixi run -e app --skip-deps bash tools/ci/build-crysta.sh
+            fi
             pixi run -e app --skip-deps python tools/ci/app_test_artifact.py restore \
               --folder build/earlier-app --run "$APP_RUN" --attempt "$APP_ATTEMPT" --observer
           fi
+      - name: Fetch the producer run's native Edi build
+        if: inputs.qualify_app_cases == true
+        uses: ./.github/actions/edi-native
+        with:
+          platform: linux-64
+          run-id: ${{ steps.producer.outputs.run-id }}
+      - name: Fetch the pinned Crysta source for the selected cases
+        if: inputs.qualify_app_cases == true
+        uses: ./.github/actions/crysta-source
+        with:
+          sha: ${{ env.CRYSTA_SOURCE_SHA }}
+          app-id: ${{ vars.ENHANTICA_APP_ID }}
+          private-key: ${{ secrets.CRYSTA_READ_KEY }}
+      - name: Require each selected App case to pass
+        if: inputs.qualify_app_cases == true
+        env:
+          CRYSTA_SDK_ARCHIVES: ${{ github.workspace }}/crysta-sdk-archives
+          PYTEST_PLUGINS: ''
+          PYTEST_ADDOPTS: ''
+        run: |
+          pixi run --skip-deps crysta-sdk
+          pixi run --skip-deps python tools/ci/edi_native.py restore
+          pixi run -e app --skip-deps python -m tools.ci.app_case_qualification
+
+  qualify-app-linux:
+    name: Qualify App cases · Linux
+    if: ${{ github.event_name == 'workflow_dispatch' && needs.changes.outputs.mode == 'replay' && inputs.qualify_app_cases == true && github.repository == 'enhantica/edi' }}
+    needs: changes
+    timeout-minutes: 45
+    runs-on: *linux
+    environment: crysta-sdk
+    env:
+      APP_PLATFORM: Linux
+      APP_SDK: linux-64
+      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+      EDI_WERROR: 'ON'
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    steps: *replay-app-steps
 
   fast-gate:
     name: Fast gate
@@ -2582,7 +2641,7 @@ jobs:
   report:
     timeout-minutes: 2
     name: Report
-    needs: [changes, moc-linux, moc-macos, moc-windows, crysta-sdk, crysta, sdk-linux, sdk-macos, sdk-windows, lint, motif-check, build-linux, test-linux, static-linux, report-linux, build-macos, test-macos, static-macos, report-macos, audit, system, system-macos, system-time, system-durations, notebooks, cli-native, docs, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app, fast-gate]
+    needs: [changes, moc-linux, moc-macos, moc-windows, crysta-sdk, crysta, sdk-linux, sdk-macos, sdk-windows, lint, motif-check, build-linux, test-linux, static-linux, report-linux, build-macos, test-macos, static-macos, report-macos, audit, system, system-macos, system-time, system-durations, notebooks, cli-native, docs, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app, qualify-app-linux, fast-gate]
     if: always()
     runs-on: ubuntu-24.04
     steps:

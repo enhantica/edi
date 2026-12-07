@@ -44,6 +44,11 @@ unequal time, since a few files hold most of the run time.
   passed, dispatch `ci.yml` on dev with `replay_app_from=RUN/ATTEMPT` from that push while dev
   still names the same commit. The separate replay restores and verifies each producer's app and SDK
   on its platform. The replay has no build fallback and runs no other CI jobs.
+  Set `qualify_app_cases=true` with that producer input to run just the reviewed Linux App
+  qualification. It can start after the producer's Linux build succeeds. The qualification restores
+  the App, native artifact and SDK from the designated producer at the held dev head, then runs the
+  cases selected by `tools.ci.app_case_qualification` with ordinary pytest verdicts. The log names
+  each selected case after all three pass.
 - `test · <platform> · k/N` restores the native and eligible app artifacts. The app test targets,
   standalone onboarding probes, qualified assistant runtimes and Linux desktop staging come from the
   producer. The assistant looks for the runtimes at the content-addressed paths compiled into the app
