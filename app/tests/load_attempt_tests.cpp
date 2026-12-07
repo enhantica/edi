@@ -9,6 +9,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QSignalSpy>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QtTest/QtTest>
 #include <cmath>
@@ -37,6 +39,52 @@ namespace edi_app {
 namespace {
 
 const QString kFixtures = QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/app_cases/load_failure");
+
+// A one-file HTTP server for range reads: it answers `Range: bytes=a-b` with 206 and those bytes, and anything else
+// with 404, so a whole-file read of the data cannot succeed. Every request line is kept for the test to read.
+class RangeServer : public QObject {
+   public:
+    explicit RangeServer(QByteArray data) : data_(std::move(data)) {
+        connect(&server_, &QTcpServer::newConnection, this, [this] {
+            while (QTcpSocket* socket = server_.nextPendingConnection()) {
+                connect(socket, &QTcpSocket::readyRead, socket, [this, socket] { answer(socket); });
+                connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+            }
+        });
+        server_.listen(QHostAddress::LocalHost);
+    }
+    QString url(const QString& name) const { return QStringLiteral("http://127.0.0.1:%1/%2").arg(server_.serverPort()).arg(name); }
+    QStringList requests;
+
+   private:
+    void answer(QTcpSocket* socket) {
+        buffer_[socket] += socket->readAll();
+        if (!buffer_[socket].contains("\r\n\r\n")) return;
+        const QByteArray head = buffer_.take(socket);
+        const QList<QByteArray> lines = head.split('\n');
+        QByteArray range;
+        for (const QByteArray& line : lines)
+            if (line.toLower().startsWith("range:")) range = line.mid(6).trimmed();
+        requests.append(QString::fromLatin1(lines.value(0).trimmed() + (range.isEmpty() ? "" : " " + range)));
+        QByteArray reply;
+        if (range.startsWith("bytes=")) {
+            const QList<QByteArray> ends = range.mid(6).split('-');
+            const qsizetype first = ends.value(0).toLongLong();
+            const qsizetype last = qMin(ends.value(1).toLongLong(), data_.size() - 1);
+            const QByteArray body = data_.mid(first, last - first + 1);
+            reply = "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes " + QByteArray::number(first) + '-' +
+                    QByteArray::number(last) + '/' + QByteArray::number(data_.size()) +
+                    "\r\nContent-Length: " + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body;
+        } else {
+            reply = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+        }
+        socket->write(reply);
+        socket->disconnectFromHost();
+    }
+    QByteArray data_;
+    QTcpServer server_;
+    QHash<QTcpSocket*, QByteArray> buffer_;
+};
 
 QUrl fixture(const QString& relative) { return QUrl::fromLocalFile(kFixtures + u'/' + relative); }
 // A file by name; one that is gone by the time it is checked is marked, as its popup could no longer attach it.
@@ -441,6 +489,54 @@ private slots:
         QDirIterator saved(root.filePath(QStringLiteral("linked/experiments")), {QStringLiteral("*.edi")}, QDir::Files);
         while (saved.hasNext()) text += QString::fromUtf8(bytes(saved.next()));
         QVERIFY2(text.contains(QString::fromLatin1(expected_digest)), qPrintable(text));
+    }
+
+    // A web-linked series whose whole file left the cache is read in blocks by HTTP range (ADR-0130 §5): opening and
+    // Download fetch only ranges of the file, every one answered 206, and never the whole file, which this host
+    // refuses. The template's pattern is then in the project.
+    void webSeriesIsReadByRange() {
+        QTemporaryDir cache;
+        QTemporaryDir root;
+        QVERIFY(cache.isValid() && root.isValid());
+        edi::online::set_cache_root(cache.path().toStdString());
+        const auto reset = qScopeGuard([] { edi::online::set_cache_root({}); });
+        const QString series = QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/series.h5");
+        RangeServer host(bytes(series));
+
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+        const QString linked = root.filePath(QStringLiteral("linked"));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(linked), false, false), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        CollectionOrigin origin;
+        origin.url = host.url(QStringLiteral("series.h5"));
+        QVERIFY2(wait_for_load(*project, project->loadDatasets(project->experimentModels().constFirst(),
+                                                               {QUrl::fromLocalFile(series)}, true, false, {origin})),
+                 qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        session.closeProject();
+
+        // Only the table stays in the cache: the whole file is gone.
+        QDirIterator files(cache.path(), {QStringLiteral("series.h5")}, QDir::Files, QDirIterator::Subdirectories);
+        int removed = 0;
+        while (files.hasNext()) removed += QFile::remove(files.next()) ? 1 : 0;
+        QCOMPARE(removed, 1);
+
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(linked)), qPrintable(session.lastError()));
+        project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY(project->needsCollectionData());
+        project->downloadCollectionData();
+        QTRY_VERIFY2_WITH_TIMEOUT(!project->needsCollectionData(), qPrintable(project->lastError()), 15000);
+        QVERIFY2(!host.requests.isEmpty(), "nothing was asked of the host");
+        for (const QString& request : std::as_const(host.requests))
+            QVERIFY2(request.startsWith(QStringLiteral("GET /series.h5 HTTP/1.1 bytes=")), qPrintable(request));
+        const edi::BraggPdExperiment* read = edi::hdf5_series_experiment(project->project());
+        QVERIFY(read && edi::holds_measured_data(*read));
     }
 
     // A NeXus pattern in Q with no wavelength in the file or the experiment: the load asks for it, then turns Q into

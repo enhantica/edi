@@ -60,6 +60,8 @@
 #include "structure_view_model.hpp"
 #include "structure_view_options.hpp"
 
+class QNetworkAccessManager;
+
 namespace edi_app {
 
 // What a save would write and whether it asks first (ProjectViewModel::saveDataPlan). value() and the map
@@ -89,6 +91,7 @@ struct SaveDataPlan {
     operator QVariantMap() const;
 };
 class OptionListModel;
+class RangeFetcher;
 
 struct ImmutableAssistantResult;
 
@@ -1911,6 +1914,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool release_owed_ = false;
     CollectionFetcher collection_fetcher_;
     ScanFilesFetcher scan_files_fetcher_;
+    // A web-linked series read in blocks (ADR-0130 §5): the range reader, the request for its block table, and the
+    // sparse copy being served, which stops being served when this project goes.
+    RangeFetcher* range_fetcher_ = nullptr;
+    QNetworkAccessManager* table_network_ = nullptr;
+    std::string served_series_;
     // A linked scan whose files are not in the data cache yet (ADR-0130).
     bool linkedScanPending() const;
     // Prepare a linked scan from the data cache with no network: nullopt when its files must be downloaded, else
@@ -1947,6 +1955,12 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // whose digest was checked; whether it filled.
     QString collectionCacheFile(const edi::ExperimentBase& experiment) const;
     bool fillCollectionData(std::size_t index, const QString& file);
+    // Fills experiment `target`, a web-linked HDF5 series with a block table, by reading only the blocks its template
+    // needs; a fit reads the rest as it goes. False when it has no table to read in blocks. Otherwise `done` hears
+    // `filled`, or `whole` when the table does not match or the host serves no ranges (the caller then reads the
+    // file whole), or the error.
+    using BlocksDone = std::function<void(bool filled, bool whole, const QString& error)>;
+    bool fillSeriesInBlocks(const edi::ExperimentBase* target, const BlocksDone& done);
     void publishFilledData();  // a release left its calculation running: its publication carries the release
     bool released_registry_ = false;
     bool released_texts_due_ = false;

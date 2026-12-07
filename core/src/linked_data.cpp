@@ -47,32 +47,12 @@ std::string whole_file(const std::string& path) {
     return size > 0 ? file_bytes(path, 0, static_cast<std::uint64_t>(size)) : std::string();
 }
 
-// A web-linked HDF5 series read block by block (I7): the block table from the cache, else from `<address>.blocks`,
-// must match the link before any block is used. The file is then served block by block (nexus::serve_blocks): each
-// block a read needs comes from the sparse copy when it still matches the table, else by HTTP range, checked against
-// the table before libhdf5 sees it. Only what is read is fetched: the layout here, then the points a fit, a view or
-// a template read asks for, in their own order, so a canceled or resumed fit fetches nothing it does not read.
-// Nothing, so the caller reads the file whole, when no table matches or the host does not serve the first range asked.
-std::optional<std::string> read_blocks(const BraggPdExperiment& experiment, const std::string& name,
-                                       const Transport& transport, const RangeTransport& ranges) {
-    const std::string& digest = experiment.data_digest;
-    const std::string table_name = name + ".blocks";
-    std::string text;
-    const std::optional<std::string> cached = cached_file(digest, table_name, experiment.data_blocks_digest);
-    if (cached) {
-        text = whole_file(*cached);
-    } else {
-        std::string address = experiment.data_url;
-        if (const std::size_t query = address.find_first_of("?#"); query != std::string::npos) address.resize(query);
-        const Reply reply = transport(address + ".blocks");
-        if (!reply.ok) {
-            if (reply.outage) throw Unreachable(reply.error);
-            return std::nullopt;
-        }
-        text = reply.bytes;
-    }
+}  // namespace
+
+std::optional<ServedSeries> serve_series_blocks(const BraggPdExperiment& experiment, const std::string& name,
+                                                const std::string& text, const RangeTransport& ranges) {
     if (!block_table_problem(text, data_link(experiment)).empty()) return std::nullopt;
-    if (!cached) publish_file(digest, table_name, experiment.data_blocks_digest, text);
+    const std::string& digest = experiment.data_digest;
     auto table = std::make_shared<const BlockTable>(parse_block_table(text));
     std::string copy = block_copy(digest, name, table->bytes);
     // Set when the host answers a range request with anything but that range: the file is then read whole.
@@ -107,14 +87,47 @@ std::optional<std::string> read_blocks(const BraggPdExperiment& experiment, cons
         out.write(answer.reply.bytes.data(), static_cast<std::streamsize>(count));
         return answer.reply.bytes;
     });
+    return ServedSeries{copy, no_ranges};
+}
+
+namespace {
+
+// A web-linked HDF5 series read block by block (I7): the block table from the cache, else from `<address>.blocks`,
+// must match the link before any block is used. The file is then served block by block (nexus::serve_blocks): each
+// block a read needs comes from the sparse copy when it still matches the table, else by HTTP range, checked against
+// the table before libhdf5 sees it. Only what is read is fetched: the layout here, then the points a fit, a view or
+// a template read asks for, in their own order, so a canceled or resumed fit fetches nothing it does not read.
+// Nothing, so the caller reads the file whole, when no table matches or the host does not serve the first range asked.
+std::optional<std::string> read_blocks(const BraggPdExperiment& experiment, const std::string& name,
+                                       const Transport& transport, const RangeTransport& ranges) {
+    const std::string& digest = experiment.data_digest;
+    const std::string table_name = name + ".blocks";
+    std::string text;
+    const std::optional<std::string> cached = cached_file(digest, table_name, experiment.data_blocks_digest);
+    if (cached) {
+        text = whole_file(*cached);
+    } else {
+        std::string address = experiment.data_url;
+        if (const std::size_t query = address.find_first_of("?#"); query != std::string::npos) address.resize(query);
+        const Reply reply = transport(address + ".blocks");
+        if (!reply.ok) {
+            if (reply.outage) throw Unreachable(reply.error);
+            return std::nullopt;
+        }
+        text = reply.bytes;
+    }
+    if (!block_table_problem(text, data_link(experiment)).empty()) return std::nullopt;
+    if (!cached) publish_file(digest, table_name, experiment.data_blocks_digest, text);
+    std::optional<ServedSeries> served = serve_series_blocks(experiment, name, text, ranges);
+    if (!served) return std::nullopt;
     try {
-        nexus::layout(copy);
+        nexus::layout(served->path);
     } catch (...) {
-        nexus::stop_serving(copy);
-        if (*no_ranges) return std::nullopt;
+        nexus::stop_serving(served->path);
+        if (*served->no_ranges) return std::nullopt;
         throw;
     }
-    return copy;
+    return served->path;
 }
 
 // A scan linked by a folder's web address (P4, P5: a GitHub folder at its commit, or a folder an HTTP server lists):

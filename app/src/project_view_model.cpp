@@ -7,6 +7,8 @@
 #include "edi/correlation_matrix.hpp"
 #include "option_list_model.hpp"
 
+#include "online_fetch.hpp"
+#include "range_fetch.hpp"
 #include "run_log.hpp"
 
 #include <QtConcurrent/QtConcurrentRun>
@@ -30,6 +32,7 @@
 #include <QSet>
 #include <QDateTime>
 #include <QFile>
+#include <QRegularExpression>
 #include <QFileInfo>
 #include <QSettings>
 #include <atomic>
@@ -68,6 +71,7 @@
 #include "edi/parameter_walk.hpp"
 #include "edi/presentation.hpp"
 #include "edi/report_model.hpp"
+#include "edi/hdf5_blocks.hpp"
 #include "edi/nexus.hpp"
 #include "edi/scan.hpp"
 #include "edi/scan_views.hpp"
@@ -636,6 +640,7 @@ ProjectViewModel::~ProjectViewModel() {
     // A load still reading finishes in the background; its result finds this object gone and only cleans up.
     if (pending_load_) pending_load_->cancelled->store(true);
     pending_load_.reset();
+    if (!served_series_.empty()) edi::nexus::stop_serving(served_series_);
     // No delivery after this: the fit and the preview first, then the worker, which waits for the job in flight.
     if (fit_ != nullptr) {
         fit_->close();
@@ -2629,6 +2634,81 @@ bool ProjectViewModel::fillCollectionData(std::size_t index, const QString& file
     return edi::holds_measured_data(*project_->experiments[index]);
 }
 
+bool ProjectViewModel::fillSeriesInBlocks(const edi::ExperimentBase* target, const BlocksDone& done) {
+    const auto index_of = [this](const edi::ExperimentBase* wanted) -> std::optional<std::size_t> {
+        for (std::size_t i = 0; i < project_->experiments.size(); ++i)
+            if (project_->experiments[i].get() == wanted) return i;
+        return std::nullopt;
+    };
+    const std::optional<std::size_t> found = index_of(target);
+    if (!found) return false;
+    const edi::BraggPdExperiment& experiment = *project_->experiments[*found];
+    if (experiment.data_member.empty() || experiment.data_url.empty() || experiment.data_blocks_digest.empty())
+        return false;
+    if (range_fetcher_ == nullptr) range_fetcher_ = new RangeFetcher(this);
+    const std::string name = edi::online::linked_cache_name(experiment);
+    const QPointer<ProjectViewModel> self(this);
+    // With the table's text: serve the sparse copy, then read the template, fetching each block it needs as it asks.
+    const auto serve = [this, self, target, name, index_of, done](const std::string& text) {
+        if (!self || retired_) return;
+        const std::optional<std::size_t> now = index_of(target);
+        if (!now) return done(false, false, tr("The experiment the data was for is no longer in the project"));
+        const std::optional<edi::online::ServedSeries> served =
+            edi::online::serve_series_blocks(*project_->experiments[*now], name, text, range_fetcher_->transport());
+        if (!served) return done(false, true, {});
+        auto attempt = std::make_shared<std::function<void()>>();
+        *attempt = [this, self, target, name, served = *served, index_of, done, attempt] {
+            if (!self || retired_) return;
+            const std::optional<std::size_t> at = index_of(target);
+            if (!at) {
+                edi::nexus::stop_serving(served.path);
+                return done(false, false, tr("The experiment the data was for is no longer in the project"));
+            }
+            bool filled = false;
+            range_fetcher_->setWaitable(true);
+            const auto unwait = qScopeGuard([this] { range_fetcher_->setWaitable(false); });
+            try {
+                filled = fillCollectionData(*at, QString::fromStdString(served.path));
+            } catch (const RangePending&) {
+                // A block is on its way: read again when it is here.
+                auto once = std::make_shared<QMetaObject::Connection>();
+                *once = connect(range_fetcher_, &RangeFetcher::rangeArrived, this, [once, attempt] {
+                    QObject::disconnect(*once);
+                    (*attempt)();
+                });
+                return;
+            }
+            if (filled) {
+                served_series_ = served.path;
+                return done(true, false, {});
+            }
+            edi::nexus::stop_serving(served.path);
+            project_->linked_series_file.clear();
+            if (*served.no_ranges) return done(false, true, {});
+            done(false, false, tr("%1 could not be read in blocks").arg(QString::fromStdString(name)));
+        };
+        (*attempt)();
+    };
+    // The table: from the cache when this computer enrolled the address, else from beside the file on its host.
+    if (const std::optional<std::string> cached =
+            edi::online::cached_file(experiment.data_digest, name + ".blocks", experiment.data_blocks_digest)) {
+        QFile file(QString::fromStdString(*cached));
+        if (file.open(QIODevice::ReadOnly)) {
+            serve(file.readAll().toStdString());
+            return true;
+        }
+    }
+    QString address = QString::fromStdString(experiment.data_url);
+    if (const qsizetype query = address.indexOf(QRegularExpression(QStringLiteral("[?#]"))); query >= 0) address.truncate(query);
+    fetch_url(this, table_network_, QUrl(address + QStringLiteral(".blocks")),
+              [self, serve, done](const QByteArray& bytes, const QString& error, bool) {
+                  if (!self) return;
+                  if (!error.isEmpty()) return done(false, true, {});  // no table there: the file is read whole
+                  serve(bytes.toStdString());
+              });
+    return true;
+}
+
 void ProjectViewModel::publishFilledData() {
     // Data arriving for what the project already declares is not an edit: nothing to undo, nothing unsaved. The owner
     // stays alive through the whole publication, whatever a listener of it does.
@@ -2695,7 +2775,8 @@ void ProjectViewModel::fetchCollectionData(std::function<void(const QString&)> d
                             // changed goes, and the series is read again from its source.
                             if (const edi::BraggPdExperiment* series = edi::hdf5_series_experiment(project);
                                 error.isEmpty() && series != nullptr && !project.linked_series_file.empty() &&
-                                (!series->collection_id.empty() || !series->data_url.empty())) {
+                                (!series->collection_id.empty() || !series->data_url.empty()) &&
+                                project.linked_series_file != self->served_series_) {
                                 std::string found;
                                 try {
                                     found = edi::online::file_sha256(project.linked_series_file);
@@ -2891,6 +2972,7 @@ void ProjectViewModel::fetchCollectionFor(CollectionWaiter waiter) {
                 return (*step)();
             }
         }
+        const auto fetch_whole = [this, current, next, step, settle, filledAny] {
         if (!collection_fetcher_) return settle(tr("The data collections are not available"), *filledAny);
         collection_fetcher_(next.id, [this, current, next, step, settle, filledAny](const QByteArray& bytes,
                                                                                      const QString& error) {
@@ -2918,6 +3000,21 @@ void ProjectViewModel::fetchCollectionFor(CollectionWaiter waiter) {
             *filledAny = true;
             (*step)();
         });
+        };
+        // A web-linked series with a block table reads only the blocks it needs (ADR-0130 §5); without one, or from a
+        // host that serves no ranges, it is read whole.
+        if (fillSeriesInBlocks(next.experiment, [current, step, settle, filledAny, fetch_whole](
+                                                    bool filled, bool read_whole, const QString& error) {
+                if (!current()) return;
+                if (filled) {
+                    *filledAny = true;
+                    return (*step)();
+                }
+                if (read_whole) return fetch_whole();
+                settle(error, *filledAny);
+            }))
+            return;
+        fetch_whole();
     };
     (*step)();
 }
