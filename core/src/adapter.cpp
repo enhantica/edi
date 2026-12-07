@@ -2545,6 +2545,40 @@ void convert_to_atom_based(Structure& s, const std::string& type) {
     adopt_mode_basis(s, built, mode, type);
 }
 
+std::vector<std::string> detail::changed_mode_bases(const Structure& before, const Structure& after) {
+    if (before.mode_amplitudes.empty() && after.mode_amplitudes.empty()) return {};
+    const auto old = to_crysta_structure(before);
+    const auto next = to_crysta_structure(after);
+    std::vector<std::string> changed;
+    const bool frame_changed = old.parent_space_group.get() != next.parent_space_group.get();
+    const auto close = [](double a, double b) {
+        return std::abs(a - b) <= 1e-10 * std::max({1.0, std::abs(a), std::abs(b)});
+    };
+    for (const auto& family : distortion_mode_types()) {
+        const auto& old_families = old.distortion_modes.get();
+        const auto& next_families = next.distortion_modes.get();
+        const auto was = old_families.find(family);
+        const auto now = next_families.find(family);
+        if (was == old_families.end() && now == next_families.end()) continue;
+        if (frame_changed || was == old_families.end() || now == next_families.end() ||
+            was->second.targets != now->second.targets || was->second.columns != now->second.columns ||
+            was->second.norms != now->second.norms ||
+            !std::ranges::equal(was->second.reference, now->second.reference, close)) {
+            changed.push_back(family);
+        }
+    }
+    if ((!old.mode_amplitudes.empty() || !next.mode_amplitudes.empty()) &&
+        (frame_changed || old.iso_magnetic_modes.get() != next.iso_magnetic_modes.get() ||
+         old.iso_magnetic_mode_matrix.get() != next.iso_magnetic_mode_matrix.get() ||
+         old.iso_magnetic_mode_norms.get() != next.iso_magnetic_mode_norms.get() ||
+         old.iso_moments.get() != next.iso_moments.get() ||
+         old.magnetic_operations.get() != next.magnetic_operations.get() ||
+         old.magnetic_centerings.get() != next.magnetic_centerings.get())) {
+        changed.emplace_back("magnetic");
+    }
+    return changed;
+}
+
 bool structure_mode_based(const Structure& s) {
     // Mode-based is what crysta admitted: a family it reads gives the structure its amplitude rows (magnetic ones
     // included), while one it refuses stays text and leaves the structure atom-based.

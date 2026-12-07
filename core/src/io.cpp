@@ -5822,25 +5822,52 @@ std::vector<std::string> constraint_aliases(const std::string& expression) {
 }
 }  // namespace
 
-void detail::discard_mode_relations(Structure& structure, const std::string& family) {
-    auto* project = structure.mode_amplitudes.host();
-    if (!project) return;
+namespace {
 
-    std::set<const Parameter*> targets;
+std::vector<Parameter*> mode_targets(Structure& structure, const std::string& family) {
+    std::vector<Parameter*> targets;
     if (family == "strain") {
-        for (const auto* parameter : structure.cell.parameters()) targets.insert(parameter);
+        for (const auto* parameter : structure.cell.parameters()) targets.push_back(parameter);
     } else if (family == "magnetic") {
         for (const auto& moment : structure.atom_site_moment) {
-            for (const auto* parameter : moment->parameters()) targets.insert(parameter);
-            for (const auto* parameter : moment->spherical_parameters()) targets.insert(parameter);
+            for (const auto* parameter : moment->parameters()) targets.push_back(parameter);
+            for (const auto* parameter : moment->spherical_parameters()) targets.push_back(parameter);
         }
     } else {
         for (const auto& site : structure.atom_sites) {
             if (family == "occupancy") {
-                targets.insert(&site->occupancy);
+                targets.push_back(&site->occupancy);
             } else {
-                targets.insert({&site->fract_x, &site->fract_y, &site->fract_z});
+                targets.insert(targets.end(), {&site->fract_x, &site->fract_y, &site->fract_z});
             }
+        }
+    }
+
+    return targets;
+}
+
+}  // namespace
+
+void detail::discard_mode_starts(Structure& structure, const std::string& family) {
+    auto targets = mode_targets(structure, family);
+    for (const auto& row : structure.mode_amplitudes) {
+        if (row->type() == family) targets.push_back(&row->value);
+    }
+    for (auto* parameter : targets) {
+        if (parameter->start_value.get()) parameter->start_value = std::nullopt;
+        if (parameter->start_uncertainty.get()) parameter->start_uncertainty = std::nullopt;
+    }
+}
+
+void detail::discard_mode_relations(Structure& structure, const std::string& family, bool remove_magnetic_rows) {
+    auto* project = structure.mode_amplitudes.host();
+    if (!project) return;
+
+    const auto physical = mode_targets(structure, family);
+    std::set<const Parameter*> targets(physical.begin(), physical.end());
+    if (remove_magnetic_rows) {
+        for (const auto& factor : structure.magnetic_form_factors) {
+            for (const auto* parameter : factor->parameters()) targets.insert(parameter);
         }
     }
 
@@ -6745,20 +6772,83 @@ std::string block_edi_text(const Project& project, BlockKind kind, const std::st
 }
 
 Project project_with_file_text(const Project& project, const std::string& relative, const std::string& text,
-                               const SourcedWarningSink& on_warning) {
+                               const SourcedWarningSink& on_warning, std::vector<std::string>* changed_modes) {
     // Every warning of this read goes to the sourced sink (the scratch read takes its folder out of the text).
     const SourcedWarningsScope scope(&on_warning);
-    return project_with_file_text(project, relative, text, WarningSink{});
+    return project_with_file_text(project, relative, text, WarningSink{}, changed_modes);
 }
 
 Project project_with_file_text(const Project& project, const std::string& relative, const std::string& text,
-                               const WarningSink& on_warning) {
+                               const WarningSink& on_warning, std::vector<std::string>* changed_modes) {
     const std::vector<std::string> files = saved_file_order(project);
     if (std::find(files.begin(), files.end(), relative) == files.end()) {
         throw IoError("the project has no file " + relative);
     }
     const ScratchSave save(project);
-    Project read = save.load_with(relative, text, on_warning);
+    std::optional<Project> without_obsolete_state;
+    std::vector<std::string> replaced;
+    const Structure* edited = nullptr;
+    if (relative.starts_with("structures/")) {
+        const auto held = std::ranges::find_if(project.structures, [&](const auto& structure) {
+            return entity_path("", "structure", structure->name.value()) == relative;
+        });
+        if (held != project.structures.end()) {
+            edited = held->get();
+            const auto saved = save.text(relative);
+            if (saved != text) {
+                const auto before = structure_from_edi_text(saved, relative);
+                const auto after = structure_from_edi_text(text, relative);
+                replaced = detail::changed_mode_bases(before, after);
+            }
+        }
+        // Old relations and fit IDs can prevent even opening the candidate if a column was removed.
+        // Write the unchanged analysis state from a copy with only those obsolete entries removed.
+        if (!replaced.empty()) {
+            auto& candidate = without_obsolete_state.emplace(project);
+            for (const auto& structure : candidate.structures) {
+                if (structure->mode_identity != edited->mode_identity) continue;
+                for (const auto& family : replaced) {
+                    detail::discard_mode_starts(*structure, family);
+                    detail::discard_mode_relations(*structure, family);
+                }
+            }
+        }
+    }
+    Project read = without_obsolete_state ? ScratchSave(*without_obsolete_state).load_with(relative, text, on_warning)
+                                          : save.load_with(relative, text, on_warning);
+    // Text is an edit in this session. Undo carries a snapshot of these same identities.
+    for (const auto& structure : read.structures) {
+        const auto held = std::ranges::find_if(project.structures, [&](const auto& prior) {
+            return prior->name.value() == structure->name.value();
+        });
+        if (held == project.structures.end()) continue;
+        structure->mode_identity = (*held)->mode_identity;
+        structure->mode_parents = (*held)->mode_parents;
+        if (held->get() == edited) {
+            for (const auto& family : replaced) {
+                if (auto choice = structure->mode_parents.find(family); choice != structure->mode_parents.end()) {
+                    choice->second = 0;
+                }
+            }
+        }
+    }
+    // The scratch loader orders saved files by name. Text keeps the visible order of the open project.
+    const auto keep_order = [](const auto& live, auto& loaded) {
+        using Collection = std::remove_reference_t<decltype(loaded)>;
+        std::vector<typename Collection::Ptr> ordered;
+        if (live.size() != loaded.size()) return;
+        for (const auto& block : live) {
+            const auto match = std::ranges::find_if(loaded, [&](const auto& item) {
+                return item->name.value() == block->name.value();
+            });
+            if (match == loaded.end()) return;
+            ordered.push_back(*match);
+        }
+        loaded.assign(std::move(ordered));
+    };
+    keep_order(project.structures, read.structures);
+    keep_order(project.experiments, read.experiments);
+    if (changed_modes) *changed_modes = std::move(replaced);
     // The copy lives where the project does, so a later save writes back to it, and keeps what the scratch save
     // stamped: the project's record is the project's unless the edit is of it, and its times always are.
     read.path = project.path;

@@ -173,10 +173,12 @@ std::vector<std::pair<std::string, std::string>> project_edi_files(const Project
 // folder, its file at `relative` replaced by `text`, and the folder loaded, every check of an open run on it.
 // The project is not touched; the copy keeps its path. Throws the loader's refusal.
 Project project_with_file_text(const Project& project, const std::string& relative, const std::string& text,
-                               const WarningSink& on_warning = {});
+                               const WarningSink& on_warning = {},
+                               std::vector<std::string>* changed_modes = nullptr);
 // The same, each warning with its source file, so the caller can tell the applied file's warnings from others'.
 Project project_with_file_text(const Project& project, const std::string& relative, const std::string& text,
-                               const SourcedWarningSink& on_warning);
+                               const SourcedWarningSink& on_warning,
+                               std::vector<std::string>* changed_modes = nullptr);
 
 // The crystal system of a space-group setting, named by crysta (its resolver and
 // per-setting freedom map); throws what crysta's resolver throws for an unknown setting.

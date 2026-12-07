@@ -22,7 +22,10 @@ struct Structure;
 namespace edi::detail {
 
 // Remove fit relations that name coordinates replaced by a mode conversion.
-void discard_mode_relations(Structure& structure, const std::string& family);
+void discard_mode_relations(Structure& structure, const std::string& family,
+                            bool remove_magnetic_rows = false);
+void discard_mode_starts(Structure& structure, const std::string& family);
+std::vector<std::string> changed_mode_bases(const Structure& before, const Structure& after);
 
 
 // Whether a lone token is crysta's unknown or inapplicable marker (`?`, `.`) and not a literal; throws

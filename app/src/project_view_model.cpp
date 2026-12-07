@@ -9224,6 +9224,7 @@ QString ProjectViewModel::applyText(const QString& file, const QString& text) {
     QStringList warnings;
     QStringList other_files;
     QStringList other_texts;
+    std::vector<std::string> changed_modes;
     const std::string applied = file.toStdString();
     try {
         read = edi::project_with_file_text(
@@ -9235,7 +9236,7 @@ QString ProjectViewModel::applyText(const QString& file, const QString& text) {
                     other_files.append(QString::fromStdString(source));
                     other_texts.append(QString::fromStdString(warning));
                 }
-            }));
+            }), &changed_modes);
     } catch (const std::exception& refusal) {
         return QString::fromUtf8(refusal.what());
     }
@@ -9305,6 +9306,13 @@ QString ProjectViewModel::applyText(const QString& file, const QString& text) {
     syncUndo();
     if (retired_) return {};
     // Messages follow the state the project took, never a refused one.
+    if (!changed_modes.empty()) {
+        QStringList families;
+        for (const auto& family : changed_modes) families.append(QString::fromStdString(family));
+        emit information(tr("The text replaced mode bases (%1). Previous fit starts and relations for those bases were discarded.")
+                             .arg(families.join(QStringLiteral(", "))));
+        if (retired_) return {};
+    }
     emit fileWarnings(file, other_files, other_texts);
     return {};
 }
