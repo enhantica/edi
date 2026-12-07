@@ -66,8 +66,9 @@ def test_pdcif_calibration_items_belong_to_the_coefficient_rows(tmp_path, item, 
     assert bank.instrument.calib_d_to_tof_linear.value == before
 
 
-@pytest.mark.parametrize('tof', [False, True])
-def test_fullprof_export_pairs_native_table_and_pcr(tmp_path, tof):
+@pytest.mark.parametrize('family', ['cw', 'tof', 'tof-gaussian'])
+def test_fullprof_export_pairs_native_table_and_pcr(tmp_path, family):
+    tof = family != 'cw'
     if tof:
         fields = native.TOF_TABLE | native.TOF_RATES | native.TOF_WIDTHS
         knots = native.TOF_KNOTS
@@ -86,9 +87,15 @@ def test_fullprof_export_pairs_native_table_and_pcr(tmp_path, tof):
             }
         )
         knots = native.CW_KNOTS | {'centre_shift': (0, 0)}
-    project = native.make_project(
-        native.cif_text(fields | native.sample_terms(tof), knots), tof=tof
-    )
+    fields |= native.sample_terms(tof)
+    if family == 'tof-gaussian':
+        fields['_peak.type'] = 'tof-jorgensen'
+        fields = {
+            tag: value
+            for tag, value in fields.items()
+            if not tag.startswith('_peak.broad_lorentz_')
+        }
+    project = native.make_project(native.cif_text(fields, knots), tof=tof)
     native_path = tmp_path / 'native'
     project.save_as(str(native_path))
 
@@ -109,7 +116,8 @@ def test_fullprof_export_pairs_native_table_and_pcr(tmp_path, tof):
     (irf,) = output.glob('*.irf')
     pcr = output / 'project.pcr'
     assert irf.name in pcr.read_text(encoding='utf-8').splitlines()
-    _assert_resolution_rows(irf, knots, tof=tof)
+    emitted = knots | {'broad_lorentz_fwhm': (0, 0)} if family == 'tof-gaussian' else knots
+    _assert_resolution_rows(irf, emitted, tof=tof)
 
     readback = edi.Project.load(str(pcr))
     assert len(readback.experiments) == 1

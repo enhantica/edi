@@ -226,7 +226,8 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    strains, Y with LorSiz the Lorentzian size, GauSiz the Gaussian size, V and W the correction; the export writes
    them back the same way, with the `.irf` beside it. Every table gets a companion `.irf` on export, including
    native tables without a source filename. A CW Res=4 table has no aperture record, so the pair writes S/L
-   and D/L in the pcr. The FullProf columns follow what `fp2k` computes, which in
+   and D/L in the pcr. For a Gaussian-only Jorgensen table, the IRF writes zero Lorentzian width because
+   NPROF 9 would apply any value in that column. The FullProf columns follow what `fp2k` computes, which in
    places differs from CrysFML's notes: the Res=2 and Res=3 polynomials are in 2θ degrees, a Res=4 table has
    three columns, and the Lorentzian size goes in Y, since `fp2k` does not compute LorSiz as Y/cos θ beside a table.
    With Res=6 (Npr 10) `fp2k` ignores the file's epithermal Dtt1, so the pcr holds the whole value, while the

@@ -944,7 +944,9 @@ void write_irf_file(const ExperimentBase& experiment, const std::string& path, b
             // The count after the keyword, where FullProf's template and CrysFML's reader take it.
             out << "LIST_SIG_GAM_ALF_BET_SHIFT " << experiment.peak_table.size() << "\n";
             for (const auto& knot : experiment.peak_table) {
-                out << row({knot->d_spacing.get(), knot->broad_gauss_variance.get(), knot->broad_lorentz_fwhm.get(),
+                // NPROF 9 uses the Lorentzian column. The Gaussian Jorgensen profile does not.
+                const double gamma = type == "tof-jorgensen" ? 0. : knot->broad_lorentz_fwhm.get();
+                out << row({knot->d_spacing.get(), knot->broad_gauss_variance.get(), gamma,
                             knot->rise_alpha.get(), knot->decay_beta.get(), knot->centre_shift.get()})
                     << "\n";
             }
