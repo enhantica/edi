@@ -1,0 +1,543 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Templates as T
+import QtTest
+import edi.app
+import EdiAcceptance 1.0
+import ReportAcceptance 1.0
+import EasyApplication.Gui.Style as Style
+import "RenderedTable.js" as Render
+import "UiInteraction.js" as Ui
+import "TooltipSettings.js" as TooltipSettings
+
+TestCase {
+    id: test
+    name: "ExperimentDatasets"
+    when: windowShown
+    property var app
+    property string oldTooltips
+    property int oldDelay
+
+    readonly property string single: "pd-xray-cwl_pbso4-lab"
+    readonly property string multi: "pd-neut-tof_ncaf-wish-5bank_start-5"
+    readonly property string mixed: "pd-neut-xray-cwl_pbso4-d1a-lab"
+    readonly property string magnetic: "pd-neut-cwl_cosio-d20_2k"
+    readonly property var banks: ["wish_1_10", "wish_2_9", "wish_3_8", "wish_4_7", "wish_5_6"]
+    readonly property var experimentTypes: ["Sample form", "Beam mode", "Probe", "Scattering type", "Dimensionality", "Polarisation"]
+    readonly property var structureTypes: ["Model", "Structure", "Calculation"]
+
+    Component {
+        id: application
+        Main {}
+    }
+
+    function init() {
+        oldTooltips = TooltipSettings.level(Preferences);
+        oldDelay = Preferences.toolTipDelay;
+        TooltipSettings.setLevel(Preferences, "All");
+        Preferences.toolTipDelay = 0;
+        app = application.createObject(null, {
+            width: 1490,
+            height: 900,
+            visible: true
+        });
+        verify(app !== null, "Dataset acceptance runs the production Main window");
+    }
+
+    function cleanup() {
+        Session.closeProject();
+        if (app)
+            app.destroy();
+        app = null;
+        TooltipSettings.setLevel(Preferences, oldTooltips);
+        Preferences.toolTipDelay = oldDelay;
+    }
+
+    function open(source, page) {
+        verify(Session.openProject(source), "The application opens the authored project: " + Session.lastError);
+        tryVerify(() => app.pagesBuilt > 0 && app.pagesBuilt === app.pagesWanted, 5000, "The real workflow pages are ready before the acceptance actions");
+        Ui.click(test, Probe, app, "appBar.tab." + page);
+        return Ui.page(app);
+    }
+
+    function project(caseId) {
+        return Probe.repoUrl("docs/user/cli/" + caseId + "/project");
+    }
+
+    function exposed(root, name) {
+        let control;
+        tryVerify(() => (control = Ui.find(root, name, true)) !== null, 1500, "The production workflow exposes " + name);
+        Ui.scrollIntoView(Ui.target(control));
+        verify(waitForPolish(app.contentItem), "The observed control finishes layout: " + name);
+        return control;
+    }
+
+    function clickItem(item) {
+        Ui.scrollIntoView(item);
+        verify(waitForPolish(app.contentItem), "The input target finishes layout");
+        const point = Ui.clickPoint(item);
+        verify(point !== null, "The original control is in the viewport before clicking");
+        mouseClick(item, point.x, point.y);
+    }
+
+    function headers(table) {
+        return Render.texts(table.headerItem).map(item => item.text);
+    }
+
+    function rowAt(table, index) {
+        table.positionViewAtIndex(index, ListView.Contain);
+        let row;
+        tryVerify(() => (row = table.itemAtIndex(index)) !== null, 1500, "The requested table row is actually rendered");
+        return row;
+    }
+
+    function caption(text) {
+        return text.replace(/\s*[…▾]+\s*$/u, "").trim();
+    }
+
+    function chips(root) {
+        return Render.descendants(root).filter(item => item.visible && item.width > 0 && item.radius > 0 && typeof item.label === "string" && item.label && Render.texts(item).some(text => text.text === item.label));
+    }
+
+    function caret(root) {
+        const glyphs = ["▾", "▼", Style.Fonts.icon("fa-solid:caret-down").text, Style.Fonts.icon("ed:caret-down").text];
+        return Render.texts(root).find(item => glyphs.includes(item.text));
+    }
+
+    function test_experiment_table_data() {
+        return [
+            {
+                tag: "single",
+                source: project(single),
+                rows: 1,
+                counts: ["×1"]
+            },
+            {
+                tag: "five-banks",
+                source: project(multi),
+                rows: 1,
+                counts: ["×5"]
+            },
+            {
+                tag: "mixed",
+                source: project(mixed),
+                rows: 2,
+                counts: ["×1", "×1"]
+            }
+        ];
+    }
+
+    function test_experiment_table(data) {
+        const page = open(data.source, "experiment");
+        const table = exposed(page, "experiments.list");
+        compare(headers(table), ["Fit", "Name", "Type", "Datasets", "Resolution"], "Experiment headers are separate and follow the approved column order");
+        compare(table.count, data.rows, "There is one Experiments row per measurement setup");
+        for (let index = 0; index < data.rows; ++index) {
+            const row = rowAt(table, index);
+            const rendered = Render.texts(row);
+            const number = rendered.find(item => item.text === String(index + 1));
+            verify(number, "Each Experiment row starts with its number");
+            const fit = Render.descendants(row).find(item => item instanceof T.CheckBox && item.visible);
+            verify(fit, "Each Experiment row exposes a real Fit checkbox");
+            const count = chips(row).find(item => item.label === data.counts[index]);
+            verify(count, "Each setup displays its own dataset count chip");
+            const positions = [number, exposed(row, "experiments.color." + index), fit, exposed(row, "experiments.name." + index), exposed(row, "experiments.type." + index), count, exposed(row, "experiments.remove." + index)].map(item => item.mapToItem(row, 0, 0).x);
+            verify(positions.every((x, i) => i === 0 || x > positions[i - 1]), "The rendered row keeps number, colour, Fit, Name, Type, Datasets and remove in column order");
+        }
+        compare(exposed(page, "experiments.load").text, "Load experiment", "The experiment group names what it loads");
+        if (data.tag === "single") {
+            verify(!Render.descendants(page).some(item => item.visible && item.contentItem && /^Datasets( \(\d+\))?$/.test(item.title || "")), "A one-dataset experiment needs no separate Datasets group");
+            const band = exposed(page, "mainArea.blockSelectorRow");
+            compare(blockSelectors(band).map(item => item.blockKind), ["experiment"], "A one-dataset experiment keeps just its experiment selector");
+        }
+    }
+
+    function datasetGroup(page) {
+        let group;
+        tryVerify(() => {
+            group = Render.descendants(page).find(item => item.visible && item.contentItem && typeof item.title === "string" && /^Datasets( \(\d+\))?$/.test(item.title));
+            return !!group;
+        }, 1500, "A multi-dataset experiment has a Datasets group below Experiments");
+        if (group.collapsed)
+            clickItem(group.titleArea);
+        return group;
+    }
+
+    function datasetTable(group) {
+        let table;
+        tryVerify(() => {
+            table = Render.descendants(group.contentItem).find(item => item.visible && item.sourceModel && item.headerItem);
+            return !!table;
+        }, 1500, "The Datasets group renders its own table");
+        return table;
+    }
+
+    function assertDatasetGroup(page, names, count) {
+        const group = datasetGroup(page);
+        const table = datasetTable(group);
+        compare(headers(table).slice(0, 3), ["Fit", "Name", "Data file"], "Dataset headers cover fit, name and a file menu in that order");
+        compare(table.count, count, "The Datasets table is scoped to the current experiment");
+        names.forEach((name, index) => {
+            const row = rowAt(table, index);
+            verify(Render.texts(row).some(item => item.text === name), "The dataset retains its own authored name: " + name);
+            verify(Render.descendants(row).some(item => item instanceof T.CheckBox && item.visible), "Each dataset has its own real Fit checkbox");
+            verify(caret(row) !== undefined, "Each dataset file exposes the dropdown caret");
+        });
+        const tableItems = new Set(Render.descendants(table));
+        const buttons = Render.descendants(group.contentItem).filter(item => item.visible && item instanceof T.AbstractButton && typeof item.text === "string" && item.text !== "" && !tableItems.has(item));
+        compare(buttons.map(item => caption(item.text)), ["Load data"], "The Datasets group offers exactly one group action");
+        verify(Math.abs(buttons[0].width - table.width) < table.width / 100, "Load data spans the same width as the datasets table");
+        verify(caret(buttons[0]) !== undefined, "The Load data group button opens through a caret");
+        return table;
+    }
+
+    function test_wish_dataset_group() {
+        const page = open(project(multi), "experiment");
+        assertDatasetGroup(page, banks, banks.length);
+    }
+
+    function test_app_save_and_reopen_keeps_wish_datasets() {
+        open(project(multi), "experiment");
+        const target = Probe.scratchProjectUrl();
+        verify(target.toString() !== "", "The application save gets its own empty destination");
+        verify(Session.saveAs(target), "The real app writes a copy of the experiment and its datasets: " + Session.lastError);
+        Session.closeProject();
+        const reopened = open(target, "experiment");
+        compare(exposed(reopened, "experiments.list").count, 1, "The saved application project still has one WISH setup");
+        assertDatasetGroup(reopened, banks, banks.length);
+    }
+
+    function appDialog(predicate) {
+        return Render.descendants(Ui.windowRoot(app)).filter(item => item.objectName === "tutorial.dialogOwner").map(item => item.owner).find(dialog => dialog.opened && predicate(dialog));
+    }
+
+    function dialog(title) {
+        let popup;
+        tryVerify(() => (popup = appDialog(item => item.title === title)) !== undefined, 1500, "The genuine action opens the app dialog " + title);
+        return popup;
+    }
+
+    function fields(popup) {
+        return Render.descendants(popup.contentItem).filter(item => item.visible && typeof item.token === "string" && typeof item.label === "string" && item.options !== undefined);
+    }
+
+    function fieldLabels(popup) {
+        return fields(popup).map(item => item.label.replace(/^Neutron Polarisation$/i, "Polarisation"));
+    }
+
+    function test_create_experiment_sections() {
+        const page = open(project(single), "experiment");
+        const count = exposed(page, "experiments.list").count;
+        Ui.click(test, Probe, app, "experiments.create");
+        const popup = dialog("Create experiment");
+        compare(fieldLabels(popup), experimentTypes, "Create experiment presents all six type selectors in order");
+        const sections = Render.texts(popup.contentItem).map(item => item.text).filter(text => ["Type", "Data", "Instrument resolution"].includes(text));
+        compare(sections, ["Type", "Data", "Instrument resolution"], "Create experiment separates Type, Data and Instrument resolution");
+        const buttons = Render.descendants(popup.contentItem).filter(item => item instanceof T.AbstractButton && item.visible);
+        for (const label of ["Load data", "Load resolution"])
+            verify(buttons.some(item => caption(item.text) === label), "The optional create action is named " + label);
+        const ok = popup.standardButton(Dialog.Ok) || popup.standardButton(Dialog.Save);
+        verify(ok && ok.enabled, "Both file loads are optional for a simulated experiment");
+        clickItem(ok);
+        tryCompare(exposed(page, "experiments.list"), "count", count + 1, 2000, "Accepting without uploads adds one experiment");
+        verify(Session.project.currentExperiment.calculationOnly, "A new experiment without observations simulates");
+        const table = exposed(page, "experiments.list");
+        const newRow = rowAt(table, count);
+        const loadCells = Render.descendants(newRow).filter(item => item instanceof T.AbstractButton && item.visible && /^Load(?:…|\.\.\.)$/.test(item.text));
+        compare(loadCells.length, 2, "Empty Datasets and Resolution use two separate short Load… cells");
+        verify(loadCells.every(item => caret(item) !== undefined), "The two empty file menus each have a caret");
+    }
+
+    function test_measured_type_cell_opens_locked_selectors() {
+        const page = open(project("pd-neut-cwl_cosio-d20"), "experiment");
+        const row = rowAt(exposed(page, "experiments.list"), 0);
+        const name = exposed(row, "experiments.name.0").text;
+        const type = exposed(row, "experiments.type.0");
+        const tags = chips(type);
+        compare(tags.map(item => item.label), ["pd", "neut", "cwl", "Bragg"], "The measured neutron row has four ordered Type chips");
+        const indicator = caret(type);
+        verify(indicator !== undefined, "The caret belongs to the Type cell");
+        const last = tags[tags.length - 1];
+        const gap = indicator.mapToItem(type, 0, 0).x - last.mapToItem(type, last.width, 0).x;
+        verify(gap >= 0 && gap < indicator.width, "The Type caret immediately follows its final chip");
+        mouseMove(type, type.width / 2, type.height / 2);
+        tryVerify(() => Render.texts(Ui.windowRoot(app)).some(item => item.text === "Change type"), 1500, "Hovering over the Type row shows Change type");
+        clickItem(type);
+        const popup = dialog("Type of " + name);
+        compare(fieldLabels(popup), experimentTypes, "Type of experiment repeats the six type selectors");
+        verify(fields(popup).slice(0, 4).every(item => !item.enabled), "Measured data locks the four selectors whose values it determines");
+    }
+
+    function test_create_structure_selectors() {
+        const page = open(project(single), "structure");
+        compare(exposed(page, "structures.load").text, "Load structure", "The structure group names what it loads");
+        Ui.click(test, Probe, app, "structures.create");
+        const popup = dialog("Create structure");
+        compare(fieldLabels(popup), structureTypes, "Create structure exposes Model, Structure and Calculation");
+        verify(fields(popup).every(item => item.enabled), "Each create-structure selector is available before creating the structure");
+        const calculation = fields(popup)[2].options;
+        compare(Array.from({
+            length: calculation.count
+        }, (_, i) => calculation.tokenAt(i)).sort(), ["le_bail", "pawley", "rietveld"], "The popup offers the three approved calculation methods");
+    }
+
+    function choose(field, token) {
+        const index = field.options.indexOf(token);
+        verify(index >= 0 && field.enabled, "The type popup offers this enabled choice: " + token);
+        clickItem(field);
+        tryCompare(field.popup, "opened", true, 1500, "The selector opens its real option list");
+        let entry;
+        tryVerify(() => {
+            entry = Render.descendants(field.popup.contentItem).find(item => item.visible && item.index === index && item instanceof T.AbstractButton);
+            return !!entry;
+        }, 1500, "The desired option is reached through the actual menu");
+        clickItem(entry);
+    }
+
+    function test_structure_conversion_asks_and_one_undo_restores_it() {
+        const page = open(project(magnetic), "structure");
+        const row = rowAt(exposed(page, "structures.list"), 0);
+        const name = exposed(row, "structures.name.0").text;
+        const structure = Session.project.currentStructure;
+        verify(structure.magnetic, "The committed magnetic example starts with a magnetic structure");
+        clickItem(exposed(row, "structures.type.0"));
+        const type = dialog("Type of " + name);
+        compare(fieldLabels(type), structureTypes, "The Type of structure popup keeps the three selectors");
+        const controls = fields(type);
+        verify(controls.every(item => item.enabled), "Existing structures keep each type selector available");
+        choose(controls[1], "crystal");
+        let confirm;
+        tryVerify(() => (confirm = appDialog(item => /crystal/i.test(item.title))) !== undefined, 1500, "Changing a magnetic structure to crystal asks for confirmation");
+        verify(structure.magnetic, "Choosing Crystal changes no model state before confirmation");
+        const accept = confirm.standardButton(Dialog.Ok) || confirm.standardButton(Dialog.Yes);
+        verify(accept && accept.enabled, "The conversion confirmation has an enabled acceptance button");
+        clickItem(accept);
+        tryCompare(structure, "magnetic", false, 2000, "Accepting the prompt performs the real conversion");
+        if (type.opened)
+            keyClick(Qt.Key_Escape);
+        Ui.click(test, Probe, app, "appBar.button.undo");
+        tryCompare(Session.project.currentStructure, "magnetic", true, 2000, "One ordinary app Undo restores the previous magnetic structure");
+    }
+
+    function test_model_conversion_requests_confirmation() {
+        const page = open(project(single), "structure");
+        const row = rowAt(exposed(page, "structures.list"), 0);
+        const name = exposed(row, "structures.name.0").text;
+        clickItem(exposed(row, "structures.type.0"));
+        const type = dialog("Type of " + name);
+        const model = fields(type)[0];
+        const previous = model.token;
+        choose(model, "mode");
+        let question;
+        tryVerify(() => (question = appDialog(item => item !== type && /mode|parent|distortion/i.test(item.title))) !== undefined, 1500, "A change from atoms to a mode model asks before converting");
+        compare(model.token, previous, "The mode-model request leaves the original stored choice intact");
+        const cancel = question.standardButton(Dialog.Cancel) || question.standardButton(Dialog.No);
+        verify(cancel && cancel.enabled, "The proposed conversion can be cancelled");
+        clickItem(cancel);
+        if (!type.opened)
+            clickItem(exposed(row, "structures.type.0"));
+        compare(fields(dialog("Type of " + name))[0].token, previous, "Cancelling the question preserves the original model");
+    }
+
+    function test_legacy_example_opens_in_app() {
+        const page = open(Probe.repoUrl("app/examples/pd-xray-cwl_lif/project"), "experiment");
+        const table = exposed(page, "experiments.list");
+        compare(table.count, 1, "The pre-dataset LiF example retains its one experiment");
+        compare(Session.project.currentExperiment.name, "cu_ka", "The previous project format preserves the experiment name");
+        verify(Session.project.currentExperiment.calculationOnly, "Opening the legacy example still produces a simulation");
+    }
+
+    function test_series_has_one_setup_and_only_experiment_and_dataset_selectors() {
+        const source = project("pd-neut-cwl_cosio-d20_scan-3f");
+        const series = SettingsProof.copyProject(source);
+        verify(series.toString() !== "", "The hundred-file witness owns a copy of the pre-existing single-bank project");
+        const analysisPath = "analysis/analysis.edi";
+        const analysis = Probe.readFile(SettingsProof.localPath(series) + "/" + analysisPath);
+        const withPattern = analysis.replace(/(^_sequential_fit\.file_pattern\s+).+$/m, "$1T*.dat");
+        verify(analysis !== withPattern && SettingsProof.write(series, analysisPath, withPattern), "The one-bank witness uses just the independently named temperature files");
+        const template = Probe.readFile(SettingsProof.localPath(series) + "/experiments/d20_scan/all594687.dat");
+        verify(template !== "", "The temperature series reuses committed observations");
+        const names = [];
+        for (let index = 0; index < 100; ++index) {
+            const name = "T" + String(5 + 3 * index).padStart(3, "0");
+            names.push(name);
+            const contents = template.replace(/(^TEMP\s+)[0-9.]+/m, (_, prefix) => prefix + (200 + index));
+            verify(SettingsProof.write(series, "experiments/d20_scan/" + name + ".dat", contents), "Each series observation retains its authored file name");
+        }
+        const page = open(series, "experiment");
+        const experiments = exposed(page, "experiments.list");
+        compare(experiments.count, 1, "A hundred scans from one bank represent one setup");
+        verify(chips(rowAt(experiments, 0)).some(item => item.label === "×100"), "The setup shows a hundred datasets on one chip");
+        const table = assertDatasetGroup(page, [names[0]], 100);
+        verify(Render.texts(rowAt(table, 99)).some(item => item.text === names[99]), "The final dataset keeps the matched file text without a generated prefix");
+        const selectorBand = exposed(page, "mainArea.blockSelectorRow");
+        compare(blockSelectors(selectorBand).map(item => item.blockKind), ["experiment", "dataset"], "A one-bank series offers only experiment and dataset selectors");
+        verify(Ui.find(selectorBand, "mainArea.series.point", true) === null, "The one-bank series has no separate point selector");
+    }
+
+    function blockSelectors(band) {
+        return Render.descendants(band).filter(item => item.visible && item.popup && typeof item.blockKind === "string" && typeof item.currentIndex === "number" && item.objectName && !item.objectName.endsWith(".box"));
+    }
+
+    function selectorLine(selector) {
+        const box = Render.descendants(selector).find(item => item.objectName === selector.objectName + ".box");
+        verify(box && box.contentItem, "The selector has a live displayed line");
+        return box.contentItem;
+    }
+
+    function selectorPieces(line, name, tail) {
+        const text = Render.texts(line).filter(item => item.opacity > 0);
+        function identify(item) {
+            if (item.text === "1")
+                return "number";
+            if (item.text === name)
+                return "name";
+            if (item.text === tail)
+                return "tail";
+            if (item.text === Style.Fonts.icon("ed:experiment").text)
+                return "icon";
+            return "";
+        }
+        const result = text.map(item => ({
+                    item: item,
+                    piece: identify(item)
+                })).filter(entry => entry.piece);
+        const fit = Render.descendants(line).find(item => item.visible && item.opacity > 0 && item.width > 0 && item instanceof T.CheckBox);
+        if (fit)
+            result.push({
+                item: fit,
+                piece: "fit"
+            });
+        result.sort((left, right) => left.item.mapToItem(line, 0, 0).x - right.item.mapToItem(line, 0, 0).x);
+        return result.map(entry => entry.piece).join(" ");
+    }
+
+    function assertDropOrder(selector, name, tail, afterDrops) {
+        const line = selectorLine(selector);
+        compare(selectorPieces(line, name, tail), "number icon fit name tail", "The full selector repeats the table's number, colour, Fit, name and tail");
+        const dots = Render.texts(line).filter(item => item.text === "·");
+        verify(dots.length > 0 && dots.every(item => item.color === Style.Colors.themeForegroundDisabled), "The selector separates parts using dots in the disabled colour");
+        const observed = [];
+        const start = Math.ceil(selector.width);
+        const step = Math.max(1, Math.floor(Style.Sizes.fontPixelSize / 4));
+        for (let width = start - step; width >= 0; width -= step) {
+            selector.width = width;
+            wait(0);
+            const pieces = selectorPieces(line, name, tail);
+            if (pieces === "number icon fit name tail" || observed[observed.length - 1] === pieces)
+                continue;
+            observed.push(pieces);
+            if (pieces === "number name")
+                break;
+        }
+        compare(observed, afterDrops, "Shrinking the real selector removes auxiliary pieces in the approved order and keeps number and name");
+        const label = Render.texts(line).find(item => item.text === name);
+        verify(label && label.elide === Text.ElideMiddle, "A narrowed selector elides the name in the middle");
+    }
+
+    function test_selector_lines_drop_auxiliary_pieces_in_order() {
+        const page = open(project(multi), "experiment");
+        const band = exposed(page, "mainArea.blockSelectorRow");
+        const boxes = blockSelectors(band);
+        compare(boxes.map(item => item.blockKind), ["experiment", "dataset"], "The WISH setup and its current dataset have separate chart selectors");
+        const dataRow = rowAt(datasetTable(datasetGroup(page)), 0);
+        const experimentName = Session.project.currentExperiment.name;
+        const file = Render.texts(dataRow).find(item => /\.(xye|edi)$/i.test(item.text));
+        verify(file !== undefined, "The selected dataset has a visible file name");
+        const closedWidth = boxes[0].width;
+        assertDropOrder(boxes[0], experimentName, "×5", ["number icon fit name", "number icon name", "number name"]);
+        verify(closedWidth > boxes[0].width, "The drop-order witness reached an actually shorter width");
+        clickItem(Render.descendants(boxes[0]).find(item => item.objectName === boxes[0].objectName + ".box"));
+        tryCompare(boxes[0].popup, "opened", true, 1500, "The experiment selector opens its real list");
+        verify(boxes[0].popup.width > boxes[0].width && boxes[0].popup.width <= app.width, "The open selector widens beyond the shortened control while staying in the window");
+        verify(chips(boxes[0].popup.contentItem).some(item => item.label === "×5"), "The wider open list restores the row's full dataset chip");
+        keyClick(Qt.Key_Escape);
+        assertDropOrder(boxes[1], banks[0], file.text, ["number icon name tail", "number icon name", "number name"]);
+    }
+
+    function test_open_experiment_selector_aligns_the_dataset_count_column() {
+        const page = open(project(mixed), "experiment");
+        const band = exposed(page, "mainArea.blockSelectorRow");
+        const selector = blockSelectors(band).find(item => item.blockKind === "experiment");
+        verify(selector, "The mixed project shows an experiment selector");
+        clickItem(Render.descendants(selector).find(item => item.objectName === selector.objectName + ".box"));
+        tryCompare(selector.popup, "opened", true, 1500, "The normal control opens the experiment choices");
+        const content = selector.popup.contentItem;
+        const counts = chips(content).filter(item => item.label === "×1");
+        compare(counts.length, 2, "Both setups in the mixed list show their one-dataset chip");
+        const offset = Math.abs(counts[0].mapToItem(content, 0, 0).x - counts[1].mapToItem(content, 0, 0).x);
+        verify(offset < counts[0].width / 20, "The open list aligns count chips in a single column");
+    }
+
+    // WCAG 2.1 SC 1.4.3, using sRGB relative luminance after alpha compositing.
+    function overlay(ink, background) {
+        return Qt.rgba(ink.r * ink.a + background.r * (1 - ink.a), ink.g * ink.a + background.g * (1 - ink.a), ink.b * ink.a + background.b * (1 - ink.a), 1);
+    }
+
+    function luminance(color) {
+        function linear(channel) {
+            return channel <= 0.04045 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4);
+        }
+        return 0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b);
+    }
+
+    function checkChip(chip, rowColor, light) {
+        const swatch = Render.texts(chip).find(item => item.text === chip.label);
+        const colors = {
+            "#0168a6": ["pd", "sc", "neut", "xray", "cwl", "tof", "Bragg", "total"],
+            "#ad1457": ["atom", "mode", "crystal", "magnetic", "Rietveld", "Le Bail", "Pawley"],
+            "#276b2b": ["fitting", "simulation", "single", "joint", "sequential", "independent"]
+        };
+        const hue = Object.keys(colors).find(key => colors[key].includes(chip.label)) || (/^×\d+$/.test(chip.label) ? "#276b2b" : "");
+        if (light && hue) {
+            compare(String(swatch.color), hue, "The label uses its page group's approved light colour: " + chip.label);
+            const defaults = ["pd", "neut", "cwl", "Bragg", "atom", "crystal", "Rietveld", "fitting", "single", "×1"];
+            if (defaults.includes(chip.label))
+                verify(chip.color.a > 0 && chip.border.width === 0, "The default label is a tint: " + chip.label);
+            else
+                verify(chip.border.width > 0 && chip.border.color === swatch.color, "An alternate label is an outline in the same colour: " + chip.label);
+        }
+        const background = overlay(chip.color, rowColor);
+        const a = luminance(overlay(swatch.color, background));
+        const b = luminance(background);
+        verify((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 4.5, "Rendered chip text meets the WCAG minimum contrast: " + chip.label);
+        const icon = Render.texts(chip).find(item => item !== swatch);
+        if (icon) {
+            const motif = [Style.Fonts.edLight.name, Style.Fonts.edSolid.name, Style.Fonts.edTech.name];
+            verify(motif.includes(icon.font.family) && icon.text.codePointAt(0) < 0xf000, "The visible label icon uses a motif font and codepoint: " + chip.label);
+            compare(icon.font.pixelSize, Style.Sizes.smallIconPixelSize, "Label glyphs use the small icon size");
+        }
+    }
+
+    function test_coloured_label_chips_data() {
+        return [
+            {
+                tag: "light",
+                theme: Style.Colors.LightTheme
+            },
+            {
+                tag: "dark",
+                theme: Style.Colors.DarkTheme
+            }
+        ];
+    }
+
+    function test_coloured_label_chips(data) {
+        const original = Style.Colors.theme;
+        try {
+            Style.Colors.theme = data.theme;
+            for (const [pageName, listName, expected] of [["structure", "structures.list", ["atom", "crystal", "Rietveld"]], ["experiment", "experiments.list", ["pd", "xray", "cwl", "Bragg", "×1"]]]) {
+                const page = open(project(single), pageName);
+                const row = rowAt(exposed(page, listName), 0);
+                const tags = chips(row);
+                compare(tags.map(item => item.label), expected, "The actual table uses the approved chips in row order");
+                for (const chip of tags)
+                    checkChip(chip, row.color, data.tag === "light");
+                Session.closeProject();
+            }
+        } finally {
+            Style.Colors.theme = original;
+        }
+    }
+}
