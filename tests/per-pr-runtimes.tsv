@@ -10,9 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-07T18:29:06Z
+# measured_utc = 2026-12-07T18:44:40Z
 #
-# Recorded from: measured test run (3 node(s) measured once, 197046 banked, 1 stale row(s) dropped)
+# Recorded from: measured test run (5 node(s) measured once, 197042 banked, 1 stale row(s) dropped)
 # Collected tests: 276135; with a reported duration: 94859
 # Module-scoped fixture costs recorded: 244
 #
@@ -184976,7 +184976,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_constraint_warm_context.
 0.000	tests/integration/py/test_correlation_app_contract.py::test_duplicate_group_action_is_reachable[structure-Structure/StructuresGroup.qml-duplicateStructure]
 0.000	tests/integration/py/test_correlation_app_contract.py::test_each_coefficient_background_has_a_table_layout[chebyshev]
 0.000	tests/integration/py/test_correlation_app_contract.py::test_each_coefficient_background_has_a_table_layout[polynomial]
-0.720	tests/integration/py/test_correlation_app_contract.py::test_experiment_data_header_and_link_are_declared
+0.490	tests/integration/py/test_correlation_app_contract.py::test_experiment_data_header_and_link_are_declared
 0.140	tests/integration/py/test_correlation_app_contract.py::test_save_asks_once_then_uses_the_existing_location
 0.580	tests/integration/py/test_correlation_app_contract.py::test_workflow_pages_follow_structure_and_experiment_presence[analysisPageEnabled-True]
 0.670	tests/integration/py/test_correlation_app_contract.py::test_workflow_pages_follow_structure_and_experiment_presence[experimentPageEnabled-False]
@@ -191973,7 +191973,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_report_storage.py::test_
 0.170	tests/integration/py/test_scan_app_contract.py::test_data_free_experiment_type_has_a_write_boundary[radiationProbe]
 0.130	tests/integration/py/test_scan_app_contract.py::test_data_free_experiment_type_has_a_write_boundary[sampleForm]
 0.150	tests/integration/py/test_scan_app_contract.py::test_data_free_experiment_type_has_a_write_boundary[scatteringType]
-0.360	tests/integration/py/test_scan_app_contract.py::test_disabled_placeholders_and_load_data_are_present
+0.310	tests/integration/py/test_scan_app_contract.py::test_disabled_placeholders_and_load_data_are_present
 0.160	tests/integration/py/test_scan_app_contract.py::test_effective_consumers_reject_wrong_branches_and_disconnected_search[block-delegate]
 0.670	tests/integration/py/test_scan_app_contract.py::test_effective_consumers_reject_wrong_branches_and_disconnected_search[outcome-color]
 0.600	tests/integration/py/test_scan_app_contract.py::test_effective_consumers_reject_wrong_branches_and_disconnected_search[outcome-icon]
@@ -192005,7 +192005,7 @@ UNMEASURED:not-completed-in-this-run	tests/integration/py/test_scan_app_contract
 0.350	tests/integration/py/test_scan_app_contract.py::test_status_observer_rejects_wrong_progress_polarity_fill_producer_and_unused_facts[fill]
 0.150	tests/integration/py/test_scan_app_contract.py::test_status_observer_rejects_wrong_progress_polarity_fill_producer_and_unused_facts[polarity]
 0.200	tests/integration/py/test_scan_app_contract.py::test_status_observer_rejects_wrong_progress_polarity_fill_producer_and_unused_facts[producer]
-0.000	tests/integration/py/test_scan_app_contract.py::test_type_selectors_live_in_explorer_and_follow_selected_row
+0.010	tests/integration/py/test_scan_app_contract.py::test_type_selectors_live_in_explorer_and_follow_selected_row
 0.000	tests/integration/py/test_scan_app_contract.py::test_typed_status_producer_matches_the_shared_outcome_keys[actual]
 0.000	tests/integration/py/test_scan_app_contract.py::test_typed_status_producer_matches_the_shared_outcome_keys[wrongMAX]
 0.550	tests/integration/py/test_scan_app_contract.py::test_view_model_names_each_outcome_from_owner_table[failed]
@@ -272840,7 +272840,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_xray_doublet_pages.py::test_p
 UNMEASURED:failed-in-this-run	tests/unit/py/test_assistant_sequence_policy.py::test_shared_instructions_include_the_profile_rules_and_research_entry_point
 0.000	tests/unit/py/test_assistant_sequence_weighting.py::test_weighted_objective_uses_declared_relative_and_absolute_weights
 0.030	tests/unit/py/test_assistant_skill_targets.py::test_bundled_targets_exist
-0.020	tests/unit/py/test_assistant_skill_targets.py::test_file_cell_route_is_rejected
+0.000	tests/unit/py/test_assistant_skill_targets.py::test_file_cell_route_is_rejected
 0.040	tests/unit/py/test_assistant_skill_targets.py::test_removing_a_real_control_is_rejected
 0.020	tests/unit/py/test_assistant_skill_targets.py::test_skill_naming_a_missing_element_is_rejected
 0.000	tests/unit/py/test_browser_iteration_domains.py::test_completed_count_spelling_and_budget_cannot_escape_full_history[-1]
@@ -276003,7 +276003,7 @@ UNMEASURED:failed-in-this-run	tests/unit/py/test_tutorial_package.py::test_tutor
 0.000	tests/unit/py/test_tutorial_recipe_effects.py::test_default_action_adaptation_never_accepts_a_silent_or_misdirected_translator[wrong-value]
 0.000	tests/unit/py/test_tutorial_recipe_effects.py::test_named_refusal_keeps_the_original_action_preservation_contract
 0.000	tests/unit/py/test_tutorial_recipe_effects.py::test_nonliteral_actions_cannot_claim_the_redundant_assignment_adaptation
-0.000	tests/unit/py/test_tutorial_recipe_effects.py::test_redundant_literal_still_has_to_control_its_actual_target_and_operand[choose-token:experimentType.sampleForm=powder]
+0.000	tests/unit/py/test_tutorial_recipe_effects.py::test_redundant_literal_still_has_to_control_its_actual_target_and_operand[choose-token:experiments.typeDialog.type.sampleForm=powder]
 0.000	tests/unit/py/test_tutorial_recipe_effects.py::test_redundant_literal_still_has_to_control_its_actual_target_and_operand[fill:peak.broad_gauss_v=-0.1]
 0.000	tests/unit/py/test_tutorial_recipe_effects.py::test_redundant_literal_still_has_to_control_its_actual_target_and_operand[type:a:]
 0.000	tests/unit/py/test_update_archive_size.py::test_admit_current_and_boundary_archive_sizes[61000000]

@@ -383,6 +383,7 @@ TestCase {
             verify(Session.project.setExperimentType(Session.project.experiments.count - 1, "sampleForm", "single crystal"), "The actual experiment enters the single-crystal reason state");
         compare(Session.project.currentExperiment.sampleFormToken, data.sample, "The ExperimentType witness reaches the requested real sample-form state");
         const group = Qt.createQmlObject('import QtQuick; import edi.app; ExperimentTypeGroup { project: Session.project; experiment: Session.project.currentExperiment; experimentIndex: Session.project.experiments.count - 1 }', app.contentItem);
+        group.objectName = "experiments.typeDialog.type";
         group.x = 300;
         group.y = 200;
         group.z = 1000;
@@ -392,7 +393,7 @@ TestCase {
         for (const level of ["Off", "Important", "All"]) {
             setLevel(level);
             for (const name of ["sampleForm", "beamMode", "radiationProbe", "scatteringType", "dimensionality", "polarisation"]) {
-                const control = findChild(group, "experimentType." + name);
+                const control = findChild(group, group.objectName + "." + name);
                 verify(control !== null, "The actual ExperimentType group exposes selector " + name);
                 for (const refused of [false, true]) {
                     verify(TooltipClock.movePointer(app.contentItem, 1100, 500), "The pointer leaves the previous ExperimentType selector");
@@ -440,17 +441,18 @@ TestCase {
         verify(Session.createProject("Disabled selector reasons", ""), "The supported-only witness creates an actual project");
         verify(Session.project.createExperiment(), "The supported-only witness creates an actual calculation-only experiment");
         const group = Qt.createQmlObject('import QtQuick; import edi.app; ExperimentTypeGroup { project: Session.project; experiment: Session.project.currentExperiment; experimentIndex: Session.project.experiments.count - 1 }', app.contentItem);
+        group.objectName = "experiments.typeDialog.type";
         group.x = 300;
         group.y = 200;
         group.z = 1000;
         verify(waitForPolish(group), "The actual supported-only selectors finish layout before hover");
-        const form = findChild(group, "experimentType.sampleForm");
+        const form = findChild(group, group.objectName + ".sampleForm");
         verify(form !== null && form.enabled, "The calculation-only sample-form selector has an available alternative");
         compare(Probe.rows(form.options).filter(row => row.enabled).map(row => row.token).sort(), ["powder", "single crystal"], "Both supported sample forms remain available in the real option model");
         verify(SettingsProof.beginAnimationClock(), "Selector reasons are observed after popup transitions settle");
         const failures = [];
         for (const name of ["scatteringType", "dimensionality", "polarisation"]) {
-            const control = findChild(group, "experimentType." + name);
+            const control = findChild(group, group.objectName + "." + name);
             verify(control !== null, "The real ExperimentType group exposes its supported-only selector " + name);
             verify(!control.enabled, "A supported-only selector remains disabled while there is no alternative value");
             if (name === "scatteringType")

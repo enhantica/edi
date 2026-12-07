@@ -572,13 +572,15 @@ TestCase {
             click("appBar.tab.experiment");
             click("sideBar.tab.basic");
             Ui.expandGroup(test, Probe, appWindow, "group.experiments");
+            const type = Ui.openExperimentType(test, Probe, appWindow);
             ["sampleForm", "beamMode", "radiationProbe", "scatteringType"].forEach(axis => {
-                tryVerify(() => visibleControl("experimentType." + axis) !== null, 2000, "owner seq 2: each immutable axis is exposed in the Experiments explorer: " + axis);
-                const control = visibleControl("experimentType." + axis);
+                const control = Ui.experimentTypeField(test, type, axis);
                 verify(control !== null, "owner seq 2: experiment axis is a visible combo box: " + axis);
                 verify(!control.enabled, "owner seq 2: loaded experiment type cannot be edited: " + axis);
                 verify(control.currentIndex !== undefined && control.model !== undefined, "owner seq 2: read-only axes retain the combo-box presentation");
             });
+            type.close();
+            tryCompare(type, "visible", false, 2000, "The Type popup releases input before the next project");
         });
         compare(appWindow.title, ApplicationInfo.name, "I12: window identity comes from ApplicationInfo");
         compare(ApplicationInfo.name, "EasyDiffraction", "I12: no base fallback brand");

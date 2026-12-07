@@ -999,31 +999,36 @@ console.log(JSON.stringify([
 
 def test_type_selectors_live_in_explorer_and_follow_selected_row():
     explorer = source('qml/Pages/Experiment/ExperimentsGroup.qml')
-    component = block(explorer, 'ExperimentTypeGroup {')
+    cell = item(explorer, 'experiments.type.${row.index}')
     require(
-        component,
-        r'experiment:\s*group\.project\s*\?\s*group\.project\.currentExperiment\s*:\s*null',
-        'Type wiring: values come from the selected experiment',
+        cell,
+        r'onClicked:\s*group\.openType\(row\.index,\s*row\.experiment\)',
+        'The Type cell opens the popup for the clicked experiment',
     )
+    route = block(explorer, 'function openType(')
     require(
-        component,
-        r'experimentIndex:\s*group\.project\s*\?\s*group\.project\.currentExperimentIndex\s*:\s*-1',
-        'Type wiring: writes target the selected experiment index',
+        route,
+        r'selectExperimentGroup\(row\);\s*typeDialog\.openType\(experiment,\s*project\.currentExperimentIndex\)',
+        'The Type popup edits the clicked experiment after its group becomes current',
+    )
+    dialog = source('qml/Pages/Experiment/ExperimentTypeDialog.qml')
+    component = block(dialog, 'ExperimentTypeGroup {')
+    assert 'experiments.typeDialog.type' in property_value(component, 'objectName'), (
+        'The shared selectors are addressable inside the Type popup'
     )
     assert (
-        explorer.index('objectName: "experiments.list"')
-        < explorer.index('ExperimentTypeGroup {')
-        < explorer.index('objectName: "experiments.create"')
-    ), 'Type wiring: selectors sit between the explorer and its footer'
-    assert 'ExperimentTypeGroup' not in source('qml/Pages/Experiment/ExperimentPage.qml'), (
-        'Type wiring: the previous sidebar instance is removed'
+        property_value(component, 'experiment') == 'dialog.experiment'
+        and property_value(component, 'experimentIndex') == 'dialog.experimentIndex'
+    ), 'The popup shares the clicked row and selected index with its fields'
+    assert 'ExperimentTypeGroup' not in explorer, (
+        'The experiment sidebar leaves editable type controls to the popup'
     )
 
 
 @pytest.mark.parametrize('axis', ['sampleForm', 'beamMode', 'radiationProbe', 'scatteringType'])
 def test_data_free_experiment_type_has_a_write_boundary(axis):
     text = source('qml/Pages/Experiment/ExperimentTypeGroup.qml')
-    control = item(text, 'experimentType.' + axis)
+    control = item(text, '${row.objectName}.' + axis)
     enabled = property_value(control, 'enabled')
     editable = property_value(text, 'editable')
     availability = block(text, 'function canChoose(')
@@ -1036,7 +1041,8 @@ def test_data_free_experiment_type_has_a_write_boundary(axis):
     activation = property_value(source('qml/Components/SelectorField.qml'), 'onActivated')
     program = (
         """const Qt={binding:f=>f()}; let calls=[];
-const row={experimentIndex:3,project:{setExperimentType:(...args)=>calls.push(args)}};
+const creating=false,project={};
+const row={experimentIndex:3,project};
 function canChoose(options, token) AVAILABILITY
 row.canChoose=canChoose;
 const empty={calculationOnly:true}, measured={calculationOnly:false};
@@ -1063,6 +1069,10 @@ const editorLife={alive:true}; let activation=null;
 const selector={token:'old',options,get activation(){return activation}};
 const token=selector.token; let currentIndex=0; let refusal='';
 const Session={project:{lastError:''}};
+const ApplicationInfo={
+    chooseExperimentType:(axis,token)=>calls.push([row.experimentIndex,axis,token]),
+    activateSelector:(index,reset)=>{selected(options.tokenAt(index));reset();}
+};
 CHOOSER
 const selected=token=>choose(AXIS,token);
 (ACTIVATION)(1);
@@ -1094,12 +1104,12 @@ def test_disabled_placeholders_and_load_data_are_present():
     types = source('qml/Pages/Experiment/ExperimentTypeGroup.qml')
     for placeholder in ('dimensionality', 'polarisation'):
         assert (
-            property_value(item(types, 'experimentType.' + placeholder), 'enabled') == 'false'
+            property_value(item(types, '${row.objectName}.' + placeholder), 'enabled') == 'false'
         ), 'Each experiment descriptor with one admitted value remains disabled'
-    assert property_value(item(types, 'experimentType.polarisation'), 'options') == (
+    assert property_value(item(types, '${row.objectName}.polarisation'), 'options') == (
         'row.experiment ? row.experiment.polarisationOptions : null'
     ), 'ADR-0054 displays the selected experiment polarisation for each probe'
-    require_availability(source('qml/Pages/Experiment/ExperimentsGroup.qml'))
+    require_availability(source('qml/Pages/Experiment/DatasetsGroup.qml'))
 
 
 @pytest.mark.parametrize('field', ['minimum', 'maximum', 'step'])

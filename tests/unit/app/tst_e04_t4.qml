@@ -195,8 +195,10 @@ TestCase {
     function test_experiment_type_three_by_two_layout() {
         open();
         pane("experiment", "basic");
-        const box = group("experiment_type");
-        const fields = ["sampleForm", "beamMode", "radiationProbe", "scatteringType"].map(name => named(box, "experimentType." + name));
+        Ui.expandGroup(test, Probe, appWindow, "group.experiments");
+        const dialog = Ui.openExperimentType(test, Probe, appWindow);
+        const box = dialog.contentItem;
+        const fields = ["sampleForm", "beamMode", "radiationProbe", "scatteringType"].map(name => Ui.experimentTypeField(test, dialog, name));
         const positions = fields.map(item => item.mapToItem(box, 0, 0));
         closeEnough(positions[0].y, positions[1].y, "sample and beam share the first row");
         closeEnough(positions[1].y, positions[2].y, "beam and probe share the first row");

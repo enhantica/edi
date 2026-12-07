@@ -65,12 +65,12 @@ var callers = [
         "path": "app/qml/Pages/Experiment/ExperimentTypeGroup.qml",
         "owner": "experiment",
         "names": [
-            "experimentType.sampleForm",
-            "experimentType.beamMode",
-            "experimentType.radiationProbe",
-            "experimentType.scatteringType",
-            "experimentType.dimensionality",
-            "experimentType.polarisation"
+            "experiments.typeDialog.type.sampleForm",
+            "experiments.typeDialog.type.beamMode",
+            "experiments.typeDialog.type.radiationProbe",
+            "experiments.typeDialog.type.scatteringType",
+            "experiments.typeDialog.type.dimensionality",
+            "experiments.typeDialog.type.polarisation"
         ]
     },
     {

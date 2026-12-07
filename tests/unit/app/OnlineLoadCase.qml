@@ -260,8 +260,7 @@ TestCase {
             {tag: "structure", page: AppState.Page.Structure, group: "structures",
              groups: [["Structure", ".cif .edi", "COD · EasyDiffraction"]]},
             {tag: "experiment", page: AppState.Page.Experiment, group: "experiments",
-             groups: [["Full experiment", ".edi .cif", "EasyDiffraction"],
-                      ["Load measured data into", ".xye .xy .dat .txt .csv · .int .hkl", "EasyDiffraction"]]}
+             groups: [["Full experiment", ".edi .cif", "EasyDiffraction"]]}
         ];
     }
 
@@ -270,22 +269,32 @@ TestCase {
         const load = openPage(data);
         const create = pageControl(data.group + ".create");
         const duplicate = pageControl(data.group + ".duplicate");
-        const items = [load, create, duplicate];
+        const items = [create, load, duplicate];
         tryVerify(() => {
             const [first, second, third] = items.map(item => item.mapToItem(app.contentItem, 0, item.height / 2));
             return first.x < second.x && second.x < third.x &&
                    Math.abs(second.y - first.y) < 1 && Math.abs(third.y - first.y) < 1;
-        }, 3000, "Load, Create and Duplicate share one rendered row in that order");
-        verify(/^Load(?:\s*[▾▼])?$/.test(load.text), "The first button reads Load with its menu caret");
-        if (load.text.trim() === "Load")
-            verify(Render.texts(load).some(item => Ui.rendered(item) &&
-                       item.font.family === Style.Fonts.iconsFamily && item.text === "caret-down"),
-                   "The rendered Load button includes its downward menu caret");
+        }, 3000, "Create, Load and Duplicate share the approved order for this rendered group");
+        verify(/^Load(?: (?:experiment|structure))?(?:\s*[▾▼])?$/.test(load.text), "The group button names its Load menu");
+        const carets = [Style.Fonts.icon("fa-solid:caret-down").text, Style.Fonts.icon("ed:caret-down").text];
+        verify(/[▾▼]/.test(load.text) || Render.texts(load).some(item => carets.includes(item.text)),
+               "The rendered Load button includes its downward menu caret");
         if (data.group === "experiments") {
-            compare(Ui.find(pageItem(), "experiments.loadData.0"), null,
-                    "The experiment's Data file cell has no row-level Load data action");
-            compare(pageControl("experiments.file.0").text, "— no data yet",
-                    "The data file cell describes an empty experiment");
+            const dataCell = pageControl("experiments.loadData.0");
+            verify(dataCell.enabled && /^Load(?:…|\.\.\.)$/.test(dataCell.text),
+                   "The empty experiment exposes its in-cell measured-data action");
+            click(dataCell);
+            const dataMenu = findChild(pageItem(), "experiments.load.dataMenu");
+            tryCompare(dataMenu, "opened", true, 3000, "The empty dataset cell opens the separate measured-data menu");
+            for (const [name, hint] of [["dataFile", ".xye .xy .dat .txt .csv · .int .hkl"],
+                                       ["dataWeb", "EasyDiffraction"]]) {
+                const action = findChild(dataMenu.contentItem, "experiments.load." + name);
+                verify(action && action.enabled, "The dataset menu exposes its own file and web entry: " + name);
+                verify(Render.texts(action.contentItem).some(item => item.text === hint),
+                       "The dataset menu shows the format or source for " + name);
+            }
+            dataMenu.close();
+            tryCompare(dataMenu, "visible", false, 3000, "The dataset menu releases the full experiment Load button");
         }
 
         click(load);
@@ -295,9 +304,7 @@ TestCase {
         compare(menu.count, 3 * data.groups.length, "Only the declared headers and actions occupy the menu");
         for (const [index, group] of data.groups.entries()) {
             const header = menu.itemAt(3 * index);
-            const title = data.group === "experiments" && index === 1
-                ? group[0] + " " + Session.project.currentExperiment.name : group[0];
-            compare(header.text, title, "The menu names the group and its selected target");
+            compare(header.text, group[0], "The menu names the kind of input it accepts");
             verify(typeof header.triggered !== "function" && typeof header.clicked !== "function",
                    "Group headings are inert labels without an item action");
             const heldIndex = menu.currentIndex;
@@ -320,7 +327,7 @@ TestCase {
             }
         }
         const entity = data.group === "experiments" ? "experiment" : "structure";
-        compare(create.text, "Create " + entity, "The second action names the entity it creates");
+        compare(create.text, "Create " + entity, "The Create action names the entity it creates");
         compare(duplicate.text, "Duplicate " + entity, "The third action names the entity it duplicates");
     }
 
