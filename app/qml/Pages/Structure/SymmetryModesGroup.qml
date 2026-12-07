@@ -51,8 +51,6 @@ Column {
                 }
                 onToggled: group.report(group.modes.setSpeciesFree(modelData, checkState !== Qt.Unchecked))
                 ToolTip.text: qsTr("Free or fix the amplitude of every magnetic mode on %1").arg(modelData)
-                ToolTip.visible: hovered
-                ToolTip.delay: 300
             }
         }
     }
