@@ -25,6 +25,17 @@ bool is_kept_marker(const std::string& lexeme);
 // std::invalid_argument for a loop that mixes them with other names.
 std::vector<crysta::KeptDeclaration> kept_iso_declarations_of(const std::string& text);
 
+// The sample microstructure's file names, crysta's (ADR-0129): the per-phase category, the loop and shape-loop
+// prefixes, its structure-id column, the coefficient categories, and the category a phase term is listed under.
+const std::string& microstructure_category();
+const std::string& microstructure_loop();
+const std::string& microstructure_shape_loop();
+const std::string& microstructure_structure_id_tag();
+const std::string& size_coefficient_category();
+const std::string& strain_coefficient_category();
+const std::string& size_coefficient_loop();
+const std::string& strain_coefficient_loop();
+std::string microstructure_category_of(const std::string& term);
 // The category a loop column's identity names, or nullptr when `tag` is not an identity column.
 const char* identity_category(const std::string& tag);
 

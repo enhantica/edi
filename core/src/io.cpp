@@ -1554,7 +1554,7 @@ std::vector<std::pair<std::string, std::string>> moved_tch_terms(const Block& bl
         {"broad_lorentz_x", &experiment.peak.broad_lorentz_x, "broad_lorentz_strain"},
         {"broad_lorentz_y", &experiment.peak.broad_lorentz_y, "broad_lorentz_size"},
     }};
-    if (block.loop_with(std::string(crysta::microstructure::kStructureIdTag)) != nullptr) {
+    if (block.loop_with(detail::microstructure_structure_id_tag()) != nullptr) {
         return out;  // a current file: nothing moved
     }
     for (const auto& [old_name, now, new_name] : kinds) {
@@ -1592,7 +1592,7 @@ std::map<std::string, std::string> legacy_isotropic_names(const Project& project
                 out.emplace(key + "." + old_term, key + "." + entry + "." + new_term);
             } else {
                 out.emplace(key + ".peak." + old_term,
-                            key + "." + std::string(crysta::microstructure::kCategory) + "." + entry + "." + new_term);
+                            key + "." + detail::microstructure_category() + "." + entry + "." + new_term);
             }
         }
     }
@@ -1626,7 +1626,7 @@ void group_legacy_isotropic(Project& project, const LegacyTerms& legacy) {
             if (link.get() != &lead) entries.push_back(datablock_key(link->structure_id.value(), "structure"));
         }
         const auto copy = [&key](const std::string& entry, const std::string& term) {
-            return key + "." + std::string(crysta::microstructure::kCategory) + "." + entry + "." + term;
+            return key + "." + detail::microstructure_category() + "." + entry + "." + term;
         };
         std::map<std::string, std::string> term_of;  // alias id -> term, for the first phase's copies
         for (const auto& alias : project.aliases) {
@@ -3156,9 +3156,8 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
     // The tokens are checked here; the basis labels against the structure's Laue class are checked
     // by crysta when the experiment is calculated.
     {
-        namespace names = crysta::microstructure;
-        const std::string sb = std::string(names::kLoop) + ".";
-        const std::string shape_prefix = std::string(names::kShapeLoop) + ".";
+        const std::string sb = detail::microstructure_loop() + ".";
+        const std::string shape_prefix = detail::microstructure_shape_loop() + ".";
         const auto linked = [&](const std::string& id) {
             return std::any_of(experiment.linked_structures.begin(), experiment.linked_structures.end(),
                                [&](const std::shared_ptr<LinkedStructure>& link) {
@@ -3280,7 +3279,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
                 if (loop != nullptr && loop->column(sb + term) >= 0) {
                     fail_domain(where, "sample-broadening-legacy",
                                 "the isotropic size and strain terms are declared both in _peak and in " +
-                                    std::string(names::kLoop));
+                                    detail::microstructure_loop());
                 }
             }
             for (const auto& link : experiment.linked_structures) {
@@ -3323,7 +3322,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
                 if (!modelled) {
                     fail_domain(where, "broadening-coefficient-structure",
                                 category + ".structure_id '" + item->structure_id.value() +
-                                    "' has no " + std::string(names::kLoop) + " row");
+                                    "' has no " + detail::microstructure_loop() + " row");
                 }
                 if (!seen.insert({datablock_key(item->structure_id.value(), "structure"), item->label.value()})
                          .second) {
@@ -3336,8 +3335,8 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
                 rows.push_back(std::move(item));
             }
         };
-        read_coefficients(experiment.size_coefficients, names::kSizeCoefficientLoop);
-        read_coefficients(experiment.strain_coefficients, names::kStrainCoefficientLoop);
+        read_coefficients(experiment.size_coefficients, detail::size_coefficient_loop());
+        read_coefficients(experiment.strain_coefficients, detail::strain_coefficient_loop());
         // An older file (below schema 5, with no _microstructure loop) had its TCH X and Y fitted to the sample, so
         // they become the phases' isotropic Lorentzian terms. A schema-5 file's X and Y are instrument terms and
         // stay, whether or not a phase has a model.
@@ -3879,7 +3878,7 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
             return [&, id](ParameterPtr parameter, const char* name) {
                 add(parameter, [&] {
                     return std::pair<std::string, std::string>{
-                        phase_prefix(id) + name, prefix() + std::string(crysta::microstructure::category_of(name)) +
+                        phase_prefix(id) + name, prefix() + detail::microstructure_category_of(name) +
                                                      "." + entry_of(id) + "." + name};
                 });
             };
@@ -3910,8 +3909,8 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
                 add(&row->value,[&] {return std::pair<std::string,std::string>{phase_prefix(id) + category + "." + source(label),prefix() + category + "." + entry_of(id) + "." + source(label) + ".value"};});
             }
         };
-        coefficients(experiment.size_coefficients, std::string(crysta::microstructure::kSizeCoefficientCategory));
-        coefficients(experiment.strain_coefficients, std::string(crysta::microstructure::kStrainCoefficientCategory));
+        coefficients(experiment.size_coefficients, detail::size_coefficient_category());
+        coefficients(experiment.strain_coefficients, detail::strain_coefficient_category());
         // The declared model's parameters by row (crysta fit_state.hpp) — the line-segment
         // intensities, or a polynomial or Chebyshev model's coefficients.
         // Each row by its id, never its position (the owner, 2026-10-11), as `<experiment>.background.<id>`. An older

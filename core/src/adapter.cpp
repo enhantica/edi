@@ -1211,6 +1211,42 @@ std::string detail::laue_class_name_of(const Structure& structure) {
     return crysta::native_form(to_crysta_structure(structure), 2, {}).laue_class;
 }
 
+const std::string& detail::microstructure_category() {
+    static const std::string name(crysta::microstructure::kCategory);
+    return name;
+}
+const std::string& detail::microstructure_loop() {
+    static const std::string name(crysta::microstructure::kLoop);
+    return name;
+}
+const std::string& detail::microstructure_shape_loop() {
+    static const std::string name(crysta::microstructure::kShapeLoop);
+    return name;
+}
+const std::string& detail::microstructure_structure_id_tag() {
+    static const std::string name(crysta::microstructure::kStructureIdTag);
+    return name;
+}
+const std::string& detail::size_coefficient_category() {
+    static const std::string name(crysta::microstructure::kSizeCoefficientCategory);
+    return name;
+}
+const std::string& detail::strain_coefficient_category() {
+    static const std::string name(crysta::microstructure::kStrainCoefficientCategory);
+    return name;
+}
+const std::string& detail::size_coefficient_loop() {
+    static const std::string name(crysta::microstructure::kSizeCoefficientLoop);
+    return name;
+}
+const std::string& detail::strain_coefficient_loop() {
+    static const std::string name(crysta::microstructure::kStrainCoefficientLoop);
+    return name;
+}
+std::string detail::microstructure_category_of(const std::string& term) {
+    return std::string(crysta::microstructure::category_of(term));
+}
+
 double detail::fullprof_harmonic_turn(const Structure& structure) {
     return crysta::fullprof_harmonic_turn(to_crysta_structure(structure));
 }
