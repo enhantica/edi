@@ -232,6 +232,21 @@ struct Bank {
     }
 };
 
+bool portable_irf_name(std::string_view name) {
+    constexpr std::string_view alphanumeric = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    if (name.size() <= 4 || alphanumeric.find(name.front()) == name.npos ||
+        name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-") != name.npos ||
+        !std::equal(name.end() - 4, name.end(), ".irf", [](char a, char b) { return std::tolower(a) == b; })) {
+        return false;
+    }
+    // Windows reserves device names even when they have an extension.
+    std::string stem(name.substr(0, name.find('.')));
+    for (char& c : stem) c = static_cast<char>(std::tolower(c));
+    return stem != "con" && stem != "prn" && stem != "aux" && stem != "nul" &&
+           !(stem.size() == 4 && (stem.starts_with("com") || stem.starts_with("lpt")) &&
+             stem.back() >= '0' && stem.back() <= '9');
+}
+
 Bank bank_for(const BraggPdExperiment& experiment, std::size_t index) {
     const auto prefix = experiment.name.value() + ": ";
     if (experiment.experiment_type.effective_sample_form() != SampleFormEnum::POWDER ||
@@ -355,11 +370,9 @@ Bank bank_for(const BraggPdExperiment& experiment, std::size_t index) {
             const bool g2 = experiment.peak.gauss_law == "two_theta", l2 = experiment.peak.lorentz_law == "two_theta";
             bank.res = experiment.peak.resolution_kind == "table" ? 4 : g2 ? 3 : l2 ? 2 : 1;
         }
-        // The file keeps its own name when it was an `.irf`; banks are numbered otherwise, and on a clash.
+        // A PCR reference occupies one unquoted line. Use a numbered name if the source basename cannot go there.
         const std::string& own = experiment.instrument_file_name;
-        const bool irf = own.size() > 4 && own.find_first_of("/\\ ") == std::string::npos &&
-                         std::equal(own.end() - 4, own.end(), ".irf", [](char a, char b) { return std::tolower(a) == b; });
-        bank.resolution_file = irf ? own : "pattern_" + std::to_string(index) + ".irf";
+        bank.resolution_file = portable_irf_name(own) ? own : "pattern_" + std::to_string(index) + ".irf";
     }
     return bank;
 }
