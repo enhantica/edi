@@ -23,6 +23,7 @@ Flickable {
     // moments, subgroups}.
     property var nodes: []
     property var selected: []
+    property var missingArms: []
     property bool maximalOnly: true
     // The net-moment filter (owner, 2026-11-28): 0 any, 1 ferromagnetic (FM on the cards), 2 zero.
     property int netMoment: 0
@@ -74,7 +75,9 @@ Flickable {
             return qsTr("needs %1").arg(needs.join(" \u2295 "));
         if (needs.length === 1)
             return qsTr("inside %1").arg(needs[0]);
-        return qsTr("needs another arm of k");
+        if (n.momentAllowed && missingArms.length > 0)
+            return missingArms.length === 1 ? qsTr("only with %1").arg(missingArms[0]) : qsTr("only with additional arms");
+        return qsTr("No order parameter");
     }
     // The third line's tooltip explains the order parameter of the group.
     function irrepToolTipOf(n) {
@@ -83,7 +86,7 @@ Flickable {
         const labels = isotropyOf(n).map(s => displayLabel(s));
         let lines = [];
         if (labels.length > 0) {
-            lines = [qsTr("The isotropy subgroup of %1 on the arm \u00b1k, with the order-parameter direction").arg(labels.join(", "))];
+            lines = [qsTr("Order parameter: %1").arg(labels.join(" · "))];
         } else {
             const needs = needsOf(n).map(s => displayLabel(s));
             if (needs.length > 1)
@@ -91,7 +94,7 @@ Flickable {
             else if (needs.length === 1)
                 lines = [qsTr("Not the isotropy subgroup of %1 itself: a larger group fixes the same directions").arg(needs[0])];
             else
-                lines = [qsTr("No irrep on the arm \u00b1k fixes a direction for it: it needs another arm of k")];
+                lines = [irrepLineOf(n)];
         }
         return lines.join("\n");
     }

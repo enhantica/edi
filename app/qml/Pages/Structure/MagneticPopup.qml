@@ -672,9 +672,7 @@ AppDialog {
                     BoundedToolbarComboBox {
                         objectName: "magnetic.startMoments"
                         allocatedWidth: popup.availableWidth
-                        baseToolTip: popup.anyPrimary || popup.selected.length === 0
-                                     ? qsTr("The moments each new structure starts with: 2 to 3 μB along the allowed components, or zero; chosen order only keeps only the chosen order parameter's modes, the others held at zero")
-                                     : qsTr("The moments each new structure starts with: 2 to 3 μB along the allowed components, or zero. Chosen order only needs a group that is the isotropy subgroup of an order parameter, and the picked one is not")
+                        baseToolTip: popup.anyPrimary || popup.selected.length === 0 ? qsTr("The moments each new structure starts with: 2 to 3 μB along the allowed components, or zero; chosen order only keeps only the chosen order parameter's modes, the others held at zero") : qsTr("The moments each new structure starts with: 2 to 3 μB along the allowed components, or zero. Chosen order only needs a group that is the isotropy subgroup of an order parameter, and the picked one is not")
                         model: [qsTr("Non-zero"), qsTr("Zero"), qsTr("chosen order only")]
                         closedTexts: [qsTr("start: Non-zero"), qsTr("start: Zero"), qsTr("start: chosen order only")]
                         disabledEntries: popup.anyPrimary || popup.selected.length === 0 ? [] : [2]
@@ -769,6 +767,10 @@ AppDialog {
                     width: parent.width + gap + scrollRoom
                     height: parent.height
                     nodes: popup.nodes
+                    missingArms: popup.starArms.map((arm, i) => ({
+                                arm,
+                                name: `k${i + 1} (${arm.split(",").join(", ")})`
+                            })).filter(item => popup.members.indexOf(item.arm) < 0).map(item => item.name)
                     parentGroup: popup.found ? popup.found.parent : null
                     selected: popup.selected
                     maximalOnly: popup.maximalOnly

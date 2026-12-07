@@ -12604,6 +12604,31 @@ MagneticCandidateGraph magnetic_candidate_graph(const Structure& parent, const s
     return magnetic_candidate_graph(parent, std::vector<std::string>{k}, sites, with_zero_moment_groups);
 }
 
+namespace {
+std::string display_order_parameter(const crysta::MagneticIrreps& irreps,
+                                    const crysta::IsotropyEntry& entry) {
+    if (entry.blocks.empty()) return entry.irrep + " " + entry.direction;
+    std::string text;
+    std::size_t start = 0;
+    int parameter = 0;
+    for (const std::size_t block : entry.blocks) {
+        const std::size_t end = entry.direction.find('|', start);
+        std::string direction = entry.direction.substr(start, end - start);
+        int next = parameter;
+        for (char& ch : direction) {
+            if (ch >= 'a' && ch <= 'z') {
+                next = std::max(next, parameter + ch - 'a' + 1);
+                if (parameter + ch <= 'z') ch = static_cast<char>(parameter + ch);
+            }
+        }
+        text += (text.empty() ? "" : " + ") + irreps.irreps.at(block).label + " " + direction;
+        parameter = next;
+        start = end == std::string::npos ? entry.direction.size() : end + 1;
+    }
+    return text;
+}
+}  // namespace
+
 MagneticCandidateGraph magnetic_candidate_graph(const Structure& parent, const std::vector<std::string>& ks,
                                                 const std::vector<std::string>& sites,
                                                 bool with_zero_moment_groups) {
@@ -12681,7 +12706,7 @@ MagneticCandidateGraph magnetic_candidate_graph(const Structure& parent, const s
         }
         for (std::size_t i = 0; i < out.nodes.size() && i < irreps.isotropy.size(); ++i) {
             for (const crysta::IsotropyEntry& entry : irreps.isotropy[i]) {
-                std::string text = entry.irrep + " " + entry.direction;
+                std::string text = display_order_parameter(irreps, entry);
                 if (inactive.count(entry.irrep) != 0) {
                     text += " · inactive";
                 }
