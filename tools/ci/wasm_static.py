@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 WEB = ROOT / 'app/web'
 SHARED = ROOT / 'app/qml/Components'
 INDEX = WEB / 'index.html'
+STARTUP_SMOKE = Path(__file__).with_name('wasm_startup_smoke.mjs')
 
 
 class Scripts(HTMLParser):
@@ -84,9 +85,18 @@ def main() -> int:
         failed |= check(label, path.read_text(encoding='utf-8'), module=module)
     for line, module, body in scripts.inline:
         failed |= check(f'app/web/index.html:{line}', body, module=module)
-    if not failed:
-        print(f'Browser syntax passed: {len(files)} files and {len(scripts.inline)} inline blocks')
-    return failed
+    if failed:
+        return failed
+    print(
+        f'Browser syntax passed: {len(files)} files and {len(scripts.inline)} inline blocks',
+        flush=True,
+    )
+    # The final inline script is the entry point that starts the app.
+    _, _, loader = scripts.inline[-1]
+    result = subprocess.run(
+        ['node', str(STARTUP_SMOKE)], input=loader, text=True, check=False, timeout=15
+    )
+    return result.returncode
 
 
 if __name__ == '__main__':
