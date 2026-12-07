@@ -1046,7 +1046,7 @@
                 56
             ],
             "enabled": true,
-            "label": "cwl_pseudo_voigt_berar_baldinozzi",
+            "label": "cwl-pseudo-voigt-berar-baldinozzi",
             "visible_bounds": [
                 1298.125,
                 700,

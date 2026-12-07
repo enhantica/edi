@@ -301,31 +301,31 @@
             "scene": "09-wavelength"
         },
         {
-            "action": "reveal:group.peak_profile",
+            "action": "reveal:group.peak",
             "scene": "09-profile"
         },
         {
-            "action": "expand:group.peak_profile",
+            "action": "expand:group.peak",
             "scene": "09-profile"
         },
         {
-            "action": "peak_profile.function",
+            "action": "peak.type",
             "scene": "09-profile"
         },
         {
-            "action": "choose-token:peak_profile.function=cwl_tch_pseudo_voigt",
+            "action": "choose-token:peak.type=cwl-tch-pseudo-voigt",
             "scene": "09-profile"
         },
         {
-            "action": "reveal:instrument_profile.broad_gauss_u",
+            "action": "reveal:peak.broad_gauss_u",
             "scene": "09-profile-broad-gauss-u"
         },
         {
-            "action": "instrument_profile.broad_gauss_u",
+            "action": "peak.broad_gauss_u",
             "scene": "09-profile-broad-gauss-u"
         },
         {
-            "action": "fill:instrument_profile.broad_gauss_u.menu.popup.value=0.04",
+            "action": "fill:peak.broad_gauss_u.menu.popup.value=0.04",
             "scene": "09-profile-broad-gauss-u"
         },
         {
@@ -337,15 +337,15 @@
             "scene": "09-profile-broad-gauss-u"
         },
         {
-            "action": "reveal:instrument_profile.broad_gauss_v",
+            "action": "reveal:peak.broad_gauss_v",
             "scene": "09-profile-broad-gauss-v"
         },
         {
-            "action": "instrument_profile.broad_gauss_v",
+            "action": "peak.broad_gauss_v",
             "scene": "09-profile-broad-gauss-v"
         },
         {
-            "action": "fill:instrument_profile.broad_gauss_v.menu.popup.value=-0.07",
+            "action": "fill:peak.broad_gauss_v.menu.popup.value=-0.07",
             "scene": "09-profile-broad-gauss-v"
         },
         {
@@ -357,15 +357,15 @@
             "scene": "09-profile-broad-gauss-v"
         },
         {
-            "action": "reveal:instrument_profile.broad_gauss_w",
+            "action": "reveal:peak.broad_gauss_w",
             "scene": "09-profile-broad-gauss-w"
         },
         {
-            "action": "instrument_profile.broad_gauss_w",
+            "action": "peak.broad_gauss_w",
             "scene": "09-profile-broad-gauss-w"
         },
         {
-            "action": "fill:instrument_profile.broad_gauss_w.menu.popup.value=0.1",
+            "action": "fill:peak.broad_gauss_w.menu.popup.value=0.1",
             "scene": "09-profile-broad-gauss-w"
         },
         {
@@ -1177,15 +1177,15 @@
             "scene": "guide-experiment-profile"
         },
         {
-            "action": "reveal:group.peak_profile",
+            "action": "reveal:group.peak",
             "scene": "guide-experiment-profile"
         },
         {
-            "action": "expand:group.peak_profile",
+            "action": "expand:group.peak",
             "scene": "guide-experiment-profile"
         },
         {
-            "action": "reveal:group.peak_profile",
+            "action": "reveal:group.peak",
             "scene": "guide-experiment-profile"
         },
         {
@@ -1553,15 +1553,15 @@
             "scene": "guide-experiment-cutoff"
         },
         {
-            "action": "reveal:group.peak_profile",
+            "action": "reveal:group.peak",
             "scene": "guide-experiment-cutoff"
         },
         {
-            "action": "expand:group.peak_profile",
+            "action": "expand:group.peak",
             "scene": "guide-experiment-cutoff"
         },
         {
-            "action": "reveal:peak_profile.cutoff_widths",
+            "action": "reveal:peak.cutoff_fwhm",
             "scene": "guide-experiment-cutoff"
         },
         {

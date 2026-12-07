@@ -1,6 +1,6 @@
 data_spodi
 
-_edi.schema_version 6
+_edi.schema_version 3
 
 _experiment_type.sample_form powder
 _experiment_type.beam_mode "constant wavelength"
@@ -13,13 +13,13 @@ _instrument.facility "FRM II"
 
 _scattering_source.neutron_scattering_length sears1992
 
-_peak_profile.function cwl_tch_pseudo_voigt
-_instrument_profile.broad_gauss_u 0.04()
-_instrument_profile.broad_gauss_v -0.07()
-_instrument_profile.broad_gauss_w 0.1()
-_instrument_profile.broad_lorentz_x 0
-_instrument_profile.broad_lorentz_y 0
-_peak_profile.cutoff_widths 20
+_peak.type cwl-tch-pseudo-voigt
+_peak.broad_gauss_u 0.04()
+_peak.broad_gauss_v -0.07()
+_peak.broad_gauss_w 0.1()
+_peak.broad_lorentz_x 0
+_peak.broad_lorentz_y 0
+_peak.cutoff_fwhm 20
 
 _instrument.setup_wavelength 1.54822
 _instrument.calib_twotheta_offset 0()
@@ -63,18 +63,6 @@ _background.intensity
 19 121.4862 6400.0()
 20 131.2805 6400.0()
 21 135.7928 6400.0()
-
-loop_
-_microstructure.structure_id
-_microstructure.size_model
-_microstructure.strain_model
-_microstructure.size_mixing
-_microstructure.strain_mixing
-_microstructure.size_gauss
-_microstructure.strain_gauss
-_microstructure.size_lorentz
-_microstructure.strain_lorentz
-"y2o3" none none 1 0 0 0 0 0
 
 loop_
 _data.two_theta

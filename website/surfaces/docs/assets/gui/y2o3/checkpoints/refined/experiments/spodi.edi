@@ -54,33 +54,21 @@ _linked_structure.scale
 _linked_structure.weight_fraction
 y2o3 0.10351(32) 1.0
 
-_instrument_profile.broad_gauss_u 0.0347(21)
-_instrument_profile.broad_gauss_v -0.0757(46)
-_instrument_profile.broad_gauss_w 0.1384(22)
-_instrument_profile.broad_lorentz_x 0
-_instrument_profile.broad_lorentz_y 0
-_peak_profile.cutoff_widths 8
-_peak_profile.function cwl_tch_pseudo_voigt
+_peak.broad_gauss_u 0.0347(21)
+_peak.broad_gauss_v -0.0757(46)
+_peak.broad_gauss_w 0.1384(22)
+_peak.broad_lorentz_x 0
+_peak.broad_lorentz_y 0
+_peak.cutoff_fwhm 8
+_peak.type cwl-tch-pseudo-voigt
 
 _absorption.type none
 
 _calculator.type crysta
 
-_edi.schema_version 6
+_edi.schema_version 4
 
 _data_source.file_name spodi.xye
-
-loop_
-_microstructure.structure_id
-_microstructure.size_model
-_microstructure.strain_model
-_microstructure.size_mixing
-_microstructure.strain_mixing
-_microstructure.size_gauss
-_microstructure.strain_gauss
-_microstructure.size_lorentz
-_microstructure.strain_lorentz
-"y2o3" none none 1 0 0 0 0 0
 
 loop_
 _data.two_theta

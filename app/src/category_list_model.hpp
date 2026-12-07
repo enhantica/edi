@@ -132,7 +132,7 @@ class CategoryListMirror : public CategoryListModel {
 // The app's presentation of a category id: which sidebar tab shows it, its title and its icon
 // (presentation only, I1). Every id the core returns has exactly one entry.
 // `extras_part`: a Basic category that also has a group of its own name in Extras, for its settings
-// (`peak`'s `cutoff_fwhm`).
+// (`peak_profile.cutoff_widths`).
 struct CategoryPresentation {
     CategoryListModel::Tier tier{};
     QString title;

@@ -1,6 +1,6 @@
 data_d20
 
-_edi.schema_version 6
+_edi.schema_version 3
 
 _experiment_type.sample_form powder
 _experiment_type.beam_mode "constant wavelength"
@@ -11,15 +11,15 @@ _experiment_type.polarisation unpolarised
 _instrument.name D20
 _instrument.facility ILL
 
-_peak_profile.function cwl_tch_pseudo_voigt_fcj
-_instrument_profile.broad_gauss_u 0.273527()
-_instrument_profile.broad_gauss_v -0.589718()
-_instrument_profile.broad_gauss_w 0.413007()
-_instrument_profile.broad_lorentz_x 0
-_instrument_profile.broad_lorentz_y 0
-_instrument_profile.asym_fcj_sl 0.0619
-_instrument_profile.asym_fcj_dl 0.0619
-_peak_profile.cutoff_widths 8
+_peak.type cwl-tch-pseudo-voigt-fcj
+_peak.broad_gauss_u 0.273527()
+_peak.broad_gauss_v -0.589718()
+_peak.broad_gauss_w 0.413007()
+_peak.broad_lorentz_x 0
+_peak.broad_lorentz_y 0.0114
+_peak.asym_fcj_1 0.0619
+_peak.asym_fcj_2 0.0619
+_peak.cutoff_fwhm 8
 
 _absorption.type cylinder-hewat
 _absorption.mu_r 0.230
@@ -62,14 +62,6 @@ _background.intensity
 14 110 345.9223()
 15 130 279.0409()
 16 150 230.6987()
-
-loop_
-_microstructure.structure_id
-_microstructure.size_model
-_microstructure.strain_model
-_microstructure.size_gauss
-_microstructure.size_lorentz
-cosio isotropic none 0 0.0114
 
 loop_
 _data.two_theta

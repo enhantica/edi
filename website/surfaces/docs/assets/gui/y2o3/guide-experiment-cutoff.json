@@ -3,7 +3,7 @@
     "fit_phase": "",
     "gui_components_revision": "e7e096ff8c6e4ed7395af1d7e937f211bb582ae4",
     "highlights": [
-        "peak_profile.cutoff_widths"
+        "peak.cutoff_fwhm"
     ],
     "id": "guide-experiment-cutoff",
     "image": "guide-experiment-cutoff.webp",
@@ -802,7 +802,7 @@
                 42
             ]
         },
-        "group.peak_profile": {
+        "group.peak": {
             "bounds": [
                 740,
                 119,
@@ -819,7 +819,7 @@
                 119
             ]
         },
-        "group.peak_profile.pin": {
+        "group.peak.pin": {
             "bounds": [
                 1445,
                 119,
@@ -1053,7 +1053,7 @@
                 42
             ]
         },
-        "peak_profile.cutoff_widths": {
+        "peak.cutoff_fwhm": {
             "bounds": [
                 754,
                 168,
@@ -1069,7 +1069,7 @@
                 56
             ]
         },
-        "peak_profile.cutoff_widths.auto": {
+        "peak.cutoff_fwhm.auto": {
             "bounds": [
                 1111.75,
                 189,

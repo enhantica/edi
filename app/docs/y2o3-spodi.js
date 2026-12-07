@@ -65,7 +65,7 @@
         ["reveal:group.peak_profile", "expand:group.peak_profile"].concat(select("peak_profile.function", capture.profileType)), ["peak_profile.function", "group.peak_profile"]);
     Object.keys(capture.profileStart).forEach(function (name) {
         shot("09-profile-" + name.replace(/_/g,"-"), "experiment", "Set a starting profile coefficient",
-            setParameter("peak." + name, capture.profileStart[name]), ["peak." + name]);
+            setParameter("instrument_profile." + name, capture.profileStart[name]), ["instrument_profile." + name]);
     });
     capture.excludedRegions.forEach(function (region, index) {
         shot("09-exclusion-" + index, "experiment", "Exclude the measured regions outside the fitting range",

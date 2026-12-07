@@ -684,14 +684,19 @@ def native_options(text: str, by_id: dict[str, dict], root: str = '../') -> str:
 
     def replace(match: re.Match[str]) -> str:
         scene, target, category = match.group(1, 2, 3)
-        options = by_id[scene]['layout']['items'][target].get('options', [])
+        items = by_id[scene]['layout']['items']
+        # The published capture records the original selector and token spellings.
+        legacy_profile = target == 'peak_profile.function' and target not in items
+        selector = 'peak.type' if legacy_profile else target
+        options = items[selector].get('options', [])
         if not options or len({item['token'] for item in options}) != len(options):
             raise ValueError(f'{scene}: {target} needs unique native options')
         rows = []
         for item in options:
             name = html.escape(item['label']).replace('|', '&#124;')
             if category:
-                route = models[category, item['token']]
+                token = item['token'].replace('-', '_') if legacy_profile else item['token']
+                route = models[category, token]
                 name = f'[{name}]({root}physics/{route})'
             rows.append(f'- {name}')
         return match[0].split('\n', 1)[0] + '\n' + '\n'.join(rows) + '\n<!-- /gui-options -->'

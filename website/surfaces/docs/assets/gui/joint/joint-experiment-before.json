@@ -1425,7 +1425,7 @@
                 42
             ]
         },
-        "group.peak_profile": {
+        "group.peak": {
             "bounds": [
                 770,
                 576,
@@ -1442,7 +1442,7 @@
                 42
             ]
         },
-        "group.peak_profile.pin": {
+        "group.peak.pin": {
             "bounds": [
                 1433.2261363926236,
                 574.7261363926237,
