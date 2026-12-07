@@ -1566,7 +1566,15 @@ std::vector<std::pair<std::string, std::string>> moved_tch_terms(const Block& bl
     return out;
 }
 
-// An older project's name of such a term and the name it now reads as, the first linked phase's copy: the unique name
+// The link an older experiment's terms move to: the first enabled one, as the older fit moved only the phases taking
+// part, else the first.
+const LinkedStructure& lead_link(const ExperimentBase& experiment) {
+    for (const auto& link : experiment.linked_structures)
+        if (link->enabled.get()) return *link;
+    return *experiment.linked_structures.front();
+}
+
+// An older project's name of such a term and the name it now reads as, the lead phase's copy (lead_link): the unique name
 // `<experiment>.peak.<term>`, or with `slot_ids` the `_fit_parameter.id` `<experiment>.<term>`. Only for the
 // experiments whose file declared the terms the older way.
 std::map<std::string, std::string> legacy_isotropic_names(const Project& project, const LegacyTerms& legacy,
@@ -1578,7 +1586,7 @@ std::map<std::string, std::string> legacy_isotropic_names(const Project& project
             continue;
         }
         const std::string key = datablock_key(experiment->name.value(), "experiment");
-        const std::string entry = datablock_key(experiment->linked_structures.front()->structure_id.value(), "structure");
+        const std::string entry = datablock_key(lead_link(*experiment).structure_id.value(), "structure");
         for (const auto& [old_term, new_term] : terms->second) {
             if (slot_ids) {
                 out.emplace(key + "." + old_term, key + "." + entry + "." + new_term);
@@ -1597,7 +1605,7 @@ std::string current_name(const std::map<std::string, std::string>& legacy, const
 }
 
 // ADR-0129, after the analysis is read: an older experiment's term, now every linked phase's copy, is one
-// shared group across its phases, named after the first phase's copy. A term a relation sets is not shared: its relation
+// shared group across its phases, named after the lead phase's copy (lead_link). A term a relation sets is not shared: its relation
 // is repeated for each other phase, every source that was such a term reading that phase's copy.
 void group_legacy_isotropic(Project& project, const LegacyTerms& legacy) {
     static const std::regex identifier("[A-Za-z_][A-Za-z0-9_]*");
@@ -1611,9 +1619,11 @@ void group_legacy_isotropic(Project& project, const LegacyTerms& legacy) {
                                [&term](const auto& pair) { return pair.second == term; });
         };
         const std::string key = datablock_key(experiment->name.value(), "experiment");
-        std::vector<std::string> entries;
+        // The lead phase first: its copies carry the older names, the others follow it.
+        const LinkedStructure& lead = lead_link(*experiment);
+        std::vector<std::string> entries{datablock_key(lead.structure_id.value(), "structure")};
         for (const auto& link : experiment->linked_structures) {
-            entries.push_back(datablock_key(link->structure_id.value(), "structure"));
+            if (link.get() != &lead) entries.push_back(datablock_key(link->structure_id.value(), "structure"));
         }
         const auto copy = [&key](const std::string& entry, const std::string& term) {
             return key + "." + std::string(crysta::microstructure::kCategory) + "." + entry + "." + term;

@@ -9472,13 +9472,18 @@ std::vector<std::pair<std::string, std::string>> move_tch_lorentz(ExperimentBase
             if (phase_model.value() == "none") phase_model = std::string("isotropic");
         }
         // One X or Y is one parameter: its copies in two or more phases fit as one shared group, named after the
-        // first phase's copy, as an older file's are (io.cpp, group_legacy_isotropic).
+        // first enabled phase's copy, as an older file's are (io.cpp, group_legacy_isotropic).
         if (project != nullptr && source->free.get() && experiment.linked_structures.size() > 1) {
+            const LinkedStructure* lead = experiment.linked_structures.front().get();
+            for (const auto& link : experiment.linked_structures) {
+                if (link->enabled.get()) {
+                    lead = link.get();
+                    break;
+                }
+            }
             const std::string name = datablock_key(experiment.name.value(), "experiment") + "." +
                                      std::string(crysta::microstructure::kCategory) + "." +
-                                     datablock_key(experiment.linked_structures.front()->structure_id.value(),
-                                                   "structure") +
-                                     "." + kind.new_name;
+                                     datablock_key(lead->structure_id.value(), "structure") + "." + kind.new_name;
             const bool listed = std::any_of(project->sequential_fit.shared.begin(),
                                             project->sequential_fit.shared.end(), [&name](const auto& row) {
                                                 return row->parameter_unique_name.value() == name;
