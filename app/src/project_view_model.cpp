@@ -256,6 +256,19 @@ std::string download_source(const edi::ExperimentBase& experiment) {
     return experiment.collection_id.empty() ? experiment.data_url : experiment.collection_id;
 }
 
+// Everything a preparation or download checked an experiment's data against, and the project it ran for: the whole
+// saved link (source, digest, size, block table, member and file count) and the scan template's file. A result is
+// applied only to an experiment whose identity is still this, so nothing is read through a link other than the one
+// checked.
+std::string prepared_identity(const edi::Project& target, const edi::ExperimentBase& experiment) {
+    const edi::online::DataLink link = edi::online::data_link(experiment);
+    std::ostringstream out;
+    out << static_cast<const void*>(&target) << '\x1f' << link.url << '\x1f' << link.collection_id << '\x1f'
+        << link.digest << '\x1f' << link.bytes << '\x1f' << link.blocks_digest << '\x1f' << link.member << '\x1f'
+        << link.file_count << '\x1f' << target.sequential_fit.template_file;
+    return out.str();
+}
+
 // ADR-0069's preset: data up to 50 MiB is copied into the project, larger data linked.
 constexpr qint64 kCopyPresetBytes = 50LL * 1024 * 1024;
 
@@ -2698,7 +2711,8 @@ std::vector<ProjectViewModel::CollectionTarget> ProjectViewModel::collectionTarg
     for (const auto& held : project_->experiments) {
         const auto& experiment = *held;
         if (const std::string source = download_source(experiment); !source.empty() && !edi::holds_measured_data(experiment))
-            targets.push_back({held.get(), QString::fromStdString(source), QString::fromStdString(experiment.data_digest)});
+            targets.push_back(
+                {held.get(), QString::fromStdString(source), QString::fromStdString(prepared_identity(*project_, experiment))});
     }
     return targets;
 }
@@ -2706,9 +2720,9 @@ std::vector<ProjectViewModel::CollectionTarget> ProjectViewModel::collectionTarg
 bool ProjectViewModel::collectionTargetsFilled(const std::vector<CollectionTarget>& targets) const {
     // Each target is still in the project, naming the same entry and digest, and holds its data now.
     return std::all_of(targets.begin(), targets.end(), [this](const CollectionTarget& target) {
-        return std::any_of(project_->experiments.begin(), project_->experiments.end(), [&target](const auto& held) {
+        return std::any_of(project_->experiments.begin(), project_->experiments.end(), [this, &target](const auto& held) {
             return held.get() == target.experiment && QString::fromStdString(download_source(*held)) == target.id &&
-                   QString::fromStdString(held->data_digest) == target.digest &&
+                   QString::fromStdString(prepared_identity(*project_, *held)) == target.identity &&
                    edi::holds_measured_data(*held);
         });
     });
@@ -2716,9 +2730,9 @@ bool ProjectViewModel::collectionTargetsFilled(const std::vector<CollectionTarge
 
 QString ProjectViewModel::collectionTargetsChanged(const std::vector<CollectionTarget>& targets) const {
     for (const CollectionTarget& target : targets) {
-        const bool there = std::any_of(project_->experiments.begin(), project_->experiments.end(), [&target](const auto& held) {
+        const bool there = std::any_of(project_->experiments.begin(), project_->experiments.end(), [this, &target](const auto& held) {
             return held.get() == target.experiment && QString::fromStdString(download_source(*held)) == target.id &&
-                   QString::fromStdString(held->data_digest) == target.digest;
+                   QString::fromStdString(prepared_identity(*project_, *held)) == target.identity;
         });
         if (!there) return tr("The project changed while its data was downloaded");
     }
@@ -2778,7 +2792,7 @@ void ProjectViewModel::prepareLinkedData(const std::function<void(const QString&
     // What it runs for: the experiments by identity and link, so a project edited meanwhile is not filled from them.
     std::vector<std::pair<const edi::ExperimentBase*, std::string>> ran;
     for (const auto& experiment : target.experiments)
-        ran.emplace_back(experiment.get(), download_source(*experiment) + '\x1f' + experiment->data_digest);
+        ran.emplace_back(experiment.get(), prepared_identity(target, *experiment));
     auto copy = std::make_shared<edi::Project>(target);
     const QPointer<ProjectViewModel> self(this);
     const RangeFetcher::Await await = range_fetcher_->awaiter();
@@ -2875,7 +2889,7 @@ void ProjectViewModel::prepareLinkedData(const std::function<void(const QString&
                 error = QString::fromUtf8(problem.what());
             }
         }
-        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, ran, prepared, error, pending, fetcher, done] {
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, copy, ran, prepared, error, pending, fetcher, done] {
             if (!self || self->retired_) return;
             if (pending) {
                 if (!fetcher) return done(tr("The project is closed"), false);
@@ -2888,7 +2902,7 @@ void ProjectViewModel::prepareLinkedData(const std::function<void(const QString&
             }
             if (!error.isEmpty()) return done(error, false);
             bool filled = false;
-            const QString refused = self->applyPreparedData(ran, prepared, filled);
+            const QString refused = self->applyPreparedData(ran, *copy, prepared, filled);
             if (!self || self->retired_) return;
             done(refused, filled);
         }, Qt::QueuedConnection);
@@ -2896,13 +2910,14 @@ void ProjectViewModel::prepareLinkedData(const std::function<void(const QString&
 }
 
 QString ProjectViewModel::applyPreparedData(const std::vector<std::pair<const edi::ExperimentBase*, std::string>>& ran,
-                                            const edi::online::PreparedData& prepared, bool& filled) {
+                                            const edi::Project& copy, const edi::online::PreparedData& prepared,
+                                            bool& filled) {
     edi::Project& target = scan_template_ ? *scan_template_ : *project_;
     QString changed = tr("The project changed while its data was downloaded");
     if (target.experiments.size() != ran.size() || prepared.files.size() != ran.size()) return changed;
     for (std::size_t i = 0; i < ran.size(); ++i) {
         const edi::ExperimentBase& now = *target.experiments[i];
-        if (&now != ran[i].first || download_source(now) + '\x1f' + now.data_digest != ran[i].second) return changed;
+        if (&now != ran[i].first || prepared_identity(target, now) != ran[i].second) return changed;
     }
     // A series served block by block stays served from its sparse copy while this project holds the handle; one
     // read whole needs no serving.
@@ -2929,6 +2944,20 @@ QString ProjectViewModel::applyPreparedData(const std::vector<std::pair<const ed
     }
     for (std::size_t i = 0; i < ran.size() && i < project_->experiments.size(); ++i) {
         if (prepared.files[i].empty() || edi::holds_measured_data(*project_->experiments[i])) continue;
+        // A single file takes the pattern the preparation read from the bytes it checked, never a second read of the
+        // cached file by its name; a series reads through its serving (fillCollectionData).
+        edi::BraggPdExperiment& live = *project_->experiments[i];
+        const edi::BraggPdExperiment* read = i < copy.experiments.size() ? copy.experiments[i].get() : nullptr;
+        if (read != nullptr && read->data_member.empty() && live.data_member.empty() && edi::holds_measured_data(*read) &&
+            edi::online::data_link(*read).digest == edi::online::data_link(live).digest) {
+            if (live.reflections.has_value())
+                live.reflections = read->reflections;
+            else
+                live.data = read->data;
+            live.calculation_only = read->calculation_only;
+            filled = true;
+            continue;
+        }
         if (!fillCollectionData(i, QString::fromStdString(prepared.files[i])))
             return tr("%1 could not be read").arg(QString::fromStdString(download_source(*project_->experiments[i])));
         filled = true;

@@ -1937,8 +1937,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void prepareLinkedData(const std::function<void(const QString& error, bool filled)>& done);
     // Applies what prepare_linked_data left the copy reading from, if the experiments it ran for are still the
     // project's, with the same links; else why not.
+    // `copy` is the project the preparation ran on: a single file's pattern is taken from it, read from checked bytes.
     QString applyPreparedData(const std::vector<std::pair<const edi::ExperimentBase*, std::string>>& ran,
-                              const edi::online::PreparedData& prepared, bool& filled);
+                              const edi::Project& copy, const edi::online::PreparedData& prepared, bool& filled);
     // The scan lists its datasets from the prepared folder, and the template shows the data it took.
     void publishPreparedScan();
     quint64 collection_fetch_ = 0;  // the collection data fetch under way: only it fills or answers
@@ -1948,7 +1949,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     struct CollectionTarget {
         const edi::ExperimentBase* experiment = nullptr;
         QString id;
-        QString digest;
+        QString identity;  // prepared_identity: the whole link the download is for
         bool operator==(const CollectionTarget&) const = default;
     };
     struct CollectionWaiter {
