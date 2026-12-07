@@ -4,6 +4,7 @@
 
 #include <QHash>
 #include <QVariantList>
+#include <QVariantMap>
 
 #include "row_table_model.hpp"
 
@@ -18,9 +19,12 @@ struct TagChip {
     Q_PROPERTY(QString glyph MEMBER glyph CONSTANT)
     Q_PROPERTY(QString light MEMBER light CONSTANT)
     Q_PROPERTY(QString dark MEMBER dark CONSTANT)
+    // Not its family's default option: drawn outlined, the default tinted (the owner, 2026-12-07).
+    Q_PROPERTY(bool outlined MEMBER outlined CONSTANT)
 
    public:
     QString label, glyph, light, dark;
+    bool outlined = false;
 };
 // One choice of a catalogue facet, including its displayed matching count.
 struct FacetOption {
@@ -33,6 +37,8 @@ struct FacetOption {
     QString value, title;
 };
 TagChip tagChip(const QString& family, const QString& value, const QString& fallback);
+// The chip as a map for QML: label, glyph, light, dark and outlined.
+QVariantMap tagChipMap(const TagChip& chip);
 class ExampleOptions : public RowTableModel {
    public:
     explicit ExampleOptions(const QStringList& roles, QObject* parent)

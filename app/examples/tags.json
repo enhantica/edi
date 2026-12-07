@@ -92,6 +92,49 @@
         "glyph": ""
       }
     },
+    "modes": {
+      "none": {
+        "label": "none",
+        "meaning": "No symmetry modes",
+        "tone": "structure",
+        "anchor": "no-symmetry-modes",
+        "icon": "",
+        "glyph": "",
+        "default": true
+      },
+      "displ": {
+        "label": "displ",
+        "meaning": "Displacive modes",
+        "tone": "structure",
+        "anchor": "displacive-modes",
+        "icon": "",
+        "glyph": ""
+      },
+      "occ": {
+        "label": "occ",
+        "meaning": "Occupancy modes",
+        "tone": "structure",
+        "anchor": "occupancy-modes",
+        "icon": "",
+        "glyph": ""
+      },
+      "strain": {
+        "label": "strain",
+        "meaning": "Strain modes",
+        "tone": "structure",
+        "anchor": "strain-modes",
+        "icon": "",
+        "glyph": ""
+      },
+      "mag": {
+        "label": "mag",
+        "meaning": "Magnetic modes",
+        "tone": "structure",
+        "anchor": "magnetic-modes",
+        "icon": "",
+        "glyph": ""
+      }
+    },
     "sampleForm": {
       "powder": {
         "label": "pd",
@@ -174,6 +217,28 @@
         "anchor": "total-scattering",
         "icon": "",
         "glyph": ""
+      }
+    },
+    "dimensionality": {
+      "1d": {
+        "label": "1d",
+        "meaning": "One-dimensional pattern",
+        "tone": "type",
+        "anchor": "one-dimensional-pattern",
+        "icon": "",
+        "glyph": "",
+        "default": true
+      }
+    },
+    "polarisation": {
+      "unpolarised": {
+        "label": "unpol",
+        "meaning": "Unpolarised neutrons",
+        "tone": "type",
+        "anchor": "unpolarised-neutrons",
+        "icon": "",
+        "glyph": "",
+        "default": true
       }
     },
     "purpose": {

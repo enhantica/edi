@@ -157,6 +157,13 @@ def _write_experiment_types(registry: dict) -> None:
                 'them freely.'
             ),
         ),
+        'modes': (
+            'Symmetry modes',
+            (
+                'A structure may describe its distortion from a parent by symmetry modes: '
+                'displacive, occupancy, strain or magnetic.'
+            ),
+        ),
         'purpose': (
             'Purpose',
             'Choose whether to calculate a model alone or fit it to observations.',
@@ -192,6 +199,14 @@ def _write_experiment_types(registry: dict) -> None:
         'scatteringType': (
             'Scattering type',
             'Bragg diffraction describes the crystalline contribution from lattice reflections.',
+        ),
+        'dimensionality': (
+            'Dimensionality',
+            'A one-dimensional pattern gives intensity against one axis.',
+        ),
+        'polarisation': (
+            'Neutron polarisation',
+            'Unpolarised neutrons carry no chosen spin direction.',
         ),
         'structure': (
             'Structure',
@@ -235,9 +250,13 @@ def _write_experiment_types(registry: dict) -> None:
             'A specified incident wavelength; powder patterns are commonly expressed against 2θ.'
         ),
         'crystal-structure': 'Atoms, their positions and displacements in the unit cell.',
-        'total-scattering': 'Bragg and diffuse scattering together, as a pair distribution function uses.',
+        'total-scattering': (
+            'Bragg and diffuse scattering together, as a pair distribution function uses.'
+        ),
         'atom-based': 'The structure is described by its atoms.',
-        'mode-based': 'The structure is described by symmetry-mode amplitudes from a parent structure.',
+        'mode-based': (
+            'The structure is described by symmetry-mode amplitudes from a parent structure.'
+        ),
         'atom-and-mode-based': 'Structures of both kinds in one project.',
         'rietveld': 'Reflection intensities calculated from the structure.',
         'le-bail': 'Reflection intensities fitted freely, iterated from the observed pattern.',

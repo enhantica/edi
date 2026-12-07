@@ -70,13 +70,23 @@ QStringList strings(const QJsonArray& array) {
 }  // namespace
 
 TagChip tagChip(const QString& family, const QString& value, const QString& fallback) {
-    const auto definition = tagDefinition(family, value);
+    auto definition = tagDefinition(family, value);
+    // The core writes some values with a hyphen or an underscore where the registry has a space ("constant-wavelength",
+    // "le_bail").
+    if (definition.isEmpty())
+        definition = tagDefinition(family, QString(value).replace(QLatin1Char('-'), QLatin1Char(' ')).replace(QLatin1Char('_'), QLatin1Char(' ')));
     const auto tones = tagRegistry().value("tones").toObject();
     const auto tone = tones.value(definition.value("tone").toString("neutral")).toObject();
     const QString icon = definition.value("icon").toString();
     return {definition.value("label").toString(fallback),
             icon.startsWith(QLatin1String("ed:")) ? icon : definition.value("glyph").toString(),
-            tone.value("light").toString(), tone.value("dark").toString()};
+            tone.value("light").toString(), tone.value("dark").toString(),
+            !definition.isEmpty() && !definition.value("default").toBool()};
+}
+QVariantMap tagChipMap(const TagChip& chip) {
+    return {{QStringLiteral("label"), chip.label}, {QStringLiteral("glyph"), chip.glyph},
+            {QStringLiteral("light"), chip.light}, {QStringLiteral("dark"), chip.dark},
+            {QStringLiteral("outlined"), chip.outlined}};
 }
 
 QStringList ExampleListModel::bundledIds() {
@@ -163,10 +173,11 @@ ExampleListModel::ExampleListModel(QObject* parent)
             if (data.isEmpty()) data.append(unknown);
             entry.values.insert(key, data);
         }
-        for (const QString& key : {QStringLiteral("purpose"), QStringLiteral("fittingMode"),
-                                   QStringLiteral("sampleForm"), QStringLiteral("probe"),
+        // The tags in page order: the Structure page's, the Experiment page's, then the Analysis page's (the owner,
+        // 2026-12-07), as app/examples/tags.json lists its families.
+        for (const QString& key : {QStringLiteral("structure"), QStringLiteral("sampleForm"), QStringLiteral("probe"),
                                    QStringLiteral("beamMode"), QStringLiteral("scatteringType"),
-                                   QStringLiteral("structure")})
+                                   QStringLiteral("purpose"), QStringLiteral("fittingMode")})
             for (const auto& value : entry.values.value(key))
                 if (value != unknown) addTag(entry, key, value, label(value));
         entry.search = normalize(entry.search + " " + entry.tags.join(' '));

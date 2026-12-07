@@ -46,6 +46,16 @@ An experiment combines one label from each family below. For example, the first 
 | <span id="le-bail"></span><a class="ed-tag ed-tag--structure" data-ed-tag="calculation" data-ed-token="le bail" href="../user-guide/glossary/#le-bail" title="Le Bail fit of the intensities">Le Bail</a> | Reflection intensities fitted freely, iterated from the observed pattern. |
 | <span id="pawley"></span><a class="ed-tag ed-tag--structure" data-ed-tag="calculation" data-ed-token="pawley" href="../user-guide/glossary/#pawley" title="Pawley fit of the intensities">Pawley</a> | Reflection intensities fitted freely as parameters. |
 
+### Symmetry modes
+
+| Label | Meaning |
+| --- | --- |
+| <span id="no-symmetry-modes"></span><a class="ed-tag ed-tag--structure" data-ed-tag="modes" data-ed-token="none" href="../user-guide/glossary/#no-symmetry-modes" title="No symmetry modes">none</a> | No symmetry modes |
+| <span id="displacive-modes"></span><a class="ed-tag ed-tag--structure" data-ed-tag="modes" data-ed-token="displ" href="../user-guide/glossary/#displacive-modes" title="Displacive modes">displ</a> | Displacive modes |
+| <span id="occupancy-modes"></span><a class="ed-tag ed-tag--structure" data-ed-tag="modes" data-ed-token="occ" href="../user-guide/glossary/#occupancy-modes" title="Occupancy modes">occ</a> | Occupancy modes |
+| <span id="strain-modes"></span><a class="ed-tag ed-tag--structure" data-ed-tag="modes" data-ed-token="strain" href="../user-guide/glossary/#strain-modes" title="Strain modes">strain</a> | Strain modes |
+| <span id="magnetic-modes"></span><a class="ed-tag ed-tag--structure" data-ed-tag="modes" data-ed-token="mag" href="../user-guide/glossary/#magnetic-modes" title="Magnetic modes">mag</a> | Magnetic modes |
+
 ### Sample form
 
 | Label | Meaning |
@@ -73,6 +83,18 @@ An experiment combines one label from each family below. For example, the first 
 | --- | --- |
 | <span id="bragg-diffraction"></span><a class="ed-tag ed-tag--type" data-ed-tag="scatteringType" data-ed-token="bragg" href="../user-guide/glossary/#bragg-diffraction" title="Bragg diffraction">Bragg</a> | Model the crystalline contribution from lattice reflections. |
 | <span id="total-scattering"></span><a class="ed-tag ed-tag--type" data-ed-tag="scatteringType" data-ed-token="total" href="../user-guide/glossary/#total-scattering" title="Total scattering">total</a> | Bragg and diffuse scattering together, as a pair distribution function uses. |
+
+### Dimensionality
+
+| Label | Meaning |
+| --- | --- |
+| <span id="one-dimensional-pattern"></span><a class="ed-tag ed-tag--type" data-ed-tag="dimensionality" data-ed-token="1d" href="../user-guide/glossary/#one-dimensional-pattern" title="One-dimensional pattern">1d</a> | One-dimensional pattern |
+
+### Neutron polarisation
+
+| Label | Meaning |
+| --- | --- |
+| <span id="unpolarised-neutrons"></span><a class="ed-tag ed-tag--type" data-ed-tag="polarisation" data-ed-token="unpolarised" href="../user-guide/glossary/#unpolarised-neutrons" title="Unpolarised neutrons">unpol</a> | Unpolarised neutrons |
 
 ### Purpose
 
