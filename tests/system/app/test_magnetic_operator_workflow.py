@@ -21,6 +21,10 @@ CASES = sorted([
     'three_candidate_texture_failure_is_atomic',
     'type_iv_adp_cell_and_new_atom_edits_complete',
     'a_setting_presets',
+    'magcif_child_analysis:tools',
+    'magcif_child_analysis:structure_kind',
+    'magnetic_mode_support_round_trip:tools',
+    'magnetic_mode_support_round_trip:structure_kind',
     'a10_refusal_ignores_renamed_and_reused_parent_name',
     'half_graph',
     'third_graph',
@@ -58,7 +62,12 @@ NATIVE_SELECTORS = {
 def test_magnetic_workflow_in_the_real_qt_application(case, tmp_path):
     # A native hang must not prevent the remaining workflows from running.
     selected = 'MagneticOperatorWorkflow::test_' + case
-    actor = NativeActor(tmp_path, NATIVE_FILE, [selected])
+    actor = NativeActor(
+        tmp_path,
+        NATIVE_FILE,
+        [selected],
+        timeout=55 if case.startswith('magnetic_mode_support_round_trip:') else 20,
+    )
     try:
         actor.run(selected)
     finally:

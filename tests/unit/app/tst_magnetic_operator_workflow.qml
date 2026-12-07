@@ -553,6 +553,194 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         verify(/1002/.test(Ui.text(popup().contentItem)) && /1000/.test(Ui.text(popup().contentItem)), "The refusal names the mapped texture axis and its bound");
         compare(snapshot(), before, "A failed candidate batch changes neither the project nor Undo history");
     }
+    // MAGNDATA 2.42 lists these arms in this order in the I-centred parent.
+    readonly property var laWaves: ["1/2,1/2,0", "1/2,-1/2,0"]
+
+    function openLaParent() {
+        openInput("unlinked", true, directory => {
+            // The orthogonal a+b,-a+b,c child has basal lengths sqrt(2) times the parent's.
+            const cif = `data_parent
+_edi.schema_version 3
+_space_group.name_h_m 'I 4/m m m'
+_cell.length_a ${5.47264 / Math.sqrt(2)}
+_cell.length_b ${5.47264 / Math.sqrt(2)}
+_cell.length_c 12.70782
+_cell.angle_alpha 90
+_cell.angle_beta 90
+_cell.angle_gamma 90
+loop_
+_atom_site.id
+_atom_site.type_symbol
+_atom_site.wyckoff_letter
+_atom_site.fract_x
+_atom_site.fract_y
+_atom_site.fract_z
+_atom_site.occupancy
+_atom_site.adp_iso
+_atom_site.adp_type
+Fe1 Fe a 0 0 0 1 .3 Biso
+`;
+
+            verify(SettingsProof.write(directory, "structures/parent.edi", cif), "The copied project receives the independently specified tetragonal parent");
+        });
+        const parent = Session.project.structureAt(Session.project.structureIndex("parent"));
+        compare(Probe.rows(parent.propagationVectors).map(row => row.vector), [], "The Crystal parent starts without propagation vectors of its own");
+    }
+
+    function launchLaAnalysis(route) {
+        if (route === "tools") {
+            Ui.click(test, Probe, app, "sideBar.tab.tools");
+            Ui.expandGroup(test, Probe, app, "group.magnetic_analysis");
+            const action = findChild(Ui.page(app), "spaceGroup.magneticAnalysis");
+            verify(action && action.visible && action.enabled, "Structure Tools can analyse the declared Crystal parent of the selected structure");
+            press(action);
+        } else {
+            Ui.click(test, Probe, app, "sideBar.tab.basic");
+            const table = findChild(Ui.page(app), "structures.list");
+            const index = Session.project.structureIndex("parent");
+            table.positionViewAtIndex(index, ListView.Contain);
+            table.forceLayout();
+            const parent = table.itemAtIndex(index);
+            const kind = findChild(parent, "structures.kind." + index);
+            verify(kind, "The declared Crystal parent's structure-kind chooser is rendered");
+            choose(kind, "Magnetic");
+        }
+        tryVerify(() => !!popup(), 3000, "The desktop launch opens analysis over the Structure page");
+        compare(popup().structureIndex, Session.project.structureIndex("parent"), "The graph is built for the declared nuclear parent");
+    }
+
+    function test_magcif_child_analysis_data() {
+        return [
+            {
+                tag: "tools"
+            },
+            {
+                tag: "structure_kind"
+            }
+        ];
+    }
+
+    function test_magcif_child_analysis(data) {
+        openLaParent();
+        const input = Probe.repoUrl("tests/fixtures/magnetic_k_set/published_same_star/2.42_LaSrFeO4.mcif");
+        verify(Session.project.loadStructure(input), "The application imports the real multi-arm MAGNDATA file");
+        const child = Session.project.currentStructure;
+        verify(child.magnetic && child.name !== "parent", "The imported magnetic child is current when analysis is requested");
+        compare(Probe.rows(child.propagationVectors).map(row => row.vector), laWaves, "The real magnetic file loads both propagation vectors in its written order");
+        launchLaAnalysis(data.tag);
+        compare(popup().members, laWaves, "Both ordered propagation vectors come from the imported magnetic child");
+        verify(pcontrol("magnetic.k").displayText.replace(/\s/g, "").includes(laWaves[0]), "The first written arm is visible in the primary k selector");
+        verify(pcontrol("magnetic.kChip.1").displayText.replace(/\s/g, "").includes(laWaves[1]), "The second written arm is visible in its own k selector");
+    }
+
+    function laModeTable(expectedValue, expectedFree) {
+        const structure = Session.project.currentStructure;
+        const model = structure.symmetryModes;
+        // The MAGNDATA 134.481 domain on the Fe origin has one mode with both arms.
+        const modes = Probe.rows(model);
+        const index = modes.findIndex(row => row.kind === "mode");
+        compare(modes.filter(row => row.kind === "mode").length, 1, "The published signed domain has one Fe mode with a coupled amplitude");
+        const support = laWaves.join(" + ");
+        compare(modes[index].k, support, "The mode role reports both independent arms in written order");
+
+        let tier = null;
+        for (const candidate of ["basic", "extras", "info"]) {
+            if (groups(candidate).some(item => item.categoryId === "iso_magneticmode")) {
+                tier = candidate;
+                break;
+            }
+        }
+        verify(tier !== null, "The Structure sidebar exposes the magnetic symmetry modes");
+        const table = findChild(group("iso_magneticmode", tier), "symmetryModes.list");
+        verify(table && table.headerItem, "The magnetic mode table and its headers are rendered");
+        const headers = Render.cells(table.headerItem);
+        const kColumn = headers.findIndex(item => String(item.text).trim() === "k");
+        verify(kColumn >= 0, "The rendered mode table has a k column");
+        table.positionViewAtIndex(index, ListView.Contain);
+        table.forceLayout();
+        const row = table.itemAtIndex(index);
+        verify(row && row.visible, "The coupled Fe mode is instantiated as a visible table row");
+        const supportCell = Render.cells(row)[kColumn];
+        verify(supportCell && supportCell.visible, "The mode's k cell is visible under the header");
+        compare(String(supportCell.text).replace(/\s/g, ""), support.replace(/\s/g, ""), "The rendered k cell contains both arms of the coupled mode");
+        const amplitude = findChild(row, "symmetryMode.amplitude." + index);
+        const free = findChild(row, "symmetryMode.free." + index);
+        verify(amplitude && amplitude.visible && amplitude.editable, "The mode amplitude exposes a visible editable value");
+        verify(free && free.visible && free.enabled, "The mode amplitude exposes an enabled Free box");
+        if (expectedValue !== null)
+            fuzzyCompare(modes[index].amplitude, expectedValue, 1e-6, "The rendered mode model retains the edited amplitude");
+        compare(free.checked, expectedFree, "The rendered Free box retains the stored amplitude state");
+        return {
+            amplitude,
+            free,
+            index
+        };
+    }
+
+    function test_magnetic_mode_support_round_trip_data() {
+        return [
+            {
+                tag: "tools"
+            },
+            {
+                tag: "structure_kind"
+            }
+        ];
+    }
+
+    function test_magnetic_mode_support_round_trip(data) {
+        keyboardWindow();
+        // Set the arms by pointer input so the mode workflow can run independently of file handoff.
+        openLaParent();
+        launchLaAnalysis(data.tag);
+        enterWave(laWaves[0]);
+        choose(pcontrol("magnetic.arms"), "all");
+        compare(popup().members, laWaves, "The parent analysis has the two independently named arms");
+        tryVerify(() => !popup().busy && popup().found !== null, 18000, "The two arms produce a complete magnetic candidate graph");
+        choose(pcontrol("magnetic.levels"), "All");
+        choose(pcontrol("magnetic.startMoments"), "Zero");
+        const index = popup().found.nodes.findIndex(node => node.bns === "134.481");
+        verify(index >= 0, "The graph offers the independently published magnetic BNS identity");
+        press(pcontrol("magnetic.listView"));
+        const list = pcontrol("magnetic.list");
+        const listIndex = list.sourceModel.indexOf(index);
+        verify(listIndex >= 0, "The published class is listed among the selectable signed embeddings");
+        list.positionViewAtIndex(listIndex, ListView.Contain);
+        list.forceLayout();
+        const toggle = findChild(list.itemAtIndex(listIndex), "magnetic.row." + index);
+        verify(toggle, "The published magnetic class has a rendered selection box");
+        press(toggle);
+        press(pcontrol("magnetic.add"));
+        tryVerify(() => !popup(), 20000, "Add publishes and selects a magnetic child");
+        const child = Session.project.currentStructure;
+        verify(child.magnetic && child.name !== "parent", "The added magnetic structure is current");
+        const childName = child.name;
+        compare(child.setModeBased("magnetic", true), "", "The published mode can be used as a fit parameter in the child");
+        const widgets = laModeTable(0, false);
+        const editorPopup = Ui.parameterPopup(test, widgets.amplitude);
+        const editor = findChild(editorPopup.contentItem, widgets.amplitude.objectName + ".popup.value");
+        verify(editor && !editor.readOnly, "The amplitude popup supplies a writable full value");
+        Ui.focusParameter(test, editor);
+        keyClick(Qt.Key_A, Qt.ControlModifier);
+        keyClick(Qt.Key_0);
+        keyClick(Qt.Key_Period);
+        keyClick(Qt.Key_7);
+        keyClick(Qt.Key_5);
+        keyClick(Qt.Key_Return);
+        tryVerify(() => Math.abs(Probe.rows(child.symmetryModes)[widgets.index].amplitude - .75) < 1e-6, 3000, "Typing Return commits the independent amplitude value");
+        if (editorPopup.opened)
+            keyClick(Qt.Key_Escape);
+        press(widgets.free);
+        tryCompare(widgets.free, "checked", true, 2000, "A pointer click frees the edited mode amplitude");
+        verify(Session.save(), "The edited amplitude and its free state save through the app");
+        const directory = Session.projectDirectoryUrl(Session.projectLocation);
+        Session.closeProject();
+        verify(Session.openProject(directory), "The native project reopens after the mode edit");
+        Session.project.currentStructureIndex = Session.project.structureIndex(childName);
+        Ui.click(test, Probe, app, "appBar.tab.structure");
+        laModeTable(.75, true);
+    }
+
     function test_structure_analysis_entry_keeps_k_in_popup() {
         openInput("find-k");
         const page = Ui.page(app);
