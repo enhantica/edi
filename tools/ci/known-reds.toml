@@ -44,34 +44,6 @@ reason = "The background estimate, undo and exact reload check fails."
 expires = 2026-12-13
 
 [[test]]
-nodeid = "tests/integration/app/test_c13_t2_gui.py::test_each_gui_boundary_actually_executes[test_analysis_tensor_rows_stay_with_their_site]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The minimizer and atom displacement layout checks fail in the app."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/integration/app/test_c13_t2_gui.py::test_each_gui_boundary_actually_executes[test_minimizer_is_two_rows_of_two]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The minimizer and atom displacement layout checks fail in the app."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/integration/app/test_c13_t2_gui.py::test_each_gui_boundary_actually_executes[test_separate_adp_table_and_isotropic_controls]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The minimizer and atom displacement layout checks fail in the app."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/integration/app/test_c13_t2_gui.py::test_gui_owner_decisions_pass_in_the_production_host"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The minimizer and atom displacement layout checks fail in the app."
-expires = 2026-12-13
-
-[[test]]
 nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-neut-cwl_cosio-d20_2k]"
 platforms = ["Linux", "macOS"]
 owner = "slot B"
