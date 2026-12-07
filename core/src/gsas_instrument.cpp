@@ -405,7 +405,15 @@ Bank prm_bank(const Source& file, const Records& records, const std::string& hty
                         const std::string record = name + std::to_string(row);
                         const auto* line = records.find(index, record);
                         if (!line) file.fail("incident spectrum type " + words[0] + " needs its " + record + " record", ityp->second);
-                        file.numbers(python_split(line->first), 0, line->second);
+                        // GSAS writes twelve coefficients and twelve uncertainties, four a row; GSAS-II indexes all
+                        // twelve uncertainties into the covariance matrix and up to the twelfth coefficient
+                        // (GSASIIpwd.calcIncident), so a shorter vector cannot be evaluated.
+                        const Row values = file.numbers(python_split(line->first), 0, line->second);
+                        if (values.size() != 4) {
+                            file.fail(record + " holds " + std::to_string(values.size()) +
+                                          " values; the incident spectrum's rows hold four, twelve in all",
+                                      line->second);
+                        }
                     }
                 }
                 for (int row = 1; row <= 8; ++row) {
