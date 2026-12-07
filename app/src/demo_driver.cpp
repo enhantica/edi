@@ -445,14 +445,14 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                "wait:symmetryMode.k.1", "wait-enabled:symmetryMode.amplitude.1"}});
         }
         if (only.startsWith(QLatin1String("magnetic-multik-file-"))) {
-            const QString parent = qEnvironmentVariable("EDI_DEMO_MAGNETIC_PARENT_CIF");
-            const QString child = qEnvironmentVariable("EDI_DEMO_MAGNETIC_CHILD_CIF");
+            const QString parentFile = qEnvironmentVariable("EDI_DEMO_MAGNETIC_PARENT_CIF");
+            const QString childFile = qEnvironmentVariable("EDI_DEMO_MAGNETIC_CHILD_CIF");
             steps_.push_back(
                 {"magnetic-multik-file-01-tools",
                  startMagnetic +
                      QStringList{
                          "open-project:" + qEnvironmentVariable("EDI_DEMO_MAGNETIC_FILE_PROJECT"),
-                         structure, "load-structure:" + parent, "load-structure:" + child,
+                         structure, "load-structure:" + parentFile, "load-structure:" + childFile,
                          "sideBar.tab.tools", "expand:group.magnetic_analysis",
                          "wait-enabled:spaceGroup.magneticAnalysis", "spaceGroup.magneticAnalysis",
                          "wait:magnetic.kChip.1", "wait:magnetic.node.0.card"}});
