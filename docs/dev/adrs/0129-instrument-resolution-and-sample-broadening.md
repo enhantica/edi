@@ -96,7 +96,14 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    grammar: a quoted string ends at its own delimiter and white space follows it, and a bare value holds no bracket
    and is no name, frame reference or reserved word. A project keeps the lenient reading its writer relies on. A save
    frame's items are the frame's, never the bank's: the frames are set aside before any pass, after their own
-   framing is checked (closed, inside a block, nested only in CIF 2.0, each name and frame code once). Which
+   framing is checked (closed, inside a block, nested only in CIF 2.0, each name and frame code once, each item
+   with a value, each loop naming columns and filling whole rows). White space follows a text field's closing `;`,
+   and block codes are unique regardless of case. Each format reads every number by one grammar, from the reader
+   it is written for, and refuses anything the grammar does not parse (`instrument_text::scan_number`): CIF's
+   numeric value for CIF, pdCIF and MAUD (an exponent of any digits, a standard uncertainty in brackets); a Fortran
+   list-directed real for FullProf (an exponent letter `e`, `d` or `q`, or a bare sign, as in `1.0D-3` and
+   `1.0-3`); Python's `float` and `int` for GSAS-II's INSTPRM and GSAS PRM (an underscore between digits, no
+   quotes, uncertainty or empty value). Integer fields take the sign and digits alone. Which
    blocks there are, whether a file is MAUD's, whether it names its schema, which tokens are a MAUD instrument, a
    loop header or its values, so nothing inside a comment, a quoted value or a text field decides them; a CIF found
    to be MAUD's is read from the same bytes. MAUD or edi's own is told block by block, so a MAUD block beside native
@@ -130,7 +137,9 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    header is its type, count and cut-off, all numbers. A MAUD loop whose last row is short, which has no values or
    values without names, a MAUD item with no value, and a name the instrument reads declared twice (an item, a loop column, or both),
    refuse the instrument, and so does a measured loop naming a column twice or a data set declaring a bound of its
-   2θ range twice; a `data_` token opens a block wherever it stands on its line. A
+   2θ range twice (the instrument's own line included). A property MAUD holds as one value (a flag, the
+   truncation, a model or radiation kind, a monochromator angle, the polarisation ratio) given several values is
+   refused, and a flag is `true` or `false`; a `data_` token opens a block wherever it stands on its line. A
    MAUD tube is unpolarised (MAUD's default polarisation ratio 0); a stated nonzero ratio is refused, and the
    monochromator angle is taken only when the file gives one. "Export instrument as…" writes FullProf `.irf`
    and GSAS-II `.instprm`.
