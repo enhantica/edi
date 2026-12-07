@@ -38,9 +38,10 @@ A collection entry is saved by its id instead of an address (`_data_source.colle
 
 ## Open a project with linked data
 
-When the data is in the data cache, the project opens as if the data were in it, with no network. Otherwise the
-Experiment page says the data is not downloaded yet: press **Download**, or start a fit, which downloads it first. A
-file whose checksum differs from the saved one is refused.
+Opening a project reads neither the network nor the data cache: the Experiment page says the data is not loaded yet.
+Press **Download**, or start a fit, which reads it first: from the data cache when it holds the file, with no network,
+else from where the link says. A file whose checksum differs from the saved one is refused, and a linked scan's files
+are checked again before every fit.
 
 The command line and Python read linked data the same way, from the same cache:
 
@@ -67,12 +68,15 @@ through it.
 
 The app links such an entry when it loads it. Search the collection, load the entry's row, and in **Load N datasets
 as** choose **Sequential fit: one experiment for all datasets** and clear **Copy data into the project**. The files go
-into the data cache, and the template experiment saves the link. A single file of such an entry cannot be linked on
-its own, and files from several entries or web addresses are always copied for a scan.
+into the data cache, and the template experiment saves the link. A folder's row from a web address links the same
+way, by the folder's address (`_data_source.url`): edi lists the folder again when it needs the files, and checks them
+against the saved file list. A single file of such an entry cannot be linked on its own, and files chosen one by one
+from several entries or web addresses are always copied for a scan.
 
 ## The data cache
 
 Linked files are kept in one data cache for the app, the command line and Python, one folder per checksum. In the app,
 **Preferences** shows its size under **Data cache**, and **Clear data cache** empties it; linked data is then
-downloaded again when needed. The environment variable `EDI_CACHE_DIR` moves the cache to another folder, and
+downloaded again when needed. The cache is held to 5 GB: past that, the entries used least recently go first, never
+those of the project being read. The environment variable `EDI_CACHE_DIR` moves the cache to another folder, and
 `EDI_COLLECTION` makes the command line and Python read another copy of the collection, for example a local folder.

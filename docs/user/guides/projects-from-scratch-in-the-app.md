@@ -43,13 +43,22 @@ A NeXus file whose signal has two dimensions holds a series, one pattern per row
 with **Keep linked** makes it the experiment's scan: the experiment links the file and the signal
 dataset (`_data_source.path` and `_data_source.member`), its points are the rows, keyed `0`, `1`, …
 (zero-padded to the same width, `00000` to `43801` for 43 802 rows), and the first point is the
-template. The scan reads only the rows it shows or fits, and nothing is copied. A series loaded from
-the data collection or a web address links its entry or address and the file's checksum instead
-of a path: edi downloads the whole file once into its data cache, checks it, and reads the points
-from there, also when the project is opened again offline. **Save project as…** with **Copy into
-the project** writes the series file into the project's `scans/<name>/` folder and links that copy,
-so the project opens without the original file or the cache. The scan has no extract rules: there
-are no data files for them to read.
+template. The scan reads only the rows it shows or fits, and nothing is copied. With **Copy data
+into the project**, a saved project copies the file into its `scans/<name>/` folder and reads the
+series there. A series loaded from the data collection or a web address links its entry or address
+and the file's checksum instead of a path: edi downloads the whole file once into its data cache,
+checks it, and reads the points from there. On the command line and in Python, a file whose address
+also serves a block table (`<address>.blocks`) is read in 4 MiB blocks instead, each checked against
+the table, and only the blocks of the rows a fit reads are downloaded. **Save project as…** with
+**Copy into the project** writes the series file into the project's `scans/<name>/` folder and links
+that copy, so the project opens without the original file or the cache; the copy is checked against
+the saved checksum, or against the original file, before the link goes. The scan has no extract
+rules: there are no data files for them to read.
+
+A time-of-flight NeXus file of several banks (one `NXdata` group `data_bank<k>` per bank, its
+calibration under `instrument/bank<k>`) loads as one experiment per bank, named `<name>_bank<k>`,
+each with its own pattern and d-to-TOF calibration. In Python,
+`ExperimentFactory.banks_from_data_path` returns those experiments.
 
 The reader:
 
