@@ -127,8 +127,9 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    `IRFTYPE` CrysFML writes before it names no law the table uses. A TOF look-up table is typed with its axis: FullProf's lists
    d (Å), CrysFML's time of flight (µs). Two records declare the axis: CrysFML's writer heads its list with
    `N_POINTS`, a µs table, and a column heading among the comment lines between the list and the bank's record before
-   it. The heading begins with `d-spacing Sigma^2 Gamma Alpha Beta Shift` or the time-of-flight equivalent
-   starting with `TOF`. FullProf's optional pattern label can follow the columns. The bank's own `TOFRG` (µs)
+   it. The heading is the full column list `d-spacing Sigma^2 Gamma Alpha Beta Shift` or the time-of-flight
+   equivalent starting with `TOF`. Only FullProf's `for pattern # n` suffix, with a positive decimal index, can
+   follow the columns. The bank's own `TOFRG` (µs)
    and `D2TOF` (d to µs) place the knots,
    as d when they reach `TOFRG` through `D2TOF`, as µs when they reach it themselves: a placement must agree with the
    declaration, and places an undeclared table alone. `NPROF` says neither, since CrysFML's reader skips it. Only a
@@ -150,8 +151,12 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    instrument's loop names its columns, and its item holds one value (a second is no one's and refuses the instrument), and a property MAUD writes
    as an item is never read from a loop column. A MAUD instrument's angular calibration is read with the object that owns its coefficients (MAUD's object
    markers, matched without regard to case or leading white space). Every object enclosing a bank must close in
-   order within its data block, including the Instrument's root when present and any enclosing data set.
-   This also applies when asymmetry is off. An object holds one instrument: a
+   order within its data block, including the Instrument's root when present and any enclosing data set. An
+   unmatched close invalidates the block even outside an active instrument. A flat legacy instrument can end
+   with one Instrument close. The same parsed objects determine scan ownership. Each instrument belongs to the
+   nearest enclosing data-set object or, by default, its data block. An Instrument root alone establishes no
+   separate scan owner. A range or measured scan shared by multiple instruments is ambiguous.
+   The closure rules apply even when asymmetry is off. An object holds one instrument: a
    second `_diffrn_measurement_device` before the object holding the first closes refuses both. Without markers, the
    selected
    calibration's when it declares the name, else the Instrument's):
@@ -172,6 +177,7 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    column, every cell of it is one stated scalar: a CIF 2.0 list or table (as the lexer reads it, so a CIF 1.1 bare
    `{t1}` is a scalar), or an unquoted `?` or `.`, is refused. A diffractogram link names a stated scalar
    `_pd_diffractogram.id` in its own block or a well-formed block sharing an identical, stated `_audit_dataset.id`.
+   Every parent key in that lookup scope must be stated and unique across scalar declarations and loop rows.
    Only the target ID can come from the sibling. The calibration stays in the selected instrument block. A loop
    with no link column belongs to its block's one diffractogram. A block declares each name once, as an item or a loop
    column, two spellings of one item (a name and its alias) counting as one, checked on its own text before any loop
