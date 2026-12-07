@@ -878,8 +878,8 @@ LetterSource letter_source(const Structure& structure) {
         return LetterSource::Table;
     }
     try {
-        // The anti-translation decides the type IV route first, a family-equal group included.
-        const crysta::Structure engine = to_crysta_structure(structure);
+        // The operator route needs the geometry and signed operations only.
+        const crysta::Structure engine = to_crysta_structure(structure, false);
         if (crysta::type_iv_route(engine)) return LetterSource::Magnetic;
         return crysta::operator_defined_symmetry(engine) ? LetterSource::None : LetterSource::Table;
     } catch (const std::exception&) {
@@ -1441,6 +1441,9 @@ void sync_atom_site_aniso(Structure& s) {
 
 void complete_atom_site_aniso(Structure& s) {
     const crysta::CellMetric metric = crysta::CellMetric::from_cell(completed_cell(s));
+    if (s.atom_site_aniso.empty()) {
+        return;
+    }
     // A type IV structure's tensors are tied by crysta's one completion (ADR-0137 B3, B8), not site by site.
     std::optional<crysta::CompletedMagnetic> magnetic;
     if (letter_source(s) == LetterSource::Magnetic) {
