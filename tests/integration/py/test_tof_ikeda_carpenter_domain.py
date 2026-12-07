@@ -13,12 +13,23 @@ def storage_kappa(fraction):
     return 81.799 / (-log(fraction) * 3**2)
 
 
+def interior_lorentzian(maximum):
+    # H_L(d) = maximum - 80000 (d - 2.995)^2; both grid ends are 2 us below the vertex.
+    center, curvature = 2.995, 80000
+    return {
+        'broad_lorentz_gamma_0': maximum - curvature * center**2,
+        'broad_lorentz_gamma_1': 2 * curvature * center,
+        'broad_lorentz_gamma_2': -curvature,
+    }
+
+
 OUTSIDE = (
     pytest.param({'broad_gauss_sigma_0': 0.099999**2}, id='sigma-below'),
     pytest.param({'broad_gauss_sigma_0': 8.000001**2}, id='sigma-above'),
     pytest.param({'broad_gauss_sigma_0': 0}, id='sigma-zero'),
     pytest.param({'broad_lorentz_gamma_0': -0.000001}, id='lorentzian-below'),
     pytest.param({'broad_lorentz_gamma_0': 4.000001}, id='lorentzian-above'),
+    pytest.param(interior_lorentzian(5.5), id='lorentzian-interior-above'),
     pytest.param({'broad_lorentz_gamma_0': -0.9552}, id='lorentzian-near-tch-root'),
     pytest.param({'decay_beta_0': 1.999999}, id='slow-below'),
     pytest.param({'decay_beta_0': 5000.000001}, id='slow-above'),
@@ -38,6 +49,7 @@ INSIDE = (
     {'broad_gauss_sigma_0': 8**2},
     {'broad_lorentz_gamma_0': 0},
     {'broad_lorentz_gamma_0': 4},
+    interior_lorentzian(3.5),
     {'decay_beta_0': 2},
     {'decay_beta_0': 5000},
     {'decay_beta_0': 0.92},
