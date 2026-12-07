@@ -109,21 +109,21 @@ public:
             return "The bundled face must have a missing-glyph outline and the alternate face must cover the Han character";
         }
 
-        const auto previous = QFontDatabase::applicationFallbackFontFamilies(QChar::Script_Han);
-        QFontDatabase::setApplicationFallbackFontFamilies(QChar::Script_Han, {family});
-        QTextLayout control(QStringLiteral("A中B"), QFont(QStringLiteral("Edi Sans")));
+        QTextLayout control{QString(uncovered), QFont(family)};
         shape(control);
-        QTextLayout actual(text, selected);
-        shape(actual);
-        QFontDatabase::setApplicationFallbackFontFamilies(QChar::Script_Han, previous);
-
-        const auto controlRuns = control.glyphRuns(1, 1);
+        const auto controlRuns = control.glyphRuns();
         if (controlRuns.size() != 1
             || fingerprint(controlRuns.constFirst().rawFont()) != fingerprint(alternate)
             || controlRuns.constFirst().glyphIndexes().size() != 1
             || controlRuns.constFirst().glyphIndexes().contains(0)) {
-            return "Normal Qt fallback must draw the uncovered character from the alternate face";
+            return "Qt must be able to draw the uncovered character from the alternate face";
         }
+
+        const auto previous = QFontDatabase::applicationFallbackFontFamilies(QChar::Script_Han);
+        QFontDatabase::setApplicationFallbackFontFamilies(QChar::Script_Han, {family});
+        QTextLayout actual(text, selected);
+        shape(actual);
+        QFontDatabase::setApplicationFallbackFontFamilies(QChar::Script_Han, previous);
         for (const auto& run : actual.glyphRuns()) {
             const auto used = run.rawFont();
             if (fingerprint(used) != fingerprint(packaged)) {
