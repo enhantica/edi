@@ -11,7 +11,9 @@ template: gui.html
 
 ## Select or create an experiment
 
-On **Experiment → Main**, expand **Experiments** and select a row. **Load experiment** reads one or more experiments from CIF or `.edi` files, each with its type, settings and any measured data. **Create experiment** adds a starting experiment linked to the project's structures.
+On **Experiment → Main**, expand **Experiments** and select a row. **Load experiment** reads one or more experiments from CIF or `.edi` files, each with its type, settings and any measured data. **Create experiment** opens a dialog with three sections: **Type** (sample form, beam mode, probe, scattering type), **Data** (**Load data**, optional) and **Instrument resolution**. Created without data, the experiment simulates its pattern.
+
+An experiment is one measurement setup with one or more datasets: the banks of a time-of-flight instrument, or the files of a scan. Each row of the table shows the experiment's **Type** as labels and its datasets as **×N**. Click the **Type** cell to see or change the type in **Type of <experiment>**; selectors the measured data fix are locked. When an experiment has several datasets, the **Datasets** group below lists them, and a second selector above the chart chooses the dataset. In the project folder an experiment is the file `experiments/<experiment>.edi`, with one `data_` block per dataset.
 
 Use [experiment types and labels](../../user-guide/glossary.md#experiment-types-and-labels) to distinguish sample form, probe and beam mode. Choose the measurement type before importing measured data. Until data are loaded, the experiment uses a simulation range. A project can contain measured experiments and simulations; fitting uses the measured data.
 
