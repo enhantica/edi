@@ -69,7 +69,7 @@ bool has_mode_family(const edi::Structure& structure, std::string_view token) {
     return std::ranges::find(structure.mode_families, token) != structure.mode_families.end();
 }
 
-std::vector<edi::Category> shown_categories(edi::Structure& structure) {
+std::vector<edi::Category> shown_categories(edi::Structure& structure, const std::vector<std::string>& hidden) {
     std::vector<edi::Category> categories = edi::structure_categories(structure);
     // Crystal or Magnetic (edi ADR-0078): a Crystal structure shows no magnetic group, the moments included; a Magnetic
     // one shows its Magnetic space group in place of Space group, its derived symbols and parent group on Extra.
@@ -107,9 +107,8 @@ std::vector<edi::Category> shown_categories(edi::Structure& structure) {
         categories.push_back({"geom_bond"});
     for (edi::Category& category : categories)
         if (category.id == "atom_site_aniso") category.rows = structure.atom_sites.size();
-    // A Le Bail or Pawley structure shows no atom sites, displacements or moments; they stay in the model (edi ADR-0114).
-    std::erase_if(categories, [&structure](const edi::Category& category) {
-        return edi::structure_page_hides(structure, category.id);
+    std::erase_if(categories, [&hidden](const edi::Category& category) {
+        return std::ranges::find(hidden, category.id) != hidden.end();
     });
     return categories;
 }
@@ -1199,9 +1198,10 @@ StructureViewModel::StructureViewModel(const SavedFile& saved, edi::Structure& s
                           [&structure] { return std::filesystem::path(edi::entity_path("", "structure", structure.name)).generic_string(); }, {},
                           [saved, &structure] { return saved.discovered(std::filesystem::path(edi::entity_path("", "structure", structure.name)).generic_string()); })),
       calc_method_options_(new OptionListModel(this)) {
-    categories_->setHidden(hidden_categories(structure_));
+    const auto hidden = hidden_categories(structure_);
+    categories_->setHidden(hidden);
     categories_->setCategories(
-        shown_categories(structure_), [this] { return text_->discoveryText().toStdString(); },
+        shown_categories(structure_, hidden), [this] { return text_->discoveryText().toStdString(); },
         [this] { return edi::calculated_categories(structure_); });
     syncAtomTypes();
     syncCalcMethod();
@@ -1599,9 +1599,10 @@ void StructureViewModel::sync() {
     emit bondDistanceIncrementChanged();
     emit bondsChanged();
     syncCalcMethod();
-    categories_->setHidden(hidden_categories(structure_));
+    const auto hidden = hidden_categories(structure_);
+    categories_->setHidden(hidden);
     categories_->setCategories(
-        shown_categories(structure_), [this] { return text_->discoveryText().toStdString(); },
+        shown_categories(structure_, hidden), [this] { return text_->discoveryText().toStdString(); },
         [this] { return edi::calculated_categories(structure_); });
 }
 
