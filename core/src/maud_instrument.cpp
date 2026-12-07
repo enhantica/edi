@@ -487,9 +487,17 @@ Span data_span(const Source& file, std::size_t start) {
         std::optional<double> low_after, high_after;
         int seen_min = 0, seen_max = 0;
         // The data set's tokens in order, so a bound's value may sit on the next line, as an item's may.
+        // The instrument's own line is read too: a bound written after the device name is the data set's.
         std::vector<std::pair<const CifToken*, std::size_t>> stream;
+        std::size_t device = 0;
+        for (const CifToken& token : file.line_tokens[start]) {
+            if (is_word(token, "_diffrn_measurement_device")) {
+                device = token.offset;
+                break;
+            }
+        }
         for (std::size_t i = scope_from; i < scope_to && i < file.lines.size(); ++i) {
-            if (scope.skips(i) || i == start) continue;
+            if (scope.skips(i)) continue;
             for (const CifToken& token : file.line_tokens[i]) stream.emplace_back(&token, i);
         }
         for (std::size_t f = 0; f < stream.size(); ++f) {
@@ -507,7 +515,7 @@ Span data_span(const Source& file, std::size_t start) {
             const auto value = decode(*given);
             if (!value) file.fail((given->quoted ? "'" + given->text + "'" : given->text) + " is not a number", i);
             if (!value->known()) continue;
-            if (i < start) (min ? low : high) = value->number;
+            if (i < start || (i == start && stream[f].first->offset < device)) (min ? low : high) = value->number;
             else if (!(min ? low_after : high_after)) (min ? low_after : high_after) = value->number;
         }
         if (!low) low = low_after;
@@ -621,14 +629,22 @@ Bank maud_bank(const Source& file, const Instrument& instrument) {
         const auto found = instrument.values.find(tag);
         return found == instrument.values.end() ? std::vector<CifToken>{} : found->second;
     };
-    const auto all = [&](const std::string& tag) {
-        std::vector<std::string> out;
-        for (const CifToken& token : tokens(tag)) out.push_back(token.text);
-        return out;
-    };
     const auto line_of = [&](const std::string& tag) {
         const auto found = instrument.lines.find(tag);
         return found == instrument.lines.end() ? instrument.start : found->second;
+    };
+    // A property MAUD holds as one value (a flag, a model, an angle): a loop giving it several states two values.
+    const auto single = [&](const std::string& tag) {
+        const auto found = tokens(tag);
+        if (found.size() > 1) {
+            file.fail(tag + " is one value; the file gives " + std::to_string(found.size()), line_of(tag));
+        }
+        return found;
+    };
+    const auto all = [&](const std::string& tag) {
+        std::vector<std::string> out;
+        for (const CifToken& token : single(tag)) out.push_back(token.text);
+        return out;
     };
     const auto numbers = [&](const std::string& tag) {
         Row out;
@@ -673,15 +689,20 @@ Bank maud_bank(const Source& file, const Instrument& instrument) {
     // MAUD's asymmetry is an exponential tail drawn over the pattern's own points after the peaks are summed; it is
     // off when every coefficient or the truncation angle is zero. edi converts it once, here, to FCJ S/L and D/L.
     MaudAsymmetry asymmetry;
-    const auto truncation = tokens("_riet_par_asymmetry_truncation");
+    const auto truncation = single("_riet_par_asymmetry_truncation");
     asymmetry.truncation =
         truncation.empty() ? 0.4 : value_of(file, truncation.front(), line_of("_riet_par_asymmetry_truncation"));
     asymmetry.value = numbers("_riet_par_asymmetry_value");
     asymmetry.exponent = numbers("_riet_par_asymmetry_exp");
+    // A MAUD flag is `true` or `false` (any case); `?` or `.` leaves MAUD's default, and anything else is refused.
     const auto flag = [&](const std::string& tag, bool fallback) {
-        const auto found = tokens(tag);
-        if (found.empty() || (decode(found.front()) && decode(found.front())->kind == Decoded::Kind::unknown)) return fallback;
-        return lower(found.front().text) == "true";
+        const auto found = single(tag);
+        if (found.empty() || (!found.front().quoted && (found.front().text == "?" || found.front().text == "."))) {
+            return fallback;
+        }
+        const std::string text = lower(found.front().text);
+        if (text != "true" && text != "false") file.fail(tag + " '" + found.front().text + "' is not true or false", line_of(tag));
+        return text == "true";
     };
     asymmetry.tan_dep = flag("_riet_asymmetry_tan_dep", true);
     asymmetry.reciprocal = flag("_riet_par_asymmetry_reciprocal", false);
@@ -704,8 +725,7 @@ Bank maud_bank(const Source& file, const Instrument& instrument) {
     const Row wavelengths = numbers("_diffrn_radiation_wavelength");
     const Row weights = numbers("_diffrn_radiation_wavelength_wt");
     if (wavelengths.size() > 2) file.fail("more than two wavelengths are not read", line_of("_diffrn_radiation_wavelength"));
-    const auto tan = all("_riet_caglioti_d_dep");
-    const bool tan_law = tan.empty() || lower(tan.front()) == "true";
+    const bool tan_law = flag("_riet_caglioti_d_dep", true);
 
     Bank bank;
     bank.line("_experiment_type.sample_form powder");
@@ -757,6 +777,9 @@ Bank maud_bank(const Source& file, const Instrument& instrument) {
     // An unpolarised tube with an analyser crystal: MAUD's (1 + Pm cos²2θ)/2 with Pm = cos²2θm is edi's K = 1/2
     // (GeometryDiffractometer.polarization at η = 0).
     if (tube) {
+        single("_pd_instr_2theta_monochr_pre");
+        single("_pd_instr_2theta_monochr_post");
+        single("_diffrn_radiation_polarisn_ratio");
         const Row pre = numbers("_pd_instr_2theta_monochr_pre"), post = numbers("_pd_instr_2theta_monochr_post");
         const double before = pre.empty() ? 0. : pre[0], after = post.empty() ? 0. : post[0];
         if (before != 0. && after != 0.) {
