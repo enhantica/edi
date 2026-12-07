@@ -439,19 +439,38 @@ EaComponents.MainContent {
         current: view.shown
         // The whole width with the standard padding on every view, the structure view's included; only the controls
         // row below is centred (the owner, 2026-11-17).
-        blocks: view.project ? (experiments ? view.project.experiments : view.project.structures) : null
-        blocksTextRole: "label"
+        // The experiments (edi ADR-0129), and beside them the current experiment's datasets when it has several.
+        blocks: view.project ? (experiments ? view.project.experimentGroups : view.project.structures) : null
+        blocksTextRole: experiments ? "name" : "label"
         blockKind: experiments ? "experiment" : "structure"
+        // Each experiment's ×N chip after its name, as its Datasets cell shows it.
+        chipFor: experiments && view.project ? (index => view.project.experimentGroups.tagsAt(index, "datasetsTag")[0] ?? null) : null
         outcomeRole: experiments ? "fitOutcome" : ""
         currentOutcome: experiments && view.project && view.project.currentExperiment ? view.project.currentExperiment.fitOutcome : ""
-        templateRole: experiments && view.project !== null && view.project.scan ? "isTemplate" : ""
-        currentTemplate: experiments && view.project !== null && view.project.scan && view.project.currentExperimentIndex === view.project.templateIndex
-        blockIndex: view.project ? (experiments ? view.project.currentExperimentIndex : view.project.currentStructureIndex) : -1
+        blockIndex: view.project ? (experiments ? view.project.currentExperimentGroup : view.project.currentStructureIndex) : -1
         onBlockActivated: index => {
             if (experiments)
-                view.project.currentExperimentIndex = index;
+                view.project.selectExperimentGroup(index);
             else
                 view.project.currentStructureIndex = index;
+        }
+        datasets: experiments && view.project ? view.project.datasets : null
+        datasetTemplateRole: experiments && view.project !== null && view.project.scan ? "isTemplate" : ""
+        currentDatasetTemplate: experiments && view.project !== null && view.project.scan && view.project.currentExperimentIndex === view.project.templateIndex
+        datasetIndex: {
+            const project = view.project;
+            if (!experiments || !project)
+                return -1;
+            if (project.scan)
+                return project.currentExperimentIndex;
+            for (let row = 0; row < project.datasets.count; ++row)
+                if (Number(project.datasets.text(row, "block")) === project.currentExperimentIndex)
+                    return row;
+            return -1;
+        }
+        onDatasetActivated: index => {
+            const project = view.project;
+            project.currentExperimentIndex = project.scan ? index : Number(project.datasets.text(index, "block"));
         }
     }
 

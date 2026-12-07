@@ -18,7 +18,8 @@ Item {
     id: line
 
     // The pieces, in order: {icon: <icon reference>, color, slot, ring}, {text, color, bold, elides, rich, factors}
-    // or {mark, color, width}; a piece without a colour takes `textColor`, an icon with `slot` is one icon wide, drawn or not
+    // or {mark, color, width}, or {chip, fixed}: a tag chip (TagChip; chip holds label, glyph, light, dark, outlined)
+    // `fixed` pixels wide; any piece with `fixed` takes that width; a piece without a colour takes `textColor`, an icon with `slot` is one icon wide, drawn or not
     // (a fit-outcome column), and one with `ring` is drawn as a hollow circle of the icons' size (FitOutcomes' "Not
     // fitted"). A mark is a drawn shape, never a character, so it looks the same on every platform (edi ADR-0033):
     // "line" a horizontal line `width` pixels thick, "dash" two dashes of one, "tick" a vertical one. A `rich`
@@ -127,7 +128,7 @@ Item {
                 readonly property bool factors: !isIcon && modelData.factors === true && FactorText.has(modelData.text)
                 textFormat: factors ? Text.RichText : modelData.rich === true ? Text.StyledText : Text.AutoText
                 // A piece past a shortened line's end reads no segment until its delegate goes: it shows nothing.
-                text: isIcon ? resolvedIcon.text : mark !== "" ? "" : factors ? FactorText.rich(modelData.text) : modelData.text ?? ""
+                text: isIcon ? resolvedIcon.text : mark !== "" || modelData.chip !== undefined ? "" : factors ? FactorText.rich(modelData.text) : modelData.text ?? ""
                 // A text not cut keeps its own width (undefined resets it to the implicit width), so a piece changed
                 // in place never reads its own layout while it is laid out again.
                 width: elided ? Math.max(0, Math.min(implicitWidth, line.maximumWidth - line.otherWidth + line.dropped.width)) : line.fixedWidth(modelData)
@@ -138,6 +139,15 @@ Item {
                 clip: elided
                 y: isIcon ? line.centreY - inkMiddle : textMetrics.ascent - baselineOffset
 
+                TagChip {
+                    readonly property var chip: piece.modelData.chip ?? null
+                    visible: chip !== null
+                    y: line.centreY - piece.y - height / 2
+                    ink: chip ? ((EaStyle.Colors.isDarkPalette ? chip.dark : chip.light) || EaStyle.Colors.themeForeground) : EaStyle.Colors.themeForeground
+                    outlined: chip ? chip.outlined === true : false
+                    icon: chip ? chip.glyph ?? "" : ""
+                    label: chip ? chip.label ?? "" : ""
+                }
                 Rectangle {
                     readonly property real diameter: line.iconPixelSize * 0.8
 

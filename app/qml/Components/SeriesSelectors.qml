@@ -18,6 +18,8 @@ Row {
     id: row
 
     property ProjectViewModel project: null
+    // The point selector; the main area's dataset selector chooses the run instead (edi ADR-0129).
+    property bool pointShown: true
     // The shown tab's key: the Rows switch is Stacked's and Map's.
     property string viewKey: ""
     readonly property bool rowsShown: viewKey === "stacked" || viewKey === "map"
@@ -41,7 +43,7 @@ Row {
     // Two groups filling the row, as the experiment selector fills it alone: the run's and the bank's, each its box
     // and its two buttons, a toolbar group's gap apart (the owner, 2026-11-16); one bank leaves the run the whole row.
     readonly property real groupGap: AppSizes.toolbarSpacing * 4
-    readonly property bool twoGroups: banks.length > 1
+    readonly property bool twoGroups: banks.length > 1 && pointShown
     readonly property real groupWidth: Math.max(EaStyle.Sizes.fontPixelSize * 8, (width - (twoGroups ? groupGap : 0)) / (twoGroups ? 2 : 1))
 
     spacing: groupGap
@@ -91,6 +93,7 @@ Row {
     BlockSelector {
         id: pointBox
         objectName: "mainArea.series.point"
+        visible: row.pointShown
         width: row.groupWidth
         backgroundColor: EaStyle.Colors.chartBackground
         blocks: runModel

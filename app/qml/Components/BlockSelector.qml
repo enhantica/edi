@@ -57,6 +57,35 @@ Row {
     // A row with room gives the selector this width (Evolution's parameter selector, the owner, 2026-11-17).
     readonly property real contentWidth: Math.ceil(shownLine.fullWidth + EaStyle.Sizes.fontPixelSize * 2.5 + (selector.indicator ? selector.indicator.width : 0)) + 2 * (up.width + spacing)
     property real lineExtraWidth: EaStyle.Sizes.fontPixelSize * 7
+    // edi ADR-0129: an entry's chip after its name (an experiment's ×N), `chipFor(index)`, or null for none. The list
+    // gives every name the longest name's width, so the chips stand in one column; the box drops the chip first when
+    // short of room, then the fit check box, then the icon; the number and the name stay (the owner, 2026-12-07).
+    property var chipFor: null
+    FontMetrics {
+        id: chipMetrics
+        font.family: EaStyle.Fonts.fontFamily
+        font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.9
+    }
+    function chipWidth(chip: var): real {
+        return chip ? Math.ceil(chipMetrics.advanceWidth(chip.label ?? "") + (chip.glyph ? EaStyle.Sizes.smallIconPixelSize + AppSizes.fieldSpacing / 2 : 0) + 2 * AppSizes.fieldSpacing) : 0;
+    }
+    // The widest name the list shows, which the chips follow.
+    readonly property real nameColumn: {
+        if (chipFor === null || blocks === null || selector.count < 0)
+            return 0;
+        let widest = 0;
+        for (let i = 0; i < selector.count; ++i)
+            widest = Math.max(widest, lineMetrics.advanceWidth(blocks.text(i, blocksTextRole)));
+        return Math.ceil(widest);
+    }
+    readonly property real chipColumn: {
+        if (chipFor === null || blocks === null || selector.count < 0)
+            return 0;
+        let widest = 0;
+        for (let i = 0; i < selector.count; ++i)
+            widest = Math.max(widest, chipWidth(chipFor(i)));
+        return widest;
+    }
 
     // A step to the previous or next block, as a pick in the box; no step past either end.
     function step(offset) {
@@ -83,10 +112,46 @@ Row {
 
         // A block's line, in the Experiments table's column order: its number, its icon in its colour, its fit
         // outcome, its name and a scan's template mark, on one centre line (IconLine, §10).
-        function segments(index, name, nameColor, outcome, isTemplate, room) {
+        function segments(index, name, nameColor, outcome, isTemplate, room, inList) {
             if (row.lineFor)
                 return row.lineFor(index, name);
             const line = ApplicationInfo.blockSegments(index, name, nameColor, outcome, isTemplate);
+            const chip = row.chipFor !== null && index >= 0 ? row.chipFor(index) : null;
+            if (chip && line.length > 0) {
+                const gap = EaStyle.Sizes.fontPixelSize * 0.5;
+                const width = row.chipWidth(chip);
+                if (inList) {
+                    // The names padded to the longest, so every chip starts in one column.
+                    const pad = row.nameColumn - lineMetrics.advanceWidth(name);
+                    if (pad > 0)
+                        line.push({
+                            "text": "",
+                            "fixed": pad
+                        });
+                    line.push({
+                        "chip": chip,
+                        "fixed": width
+                    });
+                } else {
+                    // Short of room: the chip goes, then the fit slot, then the icon; the number and the name stay.
+                    const iconWidth = EaStyle.Sizes.mediumIconPixelSize * 1.25 + gap;
+                    let need = line.reduce((sum, piece) => sum + gap + (piece.icon !== undefined ? EaStyle.Sizes.mediumIconPixelSize * 1.25 : lineMetrics.advanceWidth(piece.text ?? "")), 0);
+                    if (need + gap + width <= room)
+                        line.push({
+                            "chip": chip,
+                            "fixed": width
+                        });
+                    for (const kind of ["slot", "icon"]) {
+                        if (need <= room)
+                            break;
+                        const at = line.findIndex(piece => kind === "slot" ? piece.slot === true : piece.icon !== undefined && piece.slot !== true);
+                        if (at >= 0) {
+                            line.splice(at, 1);
+                            need -= iconWidth;
+                        }
+                    }
+                }
+            }
             // A name of parts ("d20 · file · Rwp 4.69 % · 497.379 K") cuts its file only: a cut through a number dropped
             // its digits (the owner's sweep, 2026-11-22). A value with no room is left out whole, the last one kept longest,
             // before the file is cut to fewer than ten characters, half a dozen at each end and the ellipsis (T10).
@@ -156,7 +221,7 @@ Row {
         textRole: blocksTextRole
         currentIndex: blockIndex
         // A drawn line's list as wide as its widest entry and its icons, within the window.
-        popup.width: row.lineFor ? Math.min(Math.max(selector.width, selector.optionWidth + row.lineExtraWidth), selector.Window.width - popup.leftMargin - popup.rightMargin) : selector.width
+        popup.width: row.chipFor !== null ? Math.min(Math.max(selector.width, row.nameColumn + row.chipColumn + EaStyle.Sizes.fontPixelSize * 9), selector.Window.width - popup.leftMargin - popup.rightMargin) : row.lineFor ? Math.min(Math.max(selector.width, selector.optionWidth + row.lineExtraWidth), selector.Window.width - popup.leftMargin - popup.rightMargin) : selector.width
         // The box follows the shared index again whenever its rows come and go: emptied for a moment (the one
         // experiment replaced by Load data, every structure put back by an Undo) it drops to no entry, and the
         // shared index, unchanged, would never set it back.
@@ -175,7 +240,7 @@ Row {
                 id: shownLine
                 x: EaStyle.Sizes.fontPixelSize * 0.75
                 anchors.verticalCenter: parent.verticalCenter
-                segments: selector.segments(selector.currentIndex, selector.currentText, selector.foregroundColor, row.currentOutcome, row.currentTemplate, maximumWidth)
+                segments: selector.segments(selector.currentIndex, selector.currentText, selector.foregroundColor, row.currentOutcome, row.currentTemplate, maximumWidth, false)
                 // Keep the arrow's hit area clear even when the label and its marks are too wide.
                 width: Math.max(0, Math.min(parent.width - x, selector.indicator && selector.indicator.visible && !selector.mirrored ? selector.indicator.x - parent.x - x - EaStyle.Sizes.fontPixelSize * 0.5 : parent.width - x))
                 maximumWidth: Math.max(1, width)
@@ -244,7 +309,7 @@ Row {
                 IconLine {
                     id: entryLine
                     anchors.verticalCenter: parent.verticalCenter
-                    segments: selector.segments(entry.index, entry.text, EaStyle.Colors.themeForeground, row.outcomeRole !== "" ? entry.model[row.outcomeRole] : "", row.templateRole !== "" && entry.model[row.templateRole] === true, maximumWidth)
+                    segments: selector.segments(entry.index, entry.text, EaStyle.Colors.themeForeground, row.outcomeRole !== "" ? entry.model[row.outcomeRole] : "", row.templateRole !== "" && entry.model[row.templateRole] === true, maximumWidth, true)
                     maximumWidth: Math.max(1, parent.width)
                     elide: row.lineFor ? Text.ElideLeft : Text.ElideMiddle
                 }
@@ -295,7 +360,7 @@ Row {
         spacing: 0
         enabled: row.blockIndex > 0
         fontIcon: "ed:previous-experiment"
-        ToolTip.text: row.blockKind === "experiment" ? qsTr("Previous experiment") : row.blockKind === "parameter" ? qsTr("Previous parameter") : row.blockKind === "run" ? qsTr("Previous run") : row.blockKind === "bank" ? qsTr("Previous experiment") : qsTr("Previous structure")
+        ToolTip.text: row.blockKind === "experiment" ? qsTr("Previous experiment") : row.blockKind === "parameter" ? qsTr("Previous parameter") : row.blockKind === "run" ? qsTr("Previous run") : row.blockKind === "bank" ? qsTr("Previous experiment") : row.blockKind === "dataset" ? qsTr("Previous dataset") : qsTr("Previous structure")
         autoRepeat: true
         autoRepeatDelay: 300
         autoRepeatInterval: 50
@@ -311,7 +376,7 @@ Row {
         spacing: 0
         enabled: row.blockIndex >= 0 && row.blockIndex < selector.count - 1
         fontIcon: "ed:next-experiment"
-        ToolTip.text: row.blockKind === "experiment" ? qsTr("Next experiment") : row.blockKind === "parameter" ? qsTr("Next parameter") : row.blockKind === "run" ? qsTr("Next run") : row.blockKind === "bank" ? qsTr("Next experiment") : qsTr("Next structure")
+        ToolTip.text: row.blockKind === "experiment" ? qsTr("Next experiment") : row.blockKind === "parameter" ? qsTr("Next parameter") : row.blockKind === "run" ? qsTr("Next run") : row.blockKind === "bank" ? qsTr("Next experiment") : row.blockKind === "dataset" ? qsTr("Next dataset") : qsTr("Next structure")
         autoRepeat: true
         autoRepeatDelay: 300
         autoRepeatInterval: 50
