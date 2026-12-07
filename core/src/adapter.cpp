@@ -4156,12 +4156,26 @@ SeriesFile series_file(const Project& project) {
 
 }  // namespace
 
+namespace {
+bool scan_glob_match(const std::string& pattern, const std::string& name);
+
+// A series' point keys in index order, those the scan's file pattern selects, as a folder scan's pattern selects its
+// files: a fit and a listing never reach a point the selection leaves out.
+std::vector<std::string> series_keys(const Project& project, const nexus::Layout& layout) {
+    const std::string pattern = scan_runtime_config(project).file_pattern;
+    std::vector<std::string> keys;
+    for (std::size_t i = 0; i < layout.points(); ++i) {
+        std::string key = nexus::point_key(layout, i);
+        if (pattern.empty() || scan_glob_match(pattern, key)) keys.push_back(std::move(key));
+    }
+    return keys;
+}
+}  // namespace
+
 std::shared_ptr<const crysta::ScanPoints> hdf5_series_points(const Project& project) {
     SeriesFile source = series_file(project);
     auto points = std::make_shared<crysta::ScanPoints>();
-    const std::size_t count = source.layout.points();
-    points->keys.reserve(count);
-    for (std::size_t i = 0; i < count; ++i) points->keys.push_back(nexus::point_key(source.layout, i));
+    points->keys = series_keys(project, source.layout);
     const BeamModeEnum mode = hdf5_series_experiment(project)->effective_beam_mode();
     points->read = [path = std::move(source.path), layout = std::move(source.layout), known = source.known,
                     mode](const std::string& key) {
@@ -4191,8 +4205,7 @@ ScanDatasets scan_datasets(const Project& project) {
         // An HDF5 series: its points are the rows of one dataset, keyed by index; the file stands for the folder.
         SeriesFile source = series_file(project);
         ScanDatasets datasets{std::move(source.path), {}, {}, {}, {}};
-        const std::size_t count = source.layout.points();
-        for (std::size_t i = 0; i < count; ++i) datasets.files.push_back(nexus::point_key(source.layout, i));
+        datasets.files = series_keys(project, source.layout);
         if (project.sequential_fit.reverse) std::reverse(datasets.files.begin(), datasets.files.end());
         return datasets;
     }
