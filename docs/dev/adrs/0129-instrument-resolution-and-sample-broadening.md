@@ -102,7 +102,7 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    frames are set aside after their own framing is checked (closed, inside a block, never nested, as CIF 2.0 §4(a)
    has it, each name and frame code once). Block codes, frame codes and names compare by Unicode canonical caseless
    matching (`unicode_text::caseless`, tables from Python's `unicodedata`), so `data_Å` and `data_å` are one code,
-   and a name whose canonical form is ASCII is that name to every reader of the block (`_peaK.type` with a Kelvin
+   and a name whose canonical form is ASCII is that name to every reader of the block, MAUD's included (`_peaK.type` with a Kelvin
    sign is `_peak.type`).
    An item the dictionary types as a number is an unquoted number, `?` or `.`: a quoted value is text in CIF, so
    `'0.01'` is refused, and so is a single-valued item written as a loop column. The experiment reader is given text
@@ -118,13 +118,19 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    INSTPRM section is typed before its bank is built: every item its Type reads, every numeric item a number whether
    or not the profile uses it (`Gonio.radius`, `fltPath`, `Azimuth`), `Source`, `Diff-type` and `InstrName` free
    text. A FullProf bank gives each labelled record once, and its END stands alone;
-   its width rows may carry their keyword (`UVWXYZ`, `UVWXYZ1`, an equal `UVWXYZ2`), on any line, the first
-   included, `ASYMM` is `ASYM`, and `IRFTYPE` names the tan θ law edi reads (`TCH_pV_IRF1`) or the file is refused.
-   GSAS-II's files split and strip as Python does, at any Unicode white space: a bank header, an item's line, and a
-   legacy record's values. A legacy bank's DETAZM is one number in either beam mode, and a coefficient row past a
-   profile's stated count must be numbers and zeros. Every reader takes a line
+   `D2TOF` and `ZD2TOF` are one calibration. A width row may carry CrysFML's keyword on any line, the first
+   included: `UVWXYZ` (or `UVWXYZ1`) is both wavelengths' law, `UVWXYZ2` the second's, read only beside an equal
+   first law. A keyed row is in CrysFML's basis, its 2θ polynomials in 2θ/100, and is rescaled to edi's degrees;
+   `IRFTYPE` names its law (`TCH_pV_IRF1` to `3`, the laws of Res=1 to 3; none is `TCH_pV_IRF1`), which decides an
+   unstated Res and must be a stated one. CrysFML's `N_POINTS` table is a Res=4 table, its rows read only with no
+   shift and a unit intensity factor. `ASYMM` is `ASYM`. GSAS-II's files split and strip as Python does, at any
+   Unicode white space: a bank header, an item's line, and a legacy record's values. A legacy bank's records are
+   read as GSAS-II reads them, every one it reads: IRAD a whole number, DETAZM one number in either beam mode, the
+   TOF FPATH1 a number, and every coefficient row of the profile set, numbered from 1 without a gap, its terms past
+   the stated count zeros. An INSTPRM section of any Type may hold the sample items GSAS-II writes with it
+   (`Diff-type`, `Gonio. radius`, `InstrName`). Every reader takes a line
    ending in LF, CRLF or a lone CR. A MAUD range bound is a scalar of its data set, never a loop column, and holds one value. A MAUD
-   instrument's item holds one value (a second is no one's and refuses the instrument), and a property MAUD writes
+   instrument's loop names its columns, and its item holds one value (a second is no one's and refuses the instrument), and a property MAUD writes
    as an item is never read from a loop column. A MAUD CIF is framed as any CIF first, so a block that does not
    frame or a code given twice refuses it. Which
    blocks there are, whether a file is MAUD's, whether it names its schema, which tokens are a MAUD instrument, a
@@ -132,7 +138,8 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    to be MAUD's is read from the same bytes. MAUD or edi's own is told block by block, so a MAUD block beside native
    ones adds its instruments (named by the block) and never hides them; a file of MAUD blocks only is read as MAUD's
    whole. A pdCIF calibration loop's coefficient is decoded like any value, never sliced as text, and its power is the
-   Real pdCIF types it (`1.0` is power 1), compared exactly, so `1.00000000000000001` is no power edi draws; a column the loop names twice, in either spelling, is refused. A block declares each name once, as an item or a loop
+   Real pdCIF types it (`1.0` is power 1), compared exactly, so `1.00000000000000001` is no power edi draws; a column the loop names twice, in either spelling, is refused, and so is a column pdCIF does not give the loop
+   (its id, the diffractogram's id and the coefficient's uncertainty are read, the uncertainty as a number). A block declares each name once, as an item or a loop
    column, two spellings of one item (a name and its alias) counting as one, checked on its own text before any loop
    is mapped. A CIF 2.0 file keeps its heading first, so its lists read as they did. An
    item named twice is refused before an unset occurrence could be dropped. A CIF block must name `_peak.type` and state every resolution term its
