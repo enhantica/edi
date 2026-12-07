@@ -89,46 +89,67 @@ void sample_terms(Bank& bank) {
 struct Items {
     std::map<std::string, std::string> values;
     std::map<std::string, std::size_t> lines;
+    std::map<std::string, double> numbers;  // every numeric item, read when the section is framed (typed())
+    std::string type;
     std::string error;  // the first line of the section that does not frame as items: the bank is refused with it
 };
 
+// The items each Type reads. Source, Diff-type and InstrName are free text and Type a word; every other item is a
+// number to GSAS-II (Bank included, which bank_number reads).
+const std::set<std::string>& cw_keys() {
+    static const std::set<std::string> keys{"Type", "Bank", "Source", "Lam", "Lam1", "Lam2", "I(L2)/I(L1)", "Zero",
+                                            "Polariz.", "Azimuth", "U", "V", "W", "X", "Y", "Z", "SH/L",
+                                            "Diff-type", "Gonio.radius", "InstrName"};
+    return keys;
+}
+const std::set<std::string>& tof_keys() {
+    static const std::set<std::string> keys{"Type", "Bank", "fltPath", "2-theta", "difC", "difA", "difB", "Zero",
+                                            "alpha", "beta-0", "beta-1", "beta-q", "sig-0", "sig-1", "sig-2",
+                                            "sig-q", "X", "Y", "Z", "Azimuth", "Diff-type", "InstrName"};
+    return keys;
+}
+bool text_item(const std::string& key) {
+    return key == "Type" || key == "Bank" || key == "Source" || key == "Diff-type" || key == "InstrName";
+}
+
+// A section's items typed, before any bank is built: its Type is one edi reads, every item is one that Type has,
+// and every numeric item is a number by Python's float(), whether or not the profile uses it (GSAS-II computes with
+// Gonio.radius, fltPath and Azimuth too). Returns why the section does not type, with its line, or nothing.
+std::optional<std::pair<std::string, std::size_t>> typed(Items& items, std::size_t at) {
+    const auto line_of = [&](const std::string& key) { return items.lines.contains(key) ? items.lines.at(key) : at; };
+    if (!items.values.contains("Type")) return std::pair{std::string("the bank has no Type item"), at};
+    items.type = items.values.at("Type");
+    if (items.type != "PXC" && items.type != "PNC" && items.type != "PNT") {
+        return std::pair{"Type " + items.type + " is not read (PXC, PNC and PNT are)", line_of("Type")};
+    }
+    const bool tof = items.type == "PNT";
+    for (const auto& [key, text] : items.values) {
+        if (!(tof ? tof_keys() : cw_keys()).contains(key)) return std::pair{"unknown " + items.type + " item " + key, line_of(key)};
+    }
+    for (const auto& [key, text] : items.values) {
+        if (text_item(key)) continue;
+        const auto read = scan_number(text, Grammar::python);
+        if (!read) return std::pair{key + " '" + text + "' is not a number", line_of(key)};
+        items.numbers[key] = read->value;
+    }
+    return std::nullopt;
+}
+
 Bank instprm_bank(const Source& file, const Items& items, std::size_t at) {
     if (!items.error.empty()) throw IoError(items.error);
-    const auto has = [&](const std::string& key) { return items.values.contains(key); };
-    const auto line_of = [&](const std::string& key) { return has(key) ? items.lines.at(key) : at; };
-    // An item's value, read as GSAS-II reads one: float() or it is not a number (GSAS-II would keep it as text and
-    // compute with it), an empty value included.
-    const auto decoded = [&](const std::string& key) {
-        if (!items.values.contains(key)) return Decoded{};
-        const auto read = scan_number(items.values.at(key), Grammar::python);
-        if (!read) file.fail(key + " '" + items.values.at(key) + "' is not a number", line_of(key));
-        return Decoded{Decoded::Kind::value, read->value};
-    };
-    const auto given = [&](const std::string& key) { return decoded(key).known(); };
+    const auto has = [&](const std::string& key) { return items.numbers.contains(key); };
+    const auto line_of = [&](const std::string& key) { return items.lines.contains(key) ? items.lines.at(key) : at; };
+    const auto given = [&](const std::string& key) { return has(key); };
     const auto value = [&](const std::string& key, std::optional<double> otherwise = std::nullopt) {
-        const Decoded read = decoded(key);
-        if (read.known()) return read.number;
+        if (has(key)) return items.numbers.at(key);
         if (otherwise) return *otherwise;
-        file.fail("the bank has no number for " + key + (has(key) ? " (its value is missing)" : ""), line_of(key));
+        file.fail("the bank has no number for " + key, line_of(key));
     };
     const auto zero = [&](const std::string& key) {
         if (value(key, 0.) != 0.) file.fail("a non-zero " + key + " is not read", line_of(key));
     };
-    if (!has("Type")) file.fail("the bank has no Type item", at);
-    const std::string type = items.values.at("Type");
-    static const std::set<std::string> cw_keys{"Type", "Bank", "Source", "Lam", "Lam1", "Lam2", "I(L2)/I(L1)", "Zero",
-                                               "Polariz.", "Azimuth", "U", "V", "W", "X", "Y", "Z", "SH/L",
-                                               "Diff-type", "Gonio.radius", "InstrName"};
-    static const std::set<std::string> tof_keys{"Type", "Bank", "fltPath", "2-theta", "difC", "difA", "difB", "Zero",
-                                                "alpha", "beta-0", "beta-1", "beta-q", "sig-0", "sig-1", "sig-2",
-                                                "sig-q", "X", "Y", "Z", "Azimuth", "Diff-type", "InstrName"};
-    if (type != "PXC" && type != "PNC" && type != "PNT") {
-        file.fail("Type " + type + " is not read (PXC, PNC and PNT are)", line_of("Type"));
-    }
+    const std::string& type = items.type;
     const bool tof = type == "PNT";
-    for (const auto& [key, text] : items.values) {
-        if (!(tof ? tof_keys : cw_keys).contains(key)) file.fail("unknown " + type + " item " + key, items.lines.at(key));
-    }
     Bank bank;
     if (tof) {
         zero("difB");
@@ -163,7 +184,7 @@ Bank instprm_bank(const Source& file, const Items& items, std::size_t at) {
     // GSAS-II's SH/L is the sum of two equal apertures (edi's `.gpx` import, ADR-0097).
     cw_widths(bank, value("U"), value("V"), value("W"), value("X"), value("Y"), value("Z", 0.), sh_l / 2., sh_l / 2.,
               given("Z"));
-    // A doublet is a second wavelength the file gives: `Lam2:?` names none, and the bank reads its one line.
+    // A doublet is a second wavelength the file gives; without one the bank reads its one line.
     if (given("Lam2")) {
         if (!xray) file.fail("a neutron bank has one wavelength", line_of("Lam2"));
         bank.item("_instrument.setup_wavelength", value("Lam1"));
@@ -543,6 +564,14 @@ InstrumentFile read_instprm(const std::string& path) {
             continue;
         }
         if (!banked) names[k] = *number;
+    }
+    // Every section is typed before any bank is built from it.
+    for (auto& [items, at] : sections) {
+        if (!items.error.empty()) continue;
+        if (const auto refusal = typed(items, at)) {
+            if (!banked) file.fail(refusal->first, refusal->second);
+            items.error = file.path + ":" + std::to_string(refusal->second + 1) + ": " + refusal->first;
+        }
     }
     std::vector<Bank> banks;
     for (std::size_t k = 0; k < sections.size(); ++k) {
