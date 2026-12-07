@@ -96,6 +96,8 @@ struct Items {
 
 // The items each Type reads. Source, Diff-type and InstrName are free text and Type a word; every other item is a
 // number to GSAS-II (Bank included, which bank_number reads).
+// The items a section of each Type may hold: the instrument's, then the sample items GSAS-II's WriteInstprm adds
+// whatever the Type (Diff-type, Gonio. radius, InstrName), which its reader takes without their spaces.
 const std::set<std::string>& cw_keys() {
     static const std::set<std::string> keys{"Type", "Bank", "Source", "Lam", "Lam1", "Lam2", "I(L2)/I(L1)", "Zero",
                                             "Polariz.", "Azimuth", "U", "V", "W", "X", "Y", "Z", "SH/L",
@@ -105,7 +107,8 @@ const std::set<std::string>& cw_keys() {
 const std::set<std::string>& tof_keys() {
     static const std::set<std::string> keys{"Type", "Bank", "fltPath", "2-theta", "difC", "difA", "difB", "Zero",
                                             "alpha", "beta-0", "beta-1", "beta-q", "sig-0", "sig-1", "sig-2",
-                                            "sig-q", "X", "Y", "Z", "Azimuth", "Diff-type", "InstrName"};
+                                            "sig-q", "X", "Y", "Z", "Azimuth", "Diff-type", "Gonio.radius",
+                                            "InstrName"};
     return keys;
 }
 bool text_item(const std::string& key) {
@@ -226,7 +229,7 @@ struct Records {
         return first == std::string::npos ? std::string() : column.substr(first);
     }
 
-    const std::pair<std::string, std::size_t>* find(int bank, const std::string& name) const {
+    static std::string key_of(int bank, const std::string& name) {
         std::ostringstream key;
         key << "INS";
         if (bank == 0) {
@@ -236,8 +239,20 @@ struct Records {
             key << bank;
         }
         key << name;
-        const auto found = by_key.find(key.str());
+        return key.str();
+    }
+    const std::pair<std::string, std::size_t>* find(int bank, const std::string& name) const {
+        const auto found = by_key.find(key_of(bank, name));
         return found == by_key.end() ? nullptr : &found->second;
+    }
+    // Every record of the bank whose name starts with `prefix`, by the rest of its name.
+    std::map<std::string, const std::pair<std::string, std::size_t>*> starting(int bank, const std::string& prefix) const {
+        std::map<std::string, const std::pair<std::string, std::size_t>*> out;
+        const std::string head = key_of(bank, prefix);
+        for (auto it = by_key.lower_bound(head); it != by_key.end() && it->first.starts_with(head); ++it) {
+            out.emplace(it->first.substr(head.size()), &it->second);
+        }
+        return out;
     }
 };
 
@@ -271,15 +286,18 @@ std::pair<int, Row> profile(const Source& file, const Records& records, int bank
     }
     const int type = static_cast<int>(numbers[0]);
     const auto terms = static_cast<std::size_t>(numbers[1]);
+    // Every coefficient row of the set the bank holds is read, in order: rows 1 to n, none missing, so no row is
+    // left unread. The rows hold the stated terms, the last padded with zeros.
+    const auto rows = records.starting(bank, "PRCF" + set);
     Row out;
-    std::size_t rows = 0;
-    for (int k = 1; out.size() < terms; ++k) {
-        ++rows;
-        const auto* line = records.find(bank, "PRCF" + set + std::to_string(k));
-        if (line == nullptr) {
-            file.fail("profile " + std::to_string(type) + " of bank " + std::to_string(bank) + " states " +
-                          std::to_string(terms) + " terms and holds " + std::to_string(out.size()),
-                      header->second);
+    std::size_t k = 0;
+    for (const auto& [index, line] : rows) {
+        if (index == " ") continue;  // the set's header, read above
+        ++k;
+        if (index != std::to_string(k)) {
+            file.fail("the PRCF" + set + index + " row of bank " + std::to_string(bank) + " stands without row " +
+                          std::to_string(k),
+                      line->second);
         }
         // Some files label each coefficient (`GU 1.163 GV -0.126`): then every value follows its label, and a word
         // that is neither is refused, never skipped.
@@ -299,13 +317,10 @@ std::pair<int, Row> profile(const Source& file, const Records& records, int bank
         const Row values = file.numbers(fields, 0, line->second);
         out.insert(out.end(), values.begin(), values.end());
     }
-    // A coefficient row past the stated count is read too: its values must be numbers, and zeros like a padded row.
-    for (std::size_t k = 1;; ++k) {
-        const auto* line = records.find(bank, "PRCF" + set + std::to_string(k));
-        if (line == nullptr) break;
-        if (k <= rows) continue;
-        const Row values = file.numbers(python_split(line->first), 0, line->second);
-        out.insert(out.end(), values.begin(), values.end());
+    if (out.size() < terms) {
+        file.fail("profile " + std::to_string(type) + " of bank " + std::to_string(bank) + " states " +
+                      std::to_string(terms) + " terms and holds " + std::to_string(out.size()),
+                  header->second);
     }
     // A record's last line may pad its row: past the stated count only zeros.
     for (std::size_t k = terms; k < out.size(); ++k) {
@@ -343,6 +358,21 @@ Bank prm_bank(const Source& file, const Records& records, const std::string& hty
     const auto* icons = records.find(index, " ICONS");
     if (icons == nullptr) file.fail("bank " + std::to_string(index) + " has no ICONS record", 0);
     records.check(file, index);
+    // Every record GSAS-II reads is read here (GSASIIfiles.SetPowderInstParms): IRAD is int(), INAME free text, the
+    // TOF FPATH1's first value a number. A record it never reads (I HEAD, I ITYP, FPATH2, a second profile set)
+    // states nothing to either reader.
+    if (const auto* irad = records.find(index, " IRAD ")) {
+        if (!scan_number(irad->first, Grammar::python, true)) {
+            file.fail("IRAD '" + python_strip(irad->first) + "' is not a whole number", irad->second);
+        }
+    }
+    if (htype[2] == 'T') {
+        if (const auto* fpath = records.find(0, "FPATH1")) {
+            const auto values = python_split(fpath->first);
+            if (values.empty()) file.fail("FPATH1 states no flight path", fpath->second);
+            file.numbers({values.front()}, 0, fpath->second);
+        }
+    }
     const std::size_t at = icons->second;
     Bank bank;
     const auto [type, terms] = profile(file, records, index, at);
@@ -436,9 +466,10 @@ Bank prm_bank(const Source& file, const Records& records, const std::string& hty
     }
     // A blank ZERO leaves the experiment's own (an offset); ICONS gives it in centidegrees.
     if (zero.known()) bank.item("_instrument.calib_twotheta_offset", zero.number / 100.);
+    // GSAS-II reads DETAZM in either probe's CW branch.
+    const double azimuth = detector_azimuth(file, records, index);
     if (xray) {
         if (ipola != 0.) file.fail("IPOLA " + number(ipola) + " is not read (0, a polarization fraction, is)", at);
-        const double azimuth = detector_azimuth(file, records, index);
         // A blank POLA states no polarization; GSAS states no monochromator angle (setup items).
         if (pola.known()) {
             bank.item("_instrument.setup_polarization_coefficient", polarization_coefficient(pola.number, azimuth));
