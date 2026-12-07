@@ -141,6 +141,7 @@ without computing any of them itself.
   name, type, site, amplitude As and its s.u. The tooltip carries the full ISODISTORT name. Editing or fitting
   an amplitude moves the moments through the basis, and the 3D view follows them. A structure built from the
   magnetic dialog carries crysta's canonical basis. An imported ISODISTORT file keeps its own when crysta accepts it.
+  Structure and Analysis both take the irrep, direction and short name from the mode label in that basis.
 - **Mode-based structures.** The Structures table's read-only Type reads Mode-based for a structure with an
   admitted magnetic, displacive, occupancy or strain family. An Atom-based structure has editable atom sites and
   moments and shows no mode groups or amplitude rows. Mode-based structures show their sites and moments greyed

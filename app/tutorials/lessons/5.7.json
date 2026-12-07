@@ -33,7 +33,7 @@
         },
         {
           "title": "Read the symmetry modes",
-          "text": "**Symmetry modes** lists the magnetic modes of the parent group Pnma, grouped by irrep: mY1 and mGM4-. Each mode's **Amplitude** is its size in μB. The moments of the sites follow from these amplitudes.",
+          "text": "**Symmetry modes** lists the magnetic modes of the parent group Pnma, grouped by irrep and direction. Find **m2(a)** under **mY1 (a)**. Its **Amplitude** starts at 14.21 μB.",
           "page": "structure",
           "target": "symmetryModes.list",
           "tab": "basic"
@@ -77,7 +77,7 @@
         },
         {
           "title": "Read the fitted amplitude of mode 2",
-          "text": "The amplitude of mode 2 is about 14.23 μB. FullProf gives 14.21 μB with an s.u. of 0.85 μB in the same convention, so the two agree. Next is lesson 6.1, Two phases in one pattern.",
+          "text": "Find **mY1 (a) m2(a)** in the **Parameters** table. Its fitted amplitude is about 14.23 μB. FullProf gives 14.21 μB with an s.u. of 0.85 μB. Next is lesson 6.1, Two phases in one pattern.",
           "page": "analysis",
           "target": "parameters.value@iso_magneticmode.2.value",
           "tab": "basic"

@@ -934,14 +934,6 @@ QString AtomSiteMomentListModel::setComponent(int row, const QString& form, int 
 
 // ---- PropagationVectorListModel -----------------------------------------------------------------
 
-namespace {
-// The short mode name: what follows the site in ISODISTORT's grammar (`Pnma[0,0,0]mGM1+(a)[Co1:a:mag]m1(a)` → `m1(a)`).
-QString short_mode_name(const std::string& name) {
-    const std::size_t at = name.rfind(']');
-    return QString::fromStdString(at == std::string::npos ? name : name.substr(at + 1));
-}
-}  // namespace
-
 SymmetryModeListModel::SymmetryModeListModel(edi::Structure& structure, ProjectEditor& editor,
                                              QObject* parent)
     : RowTableModel({"kind", "mode", "fullName", "irrep", "direction", "k", "site", "primary",
@@ -994,7 +986,7 @@ void SymmetryModeListModel::sync() {
                 continue;
             }
             rows.append({reinterpret_cast<const void*>(key++),
-                         {QStringLiteral("mode"), short_mode_name(mode.name),
+                         {QStringLiteral("mode"), QString::fromStdString(mode.short_name),
                           QString::fromStdString(mode.name), QString::fromStdString(mode.irrep),
                           QString::fromStdString(mode.direction), QString::fromStdString(mode.k),
                           QString::fromStdString(mode.orbit), mode.primary, mode.amplitude_as,

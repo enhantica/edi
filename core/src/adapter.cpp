@@ -2385,7 +2385,8 @@ namespace {
 // ISODISTORT's mode label, `Pm-3m[1/2,0,1/2]M5+(a)[O1:d]d1(a)` or `Pm-3m[0,0,0]GM3+(a,0)strain(a)`: the parent, the k
 // point in brackets, the irrep, its direction in parentheses, the site in brackets (none for strain), the short name.
 // A label of another shape keeps the whole label as its short name.
-void split_mode_label(DistortionModeRow& row) {
+template <class Row>
+void split_mode_label(Row& row) {
     row.short_name = row.label;
     const std::size_t k_end = row.label.find(']');
     const std::size_t open = k_end == std::string::npos ? k_end : row.label.find('(', k_end);
@@ -12539,6 +12540,28 @@ std::vector<std::string> magnetic_star_arms(const Structure& parent, const std::
     return crysta::star_of(crysta::symmetry_group(to_crysta_structure(parent)), k);
 }
 
+std::vector<MagneticModeLabel> magnetic_mode_labels(const Structure& structure) {
+    std::vector<MagneticModeLabel> out;
+    for (const crysta::KeptDeclaration& declaration : structure.magnetic->kept_iso) {
+        const auto& names = declaration.names;
+        const auto id = std::find(names.begin(), names.end(), "_iso_magneticmode_ID");
+        const auto label = std::find(names.begin(), names.end(), "_iso_magneticmode_label");
+        if (!declaration.loop || id == names.end() || label == names.end()) continue;
+        const auto id_column = static_cast<std::size_t>(id - names.begin());
+        const auto label_column = static_cast<std::size_t>(label - names.begin());
+        out.reserve(declaration.rows.size());
+        for (const auto& cells : declaration.rows) {
+            MagneticModeLabel row;
+            row.number = crysta::kept_token_value(cells.at(id_column)).value;
+            row.label = crysta::kept_token_value(cells.at(label_column)).value;
+            split_mode_label(row);
+            out.push_back(std::move(row));
+        }
+        break;
+    }
+    return out;
+}
+
 std::vector<SymmetryModeRow> symmetry_modes(const Structure& structure) {
     const crysta::SymmetryModes modes = crysta::magnetic_modes(to_crysta_structure(structure));
     std::vector<SymmetryModeRow> out;
@@ -12549,8 +12572,14 @@ std::vector<SymmetryModeRow> symmetry_modes(const Structure& structure) {
             k.clear();
             for (const std::string& sector : mode.support) k += (k.empty() ? "" : "; ") + sector;
         }
-        out.push_back({mode.name, mode.irrep, mode.direction, k, mode.orbit, mode.primary,
-                       mode.amplitude_as, mode.amplitude_ap, mode.uncertainty_as, mode.norm});
+        MagneticModeLabel label;
+        label.label = mode.name;
+        label.irrep = mode.irrep;
+        label.direction = mode.direction;
+        split_mode_label(label);
+        out.push_back({mode.name, std::move(label.irrep), std::move(label.direction), k,
+                       mode.orbit, mode.primary, mode.amplitude_as, mode.amplitude_ap,
+                       mode.uncertainty_as, mode.norm, std::move(label.short_name)});
     }
     return out;
 }
