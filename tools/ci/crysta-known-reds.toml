@@ -184,13 +184,6 @@ expires = 2026-12-13
 platforms = ["Linux"]
 
 [[test]]
-nodeid = "tests/system/py/test_c11_t48_removed_source_references.py::test_c11_t48_removed_paths_have_no_static_product_source_references"
-owner = "slot B"
-reason = "Same AssertionError observed before the current Crysta pin."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
 nodeid = "tests/system/py/test_c34_t26_uncomputed.py::test_uncomputed_save_is_byte_identical_to_fork_point_and_idempotent[ncaf-wish-3bank-s5]"
 owner = "slot B"
 reason = "Same AssertionError observed before the current Crysta pin."
