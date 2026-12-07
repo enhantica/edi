@@ -46,6 +46,7 @@ AppDialog {
         Repeater {
             model: dialog.entries
             delegate: EaElements.Label {
+                id: structureLabel
                 required property var modelData
                 required property int index
                 width: column.width
@@ -58,7 +59,7 @@ AppDialog {
                 }
                 EaElements.ToolTip {
                     text: qsTr("full order: this group has no order parameter to keep, so every mode is kept")
-                    requested: hover.hovered && modelData.fullOrder
+                    requested: hover.hovered && structureLabel.modelData.fullOrder
                 }
             }
         }
