@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-07T04:24:58Z
+# measured_utc = 2026-12-07T14:05:49Z
 #
-# Recorded from: carried measurements from both branches
-# Collected tests: 276149; with a reported duration: 94864
+# Recorded from: carried bank and isolated published-structure witnesses
+# Collected tests: 276153; with a reported duration: 94865
 # Module-scoped fixture costs recorded: 244
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 276130
+# inventory_python = 276134
 # inventory_cpp = 19
-# inventory_measured = 197052
-# inventory_unmeasured = 79097
+# inventory_measured = 197053
+# inventory_unmeasured = 79100
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94222
+# inventory_pr_python = 94226
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -266747,6 +266747,10 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_public_save_boundary.py::test
 UNMEASURED:failed-in-this-run	tests/system/py/test_public_save_boundary.py::test_public_delegate_cannot_borrow_a_pending_save_operation[generated-linked]
 UNMEASURED:failed-in-this-run	tests/system/py/test_public_save_boundary.py::test_public_delegate_cannot_borrow_a_pending_save_operation[whole-include]
 UNMEASURED:failed-in-this-run	tests/system/py/test_public_save_boundary.py::test_public_delegate_cannot_borrow_a_pending_save_operation[whole-linked]
+10.480	tests/system/py/test_published_same_star.py::test_published_selection_embeds_and_round_trips_in_edi[LaSrFeO4-published]
+UNMEASURED:failed-in-this-run	tests/system/py/test_published_same_star.py::test_published_selection_embeds_and_round_trips_in_edi[LaSrFeO4-selected]
+UNMEASURED:failed-in-this-run	tests/system/py/test_published_same_star.py::test_published_selection_embeds_and_round_trips_in_edi[USb-published]
+UNMEASURED:failed-in-this-run	tests/system/py/test_published_same_star.py::test_published_selection_embeds_and_round_trips_in_edi[USb-selected]
 0.000	tests/system/py/test_pytest_child_environment.py::test_parent_options_do_not_reach_nested_pytest[basetemp]
 0.000	tests/system/py/test_pytest_child_environment.py::test_parent_options_do_not_reach_nested_pytest[keyword]
 0.000	tests/system/py/test_pytest_child_environment.py::test_parent_options_do_not_reach_nested_pytest[marker]
