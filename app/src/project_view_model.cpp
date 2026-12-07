@@ -3501,9 +3501,24 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
                 copyRoot = freshRoot;
             }
         }
-        const auto dropFresh = qScopeGuard([&freshRoot] {
-            if (!freshRoot.empty()) edi::remove_archive_directory(freshRoot);
-        });
+        // What this load writes before it is published belongs to the load: removed unless the project takes it, when
+        // the plan is refused, cancelled or replaced as well as when reading fails here.
+        struct Staged {
+            std::string root;    // a working folder made for this load
+            std::string folder;  // the copy's folder inside an existing one
+            bool kept = false;
+            Staged() = default;
+            Staged(const Staged&) = delete;
+            Staged& operator=(const Staged&) = delete;
+            ~Staged() {
+                if (kept) return;
+                std::error_code ec;
+                if (!root.empty()) edi::remove_archive_directory(root);
+                else if (!folder.empty()) std::filesystem::remove_all(folder, ec);
+            }
+        };
+        const auto staged = std::make_shared<Staged>();
+        staged->root = freshRoot;
         QString scanFolder = QStringLiteral("scans/") + QString::fromStdString(source.name.value());
         if (!copyRoot.empty()) {
             const QDir root(QString::fromStdString(copyRoot));
@@ -3521,6 +3536,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
                 // download keeps the digest its link was checked against.
                 const std::filesystem::path folder = std::filesystem::path(copyRoot) / scanFolder.toStdString();
                 const std::string leaf = std::filesystem::path(path).filename().string();
+                if (staged->root.empty()) staged->folder = folder.string();
                 std::filesystem::create_directories(folder);
                 std::filesystem::copy_file(path, folder / leaf, std::filesystem::copy_options::overwrite_existing);
                 if (!origins.isEmpty()) read.experiment.data_digest = origins.front().digest.toStdString();
@@ -3556,9 +3572,9 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         }
         const auto count = static_cast<qlonglong>(series->points());
         const QString name = fileName(files.front());
-        freshRoot.clear();  // the project now keeps it
         return stage(std::move(next), {0}, {path},
-                     [this, self, count, name] {
+                     [this, self, count, name, staged] {
+                         staged->kept = true;  // published: the project reads its copy there
                          if (self && !retired_) qCInfo(lcApp, "%lld patterns linked as a series from %s", count, qPrintable(name));
                      },
                      nullptr);
