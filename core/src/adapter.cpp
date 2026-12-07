@@ -504,15 +504,30 @@ void check_magnetic_operations(const Structure& structure, const std::string& wh
 }
 
 namespace {
+Project* project_holding(const Structure& structure);
+
+bool has_declared_modes(const Structure& structure) {
+    return std::ranges::any_of(structure.magnetic->kept_iso, [](const auto& declaration) {
+        const auto id_tag = crysta::IsoMagneticModeCategory::cif[1];
+        return std::ranges::find(declaration.names, id_tag) != declaration.names.end();
+    });
+}
+
 bool has_kept_modes(const Structure& structure) {
-    return !structure.magnetic->mode_family_refused &&
-           std::ranges::any_of(structure.magnetic->kept_iso, [](const auto& declaration) {
-               const auto id_tag = crysta::IsoMagneticModeCategory::cif[1];
-               return std::ranges::find(declaration.names, id_tag) != declaration.names.end();
-           });
+    return !structure.magnetic->mode_family_refused && has_declared_modes(structure);
 }
 
 bool same_mode_inputs(const Structure& before, const Structure& after) {
+    const auto& a = *before.magnetic;
+    const auto& b = *after.magnetic;
+    if (a.kept_iso != b.kept_iso || a.operations != b.operations || a.centerings != b.centerings ||
+        a.parent != b.parent || a.transforms != b.transforms || a.propagation_vectors != b.propagation_vectors ||
+        a.space_group_declared != b.space_group_declared ||
+        before.space_group.name_h_m.value() != after.space_group.name_h_m.value() ||
+        before.space_group.coord_system_code.value() != after.space_group.coord_system_code.value() ||
+        before.space_group.it_number != after.space_group.it_number) {
+        return false;
+    }
     const auto same_parameter = [](const Parameter& a, const Parameter& b) {
         const auto su_a = a.uncertainty.get();
         const auto su_b = b.uncertainty.get();
@@ -537,45 +552,116 @@ bool same_mode_inputs(const Structure& before, const Structure& after) {
            });
 }
 
-std::string mode_amplitude_refusal(const Project& project, const Project& trial) {
-    if (!std::ranges::any_of(trial.structures, [](const auto& structure) { return has_kept_modes(*structure); })) {
-        return {};
-    }
-    // Complete both sides so a pre-existing relation or a symmetry completion cannot look like the edit.
-    Project baseline = project;
-    const auto& before = apply_relations(baseline) ? baseline.structures : project.structures;
-    for (std::size_t i = 0; i < trial.structures.size(); ++i) {
-        const auto& structure = trial.structures[i];
-        if (!has_kept_modes(*structure) || same_mode_inputs(*before[i], *structure)) continue;
-        try {
-            const crysta::Structure engine = to_crysta_structure(*structure);
-            const auto amplitudes = crysta::symmetry_mode_values(engine).amplitudes;
+bool same_relation_declarations(const Project& before, const Project& trial) {
+    return std::ranges::equal(before.aliases, trial.aliases, [](const auto& a, const auto& b) {
+        return a->id.value() == b->id.value() &&
+               a->parameter_unique_name.value() == b->parameter_unique_name.value();
+    }) && std::ranges::equal(before.constraints, trial.constraints, [](const auto& a, const auto& b) {
+        return a->id.value() == b->id.value() && a->expression.value() == b->expression.value() &&
+               a->enabled.get() == b->enabled.get();
+    });
+}
+
+std::string structure_mode_refusal(const Project& project, const Structure& structure, bool check_live) {
+    try {
+        if (check_live) {
+            const auto amplitudes = crysta::symmetry_mode_values(to_crysta_structure(structure)).amplitudes;
             if (std::ranges::any_of(amplitudes, [](const auto& mode) {
                     return !std::isfinite(mode.second) || std::abs(mode.second) > crysta::kMaxAmplitude;
                 })) {
                 return "This edit would put a magnetic mode amplitude outside the file limit of ±" +
                        std::to_string(static_cast<int>(crysta::kMaxAmplitude)) + " μB";
             }
-            // The writer derives amplitudes again from the moments as written. Check that
-            // spelling too, since rounding a moment can cross the reader's limit.
-            const auto saved = block_edi_text(trial, BlockKind::STRUCTURE, structure->name.value());
-            if (!has_kept_modes(structure_from_edi_text(saved))) {
-                return "The magnetic mode family would not reopen with the moment rounded for saving";
+        }
+        // The writer derives amplitudes again from the moments as written (ADR-0078).
+        const auto saved = block_edi_text(project, BlockKind::STRUCTURE, structure.name.value());
+        if (!has_kept_modes(structure_from_edi_text(saved))) {
+            return "The magnetic mode family would not reopen with the moment rounded for saving";
+        }
+    } catch (const std::exception& error) {
+        return std::string("The edited magnetic mode family cannot be saved: ") + error.what();
+    }
+    return {};
+}
+
+std::string mode_amplitude_refusal(const Project* project, const Project& trial) {
+    std::optional<Project> baseline;
+    const Project* before = project;
+    if (project != nullptr && detail::has_magnetic_mode_families(*project)) {
+        // Compare both sides after relation completion (ADR-0078).
+        baseline.emplace(*project);
+        if (apply_relations(*baseline)) before = &*baseline;
+    }
+    for (const auto& structure : trial.structures) {
+        const Structure* previous = nullptr;
+        if (before != nullptr) {
+            const auto found = std::ranges::find_if(before->structures, [&](const auto& candidate) {
+                return candidate->name.value() == structure->name.value();
+            });
+            if (found != before->structures.end()) previous = found->get();
+        }
+        if (!has_kept_modes(*structure)) {
+            if (previous != nullptr && has_kept_modes(*previous) && has_declared_modes(*structure)) {
+                return "This edit would make the imported magnetic mode family unreadable";
             }
-        } catch (const std::exception& error) {
-            return std::string("The edited magnetic mode family cannot be saved: ") + error.what();
+            continue;
+        }
+        const bool same_inputs = previous != nullptr && has_kept_modes(*previous) &&
+                                 same_mode_inputs(*previous, *structure);
+        if (same_inputs && same_relation_declarations(*before, trial)) continue;
+        const std::string refusal = structure_mode_refusal(trial, *structure, project != nullptr && !same_inputs);
+        if (!refusal.empty()) {
+            // A new tie can change the file's precision at the same live value (ADR-0078).
+            if (!same_inputs || structure_mode_refusal(*before, *previous, false).empty()) return refusal;
         }
     }
     return {};
 }
 }  // namespace
 
-void detail::check_moment_value_writes(Project& project, const std::vector<std::pair<Parameter*, double>>& writes) {
-    if (!std::ranges::any_of(writes, [](const auto& write) {
-            const ParameterSpec* spec = write.first->spec;
-            return spec != nullptr && std::string_view(spec->category) == "atom_site_moment";
-        }) ||
-        !std::ranges::any_of(project.structures, [](const auto& structure) { return has_kept_modes(*structure); })) {
+bool detail::has_magnetic_mode_families(const Project& project) {
+    return std::ranges::any_of(project.structures, [](const auto& structure) { return has_kept_modes(*structure); });
+}
+
+void detail::check_mode_amplitude_edit(const Project& project, const Project& trial) {
+    if (!has_magnetic_mode_families(project) && !has_magnetic_mode_families(trial)) return;
+    if (const std::string refusal = mode_amplitude_refusal(&project, trial); !refusal.empty()) {
+        throw std::invalid_argument(refusal);
+    }
+}
+
+void detail::check_mode_amplitude_save(const Project& project) {
+    if (!has_magnetic_mode_families(project)) return;
+    if (const std::string refusal = mode_amplitude_refusal(nullptr, project); !refusal.empty()) {
+        throw std::invalid_argument(refusal);
+    }
+}
+
+void detail::check_structure_mode_edit(const Structure& structure, const Structure& edited) {
+    if (const Project* project = project_holding(structure)) {
+        if (!has_kept_modes(edited) && !has_magnetic_mode_families(*project)) return;
+        Project trial = *project;
+        for (auto& item : trial.structures) {
+            if (item->name.value() == structure.name.value()) {
+                *item = edited;
+                break;
+            }
+        }
+        (void)apply_relations(trial);
+        check_mode_amplitude_edit(*project, trial);
+    } else if (has_kept_modes(edited) || has_kept_modes(structure)) {
+        Project before;
+        before.structures.clear();
+        before.experiments.clear();
+        before.structures.push_back(structure);
+        Project trial = before;
+        *trial.structures.front() = edited;
+        check_mode_amplitude_edit(before, trial);
+    }
+}
+
+void detail::check_mode_value_writes(Project& project, const std::vector<std::pair<Parameter*, double>>& writes) {
+    if (writes.empty() || !has_magnetic_mode_families(project)) {
         return;
     }
     Project trial = project;
@@ -588,12 +674,8 @@ void detail::check_moment_value_writes(Project& project, const std::vector<std::
         }
         assign_value(*copied.at(static_cast<std::size_t>(source - live.begin())).parameter, value);
     }
-    if (!apply_relations(trial)) {
-        throw std::invalid_argument("The constraints cannot hold with this value");
-    }
-    if (const std::string refusal = mode_amplitude_refusal(project, trial); !refusal.empty()) {
-        throw std::invalid_argument(refusal);
-    }
+    (void)apply_relations(trial);
+    check_mode_amplitude_edit(project, trial);
 }
 
 MomentEdit moment_edit(const Project& project, const Structure& s, const AtomSiteMoment& moment,
@@ -725,7 +807,7 @@ MomentEdit moment_edit(const Project& project, const Structure& s, const AtomSit
                                    : std::string("A constraint on this moment or its cell does not allow this edit");
         return out;
     }
-    out.refusal = mode_amplitude_refusal(project, trial);
+    if (detail::has_magnetic_mode_families(project)) out.refusal = mode_amplitude_refusal(&project, trial);
     if (out.refusal.empty()) {
         out.writes = std::move(writes);
     }
@@ -1542,6 +1624,7 @@ static void set_propagation_vectors_checked(Structure& s, std::vector<std::pair<
             throw std::invalid_argument(std::string(error.what()) + "; " + crysta::kMagneticAnalysisRoutes);
         }
     }
+    detail::check_structure_mode_edit(s, trial);
     s = trial;  // Structure assigns by copy
     rekey_extracted_intensities(s);
 }
@@ -1663,6 +1746,7 @@ void set_magnetic_symmetry(Structure& s, std::vector<std::pair<std::string, std:
     }
     if (trial.magnetic->operations.empty()) check_magnetic_acceptance(trial);
     complete_atom_site_moments(trial);  // crysta's one completion (ADR-0137 B8); a refusal keeps the prior model
+    if (project_holding(s) != nullptr) detail::check_structure_mode_edit(s, trial);
     s = trial;                          // Structure assigns by copy
     rekey_extracted_intensities(s);
 }
@@ -1767,6 +1851,7 @@ static void set_magnetic_space_group_checked(Structure& s, const std::string& nu
     set_magnetic_symmetry(trial, numbered(elements), numbered({"x,y,z,+1"}), name);
     // The checked, completed proposal is what is published.
     adopt_completed_structure(trial, crysta::admit_magnetic_edit(to_crysta_structure(s), to_crysta_structure(trial)));
+    detail::check_structure_mode_edit(s, trial);
     s = trial;  // Structure assigns by copy
     rekey_extracted_intensities(s);
 }
@@ -2361,6 +2446,7 @@ void set_structure_magnetic(Structure& s, bool magnetic) {
             if (!transform.empty()) description.transforms = {{"1", crysta::MagneticTransform{transform, "BNS"}}};
         });
         set_magnetic_symmetry(trial, std::move(operations), std::move(centerings), name);
+        detail::check_structure_mode_edit(s, trial);
         s = trial;  // Structure assigns by copy
         rekey_extracted_intensities(s);
         return;
@@ -2386,6 +2472,7 @@ void set_structure_magnetic(Structure& s, bool magnetic) {
     trial.magnetic.modify([](MagneticDescription& description) { description = MagneticDescription{}; });
     while (!trial.atom_site_moment.empty()) trial.atom_site_moment.erase_at(trial.atom_site_moment.size() - 1);
     while (!trial.magnetic_form_factors.empty()) trial.magnetic_form_factors.erase_at(trial.magnetic_form_factors.size() - 1);
+    detail::check_structure_mode_edit(s, trial);
     s = trial;  // Structure assigns by copy
     rekey_extracted_intensities(s);
 }
@@ -2530,6 +2617,7 @@ static void set_magnetic_setting_checked(Structure& s, const std::string& transf
                 for (std::size_t k = 0; k < 6; ++k) state(*components[k], done.adp[k]);
             }
         }
+        detail::check_structure_mode_edit(s, trial);
         s = trial;  // Structure assigns by copy
         return;
     }
@@ -2543,6 +2631,7 @@ static void set_magnetic_setting_checked(Structure& s, const std::string& transf
     // The same admission as a group pick (A10), on the whole proposal: the current structure against the trial in the
     // new setting with its new rows, the one that is published. The checked, completed proposal is what is published.
     adopt_completed_structure(trial, crysta::admit_magnetic_edit(to_crysta_structure(s), to_crysta_structure(trial)));
+    detail::check_structure_mode_edit(s, trial);
     s = trial;  // Structure assigns by copy
     rekey_extracted_intensities(s);
 }
