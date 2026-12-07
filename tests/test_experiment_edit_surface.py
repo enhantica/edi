@@ -462,7 +462,7 @@ def test_instrument_cli_lists_only_the_kept_operations():
 
 
 APP_CONTROLS = {
-    'ExperimentsGroup.qml': """
+    'Pages/Experiment/ExperimentsGroup.qml': """
         datasets.choice datasets.copy datasets.replaceScan datasets.scan datasets.separate
         datasets.series datasets.series.groups experiments.color.${row.index}
         experiments.create experiments.duplicate experiments.file.${row.index}
@@ -479,28 +479,31 @@ APP_CONTROLS = {
         experiments.remove.${row.index} experiments.row.${index}
         experiments.start.${row.index} experiments.template.${row.index} group.experiments
     """,
-    'ExperimentTypeGroup.qml': """
+    'Pages/Experiment/ExperimentTypeGroup.qml': """
         experimentType experimentType.beamMode experimentType.dimensionality
         experimentType.polarisation experimentType.radiationProbe
         experimentType.sampleForm experimentType.scatteringType
     """,
-    'DataStatusRows.qml': """
+    'Pages/Experiment/DataStatusRows.qml': """
         experiments.cancelReading experiments.collectionDataPending
         experiments.dataFileNotFound experiments.dataNotFound experiments.downloadData
         experiments.locateFile experiments.locateFolder experiments.readingData
         experiments.readingData.progress
     """,
-    'PeakGroup.qml': """
+    'Pages/Experiment/PeakGroup.qml': """
         peak.instrumentFile peak.instrumentLock peak.resolutionTable peak.type
     """,
-    'PeakExtrasGroup.qml': """
+    'Pages/Experiment/PeakExtrasGroup.qml': """
         peak.cutoff_fwhm peak.cutoff_fwhm.auto
+    """,
+    'Components/TextTab.qml': """
+        text.apply text.discard text.highlighter text.refusal text.show text.view
     """,
 }
 
 
 @pytest.mark.parametrize('qml_file', APP_CONTROLS)
 def test_experiment_app_control_inventory(qml_file):
-    source = (ROOT / 'app/qml/Pages/Experiment' / qml_file).read_text()
+    source = (ROOT / 'app/qml' / qml_file).read_text()
     controls = set(re.findall(r'objectName:\s*["`]([^"`]+)["`]', source))
     assert controls == set(APP_CONTROLS[qml_file].split())

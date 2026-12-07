@@ -111,7 +111,8 @@ background and the scale belong to the loaded data, in the order regions, backgr
    regions, the background, the scale, so each step uses the one before (the background is estimated without the
    excluded points, the scale after the background). Only then does the GUI thread publish, as one edit on the live
    project, the prepared experiments: `Edit::load_data` into the target, `add_experiments` for new ones,
-   `replace_project` for a scan or a series. Nothing is installed until the publication, so a refused option (an
+   `replace_project` for a scan or a series. A new series requires a template experiment without observations.
+   Nothing is installed until the publication, so a refused option (an
    essential value the Main tab would refuse, a region that ends before it starts, an estimate the engine refuses
    only says so) leaves the project and its history untouched; a project that moved between the plan and the
    publication (`revision`), or was saved to another folder meanwhile (`path`), refuses too, and the user loads

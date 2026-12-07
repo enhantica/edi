@@ -397,6 +397,8 @@ and `stepMaximum`.
   enabled only while the text differs from the block's; it applies the edit as opening a file holding it would: the
   project's files are saved to a scratch folder, the block's file replaced by the edit with the output categories it
   did not show added back, and the folder opened with every check an open runs (`edi::project_with_file_text`).
+  Text edits keep existing observation columns and data links. They also keep a calibrated profile and its terms,
+  and preserve locked values and refinement state. Use the instrument controls to Lock or Unlock.
   A refused edit changes nothing, stays in the view, and the reason shows under the controls. An applied edit
   replaces the project in one Undo step. Under Everything ✓ is disabled and its tooltip says to switch Show to
   Editable. Leaving an unapplied edit (another block, page or Show choice) asks "Discard changes?": Apply applies it

@@ -2735,6 +2735,10 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
     if (const QString refusal = editReadinessRefusal(false); !refusal.isEmpty()) return refuse(refusal);
     if (project_->experiments.size() != 1)
         return refuse(tr("A series of joint fits starts from a project of one experiment, its template"));
+    const auto& source = *project_->experiments[static_cast<std::size_t>(index)];
+    if (!edi::can_load_initial_measurements(source))
+        return refuse(tr("Experiment '%1' already holds measured data. Create a new experiment for a series of joint fits")
+                          .arg(QString::fromStdString(source.name.value())));
     QString folder;
     std::vector<std::string> names;
     QStringList paths;

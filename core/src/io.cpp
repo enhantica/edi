@@ -11,6 +11,7 @@
 #include "crysta/dictionary_items.hpp"
 #include "crysta/resolution_table.hpp"
 #include "edi/data_load.hpp"
+#include "edi/instrument_file.hpp"
 
 #include "edi/project_import.hpp"
 #include "utc_time.hpp"
@@ -6871,6 +6872,10 @@ class ScratchSave {
         const fs::path path = root_ / "project" / relative;
         fs::create_directories(path.parent_path());
         detail::replace_file((root_ / "project").string(), path.string(), text);
+        return load(on_warning);
+    }
+
+    Project load(const WarningSink& on_warning) const {
         // A refusal or a warning names the project's own file, never the scratch folder.
         const std::string folder = (root_ / "project").string() + "/";
         const auto local = [&folder](std::string message) {
@@ -6921,6 +6926,117 @@ std::vector<std::string> saved_file_order(const Project& project) {
     // The report's own settings and saved-report rows (ADR-0036 §7), when the project states any.
     files.emplace_back("reports/report.edi");
     return files;
+}
+
+// Compare two reads of the writer's representation so rounding on save does not look like a text edit.
+bool same_observations(const ExperimentBase& before, const ExperimentBase& after) {
+    if (std::tie(before.data_file, before.data_path, before.collection_id, before.data_digest) !=
+        std::tie(after.data_file, after.data_path, after.collection_id, after.data_digest)) {
+        return false;
+    }
+    if (!before.data_path.empty() || !before.collection_id.empty()) return true;
+    if (before.calculation_only != after.calculation_only ||
+        before.data.has_value() != after.data.has_value() ||
+        before.reflections.has_value() != after.reflections.has_value()) return false;
+    if (before.data) {
+        const auto fields = [](const PdDataBase& data) {
+            return std::tie(data.two_theta.get(), data.time_of_flight.get(),
+                            data.intensity_meas.get(), data.intensity_meas_su.get());
+        };
+        return fields(*before.data) == fields(*after.data);
+    }
+    const auto fields = [](const ReflnDataBase& data) {
+        return std::tie(data.index_h.get(), data.index_k.get(), data.index_l.get(),
+                        data.intensity_meas.get(), data.intensity_meas_su.get(), data.wavelength.get());
+    };
+    return !before.reflections || fields(*before.reflections) == fields(*after.reflections);
+}
+
+void protect_calibration(BraggPdExperiment& held, BraggPdExperiment& before, BraggPdExperiment& after) {
+    const auto refuse = [&](std::string_view item) {
+        throw IoError("Experiment '" + held.name + "' has a calibrated instrument; text cannot change " +
+                      std::string(item));
+    };
+    const auto laws = [](const BraggPdExperiment& experiment) {
+        return std::tie(experiment.peak.gauss_law, experiment.peak.lorentz_law,
+                        experiment.peak.resolution_kind, experiment.instrument.calib_d_to_tof_law);
+    };
+    if (effective_peak_type(before) != effective_peak_type(after) || laws(before) != laws(after))
+        refuse("the peak profile or calibration law");
+    const auto file_item = [](const auto& item) { return std::tie(item->tag.value(), item->value.value()); };
+    if (before.instrument_file_name != after.instrument_file_name ||
+        before.instrument_file_locked != after.instrument_file_locked ||
+        !std::ranges::equal(before.instrument_file_items, after.instrument_file_items, {}, file_item, file_item))
+        refuse("the instrument file or its lock; use the instrument controls");
+    const auto knot = [](const auto& row) {
+        return std::tuple(row->id.value(), row->two_theta.get(), row->d_spacing.get(),
+                          row->broad_gauss_fwhm.get(), row->broad_gauss_variance.get(),
+                          row->broad_lorentz_fwhm.get(), row->rise_alpha.get(),
+                          row->decay_beta.get(), row->centre_shift.get());
+    };
+    if (!std::ranges::equal(before.peak_table, after.peak_table, {}, knot, knot)) refuse("_peak_table");
+    after.peak_table = held.peak_table;
+
+    const auto parameters = [](BraggPdExperiment& experiment) {
+        std::map<std::string_view, Parameter*> by_tag;
+        for (Parameter* term : experiment.parameters()) {
+            if (term->spec && is_instrument_item(*term->spec) && !is_zero_offset_tag(term->spec->edi_names[0]))
+                by_tag.try_emplace(term->spec->edi_names[0], term);
+        }
+        return by_tag;
+    };
+    const auto fields = [](const Parameter& term) {
+        return std::tie(term.value.get(), term.uncertainty.get(), term.free.get(),
+                        term.start_value.get(), term.start_uncertainty.get());
+    };
+    const auto previous = parameters(before);
+    const auto edited = parameters(after);
+    for (const auto& [tag, term] : parameters(held)) {
+        const auto was = previous.find(tag);
+        if (was == previous.end()) continue;
+        const auto now = edited.find(tag);
+        if (now == edited.end()) refuse(tag);
+        if (!instrument_parameter_locked(held, *term)) continue;
+        if (fields(*was->second) != fields(*now->second)) refuse(tag);
+        std::tie(now->second->value, now->second->uncertainty, now->second->free,
+                 now->second->start_value, now->second->start_uncertainty) = fields(*term);
+    }
+    for (const auto& [tag, term] : edited) {
+        if (instrument_parameter_locked(held, *term) && !previous.contains(tag)) refuse(tag);
+    }
+}
+
+void protect_experiment_text_edits(const Project& held, Project& before, Project& after) {
+    // The Text tab checks block names before publishing the replacement.
+    if (held.experiments.size() != before.experiments.size() || held.experiments.size() != after.experiments.size())
+        return;
+    for (std::size_t i = 0; i < held.experiments.size(); ++i) {
+        auto& current = *held.experiments[i];
+        auto& original = *before.experiments[i];
+        auto& edited = *after.experiments[i];
+        if (current.name != edited.name) continue;
+        const auto type = [](const BraggPdExperiment& experiment) {
+            const auto& declared = experiment.experiment_type;
+            return std::tuple(declared.effective_sample_form(), experiment.effective_beam_mode(),
+                              declared.effective_radiation_probe(), declared.effective_scattering_type());
+        };
+        if (type(original) != type(edited)) {
+            if (const std::string refusal = experiment_type_refusal(current); !refusal.empty()) throw IoError(refusal);
+        }
+        if (!can_load_initial_measurements(current)) {
+            if (!same_observations(original, edited))
+                throw IoError("Experiment '" + current.name +
+                              "' already holds measured data. Create a new experiment to change its observations");
+            edited.data = current.data;
+            edited.reflections = current.reflections;
+            edited.calculation_only = current.calculation_only;
+            edited.data_file = current.data_file;
+            edited.data_path = current.data_path;
+            edited.collection_id = current.collection_id;
+            edited.data_digest = current.data_digest;
+        }
+        if (has_instrument_calibration(current)) protect_calibration(current, original, edited);
+    }
 }
 
 }  // namespace
@@ -7037,7 +7153,16 @@ Project project_with_file_text(const Project& project, const std::string& relati
         throw IoError("the project has no file " + relative);
     }
     const ScratchSave save(project);
+    std::optional<Project> before;
+    const bool protected_experiments = std::ranges::any_of(project.experiments, [](const auto& experiment) {
+            return !can_load_initial_measurements(*experiment) || has_instrument_calibration(*experiment);
+    });
+    if (protected_experiments && save.text(relative) != text) {
+        const SourcedWarningsScope quiet(nullptr);
+        before = save.load({});
+    }
     Project read = save.load_with(relative, text, on_warning);
+    if (protected_experiments) protect_experiment_text_edits(project, before ? *before : read, read);
     // The copy lives where the project does, so a later save writes back to it, and keeps what the scratch save
     // stamped: the project's record is the project's unless the edit is of it, and its times always are.
     read.path = project.path;
