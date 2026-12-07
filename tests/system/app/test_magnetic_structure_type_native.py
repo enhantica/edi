@@ -7,7 +7,7 @@ import pytest
 
 from tests.fixtures.magnetic_pnma import reference
 from tests.fixtures.magnetic_type.inputs import generate
-from tests.fixtures.symmetry_mode_fitting import rotational
+from tests.fixtures.symmetry_mode_fitting import mode_parents, rotational
 from tests.integration.app.native_actor import NativeActor
 
 CASES = [
@@ -25,6 +25,10 @@ CASES = [
     'l_mixed_modes_use_per_family_controls',
     'm_magnetic_modes_use_analysis_and_conversion_controls',
     'n_mixed_modes_reopen_held_rotations',
+    'o_parent_record_converts_all_families',
+    'p_pending_parent_rename_and_name_reuse',
+    'q_active_parent_removal_and_name_reuse',
+    'r_active_parent_replacement_is_atomic',
 ]
 NATIVE_FILE = 'tst_magnetic_structure_type.qml'
 NATIVE_SELECTORS = {
@@ -51,14 +55,7 @@ def actor(request, tmp_path_factory):
     sampled = prefix + '_data.intensity_meas_su\n' + '\n'.join(profile.splitlines()[::8]) + '\n'
     for case in ('mixed', 'magnetic-only'):
         rotational.project(inputs / case, case, sampled)
-    # The ISODISTORT Gamma capture uses the Pnma parent in the identity basis.
-    mixed = inputs / 'mixed/structures/cosio.edi'
-    mixed.write_text(
-        mixed.read_text() + "\n_parent_space_group.name_H-M_alt 'Pnma'\n"
-        '_parent_space_group.IT_number 62\n'
-        "_parent_space_group.child_transform_Pp_abc 'a,b,c;0,0,0'\n"
-        'loop_\n_parent_propagation_vector.id\n_parent_propagation_vector.kxkykz\n1 0,0,0\n'
-    )
+    mode_parents.prepare(inputs, sampled)
     with mock.patch.dict(os.environ, {'EDI_ACCEPTANCE_REFERENCE': str(inputs)}):
         native = NativeActor(
             tmp_path_factory.mktemp('magnetic-type-owner'),

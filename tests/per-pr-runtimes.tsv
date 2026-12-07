@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-07T16:31:31Z
+# measured_utc = 2026-12-07T18:25:08Z
 #
-# Recorded from: D1B custody measured and mode GUI runtime rows declared
-# Collected tests: 276159; with a reported duration: 94866
+# Recorded from: Declared mode parent runtime rows from reviewed baseline diagnostics
+# Collected tests: 276167; with a reported duration: 94866
 # Module-scoped fixture costs recorded: 245
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 276142
-# inventory_cpp = 17
+# inventory_python = 276146
+# inventory_cpp = 21
 # inventory_measured = 197056
-# inventory_unmeasured = 79103
+# inventory_unmeasured = 79111
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94234
+# inventory_pr_python = 94238
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -1441,6 +1441,10 @@ UNMEASURED:failed-in-this-run	tests/integration/cpp/test_magnetic_candidate_tran
 0.034	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::The candidate transaction accepts three independently valid staged rows
 0.064	tests/integration/cpp/test_magnetic_legacy_editor.cpp::Regression pin preserves type I native and FullProf editor paths
 0.023	tests/integration/cpp/test_magnetic_legacy_editor.cpp::Regression pin preserves type III native and FullProf editor paths
+UNMEASURED:reviewed-baseline-mode-fit-state-failure	tests/integration/cpp/test_mode_parent_lifecycle.cpp::A parent replacement that expands a mode basis preserves sibling fit history
+UNMEASURED:reviewed-baseline-mode-fit-state-failure	tests/integration/cpp/test_mode_parent_lifecycle.cpp::Changing a mode reference cannot leave fit Undo or relations in the old basis
+UNMEASURED:reviewed-baseline-mode-fit-state-failure	tests/integration/cpp/test_mode_parent_lifecycle.cpp::Clearing and restoring one mode family preserves a fitted sibling history
+UNMEASURED:local-host-above-quiet-measurement-limit	tests/integration/cpp/test_mode_parent_lifecycle.cpp::Mode parent replacement is atomic and one edit Undo restores the previous basis
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_type_iv_site_symmetry.cpp::Edi save and reopen preserve a type IV site's written general position
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_type_iv_site_symmetry.cpp::Edi type IV CIF loading detects a mirror only when its letter is absent
 UNMEASURED:expected-red-on-499909374	tests/integration/cpp/test_type_iv_site_symmetry.cpp::Equivalent type IV signed rows retain verified metadata in the native editor
@@ -194695,7 +194699,11 @@ UNMEASURED:not-completed-in-this-run	tests/system/app/test_magnetic_structure_ty
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[k_rotational_import_uses_atom_type_and_read_only_rows]
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[l_mixed_modes_use_per_family_controls]
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[m_magnetic_modes_use_analysis_and_conversion_controls]
-UNMEASURED:native-conversion-refused	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[n_mixed_modes_reopen_held_rotations]
+UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[n_mixed_modes_reopen_held_rotations]
+UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[o_parent_record_converts_all_families]
+UNMEASURED:reviewed-baseline-parent-identity-failure	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[p_pending_parent_rename_and_name_reuse]
+UNMEASURED:reviewed-baseline-parent-identity-failure	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[q_active_parent_removal_and_name_reuse]
+UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[r_active_parent_replacement_is_atomic]
 0.000	tests/system/app/test_monoclinic_sidebar.py::test_candidate_groups_follow_the_info_and_extra_order
 0.000	tests/system/app/test_monoclinic_sidebar.py::test_candidate_has_the_tabulated_and_operator_derived_symbols
 0.004	tests/system/app/test_monoclinic_sidebar.py::test_candidate_settings_are_right_handed_and_monoclinic
