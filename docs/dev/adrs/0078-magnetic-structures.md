@@ -125,6 +125,8 @@ without computing any of them itself.
   keeps the parent's link disabled, and carries a March-Dollase texture row with its axis in the child's basis. A
   texture axis component above 1000, a child that cannot be built, or a link to a single-crystal experiment refuses
   the whole Add, naming the reason.
+  Add reuses the graph's order parameters. The worker builds the children, checks magnetic intensities and validates
+  their constraints on a project snapshot. The application checks that snapshot before publishing the batch.
 - **Magnetic analysis toolbar.** The first line holds the structure and sites, a read-only cell field for the
   selected vectors, and the arms selector and vector fields together with Remove and Add at the end. A single
   vector uses `k`. A set names its fields `k1`, `k2`, and so on. Every special-point field includes its star

@@ -45,6 +45,7 @@
 #include "crysta/expression.hpp"
 #include "edi/magnetic_cell.hpp"
 #include "edi/background_estimate.hpp"
+#include "edi/calculation.hpp"
 #include "edi/edits.hpp"
 #include "edi/io.hpp"
 #include "edi/model.hpp"
@@ -1586,122 +1587,140 @@ class Edit {
     // 2026-11-27), and Undo restores both.
     static Edit add_magnetic_candidates(Project& project, std::shared_ptr<const PreparedMagneticCandidates> prepared) {
         return Edit([&project, prepared = std::move(prepared)] {
-            check_magnetic_candidates(project, *prepared);  // the whole batch, before any of it lands
-            // The whole resulting constraint graph, by the validator a user's edit is checked with: every problem
-            // crysta reports, compared with the project's own as a multiset, so a new problem behind a
-            // retained one still counts. A problem the project already had is the user's to repair and does not
-            // block Add.
-            Project probe(project);
-            place_magnetic_candidates(probe, *prepared);
-            {
-                std::multiset<std::string> before;
-                for (std::string& problem : relation_problems(project)) before.insert(std::move(problem));
-                for (const std::string& problem : relation_problems(probe)) {
-                    const auto held = before.find(problem);
-                    if (held == before.end())
-                        throw std::invalid_argument("The aliases and constraints would no longer hold: " + problem);
-                    before.erase(held);
-                }
-            }
-            // The relations the batch adds or changes, checked on their own whatever the old ones' state: a copy of the
-            // prospective project keeping only the affected declarations must compile and complete in crysta. Affected
-            // are the new aliases, the old ones the batch binds (an alias left unresolved by a removed child that this
-            // Add brings back), every alias bound to a parameter one of those names, and every constraint naming any of
-            // them. A copied self-cycle or a parameter with two writers refuses here, with nothing changed; an
-            // unrelated original error names none of them and stays for the user to repair.
-            {
-                const auto named_by = [](const std::string& expression) {
-                    std::vector<std::string> out;
-                    try {
-                        const crysta::ConstraintStatement statement = crysta::parse_constraint(expression);
-                        out.push_back(statement.lhs);
-                        out.insert(out.end(), statement.rhs.references().begin(), statement.rhs.references().end());
-                    } catch (const std::invalid_argument&) {
-                    }
-                    return out;
-                };
-                std::set<std::string> old_aliases, old_constraints;
-                for (const auto& alias : project.aliases) old_aliases.insert(alias->id.value());
-                for (const auto& constraint : project.constraints) old_constraints.insert(constraint->id.value());
-                const ActiveView before_view(project), after_view(probe);
-                std::set<std::string> affected;
-                std::set<const Parameter*> touched;
-                for (const auto& alias : probe.aliases) {
-                    const std::string& id = alias->id.value();
-                    const Parameter* now = after_view.resolve(alias->parameter_unique_name.value());
-                    const bool fresh = !old_aliases.contains(id);
-                    const bool bound = !fresh && now != nullptr &&
-                                       before_view.resolve(alias->parameter_unique_name.value()) == nullptr;
-                    if (fresh || bound) {
-                        affected.insert(id);
-                        if (now != nullptr) touched.insert(now);
-                    }
-                }
-                // Every rule downstream or upstream of an affected alias, to a fixed point: a rule naming an
-                // affected alias makes every alias it names affected, and each of those brings the aliases bound to
-                // its parameter and the rules naming them, so a value computed from a rebound alias through retained
-                // rules is evaluated too.
-                std::vector<ItemVec<ParameterConstraint>::Ptr> checked;
-                std::set<std::string> named;
-                std::set<std::string> taken;
-                for (bool grew = true; grew;) {
-                    grew = false;
-                    for (const auto& alias : probe.aliases)
-                        if (!affected.contains(alias->id.value()) &&
-                            touched.contains(after_view.resolve(alias->parameter_unique_name.value()))) {
-                            affected.insert(alias->id.value());
-                            grew = true;
-                        }
-                    for (const auto& constraint : probe.constraints) {
-                        if (taken.contains(constraint->id.value())) continue;
-                        // An inactive rule produces and consumes no value in the evaluated graph: the
-                        // walk follows active rules only; the saved inactive rows stay as they are, and the whole
-                        // graph's diagnostics above still see them.
-                        if (!constraint->enabled.get()) continue;
-                        const bool fresh = !old_constraints.contains(constraint->id.value());
-                        const std::vector<std::string> aliases = named_by(constraint->expression.value());
-                        if (fresh && aliases.empty())
-                            throw std::invalid_argument("the added structures' texture constraint '" + constraint->id.value() +
-                                                        "' does not parse");
-                        const bool relevant = fresh || std::any_of(aliases.begin(), aliases.end(), [&](const std::string& id) {
-                                                           return affected.contains(id);
-                                                       });
-                        if (!relevant) continue;
-                        taken.insert(constraint->id.value());
-                        checked.push_back(std::make_shared<ParameterConstraint>(*constraint));  // the delta's own rows
-                        named.insert(aliases.begin(), aliases.end());
-                        for (const std::string& id : aliases) {
-                            if (!affected.insert(id).second) continue;
-                            grew = true;
-                            for (const auto& alias : probe.aliases)
-                                if (alias->id.value() == id)
-                                    if (const Parameter* on = after_view.resolve(alias->parameter_unique_name.value()))
-                                        touched.insert(on);
-                        }
-                    }
-                }
-                std::vector<ItemVec<ParameterAlias>::Ptr> kept;
-                for (const auto& alias : probe.aliases)
-                    if (affected.contains(alias->id.value()) || named.contains(alias->id.value()))
-                        kept.push_back(std::make_shared<ParameterAlias>(*alias));
-                if (!checked.empty() || !affected.empty()) {
-                    Project delta(probe);
-                    delta.aliases.assign(std::move(kept));
-                    delta.constraints.assign(std::move(checked));
-                    try {
-                        complete_relations(delta);
-                    } catch (const std::exception& broken) {
-                        throw std::invalid_argument(std::string("the added structures' texture relations would not hold: ") +
-                                                    broken.what());
-                    }
-                }
-            }
-            if (detail::has_magnetic_mode_families(project) || detail::has_magnetic_mode_families(probe)) {
-                (void)apply_relations(probe);
-                detail::check_mode_amplitude_edit(project, probe);
-            }
+            validate_magnetic_add(project, *prepared);
             place_magnetic_candidates(project, *prepared);
         });
+    }
+
+    // Validate a snapshot off the owner thread. The returned edit still checks the live model before writing.
+    static std::function<Edit(Project&)> prepare_magnetic_add(const WorkSnapshot& snapshot,
+                                                             const PreparedMagneticCandidates& batch) {
+        auto prepared = std::make_shared<const PreparedMagneticCandidates>(batch);
+        validate_magnetic_add(snapshot.project, *prepared);
+        return [stamps = snapshot.stamps, prepared = std::move(prepared)](Project& project) {
+            return Edit([&project, stamps, prepared] {
+                if (!unchanged_since(project, stamps))
+                    throw std::invalid_argument("the project changed during magnetic preparation; add again");
+                place_magnetic_candidates(project, *prepared);
+            });
+        };
+    }
+
+    static void validate_magnetic_add(const Project& project, const PreparedMagneticCandidates& prepared) {
+        check_magnetic_candidates(project, prepared);  // the whole batch, before any of it lands
+        // The whole resulting constraint graph, by the validator a user's edit is checked with: every problem
+        // crysta reports, compared with the project's own as a multiset, so a new problem behind a
+        // retained one still counts. A problem the project already had is the user's to repair and does not
+        // block Add.
+        Project probe(project);
+        place_magnetic_candidates(probe, prepared);
+        {
+            std::multiset<std::string> before;
+            for (std::string& problem : relation_problems(project)) before.insert(std::move(problem));
+            for (const std::string& problem : relation_problems(probe)) {
+                const auto held = before.find(problem);
+                if (held == before.end())
+                    throw std::invalid_argument("The aliases and constraints would no longer hold: " + problem);
+                before.erase(held);
+            }
+        }
+        // The relations the batch adds or changes, checked on their own whatever the old ones' state: a copy of the
+        // prospective project keeping only the affected declarations must compile and complete in crysta. Affected
+        // are the new aliases, the old ones the batch binds (an alias left unresolved by a removed child that this
+        // Add brings back), every alias bound to a parameter one of those names, and every constraint naming any of
+        // them. A copied self-cycle or a parameter with two writers refuses here, with nothing changed; an
+        // unrelated original error names none of them and stays for the user to repair.
+        {
+            const auto named_by = [](const std::string& expression) {
+                std::vector<std::string> out;
+                try {
+                    const crysta::ConstraintStatement statement = crysta::parse_constraint(expression);
+                    out.push_back(statement.lhs);
+                    out.insert(out.end(), statement.rhs.references().begin(), statement.rhs.references().end());
+                } catch (const std::invalid_argument&) {
+                }
+                return out;
+            };
+            std::set<std::string> old_aliases, old_constraints;
+            for (const auto& alias : project.aliases) old_aliases.insert(alias->id.value());
+            for (const auto& constraint : project.constraints) old_constraints.insert(constraint->id.value());
+            const ActiveView before_view(project), after_view(probe);
+            std::set<std::string> affected;
+            std::set<const Parameter*> touched;
+            for (const auto& alias : probe.aliases) {
+                const std::string& id = alias->id.value();
+                const Parameter* now = after_view.resolve(alias->parameter_unique_name.value());
+                const bool fresh = !old_aliases.contains(id);
+                const bool bound = !fresh && now != nullptr &&
+                                   before_view.resolve(alias->parameter_unique_name.value()) == nullptr;
+                if (fresh || bound) {
+                    affected.insert(id);
+                    if (now != nullptr) touched.insert(now);
+                }
+            }
+            // Every rule downstream or upstream of an affected alias, to a fixed point: a rule naming an
+            // affected alias makes every alias it names affected, and each of those brings the aliases bound to
+            // its parameter and the rules naming them, so a value computed from a rebound alias through retained
+            // rules is evaluated too.
+            std::vector<ItemVec<ParameterConstraint>::Ptr> checked;
+            std::set<std::string> named;
+            std::set<std::string> taken;
+            for (bool grew = true; grew;) {
+                grew = false;
+                for (const auto& alias : probe.aliases)
+                    if (!affected.contains(alias->id.value()) &&
+                        touched.contains(after_view.resolve(alias->parameter_unique_name.value()))) {
+                        affected.insert(alias->id.value());
+                        grew = true;
+                    }
+                for (const auto& constraint : probe.constraints) {
+                    if (taken.contains(constraint->id.value())) continue;
+                    // An inactive rule produces and consumes no value in the evaluated graph: the
+                    // walk follows active rules only; the saved inactive rows stay as they are, and the whole
+                    // graph's diagnostics above still see them.
+                    if (!constraint->enabled.get()) continue;
+                    const bool fresh = !old_constraints.contains(constraint->id.value());
+                    const std::vector<std::string> aliases = named_by(constraint->expression.value());
+                    if (fresh && aliases.empty())
+                        throw std::invalid_argument("the added structures' texture constraint '" + constraint->id.value() +
+                                                    "' does not parse");
+                    const bool relevant = fresh || std::any_of(aliases.begin(), aliases.end(), [&](const std::string& id) {
+                                                       return affected.contains(id);
+                                                   });
+                    if (!relevant) continue;
+                    taken.insert(constraint->id.value());
+                    checked.push_back(std::make_shared<ParameterConstraint>(*constraint));  // the delta's own rows
+                    named.insert(aliases.begin(), aliases.end());
+                    for (const std::string& id : aliases) {
+                        if (!affected.insert(id).second) continue;
+                        grew = true;
+                        for (const auto& alias : probe.aliases)
+                            if (alias->id.value() == id)
+                                if (const Parameter* on = after_view.resolve(alias->parameter_unique_name.value()))
+                                    touched.insert(on);
+                    }
+                }
+            }
+            std::vector<ItemVec<ParameterAlias>::Ptr> kept;
+            for (const auto& alias : probe.aliases)
+                if (affected.contains(alias->id.value()) || named.contains(alias->id.value()))
+                    kept.push_back(std::make_shared<ParameterAlias>(*alias));
+            if (!checked.empty() || !affected.empty()) {
+                Project delta(probe);
+                delta.aliases.assign(std::move(kept));
+                delta.constraints.assign(std::move(checked));
+                try {
+                    complete_relations(delta);
+                } catch (const std::exception& broken) {
+                    throw std::invalid_argument(std::string("the added structures' texture relations would not hold: ") +
+                                                broken.what());
+                }
+            }
+        }
+        if (detail::has_magnetic_mode_families(project) || detail::has_magnetic_mode_families(probe)) {
+            (void)apply_relations(probe);
+            detail::check_mode_amplitude_edit(project, probe);
+        }
     }
     static void place_magnetic_candidates(Project& project, const PreparedMagneticCandidates& prepared) {
         std::vector<ItemVec<Structure>::Ptr> structures(project.structures.begin(), project.structures.end());

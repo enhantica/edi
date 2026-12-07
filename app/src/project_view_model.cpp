@@ -5177,6 +5177,7 @@ namespace {
 struct MagneticAddPreparation {
     std::shared_ptr<const edi::PreparedMagneticCandidates> prepared;
     std::vector<std::string> withoutIntensity;
+    std::function<edi::Edit(edi::Project&)> publication;
 };
 
 MagneticAddPreparation prepareMagneticAdd(
@@ -5216,13 +5217,13 @@ void ProjectViewModel::validateMagneticAdd(int graph) const {
 
 bool ProjectViewModel::publishMagneticAdd(qint64 snapshot,
                                          const std::shared_ptr<const edi::PreparedMagneticCandidates>& prepared,
-                                         const std::vector<std::string>& withoutIntensity, bool select) {
+                                         const std::vector<std::string>& withoutIntensity, bool select, const edi::Edit& change) {
     edi::Project& project = *project_;
     edi::StructuresUndo before = edi::capture_structure_edit(project);
     QString error;
     try {
         adding_k_ = snapshot != 0;
-        error = apply(edi::Edit::add_magnetic_candidates(project, prepared), true);
+        error = apply(change, true);
     } catch (const std::exception& refusal) {
         error = QString::fromUtf8(refusal.what());
         setLastError(error);
@@ -5263,7 +5264,8 @@ bool ProjectViewModel::addMagneticCandidates(int graph, const QList<int>& nodes,
         validateMagneticAdd(graph);
         const auto result = prepareMagneticAdd(*project_, magnetic_graph_structure_, *magnetic_graph_, nodes,
                                                startMoments, chosenOrderOnly, primaryChoices);
-        return publishMagneticAdd(magnetic_graph_snapshot_, result.prepared, result.withoutIntensity, select);
+        return publishMagneticAdd(magnetic_graph_snapshot_, result.prepared, result.withoutIntensity, select,
+                                  edi::Edit::add_magnetic_candidates(*project_, result.prepared));
     } catch (const std::exception& refusal) {
         const QString error = QString::fromUtf8(refusal.what());
         setLastError(error);
@@ -5281,7 +5283,7 @@ int ProjectViewModel::startMagneticAdd(int graph, const QList<int>& nodes, bool 
         const int index = magnetic_graph_structure_;
         const qint64 snapshot = magnetic_graph_snapshot_;
         const edi::Project* identity = project_.get();
-        auto source = std::make_shared<const edi::Project>(*project_);
+        auto source = std::make_shared<const edi::WorkSnapshot>(edi::snapshot_for_work(*project_));
         auto candidates = std::make_shared<const edi::MagneticCandidateGraph>(*magnetic_graph_);
         auto job = std::make_shared<MagneticAddJob>();
         job->request = request;
@@ -5305,7 +5307,8 @@ int ProjectViewModel::startMagneticAdd(int graph, const QList<int>& nodes, bool 
                     error = *refusal;
                 } else {
                     const auto& prepared = std::get<MagneticAddPreparation>(result);
-                    if (publishMagneticAdd(snapshot, prepared.prepared, prepared.withoutIntensity, select)) {
+                    if (publishMagneticAdd(snapshot, prepared.prepared, prepared.withoutIntensity, select,
+                                           prepared.publication(*project_))) {
                         emit magneticCandidatesAdded(job->request, static_cast<int>(prepared.prepared->size()));
                         return;
                     }
@@ -5321,9 +5324,13 @@ int ProjectViewModel::startMagneticAdd(int graph, const QList<int>& nodes, bool 
         watcher->setFuture(QtConcurrent::run(magneticPool(),
             [source, candidates, job, index, nodes, startMoments, chosenOrderOnly, primaryChoices]() -> Result {
                 try {
-                    return prepareMagneticAdd(*source, index, *candidates, nodes, startMoments, chosenOrderOnly,
-                                              primaryChoices, job->stop.get_token(),
-                                              [&job](std::size_t count) { job->completed.store(count); });
+                    auto prepared = prepareMagneticAdd(source->project, index, *candidates, nodes, startMoments,
+                                                       chosenOrderOnly, primaryChoices, job->stop.get_token(),
+                                                       [&job](std::size_t count) { job->completed.store(count); });
+                    if (job->stop.stop_requested()) return QString();
+                    job->validating.store(true);
+                    prepared.publication = edi::Edit::prepare_magnetic_add(*source, *prepared.prepared);
+                    return prepared;
                 } catch (const std::exception& refusal) {
                     return QString::fromUtf8(refusal.what());
                 }
@@ -5345,6 +5352,7 @@ void ProjectViewModel::cancelMagneticAdd(int request) {
 QString ProjectViewModel::magneticAddProgress(int request) const {
     if (!magnetic_add_job_ || magnetic_add_job_->request != request) return {};
     const auto& job = *magnetic_add_job_;
+    if (job.validating.load()) return tr("Checking project constraints…");
     const std::size_t completed = job.completed.load();
     if (completed == job.total) return tr("Checking magnetic intensities…");
     return tr("Preparing magnetic structure %1 of %2…").arg(completed + 1).arg(job.total);
