@@ -35,7 +35,9 @@ that wavelength reaches is refused by its value. Bin edges are read as their mid
 wavelength presets the experiment's, and for a time-of-flight pattern in `data_bank<k>` the bank
 `instrument/bank<k>` presets the d-to-TOF calibration (`difc`, `difa`, `tzero`) and the bank's 2θ
 (`polar_angle`); each value must carry its unit, and every preset value stays editable. The desktop
-app, the command line and Python read NeXus files; the web app does not yet.
+app, the command line and Python read NeXus files; the web app does not yet. The example
+[La₀.₅Ba₀.₅CoO₃ on HRPT, pattern read from a NeXus file](../cli/pd-neut-cwl_lbco-hrpt_nexus/README.md) links such a file
+and fits it as the pattern held in the project.
 
 A NeXus file whose signal has two dimensions holds a series, one pattern per row. **Load data…**
 with **Keep linked** makes it the experiment's scan: the experiment links the file and the signal
@@ -44,9 +46,10 @@ dataset (`_data_source.path` and `_data_source.member`), its points are the rows
 template. The scan reads only the rows it shows or fits, and nothing is copied. A series loaded from
 the data collection or a web address links its entry or address and the file's checksum instead
 of a path: edi downloads the whole file once into its data cache, checks it, and reads the points
-from there, also when the project is opened again offline. Copying a series
-into the project is not offered yet, and its scan has no extract rules: there are no data files
-for them to read.
+from there, also when the project is opened again offline. **Save project as…** with **Copy into
+the project** writes the series file into the project's `scans/<name>/` folder and links that copy,
+so the project opens without the original file or the cache. The scan has no extract rules: there
+are no data files for them to read.
 
 The reader:
 
