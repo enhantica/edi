@@ -28,6 +28,7 @@
 #include "edi/symmetry.hpp"
 #include "fullprof_broadening.hpp"
 #include "crysta/broadening_bases.hpp"
+#include "crysta/pattern.hpp"
 #include "identity_bridge.hpp"
 #include "import_symmetry.hpp"
 
@@ -1440,7 +1441,7 @@ void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
     const auto zero = pcr.after(calibration, end, pattern.tof() ? 7 : 9);
     if (pattern.tof()) {
         pattern.background_origin = values[0];
-        exp.peak.cutoff_fwhm = values[1];
+        exp.peak.cutoff_fwhm = values[1] / fullprof_tof_window_area_fraction();
         pattern.absorption = integer(values[2], pcr.path.string());
         if (zero.size() != 7 && zero.size() != 9) {
             pcr.fail("Unexpected FullProf TOF calibration columns", calibration);
@@ -4169,6 +4170,11 @@ double fullprof_range_tolerance(double value) {
     const float stored = static_cast<float>(value);
     const float representable = std::nextafter(stored, std::numeric_limits<float>::infinity());
     return std::isfinite(representable) ? std::max(1.e-6, static_cast<double>(representable - stored)) : 1.e-6;
+}
+
+double fullprof_tof_window_area_fraction() {
+    // The Hann ramp averages one half over its support. Match the hard window's area in units of peak width.
+    return 1.0 - crysta::kPeakTaperFraction / 2.0;
 }
 
 double fullprof_powder_scale_in_native_units(const Structure& structure) {

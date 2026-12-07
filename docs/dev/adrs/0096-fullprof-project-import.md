@@ -46,6 +46,10 @@ describes the equivalent manual construction through normal project actions.
 5. Compatible polynomial CW and TOF instrument resolution files supply values for the native
    instrument calibration and peak shape. Their effective values are exported inline. GSAS RALF
    ALT and ISIS FXYE observations use forward bin widths and keep uncertainty scaled with intensity.
+   A TOF FullProf `Wdt` selects a hard window. Convert it to the native Hann window by preserving
+   the area of its normalized weight. With a taper fraction `f`, the ramp averages one half, so
+   the native cutoff is `Wdt / (1 - f/2)` and the export applies the inverse. The native TOF width
+   also accounts for the exponential tails, so this conversion does not make the two edges identical.
 6. Convert compatible commensurate magnetic descriptions through native signed symmetry
    operators and magnetic moments. The combined FullProf magnetic phase form can carry magnetic
    centering vectors and BNS setting information. Classical `SYMM`/`MSYM` pairs convert when
