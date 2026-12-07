@@ -114,7 +114,7 @@ class DemoDriver : public QObject {
     bool on_screen(QQuickItem* item) const;  // any part of it shown: inside the window and every clip
     // Visible and on the tab shown: no ancestor at opacity 0 (a sidebar or main-area tab not shown).
     bool drawn_on_tab(QQuickItem* item) const;
-    bool click_item(QQuickItem* item);
+    bool click_item(QQuickItem* item, std::optional<QPointF> scene_position = std::nullopt);
     void park_pointer();
     QImage grab();  // window_.grabWindow(), bracketed in the UI trace as the driver's own work
     bool click(const QString& object_name);

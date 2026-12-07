@@ -37,6 +37,23 @@ def test_replay_route_uses_the_changes_plan():
     assert not active(CI['replay-app'], 'push', **ci_route(CI, 'push'))
 
 
+def test_focused_app_qualification_reuses_linux_replay_only():
+    event = 'workflow_dispatch'
+    enabled = {'inputs.replay_app_from': '123/1', 'inputs.qualify_app_cases': True}
+    route = ci_route(CI, event, bindings=enabled)
+    focused = CI['qualify-app-linux']
+    assert active(focused, event, **route)
+    assert focused['env']['APP_PLATFORM'] == 'Linux'
+    assert focused['steps'] == CI['replay-app']['steps']
+    assert not active(CI['replay-app'], event, **route)
+    for job in ('crysta-sdk', 'sdk-linux', 'cli-native', 'fast-gate'):
+        assert not active(CI[job], event, **route)
+    assert not active(CI['build-linux'], event, states={'sdk-linux': 'skipped'}, **route)
+    assert not active(CI['test-linux'], event, states={'build-linux': 'skipped'}, **route)
+    assert 'qualify-app-linux' in CI['report']['needs']
+    assert not active(focused, event, **ci_route(CI, event, bindings={'inputs.scheduled': True}))
+
+
 def test_changes_publishes_cadence_and_fast_groups():
     outputs = CI['changes']['outputs']
     assert outputs['mode'] == '${{ steps.cadence.outputs.mode }}'
