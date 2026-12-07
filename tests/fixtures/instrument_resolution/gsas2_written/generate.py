@@ -2,11 +2,14 @@
 
 Run in edi's GSAS-II environment (tools/deps/gsas-ii/pixi.toml):
 
-    pixi run --locked -m tools/deps/gsas-ii/pixi.toml python tests/fixtures/instrument_resolution/gsas2_written/generate.py
+    pixi run --locked -m tools/deps/gsas-ii/pixi.toml python \
+        tests/fixtures/instrument_resolution/gsas2_written/generate.py
 
-The instrument is gsas2_hb2a.instprm. Each file is what GSAS-II writes for a bank argument and an instrument whose
-Bank value may differ from it; expected.txt records the bank GSAS-II selects in each and the Bank value it returns.
+The source is gsas2_hb2a.instprm. The writer's bank argument can differ from
+the instrument's Bank item. expected.txt records the bank GSAS-II selects and
+the Bank value it returns.
 """
+
 import io
 from pathlib import Path
 
@@ -48,7 +51,12 @@ lines = []
 for name, text in FILES.items():
     (HERE / name).write_text(text)
     file_lines = text.splitlines(True)
-    banks = sorted({int(s.split(':')[0].split()[1]) for s in file_lines if s[0] == '#' and 'Bank' in s}) or [None]
+    headers = {
+        int(line.split(':')[0].split()[1])
+        for line in file_lines
+        if line[0] == '#' and 'Bank' in line
+    }
+    banks = sorted(headers) or [None]
     for bank in banks:
         got, (inst, _) = G2fil.ReadInstprm(file_lines, bank, {})
         value = inst['Bank'][1] if 'Bank' in inst else None
