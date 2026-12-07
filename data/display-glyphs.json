@@ -124,6 +124,7 @@
     "app/tutorials/lessons/5.4.json",
     "app/tutorials/lessons/5.5.json",
     "app/tutorials/lessons/5.6.json",
+    "app/tutorials/lessons/5.7.json",
     "app/tutorials/lessons/6.1.json",
     "app/tutorials/lessons/6.2.json",
     "app/tutorials/lessons/6.3.json",
@@ -260,6 +261,7 @@
     "app/tutorials/lessons/5.4.json",
     "app/tutorials/lessons/5.5.json",
     "app/tutorials/lessons/5.6.json",
+    "app/tutorials/lessons/5.7.json",
     "app/tutorials/lessons/6.1.json",
     "app/tutorials/lessons/6.2.json",
     "app/tutorials/lessons/6.3.json",
@@ -340,6 +342,7 @@
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
     "app/qml/Pages/Structure/AppearanceGroup.qml",
+    "app/qml/Pages/Structure/DistortionModesGroup.qml",
     "app/qml/Pages/Structure/PolyhedraGroup.qml",
     "app/src/app_info.cpp",
     "app/tutorials/lbco-simulation-by-hand.json",
@@ -458,7 +461,7 @@
    "code": "U+0393",
    "font": "PT Sans",
    "sites": [
-    "app/qml/Globals/IrrepLabels.qml",
+    "app/src/irrep_label.hpp",
     "app/src/project_view_model.cpp",
     "app/tutorials/lessons/5.2.json",
     "app/tutorials/lessons/5.3.json"
@@ -471,8 +474,9 @@
    "code": "U+0394",
    "font": "PT Sans",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/qml/Components/SingleCrystalTable.qml",
-    "app/qml/Globals/IrrepLabels.qml"
+    "app/src/irrep_label.hpp"
    ],
    "drawn_by": "PT Sans",
    "weight": 400
@@ -482,7 +486,7 @@
    "code": "U+039B",
    "font": "PT Sans",
    "sites": [
-    "app/qml/Globals/IrrepLabels.qml"
+    "app/src/irrep_label.hpp"
    ],
    "drawn_by": "Noto Sans",
    "weight": 400
@@ -492,7 +496,7 @@
    "code": "U+03A3",
    "font": "PT Sans",
    "sites": [
-    "app/qml/Globals/IrrepLabels.qml"
+    "app/src/irrep_label.hpp"
    ],
    "drawn_by": "Noto Sans",
    "weight": 400
@@ -502,7 +506,7 @@
    "code": "U+03A9",
    "font": "PT Sans",
    "sites": [
-    "app/qml/Globals/IrrepLabels.qml"
+    "app/src/irrep_label.hpp"
    ],
    "drawn_by": "PT Sans",
    "weight": 400
@@ -617,6 +621,7 @@
     "app/tutorials/lessons/5.4.json",
     "app/tutorials/lessons/5.5.json",
     "app/tutorials/lessons/5.6.json",
+    "app/tutorials/lessons/5.7.json",
     "app/tutorials/lessons/6.1.json",
     "app/tutorials/lessons/6.3.json",
     "app/tutorials/lessons/6.7.json"
@@ -701,6 +706,7 @@
     "app/tutorials/lessons/5.4.json",
     "app/tutorials/lessons/5.5.json",
     "app/tutorials/lessons/5.6.json",
+    "app/tutorials/lessons/5.7.json",
     "app/tutorials/lessons/6.1.json",
     "app/tutorials/lessons/6.2.json",
     "app/tutorials/lessons/6.3.json",
@@ -1046,7 +1052,7 @@
    "code": "U+207A",
    "font": "PT Sans",
    "sites": [
-    "app/qml/Globals/IrrepLabels.qml",
+    "app/src/irrep_label.hpp",
     "app/tutorials/lessons/5.3.json"
    ],
    "drawn_by": "Noto Sans",
@@ -1058,9 +1064,9 @@
    "font": "PT Sans",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
-    "app/qml/Globals/IrrepLabels.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
+    "app/src/irrep_label.hpp",
     "app/src/pattern_chart_controller.cpp",
     "app/tutorials/lessons/2.4.json",
     "app/tutorials/lessons/4.1.json",
@@ -1112,6 +1118,7 @@
     "app/tutorials/lessons/3.10.json",
     "app/tutorials/lessons/3.6.json",
     "app/tutorials/lessons/4.3.json",
+    "app/tutorials/lessons/5.7.json",
     "app/tutorials/lessons/6.3.json",
     "app/tutorials/lessons/6.4.json",
     "app/tutorials/lessons/6.5.json",
@@ -1144,6 +1151,7 @@
     "app/tutorials/lessons/5.3.json",
     "app/tutorials/lessons/5.4.json",
     "app/tutorials/lessons/5.6.json",
+    "app/tutorials/lessons/5.7.json",
     "app/tutorials/lessons/6.1.json",
     "app/tutorials/lessons/6.3.json",
     "app/tutorials/lessons/6.6.json",
@@ -1175,6 +1183,7 @@
     "app/tutorials/lessons/3.3.json",
     "app/tutorials/lessons/3.6.json",
     "app/tutorials/lessons/3.7.json",
+    "app/tutorials/lessons/5.7.json",
     "app/tutorials/lessons/6.1.json",
     "app/tutorials/lessons/6.3.json",
     "app/tutorials/lessons/6.5.json",
@@ -1228,6 +1237,7 @@
     "app/tutorials/lessons/3.12.json",
     "app/tutorials/lessons/3.2.json",
     "app/tutorials/lessons/3.3.json",
+    "app/tutorials/lessons/5.7.json",
     "app/tutorials/lessons/7.1.json",
     "app/tutorials/lessons/7.2.json",
     "app/tutorials/tour-texts.json",

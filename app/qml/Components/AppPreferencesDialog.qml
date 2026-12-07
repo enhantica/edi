@@ -54,7 +54,7 @@ AppDialog {
                 readonly property var resolvedIcon: EaStyle.Fonts.icon(groupTitle.icon)
                 font.family: resolvedIcon.family
                 font.styleName: resolvedIcon.style
-                font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
+                font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                 text: resolvedIcon.text
             }
             EaElements.Label {
