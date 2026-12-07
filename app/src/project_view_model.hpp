@@ -1961,6 +1961,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // file whole), or the error.
     using BlocksDone = std::function<void(bool filled, bool whole, const QString& error)>;
     bool fillSeriesInBlocks(const edi::ExperimentBase* target, const BlocksDone& done);
+    // Fetches every block of the series read in blocks that is not here yet, checks the whole file against its
+    // digest and keeps it in the cache as the whole file, which the series then reads: what Download, a save that
+    // copies the series and a fit that cannot wait for the network (the single-thread browser build) need. `done`
+    // hears the error, empty on success; nothing to do answers at once.
+    void completeServedSeries(std::function<void(const QString&)> done);
     void publishFilledData();  // a release left its calculation running: its publication carries the release
     bool released_registry_ = false;
     bool released_texts_due_ = false;

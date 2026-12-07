@@ -31,5 +31,9 @@ std::optional<std::uint64_t> missing_block(const std::string& path);
 /// Fetch block `index` of `path` through its `fetch` on this thread and hold it. Throws what `fetch` throws, or
 /// std::invalid_argument for a block of the wrong size.
 void fetch_block(const std::string& path, std::uint64_t index);
+/// Fetch every block of `path` from block `from` on through its `fetch`, in order, without holding them: what `fetch`
+/// gives is checked and kept where it keeps it (a sparse copy). Answers the block count once all are fetched, so a
+/// caller interrupted by what `fetch` throws goes on from the block it got to (`progress`, updated as it goes).
+std::uint64_t fetch_remaining(const std::string& path, std::uint64_t from, std::uint64_t* progress);
 
 }  // namespace edi::nexus

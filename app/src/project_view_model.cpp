@@ -2039,6 +2039,9 @@ QString ProjectViewModel::linkedDataUnavailable() const {
     const std::string& base = project.scan_data_root.empty() ? project.path : project.scan_data_root;
     if (project.sequential_fit.declared() && !missingDataFolder().isEmpty() && outside_project(base, missingDataFolder()))
         return tr("The scan's data folder %1 is not there: locate it before a save includes it").arg(missingDataFolder());
+    if (!served_series_.empty() && project.linked_series_file == served_series_)
+        return tr("The series is read in blocks, so only part of its file is here: download it before a save includes "
+                  "it");
     for (const auto& experiment : project.experiments) {
         const bool declared = !experiment->collection_id.empty() || !experiment->data_path.empty();
         if (declared && !edi::holds_measured_data(*experiment))
@@ -2634,6 +2637,59 @@ bool ProjectViewModel::fillCollectionData(std::size_t index, const QString& file
     return edi::holds_measured_data(*project_->experiments[index]);
 }
 
+void ProjectViewModel::completeServedSeries(std::function<void(const QString&)> done) {
+    if (served_series_.empty() || range_fetcher_ == nullptr) {
+        if (done) done({});
+        return;
+    }
+    const QPointer<ProjectViewModel> self(this);
+    const std::string path = served_series_;
+    auto next = std::make_shared<std::uint64_t>(0);
+    auto attempt = std::make_shared<std::function<void()>>();
+    *attempt = [this, self, path, next, attempt, done] {
+        if (!self || retired_) return;
+        const auto fail = [this, &done](const QString& why) {
+            if (done) done(tr("The series could not be downloaded whole: %1").arg(why));
+        };
+        if (served_series_ != path) return fail(tr("the project changed"));
+        range_fetcher_->setWaitable(true);
+        try {
+            const auto unwait = qScopeGuard([this] { range_fetcher_->setWaitable(false); });
+            edi::nexus::fetch_remaining(path, *next, next.get());
+        } catch (const RangePending&) {
+            auto once = std::make_shared<QMetaObject::Connection>();
+            *once = connect(range_fetcher_, &RangeFetcher::rangeArrived, this, [once, attempt] {
+                QObject::disconnect(*once);
+                (*attempt)();
+            });
+            return;
+        } catch (const std::exception& error) {
+            return fail(QString::fromUtf8(error.what()));
+        }
+        // Every block is here and checked: the copy is the whole file, kept as such once its digest agrees.
+        const edi::BraggPdExperiment* series = edi::hdf5_series_experiment(*project_);
+        if (series == nullptr) return fail(tr("the project reads no series"));
+        const std::string digest = series->data_digest;
+        const std::string name = edi::online::linked_cache_name(*series);
+        std::string whole;
+        try {
+            const std::string staged = edi::online::staging_file(digest, name);
+            std::filesystem::copy_file(path, staged, std::filesystem::copy_options::overwrite_existing);
+            whole = edi::online::publish_staged(digest, name, digest, staged);
+        } catch (const std::exception& error) {
+            return fail(QString::fromUtf8(error.what()));
+        }
+        edi::nexus::stop_serving(path);
+        served_series_.clear();
+        for (std::size_t i = 0; i < project_->experiments.size(); ++i) {
+            if (project_->experiments[i].get() != series) continue;
+            if (!fillCollectionData(i, QString::fromStdString(whole))) return fail(tr("its whole file could not be read"));
+        }
+        if (done) done({});
+    };
+    (*attempt)();
+}
+
 bool ProjectViewModel::fillSeriesInBlocks(const edi::ExperimentBase* target, const BlocksDone& done) {
     const auto index_of = [this](const edi::ExperimentBase* wanted) -> std::optional<std::size_t> {
         for (std::size_t i = 0; i < project_->experiments.size(); ++i)
@@ -2765,6 +2821,17 @@ QString ProjectViewModel::collectionTargetsChanged(const std::vector<CollectionT
 }
 
 void ProjectViewModel::fetchCollectionData(std::function<void(const QString&)> done) {
+#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+    // The single-thread browser build fits on the page's own thread, which cannot wait for a block mid-fit: a series
+    // read in blocks is fetched whole before the fit starts.
+    if (done) {
+        done = [self = QPointer<ProjectViewModel>(this), done = std::move(done)](const QString& error) {
+            if (!self || self->retired_) return;
+            if (!error.isEmpty()) return done(error);
+            self->completeServedSeries(done);
+        };
+    }
+#endif
     // The request's targets are the experiments waiting for collection data now; they stay its targets. A linked
     // scan's files follow (ADR-0130).
     const QPointer<ProjectViewModel> self(this);
@@ -3021,7 +3088,8 @@ void ProjectViewModel::fetchCollectionFor(CollectionWaiter waiter) {
 
 void ProjectViewModel::downloadCollectionData() {
     const QPointer<ProjectViewModel> self(this);
-    fetchCollectionData([self](const QString& error) {
+    // Download means the data is here: a series read in blocks is fetched whole too.
+    const auto announce = [self](const QString& error) {
         // The owner stays alive while it announces the error, and an owner retired by a listener (closed or
         // replaced) announces nothing more.
         if (!self || self->retired_ || error.isEmpty()) return;
@@ -3029,6 +3097,11 @@ void ProjectViewModel::downloadCollectionData() {
         self->setLastError(error);
         if (self->retired_) return;
         self->announceRefused(error);
+    };
+    fetchCollectionData([self, announce](const QString& error) {
+        if (!self || self->retired_) return;
+        if (!error.isEmpty()) return announce(error);
+        self->completeServedSeries(announce);
     });
 }
 

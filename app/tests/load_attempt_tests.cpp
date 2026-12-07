@@ -530,13 +530,44 @@ private slots:
         project = session.project();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         QVERIFY(project->needsCollectionData());
-        project->downloadCollectionData();
-        QTRY_VERIFY2_WITH_TIMEOUT(!project->needsCollectionData(), qPrintable(project->lastError()), 15000);
+        // What a fit asks for: the template, read in blocks.
+        bool fetched = false;
+        QString fetch_error;
+        project->fetchCollectionData([&](const QString& error) {
+            fetch_error = error;
+            fetched = true;
+        });
+        QTRY_VERIFY_WITH_TIMEOUT(fetched, 15000);
+        QVERIFY2(fetch_error.isEmpty(), qPrintable(fetch_error));
+        QVERIFY(!project->needsCollectionData());
         QVERIFY2(!host.requests.isEmpty(), "nothing was asked of the host");
         for (const QString& request : std::as_const(host.requests))
             QVERIFY2(request.startsWith(QStringLiteral("GET /series.h5 HTTP/1.1 bytes=")), qPrintable(request));
         const edi::BraggPdExperiment* read = edi::hdf5_series_experiment(project->project());
         QVERIFY(read && edi::holds_measured_data(*read));
+        auto cached_whole = [&cache] {
+            QDirIterator whole(cache.path(), {QStringLiteral("series.h5")}, QDir::Files, QDirIterator::Subdirectories);
+            return whole.hasNext() ? bytes(whole.next()) : QByteArray();
+        };
+        QVERIFY(cached_whole().isEmpty());
+
+        // Only part of the file is here, so a save that copies it in refuses and says to download it.
+        session.setNextSaveData(QStringLiteral("copy"));
+        QVERIFY(!session.saveProjectAs(QUrl::fromLocalFile(root.filePath(QStringLiteral("early"))), false, false));
+        QVERIFY2(session.lastError().contains(QStringLiteral("download")), qPrintable(session.lastError()));
+
+        // Download fetches the rest, by range again, and keeps the whole file, the same bytes as the source.
+        project->downloadCollectionData();
+        QTRY_COMPARE_WITH_TIMEOUT(cached_whole(), bytes(series), 15000);
+        for (const QString& request : std::as_const(host.requests))
+            QVERIFY2(request.startsWith(QStringLiteral("GET /series.h5 HTTP/1.1 bytes=")), qPrintable(request));
+        session.setNextSaveData(QStringLiteral("copy"));
+        const QString copied = root.filePath(QStringLiteral("copied"));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(copied), false, false), qPrintable(session.lastError()));
+        QDirIterator copies(copied + QStringLiteral("/scans"), {QStringLiteral("series.h5")}, QDir::Files,
+                            QDirIterator::Subdirectories);
+        QVERIFY2(copies.hasNext(), "the series is not in the saved project");
+        QCOMPARE(bytes(copies.next()), bytes(series));
     }
 
     // A NeXus pattern in Q with no wavelength in the file or the experiment: the load asks for it, then turns Q into

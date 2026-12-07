@@ -106,6 +106,22 @@ void fetch_block(const std::string& path, std::uint64_t index) {
     one->held.emplace(index, std::move(bytes));
 }
 
+std::uint64_t fetch_remaining(const std::string& path, std::uint64_t from, std::uint64_t* progress) {
+    const auto one = served_for(path);
+    if (one == nullptr) throw std::invalid_argument(path + " is not served block by block");
+    const std::uint64_t count = (one->size + one->block - 1) / one->block;
+    for (std::uint64_t index = from; index < count; ++index) {
+        if (progress != nullptr) *progress = index;
+        const std::string bytes = one->fetch(index);
+        const std::uint64_t expected = std::min(one->block, one->size - index * one->block);
+        if (bytes.size() != expected)
+            throw std::invalid_argument(path + ": block " + std::to_string(index) + " has " +
+                                        std::to_string(bytes.size()) + " bytes, not " + std::to_string(expected));
+    }
+    if (progress != nullptr) *progress = count;
+    return count;
+}
+
 #ifdef EDI_HAS_HDF5
 
 namespace {
