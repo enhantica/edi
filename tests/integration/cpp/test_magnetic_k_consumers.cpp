@@ -1,6 +1,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <filesystem>
 #include <stdexcept>
 #include <string>
 
@@ -99,4 +100,15 @@ TEST_CASE("Edi propagation consumers obey the same exact k admission table") {
             }
         }
     }
+}
+
+TEST_CASE("The published coupled magnetic mode names both arms") {
+    const auto source = std::filesystem::path(__FILE__).parent_path() /
+                        "../../fixtures/magnetic_k_set/published_same_star/2.42_LaSrFeO4.mcif";
+    const auto structure = edi::load_structure_file(source.string());
+    const auto modes = edi::symmetry_modes(structure);
+    // MAGNDATA 2.42's signed domain couples the two in-plane Fe components.
+    REQUIRE_MESSAGE(modes.size() == 1, "The published signed domain has one coupled Fe mode");
+    CHECK_MESSAGE(modes[0].k == "1/2,1/2,0 + 1/2,-1/2,0",
+                  "The mode role joins both written propagation arms with a plus sign");
 }
