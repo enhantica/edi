@@ -77,13 +77,16 @@ AppDialog {
             if (id !== popup.snapshot.id)
                 return;
             popup.searching = false;
-            // Buildable only; special points first, each group in the engine's ranking; at most ten.
             const buildable = found.filter(r => r.verdict === "buildable");
-            const special = buildable.filter(r => r.stage === 1);
-            // Another k is offered only when it indexes more marked peaks than every special point does.
-            const best = special.reduce((most, r) => Math.max(most, r.explained), 0);
-            const other = buildable.filter(r => r.stage !== 1 && r.explained > best);
-            popup.rows = special.concat(other).slice(0, 10);
+            if (popup.multi) {
+                popup.rows = buildable.slice(0, 10);
+            } else {
+                const special = buildable.filter(r => r.stage === 1);
+                // A non-special single k is offered only when it indexes more peaks than every special point.
+                const best = special.reduce((most, r) => Math.max(most, r.explained), 0);
+                const other = buildable.filter(r => r.stage !== 1 && r.explained > best);
+                popup.rows = special.concat(other).slice(0, 10);
+            }
             if (popup.rows.length === 0)
                 popup.refusal = qsTr("No k with a magnetic cell of at most %1 parent cells indexes the marked peaks.")
                     .arg(popup.project ? popup.project.magneticCellLimit : 0);
