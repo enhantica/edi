@@ -356,7 +356,13 @@ inline std::vector<Category> structure_categories(Structure& structure) {
         const char* names[] = {"crystalaxis_x", "crystalaxis_y", "crystalaxis_z"};
         const std::vector<Parameter*> parameters = moment->parameters();
         for (std::size_t i = 0; i < parameters.size(); ++i) {
-            moments.fields.push_back({names[i], parameters[i], true, refinable(parameters[i])});
+            moments.fields.push_back({names[i], parameters[i], true,
+                                      !moment->spherical_form.get() && refinable(parameters[i])});
+        }
+        if (moment->spherical_form.get()) {
+            for (Parameter* input : moment->spherical_parameters()) {
+                moments.fields.push_back({input->spec->name, input, true, refinable(input)});
+            }
         }
     }
     if (structure.atom_site_moment.empty()) {

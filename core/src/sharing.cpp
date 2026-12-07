@@ -756,9 +756,33 @@ void set_group_value(Project& project, Parameter& parameter, double value) {
 void write_values(Project& project, const std::vector<std::pair<Parameter*, double>>& writes) {
     if (const std::string refusal = assignment_refusal(project, writes); !refusal.empty())
         throw std::invalid_argument(refusal);
-    std::vector<std::pair<Parameter*, double>> before;
-    for (const auto& [parameter, value] : writes) before.emplace_back(parameter, parameter->value.get());
-    for (const auto& [parameter, value] : writes) assign_value(*parameter, value);
+    struct PreviousValue {
+        Parameter* parameter;
+        double value;
+        bool placeholder;
+    };
+    std::vector<PreviousValue> before;
+    for (const auto& [parameter, value] : writes) {
+        before.push_back({parameter, parameter->value.get(), parameter->placeholder});
+    }
+    std::vector<Structure*> spherical;
+    for (const auto& structure : project.structures) {
+        for (const auto& moment : structure->atom_site_moment) {
+            if (!moment->spherical_form.get()) continue;
+            const auto components = moment->parameters();
+            const auto inputs = moment->spherical_parameters();
+            for (const auto& [parameter, value] : writes) {
+                if (std::ranges::find(components, parameter) != components.end()) {
+                    throw std::invalid_argument(
+                        "Edit the spherical modulus or angles for this moment");
+                }
+                if (std::ranges::find(inputs, parameter) != inputs.end() &&
+                    std::ranges::find(spherical, structure.get()) == spherical.end()) {
+                    spherical.push_back(structure.get());
+                }
+            }
+        }
+    }
     // A symmetry-mode amplitude moves what it describes at once; one crysta refuses puts every write back.
     std::vector<Structure*> moved;
     for (auto& structure : project.structures) {
@@ -770,9 +794,14 @@ void write_values(Project& project, const std::vector<std::pair<Parameter*, doub
         }
     }
     try {
+        for (const auto& [parameter, value] : writes) assign_value(*parameter, value);
+        for (const Structure* structure : spherical) check_spherical_moments(*structure);
         for (Structure* structure : moved) (void)follow_mode_amplitudes(*structure);
     } catch (const std::exception&) {
-        for (const auto& [parameter, value] : before) parameter->value = value;
+        for (const auto& [parameter, value, placeholder] : before) {
+            parameter->value = value;
+            parameter->placeholder = placeholder;
+        }
         for (Structure* structure : moved) {
             try {
                 (void)follow_mode_amplitudes(*structure);
@@ -781,6 +810,7 @@ void write_values(Project& project, const std::vector<std::pair<Parameter*, doub
         }
         throw;
     }
+    for (Structure* structure : spherical) (void)follow_spherical_moments(*structure);
 }
 
 std::vector<std::string> settle_parametric_shared(Project& project) {

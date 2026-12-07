@@ -43,10 +43,9 @@ std::vector<ParameterTie> structure_ties(const Structure& structure);
 // An edit of one component of a site's moment in a display form (edi ADR-0078): `form` is
 // "crystal_axes", "cartesian" or "spherical", component `k` takes `value` and the other two keep
 // theirs. The edit is tried on a copy of `project` (which holds `structure` and its `moment`): the
-// independent components are written, every relation of the project is applied, and the moment
-// that results, read in the copy's own final cell, must be the one asked for; no value from before
-// the trial enters that comparison. On success `writes` lists the components to write (0, 1,
-// 2 for a, b, c) with their values; otherwise `refusal` says why and nothing is to be written: a
+// independent inputs of the moment's stored form are written, every relation of the project is
+// applied, and the moment in the final cell must equal the requested one. On success `writes`
+// indexes the row's moment_inputs() in order. Otherwise `refusal` explains the rejection: a
 // direction the site symmetry or a declared constraint does not allow, a component they set, a
 // negative modulus or a polar angle outside 0 to 180 degrees.
 // Every magnetic operation and centring vector of the structure read by crysta's one grammar for

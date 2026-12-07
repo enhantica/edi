@@ -631,10 +631,13 @@ class Edit {
     }
     // Several parameters' values in one edit, each under its admissible range: a moment edited in another form (edi
     // ADR-0078), whose free components change together.
-    static Edit values(std::vector<std::pair<Parameter*, double>> writes) {
-        return Edit([writes = std::move(writes)] {
-            for (const auto& [parameter, value] : writes) {
-                assign_value(*parameter, value);
+    static Edit values(std::vector<std::pair<Parameter*, double>> writes,
+                       Project* project = nullptr) {
+        return Edit([writes = std::move(writes), project] {
+            if (project != nullptr) {
+                write_values(*project, writes);
+            } else {
+                for (const auto& [parameter, value] : writes) assign_value(*parameter, value);
             }
         });
     }

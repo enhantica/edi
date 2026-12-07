@@ -53,7 +53,10 @@ without computing any of them itself.
   tied by symmetry or set by a constraint takes its s.u. from the parameters it follows, whatever its free flag says.
   For a fit in spherical form, the modulus and angles belong to the same moment row as the
   crystal-axis components. The loader infers the fitted form from the values supplied in the
-  row, so the file needs no separate form field.
+  row, so the file needs no separate form field. The moment controls translate edits in
+  the displayed form to the row's stored inputs. The Parameters table edits those inputs
+  directly. The crystal-axis parameters of a spherical row are derived and reject direct
+  writes through the parameter API.
 - **Form factors.** The moments table chooses each site's ion, shared by its atom type. The Magnetic form factors group
   on Extra has one row per magnetic atom type: the type and its ion, read only; the
   approximation, ⟨j0⟩ alone, the dipole ⟨j0⟩ + C₂⟨j2⟩ or beyond the dipole up to ⟨j6⟩; and the coefficients it uses,

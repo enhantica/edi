@@ -592,7 +592,11 @@ MomentEdit moment_edit(const Project& project, const Structure& s, const AtomSit
     if (cartesian) {
         values = crysta::moment_cartesian(cell, current);
     } else if (spherical) {
-        values = crysta::moment_spherical(crysta::moment_cartesian(cell, current));
+        values = moment.spherical_form.get()
+                     ? std::array<double, 3>{moment.spherical_modulus.value,
+                                             moment.spherical_polar.value,
+                                             moment.spherical_azimuthal.value}
+                     : crysta::moment_spherical(crysta::moment_cartesian(cell, current));
     }
     values[k] = value;
     if (spherical && values[0] < 0.0) {
@@ -642,12 +646,16 @@ MomentEdit moment_edit(const Project& project, const Structure& s, const AtomSit
     // The write set is the independent components; the others follow their relations. The trial
     // applies every relation of the project, declared constraints included, and must give back the
     // moment asked for.
-    const std::array<const Parameter*, 3> components{&moment.crystalaxis_x, &moment.crystalaxis_y,
-                                                     &moment.crystalaxis_z};
+    const bool spherical_inputs = moment.spherical_form.get();
+    const auto inputs = const_cast<AtomSiteMoment&>(moment).moment_inputs();
+    const auto wanted_inputs =
+        spherical_inputs
+            ? spherical ? values : crysta::moment_spherical(crysta::moment_cartesian(cell, wanted))
+            : kept;
     std::vector<std::pair<std::size_t, double>> writes;
-    for (std::size_t i = 0; i < 3; ++i) {
-        if (components[i]->dependence == Dependence::Independent) {
-            writes.emplace_back(i, kept[i]);
+    for (std::size_t i = 0; i < inputs.size(); ++i) {
+        if (inputs[i]->dependence == Dependence::Independent) {
+            writes.emplace_back(i, wanted_inputs[i]);
         }
     }
     if (writes.empty()) {
@@ -673,10 +681,17 @@ MomentEdit moment_edit(const Project& project, const Structure& s, const AtomSit
         out.refusal = "This moment is not in the project";
         return out;
     }
-    const std::array<Parameter*, 3> trial_components{&copied->crystalaxis_x, &copied->crystalaxis_y,
-                                                     &copied->crystalaxis_z};
+    const auto trial_inputs = copied->moment_inputs();
     for (const auto& [i, written] : writes) {
-        trial_components[i]->value = written;
+        trial_inputs[i]->value = written;
+    }
+    if (spherical_inputs) {
+        try {
+            check_spherical_moments(*trial.structures[structure_index]);
+        } catch (const std::exception& error) {
+            out.refusal = error.what();
+            return out;
+        }
     }
     if (!apply_relations(trial)) {
         out.refusal = "The constraints cannot hold with this value";
@@ -7830,6 +7845,13 @@ std::array<double, 81> moment_input_covariance(const Project& model, std::size_t
                                                const std::string& site) {
     RelationProject converted = relation_project_with_fit(model);
     return crysta::moment_input_covariance(*converted.project, structure, site);
+}
+
+void check_spherical_moments(const Structure& structure) {
+    const crysta::Structure native = to_crysta_structure(structure);
+    for (const crysta::AtomSiteMoment& moment : native.atom_site_moment) {
+        if (moment.spherical_form.get()) (void)crysta::spherical_moment_map(native, moment);
+    }
 }
 
 bool follow_spherical_moments(Structure& structure) {

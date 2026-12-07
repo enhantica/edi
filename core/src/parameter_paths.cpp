@@ -629,6 +629,8 @@ std::vector<ParameterEntry> parameter_entries(Project& project) {
         std::vector<ParameterEntry> tensor_entries;
         std::vector<ParameterEntry> structure_entries;
         for (const Category& category : structure_categories(*structure)) {
+            std::size_t moment_row = 0;
+            std::size_t moment_column = 0;
             for (std::size_t i = 0; i < category.fields.size(); ++i) {
                 const CategoryField& field = category.fields[i];
                 ParameterEntry entry{field.parameter, "", "structure", structure->name, category.id, "", field.name,
@@ -647,8 +649,12 @@ std::vector<ParameterEntry> parameter_entries(Project& project) {
                     tensor_entries.push_back(entry);
                     continue;
                 } else if (category.id == "atom_site_moment") {
-                    // A magnetic site's moment components, after the structure's other values (edi ADR-0078).
-                    entry.row_label = structure->atom_site_moment[i / 3]->id;
+                    const AtomSiteMoment& row = *structure->atom_site_moment[moment_row];
+                    entry.row_label = row.id;
+                    if (++moment_column == (row.spherical_form.get() ? 6 : 3)) {
+                        ++moment_row;
+                        moment_column = 0;
+                    }
                     entry.path = path_of(
                         detail::resolve_structural_label(*structure, entry.row_label + "." + field.name, root),
                         field.parameter, root + "atom_site_moment[" + entry.row_label + "]." + field.name);

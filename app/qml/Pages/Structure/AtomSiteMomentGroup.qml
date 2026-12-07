@@ -16,8 +16,7 @@ import edi.app
 //
 // A selector above the table shows and edits the moments in crystal axes, Cartesian (x along a, z along c*) or
 // spherical form (modulus, polar and azimuthal angles in degrees), each with a read-only |M| (the owner, 2026-11-03).
-// The moments are stored, saved and fitted in crystal axes whatever the form; the choice is saved with the
-// structure's view.
+// The display form is saved with the view. Edits use the moment's fitted form.
 Column {
     id: group
 
@@ -206,6 +205,7 @@ Column {
             required property var my
             required property var mz
             required property string symmform
+            required property bool sphericalForm
             // The site's element: the ion choices follow it.
             required property string type
             readonly property bool magnetic: ion !== "none"
@@ -243,35 +243,58 @@ Column {
                     ToolTip.text: qsTr("The magnetic ion whose form factor the moment takes, shared by every site of the atom type; none: the site has no moment")
                 }
             }
-            ParameterCell {
-                columnAlignment: Text.AlignHCenter
-                significantDigits: 5
-                objectName: `atomSiteMoment.mx.${row.index}`
-                enabled: row.magnetic && !!row.mx && refinable && !group.derivedFromModes
-                item: row.mx ? row.mx : null
-                text: item !== null ? value : ""
-                ToolTip.text: item !== null ? qsTr("%1, %2 (%3)").arg(item.shortName).arg(item.displayUnits).arg("_atom_site_moment.crystalaxis_x") : ""
-                helpToolTip: true
+            Component {
+                id: crystalInput
+
+                ParameterCell {
+                    readonly property var host: parent
+                    columnAlignment: Text.AlignHCenter
+                    significantDigits: 5
+                    objectName: host.cellName
+                    enabled: row.magnetic && !!item && refinable && !group.derivedFromModes
+                    item: host.parameter
+                    text: item !== null ? value : ""
+                    ToolTip.text: item !== null ? qsTr("%1, %2 (%3)").arg(item.shortName).arg(item.displayUnits).arg("_" + item.uid) : ""
+                    helpToolTip: true
+                }
             }
-            ParameterCell {
-                columnAlignment: Text.AlignHCenter
-                significantDigits: 5
-                objectName: `atomSiteMoment.my.${row.index}`
-                enabled: row.magnetic && !!row.my && refinable && !group.derivedFromModes
-                item: row.my ? row.my : null
-                text: item !== null ? value : ""
-                ToolTip.text: item !== null ? qsTr("%1, %2 (%3)").arg(item.shortName).arg(item.displayUnits).arg("_atom_site_moment.crystalaxis_y") : ""
-                helpToolTip: true
+
+            Component {
+                id: sphericalCrystalComponent
+
+                DerivedCell {
+                    readonly property var host: parent
+                    readonly property var componentItem: host.parameter
+                    objectName: host.cellName
+                    shownValue: componentItem ? componentItem.fileValue : ""
+                    fullValue: componentItem ? NumberText.plainFull(componentItem.value) : ""
+                    uid: componentItem ? componentItem.uid : ""
+                    derivedName: componentItem ? componentItem.fullName : ""
+                    derivedUnits: componentItem ? componentItem.displayUnits : ""
+                    editText: fullValue
+                    editable: row.magnetic && !group.derivedFromModes
+                    enabled: !group.derivedFromModes
+                    onCommitted: number => group.moments.setComponent(row.index, "crystal_axes", host.axis, number)
+                }
             }
-            ParameterCell {
-                columnAlignment: Text.AlignHCenter
-                significantDigits: 5
-                objectName: `atomSiteMoment.mz.${row.index}`
-                enabled: row.magnetic && !!row.mz && refinable && !group.derivedFromModes
-                item: row.mz ? row.mz : null
-                text: item !== null ? value : ""
-                ToolTip.text: item !== null ? qsTr("%1, %2 (%3)").arg(item.shortName).arg(item.displayUnits).arg("_atom_site_moment.crystalaxis_z") : ""
-                helpToolTip: true
+
+            Loader {
+                readonly property int axis: 0
+                readonly property var parameter: row.mx
+                readonly property string cellName: `atomSiteMoment.mx.${row.index}`
+                sourceComponent: row.sphericalForm ? sphericalCrystalComponent : crystalInput
+            }
+            Loader {
+                readonly property int axis: 1
+                readonly property var parameter: row.my
+                readonly property string cellName: `atomSiteMoment.my.${row.index}`
+                sourceComponent: row.sphericalForm ? sphericalCrystalComponent : crystalInput
+            }
+            Loader {
+                readonly property int axis: 2
+                readonly property var parameter: row.mz
+                readonly property string cellName: `atomSiteMoment.mz.${row.index}`
+                sourceComponent: row.sphericalForm ? sphericalCrystalComponent : crystalInput
             }
             // The moment's modulus, read only.
             DerivedCell {

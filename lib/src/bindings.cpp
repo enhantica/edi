@@ -511,6 +511,40 @@ static void assign_optional_parameter_slot(edi::OptionalParameter& field,
     }
 }
 
+// A spherical moment owns the three inputs. Its crystal-axis parameters are derived.
+static bool write_spherical_moment_parameter(edi::Parameter& parameter, double value) {
+    if (parameter.spec == nullptr ||
+        std::string_view(parameter.spec->category) != "atom_site_moment")
+        return false;
+    const edi::detail::RowLink* link = parameter.category.get();
+    if (link == nullptr || !link->attached()) return false;
+    const edi::detail::KeyedBase* owner = link->record()->owner;
+    edi::Structure* structure = owner->holder();
+    if (structure == nullptr) return false;
+    for (const auto& row : structure->atom_site_moment) {
+        if (&row->row != link || !row->spherical_form.get()) continue;
+        if (!std::string_view(parameter.spec->name).starts_with("spherical_")) {
+            throw std::invalid_argument("Edit the spherical modulus or angles for this moment");
+        }
+        if (edi::Project* project = owner->host()) {
+            edi::set_group_value(*project, parameter, value);
+        } else {
+            const double before = parameter.value.get();
+            parameter.value = value;
+            try {
+                edi::check_spherical_moments(*structure);
+            } catch (...) {
+                parameter.value = before;
+                throw;
+            }
+            parameter.placeholder = false;
+            (void)edi::follow_spherical_moments(*structure);
+        }
+        return true;
+    }
+    return false;
+}
+
 // Bind a Parameter-typed model field. The getter returns a REFERENCE into the owning object
 // (nested writes reach C++ storage — the S13 write-through convention); the setter dispatches
 // per above, range-checked per I6.
@@ -534,6 +568,15 @@ static void def_parameter_field(nb::class_<Class>& cls, const char* name,
             refuse_estimated(&self.row);
             // A refused cell edit leaves the whole parameter as it was: value, s.u., free flag and
             // bounds alike (edi ADR-0078).
+            if constexpr (std::is_same_v<Class, edi::AtomSiteMoment>) {
+                edi::Parameter candidate = self.*member;
+                assign_parameter_slot(candidate, incoming, name);
+                (self.*member).category.point_at(self.row);
+                if (write_spherical_moment_parameter(self.*member, candidate.value.get())) {
+                    self.*member = std::move(candidate);
+                    return;
+                }
+            }
             const edi::Parameter before = self.*member;
             assign_parameter_slot(self.*member, incoming, name);
             if constexpr (std::is_same_v<Class, edi::Cell>) {
@@ -925,7 +968,16 @@ static void def_parameter_walks(nb::class_<Class>& cls) {
         "parameters",
         [](Class& self) {
             edi::detail::point_parameters(self);  // X12: each handle's row
-            return self.parameters();
+            auto parameters = self.parameters();
+            if constexpr (std::is_same_v<Class, edi::AtomSiteMoment>) {
+                if (self.spherical_form.get()) {
+                    for (edi::Parameter* input : self.spherical_parameters()) {
+                        input->category.point_at(self.row);
+                        parameters.push_back(input);
+                    }
+                }
+            }
+            return parameters;
         },
         nb::rv_policy::reference_internal,
         "The node's parameters, own fields then children, in field order (references).");
@@ -2866,6 +2918,7 @@ NB_MODULE(_edi, m) {
                 refuse_detached(p);
                 refuse_estimated(p.category.get());
                 check_range(p.spec, value, p.spec ? p.spec->name : "value");
+                if (write_spherical_moment_parameter(p, value)) return;
                 // The calibration items' one check (edi ADR-0126), for this parameter and every member of its shared
                 // group that the value is forwarded to, before anything is written; outside a project, against the
                 // experiment the handle came from.

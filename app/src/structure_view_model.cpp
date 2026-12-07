@@ -608,7 +608,8 @@ QString plain_reason(const QString& raw) {
 
 AtomSiteMomentListModel::AtomSiteMomentListModel(edi::Structure& structure, ProjectEditor& editor,
                                                  ParameterRegistry& registry, QObject* parent)
-    : RowTableModel({"label", "ion", "mx", "my", "mz", "symmform", "type"}, parent),
+    : RowTableModel({"label", "ion", "mx", "my", "mz", "symmform", "type", "sphericalForm"},
+                    parent),
       structure_(structure),
       editor_(editor),
       registry_(registry) {
@@ -646,6 +647,7 @@ void AtomSiteMomentListModel::sync() {
         }
         // The site's element: the ion choices follow it (the owner, 2026-11-19).
         values.append(QString::fromStdString(site->type_symbol.value()));
+        values.append(moment != nullptr && moment->spherical_form.get());
         rows.append({site.get(), values});
     }
     setTableRows(rows);
@@ -858,7 +860,12 @@ QList<double> AtomSiteMomentListModel::components(int row, const QString& form) 
     for (std::size_t i = 0; i < 81 && !has_su; i += 10) {
         has_su = covariance[i] != 0.0;  // a diagonal entry: some input has an s.u. (or none known)
     }
-    const std::array<double, 3> values = in_form(cell, crystal, form);
+    const bool spherical_inputs =
+        form == QLatin1String("spherical") && moment->spherical_form.get();
+    const auto values = spherical_inputs ? std::array<double, 3>{moment->spherical_modulus.value,
+                                                                 moment->spherical_polar.value,
+                                                                 moment->spherical_azimuthal.value}
+                                         : in_form(cell, crystal, form);
     const std::array<double, 3> spherical = crysta::moment_spherical(crysta::moment_cartesian(cell, crystal));
     const std::array<double, 4> derived = crysta::moment_form_su(cell, crystal, form.toStdString(), covariance);
     const std::array<double, 3> values_su{derived[0], derived[1], derived[2]};
@@ -868,7 +875,7 @@ QList<double> AtomSiteMomentListModel::components(int row, const QString& form) 
     const double across = std::hypot(cartesian[0], cartesian[1]);
     const bool zero = std::hypot(across, cartesian[2]) < 1e-12;
     int undetermined = 0;
-    if (form == QLatin1String("spherical")) {
+    if (form == QLatin1String("spherical") && !spherical_inputs) {
         undetermined = zero ? 0b110 : across < 1e-12 ? 0b100 : 0;
     }
     const double nan = std::numeric_limits<double>::quiet_NaN();
@@ -906,13 +913,15 @@ QString AtomSiteMomentListModel::setComponent(int row, const QString& form, int 
             refusal = QString::fromStdString(edit.refusal);
             if (refusal.isEmpty()) {
                 const std::vector<edi::Parameter*> components =
-                    const_cast<edi::AtomSiteMoment*>(moment)->parameters();
+                    const_cast<edi::AtomSiteMoment*>(moment)->moment_inputs();
                 std::vector<std::pair<edi::Parameter*, double>> writes;
                 writes.reserve(edit.writes.size());
                 for (const auto& [i, written] : edit.writes) {
                     writes.emplace_back(components[i], written);
                 }
-                refusal = editor_.apply(edi::Edit::values(std::move(writes)), false);
+                refusal = editor_.apply(
+                    edi::Edit::values(std::move(writes), const_cast<edi::Project*>(project)),
+                    false);
             }
         }
     }

@@ -264,9 +264,8 @@ class AtomSiteMomentListModel : public RowTableModel {
     // then the fitted-covariance flag, undetermined-component mask and uncertainty-input flag.
     // An unavailable s.u. is NaN. A site without a moment returns an empty list.
     Q_INVOKABLE QList<double> components(int row, const QString& form) const;
-    // Sets component `k` of the row's moment in `form`, the other two kept: the core converts it to crystal axes and
-    // refuses a moment the site symmetry does not admit (edi::moment_edit); otherwise the free components are written
-    // in one edit. Returns why it was refused, or an empty text, which `refusal` also holds.
+    // Sets component `k` in the displayed form and converts back to the row's fitted inputs in one
+    // edit. Returns the reason if site symmetry or a constraint refuses the edit.
     Q_INVOKABLE QString setComponent(int row, const QString& form, int k, double value);
     int revision() const { return revision_; }
     // The page shows a refusal once, in the app's error popup, then clears it here.

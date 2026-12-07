@@ -2829,6 +2829,9 @@ struct AtomSiteMoment : std::enable_shared_from_this<AtomSiteMoment> {
 
     std::vector<Parameter*> parameters() { return {&crystalaxis_x, &crystalaxis_y, &crystalaxis_z}; }
     std::vector<Parameter*> spherical_parameters() { return {&spherical_modulus, &spherical_polar, &spherical_azimuthal}; }
+    std::vector<Parameter*> moment_inputs() {
+        return spherical_form.get() ? spherical_parameters() : parameters();
+    }
     std::vector<Parameter*> free_parameters();
     detail::RowLink row;
     detail::Epoch epoch;
@@ -5191,6 +5194,7 @@ struct SphericalMoment {
 SphericalMoment spherical_moment(const AtomSiteMoment& moment);
 // Each moment held in spherical form takes the components its modulus and angles give in the structure's cell (crysta's
 // map), so what is shown matches what a calculation uses. Returns whether a component changed.
+void check_spherical_moments(const Structure& structure);
 bool follow_spherical_moments(Structure& structure);
 std::uint64_t engine_structure_factor_evaluations() noexcept;
 // The chi-square tolerance a fit uses when `_minimizer.chi_square_tolerance` is not declared: the
