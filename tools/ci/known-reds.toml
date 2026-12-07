@@ -429,20 +429,6 @@ reason = "The single-crystal app fails its fit, chart or reflection report check
 expires = 2026-12-13
 
 [[test]]
-nodeid = "tests/integration/app/test_structure_toolbar.py::test_structure_toolbar_saved_state[off]"
-platforms = ["Linux", "macOS"]
-owner = "slot B"
-reason = "The Structure toolbar fails its saved visibility check."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/integration/app/test_structure_toolbar.py::test_structure_toolbar_saved_state[on]"
-platforms = ["Linux", "macOS"]
-owner = "slot B"
-reason = "The Structure toolbar fails its saved visibility check."
-expires = 2026-12-13
-
-[[test]]
 nodeid = "tests/integration/app/test_tooltip_ownership.py::test_contract_bases_declare_inputs_and_yield_to_the_warning_owner"
 platforms = ["Linux", "macOS"]
 owner = "slot B"
