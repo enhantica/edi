@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-07T20:09:40Z
+# measured_utc = 2026-12-07T20:39:03Z
 #
 # Recorded from: existing qualified bank; new native mode routes unmeasured on loaded local host
-# Collected tests: 276172; with a reported duration: 94866
+# Collected tests: 276174; with a reported duration: 94866
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -29,9 +29,9 @@
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 276145
-# inventory_cpp = 27
+# inventory_cpp = 29
 # inventory_measured = 197055
-# inventory_unmeasured = 79117
+# inventory_unmeasured = 79119
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 94237
 
@@ -1445,7 +1445,9 @@ UNMEASURED:reviewed-baseline-mode-fit-state-failure	tests/integration/cpp/test_m
 UNMEASURED:reviewed-baseline-mode-fit-state-failure	tests/integration/cpp/test_mode_parent_lifecycle.cpp::Clearing a displacive family preserves the fitted magnetic sibling
 UNMEASURED:reviewed-baseline-mode-fit-state-failure	tests/integration/cpp/test_mode_parent_lifecycle.cpp::Clearing and restoring one mode family preserves a fitted sibling history
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/integration/cpp/test_mode_parent_lifecycle.cpp::Crystal and Grey preserve a compatible nuclear mode basis
+UNMEASURED:local-host-above-quiet-measurement-limit	tests/integration/cpp/test_mode_parent_lifecycle.cpp::Fixed amplitude uncertainties distinguish absent zero and positive across Edi save
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/integration/cpp/test_mode_parent_lifecycle.cpp::Fixed mode uncertainties propagate through conversion and project reopen
+UNMEASURED:local-host-above-quiet-measurement-limit	tests/integration/cpp/test_mode_parent_lifecycle.cpp::Magnetic Text Apply reconciles target swaps and signed matrix edits
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/integration/cpp/test_mode_parent_lifecycle.cpp::Mode parent replacement is atomic and one edit Undo restores the previous basis
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/integration/cpp/test_mode_parent_lifecycle.cpp::Spherical-only and component-only moment fits persist their starts for Fit Undo
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/integration/cpp/test_mode_parent_lifecycle.cpp::Text Apply preserves session parent choices and reconciles changed mode bases

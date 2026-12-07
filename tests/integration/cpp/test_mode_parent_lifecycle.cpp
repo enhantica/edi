@@ -10,6 +10,7 @@
 #include <iterator>
 #include <map>
 #include <optional>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -863,5 +864,242 @@ TEST_CASE("Crystal and Grey preserve a compatible nuclear mode basis") {
                           "Each compatible nuclear family retains its mode rows in the saved file");
         }
         check_geometry(reopened.structure(), positions);
+    }
+}
+
+namespace {
+
+void replace_iso_loop(std::string& text, const std::string& last_tag,
+                      const auto& edit_rows) {
+    const std::string header = "\n" + last_tag + "\n";
+    const auto tag = text.find(header);
+    REQUIRE_MESSAGE(tag != std::string::npos, "The written structure includes the expected ISO loop");
+    const auto first = tag + header.size();
+    const auto last = text.find("\n\n", first);
+    REQUIRE_MESSAGE(last != std::string::npos, "The ISO loop has a complete body");
+    std::istringstream input(text.substr(first, last - first));
+    std::vector<std::string> rows;
+    for (std::string line; std::getline(input, line);) {
+        const auto start = line.find_first_not_of(" \t");
+        const auto end = line.find_last_not_of(" \t");
+        REQUIRE_MESSAGE(start != std::string::npos, "The ISO loop supplies a row of tokens");
+        rows.push_back(line.substr(start, end - start + 1));
+    }
+    REQUIRE_MESSAGE(rows.size() == 4, "The external CoSiO magnetic basis has four rows");
+    edit_rows(rows);
+    std::string replacement;
+    for (const auto& row : rows) {
+        if (!replacement.empty()) replacement += '\n';
+        replacement += row;
+    }
+    text.replace(first, last - first, replacement);
+}
+
+void change_magnetic_mapping(std::string& text, bool swap_targets) {
+    // The CoSiO ISODISTORT capture has a diagonal matrix and rows 2 and 4
+    // have norm 1/12 on b = 6 Å. Both give a y moment of A/2.
+    if (swap_targets) {
+        replace_iso_loop(text, "_iso_deltamoment_value", [](auto& rows) {
+            REQUIRE_MESSAGE((rows[1].starts_with("2 ") && rows[3].starts_with("4 ") &&
+                             rows[1].find("Co1_1_dmy") != std::string::npos &&
+                             rows[3].find("Co2_1_dmy") != std::string::npos),
+                            "The two captured delta rows address the distinct equivalent y directions");
+            std::swap(rows[1], rows[3]);
+            rows[1][0] = '2';
+            rows[3][0] = '4';
+        });
+    } else {
+        replace_iso_loop(text, "_iso_magneticmodematrix_value", [](auto& rows) {
+            std::istringstream diagonal(rows[1]);
+            int row = 0;
+            int column = 0;
+            double entry = 0;
+            diagonal >> row >> column >> entry;
+            REQUIRE_MESSAGE((row == 2 && column == 2 && entry == 1.0),
+                            "The captured matrix has a positive unit diagonal for mode two");
+            rows[1] = "2 2 -1";
+        });
+    }
+    replace_iso_loop(text, "_iso_magneticmode_value", [swap_targets](auto& rows) {
+        const auto number = [](const std::string& row) {
+            const auto first = row.find_last_of(" \t") + 1;
+            const auto bracket = row.find('(', first);
+            return std::pair{first, row.substr(first, bracket - first)};
+        };
+        const auto [first_two, two] = number(rows[1]);
+        const auto [first_four, four] = number(rows[3]);
+        REQUIRE_MESSAGE(std::abs(std::stod(two) - std::stod(four)) > 1e-4,
+                        "The fitted CoSiO modes have distinct written amplitudes");
+        rows[1].replace(first_two, two.size(),
+                        swap_targets ? four : (two.starts_with('-') ? two.substr(1) : "-" + two));
+        if (swap_targets) rows[3].replace(first_four, four.size(), two);
+    });
+}
+
+void check_magnetic_targets(edi::Project project, const std::string& phase,
+                            const std::string& target, double expected) {
+    auto& child = named_structure(project, phase);
+    const auto before = moment_components(child);
+    auto& mode = amplitude(child, "magnetic.2");
+    mode.value = mode.value.get() + 0.4;
+    project.calculate();
+    const auto moved = moment_components(child);
+    const auto* held = target == "Co1_1" ? "Co2_1" : "Co1_1";
+    CHECK_MESSAGE(std::abs(moved.at(target)[1] - before.at(target)[1] - expected) < 1e-8,
+                  "The edited column acts on its independently mapped physical y component");
+    CHECK_MESSAGE(std::abs(moved.at(held)[1] - before.at(held)[1]) < 1e-8,
+                  "The other y component is unaffected by a mode-two perturbation");
+}
+
+}  // namespace
+
+TEST_CASE("Magnetic Text Apply reconciles target swaps and signed matrix edits") {
+    const Scratch scratch;
+    auto project = measured_child(scratch, "../magnetic_modes/cosio-nonzero-algebraic.mcif");
+    auto& child = project.structure();
+    const auto phase = child.name.value();
+    project.structures.push_back(parent());
+    auto& reference = named_structure(project, "reference-parent");
+    edi::Edit::mode_parent(child, "occupancy", &reference)();
+    edi::Edit::mode_based(child, "occupancy", true, &reference)();
+    fix_all(project);
+    for (const auto* id : {"magnetic.2", "occupancy.4"}) {
+        auto& parameter = amplitude(child, id);
+        parameter.free = true;
+        parameter.uncertainty = 0.003;
+    }
+    add_relation(project, amplitude(child, "magnetic.2"), 3, "moment", "470");
+    add_relation(project, amplitude(child, "occupancy.4"), 4, "occ", "740");
+    project.fit();
+    const auto magnetic = starts(amplitude(child, "magnetic.2"));
+    const auto occupancy = starts(amplitude(child, "occupancy.4"));
+    REQUIRE_MESSAGE((magnetic.first && magnetic.second && occupancy.first && occupancy.second),
+                    "The D20 fit retains starts for both independent families");
+    const auto parents = child.mode_parents;
+    const auto identity = child.mode_identity;
+    const auto sibling = values(amplitude(child, "occupancy.4"));
+    const auto has_relation = [](const edi::Project& model, const std::string& id) {
+        return std::ranges::any_of(model.constraints,
+                                   [&](const auto& row) { return row->id.value() == id; });
+    };
+    const auto has_alias = [](const edi::Project& model, const std::string& id) {
+        return std::ranges::any_of(model.aliases,
+                                   [&](const auto& row) { return row->id.value() == id; });
+    };
+    const auto experiment = project.experiment().name.value();
+    auto bank = edi::block_edi_text(project, edi::BlockKind::EXPERIMENT, experiment);
+    const auto wavelength = bank.find("_instrument.setup_wavelength 1.87");
+    REQUIRE_MESSAGE(wavelength != std::string::npos, "The D20 bank prints its measured wavelength");
+    bank.replace(wavelength, std::string_view{"_instrument.setup_wavelength 1.87"}.size(),
+                 "_instrument.setup_wavelength 1.872");
+    auto unchanged = edi::project_with_file_text(
+        project, edi::entity_path("", "experiment", experiment), bank);
+    edi::Edit::replace_project(project, std::move(unchanged))();
+    auto& retained = named_structure(project, phase);
+    CHECK_MESSAGE((retained.mode_parents == parents && retained.mode_identity == identity &&
+                   starts(amplitude(retained, "magnetic.2")) == magnetic &&
+                   has_alias(project, "moment") && has_relation(project, "moment_constraint")),
+                  "An unrelated Text edit preserves the magnetic history, relation and parent");
+    check_magnetic_targets(project, phase, "Co1_1", 0.2);
+    const auto written = edi::block_edi_text(project, edi::BlockKind::STRUCTURE, phase);
+    // The written amplitudes carry five decimal places.
+    const auto before_moments = moment_components(retained);
+    for (const bool swap_targets : {true, false}) {
+        CAPTURE(swap_targets);
+        auto stimulus = written;
+        change_magnetic_mapping(stimulus, swap_targets);
+        auto model = project;
+        std::vector<std::string> changed;
+        auto replacement = edi::project_with_file_text(
+            model, edi::entity_path("", "structure", phase), stimulus, edi::WarningSink{}, &changed);
+        CHECK_MESSAGE(changed == std::vector<std::string>{"magnetic"},
+                      "The magnetic family is the only changed basis");
+        edi::Edit::replace_project(model, std::move(replacement))();
+        auto& after = named_structure(model, phase);
+        CHECK_MESSAGE((after.mode_identity == identity && after.mode_parents == parents),
+                      "Editing the magnetic basis preserves the sibling session parent and child");
+        CHECK_MESSAGE((starts(amplitude(after, "occupancy.4")) == occupancy &&
+                       values(amplitude(after, "occupancy.4")) == sibling &&
+                       has_alias(model, "occ") && has_relation(model, "occ_constraint")),
+                      "The unaffected occupancy family retains values, s.u., history and relations");
+        for (const auto& [id, components] : moment_components(after)) {
+            CAPTURE(id);
+            CHECK_MESSAGE(std::abs(components[1] - before_moments.at(id)[1]) < print_half_step,
+                          "The basis edit leaves the independently equivalent current moments intact");
+        }
+        check_magnetic_targets(model, phase, swap_targets ? "Co2_1" : "Co1_1",
+                               swap_targets ? 0.2 : -0.2);
+        const auto invalidated = starts(amplitude(after, "magnetic.2"));
+        CHECK_MESSAGE((!invalidated.first && !invalidated.second && !has_alias(model, "moment") &&
+                       !has_relation(model, "moment_constraint")),
+                      "A changed magnetic mapping loses both old starts and its old relation");
+        const auto output = scratch.root / (swap_targets ? "row-label-swap" : "matrix-sign-change");
+        edi::save_project(model, output.string());
+        auto reopened = edi::load_project(output.string());
+        auto& saved = named_structure(reopened, phase);
+        const double held = amplitude(saved, "magnetic.2").value.get();
+        CHECK_MESSAGE(!edi::undo_fit(reopened).was_no_op, "Fit Undo restores the unaffected occupancy fit");
+        CHECK_MESSAGE((amplitude(saved, "magnetic.2").value.get() == held &&
+                       std::abs(amplitude(saved, "occupancy.4").value.get() - *occupancy.first) <
+                           print_half_step), "Fit Undo applies only starts in the live basis");
+        edi::Edit::replace_project(model, project)();
+        auto& undone = named_structure(model, phase);
+        CHECK_MESSAGE((undone.mode_parents == parents && undone.mode_identity == identity &&
+                       starts(amplitude(undone, "magnetic.2")) == magnetic &&
+                       has_alias(model, "moment") && has_relation(model, "moment_constraint")),
+                      "One Edit Undo restores the previous fit history, relation and parent");
+        check_magnetic_targets(model, phase, "Co1_1", 0.2);
+    }
+}
+
+TEST_CASE("Fixed amplitude uncertainties distinguish absent zero and positive across Edi save") {
+    const Scratch scratch;
+    auto project = measured_child(scratch, "../magnetic_modes/cosio-nonzero-algebraic.mcif");
+    auto& child = project.structure();
+    const auto phase = child.name.value();
+    const auto reference = parent();
+    for (const auto* family : families) edi::Edit::mode_based(child, family, true, &reference)();
+    for (const auto& row : child.mode_amplitudes) {
+        row->value.free = false;
+        row->value.uncertainty = std::nullopt;
+    }
+    constexpr std::array all_families{"magnetic", "displacive", "occupancy", "strain"};
+    constexpr double positive_su = 0.03125;
+    const auto structure_file = edi::entity_path("", "structure", phase);
+    for (int stage = 0; stage <= 2; ++stage) {
+        CAPTURE(stage);
+        for (const std::string family : all_families) {
+            if (stage == 1) amplitude(child, family + ".1").uncertainty = 0.0;
+            if (stage == 2) amplitude(child, family + ".2").uncertainty = positive_su;
+        }
+        const auto output = scratch.root / ("fixed-state-" + std::to_string(stage));
+        edi::save_project(project, output.string());
+        auto reopened = edi::load_project(output.string());
+        auto& saved = reopened.structure();
+        const auto written = read(output / structure_file);
+        for (const std::string family : all_families) {
+            CAPTURE(family);
+            const auto tag = "_iso_" + family + "mode_uncertainty";
+            CHECK_MESSAGE((written.find(tag) != std::string::npos) == (stage != 0),
+                          "The fixed s.u. column is present when zero or positive s.u. is supplied");
+            for (const auto& row : child.mode_amplitudes) {
+                if (row->type() != family) continue;
+                CAPTURE(row->id.value());
+                const auto& original = row->value;
+                const auto& restored = amplitude(saved, row->id.value());
+                CHECK_MESSAGE(restored.uncertainty.get() == original.uncertainty.get(),
+                              "Edi reopens the exact optional s.u. for each fixed mode");
+                CHECK_MESSAGE((!restored.free.get() && !original.free.get()),
+                              "Edi keeps every fixed amplitude fixed irrespective of its s.u.");
+                CHECK_MESSAGE(std::abs(restored.value.get() - original.value.get()) < print_half_step,
+                              "The saved amplitude value stays at its original file precision");
+            }
+        }
+        if (stage == 0) {
+            const auto repeat = scratch.root / "all-absent-repeat";
+            edi::save_project(reopened, repeat.string());
+            CHECK_MESSAGE(read(repeat / structure_file) == written,
+                          "An all-absent fixed mode s.u. structure is byte-stable on resave");
+        }
     }
 }
