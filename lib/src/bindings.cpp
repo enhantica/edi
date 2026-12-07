@@ -4168,7 +4168,7 @@ NB_MODULE(_edi, m) {
                              &edi::PeakBase::broad_lorentz_gamma_2);
 
     // The constant-wavelength profiles, each with only its own members: the
-    // Caglioti U, V, W on every one, then the TCH X, Y or the pseudo-Voigt mixing, then the
+    // Caglioti U, V, W on every one, then the TCH X, Y, Z or the pseudo-Voigt mixing, then the
     // asymmetry coefficients. The TOF pseudo-Voigt follows.
     const auto def_caglioti = [](auto& cls) {
         def_view_optional_parameter_field(cls, "broad_gauss_u", &edi::PeakBase::broad_gauss_u,
@@ -4184,6 +4184,8 @@ NB_MODULE(_edi, m) {
                                           edi::spec::peak_broad_lorentz_x);
         def_view_optional_parameter_field(cls, "broad_lorentz_y", &edi::PeakBase::broad_lorentz_y,
                                           edi::spec::peak_broad_lorentz_y);
+        def_view_optional_parameter_field(cls, "broad_lorentz_z", &edi::PeakBase::broad_lorentz_z,
+                                          edi::spec::peak_broad_lorentz_z);
     };
     const auto def_pseudo_voigt = [&def_caglioti](auto& cls) {
         def_caglioti(cls);

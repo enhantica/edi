@@ -2041,6 +2041,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "broad_lorentz_z": {
+     "need": {
+      "by": "deviation",
+      "ref": "D78",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "cutoff_fwhm": {
      "need": {
       "by": "counterpart",
@@ -2134,6 +2143,15 @@
      "verdict": "public"
     },
     "broad_lorentz_y": {
+     "need": {
+      "by": "deviation",
+      "ref": "D78",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_lorentz_z": {
      "need": {
       "by": "deviation",
       "ref": "D78",
@@ -9348,6 +9366,7 @@
     "broad_gauss_w",
     "broad_lorentz_x",
     "broad_lorentz_y",
+    "broad_lorentz_z",
     "cutoff_fwhm",
     "parameters",
     "show_supported",
@@ -9364,6 +9383,7 @@
     "broad_gauss_w",
     "broad_lorentz_x",
     "broad_lorentz_y",
+    "broad_lorentz_z",
     "cutoff_fwhm",
     "parameters",
     "show_supported",
