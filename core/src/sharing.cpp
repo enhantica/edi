@@ -1101,9 +1101,10 @@ std::map<std::string, std::string> successors(Project& project, ExperimentBase& 
             return name != names.end() && name->second == target;
         });
     };
-    // An older project's relation repeated for this phase (group_legacy_isotropic: `<id>_<phase>`, every alias it
-    // reads this phase's) goes with the phase, with the aliases only such relations read: the phases that stay keep
-    // their own copies, so what they fit is unchanged.
+    // An older project's relation and its copies for the other phases (group_legacy_isotropic: `<id>_<phase>[_n]`,
+    // each reading one phase's aliases) are one family. The member reading only this phase goes with it, with the
+    // aliases only such members read, when another member still carries the relation: the phases that stay keep their
+    // own copies, so what they fit is unchanged. Without such a member the strict refusal below stands.
     std::set<std::string> mirrors;
     std::set<std::string> mirrored;
     if (strict) {
@@ -1117,20 +1118,41 @@ std::map<std::string, std::string> successors(Project& project, ExperimentBase& 
                 if (target_of.contains(match->str())) out_ids.insert(match->str());
             return out_ids;
         };
+        std::set<std::string> ids;
+        for (const auto& row : project.constraints) ids.insert(row->id.value());
+        std::vector<std::string> phases;
+        for (const auto& link : experiment.linked_structures) phases.push_back(phase_key(link->structure_id.value()));
+        // A copy's family is the relation it repeats; any other row is its own family.
+        const auto family = [&](const std::string& id) {
+            for (const std::string& phase : phases) {
+                for (std::size_t at = id.find("_" + phase); at != std::string::npos && at > 0;
+                     at = id.find("_" + phase, at + 1)) {
+                    const std::string tail = id.substr(at + phase.size() + 1);
+                    if (!tail.empty() && (tail[0] != '_' || tail.size() == 1 ||
+                                          tail.find_first_not_of("0123456789", 1) != std::string::npos))
+                        continue;
+                    if (ids.contains(id.substr(0, at))) return id.substr(0, at);
+                }
+            }
+            return id;
+        };
+        const auto only_going = [&](const std::set<std::string>& read) {
+            return !read.empty() &&
+                   std::all_of(read.begin(), read.end(), [&](const std::string& alias) { return reads_going(target_of[alias]); });
+        };
         for (const auto& row : project.constraints) {
-            const std::string& id = row->id.value();
-            const std::size_t at = id.rfind("_" + key);
-            if (at == std::string::npos || at == 0) continue;
-            const std::string tail = id.substr(at + key.size() + 1);
-            if (!tail.empty() && (tail[0] != '_' || tail.find_first_not_of("0123456789", 1) != std::string::npos)) continue;
-            const std::string base = id.substr(0, at);
-            const bool repeated = std::any_of(project.constraints.begin(), project.constraints.end(),
-                                              [&base](const auto& other) { return other->id.value() == base; });
             const std::set<std::string> read = aliases_in(row->expression.value());
-            if (!repeated || read.empty() ||
-                !std::all_of(read.begin(), read.end(), [&](const std::string& alias) { return reads_going(target_of[alias]); }))
-                continue;
-            mirrors.insert(id);
+            if (!only_going(read)) continue;
+            const std::string own = family(row->id.value());
+            const bool carried = std::any_of(project.constraints.begin(), project.constraints.end(), [&](const auto& other) {
+                if (other.get() == row.get() || family(other->id.value()) != own) return false;
+                const std::set<std::string> other_read = aliases_in(other->expression.value());
+                return !other_read.empty() && std::none_of(other_read.begin(), other_read.end(), [&](const std::string& alias) {
+                    return reads_going(target_of[alias]);
+                });
+            });
+            if (!carried) continue;
+            mirrors.insert(row->id.value());
             mirrored.insert(read.begin(), read.end());
         }
         for (const auto& row : project.constraints) {
