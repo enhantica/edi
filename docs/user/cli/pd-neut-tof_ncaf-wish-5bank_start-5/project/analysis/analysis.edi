@@ -12,12 +12,3 @@ wish_4_7 1.0
 wish_3_8 1.0
 wish_2_9 1.0
 wish_1_10 1.0
-
-loop_
-_experiment.id
-_experiment.datasets
-wish wish_1_10
-wish wish_2_9
-wish wish_3_8
-wish wish_4_7
-wish wish_5_6
