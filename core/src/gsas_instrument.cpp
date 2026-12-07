@@ -135,6 +135,20 @@ std::optional<std::pair<std::string, std::size_t>> typed(Items& items, std::size
         if (!read) return std::pair{key + " '" + text + "' is not a number", line_of(key)};
         items.numbers[key] = read->value;
     }
+    // The wavelength is declared whole, one way: Lam alone, or the doublet Lam1, Lam2 and I(L2)/I(L1) together, as
+    // GSAS-II reads it (GSASIIpwd chooses the doublet by Lam1 and then needs the other two). A neutron bank has one.
+    if (!tof) {
+        const bool lam = items.numbers.contains("Lam");
+        const int doublet = int(items.numbers.contains("Lam1")) + int(items.numbers.contains("Lam2")) +
+                            int(items.numbers.contains("I(L2)/I(L1)"));
+        const std::string first = items.numbers.contains("Lam1") ? "Lam1" : items.numbers.contains("Lam2") ? "Lam2" : "I(L2)/I(L1)";
+        if (doublet > 0 && items.type == "PNC") return std::pair{"a neutron bank has one wavelength", line_of(first)};
+        if (doublet > 0 && lam) return std::pair{"the bank gives Lam and the doublet's " + first + ": one wavelength declaration", line_of(first)};
+        if (doublet > 0 && doublet < 3) {
+            return std::pair{"a doublet is Lam1, Lam2 and I(L2)/I(L1) together; the bank gives " + std::to_string(doublet) + " of them", line_of(first)};
+        }
+        if (doublet == 0 && !lam) return std::pair{std::string("the bank states no wavelength (Lam)"), at};
+    }
     return std::nullopt;
 }
 
@@ -187,9 +201,8 @@ Bank instprm_bank(const Source& file, const Items& items, std::size_t at) {
     // GSAS-II's SH/L is the sum of two equal apertures (edi's `.gpx` import, ADR-0097).
     cw_widths(bank, value("U"), value("V"), value("W"), value("X"), value("Y"), value("Z", 0.), sh_l / 2., sh_l / 2.,
               given("Z"));
-    // A doublet is a second wavelength the file gives; without one the bank reads its one line.
-    if (given("Lam2")) {
-        if (!xray) file.fail("a neutron bank has one wavelength", line_of("Lam2"));
+    // The section's wavelength declaration is whole (typed): the doublet, or Lam.
+    if (given("Lam1")) {
         bank.item("_instrument.setup_wavelength", value("Lam1"));
         bank.item("_instrument.setup_wavelength_2", value("Lam2"));
         bank.item("_instrument.setup_wavelength_2_to_1_ratio", value("I(L2)/I(L1)"));
@@ -315,6 +328,13 @@ std::pair<int, Row> profile(const Source& file, const Records& records, int bank
         }
         if (labelled && line_words.size() % 2 != 0) file.fail("the PRCF label " + line_words.back() + " has no value", line->second);
         const Row values = file.numbers(fields, 0, line->second);
+        // GSAS writes four coefficients a row, the last row holding the rest, and GSAS-II reads each coefficient
+        // from its row and place (GSASIIfiles.SetPowderInstParms): a row of another length moves every term after it.
+        if (values.empty() || values.size() > 4 || (k < rows.size() - (rows.contains(" ") ? 1 : 0) && values.size() != 4)) {
+            file.fail("the PRCF" + set + index + " row of bank " + std::to_string(bank) + " holds " +
+                          std::to_string(values.size()) + " coefficients; GSAS writes four a row, the last row the rest",
+                      line->second);
+        }
         out.insert(out.end(), values.begin(), values.end());
     }
     if (out.size() < terms) {
@@ -362,8 +382,12 @@ Bank prm_bank(const Source& file, const Records& records, const std::string& hty
     // TOF FPATH1's first value a number. A record it never reads (I HEAD, I ITYP, FPATH2, a second profile set)
     // states nothing to either reader.
     if (const auto* irad = records.find(index, " IRAD ")) {
-        if (!scan_number(irad->first, Grammar::python, true)) {
-            file.fail("IRAD '" + python_strip(irad->first) + "' is not a whole number", irad->second);
+        const auto read = scan_number(irad->first, Grammar::python, true);
+        if (!read) file.fail("IRAD '" + python_strip(irad->first) + "' is not a whole number", irad->second);
+        // A CW bank's IRAD names its X-ray tube in GSAS-II's table (0 none, 1 Cr to 7 Co); GSAS-II has no source
+        // for any other.
+        if (htype[2] == 'C' && !(read->value >= 0. && read->value <= 7.)) {
+            file.fail("IRAD " + python_strip(irad->first) + " names no source (GSAS-II's are 0 to 7)", irad->second);
         }
     }
     if (htype[2] == 'T') {
