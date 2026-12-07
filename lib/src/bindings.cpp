@@ -2509,7 +2509,8 @@ void def_magnetic_analysis(nb::module_& m) {
         "Each result's roles follow pattern order.");
     m.def(
         "magnetic_candidate_graph",
-        [](const edi::Project& project, const std::string& parent, const std::string& k,
+        [](const edi::Project& project, const std::string& parent,
+           const std::variant<std::string, std::vector<std::string>>& k,
            const std::optional<std::vector<std::string>>& sites, bool with_zero_moment_groups) {
             const auto& structure = *project.structures[magnetic_parent_index(project, parent)];
             if (structure.atom_sites.empty() || !structure.magnetic->operations.empty()) {
@@ -2524,10 +2525,18 @@ void def_magnetic_analysis(nb::module_& m) {
                     throw std::invalid_argument("the parent structure has no site '" + id + "'");
                 }
             }
-            return edi::magnetic_candidate_graph(structure, k, selected, with_zero_moment_groups);
+            if (const auto* arms = std::get_if<std::vector<std::string>>(&k)) {
+                if (arms->empty()) {
+                    throw std::invalid_argument("give at least one propagation vector");
+                }
+                return edi::magnetic_candidate_graph(structure, *arms, selected, with_zero_moment_groups);
+            }
+            return edi::magnetic_candidate_graph(structure, std::get<std::string>(k), selected,
+                                                 with_zero_moment_groups);
         },
         "project"_a, "parent"_a, "k"_a, "sites"_a = nb::none(), "with_zero_moment_groups"_a = false,
-        "Find the magnetic subgroups for k and the selected sites. Omit sites to use the app's default sites. "
+        "Find the magnetic subgroups for k and the selected sites. k is one propagation vector or a list of "
+        "them, as the app's k rows take them. Omit sites to use the app's default sites. "
         "Nodes and their subgroup edges use zero-based indices. Level 1 contains the maximal candidates.");
     m.def("magnetic_candidate_moments", &edi::magnetic_candidate_moments, "graph"_a, "node"_a,
           "Read the moment components the graph node allows at each selected site.");

@@ -223,7 +223,12 @@ def _add_magnetic_commands(subcommands: argparse._SubParsersAction) -> None:
     for action in (peaks, find_k):
         action.add_argument('--experiment', required=True, help='name of the powder experiment')
     for action in (groups, add):
-        action.add_argument('--k', required=True, help='propagation vector, for example 0,0,0')
+        action.add_argument(
+            '--k',
+            required=True,
+            action='append',
+            help='propagation vector, for example 0,0,0; repeat for several propagation vectors',
+        )
         action.add_argument('--site', action='append', help='magnetic site ID, repeat to select')
         action.add_argument(
             '--include-zero', action='store_true', help='include groups that allow no moment'
@@ -897,9 +902,8 @@ def run_magnetic(args: argparse.Namespace) -> int:
             )
         return 0
 
-    graph = edi.magnetic_candidate_graph(
-        project, args.parent, args.k, args.site, args.include_zero
-    )
+    k = args.k[0] if len(args.k) == 1 else args.k
+    graph = edi.magnetic_candidate_graph(project, args.parent, k, args.site, args.include_zero)
     if args.action == 'groups':
         return _print_magnetic_groups(graph, args)
     if args.output is None and Path(args.project).suffix.lower() == '.zip':
