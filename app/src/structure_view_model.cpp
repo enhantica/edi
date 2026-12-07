@@ -15,6 +15,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 
 #include "crysta/magnetic.hpp"
 #include "crysta/symmetry.hpp"
@@ -63,6 +64,11 @@ std::vector<std::array<std::string, 3>> rotational_modes_of(const edi::Structure
         }
     }
     return out;
+}
+
+bool has_mode_family(const edi::Structure& structure, std::string_view type) {
+    return std::any_of(structure.mode_amplitudes.begin(), structure.mode_amplitudes.end(),
+                       [type](const auto& row) { return row->type() == type; });
 }
 
 std::vector<edi::Category> shown_categories(edi::Structure& structure) {
@@ -123,10 +129,11 @@ std::vector<std::string> hidden_categories(const edi::Structure& structure) {
     for (const char* id : {"atom_site", "atom_site_aniso", "atom_site_moment"}) {
         if (edi::structure_page_hides(structure, id)) hidden.emplace_back(id);
     }
-    if (!edi::structure_mode_based(structure)) {
-        hidden.insert(hidden.end(), {"iso_magneticmode", "iso_displacivemode", "iso_occupancymode",
-                                     "iso_strainmode", "iso_rotationalmode"});
+    for (const char* type : {"magnetic", "displacive", "occupancy", "strain"}) {
+        if (!has_mode_family(structure, type))
+            hidden.emplace_back(std::string("iso_") + type + "mode");
     }
+    if (!edi::structure_mode_based(structure)) hidden.emplace_back("iso_rotationalmode");
     return hidden;
 }
 }  // namespace
@@ -1478,9 +1485,7 @@ QString StructureViewModel::setModeBased(const QString& type, bool modeBased, St
 }
 
 bool StructureViewModel::hasModes(const QString& type) const {
-    const std::string wanted = type.toStdString();
-    return std::any_of(structure_.mode_amplitudes.begin(), structure_.mode_amplitudes.end(),
-                       [&wanted](const auto& row) { return row->type() == wanted; });
+    return has_mode_family(structure_, type.toStdString());
 }
 
 namespace {
