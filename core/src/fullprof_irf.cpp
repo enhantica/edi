@@ -443,6 +443,26 @@ Bank cw_bank(const Source& file, const std::vector<Record>& records, int res) {
 // becomes a bank; a table both or neither reading places is refused.
 enum class TableAxis { d_spacing, time_of_flight, unstated };
 
+std::optional<TableAxis> tof_heading_axis(std::string_view comment) {
+    std::istringstream words{std::string(comment)};
+    std::string first, sigma, gamma, alpha, beta, shift;
+    if (!(words >> first >> sigma >> gamma >> alpha >> beta >> shift) || sigma != "sigma^2" ||
+        gamma != "gamma" || alpha != "alpha" || beta != "beta" || shift != "shift") return std::nullopt;
+    std::string suffix;
+    if (words >> suffix) {
+        std::string pattern, index, extra;
+        char hash = '\0';
+        if (suffix != "for" || !(words >> pattern >> hash >> index) || pattern != "pattern" || hash != '#' ||
+            index.find_first_not_of("0123456789") != std::string::npos ||
+            index.find_first_not_of('0') == std::string::npos || words >> extra) return std::nullopt;
+    }
+    if (first == "d-spacing" || first == "d" || first == "d-spacing(a)") return TableAxis::d_spacing;
+    if (first == "tof" || first == "t.o.f." || first == "time" || first == "tof(microsecs)") {
+        return TableAxis::time_of_flight;
+    }
+    return std::nullopt;
+}
+
 struct LookupTable {
     TableAxis axis = TableAxis::unstated;
     std::size_t marked_at = 0;  // the line of the record that named the axis
@@ -665,15 +685,7 @@ Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_
             const std::string text = lower(python_strip(file.lines[k]));
             if (text.empty()) continue;
             if (text.front() != '!' && text.front() != '#') break;
-            std::istringstream words(text.substr(1));
-            std::string first, sigma, gamma, alpha, beta, shift;
-            if (!(words >> first >> sigma >> gamma >> alpha >> beta >> shift) || sigma != "sigma^2" ||
-                gamma != "gamma" || alpha != "alpha" || beta != "beta" || shift != "shift") continue;
-            std::optional<TableAxis> axis;
-            if (first == "d-spacing" || first == "d" || first == "d-spacing(a)") axis = TableAxis::d_spacing;
-            if (first == "tof" || first == "t.o.f." || first == "time" || first == "tof(microsecs)") {
-                axis = TableAxis::time_of_flight;
-            }
+            const auto axis = tof_heading_axis(std::string_view(text).substr(1));
             if (!axis) continue;
             if (heading && *heading != *axis) file.fail("the look-up table has two column headings of different axes", k);
             heading = axis;
