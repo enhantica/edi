@@ -272811,6 +272811,9 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_xray_doublet_pages.py::test_p
 0.070	tests/test_content_check_release.py::test_the_release_squash_skips_dev_commits
 0.070	tests/test_content_check_release.py::test_the_release_squash_still_checks_its_files
 0.080	tests/test_content_check_release.py::test_the_release_squash_still_checks_its_title
+0.020	tests/test_fullprof_mode_import.py::test_displacive_modes_move_the_reference_positions
+0.980	tests/test_fullprof_mode_import.py::test_magnetic_modes_give_fullprofs_moments_and_amplitudes
+3.010	tests/test_fullprof_mode_import.py::test_refinement_codes_free_exactly_the_coded_amplitudes
 0.000	tests/unit/cpp/test_assistant_sequence_rules.cpp::Assistant report converts factors and formats present and missing uncertainties
 0.000	tests/unit/cpp/test_assistant_sequence_rules.cpp::Assistant sequence applies the signed correlation boundary and priority
 0.000	tests/unit/py/test_assistant_sequence_peer.py::test_claude_peer_retains_prompt_bytes_and_delivering_flag[--append-system-prompt-file]

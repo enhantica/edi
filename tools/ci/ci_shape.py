@@ -238,7 +238,7 @@ def app_replay_problems(jobs: dict) -> list[str]:
     ]
     required = {
         ('build/earlier-app', '${{ steps.producer.outputs.artifact }}'),
-        ('crysta-sdk-archives', 'edi-crysta-sdk-${{ matrix.sdk }}'),
+        ('crysta-sdk-archives', 'edi-crysta-sdk-${{ env.APP_SDK }}'),
     }
     if {(item.get('path'), item.get('name')) for item in downloads} != required or any(
         item.get('run-id') != '${{ steps.producer.outputs.run-id }}' for item in downloads
@@ -340,7 +340,7 @@ def problems(workflow: dict, table: dict) -> list[str]:  # noqa: PLR0915
             found += moc_handoff(jobs.get(static, {}), static, moc)
         job(report, f'report · {platform}', set(keys))
         platform_jobs += [*keys, report]
-    found += report_needs(jobs, [*platform_jobs, 'replay-app'])
+    found += report_needs(jobs, [*platform_jobs, 'replay-app', 'qualify-app-linux'])
     found += app_replay_problems(jobs)
     found += system_app_handoff(jobs)
     for key in ('system', 'system-macos'):

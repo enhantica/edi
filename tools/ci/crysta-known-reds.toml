@@ -818,22 +818,6 @@ platforms = ["Linux"]
 setup_error = "AssertionError"
 
 [[test]]
-nodeid = "tests/system/py/test_report_publication_boundaries.py::test_numeric_formatter_output_is_closed_under_the_finite_reader_domain[0.0023-0.019-iucr_19]"
-owner = "slot B"
-reason = "Previously red with the same node ID. Round 33 reported an AssertionError during pytest setup. The cause remains open."
-expires = 2026-12-13
-platforms = ["Linux"]
-setup_error = "AssertionError"
-
-[[test]]
-nodeid = "tests/system/py/test_report_publication_boundaries.py::test_numeric_formatter_output_is_closed_under_the_finite_reader_domain[0.0023-0.019-iucr_99]"
-owner = "slot B"
-reason = "Previously red with the same node ID. Round 33 reported an AssertionError during pytest setup. The cause remains open."
-expires = 2026-12-13
-platforms = ["Linux"]
-setup_error = "AssertionError"
-
-[[test]]
 nodeid = "tests/system/py/test_report_publication_boundaries.py::test_numeric_formatter_output_is_closed_under_the_finite_reader_domain[1.1e+308-1e+306-iucr_19]"
 owner = "slot B"
 reason = "Previously red with the same node ID. Round 33 reported an AssertionError during pytest setup. The cause remains open."
@@ -1081,20 +1065,6 @@ expires = 2026-12-13
 platforms = ["Linux"]
 
 [[test]]
-nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-outside-linked-hard-save-as]"
-owner = "slot B"
-reason = "Same AssertionError observed before the current Crysta pin."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
-nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-outside-linked-hard-save]"
-owner = "slot B"
-reason = "Same AssertionError observed before the current Crysta pin."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
 nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-outside-linked-hard-standalone]"
 owner = "slot B"
 reason = "Same AssertionError observed before the current Crysta pin."
@@ -1131,20 +1101,6 @@ platforms = ["Linux"]
 
 [[test]]
 nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-outside-linked-symbolic-calc]"
-owner = "slot B"
-reason = "Same AssertionError observed before the current Crysta pin."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
-nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-outside-linked-symbolic-save-as]"
-owner = "slot B"
-reason = "Same AssertionError observed before the current Crysta pin."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
-nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-outside-linked-symbolic-save]"
 owner = "slot B"
 reason = "Same AssertionError observed before the current Crysta pin."
 expires = 2026-12-13
@@ -1242,20 +1198,6 @@ expires = 2026-12-13
 platforms = ["Linux"]
 
 [[test]]
-nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-published-linked-hard-save-as]"
-owner = "slot B"
-reason = "Same AssertionError observed before the current Crysta pin."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
-nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-published-linked-hard-save]"
-owner = "slot B"
-reason = "Same AssertionError observed before the current Crysta pin."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
 nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-published-linked-hard-standalone]"
 owner = "slot B"
 reason = "Same AssertionError observed before the current Crysta pin."
@@ -1292,20 +1234,6 @@ platforms = ["Linux"]
 
 [[test]]
 nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-published-linked-symbolic-calc]"
-owner = "slot B"
-reason = "Same AssertionError observed before the current Crysta pin."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
-nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-published-linked-symbolic-save-as]"
-owner = "slot B"
-reason = "Same AssertionError observed before the current Crysta pin."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
-nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-published-linked-symbolic-save]"
 owner = "slot B"
 reason = "Same AssertionError observed before the current Crysta pin."
 expires = 2026-12-13
@@ -1403,28 +1331,7 @@ expires = 2026-12-13
 platforms = ["Linux"]
 
 [[test]]
-nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-outside-linked-hard-calc]"
-owner = "slot B"
-reason = "Same AssertionError observed before the current Crysta pin."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
 nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-outside-linked-hard-save-as]"
-owner = "slot B"
-reason = "Same AssertionError observed before the current Crysta pin."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
-nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-outside-linked-hard-standalone]"
-owner = "slot B"
-reason = "Same AssertionError observed before the current Crysta pin."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
-nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-outside-linked-none-calc]"
 owner = "slot B"
 reason = "Same AssertionError observed before the current Crysta pin."
 expires = 2026-12-13
@@ -1445,20 +1352,6 @@ expires = 2026-12-13
 platforms = ["Linux"]
 
 [[test]]
-nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-outside-linked-none-standalone]"
-owner = "slot B"
-reason = "Same AssertionError observed before the current Crysta pin."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
-nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-outside-linked-symbolic-calc]"
-owner = "slot B"
-reason = "Same AssertionError observed before the current Crysta pin."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
 nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-outside-linked-symbolic-save-as]"
 owner = "slot B"
 reason = "Same AssertionError observed before the current Crysta pin."
@@ -1467,13 +1360,6 @@ platforms = ["Linux"]
 
 [[test]]
 nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-outside-linked-symbolic-save]"
-owner = "slot B"
-reason = "Same AssertionError observed before the current Crysta pin."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
-nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-outside-linked-symbolic-standalone]"
 owner = "slot B"
 reason = "Same AssertionError observed before the current Crysta pin."
 expires = 2026-12-13
@@ -1564,13 +1450,6 @@ expires = 2026-12-13
 platforms = ["Linux"]
 
 [[test]]
-nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-published-linked-hard-calc]"
-owner = "slot B"
-reason = "Same AssertionError observed before the current Crysta pin."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
 nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-published-linked-hard-save-as]"
 owner = "slot B"
 reason = "Same AssertionError observed before the current Crysta pin."
@@ -1579,13 +1458,6 @@ platforms = ["Linux"]
 
 [[test]]
 nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-published-linked-hard-save]"
-owner = "slot B"
-reason = "Same AssertionError observed before the current Crysta pin."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
-nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-published-linked-hard-standalone]"
 owner = "slot B"
 reason = "Same AssertionError observed before the current Crysta pin."
 expires = 2026-12-13
@@ -1606,13 +1478,6 @@ expires = 2026-12-13
 platforms = ["Linux"]
 
 [[test]]
-nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-published-linked-none-standalone]"
-owner = "slot B"
-reason = "Same AssertionError observed before the current Crysta pin."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
 nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-published-linked-symbolic-save-as]"
 owner = "slot B"
 reason = "Same AssertionError observed before the current Crysta pin."
@@ -1621,13 +1486,6 @@ platforms = ["Linux"]
 
 [[test]]
 nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-published-linked-symbolic-save]"
-owner = "slot B"
-reason = "Same AssertionError observed before the current Crysta pin."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
-nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-published-linked-symbolic-standalone]"
 owner = "slot B"
 reason = "Same AssertionError observed before the current Crysta pin."
 expires = 2026-12-13

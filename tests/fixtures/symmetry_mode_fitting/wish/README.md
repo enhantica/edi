@@ -21,6 +21,32 @@ PLT format is documented in FullProf's `Docs/fp2k.inf`, 1 October 2026 entry:
 Ls2=4 writes the calculated pattern each cycle. Neither product generated these
 values. Tests do not invoke FullProf or access the network.
 
+The fixed-profile gate uses `fixed-per-bank/wish_0*.plt`. FullProf 8.50 uses
+the last pattern's angle in the cylinder-absorption coefficients for every
+pattern of the joint calculation. Each new capture runs one pattern at its
+own angle, with both phases and the corresponding calibration, range, background,
+exclusions, extinction and special reflections from `fixed/input.pcr`. The fitted
+amplitudes and the edi input still come from the four-bank control.
+
+As a control, the profile rows and reflection ticks of each one-pattern run
+with zero absorption match the corresponding four-pattern zero-absorption
+output byte for byte. With absorption restored, pattern 4 also matches its
+original profile rows and ticks byte for byte. The other patterns retain the
+same grid, observations, background and ticks. All four one-pattern calculations
+report zero varied parameters and complete their PLT output before the same
+final-write crash. The executable, control, companion and output hashes are
+in `fixed-per-bank/manifest.json`.
+
+With `FULLPROF` set to the suite directory and `CAPTURE_DIR` set to a new
+directory, reproduce just these four profiles from the frozen fixture:
+
+```sh
+python tests/fixtures/symmetry_mode_fitting/capture_wish.py \
+  --suite "$FULLPROF" \
+  --per-bank-from tests/fixtures/symmetry_mode_fitting/wish \
+  --output "$CAPTURE_DIR"
+```
+
 Both calculations reach FullProf's “Normal end, final calculations and writing”
 message, then its executable crashes during final output writing (exit 174).
 The completed SUM and PLT artifacts are retained, together with the crash logs;

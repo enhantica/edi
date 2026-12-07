@@ -38,31 +38,25 @@ def test_wish_calculated_intensities_match_fullprof_at_fixed_amplitudes(tmp_path
     experiment = project.experiments[ref.BANKS.index(bank)]
     expected = ref.profile(bank)
     grid = np.asarray(experiment.data.time_of_flight)
-    calculated = np.asarray(experiment.data.intensity_calc)
-    assert len(grid) >= len(expected), 'WISH parity retains every independent calculated TOF point'
-    right = np.clip(np.searchsorted(grid, expected[:, 0]), 1, len(grid) - 1)
-    indices = np.where(
-        abs(grid[right - 1] - expected[:, 0]) < abs(grid[right] - expected[:, 0]), right - 1, right
+    tof_tolerance = 0.01
+    in_profile = (grid >= expected[0, 0] - tof_tolerance) & (
+        grid <= expected[-1, 0] + tof_tolerance
     )
-    assert len(np.unique(indices)) == len(expected), (
-        'Every independent WISH point has a distinct calculated-grid counterpart'
+    included = in_profile & ref.included_points(bank, grid)
+    expected = expected[ref.included_points(bank, expected[:, 0])]
+    calculated = np.asarray(experiment.data.intensity_calc)[included]
+    assert len(calculated) == len(expected), (
+        'WISH has exactly one calculated channel per included FullProf profile row'
     )
-    assert grid[indices] == pytest.approx(expected[:, 0], rel=0, abs=0.01), (
-        'WISH comparison aligns the same TOF points within FullProf printed precision'
+    assert grid[included] == pytest.approx(expected[:, 0], rel=0, abs=tof_tolerance), (
+        'WISH comparison aligns every included TOF channel within FullProf printed precision'
     )
-    extra = np.ones(len(grid), dtype=bool)
-    extra[indices] = False
-    assert np.all(
-        (grid[extra] < expected[0, 0] - 0.01) | (grid[extra] > expected[-1, 0] + 0.01)
-    ), 'Any additional observed endpoint lies outside FullProf calculated range'
-    calculated = calculated[indices]
-    use = expected[:, 2] != 0
-    assert np.all(np.isfinite(calculated[use])), (
+    assert np.all(np.isfinite(calculated)), (
         'Every point included by the independent WISH model has a finite calculated intensity'
     )
     # The independent PLT background is removed from both curves; no scale is fitted.
-    signal = expected[use, 2] - expected[use, 4]
-    relative_l2 = np.linalg.norm(calculated[use] - expected[use, 2]) / np.linalg.norm(signal)
+    signal = expected[:, 2] - expected[:, 4]
+    relative_l2 = np.linalg.norm(calculated - expected[:, 2]) / np.linalg.norm(signal)
     assert relative_l2 <= ref.PROFILE_RELATIVE_L2, (
         'Fixed WISH intensities meet the existing one-percent FullProf profile bound'
     )
@@ -72,7 +66,7 @@ def test_wish_calculated_intensities_match_fullprof_at_fixed_amplitudes(tmp_path
         'Each WISH bank checks two independently indexed magnetic peak windows'
     )
     for low, high in windows:
-        window = use & (expected[:, 0] >= low) & (expected[:, 0] <= high)
+        window = (expected[:, 0] >= low) & (expected[:, 0] <= high)
         signal = expected[window, 2] - expected[window, 4]
         assert np.linalg.norm(signal) > 0, (
             'Every WISH magnetic window has nonzero reference signal'

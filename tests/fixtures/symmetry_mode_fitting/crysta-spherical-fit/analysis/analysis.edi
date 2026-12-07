@@ -1,0 +1,61 @@
+_fitting_mode.type single
+
+_edi.schema_version 3
+
+loop_
+_fit_parameter.id
+_fit_parameter.start_value
+_fit_parameter.start_uncertainty
+_fit_parameter.start_tied
+structure.cell.angle_beta 104 . .
+structure.A.spherical_modulus 0.9000000000000001 . .
+
+_fit_result.result_kind deterministic
+_fit_result.success true
+_fit_result.message done
+_fit_result.iterations 10
+_fit_result.fitting_time 0.18792
+_fit_result.reduced_chi_square 0.00000000000000000000000000198099
+_fit_result.objective_name chi_square
+_fit_result.objective_value 0.000000000000000000000000394217
+_fit_result.n_data_points 201
+_fit_result.n_parameters 32
+_fit_result.n_free_parameters 2
+_fit_result.degrees_of_freedom 199
+_fit_result.covariance_available true
+_fit_result.exit_reason done
+_fit_result.prof_r_factor 0.00000000000129621
+_fit_result.prof_wr_factor 0.00000000000127507
+_fit_result.prof_wr_expected 28.648
+_fit_result.prof_cr_factor 0.00000000000129621
+_fit_result.prof_cwr_factor 0.00000000000127507
+_fit_result.profile_function cwl-tch-pseudo-voigt
+_fit_result.background_function line-segment
+_fit_result.descent auto
+
+loop_
+_fit_result_bank.experiment_id
+_fit_result_bank.n_data_points
+_fit_result_bank.prof_wr_factor
+_fit_result_bank.chi_square
+_fit_result_bank.prof_r_factor
+_fit_result_bank.prof_wr_expected
+_fit_result_bank.prof_cr_factor
+_fit_result_bank.prof_cwr_factor
+bank 201 0.00000000000127507 0.000000000000000000000000394217 0.00000000000129621 28.648 0.00000000000129621 0.00000000000127507
+
+loop_
+_fit_result_phase.experiment_id
+_fit_result_phase.structure_id
+_fit_result_phase.bragg_r_factor
+_fit_result_phase.f_r_factor
+_fit_result_phase.magnetic_r_factor
+bank cosio 0.00000000000129627 0.000000000000648079 0.00000000000129627
+
+loop_
+_fit_parameter_correlation.id
+_fit_parameter_correlation.source_kind
+_fit_parameter_correlation.parameter_unique_name_i
+_fit_parameter_correlation.parameter_unique_name_j
+_fit_parameter_correlation.correlation
+1 deterministic cosio.cell.angle_beta cosio.atom_site_moment.A.spherical_modulus 0.022

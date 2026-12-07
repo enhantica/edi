@@ -351,6 +351,11 @@ sites:
   - file: tests/system/py/test_joint_series_derived.py
     case: constraint-covariance
 
+  - file: tests/integration/py/test_symmetry_mode_parameters.py
+    case: cosio-d20-s4
+    why: The independent ISODISTORT children use the pinned D20 observations with only the linked scale free.
+    assertion_feed: Signed values from the external child, file declaration uniqueness, and a fitted signal preserved through reopen.
+
   - file: tests/integration/py/test_fitting_corpus_witness.py
     case: single-crystal-cwl-tbti-basic
     why: Fit a byte-identical copy of the pinned measured project.

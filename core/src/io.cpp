@@ -832,7 +832,7 @@ const std::set<std::string>& known_covered_tags() {
         "_atom_site_moment.label", "_atom_site_moment.crystalaxis_x",
         "_atom_site_moment.crystalaxis_y", "_atom_site_moment.crystalaxis_z",
         "_atom_site_moment.symmform",
-        // The derived spherical form crysta's writer adds: never read back.
+        // The spherical form crysta's writer adds: derived beside numeric components, the parameters beside `.` ones.
         "_atom_site_moment.spherical_modulus", "_atom_site_moment.spherical_polar",
         "_atom_site_moment.spherical_azimuthal",
         // _background
@@ -872,7 +872,8 @@ const std::set<std::string>& known_covered_tags() {
         "_background_estimate.smoothness", "_background_estimate.tolerance", "_background_estimate.use_model",
         "_background_estimate.width",
         // _linked_structure
-        "_linked_structure.enabled", "_linked_structure.scale", "_linked_structure.structure_id",
+        "_linked_structure.enabled", "_linked_structure.extinction", "_linked_structure.scale",
+        "_linked_structure.structure_id",
         // The derived Hill-Howard weight fraction crysta's writer adds: never read back.
         "_linked_structure.weight_fraction",
         // _preferred_orientation (diffraction-lib's category, CW only)
@@ -895,6 +896,10 @@ const std::set<std::string>& known_covered_tags() {
         // _extracted_intensity (the intensities a Le Bail or Pawley fit holds)
         "_extracted_intensity.structure_id", "_extracted_intensity.index_h", "_extracted_intensity.index_k",
         "_extracted_intensity.index_l", "_extracted_intensity.f_squared",
+        // _special_reflection
+        "_special_reflection.structure_id", "_special_reflection.index_h", "_special_reflection.index_k",
+        "_special_reflection.index_l", "_special_reflection.broad_gauss_sigma_0",
+        "_special_reflection.broad_lorentz_gamma_0", "_special_reflection.calib_d_to_tof_offset",
         // _peak
         "_peak.broad_gauss_sigma_0", "_peak.broad_gauss_sigma_1", "_peak.broad_gauss_sigma_2",
         "_peak.broad_gauss_size", "_peak.broad_gauss_strain", "_peak.broad_gauss_u",
@@ -1124,7 +1129,31 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
             AtomSiteMoment moment;
             moment.id = key(*loop, row, "_atom_site_moment.label");
             const std::vector<Parameter*> components = moment.parameters();
-            for (std::size_t k = 0; k < 3; ++k) {
+            // A moment crysta fitted in spherical form: its components are `.` and its modulus and angles are the
+            // parameters, read as crysta reads them. The components follow once the structure is read.
+            const ParameterSpec* const spherical_specs[3] = {&spec::atom_site_moment_spherical_modulus,
+                                                             &spec::atom_site_moment_spherical_polar,
+                                                             &spec::atom_site_moment_spherical_azimuthal};
+            const auto marker = [&](const char* tag) {
+                if (loop->column(tag) < 0) return false;
+                const std::string& cell = loop_cell(*loop, row, tag, where);
+                return cell == "." || cell == "?";
+            };
+            const bool spherical =
+                std::all_of(std::begin(specs), std::end(specs), [&](const ParameterSpec* s) { return marker(s->edi_names[0]); }) &&
+                std::all_of(std::begin(spherical_specs), std::end(spherical_specs),
+                            [&](const ParameterSpec* s) { return loop->column(s->edi_names[0]) >= 0 && !marker(s->edi_names[0]); });
+            if (spherical) {
+                moment.spherical_form = true;
+                const std::vector<Parameter*> values = moment.spherical_parameters();
+                for (std::size_t k = 0; k < 3; ++k) {
+                    const std::string tag = spherical_specs[k]->edi_names[0];
+                    std::string at = where;
+                    at.append(": site '").append(moment.id.value()).append("' ").append(tag);
+                    read_into(*values[k], parse_parameter(loop_cell(*loop, row, tag, where), at), at);
+                }
+            }
+            for (std::size_t k = 0; !spherical && k < 3; ++k) {
                 // A refusal names the site and the component, as crysta's reader does.
                 const std::string tag = specs[k]->edi_names[0];
                 std::string at = where;
@@ -1142,6 +1171,7 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
             }
             structure.atom_site_moment.push_back(moment);
         }
+        (void)follow_spherical_moments(structure);
     }
 }
 
@@ -1439,6 +1469,12 @@ Structure structure_from_block(const Block& block, const std::string& where) {
                 fail_schema(where, "magnetic-refused", error.what());
             }
         }
+    }
+    // A displacive, occupancy or strain family in the `_iso_` text gives the structure its amplitude rows.
+    try {
+        sync_mode_amplitudes(structure);
+    } catch (const std::invalid_argument& error) {
+        fail_schema(where, "mode-family-refused", error.what());
     }
 
     // The optional declared scattering-length map (`Structure.scattering_lengths_fm`). Absent
@@ -2203,6 +2239,14 @@ std::vector<std::shared_ptr<LinkedStructure>> read_linked_structures(const Block
             }
             link->enabled = token == "true";
         }
+        // A time-of-flight phase's Sabine extinction; `.` or `?` declares none.
+        if (linked->column(spec::linked_structure_extinction.edi_names[0]) >= 0) {
+            const std::string token =
+                loop_cell(*linked, row, spec::linked_structure_extinction.edi_names[0], where);
+            if (token != "." && token != "?") {
+                read_into(link->extinction, parse_parameter(token, where), where);
+            }
+        }
         links.push_back(std::move(link));
     }
     return links;
@@ -2243,6 +2287,10 @@ BraggPdExperiment single_crystal_from_block(const Block& block, const std::strin
     if (block_has_tag(block, "_extracted_intensity.f_squared") || block_has_tag(block, "_extracted_intensity.structure_id")) {
         fail_schema(where, "pattern-category-on-single-crystal",
                     "_extracted_intensity on a single crystal, which has no powder pattern");
+    }
+    if (block_has_tag(block, "_special_reflection.structure_id")) {
+        fail_schema(where, "pattern-category-on-single-crystal",
+                    "_special_reflection on a single crystal, which has no powder pattern");
     }
     if (const std::string* probe = block.find("_experiment_type.radiation_probe")) {
         if (*probe != "neutron") {
@@ -3016,6 +3064,49 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         }
     }
 
+    // FullProf's special reflections: one loop of a time-of-flight powder, its three terms each optional, as 0.
+    // crysta keys each row by its orbit and checks its structure when the project is calculated.
+    {
+        static const std::string prefix = "_special_reflection.";
+        const Loop* special = nullptr;
+        for (const Loop& loop : block.loops) {
+            if (std::none_of(loop.tags.begin(), loop.tags.end(),
+                             [](const std::string& tag) { return tag.rfind(prefix, 0) == 0; })) {
+                continue;
+            }
+            if (special != nullptr) {
+                fail_schema(where, "duplicate-loop", "a second _special_reflection loop; the special reflections are one loop");
+            }
+            special = &loop;
+        }
+        if (special != nullptr) {
+            const auto miller = [&](const std::vector<std::string>& row, const char* tag) {
+                const std::string text = loop_cell(*special, row, tag, where);
+                const double value = to_double(text, where);
+                if (value != std::floor(value) || std::abs(value) > 1.0e6) {
+                    fail_schema(where, "invalid-miller-index", std::string(tag) + " '" + text + "' is not a Miller index");
+                }
+                return static_cast<int>(value);
+            };
+            std::vector<std::shared_ptr<SpecialReflection>> rows;
+            for (const auto& row : special->rows) {
+                auto item = std::make_shared<SpecialReflection>();
+                item->structure_id = loop_cell(*special, row, "_special_reflection.structure_id", where);
+                item->index_h = miller(row, "_special_reflection.index_h");
+                item->index_k = miller(row, "_special_reflection.index_k");
+                item->index_l = miller(row, "_special_reflection.index_l");
+                for (Parameter* term : item->parameters()) {
+                    const std::string tag = term->spec->edi_names[0];
+                    if (special->column(tag) >= 0) {
+                        read_into(*term, parse_parameter(loop_cell(*special, row, tag, where), where), where);
+                    }
+                }
+                rows.push_back(std::move(item));
+            }
+            experiment.special_reflections.assign(std::move(rows));
+        }
+    }
+
     experiment.carried_calculation =
         block_has_tag(block, "_data.intensity_calc") || block_has_tag(block, "_refln.intensity_calc");
 
@@ -3311,6 +3402,12 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
             add(&moment.crystalaxis_x,[&] {return std::pair<std::string,std::string>{prefix() + "crystalaxis_x",unique() + "crystalaxis_x"};});
             add(&moment.crystalaxis_y,[&] {return std::pair<std::string,std::string>{prefix() + "crystalaxis_y",unique() + "crystalaxis_y"};});
             add(&moment.crystalaxis_z,[&] {return std::pair<std::string,std::string>{prefix() + "crystalaxis_z",unique() + "crystalaxis_z"};});
+            // A moment in spherical form: its three values after its components, as crysta lists them.
+            if (moment.spherical_form.get()) {
+                add(&moment.spherical_modulus,[&] {return std::pair<std::string,std::string>{prefix() + "spherical_modulus",unique() + "spherical_modulus"};});
+                add(&moment.spherical_polar,[&] {return std::pair<std::string,std::string>{prefix() + "spherical_polar",unique() + "spherical_polar"};});
+                add(&moment.spherical_azimuthal,[&] {return std::pair<std::string,std::string>{prefix() + "spherical_azimuthal",unique() + "spherical_azimuthal"};});
+            }
         }
         // The magnetic atom types' form-factor coefficients, after every moment (crysta's order).
         for (auto& row_item : structure.magnetic_form_factors) {
@@ -3320,6 +3417,12 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
             add(&row.j2_coefficient,[&] {return std::pair<std::string,std::string>{prefix() + "j2_coefficient",unique() + "j2_coefficient"};});
             add(&row.j4_coefficient,[&] {return std::pair<std::string,std::string>{prefix() + "j4_coefficient",unique() + "j4_coefficient"};});
             add(&row.j6_coefficient,[&] {return std::pair<std::string,std::string>{prefix() + "j6_coefficient",unique() + "j6_coefficient"};});
+        }
+        // A Mode-based structure's amplitudes, `iso_<type>mode.<number>.value`, after every form factor (crysta's order).
+        for (auto& row_item : structure.mode_amplitudes) {
+            auto& row = *row_item;
+            const std::string name = "iso_" + row.type() + "mode." + row.number() + ".value";
+            add(&row.value,[&, name] {return std::pair<std::string,std::string>{base() + name,block() + "." + name};});
         }
     }
     for (auto& experiment_item : project.experiments) {
@@ -3428,6 +3531,22 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
         // One scale per linked structure; several links name theirs by structure.
         for (auto& link : experiment.linked_structures) {
             add(&link->scale,[&] {return std::pair<std::string,std::string>{phase_prefix(link->structure_id) + "scale",prefix() + "linked_structure." + entry_of(link->structure_id.value()) + ".scale"};});
+            if (link->has_extinction()) {
+                add(&link->extinction,[&] {return std::pair<std::string,std::string>{phase_prefix(link->structure_id) + "extinction",prefix() + "linked_structure." + entry_of(link->structure_id.value()) + ".extinction"};});
+            }
+        }
+        // FullProf's special reflections, each named by its structure and row.
+        for (auto& row : experiment.special_reflections) {
+            for (const char* term : {"broad_gauss_sigma_0", "broad_lorentz_gamma_0", "calib_d_to_tof_offset"}) {
+                Parameter* slot = std::string(term) == "broad_gauss_sigma_0"     ? &row->broad_gauss_sigma_0
+                                  : std::string(term) == "broad_lorentz_gamma_0" ? &row->broad_lorentz_gamma_0
+                                                                                  : &row->calib_d_to_tof_offset;
+                add(slot, [&] {
+                    return std::pair<std::string, std::string>{
+                        phase_prefix(row->structure_id) + "special_reflection[" + row->id.value() + "]." + term,
+                        prefix() + "special_reflection." + row->id.value() + "." + term};
+                });
+            }
         }
         if (experiment.absorption.abscor1) {
             absorption("abscor1", &*experiment.absorption.abscor1);
@@ -6092,6 +6211,19 @@ bool adopt_values(Project& project, const Project& saved) {
         }
         if (parameter.uncertainty != found->second->uncertainty.get()) {
             parameter.uncertainty = found->second->uncertainty.get();
+            changed = true;
+        }
+    }
+    // A Mode-based structure's values come with the family text that gives them (follow_mode_amplitudes): the file's
+    // is taken with them, so the two still agree.
+    for (const auto& structure : project.structures) {
+        if (structure->mode_amplitudes.empty()) continue;
+        for (const auto& stored : saved.structures) {
+            if (stored->name.value() != structure->name.value() || stored->magnetic->kept_iso == structure->magnetic->kept_iso) {
+                continue;
+            }
+            const auto kept = stored->magnetic->kept_iso;
+            structure->magnetic.modify([&kept](MagneticDescription& magnetic) { magnetic.kept_iso = kept; });
             changed = true;
         }
     }

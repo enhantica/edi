@@ -167,7 +167,7 @@
         },
         {
           "title": "Compare the Co2 moment",
-          "text": "Read **My** for Co2. The fit gives 3.31(5) μB and the published value is 3.35(2) μB. At 2.5 K, the standard uncertainties of the measured intensities are estimated from higher-temperature data. The standard uncertainties of the fitted moments depend on those estimates. Next is lesson 6.1, Two phases in one pattern.",
+          "text": "Read **My** for Co2. The fit gives 3.31(5) μB and the published value is 3.35(2) μB. At 2.5 K, the standard uncertainties of the measured intensities are estimated from higher-temperature data. The standard uncertainties of the fitted moments depend on those estimates. Next is lesson 5.7, Fit by symmetry modes.",
           "page": "structure",
           "target": "atomSiteMoment.my.1",
           "tab": "basic"

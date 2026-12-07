@@ -47,6 +47,7 @@ differently and why.
 | [Calibration fit: CeO₂, PEARL](pd-neut-tof_ceo2-pearl/index.md) | CeO₂ [Fm-3m] · PEARL @ ISIS | [pd-neut-tof_ceo2-pearl](../tutorials/pd-neut-tof_ceo2-pearl.ipynb) |
 | [Two-phase fit: La₀.₅Ba₀.₅CoO₃ and Si, McStas](pd-neut-tof_lbco-si-mcstas/index.md) | La₀.₅Ba₀.₅CoO₃ [Pm-3m] / Silicon [Fd-3m] · McStas simulation | [pd-neut-tof_lbco-si-mcstas](../tutorials/pd-neut-tof_lbco-si-mcstas.ipynb) |
 | [Joint fit: Na₂Ca₃Al₂F₁₄, WISH](pd-neut-tof_ncaf-wish/index.md) | Na₂Ca₃Al₂F₁₄ [I2₁3] · WISH @ ISIS | [pd-neut-tof_ncaf-wish](../tutorials/pd-neut-tof_ncaf-wish.ipynb) |
+| [Symmetry modes: Ho₂BaCuO₅, WISH, four banks](pd-neut-tof_ho2bacuo5-wish/index.md) | Ho₂BaCuO₅ [P2₁'/c] / Ho₂O₃ [Ia-3] · WISH @ ISIS | [pd-neut-tof_ho2bacuo5-wish](../tutorials/pd-neut-tof_ho2bacuo5-wish.ipynb) |
 | [Joint fit: ferrite and austenite, BEER](pd-neut-tof_ferrite-austenite-beer/index.md) | Ferrite [Im-3m] / Austenite [Fm-3m] · BEER @ ESS | [pd-neut-tof_ferrite-austenite-beer](../tutorials/pd-neut-tof_ferrite-austenite-beer.ipynb) |
 
 ## X-ray

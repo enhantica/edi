@@ -2,6 +2,7 @@
 #include "session.hpp"
 #include "online_fetch.hpp"
 #include "load_attempt.hpp"
+#include "irrep_label.hpp"
 #include "label_case.hpp"
 #include "label_registry.hpp"
 #include "project_folder_lock.hpp"
@@ -3566,6 +3567,8 @@ QString from_bridge(Call&& call, const QString& fallback = QString()) {
 QString Session::label(const QString& uid, const QString& variant) const {
     return label_case(from_bridge([&] { return edi::shown_label(uid.toStdString(), variant.toStdString()); }));
 }
+
+QString Session::irrepLabel(const QString& irrep) const { return irrep_label(irrep); }
 
 QString Session::units(const QString& uid, const QString& variant) const {
     return from_bridge([&] { return edi::units_label(uid.toStdString(), variant.toStdString()); });

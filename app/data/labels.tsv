@@ -560,6 +560,10 @@ iso_deltamoment	Deltamoments		wave-square
 iso_deltamoment.id	ID		
 iso_deltamoment.label	Component		
 iso_deltamoment.value	Deltamoment		
+iso_displacivemode	Displacive modes		wave-square
+iso_displacivemode.id	ID		
+iso_displacivemode.label	Mode		
+iso_displacivemode.value	Amplitude		
 iso_magneticmode	Symmetry modes		wave-square
 iso_magneticmode.id	ID		
 iso_magneticmode.label	Mode		
@@ -574,6 +578,18 @@ iso_magneticmodenorm.value	Norm
 iso_moment	Moment formulas		wave-square
 iso_moment.formula	Formula		
 iso_moment.label	Component		
+iso_occupancymode	Occupancy modes		wave-square
+iso_occupancymode.id	ID		
+iso_occupancymode.label	Mode		
+iso_occupancymode.value	Amplitude		
+iso_rotationalmode	Rotational modes		wave-square
+iso_rotationalmode.id	ID		
+iso_rotationalmode.label	Mode		
+iso_rotationalmode.value	Amplitude		
+iso_strainmode	Strain modes		wave-square
+iso_strainmode.id	ID		
+iso_strainmode.label	Mode		
+iso_strainmode.value	Amplitude		
 joint_fit	Joint-fit weights		link
 joint_fit.weight	Weight		
 kSearch.findK	Find k		search

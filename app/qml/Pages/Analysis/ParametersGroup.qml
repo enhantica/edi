@@ -897,8 +897,9 @@ SideBarGroup {
                     HoverHandler {
                         id: nameHover
                     }
+                    // A mode amplitude's tooltip adds the mode's full ISODISTORT name, with its irrep and site.
                     EaElements.ToolTip {
-                        text: ParameterNames.fullName(row.parameter)
+                        text: row.parameter && row.parameter.modeLabel !== "" ? `${ParameterNames.fullName(row.parameter)}\n${row.parameter.modeLabel}` : ParameterNames.fullName(row.parameter)
                         requested: nameHover.hovered
                     }
                 }
