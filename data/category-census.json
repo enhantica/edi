@@ -3076,20 +3076,27 @@
     {
       "name": "_iso_rotationalmode",
       "form": "derived",
-      "why": "held rotational amplitudes read and written by crysta",
+      "why": "held as CIF declarations in the structure's magnetic description",
       "cif": [
-        "_iso_rotationalmode_ID"
+        "_iso_rotationalmode_ID",
+        "_iso_rotationalmode_"
       ]
     },
     {
       "name": "_iso_deltamoment",
       "form": "derived",
-      "why": "magnetic mode basis rows held in the structure's mode CIF"
+      "why": "held as CIF declarations in the structure's magnetic description",
+      "cif": [
+        "_iso_deltamoment"
+      ]
     },
     {
       "name": "_iso_moment",
       "form": "derived",
-      "why": "moment formulas held in the structure's mode CIF"
+      "why": "held as CIF declarations in the structure's magnetic description",
+      "cif": [
+        "_iso_moment"
+      ]
     },
     {
       "name": "_space_group_symop",
@@ -7226,11 +7233,17 @@
     "_instrument": [
       "_instrument"
     ],
+    "_iso_deltamoment": [
+      "_iso_deltamoment"
+    ],
     "_iso_displacivemode": [
       "_iso_displacivemode"
     ],
     "_iso_magneticmode": [
       "_iso_displacivemode"
+    ],
+    "_iso_moment": [
+      "_iso_moment"
     ],
     "_iso_occupancymode": [
       "_iso_displacivemode"

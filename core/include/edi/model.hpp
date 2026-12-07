@@ -6682,17 +6682,18 @@ struct SpaceGroupMagnTransformsCategory {
 };
 struct IsoRotationalModeCategory {
     static constexpr const char* name = "_iso_rotationalmode";
-    static constexpr const char* derived = "held rotational amplitudes read and written by crysta";
-    static constexpr std::array cif{"_iso_rotationalmode_ID"};
+    static constexpr const char* derived = "held as CIF declarations in the structure's magnetic description";
+    static constexpr std::array cif{"_iso_rotationalmode_ID", "_iso_rotationalmode_"};
 };
 struct IsoDeltaMomentCategory {
     static constexpr const char* name = "_iso_deltamoment";
-    static constexpr const char* derived =
-        "magnetic mode basis rows held in the structure's mode CIF";
+    static constexpr const char* derived = "held as CIF declarations in the structure's magnetic description";
+    static constexpr std::array cif{"_iso_deltamoment"};
 };
 struct IsoMomentCategory {
     static constexpr const char* name = "_iso_moment";
-    static constexpr const char* derived = "moment formulas held in the structure's mode CIF";
+    static constexpr const char* derived = "held as CIF declarations in the structure's magnetic description";
+    static constexpr std::array cif{"_iso_moment"};
 };
 
 // The computed categories: columns crysta published, shared and read-only here, with ordinal ids.
