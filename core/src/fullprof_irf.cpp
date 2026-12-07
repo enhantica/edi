@@ -656,22 +656,28 @@ Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_
         put("_peak.decay_beta_1", alfbe, 3);
     }
     if (!table.empty()) {
-        // The table's axis is declared by N_POINTS (CrysFML's writer, µs) or by the column heading on the comment line
-        // just above the list, as FullProf's template and edi's writer head it ("! d-spacing Sigma^2 ...", a TOF
-        // column "! TOF ..."). The bank's TOFRG (µs) and D2TOF (d to µs) place the knots too: a placement must
-        // agree with a declaration, and places an undeclared table alone.
+        // The table's axis is declared by N_POINTS (CrysFML's writer, µs) or by a column heading among the comment
+        // lines between the list and the bank's record before it, as FullProf's template and edi's writer head it
+        // ("! d-spacing Sigma^2 ...", a time column "! TOF Sigma^2 ..."). A heading names the columns, its second
+        // word Sigma^2; any other comment is text and declares nothing. The bank's TOFRG (µs) and D2TOF (d to µs)
+        // place the knots too: a placement must agree with a declaration, and places an undeclared table alone.
         std::optional<TableAxis> heading;
         for (std::size_t k = list_line; k-- > 0;) {
             const std::string text = lower(python_strip(file.lines[k]));
             if (text.empty()) continue;
-            if (text.front() == '!' || text.front() == '#') {
-                std::istringstream words(text.substr(1));
-                std::string first;
-                words >> first;
-                if (first == "d-spacing" || first == "d" || first == "d-spacing(a)") heading = TableAxis::d_spacing;
-                if (first.starts_with("tof") || first == "time") heading = TableAxis::time_of_flight;
+            if (text.front() != '!' && text.front() != '#') break;
+            std::istringstream words(text.substr(1));
+            std::string first, second;
+            words >> first >> second;
+            if (!second.starts_with("sigma")) continue;
+            std::optional<TableAxis> axis;
+            if (first == "d-spacing" || first == "d" || first == "d-spacing(a)") axis = TableAxis::d_spacing;
+            if (first == "tof" || first == "t.o.f." || first == "time" || first == "tof(microsecs)") {
+                axis = TableAxis::time_of_flight;
             }
-            break;
+            if (!axis) continue;
+            if (heading && *heading != *axis) file.fail("the look-up table has two column headings of different axes", k);
+            heading = axis;
         }
         if (heading && table.axis != TableAxis::unstated && *heading != table.axis) {
             file.fail("the look-up table's column heading and its N_POINTS state different axes", list_line);
