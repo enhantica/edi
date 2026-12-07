@@ -209,7 +209,7 @@ The app draws text only with fonts it bundles:
 | Edi Sans Regular, Bold, Italic and Bold Italic | ordinary text | edi, `app/resources/fonts/PT_Sans` |
 | Edi Mono Regular | the Text tabs and monospaced values | edi, `app/resources/fonts/PT_Mono` |
 | Encode Sans Regular | the fit summary arrow | gui-components, `Resources/Fonts/Encode_Sans` |
-| Noto Sans Light and ExtraLight | the project name and the large placeholder text | edi, `app/resources/fonts/Noto_Sans` |
+| Edi Sans Light and ExtraLight | the project name and the large placeholder text | edi, `app/resources/fonts/Noto_Sans` |
 | Baloo 2 Regular and SemiBold | the wordmark, on Home and in About | edi, `app/resources/fonts/Baloo_2` |
 | Font Awesome 5 Free Solid | the icons | gui-components, `Resources/Fonts/FontAwesome` |
 
@@ -239,7 +239,7 @@ How the app gets them:
   font set is fixed in that file, which is upstream issue easyscience/gui-components#54; edi switches back to
   the base's `Fonts.qml`, `AboutDialog` and one-line name when the base can take them (enhantica/edi#87). edi's keeps
   every name the base's components read: `fontFamily` (Edi Sans), `monoFontFamily` (Edi Mono),
-  `secondFontFamily` (Noto Sans ExtraLight for the large placeholders), `thirdFontFamily` (Baloo 2)
+  `secondFontFamily` (Edi Sans ExtraLight for the large placeholders), `thirdFontFamily` (Baloo 2)
   and `iconsFamily`. Serving the new faces under the old files' paths instead would bundle each face once
   per path, because `rcc` embeds a file once for every path it is listed under (measured: 2.08 MB of
   generated source for one Noto Sans path, 4.15 MB for two).
@@ -268,7 +268,7 @@ The original PT files come from the pinned gui-components source in `cmake/EdiGu
 The derived families use new names because the PT sources reserve their family names under the OFL.
 The original PT and Noto licence texts are in `app/resources/fonts/licenses/` and ship with the app.
 
-Run `pixi run --locked -e font-tools build-fallback-fonts` to regenerate the five TTFs. The glyph
+Run `pixi run --locked -e font-tools build-fallback-fonts` to regenerate the seven TTFs. The glyph
 census checks the resulting files and the bundled icon fonts (ADR-0033, ADR-0125).
 
 #### The wordmark

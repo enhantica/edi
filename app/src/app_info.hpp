@@ -13,6 +13,7 @@
 #include <QPoint>
 #include <QQuickItem>
 #include <QRectF>
+#include <QFont>
 #include <QString>
 #include <QList>
 #include <QStringList>
@@ -870,6 +871,8 @@ class ApplicationInfo : public QObject {
     Q_INVOKABLE void searchOpened() const;
     /// Form/filter/layout procedures retain existing project/scientific setters and compiled binding installers.
     Q_INVOKABLE void descriptionPressed(const QJSValue& mouse) const;
+    Q_INVOKABLE QFont bundledFont(const QString& family, int pixels, const QString& style) const;
+    Q_INVOKABLE bool hasUncoveredText(const QString& text, const QFont& font) const;
     Q_INVOKABLE void descriptionCommit(int field, const QJSValue& restoreBinding) const;
     Q_INVOKABLE void parameterPickerChanged(int kind, bool chosen, const QJSValue& index) const;
     Q_INVOKABLE void parameterShownGroupsFollow() const;

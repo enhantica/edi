@@ -152,7 +152,7 @@ edi_gui_base_module(edi_gui_components EasyApplication.Gui.Components Gui/Compon
           TableView TableViewHeader TableViewDelegate TableViewLabel
           TableViewAdvancedLabel TableViewTwoRowsAdvancedLabel TableViewParameter TableViewCheckBox
           TableViewComboBox TableViewButton TableViewLabelControl TableViewTextInput
-    REPLACED ProjectDescriptionDialog ListViewLabel ListViewTextInput ListViewParameter)
+    REPLACED ContentPage ProjectDescriptionDialog ListViewLabel ListViewTextInput ListViewParameter)
 
 # The fonts edi's Style/Fonts.qml (app/qml/Base/Gui/Style) loads, placed where its
 # `Qt.resolvedUrl("../Resources/Fonts")` looks: the base's own faces edi keeps, and edi's (ADR-0015 §10).
@@ -176,6 +176,9 @@ qt_add_resources(edi_gui_style "edi_fonts"
           "${PROJECT_SOURCE_DIR}/app/resources/fonts/PT_Sans/EdiSans-Italic.ttf"
           "${PROJECT_SOURCE_DIR}/app/resources/fonts/PT_Sans/EdiSans-BoldItalic.ttf"
           "${PROJECT_SOURCE_DIR}/app/resources/fonts/PT_Mono/EdiMono-Regular.ttf"
+          "${PROJECT_SOURCE_DIR}/app/resources/fonts/Noto_Sans/EdiSans-Light.ttf"
+          "${PROJECT_SOURCE_DIR}/app/resources/fonts/Noto_Sans/EdiSans-ExtraLight.ttf"
+          "${PROJECT_SOURCE_DIR}/app/resources/fonts/Noto_Sans/NotoSans-Regular.ttf"
           "${PROJECT_SOURCE_DIR}/app/resources/fonts/Noto_Sans/NotoSans-Light.ttf"
           "${PROJECT_SOURCE_DIR}/app/resources/fonts/Noto_Sans/NotoSans-ExtraLight.ttf"
           "${PROJECT_SOURCE_DIR}/app/resources/fonts/Baloo_2/Baloo2-Regular.ttf"

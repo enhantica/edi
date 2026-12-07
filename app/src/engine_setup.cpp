@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "engine_setup.hpp"
+#include "app_info.hpp"
 #include "session.hpp"
 #include <QThread>
 #include <QJSEngine>
@@ -9,6 +10,8 @@
 #include <QFile>
 #include <QFont>
 #include <QFontDatabase>
+#include <QFontMetricsF>
+#include <QRawFont>
 #include <QGuiApplication>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -409,6 +412,13 @@ Session* Session::create(QQmlEngine* engine, QJSEngine* script_engine) {
     return binding->session;
 }
 
+QFont bundled_text_font(QFont font) {
+    font.setStyleStrategy(static_cast<QFont::StyleStrategy>(font.styleStrategy() | QFont::NoFontMerging));
+    // With merging off, Qt uses its first resolved engine for every script of this font.
+    (void)QFontMetricsF(font).height();
+    return font;
+}
+
 void use_design_font() {
     QQuickWindow::setTextRenderType(QQuickWindow::QtTextRendering);
     const QString family = registered_family("PT_Sans/EdiSans-Regular.ttf");
@@ -416,11 +426,11 @@ void use_design_font() {
         qWarning("edi_app: the design font Edi Sans is missing from the module resources");
         return;
     }
+    registered_family("PT_Mono/EdiMono-Regular.ttf");
     // Both text families carry the fallback glyphs in the bundled faces (ADR-0015 §10).
     QFont font(family);
     font.setHintingPreference(QFont::PreferNoHinting);
-    font.setStyleStrategy(QFont::NoFontMerging);
-    QGuiApplication::setFont(font);
+    QGuiApplication::setFont(bundled_text_font(font));
 }
 
 QString fresh_settings_dir() { return fresh_config_dir(); }
@@ -506,3 +516,19 @@ void require_freetype_engine() {
 }
 
 }  // namespace edi_app
+
+QFont ApplicationInfo::bundledFont(const QString& family, int pixels, const QString& style) const {
+    QFont font = QGuiApplication::font();
+    if (!family.isEmpty()) font.setFamily(family);
+    font.setPixelSize(pixels);
+    font.setStyleName(style);
+    return edi_app::bundled_text_font(font);
+}
+
+bool ApplicationInfo::hasUncoveredText(const QString& text, const QFont& font) const {
+    const auto face = QRawFont::fromFont(font);
+    for (const auto code : text.toUcs4()) {
+        if (!face.supportsCharacter(code)) return true;
+    }
+    return false;
+}

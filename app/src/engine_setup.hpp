@@ -2,6 +2,7 @@
 #ifndef EDI_APP_ENGINE_SETUP_HPP
 #define EDI_APP_ENGINE_SETUP_HPP
 
+#include <QFont>
 #include <QString>
 #include <memory>
 #include "assistant_work_report.hpp"
@@ -36,6 +37,8 @@ QString settings_file_path();
 void store_settings_now();
 // Use the bundled Edi Sans face before QML loads, with no hinting or runtime font merging.
 void use_design_font();
+// Resolve the selected face before Qt sees the script of the text it will draw.
+QFont bundled_text_font(QFont font);
 // A demo capture or a test run must not read or write the user's saved settings (the base's Settings:
 // window geometry, preferences, theme, project location): it points them, and any default QSettings, at
 // a fresh directory that lives as long as the process; it aborts when that directory cannot be created.

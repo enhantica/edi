@@ -29,6 +29,9 @@ def rename(font: TTFont, family: str, style: str) -> None:
         16: family,
         17: style,
     }
+    if style in {'Light', 'ExtraLight'}:
+        names[1] = names[4]
+        names[2] = 'Regular'
     for record in font['name'].names:
         if record.nameID in names:
             record.string = names[record.nameID]
@@ -78,11 +81,16 @@ def append_glyphs(font: TTFont, donor: TTFont, cmap: dict[int, str]) -> None:
 
 def extend_cmap(font: TTFont, cmap: dict[int, str], added: dict[int, str]) -> None:
     """Extend the original BMP maps and add maps for supplementary characters."""
+    full_maps = set()
     for subtable in font['cmap'].tables:
-        if subtable.isUnicode():
+        if subtable.format == 12 and subtable.isUnicode():
+            subtable.cmap.update(added)
+            full_maps.add((subtable.platformID, subtable.platEncID))
+        elif subtable.format == 4 and subtable.isUnicode():
             subtable.cmap.update((code, name) for code, name in added.items() if code < 0xFFFF)
     for platform, encoding in ((0, 4), (3, 10)):
-        font['cmap'].tables.append(buildCmapSubTable(cmap, 12, platform, encoding))
+        if (platform, encoding) not in full_maps:
+            font['cmap'].tables.append(buildCmapSubTable(cmap, 12, platform, encoding))
 
 
 def build_face(source: Path, family: str, style: str, donors: tuple[Path, ...]) -> bytes:
@@ -122,6 +130,15 @@ def faces() -> list[tuple[Path, str, str, tuple[Path, ...]]]:
                 FONTS / f'Noto_Sans_Mono/NotoSansMono-{mono_style}.ttf',
             ),
         ))
+    result.extend(
+        (
+            FONTS / f'Noto_Sans/NotoSans-{style}.ttf',
+            'Edi Sans',
+            style,
+            (FONTS / f'Noto_Sans_Mono/NotoSansMono-{style}.ttf',),
+        )
+        for style in ('Light', 'ExtraLight')
+    )
     result.append((
         FONTS / 'PT_Mono/PTMono-Regular.ttf',
         'Edi Mono',

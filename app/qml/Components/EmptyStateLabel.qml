@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
+import edi.app
 
 import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Elements as EaElements
@@ -11,7 +12,5 @@ EaElements.Label {
     enabled: false
     horizontalAlignment: Text.AlignHCenter
     wrapMode: Text.WordWrap
-    font.family: EaStyle.Fonts.secondFontFamily
-    font.pixelSize: EaStyle.Sizes.fontPixelSize * 3
-    font.weight: Font.ExtraLight
+    font: ApplicationInfo.bundledFont(EaStyle.Fonts.secondFontFamily, EaStyle.Sizes.fontPixelSize * 3, "ExtraLight")
 }

@@ -46,10 +46,10 @@ QtObject {
     }
 
     property FontLoader notoSansLight: FontLoader {
-        source: fonts.fontPath("Noto_Sans", "NotoSans-Light.ttf")
+        source: fonts.fontPath("Noto_Sans", "EdiSans-Light.ttf")
     }
     property FontLoader notoSansExtraLight: FontLoader {
-        source: fonts.fontPath("Noto_Sans", "NotoSans-ExtraLight.ttf")
+        source: fonts.fontPath("Noto_Sans", "EdiSans-ExtraLight.ttf")
     }
     property FontLoader baloo2Regular: FontLoader {
         source: fonts.fontPath("Baloo_2", "Baloo2-Regular.ttf")

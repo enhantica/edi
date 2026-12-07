@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "report_pdf.hpp"
+#include "engine_setup.hpp"
 
 #include <QAbstractTextDocumentLayout>
 #include <QBuffer>
@@ -129,7 +130,7 @@ QByteArray reportPdf(const edi::ReportModel& model, const QHash<QString, QImage>
     document.documentLayout()->setPaintDevice(&writer);
     document.setUseDesignMetrics(true);
     document.setDocumentMargin(0);
-    document.setDefaultFont(font);
+    document.setDefaultFont(bundled_text_font(font));
     document.setPageSize(body.size());
     for (auto it = figures.cbegin(); it != figures.cend(); ++it) {
         document.addResource(QTextDocument::ImageResource, QUrl(it.key()), it.value());

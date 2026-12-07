@@ -57,7 +57,8 @@ FONTS = {
         EDI_FONTS / 'PT_Sans/EdiSans-BoldItalic.ttf',
     ],
     'Edi Mono': [EDI_FONTS / 'PT_Mono/EdiMono-Regular.ttf'],
-    'Noto Sans Light': [EDI_FONTS / 'Noto_Sans/NotoSans-Light.ttf'],
+    'Edi Sans Light': [EDI_FONTS / 'Noto_Sans/EdiSans-Light.ttf'],
+    'Edi Sans ExtraLight': [EDI_FONTS / 'Noto_Sans/EdiSans-ExtraLight.ttf'],
     'Baloo 2': [
         EDI_FONTS / 'Baloo_2/Baloo2-Regular.ttf',
         EDI_FONTS / 'Baloo_2/Baloo2-SemiBold.ttf',
@@ -231,6 +232,50 @@ def dictionary_characters() -> set[str]:
     return {ch for text in texts if text for ch in rich_text(str(text)) if ord(ch) >= 128}
 
 
+def qml_font_regions(text: str) -> list[tuple[int, int, str]]:
+    """Locate text bindings that inherit a specific placeholder or measurement face."""
+    regions = []
+    for match in re.finditer(r'\b(?:EmptyStateLabel|TextMetrics|TextInput|Label)\s*\{', text):
+        body = block(text, match.start())
+        if match[0].startswith('EmptyStateLabel') or 'Fonts.secondFontFamily' in body:
+            family = 'Edi Sans ExtraLight'
+        elif 'Fonts.notoSansLight' in body:
+            family = 'Edi Sans Light'
+        else:
+            continue
+        regions.append((match.start(), match.start() + len(body), family))
+    for match in re.finditer(r'(?m)^([ \t]*)defaultInfo\s*:', text):
+        # A binding's continuation lines end at the next sibling or the end of its object.
+        following = re.search(rf'\n[ \t]{{0,{len(match[1])}}}(?=\S)', text[match.end() :])
+        end = match.end() + following.start() if following else len(text)
+        regions.append((match.start(), end, 'Edi Sans ExtraLight'))
+    return regions
+
+
+def qml_strings(text: str) -> Iterator[tuple[str, str | None]]:
+    """Yield the literal and the role of the QML item that displays it."""
+    regions = qml_font_regions(text)
+    for match in LITERAL.finditer(text):
+        family = next(
+            (role for start, end, role in reversed(regions) if start <= match.start() < end),
+            None,
+        )
+        yield decoded(match[0]), family
+
+
+def authored_strings(path: Path) -> Iterator[tuple[str, str | None]]:
+    """Read display literals and their font roles without treating comments as text."""
+    cpp = path.suffix in {'.cpp', '.hpp'}
+    text = strip_comments(path.read_text(encoding='utf-8'), cpp=cpp)
+    if path.suffix == '.qml':
+        yield from qml_strings(text)
+    elif cpp:
+        yield from ((value, None) for value in cpp_strings(text))
+        yield from ((chr(int(match[1], 16)), None) for match in QCHAR.finditer(text))
+    else:
+        yield from ((decoded(match[0]), None) for match in LITERAL.finditer(text))
+
+
 def declarations() -> Iterator[tuple[str, str, str]]:
     """Yield the source sites with non-ASCII text and their drawing fonts."""
     for ch in dictionary_characters():
@@ -246,16 +291,9 @@ def declarations() -> Iterator[tuple[str, str, str]]:
         relative = path.relative_to(ROOT).as_posix()
         if relative in NOT_SHOWN:
             continue
-        cpp = path.suffix in {'.cpp', '.hpp'}
-        text = strip_comments(path.read_text(encoding='utf-8'), cpp=cpp)
-        strings = (
-            cpp_strings(text) if cpp else (decoded(match[0]) for match in LITERAL.finditer(text))
-        )
-        characters = {ch for string in strings for ch in string}
-        characters |= {chr(int(match[1], 16)) for match in QCHAR.finditer(text)}
-        for ch in characters:
-            if ord(ch) >= 128:
-                for font in fonts_of(relative, ch):
+        for value, role in authored_strings(path):
+            for ch in {ch for ch in value if ord(ch) >= 128}:
+                for font in (role,) if role else fonts_of(relative, ch):
                     yield relative, ch, font
     resources = [ROOT / path for path in JSON_RESOURCES]
     resources.extend((ROOT / 'app/tutorials').rglob('*.json'))
@@ -366,7 +404,7 @@ def cmap_codepoints(path: Path) -> set[int]:
 
 
 def coverage(gui_components: Path | None = None) -> dict[str, dict]:
-    """Each bundled family's shared code points and its first face's weight."""
+    """Read each style separately, including the two light faces."""
     fonts = {}
     for name, bundled in FONTS.items():
         paths = [
@@ -375,12 +413,15 @@ def coverage(gui_components: Path | None = None) -> dict[str, dict]:
             else path
             for path in bundled
         ]
-        codes = set.intersection(*[cmap_codepoints(p) for p in paths])
-        missing_ascii = set(range(32, 127)) - codes
-        if name != 'Font Awesome' and missing_ascii:
-            missing = ''.join(map(chr, sorted(missing_ascii)))
-            raise ValueError(f'{name} lacks printable ASCII: {missing!r}')
-        fonts[name] = {'codes': codes, 'weight': weight(paths[0])}
+        faces = {}
+        for path in paths:
+            codes = cmap_codepoints(path)
+            missing_ascii = set(range(32, 127)) - codes
+            if name != 'Font Awesome' and missing_ascii:
+                missing = ''.join(map(chr, sorted(missing_ascii)))
+                raise ValueError(f'{path.name} lacks printable ASCII: {missing!r}')
+            faces[path.name] = codes
+        fonts[name] = {'faces': faces, 'weight': weight(paths[0])}
     return fonts
 
 
@@ -403,7 +444,7 @@ def resolved(entry: dict, fonts: dict[str, dict]) -> dict:
     """The font that draws the character and the weight of its face."""
     family = entry['font']
     face = fonts[family]
-    if ord(entry['char']) in face['codes']:
+    if all(ord(entry['char']) in codes for codes in face['faces'].values()):
         return {'drawn_by': family, 'weight': face['weight']}
     return {'drawn_by': None, 'weight': None}
 
@@ -493,7 +534,7 @@ def write(found: dict[str, dict], fonts: dict[str, dict]) -> int:
         for key in sorted(found, key=lambda k: (ord(found[k]['char']), found[k]['font']))
     ]
     metrics = icon_metrics()
-    if print_font_findings(rows, metrics):
+    if print_font_findings(rows, metrics, fonts):
         return 1
     census = {'characters': rows, 'icon_metrics': metrics}
     CENSUS.write_text(json.dumps(census, indent=1, ensure_ascii=False) + '\n', encoding='utf-8')
@@ -501,12 +542,13 @@ def write(found: dict[str, dict], fonts: dict[str, dict]) -> int:
     return 0
 
 
-def print_font_findings(rows: list[dict], metrics: list[dict]) -> int:
+def print_font_findings(rows: list[dict], metrics: list[dict], fonts: dict[str, dict]) -> int:
     """Report each missing glyph or copied icon font and count the findings."""
     findings = [
-        f'{row["code"]} {row["char"]!r} missing in {row["font"]} at {", ".join(row["sites"])}'
+        f'{row["code"]} {row["char"]!r} missing in {face} at {", ".join(row["sites"])}'
         for row in rows
-        if row['drawn_by'] is None
+        for face, codes in fonts[row['font']]['faces'].items()
+        if ord(row['char']) not in codes
     ]
     findings.extend(
         f'{site}: use the PT Sans separator \u203a or words in tutorial text'
@@ -531,9 +573,7 @@ def check(found: dict[str, dict], fonts: dict[str, dict]) -> int:
     by_key = {f'{row["code"]} {row["font"]}': row for row in census['characters']}
     findings = icon_size_findings()
     metrics = icon_metrics()
-    font_findings = print_font_findings(
-        [{**entry, **resolved(entry, fonts)} for entry in found.values()], metrics
-    )
+    font_findings = print_font_findings(list(found.values()), metrics, fonts)
     if metrics != census['icon_metrics']:
         findings.append('the icon metrics changed (run --write)')
     for key, entry in found.items():

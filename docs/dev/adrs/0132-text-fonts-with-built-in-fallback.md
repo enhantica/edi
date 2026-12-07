@@ -22,9 +22,16 @@ for missing glyphs. It takes any remaining symbols from Noto Sans Mono at the sa
 Mono release has upright faces, so the generator slants those symbols to match PT in italic
 text. Edi Mono takes missing glyphs from Noto Sans Mono Regular.
 
-Turn off font merging and use shipped styles for text. The glyph census fails when an authored
-display character is missing from its face. `pixi run --locked -e font-tools check-fallback-fonts`
-checks that each committed face matches its original PT data and styled donors.
+The large project name and empty states use the Light and ExtraLight derivatives of Noto Sans.
+They draw missing scientific glyphs from Noto Sans Mono at the same weight. Measurements use the
+same face as the displayed text.
+
+Turn off font merging and resolve the selected face before shaping text. Uncovered characters
+draw as the bundled face's missing-glyph box. The project name stays intact and the field explains
+the boxes when they appear. Assistant math uses the bundled text faces and XITS symbols.
+The glyph census checks each drawing face for coverage, and
+`pixi run --locked -e font-tools check-fallback-fonts` checks the committed files against their
+source faces.
 
 The SIL Open Font License reserves the original PT family names. The derived faces use new names,
 and the PT and Noto licence texts ship with the app.

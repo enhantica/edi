@@ -694,7 +694,7 @@ QFont JKQTMathTextEnvironment::getFont(const JKQTMathText* parent) const {
         case MTEfraktur: f.setFamily(parent->getFontFraktur()); break;
         case MTEmathRoman: f.setFamily(parent->getFontMathRoman()); break;
         case MTEFallbackSymbols: f.setFamily(parent->getFallbackFontSymbols()); break;
-        case MTECustomFont: f.setFamily(customFontName); break;
+        case MTECustomFont: f.setFamily(parent->getFontRoman()); break;
         default:
         case MTEroman: if (insideMath) {
                 f.setFamily(parent->getFontMathRoman());
@@ -713,6 +713,8 @@ QFont JKQTMathTextEnvironment::getFont(const JKQTMathText* parent) const {
     else if (fontSizeUnit==PIXELS) f.setPixelSize(static_cast<int>(fontSize));
     const QFont::StyleStrategy strat=static_cast<QFont::StyleStrategy>(QFont::NoFontMerging|QFont::PreferAntialias);
     f.setStyleStrategy(strat);
+    // Resolve the bundled face before measuring an unsupported script.
+    (void)QFontMetricsF(f).height();
     return f;
 }
 
@@ -1179,6 +1181,7 @@ QFont JKQTMathTextGetNonItalic(const QFont &font)
 {
     QFont f=font;
     f.setItalic(false);
+    (void)QFontMetricsF(f).height();
     return f;
 }
 
