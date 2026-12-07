@@ -357,7 +357,8 @@ crysta::CellFreedom structure_freedom(const Structure& s, const crysta::SpaceGro
 
 enum class StructureModes { All, Nuclear, None };
 
-crysta::Structure to_crysta_structure(const Structure& s, StructureModes modes = StructureModes::All) {
+crysta::Structure to_crysta_structure(const Structure& s,
+                                      StructureModes modes = StructureModes::All) {
     crysta::SpaceGroup space_group = resolve_group(s);
     const crysta::CellFreedom freedom = structure_freedom(s, space_group);
     // Built in place: a crysta structure never moves.
@@ -408,11 +409,13 @@ crysta::Structure to_crysta_structure(const Structure& s, StructureModes modes =
                                  // whatever the moments are now. A refused family stays text.
                                  if (modes == StructureModes::All) {
                                      if (!s.magnetic->mode_family_refused) {
-                                         (void)crysta::type_kept_symmetry_mode_family(built, false);
+                                         (void)crysta::type_kept_symmetry_mode_family(built,
+                                                                                      false);
                                      }
                                      type_magnetic_amplitudes(s, built);
                                  }
-                                 if (modes != StructureModes::None) type_distortion_amplitudes(s, built);
+                                 if (modes != StructureModes::None)
+                                     type_distortion_amplitudes(s, built);
                              });
 }
 
@@ -3228,7 +3231,8 @@ void seed_positional_start_companions(
     std::map<const Parameter*, Home> homes;
     for (std::size_t k = 0; k < project.structures.size(); ++k) {
         Structure& s = *project.structures[k];
-        constraints.push_back(to_crysta_structure(s, StructureModes::Nuclear).positional_constraints());
+        constraints.push_back(
+            to_crysta_structure(s, StructureModes::Nuclear).positional_constraints());
         const auto& positions = constraints.back().sites();
         for (std::size_t i = 0; i < s.atom_sites.size(); ++i) {
             const crysta::SpecialPosition& position = positions[i].second;
