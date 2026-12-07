@@ -21,6 +21,9 @@ name, display units, description and LaTeX come from crysta's dictionary through
 **Amended 2026-11-23:** cell lengths admit 0 to 99 Å, so a long-axis cell such as a W-type hexaferrite (c ≈ 32 Å) can be
 entered.
 
+**Amended 2026-12-07:** crystal-axis magnetic moment components admit −12 to +12 Bohr magnetons.
+Edits, relations and fit publication enforce this physical limit. Existing file values still load as saved.
+
 ## Context
 
 (owner-requested) found edi **inconsistent with itself**: the `.edi` format was fully categorised

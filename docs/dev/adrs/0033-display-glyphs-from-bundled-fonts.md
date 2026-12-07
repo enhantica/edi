@@ -11,6 +11,9 @@ brackets of ⟨j0⟩ in the dictionary's magnetic names).
 **Amended 2026-12-03:** [ADR-0125](0125-bundled-fonts-for-public-text.md) adds the public text rule and
 extends the glyph check to tutorial prose and authored report scripts.
 
+**Amended 2026-12-07:** Edi Sans and Edi Mono carry the fallback glyphs in the bundled text faces
+(ADR-0015 §10). The Wyckoff list uses Edi Sans.
+
 ## Context
 
 The app bundles its fonts so text looks the same on every platform (ADR-0015 §10): PT Sans and

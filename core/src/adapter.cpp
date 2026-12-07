@@ -44,6 +44,7 @@
 #include "edi/presentation.hpp"
 #include "edi/scan.hpp"
 #include "adapter_test_access.hpp"  // edi::detail conversion seam (core/src only; test-only, not installed)
+#include "moment_edit.hpp"
 #include "number_token.hpp"
 #include "canonical_encoding.hpp"
 #include "assistant_project_io.hpp"  // edi-only logic: core/src-private, never installed
@@ -581,6 +582,182 @@ void check_magnetic_operations(const Structure& structure, const std::string& wh
     }
 }
 
+namespace {
+Project* project_holding(const Structure& structure);
+
+bool has_declared_modes(const Structure& structure) {
+    return std::ranges::any_of(structure.magnetic->kept_iso, [](const auto& declaration) {
+        const auto id_tag = crysta::IsoMagneticModeCategory::cif[1];
+        return std::ranges::find(declaration.names, id_tag) != declaration.names.end();
+    });
+}
+
+bool has_kept_modes(const Structure& structure) {
+    return !structure.magnetic->mode_family_refused && has_declared_modes(structure);
+}
+
+bool same_mode_inputs(const Structure& before, const Structure& after) {
+    const auto& before_magnetic = *before.magnetic;
+    const auto& after_magnetic = *after.magnetic;
+    if (before_magnetic.kept_iso != after_magnetic.kept_iso ||
+        before_magnetic.operations != after_magnetic.operations ||
+        before_magnetic.centerings != after_magnetic.centerings || before_magnetic.parent != after_magnetic.parent ||
+        before_magnetic.transforms != after_magnetic.transforms ||
+        before_magnetic.propagation_vectors != after_magnetic.propagation_vectors ||
+        before_magnetic.space_group_declared != after_magnetic.space_group_declared ||
+        before.space_group.name_h_m.value() != after.space_group.name_h_m.value() ||
+        before.space_group.coord_system_code.value() != after.space_group.coord_system_code.value() ||
+        before.space_group.it_number != after.space_group.it_number) {
+        return false;
+    }
+    const auto same_parameter = [](const Parameter& a, const Parameter& b) {
+        const auto su_a = a.uncertainty.get();
+        const auto su_b = b.uncertainty.get();
+        return a.value.get() == b.value.get() && a.free.get() == b.free.get() && a.dependence == b.dependence &&
+               (su_a == su_b || (su_a && su_b && std::isnan(*su_a) && std::isnan(*su_b)));
+    };
+    const bool same_cell = std::apply(
+        [&](auto... field) { return (same_parameter(before.cell.*field, after.cell.*field) && ...); },
+        CellCategory::columns);
+    return same_cell &&
+           std::ranges::equal(before.atom_site_moment, after.atom_site_moment, [&](const auto& a, const auto& b) {
+               return a->id.value() == b->id.value() && a->symmform.value() == b->symmform.value() &&
+                      same_parameter(a->crystalaxis_x, b->crystalaxis_x) &&
+                      same_parameter(a->crystalaxis_y, b->crystalaxis_y) &&
+                      same_parameter(a->crystalaxis_z, b->crystalaxis_z);
+           }) &&
+           std::ranges::equal(before.atom_sites, after.atom_sites, [&](const auto& a, const auto& b) {
+               return a->id.value() == b->id.value() && a->wyckoff_letter.value() == b->wyckoff_letter.value() &&
+                      a->signed_site_symmetry.value() == b->signed_site_symmetry.value() &&
+                      same_parameter(a->fract_x, b->fract_x) && same_parameter(a->fract_y, b->fract_y) &&
+                      same_parameter(a->fract_z, b->fract_z);
+           });
+}
+
+bool same_relation_declarations(const Project& before, const Project& trial) {
+    return std::ranges::equal(before.aliases, trial.aliases, [](const auto& a, const auto& b) {
+        return a->id.value() == b->id.value() &&
+               a->parameter_unique_name.value() == b->parameter_unique_name.value();
+    }) && std::ranges::equal(before.constraints, trial.constraints, [](const auto& a, const auto& b) {
+        return a->id.value() == b->id.value() && a->expression.value() == b->expression.value() &&
+               a->enabled.get() == b->enabled.get();
+    });
+}
+
+std::string structure_mode_refusal(const Project& project, const Structure& structure) {
+    try {
+        // The writer derives amplitudes again from the moments as written (ADR-0078).
+        const auto saved = block_edi_text(project, BlockKind::STRUCTURE, structure.name.value());
+        if (!has_kept_modes(structure_from_edi_text(saved))) {
+            return "The magnetic mode family would not reopen with the moment rounded for saving";
+        }
+    } catch (const std::exception& error) {
+        return std::string("The edited magnetic mode family cannot be saved: ") + error.what();
+    }
+    return {};
+}
+
+std::string mode_amplitude_refusal(const Project* project, const Project& trial) {
+    std::optional<Project> baseline;
+    const Project* before = project;
+    if (project != nullptr && detail::has_magnetic_mode_families(*project)) {
+        // Compare both sides after relation completion (ADR-0078).
+        baseline.emplace(*project);
+        if (apply_relations(*baseline)) before = &*baseline;
+    }
+    for (const auto& structure : trial.structures) {
+        const Structure* previous = nullptr;
+        if (before != nullptr) {
+            const auto found = std::ranges::find_if(before->structures, [&](const auto& candidate) {
+                return candidate->name.value() == structure->name.value();
+            });
+            if (found != before->structures.end()) previous = found->get();
+        }
+        if (!has_kept_modes(*structure)) {
+            if (previous != nullptr && has_kept_modes(*previous) && has_declared_modes(*structure)) {
+                return "This edit would make the imported magnetic mode family unreadable";
+            }
+            continue;
+        }
+        const bool same_inputs = previous != nullptr && has_kept_modes(*previous) &&
+                                 same_mode_inputs(*previous, *structure);
+        if (same_inputs && before->su_rule == trial.su_rule && same_relation_declarations(*before, trial)) continue;
+        const std::string refusal = structure_mode_refusal(trial, *structure);
+        if (!refusal.empty()) {
+            // A new tie can change the file's precision at the same live value (ADR-0078).
+            if (!same_inputs || structure_mode_refusal(*before, *previous).empty()) return refusal;
+        }
+    }
+    return {};
+}
+}  // namespace
+
+bool detail::has_magnetic_moments(const Project& project) {
+    return std::ranges::any_of(project.structures, [](const auto& structure) {
+        return !structure->atom_site_moment.empty();
+    });
+}
+
+bool detail::has_magnetic_mode_families(const Project& project) {
+    return std::ranges::any_of(project.structures, [](const auto& structure) { return has_kept_modes(*structure); });
+}
+
+void detail::check_mode_amplitude_edit(const Project& project, const Project& trial) {
+    if (!has_magnetic_mode_families(project) && !has_magnetic_mode_families(trial)) return;
+    if (const std::string refusal = mode_amplitude_refusal(&project, trial); !refusal.empty()) {
+        throw std::invalid_argument(refusal);
+    }
+}
+
+void detail::check_mode_amplitude_save(const Project& project) {
+    if (!has_magnetic_mode_families(project)) return;
+    if (const std::string refusal = mode_amplitude_refusal(nullptr, project); !refusal.empty()) {
+        throw std::invalid_argument(refusal);
+    }
+}
+
+void detail::check_structure_mode_edit(const Structure& structure, const Structure& edited) {
+    if (const Project* project = project_holding(structure)) {
+        if (edited.atom_site_moment.empty() && !has_magnetic_moments(*project) &&
+            !has_kept_modes(edited) && !has_magnetic_mode_families(*project)) return;
+        Project trial = *project;
+        for (auto& item : trial.structures) {
+            if (item->name.value() == structure.name.value()) {
+                *item = edited;
+                break;
+            }
+        }
+        complete_edit_relations(trial);
+        check_mode_amplitude_edit(*project, trial);
+    } else if (has_kept_modes(edited) || has_kept_modes(structure)) {
+        Project before;
+        before.structures.clear();
+        before.experiments.clear();
+        before.structures.push_back(structure);
+        Project trial = before;
+        *trial.structures.front() = edited;
+        check_mode_amplitude_edit(before, trial);
+    }
+}
+
+void detail::check_related_value_writes(Project& project, const std::vector<std::pair<Parameter*, double>>& writes) {
+    if (writes.empty() || (!has_magnetic_moments(project) && !has_magnetic_mode_families(project))) {
+        return;
+    }
+    Project trial = project;
+    const auto live = named_slots(project);
+    const auto copied = named_slots(trial);
+    for (const auto& [parameter, value] : writes) {
+        const auto source = std::ranges::find(live, parameter, &NamedSlot::parameter);
+        if (source == live.end()) {
+            throw std::invalid_argument("The edited parameter is not in this project");
+        }
+        assign_value(*copied.at(static_cast<std::size_t>(source - live.begin())).parameter, value);
+    }
+    complete_edit_relations(trial);
+    check_mode_amplitude_edit(project, trial);
+}
+
 MomentEdit moment_edit(const Project& project, const Structure& s, const AtomSiteMoment& moment,
                        const std::string& form, std::size_t k, double value) {
     MomentEdit out;
@@ -682,11 +859,13 @@ MomentEdit moment_edit(const Project& project, const Structure& s, const AtomSit
     }
     const std::array<Parameter*, 3> trial_components{&copied->crystalaxis_x, &copied->crystalaxis_y,
                                                      &copied->crystalaxis_z};
-    for (const auto& [i, written] : writes) {
-        trial_components[i]->value = written;
-    }
-    if (!apply_relations(trial)) {
-        out.refusal = "The constraints cannot hold with this value";
+    try {
+        for (const auto& [i, written] : writes) {
+            assign_value(*trial_components[i], written);
+        }
+        complete_relations(trial);
+    } catch (const std::exception& refusal) {
+        out.refusal = refusal.what();
         return out;
     }
     // The comparison uses only the trial's final state: its cell and moment after every relation, read in the
@@ -710,7 +889,10 @@ MomentEdit moment_edit(const Project& project, const Structure& s, const AtomSit
                                    : std::string("A constraint on this moment or its cell does not allow this edit");
         return out;
     }
-    out.writes = std::move(writes);
+    if (detail::has_magnetic_mode_families(project)) out.refusal = mode_amplitude_refusal(&project, trial);
+    if (out.refusal.empty()) {
+        out.writes = std::move(writes);
+    }
     return out;
 }
 
@@ -789,6 +971,7 @@ auto publish_fit_transaction(Project& host, std::vector<detail::RefinedValue>& r
         Project trial(host);
         std::vector<detail::RefinedValue> staged = restage(trial);
         publish(trial, staged, true);
+        detail::check_mode_amplitude_edit(host, trial);
     }
     auto measured = measure();
     publish(host, refined, false);
@@ -807,29 +990,41 @@ void complete_atom_site_moments(Structure& structure, bool restore) {
 }
 
 void adopt_completed_structure(Structure& structure, const crysta::Structure& engine) {
+    std::vector<std::pair<AtomSiteMoment*, const crysta::AtomSiteMoment*>> moments;
     for (const crysta::AtomSiteMoment& done : engine.atom_site_moment) {
-        for (const auto& row : structure.atom_site_moment) {
-            if (row->id.value() != done.site_id.value()) {
-                continue;
+        const auto row = std::ranges::find_if(structure.atom_site_moment, [&](const auto& item) {
+            return item->id.value() == done.site_id.value();
+        });
+        if (row == structure.atom_site_moment.end()) continue;
+        AtomSiteMoment& target = **row;
+        const Parameter* const components[]{&target.crystalaxis_x, &target.crystalaxis_y, &target.crystalaxis_z};
+        for (std::size_t k = 0; k < 3; ++k) {
+            if (components[k]->value.get() != done.moment[k].value()) {
+                check_moment_component(components[k]->spec, done.moment[k].value());
             }
-            Parameter* const components[3] = {&row->crystalaxis_x, &row->crystalaxis_y, &row->crystalaxis_z};
+        }
+        moments.emplace_back(&target, &done);
+    }
+    for (const auto& [row, done] : moments) {
+        Parameter* const components[]{&row->crystalaxis_x, &row->crystalaxis_y, &row->crystalaxis_z};
+        for (std::size_t k = 0; k < 3; ++k) {
+            if (components[k]->value.get() != done->moment[k].value()) {
+                components[k]->value = done->moment[k].value();
+            }
+        }
+        if (row->spherical_form.get() != done->spherical_form.get()) {
+            row->spherical_form = done->spherical_form.get();
+        }
+        if (done->spherical_form.get()) {
+            const std::vector<Parameter*> spherical = row->spherical_parameters();
             for (std::size_t k = 0; k < 3; ++k) {
-                if (components[k]->value.get() != done.moment[k].value()) {
-                    components[k]->value = done.moment[k].value();
+                if (spherical[k]->value.get() != done->spherical[k].value()) {
+                    spherical[k]->value = done->spherical[k].value();
                 }
             }
-            if (row->spherical_form.get() != done.spherical_form.get()) row->spherical_form = done.spherical_form.get();
-            if (done.spherical_form.get()) {
-                const std::vector<Parameter*> spherical = row->spherical_parameters();
-                for (std::size_t k = 0; k < 3; ++k) {
-                    if (spherical[k]->value.get() != done.spherical[k].value()) {
-                        spherical[k]->value = done.spherical[k].value();
-                    }
-                }
-            }
-            if (row->symmform.value() != done.symmform.get()) {
-                row->symmform = done.symmform.get();
-            }
+        }
+        if (row->symmform.value() != done->symmform.get()) {
+            row->symmform = done->symmform.get();
         }
     }
     // A site in a table setting takes the letter crysta resolves for it when it had none or one
@@ -1452,10 +1647,11 @@ void complete_atom_site_aniso(Structure& s) {
         return;
     }
     // A type IV structure's tensors are tied by crysta's one completion (ADR-0137 B3, B8), not site by site.
-    std::optional<crysta::CompletedMagnetic> magnetic;
+    std::unique_ptr<crysta::CompletedMagnetic> magnetic;
     if (letter_source(s) == LetterSource::Magnetic) {
         try {
-            magnetic.emplace(crysta::complete_magnetic(to_crysta_structure(s)));
+            // NOLINTNEXTLINE(modernize-make-unique) — completion owns a non-movable structure.
+            magnetic.reset(new crysta::CompletedMagnetic(crysta::complete_magnetic(to_crysta_structure(s))));
         } catch (const std::exception&) {
             // a structure crysta refuses keeps its components; the edit that made it is refused elsewhere
         }
@@ -1536,6 +1732,7 @@ static void set_propagation_vectors_checked(Structure& s, std::vector<std::pair<
             throw std::invalid_argument(std::string(error.what()) + "; " + crysta::kMagneticAnalysisRoutes);
         }
     }
+    detail::check_structure_mode_edit(s, trial);
     s = trial;  // Structure assigns by copy
     rekey_extracted_intensities(s);
 }
@@ -1657,6 +1854,7 @@ void set_magnetic_symmetry(Structure& s, std::vector<std::pair<std::string, std:
     }
     if (trial.magnetic->operations.empty()) check_magnetic_acceptance(trial);
     complete_atom_site_moments(trial);  // crysta's one completion (ADR-0137 B8); a refusal keeps the prior model
+    if (project_holding(s) != nullptr) detail::check_structure_mode_edit(s, trial);
     s = trial;                          // Structure assigns by copy
     rekey_extracted_intensities(s);
 }
@@ -1761,6 +1959,7 @@ static void set_magnetic_space_group_checked(Structure& s, const std::string& nu
     set_magnetic_symmetry(trial, numbered(elements), numbered({"x,y,z,+1"}), name);
     // The checked, completed proposal is what is published.
     adopt_completed_structure(trial, crysta::admit_magnetic_edit(to_crysta_structure(s), to_crysta_structure(trial)));
+    detail::check_structure_mode_edit(s, trial);
     s = trial;  // Structure assigns by copy
     rekey_extracted_intensities(s);
 }
@@ -2683,6 +2882,7 @@ void set_structure_magnetic(Structure& s, bool magnetic) {
             if (!transform.empty()) description.transforms = {{"1", crysta::MagneticTransform{transform, "BNS"}}};
         });
         set_magnetic_symmetry(trial, std::move(operations), std::move(centerings), name);
+        detail::check_structure_mode_edit(s, trial);
         s = trial;  // Structure assigns by copy
         rekey_extracted_intensities(s);
         return;
@@ -2708,6 +2908,7 @@ void set_structure_magnetic(Structure& s, bool magnetic) {
     trial.magnetic.modify([](MagneticDescription& description) { description = MagneticDescription{}; });
     while (!trial.atom_site_moment.empty()) trial.atom_site_moment.erase_at(trial.atom_site_moment.size() - 1);
     while (!trial.magnetic_form_factors.empty()) trial.magnetic_form_factors.erase_at(trial.magnetic_form_factors.size() - 1);
+    detail::check_structure_mode_edit(s, trial);
     s = trial;  // Structure assigns by copy
     rekey_extracted_intensities(s);
 }
@@ -2856,6 +3057,7 @@ static void set_magnetic_setting_checked(Structure& s, const std::string& transf
                 for (std::size_t k = 0; k < 6; ++k) state(*components[k], done.adp[k]);
             }
         }
+        detail::check_structure_mode_edit(s, trial);
         s = trial;  // Structure assigns by copy
         return;
     }
@@ -2869,6 +3071,7 @@ static void set_magnetic_setting_checked(Structure& s, const std::string& transf
     // The same admission as a group pick (A10), on the whole proposal: the current structure against the trial in the
     // new setting with its new rows, the one that is published. The checked, completed proposal is what is published.
     adopt_completed_structure(trial, crysta::admit_magnetic_edit(to_crysta_structure(s), to_crysta_structure(trial)));
+    detail::check_structure_mode_edit(s, trial);
     s = trial;  // Structure assigns by copy
     rekey_extracted_intensities(s);
 }
@@ -7943,11 +8146,20 @@ enum class Completion : std::uint8_t { Values, ValuesAndUncertainties, Uncertain
 // the model by unique name: its value, and after a fit its e.s.d., keeping the one it held before
 // the fit for undo (a dependent has no fit-start row, so nothing is written for it).
 std::set<const Parameter*> copy_dependents(crysta::Project& converted, Project& model,
-                                           Completion completion) {
+                                           Completion completion, bool from_file = false) {
     const crysta::RelationGraph relations = crysta::apply_relations(converted, false);
     std::map<std::string, Parameter*> by_name;
     for (const NamedSlot& slot : named_slots(model)) {
         by_name.emplace(slot.unique_name, slot.parameter);
+    }
+    // Refuse newly derived moments before copying any dependents. Older files keep their loader semantics.
+    if (!from_file && detail::has_magnetic_moments(model)) {
+        for (const crysta::Relation& relation : relations.relations()) {
+            const auto found = by_name.find(relation.target_name);
+            if (found != by_name.end() && found->second->value.get() != relation.target->value()) {
+                check_moment_component(found->second->spec, relation.target->value());
+            }
+        }
     }
     // Which dependents a fitted seed moves (crysta's relation graph): one with no s.u. from crysta
     // is then undefined, never edi's present zero of a fixed value (crysta's rule for an undefined
@@ -8259,7 +8471,7 @@ void restore_dependent_uncertainties(Project& project) {
     }
     RelationProject converted = relation_project_with_fit(project);
     crysta::restore_dependent_uncertainties(*converted.project);
-    copy_dependents(*converted.project, project, Completion::Uncertainties);
+    copy_dependents(*converted.project, project, Completion::Uncertainties, true);
 }
 
 void complete_relations(Project& project) {
@@ -8391,6 +8603,15 @@ bool apply_relations(Project& project) {
         return true;
     } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — a calculation says why
         return false;
+    }
+}
+
+void detail::complete_edit_relations(Project& candidate) {
+    try {
+        complete_relations(candidate);
+    } catch (const MomentComponentRangeError&) {
+        throw;
+    } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — Calculate reports an incomplete graph.
     }
 }
 
