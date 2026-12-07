@@ -5,6 +5,7 @@
 
 #include <nanobind/nanobind.h>
 #include <algorithm>
+#include <cctype>
 #include <charconv>
 #include <iostream>
 #include <nanobind/ndarray.h>
@@ -5881,6 +5882,20 @@ NB_MODULE(_edi, m) {
                     "Saving project to '" + utf8_text(directory) + "'");
                 // review-32 F2: upstream advances on save;: BEFORE the write, rolled back
                 // on failure, so the record holds the advanced value.
+                // A path ending in .h5 or .zip saves the project as that one file (ADR-0052, ADR-0130). It then
+                // works from a temporary folder, as a project loaded from that file does, and save() rewrites it.
+                std::string suffix = directory.extension().string();
+                std::transform(suffix.begin(), suffix.end(), suffix.begin(),
+                               [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                if (suffix == ".h5" || suffix == ".zip") {
+                    const std::string folder = edi::fresh_archive_directory("save");
+                    save_project_advancing_last_modified(self, folder);
+                    edi::write_project_archive(folder, core_path(std::filesystem::absolute(directory)));
+                    self.path = folder;
+                    self.metadata.path = folder;
+                    self.archive = core_path(std::filesystem::absolute(directory));
+                    return;
+                }
                 save_project_advancing_last_modified(self, where);
                 self.path = where;
                 self.metadata.path = where;
@@ -5889,7 +5904,9 @@ NB_MODULE(_edi, m) {
             "directory"_a,
             "Write the project out as a .edi project directory and remember it (inverse of "
             "load). The project then holds the values its files hold, as a reopen reads them. A project "
-            "opened from a .zip is in that folder from now on, and its archive is left as it was.")
+            "opened from a .zip is in that folder from now on, and its archive is left as it was. A path "
+            "ending in .h5 or .zip writes the project as that one file, a NeXus file or a zip archive, "
+            "and later saves rewrite it, as for a project loaded from such a file.")
         .def(
             "_background_estimates_due",
             [](const edi::Project& self) { return edi::background_estimates_due(self); },
