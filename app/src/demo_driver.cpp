@@ -489,12 +489,10 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"sc-04-tb2ti2o7-analysis-dark", {"theme:dark"}});
     steps_.push_back({"sc-05-tb2ti2o7-experiment-dark", {experiment, basic}});
     steps_.push_back({"sc-05b-tb2ti2o7-reflections-dark", {extras, "expand:group.refln"}});
-    // At this width the quantity is under More, opened and closed again by its button.
-    const auto quantity = [](const QString& choice) {
-        return QStringList{"singleCrystal.toolbar.more", "singleCrystal.toolbar.quantity.overflow", "choose:" + choice, "singleCrystal.toolbar.more"};
-    };
-    steps_.push_back({"sc-05c-tb2ti2o7-f-dark", QStringList{basic} + quantity("F")});
-    steps_.push_back({"sc-05d-tb2ti2o7-narrow-dark", quantity("F²") + QStringList{"resize:960x768"}});
+    steps_.push_back({"sc-05c-tb2ti2o7-f-dark",
+                      {basic, "mainArea.tab.measCalc", "singleCrystal.toolbar.quantity", "choose:F"}});
+    steps_.push_back({"sc-05d-tb2ti2o7-narrow-dark",
+                      {"singleCrystal.toolbar.quantity", "choose:F²", "resize:960x768"}});
     steps_.push_back({"sc-05e-tb2ti2o7-narrow-light", {"theme:light"}});
     steps_.push_back({"sc-05f-tb2ti2o7-isotropic-extinction", QStringList{"resize:1280x768"} + start
                                                                   + QStringList{"appBar.tab.project", "open-cli-project:sc-neut-cwl_tb2ti2o7-heidi_isotropic-extinction"}
@@ -534,9 +532,12 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"sccheck-02-tb2ti2o7-report-fitted", fit_sc + sc_report_steps});
     steps_.push_back({"sccheck-03-pr2nio4-report-loaded", start + open_example("sc-neut-cwl_pr2nio4-5c2") + sc_report_steps});
     steps_.push_back({"sccheck-04-pr2nio4-report-fitted", fit_sc + sc_report_steps});
+    // The Pr example starts without extinction for its FullProf comparison.
     steps_.push_back({"sccheck-05-pr2nio4-extinction-free-fitted",
-                      QStringList{analysis, basic, "parameters.nameFilter", "type:extinction", "parameters.free.0", "parameters.free.1",
-                                  "statusBar.fit.button", "wait-fit", "choose:OK"}});
+                      {experiment, basic, "expand:group.extinction", "extinction.type",
+                       "choose:Isotropic Becker-Coppens mixed (analytical)", "wait-settled",
+                       analysis, basic, "parameters.nameFilter", "type:extinction", "wait-settled",
+                       "parameters.free.0", "parameters.free.1", "statusBar.fit.button", "wait-fit", "choose:OK"}});
     steps_.push_back({"sccheck-06-pr2nio4-extinction-fixed-refitted",
                       {"parameters.free.0", "parameters.free.1", "statusBar.fit.button", "wait-fit",
                        "choose:OK"}});
@@ -617,7 +618,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"sccheck-12i-taurine-fit-use-stacked", {"mainArea.tab.stacked"}});
     // On F axes the weak reflections the cutoff leaves out spread away from the origin; then back to F².
     steps_.push_back({"sccheck-12j-taurine-fit-use-on-f",
-                      {"mainArea.tab.pattern", "singleCrystal.toolbar.quantity", "choose:F"}});
+                      {"mainArea.tab.measCalc", "singleCrystal.toolbar.quantity", "choose:F"}});
     steps_.push_back({"sccheck-12k-taurine-back-on-f-squared", {"singleCrystal.toolbar.quantity", "choose:F²"}});
     // Stacked with the selected dataset highlighted (the default), a point's experiment and h k l on hover, a click
     // there selecting that experiment, then every experiment drawn alike with the selection bold in the legend.
@@ -6849,8 +6850,10 @@ QQuickItem* DemoDriver::find_held(const QString& object_name, bool must_be_usabl
 bool DemoDriver::click(const QString& object_name) {
     const bool navigation = current_ < steps_.size() && steps_[current_].navigation != 0;
     QQuickItem* item = navigation ? find_held(object_name, true) : find(object_name, true);
-    // A click at an item off screen reaches nothing, so the run stops rather than capture an unchanged page.
-    if (item == nullptr || !item->isVisible() || !item->isEnabled() || !on_screen(item)) {
+    const QRectF navigation_bounds = navigation ? visibleSceneRect(item) : QRectF();
+    // A partly clipped navigation button can take a press inside the exposed part of its bounds.
+    if (item == nullptr || !item->isVisible() || !item->isEnabled() ||
+        (navigation ? navigation_bounds.isEmpty() : !on_screen(item))) {
         if (navigation && item && item->isVisible() && item->isEnabled()) {
             log_navigation_geometry(window_, object_name, item);
             const QString capture = steps_[current_].image + QStringLiteral("-off-screen.png");
@@ -6864,10 +6867,11 @@ bool DemoDriver::click(const QString& object_name) {
                                               : QStringLiteral("off screen")));
         return false;
     }
+    if (navigation) return click_item(item, navigation_bounds.center());
     return click_item(item);
 }
 
-bool DemoDriver::click_item(QQuickItem* item) {
+bool DemoDriver::click_item(QQuickItem* item, std::optional<QPointF> scene_position) {
     // F2 times a popup from the click itself: every frame for a second after it, the first that draws a parameter
     // popup's value editor (popup-time reports it; the driver's own wait before its next action is not counted).
     mark_.start();
@@ -6898,7 +6902,8 @@ bool DemoDriver::click_item(QQuickItem* item) {
     if (target == nullptr) {
         target = item;
     }
-    const QPointF centre = target->mapToScene(QPointF(target->width() / 2, target->height() / 2));
+    const QPointF centre = scene_position ? *scene_position
+                                         : target->mapToScene(QPointF(target->width() / 2, target->height() / 2));
     const QPointF global = window_.mapToGlobal(centre);
     replay_target(target);
     QMouseEvent press(QEvent::MouseButtonPress, centre, global, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
