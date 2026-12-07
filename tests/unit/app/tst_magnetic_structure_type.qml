@@ -100,12 +100,14 @@ TestCase {
         verify(index >= 0, "The real selector contains the requested choice " + label);
         press(combo);
         tryCompare(combo.popup, "opened", true, 2000, "Pointer input opens the selector");
-        const list = combo.popup.contentItem;
+        const popup = combo.popup;
+        const list = popup.contentItem;
         list.positionViewAtIndex(index, ListView.Contain);
         list.forceLayout();
         tryVerify(() => list.itemAtIndex(index) && Ui.exposed(list.itemAtIndex(index)), 2000, "The requested choice is visibly instantiated");
         press(list.itemAtIndex(index));
-        tryCompare(combo.popup, "opened", false, 2000, "The selector closes after pointer selection");
+        tryVerify(() => !popup || !popup.opened, 2000,
+                  "The selector closes after pointer selection, including when its row is replaced");
     }
     function identifies(item, suffix) {
         return String(item.uid || "").toLowerCase().replace(/-/g, "_").endsWith(suffix) || String(item.objectName || "").toLowerCase().startsWith("generated.") && String(item.objectName).toLowerCase().replace(/-/g, "_").endsWith(suffix);
@@ -243,5 +245,100 @@ TestCase {
                 compare(cell.item.fittable, expected[index][2][axis], "The magnetic table leaves exactly the published positional degrees of freedom fittable");
             }
         }
+    }
+
+    function structureType() {
+        const table = findChild(Ui.page(app), "structures.list");
+        verify(table && table.count === 1, "The mode witness has one visible structure row");
+        table.forceLayout();
+        const type = findChild(table.itemAtIndex(0), "structures.type.0");
+        verify(type && type.visible, "The real Structures Type cell is visible");
+        return type.value;
+    }
+
+    function checkRotations(expectedType) {
+        const owner = group("iso_rotationalmode");
+        const table = findChild(owner, "rotationalModes.list");
+        const expected = [-.014, .030, .040, -.014, .030, .040, -.014, .030, .040, -.014];
+        verify(table && table.count >= expected.length, "The rotational group includes every external row");
+        for (let i = 0; i < expected.length; ++i) {
+            table.positionViewAtIndex(i, ListView.Contain);
+            table.forceLayout();
+            const row = table.itemAtIndex(i);
+            const value = findChild(row, "rotationalMode.value." + i);
+            compare(Number(value.text), expected[i], "The visible signed rotational value matches ISODISTORT");
+            verify(!value.activeFocusOnTab && !Render.descendants(row).some(item => item.checkable),
+                   "Rotational values offer neither an editor nor a free checkbox");
+        }
+        compare([structureType(), table.count], [expectedType, expected.length],
+                "The Structures Type and exact rotational row count reflect the remaining families");
+    }
+
+    function familyChoice(kind) {
+        const option = findChild(Ui.page(app), "modeTypes." + kind + ".description");
+        verify(option && option.visible, "The requested family has a visible conversion selector");
+        return option;
+    }
+
+    function freeModeRows() {
+        return Probe.rows(Session.project.parameters).filter(row =>
+            row.category.startsWith("iso_") && row.parameter.free).map(row => row.path).sort();
+    }
+
+    function speciesControls(owner, prefix, species, expectedCount) {
+        const box = Render.descendants(owner).find(item =>
+            item.objectName.startsWith(prefix + ".species.") && item.text === species);
+        verify(box && box.visible, "The independently named species has a visible free and fix control");
+        compare(box.checkState, Qt.Unchecked, "The imported species starts fixed");
+        const before = freeModeRows();
+        press(box);
+        tryCompare(box, "checkState", Qt.Checked, 1000, "A pointer action frees the selected species");
+        const freed = freeModeRows().filter(path => !before.includes(path));
+        compare(freed.length, expectedCount, "The parameter table gains exactly the external species columns");
+        press(box);
+        tryCompare(box, "checkState", Qt.Unchecked, 1000, "A second pointer action fixes the same species");
+        compare(freeModeRows(), before, "Fixing that species restores the original parameter set");
+    }
+
+    function test_k_rotational_import_uses_atom_type_and_read_only_rows() {
+        openInput("rotational-only");
+        checkRotations("Atom-based");
+    }
+
+    function test_l_mixed_modes_use_per_family_controls() {
+        openInput("mixed");
+        compare(structureType(), "Mode-based", "Fittable mode families control the mixed structure Type");
+        speciesControls(group("iso_displacivemode"), "distortionModes.displacive", "Si", 2);
+        speciesControls(group("iso_occupancymode"), "distortionModes.occupancy", "Si", 1);
+        group("iso_mode_type");
+        for (const kind of ["displacive", "occupancy", "strain"]) {
+            const option = familyChoice(kind);
+            compare(option.currentText, "Mode-based", "The captured " + kind + " family starts mode-based");
+            choose(option, "Atom-based");
+            if (kind !== "strain") {
+                tryCompare(familyChoice(kind), "currentText", "Atom-based", 2000,
+                           "Choosing Atom-based converts the selected " + kind + " family");
+            }
+        }
+        checkRotations("Atom-based");
+    }
+
+    function test_m_magnetic_modes_use_species_and_conversion_controls() {
+        openInput("magnetic-only");
+        compare(structureType(), "Mode-based", "The magnetic family controls the Structures Type");
+        const magneticGroups = groups("basic").filter(item => item.categoryId === "iso_magneticmode");
+        Ui.expandGroup(test, Probe, app, "group.iso_magneticmode");
+        const owner = Ui.find(Ui.page(app), "group.iso_magneticmode", true);
+        verify(owner, "The magnetic mode controls are rendered on the Structure page");
+        speciesControls(owner, "symmetryModes", "Co", 4);
+        group("iso_mode_type");
+        choose(familyChoice("magnetic"), "Atom-based");
+        tryCompare(familyChoice("magnetic"), "currentText", "Atom-based", 2000,
+                   "The magnetic family converts through its own control");
+        compare(structureType(), "Atom-based", "Dropping the magnetic family updates the Structures Type");
+        choose(familyChoice("magnetic"), "Mode-based");
+        tryCompare(familyChoice("magnetic"), "currentText", "Mode-based", 2000,
+                   "The magnetic family can be restored through the same actual control");
+        compare(magneticGroups.length, 1, "The visible sidebar lists the magnetic mode family once");
     }
 }

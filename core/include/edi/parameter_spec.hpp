@@ -72,12 +72,19 @@ inline constexpr const char* kAdp23[] = {"_atom_site_aniso.adp_23"};
 inline constexpr const char* kMomentX[] = {"_atom_site_moment.crystalaxis_x"};
 inline constexpr const char* kMomentY[] = {"_atom_site_moment.crystalaxis_y"};
 inline constexpr const char* kMomentZ[] = {"_atom_site_moment.crystalaxis_z"};
+inline constexpr const char* kMomentModulus[] = {"_atom_site_moment.spherical_modulus"};
+inline constexpr const char* kMomentPolar[] = {"_atom_site_moment.spherical_polar"};
+inline constexpr const char* kMomentAzimuthal[] = {"_atom_site_moment.spherical_azimuthal"};
 inline constexpr const char* kFormFactorJ2[] = {"_magnetic_form_factor.j2_coefficient"};
 inline constexpr const char* kFormFactorJ2Cif[] = {"_edi_magnetic_form_factor.j2_coefficient"};
 inline constexpr const char* kFormFactorJ4[] = {"_magnetic_form_factor.j4_coefficient"};
 inline constexpr const char* kFormFactorJ4Cif[] = {"_edi_magnetic_form_factor.j4_coefficient"};
 inline constexpr const char* kFormFactorJ6[] = {"_magnetic_form_factor.j6_coefficient"};
 inline constexpr const char* kFormFactorJ6Cif[] = {"_edi_magnetic_form_factor.j6_coefficient"};
+inline constexpr const char* kMagneticMode[] = {"_iso_magneticmode.value"};
+inline constexpr const char* kDisplaciveMode[] = {"_iso_displacivemode.value"};
+inline constexpr const char* kOccupancyMode[] = {"_iso_occupancymode.value"};
+inline constexpr const char* kStrainMode[] = {"_iso_strainmode.value"};
 inline constexpr const char* kRiseAlpha0[] = {"_peak.rise_alpha_0"};
 inline constexpr const char* kRiseAlpha0Cif[] = {"_easydiffraction_peak.rise_alpha_0"};
 inline constexpr const char* kRiseAlpha1[] = {"_peak.rise_alpha_1"};
@@ -153,11 +160,15 @@ inline constexpr const char* kWavelength2Cif[] = {"_instr.wavelength_2"};
 inline constexpr const char* kWavelengthRatio[] = {"_instrument.setup_wavelength_2_to_1_ratio"};
 inline constexpr const char* kWavelengthRatioCif[] = {"_instr.wavelength_2_to_1_ratio"};
 inline constexpr const char* kScale[] = {"_linked_structure.scale"};
+inline constexpr const char* kLinkExtinction[] = {"_linked_structure.extinction"};
 inline constexpr const char* kScaleCif[] = {"_easydiffraction_sc_crystal_block.scale", "_sc_crystal_block.scale"};
 inline constexpr const char* kBackgroundIntensity[] = {"_background.intensity"};
 inline constexpr const char* kBackgroundIntensityCif[] = {"_pd_background.line_segment_intensity",
                                                    "_pd_background_line_segment_intensity"};
 inline constexpr const char* kExtractedIntensity[] = {"_extracted_intensity.f_squared"};
+inline constexpr const char* kSpecialSigma0[] = {"_special_reflection.broad_gauss_sigma_0"};
+inline constexpr const char* kSpecialGamma0[] = {"_special_reflection.broad_lorentz_gamma_0"};
+inline constexpr const char* kSpecialOffset[] = {"_special_reflection.calib_d_to_tof_offset"};
 inline constexpr const char* kExtractedIntensityCif[] = {"_edi_extracted_intensity.f_squared"};
 inline constexpr const char* kBackgroundCoef[] = {"_background.coef"};
 inline constexpr const char* kBackgroundCoefCif[] = {"_pd_background.Chebyshev_coef"};
@@ -235,10 +246,22 @@ inline const ParameterSpec atom_site_aniso_adp_23{"atom_site_aniso", "adp_23", "
 inline const ParameterSpec atom_site_moment_crystalaxis_x{"atom_site_moment", "crystalaxis_x", "bohr_magnetons", detail::kUnbounded, detail::kMomentX, detail::kMomentX};
 inline const ParameterSpec atom_site_moment_crystalaxis_y{"atom_site_moment", "crystalaxis_y", "bohr_magnetons", detail::kUnbounded, detail::kMomentY, detail::kMomentY};
 inline const ParameterSpec atom_site_moment_crystalaxis_z{"atom_site_moment", "crystalaxis_z", "bohr_magnetons", detail::kUnbounded, detail::kMomentZ, detail::kMomentZ};
+// A moment fitted in spherical form: its modulus in Bohr magnetons, its polar angle from +z and its azimuth, in
+// degrees. The components then follow from them (crysta writes them as `.`).
+inline const ParameterSpec atom_site_moment_spherical_modulus{"atom_site_moment", "spherical_modulus", "bohr_magnetons", {0.0, detail::kInf}, detail::kMomentModulus, detail::kMomentModulus};
+inline const ParameterSpec atom_site_moment_spherical_polar{"atom_site_moment", "spherical_polar", "degrees", {0.0, 180.0}, detail::kMomentPolar, detail::kMomentPolar};
+inline const ParameterSpec atom_site_moment_spherical_azimuthal{"atom_site_moment", "spherical_azimuthal", "degrees", detail::kUnbounded, detail::kMomentAzimuthal, detail::kMomentAzimuthal};
 // An atom type's magnetic form-factor coefficients C2, C4, C6.
 inline const ParameterSpec magnetic_form_factor_j2_coefficient{"magnetic_form_factor", "j2_coefficient", "none", detail::kUnbounded, detail::kFormFactorJ2, detail::kFormFactorJ2Cif};
 inline const ParameterSpec magnetic_form_factor_j4_coefficient{"magnetic_form_factor", "j4_coefficient", "none", detail::kUnbounded, detail::kFormFactorJ4, detail::kFormFactorJ4Cif};
 inline const ParameterSpec magnetic_form_factor_j6_coefficient{"magnetic_form_factor", "j6_coefficient", "none", detail::kUnbounded, detail::kFormFactorJ6, detail::kFormFactorJ6Cif};
+// A symmetry-mode amplitude (ISODISTORT's As): in Å for a displacive mode, dimensionless for an occupancy or
+// strain mode. Bounded as crysta's dictionary bounds it, which refuses a larger one.
+inline constexpr ParameterRange kModeAmplitude{-1000.0, 1000.0};
+inline const ParameterSpec iso_magneticmode_value{"iso_magneticmode", "value", "bohr_magnetons", kModeAmplitude, detail::kMagneticMode, {}};
+inline const ParameterSpec iso_displacivemode_value{"iso_displacivemode", "value", "angstroms", kModeAmplitude, detail::kDisplaciveMode, {}};
+inline const ParameterSpec iso_occupancymode_value{"iso_occupancymode", "value", "none", kModeAmplitude, detail::kOccupancyMode, {}};
+inline const ParameterSpec iso_strainmode_value{"iso_strainmode", "value", "none", kModeAmplitude, detail::kStrainMode, {}};
 
 inline const ParameterSpec peak_rise_alpha_0{"peak", "rise_alpha_0", "microseconds", detail::kUnbounded, detail::kRiseAlpha0, detail::kRiseAlpha0Cif};
 inline const ParameterSpec peak_rise_alpha_1{"peak", "rise_alpha_1", "microseconds_per_angstrom", detail::kUnbounded, detail::kRiseAlpha1, detail::kRiseAlpha1Cif};
@@ -304,11 +327,17 @@ inline const ParameterSpec instrument_wavelength_2{"instrument", "setup_waveleng
 inline const ParameterSpec instrument_wavelength_2_to_1_ratio{"instrument", "setup_wavelength_2_to_1_ratio", "dimensionless", ParameterRange{0.0, 1.0}, detail::kWavelengthRatio, detail::kWavelengthRatioCif};
 
 inline const ParameterSpec linked_structure_scale{"linked_structure", "scale", "dimensionless", detail::kUnbounded, detail::kScale, detail::kScaleCif};
+// A time-of-flight phase's Sabine powder extinction, ge 0.
+inline const ParameterSpec linked_structure_extinction{"linked_structure", "extinction", "dimensionless", {0.0, detail::kInf}, detail::kLinkExtinction, {}};
 inline const ParameterSpec background_intensity{"background", "intensity", "arbitrary", detail::kUnbounded, detail::kBackgroundIntensity, detail::kBackgroundIntensityCif};
 
 // A Laue orbit's extracted |F|² in the units of F² calc (crysta's dictionary row
 // extracted_intensity.f_squared, ge 0); fitted on a Pawley structure only.
 inline const ParameterSpec extracted_intensity_f_squared{"extracted_intensity", "f_squared", "dimensionless", {0.0, detail::kInf}, detail::kExtractedIntensity, detail::kExtractedIntensityCif};
+// A time-of-flight special reflection's additions.
+inline const ParameterSpec special_reflection_broad_gauss_sigma_0{"special_reflection", "broad_gauss_sigma_0", "microseconds_squared", detail::kUnbounded, detail::kSpecialSigma0, {}};
+inline const ParameterSpec special_reflection_broad_lorentz_gamma_0{"special_reflection", "broad_lorentz_gamma_0", "microseconds", detail::kUnbounded, detail::kSpecialGamma0, {}};
+inline const ParameterSpec special_reflection_calib_d_to_tof_offset{"special_reflection", "calib_d_to_tof_offset", "microseconds", detail::kUnbounded, detail::kSpecialOffset, {}};
 
 // A polynomial or Chebyshev background term's coefficient (diffraction-lib
 // `PolynomialTerm.coef`).

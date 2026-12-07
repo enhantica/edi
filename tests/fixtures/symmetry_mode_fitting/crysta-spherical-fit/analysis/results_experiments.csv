@@ -1,0 +1,2 @@
+point,experiment,file_path,file_size,file_modified,fit_result.chi_square,fit_result.n_data_points,linked_structure.cosio.weight_fraction,linked_structure.cosio.weight_fraction.uncertainty,fit_result.r_p,fit_result.r_wp,fit_result.r_exp,fit_result.r_bragg.cosio,fit_result.r_mag.cosio
+fit,bank,experiments/bank.edi,nan,nan,0.00000000000000000000000039,201,1,nan,0.00000000000129621,0.00000000000127507,28.648,0.00000000000129627,0.00000000000129627

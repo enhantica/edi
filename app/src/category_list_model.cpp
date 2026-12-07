@@ -34,6 +34,12 @@ CategoryPresentation category_presentation(const QString& id) {
         // The magnetic symmetry modes on Main, grouped by irrep with editable amplitudes (edi ADR-0078; the owner,
         // 2026-11-30).
         {QStringLiteral("iso_magneticmode"), {T::Basic}},
+        // A Mode-based structure's mode types and each type's modes (edi ADR-0078).
+        {QStringLiteral("iso_mode_type"), {T::Basic}},
+        {QStringLiteral("iso_displacivemode"), {T::Basic}},
+        {QStringLiteral("iso_occupancymode"), {T::Basic}},
+        {QStringLiteral("iso_strainmode"), {T::Basic}},
+        {QStringLiteral("iso_rotationalmode"), {T::Basic}},
         {QStringLiteral("atom_site_moment"), {T::Basic}},
         {QStringLiteral("data_range"), {T::Basic}},       {QStringLiteral("instrument"), {T::Basic}},
         // Peak profile: the profile and its cutoff, the instrument's part and each phase's microstructure in one group
@@ -70,13 +76,15 @@ CategoryPresentation category_presentation(const QString& id) {
     // Extra (edi ADR-0078).
     const bool symbols = id == QStringLiteral("space_group_magn_symbols");
     // The one Peak profile group holds the instrument and the microstructure (owner, 2026-12-06), so its title drops
-    // the dictionary's "· Instrument".
+    // the dictionary's "· Instrument". Atom-based or Mode-based by each mode type: the app's own group, no CIF category.
+    const bool mode_types = id == QStringLiteral("iso_mode_type");
     const QString title = symbols                       ? QObject::tr("Magnetic group symbols")
+                          : mode_types                  ? QObject::tr("Mode types")
                           : id == QStringLiteral("peak") ? QObject::tr("Peak profile")
                                                          : QString::fromStdString(edi::category_label(key));
     return {place.tier,
             title,
-            symbols ? QStringLiteral("ed:magnetic-group-symbols") : icon.isEmpty() ? QStringLiteral("question") : icon,
+            symbols ? QStringLiteral("ed:magnetic-group-symbols") : mode_types ? QStringLiteral("wave-square") : icon.isEmpty() ? QStringLiteral("question") : icon,
             place.extras_part,
             QString::fromStdString(edi::category_tooltip(key)),
             place.needs_data,

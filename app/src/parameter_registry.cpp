@@ -3,11 +3,14 @@
 #include <QPointer>
 #include <algorithm>
 #include <QScopeGuard>
+#include <tuple>
 
 #include "edi/background_estimate.hpp"
 #include "edi/categories.hpp"
 #include "edi/display.hpp"
 #include "edi/parameter_walk.hpp"
+#include "edi/symmetry.hpp"
+#include "irrep_label.hpp"
 #include "parameter_item.hpp"
 #include "project_editor.hpp"
 
@@ -33,6 +36,28 @@ void ParameterRegistry::rebuild(edi::Project& project) {
     std::unordered_map<const edi::Parameter*, QString> names;
     for (const edi::NamedSlot& slot : edi::named_slots(project)) names.emplace(slot.parameter, QString::fromStdString(slot.unique_name));
     const edi::ActiveView view(project);  // the one view of what a disabled link hides
+    // A mode amplitude named as a site's parameter is, its irrep then its short name (`X~10⁺ d1(a)`), which ISODISTORT
+    // starts with the type's letter (d, o, strain); the tooltip names the type and the full label. Every displacive
+    // mode of a structure can be d1(a), so the mode number alone named none. Keyed by structure, category and number;
+    // a family crysta refuses keeps the numbers.
+    struct ModeName {
+        QString irrep, short_name, tip;
+    };
+    std::map<std::tuple<std::string, std::string, std::string>, ModeName> mode_names;
+    for (const auto& structure : project.structures) {
+        if (structure->mode_amplitudes.empty()) continue;
+        try {
+            for (const edi::DistortionModeRow& mode : edi::distortion_mode_rows(*structure)) {
+                const QString type = mode.type == "displacive"  ? tr("Displacive mode amplitude")
+                                     : mode.type == "occupancy" ? tr("Occupancy mode amplitude")
+                                                                : tr("Strain mode amplitude");
+                mode_names[{structure->name.value(), "iso_" + mode.type + "mode", mode.number}] = {
+                    irrep_label(QString::fromStdString(mode.irrep)), QString::fromStdString(mode.short_name),
+                    QStringLiteral("%1: %2").arg(type, QString::fromStdString(mode.label))};
+            }
+        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) the Structure page reports the refusal
+        }
+    }
     for (const edi::ParameterEntry& entry : edi::parameter_entries(project)) {
         // A renamed block re-keys its items, so every constant an item carries stays true.
         const auto key = std::make_pair(static_cast<const edi::Parameter*>(entry.parameter),
@@ -51,6 +76,10 @@ void ParameterRegistry::rebuild(edi::Project& project) {
         item->setRefinable(entry.refinable);
         item->setHidden(!view.shown(entry.parameter));
         if (const auto named = names.find(entry.parameter); named != names.end()) item->setFullName(named->second);
+        if (const auto mode = mode_names.find({entry.block_name, entry.category, entry.row_label}); mode != mode_names.end()) {
+            if (!mode->second.irrep.isEmpty()) item->setModeName(mode->second.irrep, mode->second.tip);
+            item->setLabel(mode->second.short_name, item->displayUnits());
+        }
         items.append(item);
         by_key.emplace(key, item);
     }

@@ -4,6 +4,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 
+import EasyApplication.Gui.Style as EaStyle
+import EasyApplication.Gui.Elements as EaElements
 import EasyApplication.Gui.Components as EaComponents
 
 import edi.app
@@ -11,22 +13,56 @@ import edi.app
 // The structure's magnetic symmetry modes on Main (edi ADR-0078; the owner, 2026-11-30): grouped by irrep, an
 // irrep row with its direction and the total amplitude of its modes, then each mode with its short name, type,
 // site and amplitude. An amplitude is edited here and the moments follow through the basis; the moments table
-// shows them derived meanwhile. The full ISODISTORT name is the row's tooltip. Fitting by amplitude is a later
-// task.
+// shows them derived meanwhile. The full ISODISTORT name is the row's tooltip. When the moments are Mode-based (Mode
+// types), the amplitudes are fit parameters: the species row frees or fixes every mode on a species, and each mode has
+// its Free box, as the distortion modes do.
 Column {
     id: group
 
     property StructureViewModel structure: null
     readonly property SymmetryModeListModel modes: structure ? structure.symmetryModes : null
+    function report(refusal: string) {
+        if (refusal !== "")
+            Session.reportRefusal(refusal);
+    }
 
     spacing: AppSizes.groupContentSpacing
+
+    Row {
+        visible: group.modes !== null && group.modes.species.length > 0
+        spacing: AppSizes.groupContentSpacing
+
+        EaElements.Label {
+            anchors.verticalCenter: parent.verticalCenter
+            text: qsTr("Fit modes moving")
+        }
+        Repeater {
+            model: group.modes ? group.modes.species : []
+            delegate: EaElements.CheckBox {
+                required property string modelData
+                required property int index
+
+                objectName: `symmetryModes.species.${index}`
+                text: modelData
+                checkState: {
+                    const species = group.modes ? group.modes.species : [];
+                    const state = species.length > 0 ? group.modes.speciesFree(modelData) : 0;
+                    return state === 2 ? Qt.Checked : state === 1 ? Qt.PartiallyChecked : Qt.Unchecked;
+                }
+                onToggled: group.report(group.modes.setSpeciesFree(modelData, checkState !== Qt.Unchecked))
+                ToolTip.text: qsTr("Free or fix the amplitude of every magnetic mode on %1").arg(modelData)
+                ToolTip.visible: hovered
+                ToolTip.delay: 300
+            }
+        }
+    }
 
     DataTable {
         objectName: "symmetryModes.list"
         defaultInfoText: group.modes && group.modes.refusal !== "" ? group.modes.refusal : qsTr("No symmetry mode")
         sourceModel: group.modes
 
-        columnKinds: ["index", "name", "short", "short", "short"]
+        columnKinds: ["index", "name", "short", "short", "short", "control"]
 
         header: EaComponents.ListViewHeader {
             EaComponents.ListViewLabel {
@@ -49,6 +85,10 @@ Column {
                 horizontalAlignment: Text.AlignRight
                 uid: "iso_magneticmode.value"
             }
+            EaComponents.ListViewLabel {
+                horizontalAlignment: Text.AlignHCenter
+                text: qsTr("Free")
+            }
         }
 
         delegate: TableRow {
@@ -64,6 +104,8 @@ Column {
             required property double amplitude
             required property double uncertainty
             required property int modeIndex
+            required property bool free
+            required property bool refinable
 
             readonly property bool irrepRow: kind === "irrep"
 
@@ -107,6 +149,19 @@ Column {
                 editText: String(row.amplitude)
                 ToolTip.text: row.irrepRow ? qsTr("The root of the sum of the squared amplitudes of this irrep's modes") : qsTr("ISODISTORT's As, in Bohr magnetons: editing it sets the moments through the mode basis")
                 onCommitted: number => group.modes.setAmplitude(row.index, number)
+            }
+            // The Parameters table's Free box, in the free value's green; only a Mode-based amplitude is fitted.
+            EaComponents.ListViewCheckBox {
+                objectName: `symmetryMode.free.${row.index}`
+                horizontalAlignment: Text.AlignHCenter
+                color: EaStyle.Colors.green
+                visible: !row.irrepRow
+                checked: row.free
+                enabled: row.refinable
+                onToggled: {
+                    group.report(group.modes.setFree(row.modeIndex, checked));
+                    checked = Qt.binding(() => row.free);
+                }
             }
         }
     }

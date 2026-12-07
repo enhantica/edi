@@ -59,6 +59,12 @@ std::vector<int> fullprof_orbit_multiplicities(const Structure& structure, const
 inline constexpr std::string_view fullprof_listed_group_marker =
     "Magnetic group of the reflection list:";
 crysta::MagneticGroupName fullprof_magnetic_group(const std::string& bns);
+// A phase with Jbt=-6 takes its operators from FullProf's group database: table group `bns`, every signed operation
+// carried into the setting `pp_abc` names (x_current = P x_standard + p, the "Transform to standard" line).
+std::vector<std::string> fullprof_magnetic_operations(const std::string& bns, const std::string& pp_abc);
+// The propagation vector of a phase's non-Gamma modes, in the parent's reciprocal axes: the one point with halves
+// whose phase the child cell `child_transform` makes whole. Empty when there is not exactly one.
+std::string fullprof_mode_k(const std::string& child_transform);
 }
 
 #endif

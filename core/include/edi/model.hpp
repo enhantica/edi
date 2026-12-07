@@ -55,6 +55,7 @@ struct AtomSite;
 struct AtomSiteAniso;
 struct AtomSiteMoment;
 struct MagneticFormFactor;
+struct ModeAmplitude;
 class Project;
 class ItemKey;
 struct Parameter;
@@ -2818,10 +2819,17 @@ struct AtomSiteMoment : std::enable_shared_from_this<AtomSiteMoment> {
     Parameter crystalaxis_y;
     Parameter crystalaxis_z;
     detail::WrittenText symmform;
+    // A moment fitted in spherical form (crysta's spherical_form): the modulus and two angles are its parameters and
+    // the components follow them (follow_spherical_moments). The file writes the components as `.`.
+    detail::Written<bool> spherical_form{false};
+    Parameter spherical_modulus;
+    Parameter spherical_polar;
+    Parameter spherical_azimuthal;
 
     AtomSiteMoment();
 
     std::vector<Parameter*> parameters() { return {&crystalaxis_x, &crystalaxis_y, &crystalaxis_z}; }
+    std::vector<Parameter*> spherical_parameters() { return {&spherical_modulus, &spherical_polar, &spherical_azimuthal}; }
     std::vector<Parameter*> free_parameters();
     detail::RowLink row;
     detail::Epoch epoch;
@@ -2878,6 +2886,44 @@ struct RowTraits<MagneticFormFactor> {
     }
     static void unlink(MagneticFormFactor& row) noexcept { row.row.unlink(); }
     static const detail::RowLink* primary(const MagneticFormFactor& row) noexcept { return &row.row; }
+};
+
+// One symmetry-mode amplitude of a Mode-based structure (ADR-0078), keyed `<type>.<number>` as crysta keys it
+// (`displacive.1`, `occupancy.2`, `strain.3`): the mode basis stays in the structure's `_iso_` text, and the
+// coordinates, occupancies or cell follow the amplitudes. A fit can free one.
+struct ModeAmplitude : std::enable_shared_from_this<ModeAmplitude> {
+    ItemKey id;  // `<type>.<number>`;: owned by mode_amplitudes
+    Parameter value;
+
+    ModeAmplitude();
+    // The mode type, `magnetic`, `displacive`, `occupancy` or `strain`, and the mode number.
+    std::string type() const { return id.value().substr(0, id.value().find('.')); }
+    std::string number() const {
+        const std::size_t dot = id.value().find('.');
+        return dot == std::string::npos ? std::string() : id.value().substr(dot + 1);
+    }
+
+    std::vector<Parameter*> parameters() { return {&value}; }
+    std::vector<Parameter*> free_parameters();
+    detail::RowLink row;
+    detail::Epoch epoch;
+};
+
+template <>
+struct KeyTraits<ModeAmplitude> {
+    static ItemKey& key(ModeAmplitude& row) { return row.id; }
+    static const ItemKey& key(const ModeAmplitude& row) { return row.id; }
+    static std::string canonical(const std::string& id) { return id; }
+    static const char* category() { return "mode amplitude"; }
+};
+
+template <>
+struct RowTraits<ModeAmplitude> {
+    static void link(ModeAmplitude& row, const std::shared_ptr<detail::Membership>& record) noexcept {
+        row.row.link(record);
+    }
+    static void unlink(ModeAmplitude& row) noexcept { row.row.unlink(); }
+    static const detail::RowLink* primary(const ModeAmplitude& row) noexcept { return &row.row; }
 };
 
 // A structure's magnetic description besides its moments, each category as written: crysta reads,
@@ -2968,6 +3014,16 @@ struct RowSchema<edi::MagneticFormFactor> {
                                       "j6_coefficient"};
     // The CIF spelling: magCIF has no form-factor items, so CIF takes local names.
     static constexpr std::array legacy{"_edi_magnetic_form_factor"};
+};
+
+// The symmetry-mode amplitudes (edi ADR-0078): one row type for the magnetic, displacive, occupancy and strain modes,
+// ISODISTORT's four mode loops, whose rows crysta reads and writes with the rest of the family.
+template <>
+struct RowSchema<edi::ModeAmplitude> {
+    static constexpr const char* name = "_iso_displacivemode";
+    static constexpr auto fields = std::tuple{&edi::ModeAmplitude::id, &edi::ModeAmplitude::value};
+    static constexpr std::array items{"ID", "value"};
+    static constexpr std::array legacy{"_iso_magneticmode", "_iso_occupancymode", "_iso_strainmode"};
 };
 }  // namespace crysta
 
@@ -3117,6 +3173,9 @@ struct Structure : std::enable_shared_from_this<Structure> {
     detail::Written<MagneticDescription> magnetic;
     // The magnetic atom types' form factors, one row per type a file or an edit declares.
     ItemVec<MagneticFormFactor> magnetic_form_factors;
+    // The symmetry-mode amplitudes, one row per mode of the magnetic family and of each displacive, occupancy or
+    // strain family in `magnetic.kept_iso`, in mode order; empty for a structure with no family.
+    ItemVec<ModeAmplitude> mode_amplitudes;
     // Element -> coherent bound neutron scattering length b_c (fm). Empty => the adapter uses crysta's
     // default table (load_neutron_scattering); a non-empty map overrides it (isotopes / custom lengths).
     // A loop category held in one cell; written whole or with `modify`.
@@ -3163,6 +3222,7 @@ struct Structure : std::enable_shared_from_this<Structure> {
         atom_site_aniso.holder_ = this;
         atom_site_moment.holder_ = this;
         magnetic_form_factors.holder_ = this;
+        mode_amplitudes.holder_ = this;
     }
 };
 
@@ -3176,6 +3236,7 @@ inline Structure::Structure(const Structure& other)
       atom_site_moment(other.atom_site_moment),
       magnetic(other.magnetic),
       magnetic_form_factors(other.magnetic_form_factors),
+      mode_amplitudes(other.mode_amplitudes),
       scattering_lengths_fm(other.scattering_lengths_fm),
       view(other.view),
       calc_method(other.calc_method),
@@ -3445,6 +3506,47 @@ struct RowTraits<ExtractedIntensity> {
     static const detail::RowLink* primary(const ExtractedIntensity& row) noexcept { return &row.row; }
 };
 
+/// One row of a time-of-flight powder experiment's `_special_reflection` loop, FullProf's special
+/// reflection: for one Laue orbit of one structure it adds to the Gaussian variance, the Lorentzian width
+/// and the position. Named by its structure and the orbit's indices; its id is its place in the loop.
+struct SpecialReflection : std::enable_shared_from_this<SpecialReflection> {
+    ItemKey id;
+    detail::WrittenText structure_id;
+    detail::Written<int> index_h{0};
+    detail::Written<int> index_k{0};
+    detail::Written<int> index_l{0};
+    Parameter broad_gauss_sigma_0{0.0};
+    Parameter broad_lorentz_gamma_0{0.0};
+    Parameter calib_d_to_tof_offset{0.0};
+
+    SpecialReflection() {
+        broad_gauss_sigma_0.spec = &spec::special_reflection_broad_gauss_sigma_0;
+        broad_lorentz_gamma_0.spec = &spec::special_reflection_broad_lorentz_gamma_0;
+        calib_d_to_tof_offset.spec = &spec::special_reflection_calib_d_to_tof_offset;
+    }
+
+    std::vector<Parameter*> parameters() { return {&broad_gauss_sigma_0, &broad_lorentz_gamma_0, &calib_d_to_tof_offset}; }
+    detail::RowLink row;
+    detail::Epoch epoch;
+};
+template <>
+struct KeyTraits<SpecialReflection> {
+    static constexpr bool ordinal_defaults = true;
+    static ItemKey& key(SpecialReflection& row) { return row.id; }
+    static const ItemKey& key(const SpecialReflection& row) { return row.id; }
+    static std::string canonical(const std::string& id) {
+        if (id.empty()) throw std::invalid_argument("special-reflection id must not be empty");
+        return id;
+    }
+    static const char* category() { return "special reflection"; }
+};
+template <>
+struct RowTraits<SpecialReflection> {
+    static void link(SpecialReflection& row, const std::shared_ptr<detail::Membership>& record) noexcept { row.row.link(record); }
+    static void unlink(SpecialReflection& row) noexcept { row.row.unlink(); }
+    static const detail::RowLink* primary(const SpecialReflection& row) noexcept { return &row.row; }
+};
+
 // A background point is a row of its experiment's `background`.
 template <>
 struct RowTraits<LineSegment> {
@@ -3496,6 +3598,17 @@ struct RowSchema<edi::ExtractedIntensity> {
                                               &edi::ExtractedIntensity::index_l, &edi::ExtractedIntensity::f_squared};
     static constexpr std::array items{"", "structure_id", "index_h", "index_k", "index_l", "f_squared"};
     static constexpr std::array legacy{"_edi_extracted_intensity"};
+};
+template <>
+struct RowSchema<edi::SpecialReflection> {
+    static constexpr const char* name = "_special_reflection";
+    static constexpr auto fields = std::tuple{&edi::SpecialReflection::id, &edi::SpecialReflection::structure_id,
+                                              &edi::SpecialReflection::index_h, &edi::SpecialReflection::index_k,
+                                              &edi::SpecialReflection::index_l, &edi::SpecialReflection::broad_gauss_sigma_0,
+                                              &edi::SpecialReflection::broad_lorentz_gamma_0,
+                                              &edi::SpecialReflection::calib_d_to_tof_offset};
+    static constexpr std::array items{"", "structure_id", "index_h", "index_k", "index_l", "broad_gauss_sigma_0",
+                                      "broad_lorentz_gamma_0", "calib_d_to_tof_offset"};
 };
 }
 
@@ -3918,6 +4031,8 @@ struct LinkedStructure : std::enable_shared_from_this<LinkedStructure> {
     ItemKey structure_id;  // Owned by the experiment's linked_structures (e.g. "ncaf")
     Parameter scale{1.0};
     detail::Written<bool> enabled{true};
+    // A time-of-flight phase's Sabine extinction; 0 and fixed is none.
+    Parameter extinction{0.0};
     // This phase's agreement in its experiment at the project's last fit (`_fit_result_phase`, keyed by the
     // experiment and the structure; crysta's LinkedStructure carries the same): R_Bragg and R_F as fractions.
     // Absent when the project holds no fit result.
@@ -3925,9 +4040,16 @@ struct LinkedStructure : std::enable_shared_from_this<LinkedStructure> {
     std::optional<double> fit_f_r_factor;
     std::optional<double> fit_magnetic_r_factor;  // a phase with magnetic scattering (edi #139)
 
-    LinkedStructure() { scale.spec = &spec::linked_structure_scale; }
+    LinkedStructure() {
+        scale.spec = &spec::linked_structure_scale;
+        extinction.spec = &spec::linked_structure_extinction;
+    }
+    // Whether the phase declares an extinction: a nonzero or free coefficient.
+    bool has_extinction() const { return extinction.value.get() != 0.0 || extinction.free.get(); }
 
-    std::vector<Parameter*> parameters() { return {&scale}; }  // R18
+    std::vector<Parameter*> parameters() {  // R18
+        return {&scale, &extinction};
+    }
     // Whether a collection holds the row this belongs to; that collection sets it.
     detail::RowLink row;
     // This row's identity as a calculation input.
@@ -4403,8 +4525,9 @@ namespace crysta {
 template <>
 struct RowSchema<edi::LinkedStructure> {
     static constexpr const char* name = "_linked_structure";
-    static constexpr auto fields = std::tuple{&edi::LinkedStructure::structure_id, &edi::LinkedStructure::scale, &edi::LinkedStructure::enabled};
-    static constexpr std::array items{"structure_id", "scale", "enabled"};
+    static constexpr auto fields = std::tuple{&edi::LinkedStructure::structure_id, &edi::LinkedStructure::scale, &edi::LinkedStructure::enabled,
+                                              &edi::LinkedStructure::extinction};
+    static constexpr std::array items{"structure_id", "scale", "enabled", "extinction"};
     static constexpr std::array legacy{"_easydiffraction_sc_crystal_block", "_sc_crystal_block", "_pd_phase_block"};
 };
 }  // namespace crysta
@@ -4722,6 +4845,8 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     // orbit (`_extracted_intensity`, edi ADR-0114). Fit state, saved only when there are rows; empty for a project
     // whose structures are all Rietveld.
     ItemVec<ExtractedIntensity> extracted_intensities;
+    // FullProf's special reflections of a time-of-flight powder experiment; empty when none.
+    ItemVec<SpecialReflection> special_reflections;
     // A data-free constant-wavelength single crystal's resolution limit (`_data_range.sin_theta_over_lambda_max`,
     // inverse angstroms): it then calculates the reflections its space group allows up to it.
     std::optional<double> sin_theta_over_lambda_max;
@@ -5360,6 +5485,9 @@ struct SphericalMoment {
     DerivedQuantity azimuthal;
 };
 SphericalMoment spherical_moment(const AtomSiteMoment& moment);
+// Each moment held in spherical form takes the components its modulus and angles give in the structure's cell (crysta's
+// map), so what is shown matches what a calculation uses. Returns whether a component changed.
+bool follow_spherical_moments(Structure& structure);
 std::uint64_t engine_structure_factor_evaluations() noexcept;
 // The chi-square tolerance a fit uses when `_minimizer.chi_square_tolerance` is not declared: the
 // LINKED crysta's default, forwarded like default_descent() (the app shows the value the minimizer
@@ -6150,6 +6278,7 @@ inline void link_nested(Structure& structure, const std::shared_ptr<const Projec
     static_cast<KeyedBase&>(structure.atom_site_aniso).host_link_ = link;
     static_cast<KeyedBase&>(structure.atom_site_moment).host_link_ = link;
     static_cast<KeyedBase&>(structure.magnetic_form_factors).host_link_ = link;
+    static_cast<KeyedBase&>(structure.mode_amplitudes).host_link_ = link;
 }
 
 inline void link_nested(ExperimentBase& experiment, const std::shared_ptr<const ProjectLink>& link) noexcept {
@@ -6396,6 +6525,11 @@ inline void rename_structure_links(Project& project, const std::string& from, co
     std::vector<detail::WrittenText*> rows;
     for (const auto& experiment : project.experiments) {
         for (const auto& row : experiment->extracted_intensities) {
+            if (KeyTraits<Structure>::canonical(row->structure_id.value()) == named) {
+                rows.push_back(&row->structure_id);
+            }
+        }
+        for (const auto& row : experiment->special_reflections) {
             if (KeyTraits<Structure>::canonical(row->structure_id.value()) == named) {
                 rows.push_back(&row->structure_id);
             }
@@ -6927,6 +7061,9 @@ inline AtomSiteMoment::AtomSiteMoment() {
     crystalaxis_x.spec = &spec::atom_site_moment_crystalaxis_x;
     crystalaxis_y.spec = &spec::atom_site_moment_crystalaxis_y;
     crystalaxis_z.spec = &spec::atom_site_moment_crystalaxis_z;
+    spherical_modulus.spec = &spec::atom_site_moment_spherical_modulus;
+    spherical_polar.spec = &spec::atom_site_moment_spherical_polar;
+    spherical_azimuthal.spec = &spec::atom_site_moment_spherical_azimuthal;
 }
 
 inline MagneticFormFactor::MagneticFormFactor() {
@@ -6934,6 +7071,8 @@ inline MagneticFormFactor::MagneticFormFactor() {
     j4_coefficient.spec = &spec::magnetic_form_factor_j4_coefficient;
     j6_coefficient.spec = &spec::magnetic_form_factor_j6_coefficient;
 }
+
+inline ModeAmplitude::ModeAmplitude() { value.spec = &spec::iso_displacivemode_value; }
 
 inline AtomSiteAniso::AtomSiteAniso() {
     adp_11.spec = &spec::atom_site_aniso_adp_11;
@@ -6989,11 +7128,16 @@ inline std::vector<Parameter*> AtomSiteAniso::free_parameters() {
     return detail::free_of(parameters());
 }
 inline std::vector<Parameter*> AtomSiteMoment::free_parameters() {
-    return detail::free_of(parameters());
+    std::vector<Parameter*> out = detail::free_of(parameters());
+    if (spherical_form.get()) {
+        for (Parameter* parameter : detail::free_of(spherical_parameters())) out.push_back(parameter);
+    }
+    return out;
 }
 inline std::vector<Parameter*> MagneticFormFactor::free_parameters() {
     return detail::free_of(parameters());
 }
+inline std::vector<Parameter*> ModeAmplitude::free_parameters() { return detail::free_of(parameters()); }
 inline std::vector<Parameter*> LineSegment::free_parameters() {
     return detail::free_of(parameters());
 }
@@ -7016,11 +7160,17 @@ inline std::vector<Parameter*> Structure::parameters() {
         for (Parameter* parameter : moment->parameters()) {
             out.push_back(parameter);
         }
+        if (moment->spherical_form.get()) {
+            for (Parameter* parameter : moment->spherical_parameters()) out.push_back(parameter);
+        }
     }
     for (const std::shared_ptr<MagneticFormFactor>& row : magnetic_form_factors) {
         for (Parameter* parameter : row->parameters()) {
             out.push_back(parameter);
         }
+    }
+    for (const std::shared_ptr<ModeAmplitude>& row : mode_amplitudes) {
+        out.push_back(&row->value);
     }
     return out;
 }
@@ -7095,6 +7245,7 @@ inline std::vector<Parameter*> ExperimentBase::parameters() {
     }
     for (const std::shared_ptr<LinkedStructure>& link : linked_structures) {
         out.push_back(&link->scale);
+        if (link->has_extinction()) out.push_back(&link->extinction);
     }
     for (Parameter* parameter : absorption.parameters()) {
         out.push_back(parameter);
@@ -7131,6 +7282,9 @@ inline std::vector<Parameter*> ExperimentBase::parameters() {
     }
     for (const std::shared_ptr<ExtractedIntensity>& row : extracted_intensities) {
         out.push_back(&row->f_squared);
+    }
+    for (const std::shared_ptr<SpecialReflection>& row : special_reflections) {
+        for (Parameter* parameter : row->parameters()) out.push_back(parameter);
     }
     return out;
 }
@@ -7312,6 +7466,7 @@ inline std::vector<const Parameter*> Project::hidden_parameters() {
         for (const std::shared_ptr<LinkedStructure>& link : experiment->linked_structures) {
             if (link->enabled.get()) continue;
             hidden.push_back(&link->scale);
+            if (link->has_extinction()) hidden.push_back(&link->extinction);
             for (const std::shared_ptr<PrefOrient>& row : experiment->preferred_orientation) {
                 if (row->structure_id.value() == link->structure_id.value()) {
                     hidden.push_back(&row->march_r);
@@ -7348,6 +7503,7 @@ inline std::vector<Parameter*> Project::free_parameters() {
                 continue;
             }
             idle.push_back(&link->scale);
+            if (link->has_extinction()) idle.push_back(&link->extinction);
             for (const std::shared_ptr<PrefOrient>& row : experiment->preferred_orientation) {
                 if (datablock_key(row->structure_id, "structure") == key) {
                     idle.push_back(&row->march_r);
@@ -7428,6 +7584,7 @@ inline void point_parameters(AtomSite& site) {
 inline void point_parameters(AtomSiteAniso& tensor) { point_at_row(tensor); }
 inline void point_parameters(AtomSiteMoment& moment) { point_at_row(moment); }
 inline void point_parameters(MagneticFormFactor& row) { point_at_row(row); }
+inline void point_parameters(ModeAmplitude& row) { point_at_row(row); }
 inline void point_parameters(LineSegment& point) { point_at_row(point); }
 inline void point_parameters(PolynomialTerm& term) { point_at_row(term); }
 inline void point_parameters(PrefOrient& row) { point_at_row(row); }
@@ -7437,6 +7594,7 @@ inline void point_parameters(SizeCoefficient& row) { point_at_row(row); }
 inline void point_parameters(StrainCoefficient& row) { point_at_row(row); }
 inline void point_parameters(LinkedStructure& link) { point_at_row(link); }
 inline void point_parameters(ExtractedIntensity& row) { point_at_row(row); }
+inline void point_parameters(SpecialReflection& row) { point_at_row(row); }
 inline void point_parameters(PeakBase& peak) { point_at_row(peak); }
 inline void point_parameters(InstrumentBase& instrument) { point_at_row(instrument); }
 inline void point_parameters(AbsorptionBase& absorption) { point_at_row(absorption); }
@@ -7453,6 +7611,9 @@ inline void point_parameters(Structure& structure) {
         point_parameters(*moment);
     }
     for (const std::shared_ptr<MagneticFormFactor>& row : structure.magnetic_form_factors) {
+        point_parameters(*row);
+    }
+    for (const std::shared_ptr<ModeAmplitude>& row : structure.mode_amplitudes) {
         point_parameters(*row);
     }
 }
@@ -7489,6 +7650,9 @@ inline void point_parameters(ExperimentBase& experiment) {
         point_parameters(*term);
     }
     for (const std::shared_ptr<ExtractedIntensity>& row : experiment.extracted_intensities) {
+        point_parameters(*row);
+    }
+    for (const std::shared_ptr<SpecialReflection>& row : experiment.special_reflections) {
         point_parameters(*row);
     }
 }

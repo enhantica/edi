@@ -40,6 +40,8 @@ excluded:
     unblocked_by: tutorial-runner
   - notebook: pd-neut-tof_ncaf-wish.ipynb
     unblocked_by: tutorial-runner
+  - notebook: pd-neut-tof_ho2bacuo5-wish.ipynb
+    unblocked_by: tutorial-runner
   - notebook: pd-neut-tof_ferrite-austenite-beer.ipynb
     unblocked_by: tutorial-runner
   - notebook: pd-xray-cwl_pbso4-lab.ipynb

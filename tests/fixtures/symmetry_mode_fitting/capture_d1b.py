@@ -1,0 +1,193 @@
+"""Freeze and independently read the D1B FullProf 8.50 fitted-value references."""
+
+import argparse
+import hashlib
+import json
+import math
+import re
+from decimal import Decimal
+from pathlib import Path
+
+ROOT = Path(__file__).with_name('d1b')
+CASES = ('HoBaCuO-HT_y0modes', 'HoBaCuO-LT_y0modes')
+ACTIVE_FACTORS = ('Rp', 'Rwp', 'Rexp', 'Chi2')
+
+
+def half_printed_step(token):
+    exponent = Decimal(token).as_tuple().exponent
+    return float(Decimal('0.5').scaleb(exponent))
+
+
+def rows_after(text, heading, count):
+    offset = text.index(heading) + len(heading)
+    lines = text[offset:].splitlines()
+    return [line.split() for line in lines if line.strip()][:count]
+
+
+def mode_block(control, name, columns):
+    lines = control.splitlines()
+    index, count = next(
+        (i, int(fields[1]))
+        for i, line in enumerate(lines)
+        if (fields := line.split()) and fields[0] == name
+    )
+    return [
+        fields
+        for line in lines[index + 1 :]
+        if len(fields := line.split()) == columns and not line.startswith('!')
+    ][:count]
+
+
+def mode_norms(control, output, family):
+    """Use FullProf's full spatial orbit and the unstrained reference metric."""
+    lengths = next(
+        [float(value) for value in line.split()[1:4]]
+        for line in control.splitlines()
+        if line.startswith('reference_cell ')
+    )
+    general = re.search(r'General Multiplicitiy:\s+(\d+)', output)
+    if general is None:
+        msg = 'The FullProf output does not declare the spatial multiplicity'
+        raise ValueError(msg)
+    multiplicity = int(general[1])
+    if family == 'magnetic':
+        section = output.split('Effective (unitary) basis vectors', 1)[1]
+        section = section.split('Amplitudes of Magnetic Symmetry Modes', 1)[0]
+        vectors = [line.split() for line in section.splitlines() if len(line.split()) == 10]
+    else:
+        vectors = mode_block(control, 'V_MODES', 7)
+    squared = {}
+    for number, _site, _irrep, *components in vectors:
+        if family == 'magnetic':
+            cartesian = [float(value) for value in components[-3:]]
+        else:
+            dx, dy, dz, coefficient = map(float, components)
+            cartesian = [
+                coefficient * length * delta
+                for length, delta in zip(lengths, (dx, dy, dz), strict=True)
+            ]
+        squared[number] = squared.get(number, 0) + multiplicity * sum(x * x for x in cartesian)
+    return {int(number): math.sqrt(norm) for number, norm in squared.items()}
+
+
+def mode_targets(control, summary, output):
+    for family, marker, heading in (
+        ('displacive', 'A_MODES', 'Amplitudes of symmetry modes'),
+        ('magnetic', 'MA_MODES', 'Amplitudes of magnetic symmetry modes'),
+    ):
+        scales = mode_norms(control, output, family)
+        section = summary.split(heading, 1)[1].split('==>', 2)[1]
+        values = re.findall(r'(?m)^\s*(A(\d+)_\S+)\s+([-\d.]+)\s+([\d.]+)', section)
+        starts = mode_block(control, marker, 3)
+        for (name, number, value, sigma), (start_name, _, code) in zip(
+            values, starts, strict=True
+        ):
+            if name != start_name:
+                msg = f'{family} summary mode {name!r} does not match the PCR row {start_name!r}'
+                raise ValueError(msg)
+            norm = scales[int(number)]
+            yield (
+                f'{family}.{number}',
+                float(value) * norm,
+                tolerance(value, sigma) * norm,
+                (float(code) != 0),
+            )
+
+
+def tolerance(value, sigma='0'):
+    return float(sigma) + half_printed_step(value)
+
+
+def phase_targets(summary):
+    rows = []
+    for phase in (1, 2):
+        section = summary.split(f'Phase No.  {phase}', 1)[1]
+        cell = rows_after(section, 'Cell parameters      :', 6)
+        for index, (value, sigma) in enumerate(cell):
+            rows.append((f'phase{phase}.cell.{index}', float(value), tolerance(value, sigma)))
+        scale = re.search(r'overall scale factor\s*:\s*([\d.E+-]+)\s+([\d.E+-]+)', section)
+        if scale is None:
+            msg = f'The FullProf summary has no scale for phase {phase}'
+            raise ValueError(msg)
+        rows.append((f'phase{phase}.scale', float(scale[1]), tolerance(scale[1], scale[2])))
+    return rows
+
+
+def agreement_targets(summary):
+    section = summary.split('RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS', 1)[1]
+    matches = re.search(
+        r'Rp:\s+([\d.]+)\s+Rwp:\s+([\d.]+)\s+Rexp:\s+([\d.]+)\s+Chi2:\s+([\d.]+)',
+        section,
+    )
+    counts = re.search(r'N-P\+C:\s*(\d+)', section)
+    if matches is None or counts is None:
+        msg = 'The FullProf summary is missing the all-included factors or degrees of freedom'
+        raise ValueError(msg)
+    yield 'agreement.dof', int(counts[1]), 0
+    for name, value in zip(ACTIVE_FACTORS, matches.groups(), strict=True):
+        yield f'agreement.{name}', float(value), tolerance(value)
+
+
+def wanted_table(root, case):
+    control = (root / f'Sequential-Modes/{case}.pcr').read_text()
+    summary = (root / f'FullProf-8.50/{case}.sum').read_text()
+    output = (root / f'FullProf-8.50/{case}.out').read_text()
+    rows = [
+        f'{key}\t{value:.17g}\t{margin:.17g}\t{int(free)}'
+        for key, value, margin, free in mode_targets(control, summary, output)
+    ]
+    rows += [
+        f'{key}\t{value:.17g}\t{margin:.17g}\t-1'
+        for key, value, margin in (*phase_targets(summary), *agreement_targets(summary))
+    ]
+    return '\n'.join(rows) + '\n'
+
+
+def freeze(source, run):
+    for directory in ('Sequential-Modes', 'Data-D1B', 'FullProf-8.50'):
+        (ROOT / directory).mkdir(exist_ok=True)
+    originals = {}
+    for case in CASES:
+        name = f'Sequential-Modes/{case}.pcr'
+        original = (source / name).read_bytes()
+        originals[name] = hashlib.sha256(original).hexdigest()
+        path = next(line for line in original.splitlines() if b'\\Data-D1B\\' in line)
+        corrected = original.replace(path, path.replace(b'\\', b'/'), 1)
+        if corrected != (run / 'inputs' / f'{case}.pcr').read_bytes():
+            msg = f'The as-run {case} control differs beyond the recorded path correction'
+            raise ValueError(msg)
+        (ROOT / name).write_bytes(corrected)
+        data = 'Data-D1B/' + path.rsplit(b'\\', 1)[1].decode()
+        observations = (source / data).read_bytes()
+        if observations != (run.parent / data).read_bytes():
+            msg = f'The as-run observations differ from the archive data in {data}'
+            raise ValueError(msg)
+        (ROOT / data).write_bytes(observations)
+    reflection = (source / 'Sequential-Modes/hkl2.hkl').read_bytes()
+    if reflection != (run / 'hkl2_1.hkl').read_bytes():
+        msg = 'The as-run external reflection file differs from the original hkl2.hkl'
+        raise ValueError(msg)
+    (ROOT / 'Sequential-Modes/hkl2_1.hkl').write_bytes(reflection)
+    for case in CASES:
+        for suffix in ('sum', 'out', 'fit.log'):
+            name = f'{case}.{suffix}'
+            (ROOT / 'FullProf-8.50' / name).write_bytes((run / name).read_bytes())
+        (ROOT / f'{case}.tsv').write_text(wanted_table(ROOT, case))
+    manifest = {
+        'archive': 'FP_tests.zip / FP_tests/Ho2BaCuO5/CW',
+        'original_control_sha256': originals,
+        'files': {
+            path.relative_to(ROOT).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+            for directory in ('Sequential-Modes', 'Data-D1B', 'FullProf-8.50')
+            for path in sorted((ROOT / directory).iterdir())
+        },
+    }
+    (ROOT / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('source', type=Path)
+    parser.add_argument('run', type=Path)
+    args = parser.parse_args()
+    freeze(args.source, args.run)
