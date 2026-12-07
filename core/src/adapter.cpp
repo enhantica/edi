@@ -13316,37 +13316,18 @@ std::vector<MagneticPeak> magnetic_mark_candidates(const Project& project, std::
     // pre-marked, whether the detector or the residual found it.
     std::vector<double> other_lines;
     {
-        double d_lo = std::numeric_limits<double>::infinity();
-        double d_hi = 0.0;
-        // The detectors' own interval (reviews 30 and 31): the included samples with a finite position and intensity
-        // and a positive uncertainty, from the first and the last of them whose d the calibration gives, as d is monotonic.
+        // The detectors' own points (reviews 30 and 31): the included samples with a finite position and intensity and
+        // a positive uncertainty. Each other phase's lines are the ones the calculation paints on them, where it paints them.
         const std::vector<double>& sigma = data.intensity_meas_su.get();
-        const auto usable = [&](std::size_t i) {
-            return included[i] && std::isfinite(x[i]) && i < sigma.size() && sigma[i] > 0.0 &&
-                   i < data.intensity_meas.get().size() && std::isfinite(data.intensity_meas.get()[i]);
-        };
-        const auto widen = [&](std::size_t i) {
-            if (!usable(i)) return false;
-            try {
-                const double d = crysta::peak_at(structure, k.engine.experiments.at(experiment), x[i]).d;
-                d_lo = std::min(d_lo, d);
-                d_hi = std::max(d_hi, d);
-                return true;
-            } catch (const std::invalid_argument&) {
-                return false;
-            }
-        };
-        for (std::size_t i = 0; i < x.size() && !widen(i); ++i) {
-        }
-        for (std::size_t i = x.size(); i > 0;) {
-            --i;
-            if (widen(i)) break;
-        }
-        if (d_hi > 0.0)
+        std::vector<double> points;
+        for (std::size_t i = 0; i < x.size(); ++i)
+            if (included[i] && std::isfinite(x[i]) && i < sigma.size() && sigma[i] > 0.0 &&
+                i < data.intensity_meas.get().size() && std::isfinite(data.intensity_meas.get()[i]))
+                points.push_back(x[i]);
+        if (!points.empty())
             for (const crysta::Structure* phase : others) {
-                // Where this experiment paints each line, a special reflection's offset included.
-                const std::vector<double> lines = crysta::allowed_d_spacings(
-                    *phase, k.engine.experiments.at(experiment), 0.9 * d_lo, 1.1 * d_hi);
+                const std::vector<double> lines =
+                    crysta::allowed_d_spacings(*phase, k.engine.experiments.at(experiment), points);
                 other_lines.insert(other_lines.end(), lines.begin(), lines.end());
             }
     }
