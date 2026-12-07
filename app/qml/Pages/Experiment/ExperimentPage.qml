@@ -78,6 +78,11 @@ WorkflowPage {
                 project: page.project
                 pageShown: page.basicShown
             }
+            DatasetsGroup {
+                project: page.project
+                menus: experimentsGroup
+                pageShown: page.basicShown
+            }
             Repeater {
                 // One list following the current experiment's categories, so a next experiment keeps the groups
                 // (ADR-0102 rule 2).

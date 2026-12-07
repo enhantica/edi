@@ -6,6 +6,7 @@
 #include "edi/project_archive.hpp"
 #include "edi/correlation_matrix.hpp"
 #include "option_list_model.hpp"
+#include "example_list_model.hpp"
 
 #include "run_log.hpp"
 
@@ -129,9 +130,10 @@ void StructureListModel::setStructures(const QList<StructureViewModel*>& structu
 }
 
 ExperimentListModel::ExperimentListModel(QObject* parent)
-    : RowTableModel({"name", "label", "experiment", "fitOutcome", "file", "extracted", "isTemplate"}, parent) {}
+    : RowTableModel({"name", "label", "experiment", "fitOutcome", "file", "extracted", "isTemplate", "block"}, parent) {}
 
-void ExperimentListModel::setExperiments(const QList<ExperimentViewModel*>& experiments, const edi::Project& project) {
+void ExperimentListModel::setExperiments(const QList<ExperimentViewModel*>& experiments, const edi::Project& project,
+                                         const QList<int>& blocks) {
     // A fit records each fitted experiment's share (`_fit_result_bank`); a single fit recorded before that has none
     // and fitted the first.
     const QString outcome = recorded_outcome(project.fit_result);
@@ -140,8 +142,10 @@ void ExperimentListModel::setExperiments(const QList<ExperimentViewModel*>& expe
     dataset_row_ = nullptr;
     showDatasetsOf(nullptr);
     QList<Row> rows;
-    for (int i = 0; i < experiments.size(); ++i) {
-        ExperimentViewModel* experiment = experiments[i];
+    for (int row = 0; row < experiments.size(); ++row) {
+        ExperimentViewModel* experiment = experiments[row];
+        // Its index among the project's blocks: a dataset list (ADR-0129) holds some of them.
+        const int i = blocks.isEmpty() ? row : blocks[row];
         const bool fitted = shares ? experiment->experiment()->fit_share_held() : i == 0;
         experiment->setFitOutcome(fitted ? outcome : QString());
         // Its last fit's reliability follows its name and file on the selector's line (Rwp and χ²).
@@ -155,7 +159,7 @@ void ExperimentListModel::setExperiments(const QList<ExperimentViewModel*>& expe
                       QVariant::fromValue<QObject*>(experiment), experiment->fitOutcome(),
                       experiment->dataFile().isEmpty() ? experiment->name() + QStringLiteral(".edi")
                                                        : experiment->dataFile(),
-                      QStringList(), false}});
+                      QStringList(), false, i}});
     }
     setTableRows(rows);
 }
@@ -211,7 +215,42 @@ void ExperimentListModel::showDatasetsOf(ExperimentViewModel* experiment) {
 }
 
 QList<QVariant> ExperimentListModel::rowValues(int row) const {
-    return dataset_row_ ? dataset_values(dataset_experiment_.data(), dataset_row_(row)) : RowTableModel::rowValues(row);
+    if (!dataset_row_) return RowTableModel::rowValues(row);
+    QList<QVariant> values = dataset_values(dataset_experiment_.data(), dataset_row_(row));
+    values.append(row);
+    return values;
+}
+
+namespace {
+// The Datasets cell's chip: ×N with its fitting mode's icon and colour (tags.json `fittingMode`), outlined unless the
+// mode is the default one.
+QVariantMap datasets_tag(const QString& mode, int count) {
+    TagChip chip = tagChip(QStringLiteral("fittingMode"), mode, mode);
+    chip.label = QStringLiteral("×%1").arg(count);
+    return tagChipMap(chip);
+}
+}  // namespace
+
+ExperimentGroupListModel::ExperimentGroupListModel(QObject* parent)
+    : RowTableModel({"name", "experiment", "fitOutcome", "datasetCount", "typeTags", "colorIndex", "resolution",
+                     "fittingMode", "firstDataset", "datasetsTag"},
+                    parent) {}
+
+QVariantList ExperimentGroupListModel::tagsAt(int row, const QString& role) const {
+    const QVariant value = get(row, role);
+    return value.typeId() == QMetaType::QVariantList ? value.toList() : QVariantList{value};
+}
+
+void ExperimentGroupListModel::setGroups(const QList<Group>& groups) {
+    QList<Row> rows;
+    for (const Group& group : groups) {
+        rows.append({group.experiment != nullptr ? static_cast<const void*>(group.experiment)
+                                                 : reinterpret_cast<const void*>(static_cast<std::uintptr_t>(rows.size() + 1)),
+                     {group.name, QVariant::fromValue<QObject*>(group.experiment), group.fit_outcome, group.dataset_count,
+                      group.type_tags, group.color_index, group.resolution, group.fitting_mode, group.first_dataset,
+                      datasets_tag(group.fitting_mode, group.dataset_count)}});
+    }
+    setTableRows(rows);
 }
 
 // ---- ProjectViewModel ---------------------------------------------------------------------------
@@ -276,6 +315,8 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
       registry_(new ParameterRegistry(*this, this)),
       structure_list_(new StructureListModel(this)),
       experiment_list_(new ExperimentListModel(this)),
+      group_list_(new ExperimentGroupListModel(this)),
+      dataset_list_(new ExperimentListModel(this)),
       parameters_(nullptr),
       analysis_(nullptr),
       metadata_text_(nullptr),
@@ -1028,6 +1069,8 @@ void ProjectViewModel::publishCurrent() {
     }
     if (currentExperimentIndex() != published_experiment_index_) {
         published_experiment_index_ = currentExperimentIndex();
+        // The current experiment and its datasets follow the dataset shown (edi ADR-0129).
+        if (!scan_) syncExperimentGroups();
         emit currentExperimentIndexChanged();
     }
     if (currentExperiment() != published_experiment_) {
@@ -3317,9 +3360,11 @@ void ProjectViewModel::ensureNewExperimentOptions() {
     new_experiment_sample_form_options_ = new OptionListModel(this);
     new_experiment_beam_mode_options_ = new OptionListModel(this);
     new_experiment_radiation_probe_options_ = new OptionListModel(this);
+    new_experiment_scattering_type_options_ = new OptionListModel(this);
     for (const auto& [options, uid] : {std::pair{new_experiment_sample_form_options_, "experiment_type.sample_form"},
                                        std::pair{new_experiment_beam_mode_options_, "experiment_type.beam_mode"},
-                                       std::pair{new_experiment_radiation_probe_options_, "experiment_type.radiation_probe"}}) {
+                                       std::pair{new_experiment_radiation_probe_options_, "experiment_type.radiation_probe"},
+                                       std::pair{new_experiment_scattering_type_options_, "experiment_type.scattering_type"}}) {
         std::vector<std::string> tokens;
         for (const edi::DisplayOption& option : edi::options(uid)) tokens.push_back(option.token);
         options->setItemOptions(uid, tokens);
@@ -3329,6 +3374,7 @@ void ProjectViewModel::ensureNewExperimentOptions() {
 QString ProjectViewModel::newExperimentSampleFormToken() const { return QString::fromStdString(new_experiment_type_.sample_form); }
 QString ProjectViewModel::newExperimentBeamModeToken() const { return QString::fromStdString(new_experiment_type_.beam_mode); }
 QString ProjectViewModel::newExperimentRadiationProbeToken() const { return QString::fromStdString(new_experiment_type_.radiation_probe); }
+QString ProjectViewModel::newExperimentScatteringTypeToken() const { return QString::fromStdString(new_experiment_type_.scattering_type); }
 
 bool ProjectViewModel::setNewExperimentType(const QString& axis, const QString& token) {
     edi::ExperimentTypeTokens type = new_experiment_type_;
@@ -3343,6 +3389,8 @@ bool ProjectViewModel::setNewExperimentType(const QString& axis, const QString& 
         type.beam_mode = value;
     } else if (axis == QLatin1String("radiationProbe")) {
         type.radiation_probe = value;
+    } else if (axis == QLatin1String("scatteringType")) {
+        type.scattering_type = value;
     } else {
         return false;
     }
@@ -3356,12 +3404,14 @@ bool ProjectViewModel::setNewExperimentType(const QString& axis, const QString& 
         emit newExperimentSampleFormTokenChanged();
         emit newExperimentBeamModeTokenChanged();
         emit newExperimentRadiationProbeTokenChanged();  // the selector returns to the stored value
+        emit newExperimentScatteringTypeTokenChanged();
         return false;
     }
     new_experiment_type_ = type;
     emit newExperimentSampleFormTokenChanged();
-        emit newExperimentBeamModeTokenChanged();
-        emit newExperimentRadiationProbeTokenChanged();
+    emit newExperimentBeamModeTokenChanged();
+    emit newExperimentRadiationProbeTokenChanged();
+    emit newExperimentScatteringTypeTokenChanged();
     return true;
 }
 
@@ -3484,7 +3534,8 @@ bool ProjectViewModel::createExperiment() {
     const auto before=project.experiments.size();
     QString error;
     try {
-        error = apply_creation_control(edi::Edit::create_experiment(project, edi::simulation_experiment(name, {}, structures)), true,
+        // Of the type Create experiment chose (the defaults until it chooses).
+        error = apply_creation_control(edi::Edit::create_experiment(project, edi::simulation_experiment(name, new_experiment_type_, structures)), true,
             {CreationAction::Kind::ExperimentAppend});
     } catch (const std::exception& refusal) {
         error = input ? original_input_error(refusal.what()) : QString::fromUtf8(refusal.what());
@@ -6184,6 +6235,124 @@ ExperimentListModel::Dataset ProjectViewModel::datasetRow(int index) const {
 }
 
 void ProjectViewModel::syncDatasets() {
+    syncDatasetRows();
+    syncExperimentGroups();
+}
+
+namespace {
+// The experiment type's chips in the Experiments table: the sample form, the probe, the beam mode and the scattering
+// type, as tags.json names them (edi ADR-0129).
+QVariantList type_tags(const ExperimentViewModel* experiment) {
+    QVariantList tags;
+    if (experiment == nullptr) return tags;
+    const std::pair<QString, QString> values[] = {{QStringLiteral("sampleForm"), experiment->sampleFormToken()},
+                                                  {QStringLiteral("probe"), experiment->radiationProbeToken()},
+                                                  {QStringLiteral("beamMode"), experiment->beamModeToken()},
+                                                  {QStringLiteral("scatteringType"), experiment->scatteringTypeToken()}};
+    for (const auto& [family, value] : values) tags.append(tagChipMap(tagChip(family, value, value)));
+    return tags;
+}
+}  // namespace
+
+ExperimentListModel::Dataset ProjectViewModel::seriesRow(int index) const {
+    ExperimentListModel::Dataset dataset = datasetRow(index);
+    // A series' dataset is one of its points, named by its key (edi ADR-0129); the series is the experiment.
+    dataset.name = dataset.file;
+    dataset.is_template = false;
+    const auto& files = scan_session_->datasets().point_files;
+    const auto at = static_cast<std::size_t>(index);
+    if (at < files.size()) {
+        dataset.file = files[at].size() == 1 ? QString::fromStdString(files[at].front())
+                                             : tr("%1 experiments").arg(files[at].size());
+    }
+    return dataset;
+}
+
+void ProjectViewModel::ensureNewStructureOptions() {
+    if (new_structure_kind_options_ != nullptr) return;
+    new_structure_kind_options_ = new OptionListModel(this);
+    new_structure_kind_options_->setOptions({"crystal", "magnetic"}, "crystal",
+                                            {tr("Crystal").toStdString(), tr("Magnetic").toStdString()});
+    new_structure_calc_method_options_ = new OptionListModel(this);
+    new_structure_calc_method_options_->setItemOptions("structure.calc_method", {"rietveld", "le_bail", "pawley"},
+                                                       "rietveld");
+}
+
+void ProjectViewModel::syncExperimentGroups() {
+    QList<ExperimentGroupListModel::Group> rows;
+    QList<ExperimentViewModel*> datasets;
+    QList<int> blocks;
+    if (scan_) {
+        // A scan, or a series, is one experiment whose datasets are its files (or its runs).
+        groups_.clear();
+        ExperimentViewModel* experiment = experiment_models_.value(0);
+        const int count = static_cast<int>(scan_session_->datasets().files.size());
+        rows.append({series() ? seriesName() : experiment != nullptr ? experiment->name() : QString(), experiment,
+                     experiment != nullptr ? experiment->fitOutcome() : QString(), count, type_tags(experiment), 0, {},
+                     QString::fromStdString(edi::effective_fitting_mode(*project_)), 0});
+        current_group_ = 0;
+        dataset_list_->setColumns(scan_columns_);
+        if (!dataset_list_->showsDatasets(experiment, count)) {
+            if (series())
+                dataset_list_->setDatasets(experiment, count, [this](int index) { return seriesRow(index); });
+            else
+                dataset_list_->setDatasets(experiment, count, [this](int index) { return datasetRow(index); });
+        } else {
+            dataset_list_->datasetsChanged();
+        }
+        group_list_->setGroups(rows);
+        return;
+    }
+    groups_ = edi::experiment_groups(*project_);
+    current_group_ = edi::experiment_group_of(groups_, static_cast<std::size_t>(std::max(current_experiment_, 0)));
+    if (current_experiment_ < 0) current_group_ = -1;
+    for (const auto& group : groups_) {
+        if (group.datasets.empty()) continue;
+        const int first = static_cast<int>(group.datasets.front());
+        ExperimentViewModel* experiment = experiment_models_.value(first);
+        // The group's fit outcome is its first fitted dataset's.
+        QString outcome;
+        for (const std::size_t dataset : group.datasets) {
+            if (ExperimentViewModel* member = experiment_models_.value(static_cast<int>(dataset)); member != nullptr &&
+                !member->fitOutcome().isEmpty()) {
+                outcome = member->fitOutcome();
+                break;
+            }
+        }
+        rows.append({QString::fromStdString(group.name), experiment, outcome, static_cast<int>(group.datasets.size()),
+                     type_tags(experiment), first, {},
+                     group.datasets.size() == 1 ? QStringLiteral("single")
+                                                : QString::fromStdString(edi::effective_fitting_mode(*project_)),
+                     first});
+    }
+    if (current_group_ >= 0 && current_group_ < static_cast<int>(groups_.size())) {
+        for (const std::size_t dataset : groups_[static_cast<std::size_t>(current_group_)].datasets) {
+            if (ExperimentViewModel* member = experiment_models_.value(static_cast<int>(dataset))) {
+                datasets.append(member);
+                blocks.append(static_cast<int>(dataset));
+            }
+        }
+        group_dataset_.insert(QString::fromStdString(groups_[static_cast<std::size_t>(current_group_)].name),
+                              current_experiment_);
+    }
+    dataset_list_->setColumns({});
+    dataset_list_->setExperiments(datasets, *project_, blocks);
+    group_list_->setGroups(rows);
+}
+
+void ProjectViewModel::selectExperimentGroup(int group) {
+    if (scan_ || group < 0 || group >= static_cast<int>(groups_.size())) return;
+    const auto& members = groups_[static_cast<std::size_t>(group)].datasets;
+    if (members.empty()) return;
+    // The dataset last shown in that experiment, else its first.
+    int block = static_cast<int>(members.front());
+    const int remembered = group_dataset_.value(QString::fromStdString(groups_[static_cast<std::size_t>(group)].name), -1);
+    if (remembered >= 0 && std::find(members.begin(), members.end(), static_cast<std::size_t>(remembered)) != members.end())
+        block = remembered;
+    setCurrentExperimentIndex(block);
+}
+
+void ProjectViewModel::syncDatasetRows() {
     syncScanAdmission();
     if (!scan_) {
         experiment_list_->setColumns({});
@@ -6197,18 +6366,7 @@ void ProjectViewModel::syncDatasets() {
         const int runs = static_cast<int>(scan_session_->datasets().files.size());
         ExperimentViewModel* first = experiment_models_.value(0);
         experiment_list_->setColumns(scan_columns_);
-        const auto row = [this](int index) {
-            ExperimentListModel::Dataset dataset = datasetRow(index);
-            dataset.name = seriesName();
-            dataset.is_template = false;
-            const auto& files = scan_session_->datasets().point_files;
-            const auto at = static_cast<std::size_t>(index);
-            if (at < files.size()) {
-                dataset.file = files[at].size() == 1 ? QString::fromStdString(files[at].front())
-                                                     : tr("%1 experiments").arg(files[at].size());
-            }
-            return dataset;
-        };
+        const auto row = [this](int index) { return seriesRow(index); };
         // Listed already: a run's own change comes one row at a time (syncDataset); every row is announced again only
         // when what all rows show changes (the series' name, the columns), never at each publication, which made the
         // table measure every run again at each followed point.
@@ -6374,6 +6532,7 @@ void ProjectViewModel::syncDataset(int index) {
         return;
     }
     experiment_list_->datasetChanged(index);
+    if (dataset_list_->count() > index) dataset_list_->datasetChanged(index);
     if (series()) {
         ++series_revision_;
         emit seriesChanged();
@@ -7922,6 +8081,22 @@ void ProjectViewModel::removeExperiment(int index) {
     edi::Project& project = *project_;
     apply(edi::Edit::erase_experiment(project, static_cast<std::size_t>(index)), true);
     qCInfo(lcApp, "experiment removed");
+}
+
+void ProjectViewModel::removeExperimentGroup(int group) {
+    if (scan_ || group < 0 || group >= static_cast<int>(groups_.size())) return;
+    const auto& members = groups_[static_cast<std::size_t>(group)].datasets;
+    if (members.size() == 1) {
+        removeExperiment(static_cast<int>(members.front()));
+        return;
+    }
+    // Every dataset of the experiment in one step, so one Undo brings them all back.
+    edi::Project& project = *project_;
+    std::vector<const edi::ExperimentBase*> gone;
+    for (const std::size_t dataset : members)
+        if (dataset < project.experiments.size()) gone.push_back(project.experiments[dataset].get());
+    apply(edi::Edit::erase_experiments(project, std::move(gone)), true);
+    qCInfo(lcApp, "experiment removed with its datasets");
 }
 
 void ProjectViewModel::pinTimestamps(const QString& timestamp) {

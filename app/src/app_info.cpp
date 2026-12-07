@@ -8476,6 +8476,8 @@ QJSValue ApplicationInfo::iconNaturalWidth(const QJSValue& segment, const QJSVal
 QJSValue ApplicationInfo::iconFixedWidth(const QJSValue& segment) const {
     const auto f = panelUsageEngine(this);
     const auto mark = panelUsageTruth(segment) ? tableNullish(panelUsageRead(f, segment, "mark"), QJSValue(QStringLiteral(""))) : QJSValue(QStringLiteral(""));
+    // A piece of a set width: a chip, or the room that lines a list's chips up in one column.
+    if (panelUsageTruth(segment) && panelUsageRead(f, segment, "fixed").isNumber()) return panelUsageRead(f, segment, "fixed");
     if (panelUsageTruth(segment) && panelUsageTruth(panelUsageRead(f, segment, "slot"))) return viewArithmetic(f, panelUsageContextRead(f, "pixelSize"), QJSValue(1.15), 1);
     if (mark.strictlyEquals(QJSValue(QStringLiteral("dash")))) return viewArithmetic(f, panelUsageContextRead(f, "pixelSize"), QJSValue(1.2), 1);
     if (!mark.strictlyEquals(QJSValue(QStringLiteral("")))) return viewArithmetic(f, panelUsageContextRead(f, "pixelSize"), QJSValue(0.6), 1);
@@ -11195,7 +11197,7 @@ QJSValue ApplicationInfo::digitRunIsDigit(const QJSValue& text) const {
 QJSValue ApplicationInfo::nameBlockIcon(const QJSValue& kind) const {
     // A series' runs and banks are experiments' datasets: the experiment's icon (the owner, 2026-11-17).
     const bool experiment = kind.strictlyEquals(QJSValue(QStringLiteral("experiment"))) || kind.strictlyEquals(QJSValue(QStringLiteral("run")))
-                            || kind.strictlyEquals(QJSValue(QStringLiteral("bank")));
+                            || kind.strictlyEquals(QJSValue(QStringLiteral("bank"))) || kind.strictlyEquals(QJSValue(QStringLiteral("dataset")));
     return QJSValue(kind.strictlyEquals(QJSValue(QStringLiteral("structure"))) ? QStringLiteral("ed:structure") : experiment ? QStringLiteral("ed:experiment") : kind.strictlyEquals(QJSValue(QStringLiteral("parameter"))) ? QStringLiteral("ed:evolution") : QString());
 }
 QJSValue ApplicationInfo::nameParameterIcon(const QJSValue& name) const {
@@ -11902,7 +11904,8 @@ QJSValue ApplicationInfo::appColour(int kind, const QJSValue& first, const QJSVa
         if (first.strictlyEquals(QJSValue(QStringLiteral("structure")))) return projectInvoke(f, "colors", "structure", {second});
         // A series' runs and banks are its experiments' datasets: coloured as a scan's datasets are (the owner, 2026-11-17).
         if (first.strictlyEquals(QJSValue(QStringLiteral("experiment"))) || first.strictlyEquals(QJSValue(QStringLiteral("run")))
-            || first.strictlyEquals(QJSValue(QStringLiteral("bank")))) return projectInvoke(f, "colors", "experiment", {second});
+            || first.strictlyEquals(QJSValue(QStringLiteral("bank"))) || first.strictlyEquals(QJSValue(QStringLiteral("dataset"))))
+            return projectInvoke(f, "colors", "experiment", {second});
         return presentationStyle(f, "themeForegroundMinor");
     }
     const auto info = panelUsageContextRead(f, "ApplicationInfo");

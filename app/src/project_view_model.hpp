@@ -136,7 +136,8 @@ class ExperimentListModel : public RowTableModel {
 
    public:
     explicit ExperimentListModel(QObject* parent);
-    void setExperiments(const QList<ExperimentViewModel*>& experiments, const edi::Project& project);
+    void setExperiments(const QList<ExperimentViewModel*>& experiments, const edi::Project& project,
+                        const QList<int>& blocks = {});
     struct Dataset {
         QString file;
         QString outcome;
@@ -170,6 +171,35 @@ class ExperimentListModel : public RowTableModel {
     void showDatasetsOf(ExperimentViewModel* experiment);
     std::function<Dataset(int)> dataset_row_;  // set while the rows are a scan's datasets
     QPointer<ExperimentViewModel> dataset_experiment_;
+};
+
+// edi ADR-0129: the project's experiments, each a group of datasets: roles `name`, `experiment` (the first dataset's
+// ExperimentViewModel), `fitOutcome`, `datasetCount`, `typeTags` (the experiment type's chips, each a map of label, icon,
+// light, dark and outlined), `colorIndex` (its first dataset's), `resolution` (the instrument resolution file, empty
+// until one is loaded), `fittingMode` (single, joint or sequential: how its datasets are fitted), `firstDataset`
+// (the index of its first dataset among the project's experiment blocks, or a scan's datasets) and `datasetsTag`, the
+// Datasets cell's ×N chip.
+class ExperimentGroupListModel : public RowTableModel {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Belongs to a project")
+
+   public:
+    explicit ExperimentGroupListModel(QObject* parent);
+    // A row's chips, for QML that measures the Type and Datasets columns: `typeTags`, or `datasetsTag` as one chip.
+    Q_INVOKABLE QVariantList tagsAt(int row, const QString& role) const;
+    struct Group {
+        QString name;
+        ExperimentViewModel* experiment = nullptr;
+        QString fit_outcome;
+        int dataset_count = 0;
+        QVariantList type_tags;
+        int color_index = 0;
+        QString resolution;
+        QString fitting_mode;
+        int first_dataset = 0;
+    };
+    void setGroups(const QList<Group>& groups);
 };
 
 // The open project. It owns the core Project and is the editor every write goes through: the core
@@ -208,6 +238,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_PROPERTY(QString lastModified READ lastModified NOTIFY lastModifiedChanged)
     Q_PROPERTY(edi_app::StructureListModel* structures READ structures CONSTANT)
     Q_PROPERTY(edi_app::ExperimentListModel* experiments READ experiments CONSTANT)
+    // edi ADR-0129: the experiments as the Experiments table lists them, and the current one's datasets (a scan's
+    // files, else its experiment blocks; rows as `experiments`', `block` the index among those).
+    Q_PROPERTY(edi_app::ExperimentGroupListModel* experimentGroups READ experimentGroups CONSTANT)
+    Q_PROPERTY(edi_app::ExperimentListModel* datasets READ datasets CONSTANT)
+    Q_PROPERTY(int currentExperimentGroup READ currentExperimentGroup WRITE selectExperimentGroup NOTIFY currentExperimentIndexChanged)
     Q_PROPERTY(edi_app::ParameterTableModel* parameters READ parameters CONSTANT)
     Q_PROPERTY(edi_app::AnalysisViewModel* analysis READ analysis CONSTANT)
     // Start fitting, its progress and its result.
@@ -243,6 +278,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_PROPERTY(QString newExperimentSampleFormToken READ newExperimentSampleFormToken NOTIFY newExperimentSampleFormTokenChanged)
     Q_PROPERTY(QString newExperimentBeamModeToken READ newExperimentBeamModeToken NOTIFY newExperimentBeamModeTokenChanged)
     Q_PROPERTY(QString newExperimentRadiationProbeToken READ newExperimentRadiationProbeToken NOTIFY newExperimentRadiationProbeTokenChanged)
+    Q_PROPERTY(edi_app::OptionListModel* newExperimentScatteringTypeOptions READ newExperimentScatteringTypeOptions CONSTANT)
+    // Create structure's choices (the owner, 2026-12-07): structure and calculation before the structure exists.
+    Q_PROPERTY(edi_app::OptionListModel* newStructureKindOptions READ newStructureKindOptions CONSTANT)
+    Q_PROPERTY(edi_app::OptionListModel* newStructureCalcMethodOptions READ newStructureCalcMethodOptions CONSTANT)
+    Q_PROPERTY(QString newExperimentScatteringTypeToken READ newExperimentScatteringTypeToken NOTIFY newExperimentScatteringTypeTokenChanged)
     // A scan project (sequential or independent mode over a declared scan): its experiment list is the scan's
     // datasets, and the current experiment index the shown dataset. `scanColumns`: one heading per extract
     // rule, with its unit ("temperature (K)").
@@ -395,6 +435,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString lastModified() const;
     StructureListModel* structures() const { return structure_list_; }
     ExperimentListModel* experiments() const { return experiment_list_; }
+    ExperimentGroupListModel* experimentGroups() const { return group_list_; }
+    ExperimentListModel* datasets() const { return dataset_list_; }
+    int currentExperimentGroup() const { return current_group_; }
+    // Make the experiment at `group` current: its dataset shown last, else its first.
+    Q_INVOKABLE void selectExperimentGroup(int group);
     ParameterTableModel* parameters() const { return parameters_; }
     AnalysisViewModel* analysis() const { return analysis_; }
     FitViewModel* fit() const { return fit_; }
@@ -686,8 +731,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// The same ordinary estimator with actual application/publication and preowned Undo.
     EditOutcome estimateBackgroundOutcome(EditOutcome* receipt = nullptr);
     Q_INVOKABLE void removeExperiment(int index);
-    // A new experiment without data (edi::simulation_experiment), selected: powder, constant wavelength,
-    // neutron, Bragg, linked to every structure. One undoable step, as a load of experiments is.
+    // edi ADR-0129: an experiment of the Experiments table removed with all its datasets, as one undoable step.
+    Q_INVOKABLE void removeExperimentGroup(int group);
+    // A new experiment without data (edi::simulation_experiment), selected, of the pending new-experiment type
+    // (setNewExperimentType; powder, constant wavelength, neutron, Bragg until chosen), linked to every structure. One
+    // undoable step, as a load of experiments is.
     Q_INVOKABLE bool createExperiment();
     // Duplicate experiment: a copy of the current experiment with its data (edi::experiment_copy) named
     // `<name>_copy`, selected. Refused in a scan project, as Create experiment is. One undoable step.
@@ -853,6 +901,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     OptionListModel* newExperimentSampleFormOptions() { ensureNewExperimentOptions(); return new_experiment_sample_form_options_; }
     OptionListModel* newExperimentBeamModeOptions() { ensureNewExperimentOptions(); return new_experiment_beam_mode_options_; }
     OptionListModel* newExperimentRadiationProbeOptions() { ensureNewExperimentOptions(); return new_experiment_radiation_probe_options_; }
+    OptionListModel* newExperimentScatteringTypeOptions() { ensureNewExperimentOptions(); return new_experiment_scattering_type_options_; }
+    OptionListModel* newStructureKindOptions() { ensureNewStructureOptions(); return new_structure_kind_options_; }
+    OptionListModel* newStructureCalcMethodOptions() { ensureNewStructureOptions(); return new_structure_calc_method_options_; }
+    void ensureNewStructureOptions();
+    QString newExperimentScatteringTypeToken() const;
     QString newExperimentSampleFormToken() const;
     QString newExperimentBeamModeToken() const;
     QString newExperimentRadiationProbeToken() const;
@@ -1006,6 +1059,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void newExperimentSampleFormTokenChanged();
     void newExperimentBeamModeTokenChanged();
     void newExperimentRadiationProbeTokenChanged();
+    void newExperimentScatteringTypeTokenChanged();
     void experimentModelsChanged();
     void lastErrorChanged();
     void canUndoChanged();
@@ -1348,6 +1402,15 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QList<ExperimentViewModel*> experiment_models_;
     StructureListModel* structure_list_;
     ExperimentListModel* experiment_list_;
+    // edi ADR-0129: the experiments and the current one's datasets (syncExperimentGroups).
+    ExperimentGroupListModel* group_list_;
+    ExperimentListModel* dataset_list_;
+    int current_group_ = -1;
+    std::vector<edi::ExperimentGroup> groups_;
+    QHash<QString, int> group_dataset_;  // the dataset last shown in each experiment, by its name
+    void syncExperimentGroups();
+    void syncDatasetRows();
+    ExperimentListModel::Dataset seriesRow(int index) const;
     ParameterTableModel* parameters_;
     AnalysisViewModel* analysis_;
     FitViewModel* fit_ = nullptr;
@@ -1468,6 +1531,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     OptionListModel* new_experiment_sample_form_options_ = nullptr;
     OptionListModel* new_experiment_beam_mode_options_ = nullptr;
     OptionListModel* new_experiment_radiation_probe_options_ = nullptr;
+    OptionListModel* new_experiment_scattering_type_options_ = nullptr;
+    OptionListModel* new_structure_kind_options_ = nullptr;
+    OptionListModel* new_structure_calc_method_options_ = nullptr;
     edi::ExperimentTypeTokens new_experiment_type_;
     bool can_undo_ = false;
     void syncUndo();
