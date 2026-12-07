@@ -36,6 +36,7 @@ struct Instrument {
     std::set<std::string> declared;                 // each name declared in the instrument's scope
     std::map<std::string, std::size_t> redeclared;  // a name declared again, with the line of its second declaration
     std::size_t start = 0;
+    std::optional<std::size_t> dataset;
     bool marked = false;  // the instrument writes its subordinate objects between MAUD's object markers
     std::string error;  // a loop of the instrument whose last row is short, refused when the bank is chosen
     std::size_t error_line = 0;
@@ -64,6 +65,30 @@ struct MaudBlock {
     std::string error;
     std::size_t error_line = 0;
 };
+
+void bind_dataset_instruments(MaudBlock& block) {
+    std::map<std::size_t, std::size_t> claims;
+    for (std::size_t i = 0; i < block.instruments.size(); ++i) {
+        Instrument& instrument = block.instruments[i];
+        // The last enclosing object is the nearest. The Instrument child holds properties, not the dataset's assignment.
+        for (std::size_t k = block.objects.size(); k-- > 0;) {
+            const MaudObject& object = block.objects[k];
+            if (object.instrument || !object.holds(instrument.start)) continue;
+            instrument.dataset = k;
+            const auto [claim, first] = claims.try_emplace(k, i);
+            if (!first) {
+                for (std::size_t duplicate : {claim->second, i}) {
+                    Instrument& entry = block.instruments[duplicate];
+                    if (!entry.error.empty()) continue;
+                    entry.error = "the data set '" + object.name +
+                                  "' already holds an Instrument; this is a second _diffrn_measurement_device";
+                    entry.error_line = instrument.start;
+                }
+            }
+            break;
+        }
+    }
+}
 
 // Whether a line is an object marker or starts a data block, as MAUD writes them; never a line inside a text field.
 // MAUD's tokenizer lowercases a marker's keyword (CIFtoken), so the prefix matches without regard to case.
@@ -178,7 +203,10 @@ std::vector<MaudBlock> read_maud_blocks(const Source& file) {
             for (std::size_t id : open) block.objects[id].end = end;
         }
         block.end = end;
-        if (!out.empty()) blocks.push_back(std::move(block));
+        if (!out.empty()) {
+            bind_dataset_instruments(block);
+            blocks.push_back(std::move(block));
+        }
         block = {};
         block.begin = end;
         open.clear();
@@ -542,19 +570,12 @@ struct Scope {
 };
 
 Scope owner_scope(const MaudBlock& block, const Instrument& selected) {
-    const auto owner_of = [&](std::size_t line) -> const MaudObject* {
-        // Objects are stored by opening position, so the first match in reverse is the nearest one.
-        for (auto object = block.objects.rbegin(); object != block.objects.rend(); ++object) {
-            if (object->holds(line) && !object->instrument) return &*object;
-        }
-        return nullptr;
-    };
-    const auto* owner = owner_of(selected.start);
+    const auto* owner = selected.dataset ? &block.objects[*selected.dataset] : nullptr;
     Scope scope;
     scope.from = owner ? owner->first : block.begin;
     scope.to = owner ? owner->end : block.end;
     for (const Instrument& other : block.instruments) {
-        if (&other != &selected && owner_of(other.start) == owner) ++scope.sharing;
+        if (&other != &selected && other.dataset == selected.dataset) ++scope.sharing;
     }
     for (const MaudObject& object : block.objects) {
         if (object.holds(selected.start) || object.end < scope.from || object.first > scope.to) continue;
