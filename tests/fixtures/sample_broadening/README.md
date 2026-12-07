@@ -31,8 +31,9 @@ TOF, intensity and sigma token, and checks the calculation range against FullPro
 
 ### TOF parity and stock regression pins
 
-The TOF imports use the original portable GPXs from edi `23ccbada5`. They
-retain the observed channel and instrument grid from unmodified GSAS-II.
+The portable GPXs use a relative save name and a relative phase directory.
+The TOF imports retain the observed channel and instrument grid from unmodified
+GSAS-II. The manifest hashes the portable GPXs as shipped.
 The 1% relative L2 test uses `gsas/corrected-tof`, the zero-cycle calculation
 from that same GSAS-II revision with the rising Lorentzian real argument
 changed from `-ALP*DT` to `ALP*DT` in `EPSVOIGT`. The control retains the stock
