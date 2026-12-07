@@ -236,9 +236,8 @@ void read_project_h5(const std::string& path, const std::function<void(const std
         const HighFive::SilenceHDF5 quiet;
         try {
             const HighFive::File file(path, HighFive::File::ReadOnly);
-            if (!file.exist(kCollection) || file.getObjectType(kCollection) != HighFive::ObjectType::Group)
-                throw std::invalid_argument(path + " is not an edi project: it holds no " + std::string(kCollection));
-            // The collection itself is this file's: every step of its path a hard link, never a link to another file.
+            // The collection itself is this file's: each step of its path is looked at as a link before anything
+            // goes through it, so a soft or external link is refused without opening what it names.
             {
                 const std::string_view whole(kCollection);
                 HighFive::Group at = file.getGroup("/");
@@ -246,9 +245,13 @@ void read_project_h5(const std::string& path, const std::function<void(const std
                 while (from != std::string_view::npos) {
                     const std::size_t end = whole.find('/', from);
                     const std::string step(whole.substr(from, end == std::string_view::npos ? std::string_view::npos : end - from));
+                    if (H5Lexists(at.getId(), step.c_str(), H5P_DEFAULT) <= 0)
+                        throw std::invalid_argument(path + " is not an edi project: it holds no " + std::string(kCollection));
                     if (at.getLinkType(step) != HighFive::LinkType::Hard)
                         throw std::invalid_argument(path + " is not an edi project: " + std::string(kCollection) +
                                                     " is a link, not part of the file");
+                    if (at.getObjectType(step) != HighFive::ObjectType::Group)
+                        throw std::invalid_argument(path + " is not an edi project: it holds no " + std::string(kCollection));
                     at = at.getGroup(step);
                     from = end == std::string_view::npos ? end : whole.find_first_not_of('/', end);
                 }
