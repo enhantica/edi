@@ -155,6 +155,13 @@ projects:
     follows-diffraction-lib: refine-cosio-d20
     executing: true
     user-facing: true
+  - id: pd-neut-cwl_ceb6-d20
+    title: "CeB₆ on D20"
+    short-name: "CeB₆"
+    # A magnetic structure with two propagation vectors, fitted to a measured difference pattern.
+    follows-diffraction-lib: refine-cosio-d20
+    executing: true
+    user-facing: true
   - id: pd-neut-cwl_lmo-echidna
     title: "LiNiO₂ on ECHIDNA"
     short-name: "LiNiO₂"

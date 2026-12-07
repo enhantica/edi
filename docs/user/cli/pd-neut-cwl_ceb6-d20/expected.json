@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "source": {
+    "pins": {
+      "commit": "5b6292d01aa92934a74a398d53624c0558bb296b",
+      "reason": "First fit of the new CeB6 case, measured with python -m edi fit --report machine linked against crysta 39bcaf800. See PROVENANCE.md.",
+      "kind": "measured"
+    },
+    "engine": "FullProf 8.50 (references); edi (regression pins)",
+    "artifact": "fullprof/fit.sum",
+    "provenance": "PROVENANCE.md"
+  },
+  "quantities": {
+    "n_free": {
+      "value": 3.0,
+      "kind": "reference",
+      "tol_abs": 0.0,
+      "tol_rel": null
+    },
+    "param.ceb6_55_360.Ce_1.crystalaxis_y.value": {
+      "value": 0.383,
+      "kind": "reference",
+      "tol_abs": 0.004,
+      "tol_rel": null
+    },
+    "param.ceb6_55_360.Ce_2.crystalaxis_y.value": {
+      "value": 0.302,
+      "kind": "reference",
+      "tol_abs": 0.004,
+      "tol_rel": null
+    },
+    "param.mixing_eta_0.value": {
+      "value": 0.36018,
+      "kind": "reference",
+      "tol_abs": 0.05708,
+      "tol_rel": null
+    },
+    "rwp": {
+      "value": 0.0397,
+      "kind": "reference",
+      "tol_abs": null,
+      "tol_rel": 0.05
+    },
+    "n_points_fitted": {
+      "value": 533.0,
+      "kind": "regression-pin",
+      "tol_abs": 0.0,
+      "tol_rel": null
+    },
+    "iterations": {
+      "value": 2.0,
+      "kind": "regression-pin",
+      "tol_abs": 0.0,
+      "tol_rel": null
+    },
+    "reduced_chi_square": {
+      "value": 2.390897084,
+      "kind": "regression-pin",
+      "tol_abs": 1e-06,
+      "tol_rel": null
+    }
+  }
+}

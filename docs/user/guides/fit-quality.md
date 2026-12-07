@@ -75,6 +75,9 @@ counts are below 1, its factors carry that rounding.
 | [`pd-neut-cwl_nio-d20_synthetic`](../cli/pd-neut-cwl_nio-d20_synthetic/index.md) | edi | 1401 | 4 | 3.73 | 5.04 | 4.92 | 1.049 |
 |  | FullProf | – | – | – | – | – | not compared¹ |
 |  | diffraction-lib | – | – | – | – | – | not compared¹ |
+| [`pd-neut-cwl_ceb6-d20`](../cli/pd-neut-cwl_ceb6-d20/index.md) | edi | 533 | 3 | 3.19 | 3.95 | 2.56 | 2.391 |
+|  | FullProf | – | – | – | – | – | not compared¹ |
+|  | diffraction-lib | – | – | – | – | – | not compared¹ |
 | [`pd-neut-cwl_lmo-echidna`](../cli/pd-neut-cwl_lmo-echidna/index.md) | edi | 3002 | 24 | 3.90 | 4.99 | 3.23 | 2.386 |
 |  | FullProf | 3002 | 24 | 4.00 | 5.07 | 3.23 | 2.457 |
 |  | diffraction-lib | 3002 | 24 | 4.04 | 5.13 | 3.23 | 2.52 |
@@ -124,6 +127,8 @@ counts are below 1, its factors carry that rounding.
 - [`pd-neut-cwl_cosio-d20_2k`](../cli/pd-neut-cwl_cosio-d20_2k/index.md), diffraction-lib: Magnetic structure: diffraction-lib has no magnetic structures.
 - [`pd-neut-cwl_nio-d20_synthetic`](../cli/pd-neut-cwl_nio-d20_synthetic/index.md), FullProf: No FullProf run: the pattern is simulated by edi, and the fit is compared with the values it was calculated from (the case's PROVENANCE.md).
 - [`pd-neut-cwl_nio-d20_synthetic`](../cli/pd-neut-cwl_nio-d20_synthetic/index.md), diffraction-lib: Magnetic structure: diffraction-lib has no magnetic structures.
+- [`pd-neut-cwl_ceb6-d20`](../cli/pd-neut-cwl_ceb6-d20/index.md), FullProf: FullProf's curve is not captured yet: its fit of these data with the same profile is in the case's fullprof/ folder (Rwp 3.97 %, PROVENANCE.md), without the profile file this page compares.
+- [`pd-neut-cwl_ceb6-d20`](../cli/pd-neut-cwl_ceb6-d20/index.md), diffraction-lib: Magnetic structure: diffraction-lib has no magnetic structures.
 - [`pd-neut-cwl_yalo3-al2o3-spodi`](../cli/pd-neut-cwl_yalo3-al2o3-spodi/index.md), diffraction-lib: Bérar-Baldinozzi asymmetry: diffraction-lib's profile carries the TCH widths X and Y beside it, edi's a pseudo-Voigt mixing eta, so the two programs fit different models and their minima are not compared.
 - [`pd-neut-tof_cecoal-polaris`](../cli/pd-neut-tof_cecoal-polaris/index.md), diffraction-lib: Time-of-flight absorption: the fit frees the cylinder absorption ABSCOR1, and diffraction-lib has no time-of-flight absorption.
 - [`pd-neut-tof_ceo2-pearl`](../cli/pd-neut-tof_ceo2-pearl/index.md), diffraction-lib: Polynomial background: diffraction-lib reads line-segment and Chebyshev backgrounds only.
@@ -151,6 +156,8 @@ Examples whose programs free different numbers of parameters:
 | `pd-neut-cwl_cosio-d20` | cosio | 10.30873(25), 6.00379(15), 4.78665(12) | 10.30872, 6.00378, 4.78665 | 10.30844, 6.00358, 4.78671 |
 | `pd-neut-cwl_cosio-d20_2k` | cosio | 10.31470(33), 6.00590(20), 4.79064(16) | 10.31593, 6.00680, 4.79115 | – |
 | `pd-neut-cwl_nio-d20_synthetic` | nio | 8.35000 | – | – |
+| `pd-neut-cwl_ceb6-d20` | ceb6 | 4.13703 | – | – |
+| `pd-neut-cwl_ceb6-d20` | ceb6_55_360 | 16.54810, 8.27406 | – | – |
 | `pd-neut-cwl_lmo-echidna` | lmo | 2.874880(62), 14.18191(37) | 2.87516, 14.18333 | 2.875718(17), 14.18651(15) |
 | `pd-neut-cwl_y2o3-spodi` | y2o3 | 10.604451(72) | 10.60445 | 10.604524(71) |
 | `pd-neut-cwl_yalo3-al2o3-spodi` | Al2O3 | 4.75840(43), 12.9668(22) | 4.75674, 12.97262 | – |

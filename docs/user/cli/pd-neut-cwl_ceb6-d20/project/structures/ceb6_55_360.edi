@@ -1,0 +1,95 @@
+data_ceb6_55_360
+
+_space_group_magn.number_BNS 55.360
+_space_group_magn.name_BNS P_abam
+_space_group_magn.number_OG 51.16.402
+_space_group_magn.name_OG P_2cm'ma
+
+loop_
+_space_group_magn_transforms.id
+_space_group_magn_transforms.Pp_abc
+_space_group_magn_transforms.source
+1 -1/2a-1/2b,-c,1/4a-1/4b;0,1/4,1/4 BNS
+2 -c,a/4-b/4,-a/4-b/4;1/8,3/8,1/4 OG
+
+_parent_space_group.name_H-M_alt "P m -3 m"
+_parent_space_group.IT_number 221
+_parent_space_group.child_transform_Pp_abc 4a,4b,2c;0,0,0
+
+loop_
+_parent_propagation_vector.id
+_parent_propagation_vector.kxkykz
+k1 1/4,1/4,0
+k2 1/4,1/4,1/2
+
+_cell.length_a 16.5481
+_cell.length_b 16.5481
+_cell.length_c 8.27406
+_cell.angle_alpha 90
+_cell.angle_beta 90
+_cell.angle_gamma 90
+
+loop_
+_atom_site.id
+_atom_site.type_symbol
+_atom_site.fract_x
+_atom_site.fract_y
+_atom_site.fract_z
+_atom_site.wyckoff_letter
+_atom_site.multiplicity
+_atom_site.occupancy
+_atom_site.adp_iso
+_atom_site.adp_type
+_atom_site.signed_site_symmetry
+Ce_1 Ce 0 0 0 f 16 1 0 Biso y,x,-z,-1;y,x,z,+1;x,y,-z,-1;x,y,z,+1
+Ce_2 Ce 0.25 1 0 e 16 1 0 Biso y+1/4,x+3/4,-z,-1;y+1/4,x+3/4,z,+1;x,y,-z,-1;x,y,z,+1
+B_1 B 0.049825 0.125 0.25 l 64 1 0 Biso x,y,z,+1
+B_2 B 0.125 0.125 0.09965 j 32 1 0 Biso y,x,z,+1;x,y,z,+1
+B_3 B 0.375 1.125 0.09965 i 32 1 0 Biso y+1/4,x+3/4,z,+1;x,y,z,+1
+B_4 B 0.375 0.049825 0.25 l 64 1 0 Biso x,y,z,+1
+
+loop_
+_scattering_length.type_symbol
+_scattering_length.length_fm
+B 0
+Ce 0
+
+loop_
+_atom_site_moment.label
+_atom_site_moment.crystalaxis_x
+_atom_site_moment.crystalaxis_y
+_atom_site_moment.crystalaxis_z
+_atom_site_moment.symmform
+Ce_1 -0.2 0.2() 0 -My,My,0
+Ce_2 -0.2 0.2() 0 -My,My,0
+
+loop_
+_magnetic_form_factor.type_symbol
+_magnetic_form_factor.ion
+Ce Ce3+
+
+_edi.schema_version 3
+
+loop_
+_space_group_symop_magn_operation.id
+_space_group_symop_magn_operation.xyz
+1 -x,-y,-z+1/2,-1
+2 -x,-y,z+1/2,+1
+3 -y,-x,-z+1/2,-1
+4 -y,-x,z+1/2,+1
+5 y,x,-z,-1
+6 y,x,z,+1
+7 x,y,-z,-1
+8 x,y,z,+1
+
+loop_
+_space_group_symop_magn_centering.id
+_space_group_symop_magn_centering.xyz
+1 x,y,z,+1
+2 x,y+1/2,z,-1
+3 x+1/4,y+1/4,z,-1
+4 x+1/4,y+3/4,z,+1
+5 x+1/2,y,z,-1
+6 x+1/2,y+1/2,z,+1
+7 x+3/4,y+1/4,z,+1
+8 x+3/4,y+3/4,z,-1

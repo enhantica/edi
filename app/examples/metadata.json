@@ -374,6 +374,61 @@
         "docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project/structures/nio.edi"
       ]
     },
+    "pd-neut-cwl_ceb6-d20": {
+      "samples": [
+        "CeB₆ [P_abam]"
+      ],
+      "origin": "D20 @ ILL",
+      "detail": "Difference pattern · two propagation vectors, (¼, ¼, 0) and (¼, ¼, ½)",
+      "values": {
+        "sampleForm": [
+          "powder"
+        ],
+        "beamMode": [
+          "constant wavelength"
+        ],
+        "probe": [
+          "neutron"
+        ],
+        "scatteringType": [
+          "bragg"
+        ],
+        "purpose": [
+          "refinement"
+        ],
+        "fittingMode": [
+          "single"
+        ],
+        "facilities": [
+          "ILL"
+        ],
+        "instruments": [
+          "D20"
+        ],
+        "dimensionality": [
+          "1d"
+        ],
+        "polarisation": [
+          "unpolarised"
+        ],
+        "structure": [
+          "crystal",
+          "magnetic"
+        ]
+      },
+      "searchAliases": [
+        "pd-neut-cwl_ceb6-d20",
+        "CeB₆ [P_abam] · D20 @ ILL",
+        "Difference pattern · two propagation vectors, (¼, ¼, 0) and (¼, ¼, ½)"
+      ],
+      "sources": [
+        "docs/user/cli/pd-neut-cwl_ceb6-d20/project/project.edi",
+        "docs/user/cli/pd-neut-cwl_ceb6-d20/project/analysis/analysis.edi",
+        "docs/user/cli/pd-neut-cwl_ceb6-d20/project/experiments/d20.edi",
+        "docs/user/cli/pd-neut-cwl_ceb6-d20/project/structures/ceb6.edi",
+        "docs/user/cli/pd-neut-cwl_ceb6-d20/project/structures/ceb6_55_360.edi"
+      ]
+    },
     "pd-neut-cwl_lmo-echidna": {
       "samples": [
         "LiNiO₂ [R-3m]"
