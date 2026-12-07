@@ -258,7 +258,7 @@ struct CifBlock {
 struct CifDocument {
     std::vector<CifItem> preamble;  // items before the first block (edi's own files state their schema there)
     std::vector<CifBlock> blocks;
-    std::string framed;             // the text with its save frames blanked, line ends kept
+    std::string framed;             // the text with its save frames blanked and its names spelled, line ends kept
     std::size_t heading = 0;        // the CIF 2.0 heading line or byte-order mark at the text's start
 };
 
@@ -325,7 +325,14 @@ CifDocument frame_cif(const std::string& text, const std::string& where) {
         in_loop = false;
     };
     for (CifToken token : cif_tokens(text, where)) {
-        if (!token.quoted && token.text.starts_with('_')) token.text = spelling(token.text);
+        if (!token.quoted && token.text.starts_with('_')) {
+            // Every reader of the framed text, MAUD's detection and conversion included, sees the name as spelled.
+            token.text = spelling(token.text);
+            for (std::size_t at = token.offset; at < token.end; ++at) {
+                const std::size_t k = at - token.offset;
+                doc.framed[at] = k < token.text.size() ? token.text[k] : ' ';
+            }
+        }
         const std::string word = token.quoted ? std::string() : lower(token.text);
         const bool keyword = is_keyword(token);
         if (frame) {
@@ -524,6 +531,22 @@ TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std:
             continue;
         }
         if (power < 0 || coeff < 0) fail("_pd_calib_d_to_tof needs its power and coeff columns");
+        // Every column of the loop is pdCIF's and typed (pdCIF dictionary, PD_CALIB_D_TO_TOF): the id and the
+        // diffractogram's id are codes, the coefficient's standard uncertainty a number. edi reads no uncertainty,
+        // yet a column that does not type is the source's error, not one to skip.
+        for (std::size_t c = 0; c < columns.size(); ++c) {
+            if (int(c) == power || int(c) == coeff) continue;
+            const std::string& name = columns[c];
+            const bool su = name == "_pd_calib_d_to_tof.coeff_su" || name == "_pd_calib_d_to_tof_coeff_su";
+            const bool code = name == "_pd_calib_d_to_tof.id" || name == "_pd_calib_d_to_tof_id" ||
+                              name == "_pd_calib_d_to_tof.diffractogram_id" ||
+                              name == "_pd_calib_d_to_tof_diffractogram_id";
+            if (!su && !code) fail(name + " is no column of the _pd_calib_d_to_tof loop");
+            if (!su) continue;
+            for (std::size_t v = c; v < loop.values.size(); v += columns.size()) {
+                if (const auto refusal = number_refusal(loop.columns[c], loop.values[v])) fail(*refusal);
+            }
+        }
         for (std::size_t row = 0; row < loop.values.size(); row += columns.size()) {
             // pdCIF types the power Real: 1, 1.0, +1 and 2e0 are the same powers. It is compared exactly, never
             // rounded to a double first, so 1.00000000000000001 is a power edi does not draw.
