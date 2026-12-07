@@ -50,6 +50,9 @@ the broker is ready.
 pixi run -e app app-live-kafka
 ```
 
+On the first build, this task downloads the pinned crysta SDK from the Edi release if it is
+missing. It verifies the download and keeps it under `build/crysta-sdk-archives` for later builds.
+
 1. On Home, open **Co₂SiO₄ [Pnma] · D20 @ ILL** from Examples. Choose the single-pattern
    example. You can also open a working copy of
    [the single-pattern D20 project](../../docs/user/cli/pd-neut-cwl_cosio-d20/project/project.edi).

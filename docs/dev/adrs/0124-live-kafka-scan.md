@@ -37,6 +37,8 @@ broker and has no saved connection or cross-session resume.
 
 The native demo build enables `EDI_APP_KAFKA` and links librdkafka in the GUI host. The normal
 scan loader and fitter retain ownership of the project and its results.
+For fresh checkouts, `app-live-kafka` stages the matching Edi release's crysta SDK and checks its
+SHA-256 before handing the archive to the standard SDK loader described in ADR-0083.
 
 ## Alternatives
 

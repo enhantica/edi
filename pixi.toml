@@ -265,7 +265,7 @@ app-test-voice = { cmd = "cmake --build build/app --target edi_voice_input_tests
 app-test-audio-capture = { cmd = "cmake --build build/app --target edi_audio_capture_tests -j 4 && QT_QPA_PLATFORM=offscreen build/app/app/edi_audio_capture_tests", depends-on = ["app-build"] }
 # Build, then start the app: `pixi run -e app app` (arguments pass through: `pixi run -e app app --demo out/`).
 app = { cmd = "EDI_APP_TARGETS=edi_app bash tools/ci/app-build.sh && bash tools/ci/app-run.sh"  }
-app-live-kafka = { cmd = "EDI_APP_KAFKA=ON EDI_APP_TARGETS=edi_app bash tools/ci/app-build.sh && bash tools/ci/app-run.sh" }
+app-live-kafka = { cmd = "python -m tools.demo.kafka_sdk && EDI_APP_KAFKA=ON EDI_APP_TARGETS=edi_app bash tools/ci/app-build.sh && bash tools/ci/app-run.sh" }
 # Start the already-built app with no build and no network check.
 app-run = { cmd = ["bash", "tools/ci/app-run.sh"] }
 # Development only: build crysta from a local checkout, link the app to it and start it
