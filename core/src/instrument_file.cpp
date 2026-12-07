@@ -556,13 +556,20 @@ TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std:
                          " diffractograms; a bank reads one");
                 }
             }
-            // The term's id is the rest of the row's key: under one diffractogram it names one term.
+            // The term's id is the rest of the row's key, typed Code (pdCIF; DDLm: a case-insensitive sequence with no
+            // ASCII white space, two equal under canonical caseless matching): under one diffractogram it names one
+            // term. The diffractogram's id is Text, compared as written (above).
             if (name.ends_with("_tof.id") || name.ends_with("_tof_id")) {
                 std::set<std::string> ids;
                 for (std::size_t v = c; v < loop.values.size(); v += columns.size()) {
                     const CifToken& id = loop.values[v];
                     if (!id.quoted && (id.text == "?" || id.text == ".")) continue;
-                    if (!ids.insert(id.text).second) fail("_pd_calib_d_to_tof term " + id.text + " is given twice");
+                    if (id.text.empty() || id.text.find_first_of(" \t\n\r") != std::string::npos) {
+                        fail("_pd_calib_d_to_tof term '" + id.text + "' is no Code: a code is one word");
+                    }
+                    if (!ids.insert(unicode_text::caseless(id.text)).second) {
+                        fail("_pd_calib_d_to_tof term " + id.text + " is given twice (codes match without regard to case)");
+                    }
                 }
             }
             if (!su) continue;
