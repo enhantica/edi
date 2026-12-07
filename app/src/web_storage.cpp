@@ -1090,7 +1090,13 @@ void WebStorage::write(const QString& key, const QString& kind, const QString& n
         }
     } else {
         // The members a stored copy holds, by the same rule as a .zip, so the save planned and checked exactly
-        // what is stored here (edi ADR-0052, ADR-0069).
+        // what is stored here (edi ADR-0052, ADR-0069); each is read whole, so none may pass the web app's bound.
+        try {
+            WebFiles::requireMembersBounded(folder);
+        } catch (const std::exception& error) {
+            finish(job, refusal(QString::fromUtf8(error.what())));
+            return;
+        }
         const QDir root(folder);
         QDirIterator files(folder, QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
         while (files.hasNext()) {

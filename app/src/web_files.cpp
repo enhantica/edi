@@ -161,7 +161,29 @@ QByteArray WebFiles::pack(const QString& directory) {
     }
 }
 
+void WebFiles::requireMembersBounded(const QString& directory) {
+#if defined(Q_OS_WASM)
+    // Every route that keeps a copy reads each member whole: one too large is refused by its size on disk.
+    const QDir root(directory);
+    QDirIterator files(directory, QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
+    while (files.hasNext()) {
+        const QString path = files.next();
+        const QString member = root.relativeFilePath(path);
+        if (edi::stored_member_excluded(member.toStdString())) continue;
+        const qint64 bytes = QFileInfo(path).size();
+        if (!over_web_bound(bytes)) continue;
+        const QString size = QString::number(static_cast<double>(bytes) / 1e6, 'f', 0);
+        const QString limit = QString::number(static_cast<double>(web_data_file_bytes) / 1e6, 'f', 0);
+        throw edi::IoError(tr("%1 in this project is %2 MB. The web app saves files up to %3 MB; save the project in "
+                              "the desktop app.").arg(member, size, limit).toStdString());
+    }
+#else
+    Q_UNUSED(directory);
+#endif
+}
+
 QByteArray WebFiles::packAs(const QString& directory, const QString& name) {
+    requireMembersBounded(directory);
 #if defined(Q_OS_WASM)
     // The browser hands a download over whole, from memory: a project archive is held to the bound the web app's
     // own data files have, refused before it is read back rather than exhausting the page's memory.
