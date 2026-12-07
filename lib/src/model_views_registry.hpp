@@ -13,100 +13,100 @@ namespace edi::views {
 
 struct TofJorgensen : PeakNode {
     using PeakNode::PeakNode;
-    const char* profile() const override { return "tof-jorgensen"; }
+    const char* profile() const override { return "tof_jorgensen"; }
 };
 
 struct TofJorgensenVonDreele final : TofJorgensen {
     using TofJorgensen::TofJorgensen;
-    const char* profile() const override { return "tof-jorgensen-von-dreele"; }
+    const char* profile() const override { return "tof_jorgensen_von_dreele"; }
 };
 
 // The constant-wavelength profiles and the TOF pseudo-Voigt.
 struct CwlGaussian final : PeakNode {
     using PeakNode::PeakNode;
-    const char* profile() const override { return "cwl-gaussian"; }
+    const char* profile() const override { return "cwl_gaussian"; }
 };
 
 struct CwlLorentzian final : PeakNode {
     using PeakNode::PeakNode;
-    const char* profile() const override { return "cwl-lorentzian"; }
+    const char* profile() const override { return "cwl_lorentzian"; }
 };
 
 struct CwlPseudoVoigt final : PeakNode {
     using PeakNode::PeakNode;
-    const char* profile() const override { return "cwl-pseudo-voigt"; }
+    const char* profile() const override { return "cwl_pseudo_voigt"; }
 };
 
 struct CwlPseudoVoigtBerarBaldinozzi final : PeakNode {
     using PeakNode::PeakNode;
-    const char* profile() const override { return "cwl-pseudo-voigt-berar-baldinozzi"; }
+    const char* profile() const override { return "cwl_pseudo_voigt_berar_baldinozzi"; }
 };
 
 struct CwlTchPseudoVoigt final : PeakNode {
     using PeakNode::PeakNode;
-    const char* profile() const override { return "cwl-tch-pseudo-voigt"; }
+    const char* profile() const override { return "cwl_tch_pseudo_voigt"; }
 };
 
 struct CwlTchPseudoVoigtFcj final : PeakNode {
     using PeakNode::PeakNode;
-    const char* profile() const override { return "cwl-tch-pseudo-voigt-fcj"; }
+    const char* profile() const override { return "cwl_tch_pseudo_voigt_fcj"; }
 };
 
 struct TofPseudoVoigt final : PeakNode {
     using PeakNode::PeakNode;
-    const char* profile() const override { return "tof-pseudo-voigt"; }
+    const char* profile() const override { return "tof_pseudo_voigt"; }
 };
 
 inline const bool tof_jorgensen_registered = PeakFactory::register_type(
-    "tof-jorgensen",
+    "tof_jorgensen",
     {[](edi::ExperimentBase* experiment) -> std::unique_ptr<PeakNode> {
         return std::make_unique<TofJorgensen>(experiment);
     }});
 
 inline const bool tof_jorgensen_von_dreele_registered = PeakFactory::register_type(
-    "tof-jorgensen-von-dreele",
+    "tof_jorgensen_von_dreele",
     {[](edi::ExperimentBase* experiment) -> std::unique_ptr<PeakNode> {
         return std::make_unique<TofJorgensenVonDreele>(experiment);
     }});
 
 inline const bool cwl_gaussian_registered = PeakFactory::register_type(
-    "cwl-gaussian",
+    "cwl_gaussian",
     {[](edi::ExperimentBase* experiment) -> std::unique_ptr<PeakNode> {
         return std::make_unique<CwlGaussian>(experiment);
     }});
 
 inline const bool cwl_lorentzian_registered = PeakFactory::register_type(
-    "cwl-lorentzian",
+    "cwl_lorentzian",
     {[](edi::ExperimentBase* experiment) -> std::unique_ptr<PeakNode> {
         return std::make_unique<CwlLorentzian>(experiment);
     }});
 
 inline const bool cwl_pseudo_voigt_registered = PeakFactory::register_type(
-    "cwl-pseudo-voigt",
+    "cwl_pseudo_voigt",
     {[](edi::ExperimentBase* experiment) -> std::unique_ptr<PeakNode> {
         return std::make_unique<CwlPseudoVoigt>(experiment);
     }});
 
 inline const bool cwl_pseudo_voigt_berar_baldinozzi_registered = PeakFactory::register_type(
-    "cwl-pseudo-voigt-berar-baldinozzi",
+    "cwl_pseudo_voigt_berar_baldinozzi",
     {[](edi::ExperimentBase* experiment) -> std::unique_ptr<PeakNode> {
         return std::make_unique<CwlPseudoVoigtBerarBaldinozzi>(experiment);
     }});
 
 inline const bool cwl_tch_pseudo_voigt_registered = PeakFactory::register_type(
-    "cwl-tch-pseudo-voigt",
+    "cwl_tch_pseudo_voigt",
     {[](edi::ExperimentBase* experiment) -> std::unique_ptr<PeakNode> {
         return std::make_unique<CwlTchPseudoVoigt>(experiment);
     }});
 
 inline const bool cwl_tch_pseudo_voigt_fcj_registered = PeakFactory::register_type(
-    "cwl-tch-pseudo-voigt-fcj",
+    "cwl_tch_pseudo_voigt_fcj",
     {[](edi::ExperimentBase* experiment) -> std::unique_ptr<PeakNode> {
         return std::make_unique<CwlTchPseudoVoigtFcj>(experiment);
     }});
 
 inline const bool tof_pseudo_voigt_registered = PeakFactory::register_type(
-    "tof-pseudo-voigt",
+    "tof_pseudo_voigt",
     {[](edi::ExperimentBase* experiment) -> std::unique_ptr<PeakNode> {
         return std::make_unique<TofPseudoVoigt>(experiment);
     }});

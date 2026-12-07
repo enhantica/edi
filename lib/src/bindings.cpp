@@ -304,11 +304,6 @@ static auto renewing_setattr(std::vector<std::string> non_inputs, Renew renew) {
 static constexpr auto renew_epoch = [](auto& object) { object.epoch = edi::detail::Epoch(); };
 // A view's category's identity renews.
 static constexpr auto renew_storage = [](auto& view) { view.storage().epoch = edi::detail::Epoch(); };
-// A peak view renews the experiment's peak even when it presents an earlier profile, so its type can
-// still be switched back.
-static constexpr auto renew_peak = [](edi::views::PeakNode& view) {
-    view.experiment->peak.epoch = edi::detail::Epoch();
-};
 
 // The Python attribute boundary is one of the three declared validation stages — a value
 // outside its spec's admissible range refuses (ValueError) instead of landing.
@@ -998,7 +993,7 @@ static nb::object* g_peak_registry = nullptr;
 static nb::object* g_instrument_registry = nullptr;
 static nb::object* g_absorption_registry = nullptr;
 
-static std::string derive_registration_token(const nb::object& cls) {
+static std::string derive_registration_token(const nb::object& cls, char separator = '-') {
     for (const char* attr : {"tag", "token", "type_token"}) {
         if (nb::hasattr(cls, attr)) {
             nb::object value = nb::getattr(cls, attr);
@@ -1007,14 +1002,14 @@ static std::string derive_registration_token(const nb::object& cls) {
             }
         }
     }
-    // Fall back to the kebab-cased class name — the token grammar's own convention.
+    // Derive a token from the class name when it supplies none.
     const std::string name = nb::cast<std::string>(nb::getattr(cls, "__name__"));
     std::string token;
     for (std::size_t i = 0; i < name.size(); ++i) {
         const char c = name[i];
         if (c >= 'A' && c <= 'Z') {
             if (i != 0) {
-                token.push_back('-');
+                token.push_back(separator);
             }
             token.push_back(static_cast<char>(c - 'A' + 'a'));
         } else {
@@ -2785,7 +2780,7 @@ NB_MODULE(_edi, m) {
         [](const std::string& name, const std::string& beam_mode) {
             const bool tof = beam_mode == "time-of-flight";
             std::string text = "data_" + (name.empty() ? std::string("experiment") : name) +
-                               "\n\n_edi.schema_version 5\n\n";
+                               "\n\n_edi.schema_version 6\n\n";
             text += "_experiment_type.sample_form \"single crystal\"\n";
             text += std::string("_experiment_type.beam_mode \"") +
                     (tof ? "time-of-flight" : "constant wavelength") + "\"\n";
@@ -3355,12 +3350,12 @@ NB_MODULE(_edi, m) {
             "structure_id", [](const edi::SampleBroadening& self) { return self.structure_id.value(); },
             [](edi::SampleBroadening& self, std::string value) { self.structure_id = std::move(value); });
     // An Ellipsoid's frame is what an import read (ADR-0129): shown, never set.
-    for (const char* name : {"ellipsoid_basis"}) {
+    for (const char* name : {"size_ellipsoid_form"}) {
         const auto member = edi::sample_broadening_field(name);
         sample_broadening.def_prop_ro(name,
                                       [member](const edi::SampleBroadening& self) { return (self.*member).value(); });
     }
-    for (const char* name : {"size_model", "axial_form", "strain_model"}) {
+    for (const char* name : {"size_model", "size_axial_form", "strain_model"}) {
         const std::string item = name;
         const auto member = edi::sample_broadening_field(item);
         sample_broadening.def_prop_rw(
@@ -3371,11 +3366,11 @@ NB_MODULE(_edi, m) {
             });
     }
     for (const auto& [name, member] :
-         {std::pair<const char*, edi::detail::Written<int> edi::SampleBroadening::*>{"axis_h",
+         {std::pair<const char*, edi::detail::Written<int> edi::SampleBroadening::*>{"size_index_h",
                                                                                     &edi::SampleBroadening::axis_h},
-          std::pair<const char*, edi::detail::Written<int> edi::SampleBroadening::*>{"axis_k",
+          std::pair<const char*, edi::detail::Written<int> edi::SampleBroadening::*>{"size_index_k",
                                                                                     &edi::SampleBroadening::axis_k},
-          std::pair<const char*, edi::detail::Written<int> edi::SampleBroadening::*>{"axis_l",
+          std::pair<const char*, edi::detail::Written<int> edi::SampleBroadening::*>{"size_index_l",
                                                                                     &edi::SampleBroadening::axis_l}}) {
         sample_broadening.def_prop_rw(
             name, [member](const edi::SampleBroadening& self) { return (self.*member).get(); },
@@ -3420,10 +3415,10 @@ NB_MODULE(_edi, m) {
     def_parameter_field(sample_broadening, "size_mixing", &edi::SampleBroadening::size_mixing);
     def_parameter_field(sample_broadening, "strain_mixing", &edi::SampleBroadening::strain_mixing);
     // The phase's isotropic size and strain terms (ADR-0129).
-    def_parameter_field(sample_broadening, "broad_gauss_size", &edi::SampleBroadening::broad_gauss_size);
-    def_parameter_field(sample_broadening, "broad_gauss_strain", &edi::SampleBroadening::broad_gauss_strain);
-    def_parameter_field(sample_broadening, "broad_lorentz_size", &edi::SampleBroadening::broad_lorentz_size);
-    def_parameter_field(sample_broadening, "broad_lorentz_strain", &edi::SampleBroadening::broad_lorentz_strain);
+    def_parameter_field(sample_broadening, "size_gauss", &edi::SampleBroadening::broad_gauss_size);
+    def_parameter_field(sample_broadening, "strain_gauss", &edi::SampleBroadening::broad_gauss_strain);
+    def_parameter_field(sample_broadening, "size_lorentz", &edi::SampleBroadening::broad_lorentz_size);
+    def_parameter_field(sample_broadening, "strain_lorentz", &edi::SampleBroadening::broad_lorentz_strain);
     nb::class_<edi::MicrostructureShape> microstructure_shape(m, "MicrostructureShape");
     microstructure_shape.def("__setattr__", renewing_setattr<edi::MicrostructureShape>({}, renew_epoch),
                              nb::arg("name"), nb::arg("value").none());
@@ -3490,7 +3485,7 @@ NB_MODULE(_edi, m) {
         cls.def(nb::new_([](std::string structure_id, std::string label) {
                     return std::make_shared<Row>(std::move(structure_id), std::move(label));
                 }),
-                nb::arg("structure_id"), nb::arg("label"))
+                nb::arg("structure_id"), nb::arg("basis_label"))
             .def_prop_rw(
                 "id", [](const Row& self) { return self.id.value(); },
                 [](Row& self, std::string value) { self.id = std::move(value); })
@@ -3498,7 +3493,7 @@ NB_MODULE(_edi, m) {
                 "structure_id", [](const Row& self) { return self.structure_id.value(); },
                 [](Row& self, std::string value) { self.structure_id = std::move(value); })
             .def_prop_rw(
-                "label", [](const Row& self) { return self.label.value(); },
+                "basis_label", [](const Row& self) { return self.label.value(); },
                 [](Row& self, std::string value) { self.label = std::move(value); });
         def_parameter_walks(cls);
         def_parameter_field(cls, "value", &Row::value);
@@ -4083,11 +4078,11 @@ NB_MODULE(_edi, m) {
             });
 
     // The peak-profile category: typed selector + TOF/CW parameter blocks (CW presence-tracked).
-    nb::class_<edi::views::PeakNode> peak(m, "PeakBase");
-    peak.def("__setattr__", renewing_setattr<edi::views::PeakNode>({}, renew_peak), nb::arg("name"), nb::arg("value").none());
-    peak.def(
+    nb::class_<edi::views::PeakProfileNode> peak_profile(m, "_PeakProfile");
+    peak_profile.def("__setattr__", renewing_setattr<edi::views::PeakProfileNode>({}, renew_storage), nb::arg("name"), nb::arg("value").none());
+    peak_profile.def(
         "show_supported",
-        [](edi::views::PeakNode& self) {
+        [](edi::views::PeakProfileNode& self) {
             const std::string current =
                 edi::effective_peak_type(*self.experiment);
             const nb::object print = nb::module_::import_("builtins").attr("print");
@@ -4102,19 +4097,19 @@ NB_MODULE(_edi, m) {
         },
         "Print the peak types this experiment's beam mode supports, marking the active one (diffraction-lib "
         "SwitchableCategoryBase.show_supported — ruling absorb-ten-26).");
-    peak.def_prop_rw(
-            "type",
-            [](edi::views::PeakNode& self) -> nb::object {
+    peak_profile.def_prop_rw(
+            "function",
+            [](edi::views::PeakProfileNode& self) -> nb::object {
                 // The three shipped kernels keep their enum spelling (crysta parity); a
                 // registered extension token reads back verbatim (seam 20); absent is None.
                 if (!self.experiment->peak.type) {
                     return nb::none();
                 }
                 const std::string& stored = *self.experiment->peak.type;
-                if (stored == "tof-jorgensen") {
+                if (stored == "tof_jorgensen") {
                     return nb::cast(edi::PeakProfileTypeEnum::TOF_JORGENSEN);
                 }
-                if (stored == "tof-jorgensen-von-dreele") {
+                if (stored == "tof_jorgensen_von_dreele") {
                     return nb::cast(edi::PeakProfileTypeEnum::TOF_JORGENSEN_VON_DREELE);
                 }
                 for (const edi::PeakProfileTypeEnum profile :
@@ -4131,7 +4126,7 @@ NB_MODULE(_edi, m) {
                 }
                 return nb::cast(stored);
             },
-            [](edi::views::PeakNode& self, const nb::object& value) {
+            [](edi::views::PeakProfileNode& self, const nb::object& value) {
                 // The selector accepts any REGISTERED token (seam 20 / I15 — registration-live),
                 // the enum, or None (presence-tracked); an unknown token refuses fail-closed.
                 // Every switch reshapes the block to the slots the new profile carries, as the
@@ -4172,8 +4167,37 @@ NB_MODULE(_edi, m) {
             },
             nb::for_setter(nb::arg("value").none()))
         .def_prop_rw(
-            "cutoff_fwhm", [](edi::views::PeakNode& self) { return self.experiment->peak.cutoff_fwhm; },
-            [](edi::views::PeakNode& self, double value) { self.experiment->peak.cutoff_fwhm = value; });
+            "cutoff_widths", [](edi::views::PeakProfileNode& self) { return self.experiment->peak.cutoff_fwhm; },
+            [](edi::views::PeakProfileNode& self, double value) { self.experiment->peak.cutoff_fwhm = value; });
+
+    const auto def_mixing = [&](const char* name, edi::OptionalParameter edi::PeakBase::* member,
+                                const edi::ParameterSpec& spec) {
+        peak_profile.def_prop_rw(
+            name,
+            [member](edi::views::PeakProfileNode& self) -> edi::Parameter* {
+                edi::PeakBase& peak = self.storage();
+                edi::OptionalParameter& field = peak.*member;
+                if (!field) return nullptr;
+                field->category.point_at(peak.row);
+                held_by_experiment(self, *field);
+                return &*field;
+            },
+            [member, &spec, name](edi::views::PeakProfileNode& self, std::optional<ParameterOrNumber> incoming) {
+                edi::PeakBase& peak = self.storage();
+                refuse_detached(peak.row.detached(), name);
+                if (!edi::cwl_profile_slots(edi::effective_peak_type(*self.experiment)).mixing_eta) {
+                    throw std::invalid_argument(std::string(name) + " is unavailable for this profile function");
+                }
+                assign_optional_parameter_slot(peak.*member, std::move(incoming), spec, name);
+            },
+            nb::rv_policy::reference_internal);
+    };
+    def_mixing("mixing_eta_0", &edi::PeakBase::mixing_eta_0, edi::spec::peak_mixing_eta_0);
+    def_mixing("mixing_eta_1", &edi::PeakBase::mixing_eta_1, edi::spec::peak_mixing_eta_1);
+
+    nb::class_<edi::views::PeakNode> peak(m, "PeakBase");
+    peak.def("__setattr__", renewing_setattr<edi::views::PeakNode>({}, renew_storage), nb::arg("name"),
+             nb::arg("value").none());
 
     nb::class_<edi::views::TofJorgensen, edi::views::PeakNode> tof_jorgensen(m, "TofJorgensen");
     tof_jorgensen.def(nb::init<edi::ExperimentBase*>(), "experiment"_a, nb::keep_alive<1, 2>());
@@ -4216,13 +4240,6 @@ NB_MODULE(_edi, m) {
         def_view_optional_parameter_field(cls, "broad_lorentz_z", &edi::PeakBase::broad_lorentz_z,
                                           edi::spec::peak_broad_lorentz_z);
     };
-    const auto def_pseudo_voigt = [&def_caglioti](auto& cls) {
-        def_caglioti(cls);
-        def_view_optional_parameter_field(cls, "mixing_eta_0", &edi::PeakBase::mixing_eta_0,
-                                          edi::spec::peak_mixing_eta_0);
-        def_view_optional_parameter_field(cls, "mixing_eta_1", &edi::PeakBase::mixing_eta_1,
-                                          edi::spec::peak_mixing_eta_1);
-    };
     nb::class_<edi::views::CwlGaussian, edi::views::PeakNode> cwl_gaussian(m, "CwlGaussian");
     cwl_gaussian.def(nb::init<edi::ExperimentBase*>(), "experiment"_a, nb::keep_alive<1, 2>());
     def_caglioti(cwl_gaussian);
@@ -4231,7 +4248,7 @@ NB_MODULE(_edi, m) {
     def_caglioti(cwl_lorentzian);
     nb::class_<edi::views::CwlPseudoVoigt, edi::views::PeakNode> cwl_pseudo_voigt(m, "CwlPseudoVoigt");
     cwl_pseudo_voigt.def(nb::init<edi::ExperimentBase*>(), "experiment"_a, nb::keep_alive<1, 2>());
-    def_pseudo_voigt(cwl_pseudo_voigt);
+    def_caglioti(cwl_pseudo_voigt);
     nb::class_<edi::views::CwlTchPseudoVoigt, edi::views::PeakNode> cwl_tch_pseudo_voigt(
         m, "CwlTchPseudoVoigt");
     cwl_tch_pseudo_voigt.def(nb::init<edi::ExperimentBase*>(), "experiment"_a,
@@ -4242,24 +4259,24 @@ NB_MODULE(_edi, m) {
     cwl_tch_pseudo_voigt_fcj.def(nb::init<edi::ExperimentBase*>(), "experiment"_a,
                                  nb::keep_alive<1, 2>());
     def_tch(cwl_tch_pseudo_voigt_fcj);
-    def_view_optional_parameter_field(cwl_tch_pseudo_voigt_fcj, "asym_fcj_1",
+    def_view_optional_parameter_field(cwl_tch_pseudo_voigt_fcj, "asym_fcj_sl",
                                       &edi::PeakBase::asym_fcj_1, edi::spec::peak_asym_fcj_1);
-    def_view_optional_parameter_field(cwl_tch_pseudo_voigt_fcj, "asym_fcj_2",
+    def_view_optional_parameter_field(cwl_tch_pseudo_voigt_fcj, "asym_fcj_dl",
                                       &edi::PeakBase::asym_fcj_2, edi::spec::peak_asym_fcj_2);
 
     nb::class_<edi::views::CwlPseudoVoigtBerarBaldinozzi, edi::views::PeakNode> cwl_beba(
         m, "CwlPseudoVoigtBerarBaldinozzi");
     cwl_beba.def(nb::init<edi::ExperimentBase*>(), "experiment"_a, nb::keep_alive<1, 2>());
-    def_pseudo_voigt(cwl_beba);
-    def_view_optional_parameter_field(cwl_beba, "asym_beba_a0", &edi::PeakBase::asym_beba_a0,
+    def_caglioti(cwl_beba);
+    def_view_optional_parameter_field(cwl_beba, "asym_bb_a0", &edi::PeakBase::asym_beba_a0,
                                       edi::spec::peak_asym_beba_a0);
-    def_view_optional_parameter_field(cwl_beba, "asym_beba_b0", &edi::PeakBase::asym_beba_b0,
+    def_view_optional_parameter_field(cwl_beba, "asym_bb_b0", &edi::PeakBase::asym_beba_b0,
                                       edi::spec::peak_asym_beba_b0);
-    def_view_optional_parameter_field(cwl_beba, "asym_beba_a1", &edi::PeakBase::asym_beba_a1,
+    def_view_optional_parameter_field(cwl_beba, "asym_bb_a1", &edi::PeakBase::asym_beba_a1,
                                       edi::spec::peak_asym_beba_a1);
-    def_view_optional_parameter_field(cwl_beba, "asym_beba_b1", &edi::PeakBase::asym_beba_b1,
+    def_view_optional_parameter_field(cwl_beba, "asym_bb_b1", &edi::PeakBase::asym_beba_b1,
                                       edi::spec::peak_asym_beba_b1);
-    def_view_optional_parameter_field(cwl_beba, "asym_beba_limit", &edi::PeakBase::asym_beba_limit,
+    def_view_optional_parameter_field(cwl_beba, "asym_bb_limit", &edi::PeakBase::asym_beba_limit,
                                       edi::spec::peak_asym_beba_limit);
 
     nb::class_<edi::views::TofPseudoVoigt, edi::views::PeakNode> tof_pseudo_voigt(
@@ -4533,6 +4550,7 @@ NB_MODULE(_edi, m) {
     def_view_optional_parameter_field(extinction, "coefficient_23", &edi::ExtinctionBase::coefficient_23,
                                       edi::spec::extinction_coefficient_23);
 
+    def_parameters(peak_profile);
     def_parameters(peak);
     def_parameters(instrument);
     def_parameters(linked_structure);
@@ -4647,7 +4665,11 @@ NB_MODULE(_edi, m) {
         m, "PdExperimentBase");
     pd_experiment_base
         .def_prop_ro(
-            "peak",
+            "peak_profile",
+            [](edi::ExperimentBase& self) { return edi::views::PeakProfileNode{&self}; },
+            nb::keep_alive<0, 1>())
+        .def_prop_ro(
+            "instrument_profile",
             [](edi::ExperimentBase& self) -> nb::object {
                 nb::object cls = registry_lookup(*g_peak_registry, peak_token_of(self));
                 return cls(nb::cast(&self, nb::rv_policy::reference));
@@ -5081,7 +5103,7 @@ NB_MODULE(_edi, m) {
     // own .edi grammar stays its loader's contract).
     nb::class_<edi::views::PeakFactory>(m, "PeakFactory")
         .def_static("supported_tags", [] { return active_tags(*g_peak_registry); })
-        .def_static("default_tag", [] { return "tof-jorgensen"; })
+        .def_static("default_tag", [] { return "tof_jorgensen"; })
         .def_static(
             "show_supported",
             [] {
@@ -5098,13 +5120,13 @@ NB_MODULE(_edi, m) {
             [](const std::string& tag, nb::object experiment) {
                 return factory_create(*g_peak_registry, tag, std::move(experiment));
             },
-            "tag"_a = "tof-jorgensen", "experiment"_a = nb::none())
+            "tag"_a = "tof_jorgensen", "experiment"_a = nb::none())
         .def_static(
             "create_default_for",
             [](const std::string& value, nb::object experiment) {
                 const std::string tag = (value == "constant wavelength" || value == "cwl")
-                                            ? "cwl-tch-pseudo-voigt"
-                                            : "tof-jorgensen";
+                                            ? "cwl_tch_pseudo_voigt"
+                                            : "tof_jorgensen";
                 return factory_create(*g_peak_registry, tag, std::move(experiment));
             },
             "value"_a, "experiment"_a = nb::none())
@@ -5116,7 +5138,7 @@ NB_MODULE(_edi, m) {
                 nb::object klass;
                 if (cls.is_none()) {
                     klass = token_or_cls;
-                    token = derive_registration_token(klass);
+                    token = derive_registration_token(klass, '_');
                 } else {
                     token = nb::cast<std::string>(token_or_cls);
                     klass = cls;
@@ -5236,18 +5258,18 @@ NB_MODULE(_edi, m) {
 
     g_bragg_experiment_cls = new nb::object(m.attr("BraggPdExperiment"));
     g_peak_registry = new nb::object(nb::dict());
-    (*g_peak_registry)["tof-jorgensen"] = m.attr("TofJorgensen");
-    (*g_peak_registry)["tof-jorgensen-von-dreele"] = m.attr("TofJorgensenVonDreele");
+    (*g_peak_registry)["tof_jorgensen"] = m.attr("TofJorgensen");
+    (*g_peak_registry)["tof_jorgensen_von_dreele"] = m.attr("TofJorgensenVonDreele");
     // The constant-wavelength profiles and the TOF pseudo-Voigt, each with its
     // class.
-    (*g_peak_registry)["cwl-gaussian"] = m.attr("CwlGaussian");
-    (*g_peak_registry)["cwl-lorentzian"] = m.attr("CwlLorentzian");
-    (*g_peak_registry)["cwl-pseudo-voigt"] = m.attr("CwlPseudoVoigt");
-    (*g_peak_registry)["cwl-pseudo-voigt-berar-baldinozzi"] =
+    (*g_peak_registry)["cwl_gaussian"] = m.attr("CwlGaussian");
+    (*g_peak_registry)["cwl_lorentzian"] = m.attr("CwlLorentzian");
+    (*g_peak_registry)["cwl_pseudo_voigt"] = m.attr("CwlPseudoVoigt");
+    (*g_peak_registry)["cwl_pseudo_voigt_berar_baldinozzi"] =
         m.attr("CwlPseudoVoigtBerarBaldinozzi");
-    (*g_peak_registry)["cwl-tch-pseudo-voigt"] = m.attr("CwlTchPseudoVoigt");
-    (*g_peak_registry)["cwl-tch-pseudo-voigt-fcj"] = m.attr("CwlTchPseudoVoigtFcj");
-    (*g_peak_registry)["tof-pseudo-voigt"] = m.attr("TofPseudoVoigt");
+    (*g_peak_registry)["cwl_tch_pseudo_voigt"] = m.attr("CwlTchPseudoVoigt");
+    (*g_peak_registry)["cwl_tch_pseudo_voigt_fcj"] = m.attr("CwlTchPseudoVoigtFcj");
+    (*g_peak_registry)["tof_pseudo_voigt"] = m.attr("TofPseudoVoigt");
     g_instrument_registry = new nb::object(nb::dict());
     (*g_instrument_registry)["tof-pd"] = m.attr("TofPdInstrument");
     (*g_instrument_registry)["cwl-pd-neutron"] = m.attr("CwlPdNeutronInstrument");
