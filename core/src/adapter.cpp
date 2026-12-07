@@ -4195,8 +4195,9 @@ PlainDataRows read_nexus_bank(const std::string& path, const nexus::Layout& layo
             read.preset.d_to_tof_quadratic = metadata.difa.value_or(0.0);
             read.preset.d_to_tof_offset = metadata.tzero.value_or(0.0);
             read.preset.d_to_tof_reciprocal = 0.0;  // the layout has none
-            read.preset.twotheta_bank = metadata.polar_angle;
         }
+        // The detector's angle belongs to the bank whatever its axis came with: a calibrated TOF axis keeps it too.
+        if (!cw && metadata.polar_angle) read.preset.twotheta_bank = metadata.polar_angle;
         return read;
     }
 }

@@ -206,8 +206,9 @@ std::vector<std::size_t> dimensions(const HighFive::DataSet& dataset) {
 
 }  // namespace
 
-// The entry's TOF banks, one NXdata named data_bank<k> each (crysta's reduced layout), in the order of k; none when
-// the entry names a default NXdata or holds fewer than two banks.
+// Every NXdata group of the entry, in natural order (data_bank2 before data_bank10), the default one included: the
+// candidates for its banks. A facility file names its banks its own way (crysta's reduced layout data_bank<k>, others
+// bank<k> or a detector name), so which of them are banks is decided by what they hold (bank_layouts).
 static std::vector<std::string> read_bank_names(const std::string& path) {
     return Worker::instance().run([&path] {
         try {
@@ -215,23 +216,40 @@ static std::vector<std::string> read_bank_names(const std::string& path) {
             const HighFive::File file = open_read(path);
             const HighFive::Group root = file.getGroup("/");
             const HighFive::Group entry_group = root.getGroup(child_of_class(root, "NXentry", "the file"));
-            if (!group_attribute(entry_group, "default").empty()) return std::vector<std::string>{};
-            constexpr std::string_view prefix = "data_bank";
-            std::vector<std::pair<unsigned long long, std::string>> banks;
+            std::vector<std::string> names;
             for (const std::string& name : entry_group.listObjectNames()) {
-                if (name.size() <= prefix.size() || name.compare(0, prefix.size(), prefix) != 0 ||
-                    name.size() > prefix.size() + 9 ||
-                    name.find_first_not_of("0123456789", prefix.size()) != std::string::npos)
-                    continue;
                 if (entry_group.getObjectType(name) != HighFive::ObjectType::Group ||
                     group_attribute(entry_group.getGroup(name), "NX_class") != "NXdata")
                     continue;
-                banks.emplace_back(std::stoull(name.substr(prefix.size())), name);
+                names.push_back(name);
             }
-            std::sort(banks.begin(), banks.end());
-            std::vector<std::string> names;
-            if (banks.size() >= 2)
-                for (auto& bank : banks) names.push_back(std::move(bank.second));
+            // Natural order: runs of digits compare by value.
+            const auto natural = [](const std::string& a, const std::string& b) {
+                std::size_t i = 0;
+                std::size_t j = 0;
+                while (i < a.size() && j < b.size()) {
+                    const bool da = a[i] >= '0' && a[i] <= '9';
+                    const bool db = b[j] >= '0' && b[j] <= '9';
+                    if (da && db) {
+                        const std::size_t ei = a.find_first_not_of("0123456789", i);
+                        const std::size_t ej = b.find_first_not_of("0123456789", j);
+                        std::string na = a.substr(i, ei == std::string::npos ? std::string::npos : ei - i);
+                        std::string nb = b.substr(j, ej == std::string::npos ? std::string::npos : ej - j);
+                        na.erase(0, std::min(na.find_first_not_of('0'), na.size()));
+                        nb.erase(0, std::min(nb.find_first_not_of('0'), nb.size()));
+                        if (na.size() != nb.size()) return na.size() < nb.size();
+                        if (na != nb) return na < nb;
+                        i = ei == std::string::npos ? a.size() : ei;
+                        j = ej == std::string::npos ? b.size() : ej;
+                        continue;
+                    }
+                    if (a[i] != b[j]) return a[i] < b[j];
+                    ++i;
+                    ++j;
+                }
+                return a.size() - i < b.size() - j;
+            };
+            std::sort(names.begin(), names.end(), natural);
             return names;
         } catch (const HighFive::Exception& error) {
             throw std::invalid_argument(path + " could not be read as HDF5: " + error.what());
@@ -485,10 +503,19 @@ Layout layout(const std::string& path) {
 
 std::vector<Layout> bank_layouts(const std::string& path) {
     const std::vector<std::string> names = with_blocks(path, [&] { return read_bank_names(path); });
-    if (names.empty()) return {layout(path)};
+    // A file of several banks holds two or more time-of-flight NXdata groups: each is a bank. Anything else (one
+    // pattern, a monitor or a detector image beside it) is read as the entry's one pattern.
     std::vector<Layout> layouts;
-    layouts.reserve(names.size());
-    for (const std::string& name : names) layouts.push_back(with_blocks(path, [&] { return read_layout(path, name); }));
+    if (names.size() >= 2) {
+        for (const std::string& name : names) {
+            try {
+                Layout bank = with_blocks(path, [&] { return read_layout(path, name); });
+                if (bank.kind == Axis::TimeOfFlight && bank.points() == 1) layouts.push_back(std::move(bank));
+            } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch): not a pattern, so not a bank
+            }
+        }
+    }
+    if (layouts.size() < 2) return {layout(path)};
     return layouts;
 }
 
