@@ -1537,10 +1537,10 @@ void cw_profile(const PCR& pcr, Pattern& pattern, Refinement& refine, const Code
     }
     std::string profile;
     switch (pattern.profile) {
-        case 0: profile = "cwl-gaussian"; break;
-        case 1: profile = "cwl-lorentzian"; break;
-        case 5: profile = beba ? "cwl-pseudo-voigt-berar-baldinozzi" : "cwl-pseudo-voigt"; break;
-        case 7: profile = fcj ? "cwl-tch-pseudo-voigt-fcj" : "cwl-tch-pseudo-voigt"; break;
+        case 0: profile = "cwl_gaussian"; break;
+        case 1: profile = "cwl_lorentzian"; break;
+        case 5: profile = beba ? "cwl_pseudo_voigt_berar_baldinozzi" : "cwl_pseudo_voigt"; break;
+        case 7: profile = fcj ? "cwl_tch_pseudo_voigt_fcj" : "cwl_tch_pseudo_voigt"; break;
         default: pcr.fail("Unsupported FullProf CW profile Npr=" + std::to_string(pattern.profile));
     }
     if (fcj && pattern.profile != 7) {
@@ -1620,8 +1620,8 @@ void tof_profile(const PCR& pcr, Pattern& pattern, Refinement& refine, const Cod
     auto& exp = *pattern.model;
     std::string profile;
     switch (pattern.profile) {
-        case 7: profile = "tof-pseudo-voigt"; break;
-        case 9: profile = "tof-jorgensen-von-dreele"; break;
+        case 7: profile = "tof_pseudo_voigt"; break;
+        case 9: profile = "tof_jorgensen_von_dreele"; break;
         default: pcr.fail("Unsupported FullProf TOF profile Npr=" + std::to_string(pattern.profile));
     }
     select_peak_profile(exp, profile);
@@ -2038,7 +2038,7 @@ void quadratic_size(const PCR& pcr, Pattern& pattern, Refinement& refine, const 
     // FullProf's quadratic form is an Ellipsoid on FullProf's law, linear in the direction's quadratic form, so the
     // imported pattern is FullProf's (ADR-0129).
     row.size_model = "ellipsoid";
-    row.ellipsoid_basis = "quadratic";
+    row.ellipsoid_basis = "quadratic_hkl";
     row.size_mixing.value = 1.;  // FullProf's quadratic size is Lorentzian
     // As for Stephens' terms: one fitted direction per codeword parameter number, taken by the native coefficients.
     const auto group_of = [](double code) { return static_cast<int>(std::floor(std::abs(code) / 10.)); };

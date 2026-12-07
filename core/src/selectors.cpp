@@ -29,10 +29,10 @@ namespace {
 // loader's peak_type_rows holds the same tokens and their modes).
 const std::vector<std::string>& shipped_peak_profiles(BeamModeEnum mode) {
     static const std::vector<std::string> constant_wavelength{
-        "cwl-gaussian",         "cwl-lorentzian",          "cwl-pseudo-voigt",
-        "cwl-pseudo-voigt-berar-baldinozzi", "cwl-tch-pseudo-voigt", "cwl-tch-pseudo-voigt-fcj"};
+        "cwl_gaussian",         "cwl_lorentzian",          "cwl_pseudo_voigt",
+        "cwl_pseudo_voigt_berar_baldinozzi", "cwl_tch_pseudo_voigt", "cwl_tch_pseudo_voigt_fcj"};
     static const std::vector<std::string> time_of_flight{
-        "tof-jorgensen", "tof-jorgensen-von-dreele", "tof-pseudo-voigt"};
+        "tof_jorgensen", "tof_jorgensen_von_dreele", "tof_pseudo_voigt"};
     return mode == BeamModeEnum::CONSTANT_WAVELENGTH ? constant_wavelength : time_of_flight;
 }
 
@@ -90,7 +90,7 @@ std::vector<std::string> supported_peak_profiles(BeamModeEnum mode) {
 }
 
 std::string default_peak_profile(BeamModeEnum mode) {
-    return mode == BeamModeEnum::CONSTANT_WAVELENGTH ? "cwl-tch-pseudo-voigt" : "tof-jorgensen";
+    return mode == BeamModeEnum::CONSTANT_WAVELENGTH ? "cwl_tch_pseudo_voigt" : "tof_jorgensen";
 }
 
 std::vector<std::string> supported_absorption_families(BeamModeEnum mode) {

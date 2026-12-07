@@ -538,12 +538,12 @@ bool read_fits(const DataFileRead& read, const BraggPdExperiment& experiment);
 PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFileRead read, bool take_file_name);
 
 // Registration-live loader vocabulary (seam 20 / I15): the Python registration seam adds a new
-// `_peak.type` token here so the loader and selector accept it without a rebuild — crysta's
+// `_peak_profile.function` token here so the loader and selector accept it without a rebuild — crysta's
 // registry-built known_peak_types() pattern, mirrored. Idempotent; a shipped row is never
 // overwritten. `peak_type_known` is the selector's fail-closed query.
 void register_peak_type(const std::string& token, BeamModeEnum mode);
 bool peak_type_known(const std::string& token);
-// The beam mode of a known, implemented `_peak.type` token (empty for an unknown or reserved one),
+// The beam mode of a known, implemented `_peak_profile.function` token (empty for an unknown or reserved one),
 // and every registered token in the registry's order — the selector's supported-set query.
 std::optional<BeamModeEnum> peak_type_beam_mode(const std::string& token);
 std::vector<std::string> registered_peak_types();

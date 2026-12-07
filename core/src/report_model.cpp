@@ -768,8 +768,10 @@ ReportExperiment experiment_of(const BraggPdExperiment& experiment, const std::s
                                      ""});
             }
             add_fields(next.rows, listed.fields, rule);
-        } else if (listed.id == "peak") {
-            next.rows.push_back({label("peak.type"), option_label("peak.type", effective_peak_type(experiment)), ""});
+        } else if (listed.id == "peak_profile") {
+            next.rows.push_back({label("peak_profile.function"), option_label("peak_profile.function", effective_peak_type(experiment)), ""});
+            add_fields(next.rows, listed.fields, rule);
+        } else if (listed.id == "instrument_profile") {
             add_fields(next.rows, listed.fields, rule);
             add_fields(next.rows, listed.asymmetry, rule);
         } else if (listed.id == "background") {

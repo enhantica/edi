@@ -253,23 +253,23 @@ Bank bank_for(const BraggPdExperiment& experiment, std::size_t index) {
         }
     }
 
-    const auto peak = experiment.peak.type.value_or(tof ? "tof-jorgensen" : "cwl-tch-pseudo-voigt");
+    const auto peak = experiment.peak.type.value_or(tof ? "tof_jorgensen" : "cwl_tch_pseudo_voigt");
     int npr = 0;
     if (tof) {
-        if (peak == "tof-pseudo-voigt") {
+        if (peak == "tof_pseudo_voigt") {
             npr = 7;
-        } else if (peak == "tof-jorgensen" || peak == "tof-jorgensen-von-dreele") {
+        } else if (peak == "tof_jorgensen" || peak == "tof_jorgensen_von_dreele") {
             npr = 9;
         } else {
             unsupported(prefix + "peak profile " + peak);
         }
-    } else if (peak == "cwl-lorentzian") {
+    } else if (peak == "cwl_lorentzian") {
         npr = 1;
-    } else if (peak == "cwl-pseudo-voigt" || peak == "cwl-pseudo-voigt-berar-baldinozzi") {
+    } else if (peak == "cwl_pseudo_voigt" || peak == "cwl_pseudo_voigt_berar_baldinozzi") {
         npr = 5;
-    } else if (peak == "cwl-tch-pseudo-voigt" || peak == "cwl-tch-pseudo-voigt-fcj") {
+    } else if (peak == "cwl_tch_pseudo_voigt" || peak == "cwl_tch_pseudo_voigt_fcj") {
         npr = 7;
-    } else if (peak != "cwl-gaussian") {
+    } else if (peak != "cwl_gaussian") {
         unsupported(prefix + "peak profile " + peak);
     }
     const int job = simulation ? (tof ? -3 : xray ? 2 : 3) : (tof ? -1 : xray ? 0 : 1);
@@ -506,7 +506,7 @@ SizeModelLines size_model_lines(const Bank& bank, const Structure& structure, co
     // FullProf has a Uniaxial's platelet and needle; a spheroid is GSAS-II's. An Ellipsoid on FullProf's law is its
     // quadratic size, as the import reads it.
     const bool axial = model == "uniaxial" && broadening->axial_form.value() != "spheroid";
-    const bool quadratic = model == "ellipsoid" && broadening->ellipsoid_basis.value() == "quadratic";
+    const bool quadratic = model == "ellipsoid" && broadening->ellipsoid_basis.value() == "quadratic_hkl";
     if (model != "harmonic" && !axial && !quadratic) {
         unsupported("FullProf has no " + model + " size model (" + where + ")");
     }
@@ -650,7 +650,7 @@ const SampleBroadening* broadening_of(const Bank& bank, const Structure& structu
 
 bool quadratic_in(const Bank& bank, const Structure& structure) {
     const SampleBroadening* row = broadening_of(bank, structure);
-    return row != nullptr && row->size_model.value() == "ellipsoid" && row->ellipsoid_basis.value() == "quadratic";
+    return row != nullptr && row->size_model.value() == "ellipsoid" && row->ellipsoid_basis.value() == "quadratic_hkl";
 }
 
 bool stephens_in(const Bank& bank, const Structure& structure) {

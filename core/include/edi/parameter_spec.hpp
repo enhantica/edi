@@ -85,54 +85,54 @@ inline constexpr const char* kMagneticMode[] = {"_iso_magneticmode.value"};
 inline constexpr const char* kDisplaciveMode[] = {"_iso_displacivemode.value"};
 inline constexpr const char* kOccupancyMode[] = {"_iso_occupancymode.value"};
 inline constexpr const char* kStrainMode[] = {"_iso_strainmode.value"};
-inline constexpr const char* kRiseAlpha0[] = {"_peak.rise_alpha_0"};
+inline constexpr const char* kRiseAlpha0[] = {"_instrument_profile.rise_alpha_0"};
 inline constexpr const char* kRiseAlpha0Cif[] = {"_easydiffraction_peak.rise_alpha_0"};
-inline constexpr const char* kRiseAlpha1[] = {"_peak.rise_alpha_1"};
+inline constexpr const char* kRiseAlpha1[] = {"_instrument_profile.rise_alpha_1"};
 inline constexpr const char* kRiseAlpha1Cif[] = {"_easydiffraction_peak.rise_alpha_1"};
-inline constexpr const char* kDecayBeta0[] = {"_peak.decay_beta_0"};
+inline constexpr const char* kDecayBeta0[] = {"_instrument_profile.decay_beta_0"};
 inline constexpr const char* kDecayBeta0Cif[] = {"_easydiffraction_peak.decay_beta_0"};
-inline constexpr const char* kDecayBeta1[] = {"_peak.decay_beta_1"};
+inline constexpr const char* kDecayBeta1[] = {"_instrument_profile.decay_beta_1"};
 inline constexpr const char* kDecayBeta1Cif[] = {"_easydiffraction_peak.decay_beta_1"};
-inline constexpr const char* kGaussSigma0[] = {"_peak.broad_gauss_sigma_0"};
+inline constexpr const char* kGaussSigma0[] = {"_instrument_profile.broad_gauss_sigma_0"};
 inline constexpr const char* kGaussSigma0Cif[] = {"_easydiffraction_peak.broad_gauss_sigma_0"};
-inline constexpr const char* kGaussSigma1[] = {"_peak.broad_gauss_sigma_1"};
+inline constexpr const char* kGaussSigma1[] = {"_instrument_profile.broad_gauss_sigma_1"};
 inline constexpr const char* kGaussSigma1Cif[] = {"_easydiffraction_peak.broad_gauss_sigma_1"};
-inline constexpr const char* kGaussSigma2[] = {"_peak.broad_gauss_sigma_2"};
+inline constexpr const char* kGaussSigma2[] = {"_instrument_profile.broad_gauss_sigma_2"};
 inline constexpr const char* kGaussSigma2Cif[] = {"_easydiffraction_peak.broad_gauss_sigma_2"};
-inline constexpr const char* kLorentzGamma0[] = {"_peak.broad_lorentz_gamma_0"};
+inline constexpr const char* kLorentzGamma0[] = {"_instrument_profile.broad_lorentz_gamma_0"};
 inline constexpr const char* kLorentzGamma0Cif[] = {"_easydiffraction_peak.broad_lorentz_gamma_0"};
-inline constexpr const char* kLorentzGamma1[] = {"_peak.broad_lorentz_gamma_1"};
+inline constexpr const char* kLorentzGamma1[] = {"_instrument_profile.broad_lorentz_gamma_1"};
 inline constexpr const char* kLorentzGamma1Cif[] = {"_easydiffraction_peak.broad_lorentz_gamma_1"};
-inline constexpr const char* kLorentzGamma2[] = {"_peak.broad_lorentz_gamma_2"};
+inline constexpr const char* kLorentzGamma2[] = {"_instrument_profile.broad_lorentz_gamma_2"};
 inline constexpr const char* kLorentzGamma2Cif[] = {"_easydiffraction_peak.broad_lorentz_gamma_2"};
-inline constexpr const char* kGaussU[] = {"_peak.broad_gauss_u"};
+inline constexpr const char* kGaussU[] = {"_instrument_profile.broad_gauss_u"};
 inline constexpr const char* kGaussUCif[] = {"_easydiffraction_peak.broad_gauss_u"};
-inline constexpr const char* kGaussV[] = {"_peak.broad_gauss_v"};
+inline constexpr const char* kGaussV[] = {"_instrument_profile.broad_gauss_v"};
 inline constexpr const char* kGaussVCif[] = {"_easydiffraction_peak.broad_gauss_v"};
-inline constexpr const char* kGaussW[] = {"_peak.broad_gauss_w"};
+inline constexpr const char* kGaussW[] = {"_instrument_profile.broad_gauss_w"};
 inline constexpr const char* kGaussWCif[] = {"_easydiffraction_peak.broad_gauss_w"};
-inline constexpr const char* kLorentzX[] = {"_peak.broad_lorentz_x"};
+inline constexpr const char* kLorentzX[] = {"_instrument_profile.broad_lorentz_x"};
 inline constexpr const char* kLorentzXCif[] = {"_easydiffraction_peak.broad_lorentz_x"};
-inline constexpr const char* kLorentzY[] = {"_peak.broad_lorentz_y"};
+inline constexpr const char* kLorentzY[] = {"_instrument_profile.broad_lorentz_y"};
 inline constexpr const char* kLorentzYCif[] = {"_easydiffraction_peak.broad_lorentz_y"};
-inline constexpr const char* kLorentzZ[] = {"_peak.broad_lorentz_z"};
+inline constexpr const char* kLorentzZ[] = {"_instrument_profile.broad_lorentz_z"};
 inline constexpr const char* kLorentzZCif[] = {"_easydiffraction_peak.broad_lorentz_z"};
-inline constexpr const char* kMixingEta0[] = {"_peak.mixing_eta_0"};  // no upstream spelling
-inline constexpr const char* kMixingEta1[] = {"_peak.mixing_eta_1"};
-// The CW asymmetry coefficients, carried only by the declaring `_peak.type`.
-inline constexpr const char* kAsymFcj1[] = {"_peak.asym_fcj_1"};
+inline constexpr const char* kMixingEta0[] = {"_peak_profile.mixing_eta_0"};  // no upstream spelling
+inline constexpr const char* kMixingEta1[] = {"_peak_profile.mixing_eta_1"};
+// The CW asymmetry coefficients, carried only by the declaring `_peak_profile.function`.
+inline constexpr const char* kAsymFcj1[] = {"_instrument_profile.asym_fcj_sl"};
 inline constexpr const char* kAsymFcj1Cif[] = {"_easydiffraction_peak.asym_fcj_1"};
-inline constexpr const char* kAsymFcj2[] = {"_peak.asym_fcj_2"};
+inline constexpr const char* kAsymFcj2[] = {"_instrument_profile.asym_fcj_dl"};
 inline constexpr const char* kAsymFcj2Cif[] = {"_easydiffraction_peak.asym_fcj_2"};
-inline constexpr const char* kAsymBebaA0[] = {"_peak.asym_beba_a0"};
+inline constexpr const char* kAsymBebaA0[] = {"_instrument_profile.asym_bb_a0"};
 inline constexpr const char* kAsymBebaA0Cif[] = {"_easydiffraction_peak.asym_beba_a0"};
-inline constexpr const char* kAsymBebaB0[] = {"_peak.asym_beba_b0"};
+inline constexpr const char* kAsymBebaB0[] = {"_instrument_profile.asym_bb_b0"};
 inline constexpr const char* kAsymBebaB0Cif[] = {"_easydiffraction_peak.asym_beba_b0"};
-inline constexpr const char* kAsymBebaA1[] = {"_peak.asym_beba_a1"};
+inline constexpr const char* kAsymBebaA1[] = {"_instrument_profile.asym_bb_a1"};
 inline constexpr const char* kAsymBebaA1Cif[] = {"_easydiffraction_peak.asym_beba_a1"};
-inline constexpr const char* kAsymBebaB1[] = {"_peak.asym_beba_b1"};
+inline constexpr const char* kAsymBebaB1[] = {"_instrument_profile.asym_bb_b1"};
 inline constexpr const char* kAsymBebaB1Cif[] = {"_easydiffraction_peak.asym_beba_b1"};
-inline constexpr const char* kAsymBebaLimit[] = {"_peak.asym_beba_limit"};  // no upstream spelling
+inline constexpr const char* kAsymBebaLimit[] = {"_instrument_profile.asym_bb_limit"};  // no upstream spelling
 inline constexpr const char* kDtofOffset[] = {"_instrument.calib_d_to_tof_offset"};
 inline constexpr const char* kDtofOffsetCif[] = {"_instr.d_to_tof_offset"};
 inline constexpr const char* kDtofLinear[] = {"_instrument.calib_d_to_tof_linear"};
@@ -209,10 +209,10 @@ inline constexpr const char* kSampleBroadeningAngle3[] = {"_microstructure_shape
 inline constexpr const char* kSampleBroadeningSizeTau[] = {"_microstructure_shape.size_tau"};
 inline constexpr const char* kSampleBroadeningSizeMixing[] = {"_microstructure.size_mixing"};
 inline constexpr const char* kSampleBroadeningStrainMixing[] = {"_microstructure.strain_mixing"};
-inline constexpr const char* kSampleBroadeningGaussSize[] = {"_microstructure.broad_gauss_size"};
-inline constexpr const char* kSampleBroadeningGaussStrain[] = {"_microstructure.broad_gauss_strain"};
-inline constexpr const char* kSampleBroadeningLorentzSize[] = {"_microstructure.broad_lorentz_size"};
-inline constexpr const char* kSampleBroadeningLorentzStrain[] = {"_microstructure.broad_lorentz_strain"};
+inline constexpr const char* kSampleBroadeningGaussSize[] = {"_microstructure.size_gauss"};
+inline constexpr const char* kSampleBroadeningGaussStrain[] = {"_microstructure.strain_gauss"};
+inline constexpr const char* kSampleBroadeningLorentzSize[] = {"_microstructure.size_lorentz"};
+inline constexpr const char* kSampleBroadeningLorentzStrain[] = {"_microstructure.strain_lorentz"};
 inline constexpr const char* kSizeCoefficientValue[] = {"_microstructure_size_coefficient.value"};
 inline constexpr const char* kStrainCoefficientValue[] = {"_microstructure_strain_coefficient.value"};
 }  // namespace detail
@@ -263,40 +263,40 @@ inline const ParameterSpec iso_displacivemode_value{"iso_displacivemode", "value
 inline const ParameterSpec iso_occupancymode_value{"iso_occupancymode", "value", "none", kModeAmplitude, detail::kOccupancyMode, {}};
 inline const ParameterSpec iso_strainmode_value{"iso_strainmode", "value", "none", kModeAmplitude, detail::kStrainMode, {}};
 
-inline const ParameterSpec peak_rise_alpha_0{"peak", "rise_alpha_0", "microseconds", detail::kUnbounded, detail::kRiseAlpha0, detail::kRiseAlpha0Cif};
-inline const ParameterSpec peak_rise_alpha_1{"peak", "rise_alpha_1", "microseconds_per_angstrom", detail::kUnbounded, detail::kRiseAlpha1, detail::kRiseAlpha1Cif};
-inline const ParameterSpec peak_decay_beta_0{"peak", "decay_beta_0", "microseconds", detail::kUnbounded, detail::kDecayBeta0, detail::kDecayBeta0Cif};
-inline const ParameterSpec peak_decay_beta_1{"peak", "decay_beta_1", "microseconds_per_angstrom", detail::kUnbounded, detail::kDecayBeta1, detail::kDecayBeta1Cif};
-inline const ParameterSpec peak_broad_gauss_sigma_0{"peak", "broad_gauss_sigma_0", "microseconds_squared", detail::kUnbounded, detail::kGaussSigma0, detail::kGaussSigma0Cif};
-inline const ParameterSpec peak_broad_gauss_sigma_1{"peak", "broad_gauss_sigma_1", "microseconds_per_angstrom", detail::kUnbounded, detail::kGaussSigma1, detail::kGaussSigma1Cif};
-inline const ParameterSpec peak_broad_gauss_sigma_2{"peak", "broad_gauss_sigma_2", "microseconds_squared_per_angstrom_squared", detail::kUnbounded, detail::kGaussSigma2, detail::kGaussSigma2Cif};
-inline const ParameterSpec peak_broad_lorentz_gamma_0{"peak", "broad_lorentz_gamma_0", "microseconds", detail::kUnbounded, detail::kLorentzGamma0, detail::kLorentzGamma0Cif};
-inline const ParameterSpec peak_broad_lorentz_gamma_1{"peak", "broad_lorentz_gamma_1", "microseconds_per_angstrom", detail::kUnbounded, detail::kLorentzGamma1, detail::kLorentzGamma1Cif};
-inline const ParameterSpec peak_broad_lorentz_gamma_2{"peak", "broad_lorentz_gamma_2", "microseconds_squared_per_angstrom_squared", detail::kUnbounded, detail::kLorentzGamma2, detail::kLorentzGamma2Cif};
+inline const ParameterSpec peak_rise_alpha_0{"instrument_profile", "rise_alpha_0", "microseconds", detail::kUnbounded, detail::kRiseAlpha0, detail::kRiseAlpha0Cif};
+inline const ParameterSpec peak_rise_alpha_1{"instrument_profile", "rise_alpha_1", "microseconds_per_angstrom", detail::kUnbounded, detail::kRiseAlpha1, detail::kRiseAlpha1Cif};
+inline const ParameterSpec peak_decay_beta_0{"instrument_profile", "decay_beta_0", "microseconds", detail::kUnbounded, detail::kDecayBeta0, detail::kDecayBeta0Cif};
+inline const ParameterSpec peak_decay_beta_1{"instrument_profile", "decay_beta_1", "microseconds_per_angstrom", detail::kUnbounded, detail::kDecayBeta1, detail::kDecayBeta1Cif};
+inline const ParameterSpec peak_broad_gauss_sigma_0{"instrument_profile", "broad_gauss_sigma_0", "microseconds_squared", detail::kUnbounded, detail::kGaussSigma0, detail::kGaussSigma0Cif};
+inline const ParameterSpec peak_broad_gauss_sigma_1{"instrument_profile", "broad_gauss_sigma_1", "microseconds_per_angstrom", detail::kUnbounded, detail::kGaussSigma1, detail::kGaussSigma1Cif};
+inline const ParameterSpec peak_broad_gauss_sigma_2{"instrument_profile", "broad_gauss_sigma_2", "microseconds_squared_per_angstrom_squared", detail::kUnbounded, detail::kGaussSigma2, detail::kGaussSigma2Cif};
+inline const ParameterSpec peak_broad_lorentz_gamma_0{"instrument_profile", "broad_lorentz_gamma_0", "microseconds", detail::kUnbounded, detail::kLorentzGamma0, detail::kLorentzGamma0Cif};
+inline const ParameterSpec peak_broad_lorentz_gamma_1{"instrument_profile", "broad_lorentz_gamma_1", "microseconds_per_angstrom", detail::kUnbounded, detail::kLorentzGamma1, detail::kLorentzGamma1Cif};
+inline const ParameterSpec peak_broad_lorentz_gamma_2{"instrument_profile", "broad_lorentz_gamma_2", "microseconds_squared_per_angstrom_squared", detail::kUnbounded, detail::kLorentzGamma2, detail::kLorentzGamma2Cif};
 
-inline const ParameterSpec peak_broad_gauss_u{"peak", "broad_gauss_u", "degrees_squared", detail::kUnbounded, detail::kGaussU, detail::kGaussUCif};
-inline const ParameterSpec peak_broad_gauss_v{"peak", "broad_gauss_v", "degrees_squared", detail::kUnbounded, detail::kGaussV, detail::kGaussVCif};
-inline const ParameterSpec peak_broad_gauss_w{"peak", "broad_gauss_w", "degrees_squared", detail::kUnbounded, detail::kGaussW, detail::kGaussWCif};
-inline const ParameterSpec peak_broad_lorentz_x{"peak", "broad_lorentz_x", "degrees", detail::kUnbounded, detail::kLorentzX, detail::kLorentzXCif};
-inline const ParameterSpec peak_broad_lorentz_y{"peak", "broad_lorentz_y", "degrees", detail::kUnbounded, detail::kLorentzY, detail::kLorentzYCif};
-inline const ParameterSpec peak_broad_lorentz_z{"peak", "broad_lorentz_z", "degrees", detail::kUnbounded, detail::kLorentzZ, detail::kLorentzZCif};
+inline const ParameterSpec peak_broad_gauss_u{"instrument_profile", "broad_gauss_u", "degrees_squared", detail::kUnbounded, detail::kGaussU, detail::kGaussUCif};
+inline const ParameterSpec peak_broad_gauss_v{"instrument_profile", "broad_gauss_v", "degrees_squared", detail::kUnbounded, detail::kGaussV, detail::kGaussVCif};
+inline const ParameterSpec peak_broad_gauss_w{"instrument_profile", "broad_gauss_w", "degrees_squared", detail::kUnbounded, detail::kGaussW, detail::kGaussWCif};
+inline const ParameterSpec peak_broad_lorentz_x{"instrument_profile", "broad_lorentz_x", "degrees", detail::kUnbounded, detail::kLorentzX, detail::kLorentzXCif};
+inline const ParameterSpec peak_broad_lorentz_y{"instrument_profile", "broad_lorentz_y", "degrees", detail::kUnbounded, detail::kLorentzY, detail::kLorentzYCif};
+inline const ParameterSpec peak_broad_lorentz_z{"instrument_profile", "broad_lorentz_z", "degrees", detail::kUnbounded, detail::kLorentzZ, detail::kLorentzZCif};
 
 // The pseudo-Voigt mixing eta = eta_0 + eta_1 2theta, 2theta in degrees (FullProf Eta0 and X of
 // Npr 5). No diffraction-lib counterpart.
-inline const ParameterSpec peak_mixing_eta_0{"peak", "mixing_eta_0", "none", detail::kUnbounded, detail::kMixingEta0, {}};
-inline const ParameterSpec peak_mixing_eta_1{"peak", "mixing_eta_1", "none", detail::kUnbounded, detail::kMixingEta1, {}};
+inline const ParameterSpec peak_mixing_eta_0{"peak_profile", "mixing_eta_0", "none", detail::kUnbounded, detail::kMixingEta0, {}};
+inline const ParameterSpec peak_mixing_eta_1{"peak_profile", "mixing_eta_1", "none", detail::kUnbounded, detail::kMixingEta1, {}};
 
 // Diffraction-lib's FcjAsymmetryMixin and BerarBaldinozziAsymmetryMixin, verbatim.
-inline const ParameterSpec peak_asym_fcj_1{"peak", "asym_fcj_1", "none", detail::kUnbounded, detail::kAsymFcj1, detail::kAsymFcj1Cif};
-inline const ParameterSpec peak_asym_fcj_2{"peak", "asym_fcj_2", "none", detail::kUnbounded, detail::kAsymFcj2, detail::kAsymFcj2Cif};
-inline const ParameterSpec peak_asym_beba_a0{"peak", "asym_beba_a0", "none", detail::kUnbounded, detail::kAsymBebaA0, detail::kAsymBebaA0Cif};
-inline const ParameterSpec peak_asym_beba_b0{"peak", "asym_beba_b0", "none", detail::kUnbounded, detail::kAsymBebaB0, detail::kAsymBebaB0Cif};
-inline const ParameterSpec peak_asym_beba_a1{"peak", "asym_beba_a1", "none", detail::kUnbounded, detail::kAsymBebaA1, detail::kAsymBebaA1Cif};
-inline const ParameterSpec peak_asym_beba_b1{"peak", "asym_beba_b1", "none", detail::kUnbounded, detail::kAsymBebaB1, detail::kAsymBebaB1Cif};
+inline const ParameterSpec peak_asym_fcj_1{"instrument_profile", "asym_fcj_sl", "none", detail::kUnbounded, detail::kAsymFcj1, detail::kAsymFcj1Cif};
+inline const ParameterSpec peak_asym_fcj_2{"instrument_profile", "asym_fcj_dl", "none", detail::kUnbounded, detail::kAsymFcj2, detail::kAsymFcj2Cif};
+inline const ParameterSpec peak_asym_beba_a0{"instrument_profile", "asym_bb_a0", "none", detail::kUnbounded, detail::kAsymBebaA0, detail::kAsymBebaA0Cif};
+inline const ParameterSpec peak_asym_beba_b0{"instrument_profile", "asym_bb_b0", "none", detail::kUnbounded, detail::kAsymBebaB0, detail::kAsymBebaB0Cif};
+inline const ParameterSpec peak_asym_beba_a1{"instrument_profile", "asym_bb_a1", "none", detail::kUnbounded, detail::kAsymBebaA1, detail::kAsymBebaA1Cif};
+inline const ParameterSpec peak_asym_beba_b1{"instrument_profile", "asym_bb_b1", "none", detail::kUnbounded, detail::kAsymBebaB1, detail::kAsymBebaB1Cif};
 
 // FullProf's AsyLim — reflections at or above it get no Berar-Baldinozzi correction; default
 // 180. No diffraction-lib counterpart (register row D62).
-inline const ParameterSpec peak_asym_beba_limit{"peak", "asym_beba_limit", "degrees", ParameterRange{0.0, 180.0}, detail::kAsymBebaLimit, {}};
+inline const ParameterSpec peak_asym_beba_limit{"instrument_profile", "asym_bb_limit", "degrees", ParameterRange{0.0, 180.0}, detail::kAsymBebaLimit, {}};
 
 inline const ParameterSpec instrument_d_to_tof_offset{"instrument", "calib_d_to_tof_offset", "microseconds", detail::kUnbounded, detail::kDtofOffset, detail::kDtofOffsetCif};
 inline const ParameterSpec instrument_d_to_tof_linear{"instrument", "calib_d_to_tof_linear", "microseconds_per_angstrom", detail::kUnbounded, detail::kDtofLinear, detail::kDtofLinearCif};
@@ -382,10 +382,10 @@ inline const ParameterSpec sample_broadening_angle_3{"microstructure_shape", "an
 inline const ParameterSpec sample_broadening_size_tau{"microstructure_shape", "size_tau", "dimensionless", {1.0, detail::kInf}, detail::kSampleBroadeningSizeTau, {}};
 inline const ParameterSpec sample_broadening_size_mixing{"microstructure", "size_mixing", "dimensionless", {0.0, 1.0}, detail::kSampleBroadeningSizeMixing, {}};
 inline const ParameterSpec sample_broadening_strain_mixing{"microstructure", "strain_mixing", "dimensionless", {0.0, 1.0}, detail::kSampleBroadeningStrainMixing, {}};
-inline const ParameterSpec sample_broadening_broad_gauss_size{"microstructure", "broad_gauss_size", "microseconds_squared_per_angstrom_squared", detail::kUnbounded, detail::kSampleBroadeningGaussSize, {}};
-inline const ParameterSpec sample_broadening_broad_gauss_strain{"microstructure", "broad_gauss_strain", "microseconds_per_angstrom", detail::kUnbounded, detail::kSampleBroadeningGaussStrain, {}};
-inline const ParameterSpec sample_broadening_broad_lorentz_size{"microstructure", "broad_lorentz_size", "microseconds_squared_per_angstrom_squared", detail::kUnbounded, detail::kSampleBroadeningLorentzSize, {}};
-inline const ParameterSpec sample_broadening_broad_lorentz_strain{"microstructure", "broad_lorentz_strain", "microseconds_per_angstrom", detail::kUnbounded, detail::kSampleBroadeningLorentzStrain, {}};
+inline const ParameterSpec sample_broadening_broad_gauss_size{"microstructure", "size_gauss", "microseconds_squared_per_angstrom_squared", detail::kUnbounded, detail::kSampleBroadeningGaussSize, {}};
+inline const ParameterSpec sample_broadening_broad_gauss_strain{"microstructure", "strain_gauss", "microseconds_per_angstrom", detail::kUnbounded, detail::kSampleBroadeningGaussStrain, {}};
+inline const ParameterSpec sample_broadening_broad_lorentz_size{"microstructure", "size_lorentz", "microseconds_squared_per_angstrom_squared", detail::kUnbounded, detail::kSampleBroadeningLorentzSize, {}};
+inline const ParameterSpec sample_broadening_broad_lorentz_strain{"microstructure", "strain_lorentz", "microseconds_per_angstrom", detail::kUnbounded, detail::kSampleBroadeningLorentzStrain, {}};
 inline const ParameterSpec size_coefficient_value{"microstructure_size_coefficient", "value", "dimensionless", detail::kUnbounded, detail::kSizeCoefficientValue, {}};
 inline const ParameterSpec strain_coefficient_value{"microstructure_strain_coefficient", "value", "dimensionless", detail::kUnbounded, detail::kStrainCoefficientValue, {}};
 

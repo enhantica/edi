@@ -963,7 +963,7 @@
           "member": "SampleBroadening::ellipsoid_basis",
           "type": "detail::WrittenText",
           "items": [
-            "ellipsoid_basis"
+            "size_ellipsoid_form"
           ],
           "storage": [
             "crysta::Column<std::string>"
@@ -973,7 +973,7 @@
           "member": "SampleBroadening::axial_form",
           "type": "detail::WrittenText",
           "items": [
-            "axial_form"
+            "size_axial_form"
           ],
           "storage": [
             "crysta::Column<std::string>"
@@ -983,7 +983,7 @@
           "member": "SampleBroadening::axis_h",
           "type": "detail::Written<int>",
           "items": [
-            "axis_h"
+            "size_index_h"
           ],
           "storage": [
             "crysta::Column<int>"
@@ -993,7 +993,7 @@
           "member": "SampleBroadening::axis_k",
           "type": "detail::Written<int>",
           "items": [
-            "axis_k"
+            "size_index_k"
           ],
           "storage": [
             "crysta::Column<int>"
@@ -1003,7 +1003,7 @@
           "member": "SampleBroadening::axis_l",
           "type": "detail::Written<int>",
           "items": [
-            "axis_l"
+            "size_index_l"
           ],
           "storage": [
             "crysta::Column<int>"
@@ -1051,7 +1051,7 @@
           "member": "SampleBroadening::broad_gauss_size",
           "type": "Parameter",
           "items": [
-            "broad_gauss_size"
+            "size_gauss"
           ],
           "storage": [
             "value: crysta::Column<double>",
@@ -1065,7 +1065,7 @@
           "member": "SampleBroadening::broad_gauss_strain",
           "type": "Parameter",
           "items": [
-            "broad_gauss_strain"
+            "strain_gauss"
           ],
           "storage": [
             "value: crysta::Column<double>",
@@ -1079,7 +1079,7 @@
           "member": "SampleBroadening::broad_lorentz_size",
           "type": "Parameter",
           "items": [
-            "broad_lorentz_size"
+            "size_lorentz"
           ],
           "storage": [
             "value: crysta::Column<double>",
@@ -1093,7 +1093,7 @@
           "member": "SampleBroadening::broad_lorentz_strain",
           "type": "Parameter",
           "items": [
-            "broad_lorentz_strain"
+            "strain_lorentz"
           ],
           "storage": [
             "value: crysta::Column<double>",
@@ -1267,7 +1267,7 @@
           "member": "SizeCoefficient::label",
           "type": "detail::WrittenText",
           "items": [
-            "label"
+            "basis_label"
           ],
           "storage": [
             "crysta::Column<std::string>"
@@ -1316,7 +1316,7 @@
           "member": "StrainCoefficient::label",
           "type": "detail::WrittenText",
           "items": [
-            "label"
+            "basis_label"
           ],
           "storage": [
             "crysta::Column<std::string>"
@@ -1923,23 +1923,44 @@
       "owner": "ExperimentBase"
     },
     {
-      "name": "_peak",
+      "name": "_peak_profile",
       "form": "one row",
       "columns": [
         {
           "member": "PeakBase::type",
           "type": "std::optional<std::string>",
           "items": [
-            "type"
+            "function"
           ]
         },
         {
           "member": "PeakBase::cutoff_fwhm",
           "type": "double",
           "items": [
-            "cutoff_fwhm"
+            "cutoff_widths"
           ]
         },
+        {
+          "member": "PeakBase::mixing_eta_0",
+          "type": "OptionalParameter",
+          "items": [
+            "mixing_eta_0"
+          ]
+        },
+        {
+          "member": "PeakBase::mixing_eta_1",
+          "type": "OptionalParameter",
+          "items": [
+            "mixing_eta_1"
+          ]
+        }
+      ],
+      "owner": "PeakBase"
+    },
+    {
+      "name": "_instrument_profile",
+      "form": "one row",
+      "columns": [
         {
           "member": "PeakBase::rise_alpha_0",
           "type": "Parameter",
@@ -2053,66 +2074,52 @@
           ]
         },
         {
-          "member": "PeakBase::mixing_eta_0",
-          "type": "OptionalParameter",
-          "items": [
-            "mixing_eta_0"
-          ]
-        },
-        {
-          "member": "PeakBase::mixing_eta_1",
-          "type": "OptionalParameter",
-          "items": [
-            "mixing_eta_1"
-          ]
-        },
-        {
           "member": "PeakBase::asym_fcj_1",
           "type": "OptionalParameter",
           "items": [
-            "asym_fcj_1"
+            "asym_fcj_sl"
           ]
         },
         {
           "member": "PeakBase::asym_fcj_2",
           "type": "OptionalParameter",
           "items": [
-            "asym_fcj_2"
+            "asym_fcj_dl"
           ]
         },
         {
           "member": "PeakBase::asym_beba_a0",
           "type": "OptionalParameter",
           "items": [
-            "asym_beba_a0"
+            "asym_bb_a0"
           ]
         },
         {
           "member": "PeakBase::asym_beba_b0",
           "type": "OptionalParameter",
           "items": [
-            "asym_beba_b0"
+            "asym_bb_b0"
           ]
         },
         {
           "member": "PeakBase::asym_beba_a1",
           "type": "OptionalParameter",
           "items": [
-            "asym_beba_a1"
+            "asym_bb_a1"
           ]
         },
         {
           "member": "PeakBase::asym_beba_b1",
           "type": "OptionalParameter",
           "items": [
-            "asym_beba_b1"
+            "asym_bb_b1"
           ]
         },
         {
           "member": "PeakBase::asym_beba_limit",
           "type": "OptionalParameter",
           "items": [
-            "asym_beba_limit"
+            "asym_bb_limit"
           ]
         }
       ],
@@ -5264,137 +5271,137 @@
     {
       "member": "PeakBase::type",
       "type": "std::optional<std::string>",
-      "category": "_peak"
+      "category": "_peak_profile"
     },
     {
       "member": "PeakBase::cutoff_fwhm",
       "type": "double",
-      "category": "_peak"
+      "category": "_peak_profile"
     },
     {
       "member": "PeakBase::rise_alpha_0",
       "type": "Parameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::rise_alpha_1",
       "type": "Parameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::decay_beta_0",
       "type": "Parameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::decay_beta_1",
       "type": "Parameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::broad_gauss_sigma_0",
       "type": "Parameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::broad_gauss_sigma_1",
       "type": "Parameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::broad_gauss_sigma_2",
       "type": "Parameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::broad_lorentz_gamma_0",
       "type": "Parameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::broad_lorentz_gamma_1",
       "type": "Parameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::broad_lorentz_gamma_2",
       "type": "Parameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::broad_gauss_u",
       "type": "OptionalParameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::broad_gauss_v",
       "type": "OptionalParameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::broad_gauss_w",
       "type": "OptionalParameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::broad_lorentz_x",
       "type": "OptionalParameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::broad_lorentz_y",
       "type": "OptionalParameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::broad_lorentz_z",
       "type": "OptionalParameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::mixing_eta_0",
       "type": "OptionalParameter",
-      "category": "_peak"
+      "category": "_peak_profile"
     },
     {
       "member": "PeakBase::mixing_eta_1",
       "type": "OptionalParameter",
-      "category": "_peak"
+      "category": "_peak_profile"
     },
     {
       "member": "PeakBase::asym_fcj_1",
       "type": "OptionalParameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::asym_fcj_2",
       "type": "OptionalParameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::asym_beba_a0",
       "type": "OptionalParameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::asym_beba_b0",
       "type": "OptionalParameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::asym_beba_a1",
       "type": "OptionalParameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::asym_beba_b1",
       "type": "OptionalParameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::asym_beba_limit",
       "type": "OptionalParameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::row",
@@ -6252,7 +6259,8 @@
       "member": "ExperimentBase::peak",
       "type": "PeakBase",
       "holds": [
-        "_peak"
+        "_peak_profile",
+        "_instrument_profile"
       ]
     },
     {
@@ -7757,7 +7765,7 @@
       "_extinction"
     ],
     "_easydiffraction_peak": [
-      "_peak"
+      "_instrument_profile"
     ],
     "_easydiffraction_pref_orient": [
       "_preferred_orientation"
@@ -7828,6 +7836,9 @@
     "_instrument": [
       "_instrument"
     ],
+    "_instrument_profile": [
+      "_instrument_profile"
+    ],
     "_iso_displacivemode": [
       "_iso_displacivemode"
     ],
@@ -7888,8 +7899,8 @@
     "_pd_pref_orient_March_Dollase": [
       "_preferred_orientation"
     ],
-    "_peak": [
-      "_peak"
+    "_peak_profile": [
+      "_peak_profile"
     ],
     "_pref_orient": [
       "_preferred_orientation"

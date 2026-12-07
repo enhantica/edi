@@ -8,6 +8,8 @@
 // than a parity to prove.
 
 #include "edi/io.hpp"
+#include "crysta/dictionary_items.hpp"
+#include "crysta/project_spelling.hpp"
 #include "edi/data_load.hpp"
 
 #include "edi/project_import.hpp"
@@ -475,6 +477,13 @@ Block parse_block(const std::string& text, const std::string& where, bool requir
                   bool every_name = false) {
     const std::vector<Token> tokens = tokenize(text, where);
     Block block;
+    int version = 0;
+    for (std::size_t n = 0; n + 1 < tokens.size(); ++n) {
+        if (is_tag(tokens[n]) && tokens[n].text == "_edi.schema_version" && !is_control(tokens[n + 1])) {
+            version = crysta::experiment_schema_version(tokens[n + 1].text);
+            break;
+        }
+    }
     // Only a text with an `_iso_` name keeps itself (read_magnetic hands it to crysta).
     static constexpr std::string_view kIso = "_iso_";
     if (std::search(text.begin(), text.end(), kIso.begin(), kIso.end(), [](char a, char b) {
@@ -484,8 +493,13 @@ Block parse_block(const std::string& text, const std::string& where, bool requir
     }
     // The spelling each item was first given in, and a single item's value, by its lowercase current name.
     std::map<std::string, std::pair<std::string, std::optional<std::string>>> given;
-    const auto current = [&where, &given, every_name](const std::string& tag, const std::optional<std::string>& value) {
-        std::string name = detail::current_edi_name(tag, every_name);
+    const auto current = [&where, &given, every_name, version](const std::string& tag, const std::optional<std::string>& value) {
+        const std::string_view moved = crysta::project_item_name(tag, version);
+        if (moved == tag && crysta::project_item_is_legacy(tag) && version != 0) {
+            fail_schema(where, "legacy-item-outside-version",
+                        tag + " is not a name in experiment schema " + std::to_string(version));
+        }
+        std::string name = moved != tag ? std::string(moved) : detail::current_edi_name(tag, every_name);
         std::string key = name;
         std::ranges::transform(key, key.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         const auto [first, added] = given.emplace(std::move(key), std::pair{tag, value});
@@ -494,6 +508,9 @@ Block parse_block(const std::string& text, const std::string& where, bool requir
             fail_syntax(where, "both-spellings", "a block carries both " + first->second.first + " and " + tag + ", one item");
         }
         return name;
+    };
+    const auto current_value = [version](const std::string& tag, const std::string& value) {
+        return std::string(crysta::project_value(tag, value, version));
     };
     bool have_data = false;
     std::size_t index = 0;
@@ -544,6 +561,13 @@ Block parse_block(const std::string& text, const std::string& where, bool requir
                 }
                 rows.push_back(std::move(row));
             }
+            for (std::size_t column = 0; column < tags.size(); ++column) {
+                if (tags[column] == "_microstructure.size_ellipsoid_form") {
+                    for (auto& row : rows) {
+                        row[column] = current_value(tags[column], row[column]);
+                    }
+                }
+            }
             block.loops.emplace_back(std::move(tags), std::move(rows), where);
             block.loops.back().bare_markers = std::move(bare);
             block.loops.back().quoted_empty = std::move(quoted_empty);
@@ -556,7 +580,7 @@ Block parse_block(const std::string& text, const std::string& where, bool requir
             if (is_bare_marker(tokens[index + 1])) {
                 block.bare_markers.insert(tag);
             }
-            block.items.emplace_back(tag, tokens[index + 1].text);
+            block.items.emplace_back(tag, current_value(tag, tokens[index + 1].text));
             index += 2;
         } else {
             fail_syntax(where, "unexpected-token",
@@ -754,19 +778,10 @@ std::optional<Parameter> find_spec_parameter(const Block& block, const Parameter
 
 void require_edi_schema(const Block& block, const std::string& where) {
     const std::string& version = block.require("_edi.schema_version", where);
-    // Schema 2 is the vocabulary epoch — the four renamed `_peak.*` TOF size/strain tags and
-    // the typed `_experiment_type.*` axes. A v1 file fails here with one clear message rather
-    // than a tag-by-tag trickle. Schema 3 adds the _fit_parameter start-state loop and the
-    // _scattering_length structure loop; schema-2 files stay readable (additive,
-    // presence-tracked). Schema 4 is an experiment file crysta saved with its computed `_data`
-    // columns, `_refln` and their provenance. Those are crysta's to trust: edi reads the file's
-    // inputs as before, carries `_refln` read-only, and takes computed values only from a
-    // calculation. Schema 5 is every experiment file crysta now writes (ADR-0129): its TCH X and Y are
-    // instrument terms, never an older file's sample terms.
-    if (version != "2" && version != "3" && version != "4" && version != "5") {
+    if (crysta::experiment_schema_version(version) == 0) {
         fail_schema(where, "unsupported-schema-version",
                     "unsupported _edi.schema_version '" + version +
-                        "' (this build reads schema 2 to 5)");
+                        "' (this build reads experiment schemas 1 to 6)");
     }
 }
 
@@ -810,7 +825,7 @@ std::vector<ExcludedRegionText> excluded_region_rows(const Block& block, const s
 
 // The reference's unknown-tag rule is TWO-SIDED, and edi mirrors both halves:
 //   * a tag in a dictionary-covered category that is not a known tag  -> ERROR (a typo like
-//     `_peak.not_a_real_tag` must not load silently, which is what edi did);
+//     `_instrument_profile.not_a_real_tag` must not load silently, which is what edi did);
 //   * a tag in an unmodelled category (`_data`, `_diffrn`, `_experiment_type`, `_geom`,
 //     `_space_group`, `_edi`, `_joint_fit`, `_fitting_mode`, `_excluded_region`) -> IGNORED.
 // Rejecting the second group would make edi stricter than the reference and refuse projects it
@@ -825,7 +840,7 @@ const std::set<std::string>& covered_categories() {
                                                   "extinction",
                                                   "cell",       "data_range",       "experiment_type",
                                                   "instrument",  "linked_structure",
-                                                  "fit_parameter", "peak", "preferred_orientation",
+                                                  "fit_parameter", "peak_profile", "instrument_profile", "preferred_orientation",
                                                   "microstructure", "microstructure_shape", "microstructure_size_coefficient",
                                                   "microstructure_strain_coefficient",
                                                   "scattering_length", "scattering_source", "structure",
@@ -902,20 +917,20 @@ const std::set<std::string>& known_covered_tags() {
         // _microstructure, _microstructure_shape and the coefficient loops (ADR-0129); the
         // crystallite columns are derived values crysta writes and are never read back.
         "_microstructure.structure_id", "_microstructure_shape.structure_id", "_microstructure.size_model", "_microstructure_shape.shape",
-        "_microstructure_shape.shape_axis", "_microstructure.ellipsoid_basis",
-        "_microstructure.axial_form", "_microstructure.axis_h", "_microstructure.axis_k",
-        "_microstructure.axis_l", "_microstructure_shape.length_1", "_microstructure_shape.length_2",
+        "_microstructure_shape.shape_axis", "_microstructure.size_ellipsoid_form",
+        "_microstructure.size_axial_form", "_microstructure.size_index_h", "_microstructure.size_index_k",
+        "_microstructure.size_index_l", "_microstructure_shape.length_1", "_microstructure_shape.length_2",
         "_microstructure_shape.length_3", "_microstructure_shape.angle_1", "_microstructure_shape.angle_2",
         "_microstructure_shape.angle_3", "_microstructure_shape.size_tau", "_microstructure.size_mixing",
         "_microstructure.strain_model", "_microstructure.strain_mixing",
-        "_microstructure.broad_gauss_size", "_microstructure.broad_gauss_strain",
-        "_microstructure.broad_lorentz_size", "_microstructure.broad_lorentz_strain",
+        "_microstructure.size_gauss", "_microstructure.strain_gauss",
+        "_microstructure.size_lorentz", "_microstructure.strain_lorentz",
         "_microstructure_shape.crystallite_volume", "_microstructure_shape.crystallite_diameter",
         "_microstructure_shape.crystallite_lvol_1", "_microstructure_shape.crystallite_larea_1",
         "_microstructure_shape.crystallite_lvol_2", "_microstructure_shape.crystallite_larea_2",
         "_microstructure_shape.crystallite_lvol_3", "_microstructure_shape.crystallite_larea_3",
-        "_microstructure_size_coefficient.structure_id", "_microstructure_size_coefficient.label", "_microstructure_size_coefficient.value",
-        "_microstructure_strain_coefficient.structure_id", "_microstructure_strain_coefficient.label", "_microstructure_strain_coefficient.value",
+        "_microstructure_size_coefficient.structure_id", "_microstructure_size_coefficient.basis_label", "_microstructure_size_coefficient.value",
+        "_microstructure_strain_coefficient.structure_id", "_microstructure_strain_coefficient.basis_label", "_microstructure_strain_coefficient.value",
         // _scattering_source (the X-ray source selectors;,
         // crysta: the neutron one)
         "_scattering_source.neutron_scattering_length",
@@ -937,17 +952,17 @@ const std::set<std::string>& known_covered_tags() {
         "_special_reflection.index_l", "_special_reflection.broad_gauss_sigma_0",
         "_special_reflection.broad_lorentz_gamma_0", "_special_reflection.calib_d_to_tof_offset",
         // _peak
-        "_peak.broad_gauss_sigma_0", "_peak.broad_gauss_sigma_1", "_peak.broad_gauss_sigma_2",
-        "_peak.broad_gauss_size", "_peak.broad_gauss_strain", "_peak.broad_gauss_u",
-        "_peak.broad_gauss_v", "_peak.broad_gauss_w", "_peak.broad_lorentz_gamma_0",
-        "_peak.broad_lorentz_gamma_1", "_peak.broad_lorentz_gamma_2", "_peak.broad_lorentz_size",
-        "_peak.broad_lorentz_strain", "_peak.broad_lorentz_x", "_peak.broad_lorentz_y",
-        "_peak.broad_lorentz_z", "_peak.mixing_eta_0", "_peak.mixing_eta_1", "_peak.cutoff_fwhm", "_peak.decay_beta_0", "_peak.decay_beta_1", "_peak.rise_alpha_0",
-        "_peak.rise_alpha_1", "_peak.type",
+        "_instrument_profile.broad_gauss_sigma_0", "_instrument_profile.broad_gauss_sigma_1", "_instrument_profile.broad_gauss_sigma_2",
+        "_microstructure.size_gauss", "_microstructure.strain_gauss", "_instrument_profile.broad_gauss_u",
+        "_instrument_profile.broad_gauss_v", "_instrument_profile.broad_gauss_w", "_instrument_profile.broad_lorentz_gamma_0",
+        "_instrument_profile.broad_lorentz_gamma_1", "_instrument_profile.broad_lorentz_gamma_2", "_microstructure.size_lorentz",
+        "_microstructure.strain_lorentz", "_instrument_profile.broad_lorentz_x", "_instrument_profile.broad_lorentz_y",
+        "_instrument_profile.broad_lorentz_z", "_peak_profile.mixing_eta_0", "_peak_profile.mixing_eta_1", "_peak_profile.cutoff_widths", "_instrument_profile.decay_beta_0", "_instrument_profile.decay_beta_1", "_instrument_profile.rise_alpha_0",
+        "_instrument_profile.rise_alpha_1", "_peak_profile.function",
         // The CW asymmetry coefficients (read only on the rung that carries them).
-        "_peak.asym_beba_a0", "_peak.asym_beba_a1", "_peak.asym_beba_b0", "_peak.asym_beba_b1",
-        "_peak.asym_beba_limit",
-        "_peak.asym_fcj_1", "_peak.asym_fcj_2",
+        "_instrument_profile.asym_bb_a0", "_instrument_profile.asym_bb_a1", "_instrument_profile.asym_bb_b0", "_instrument_profile.asym_bb_b1",
+        "_instrument_profile.asym_bb_limit",
+        "_instrument_profile.asym_fcj_sl", "_instrument_profile.asym_fcj_dl",
     };
     return tags;
 }
@@ -1555,7 +1570,7 @@ bool block_has_tag(const Block& block, const std::string& tag) {
 }
 
 // The three Jorgensen-von-Dreele Lorentzian coefficients, required on a
-// `tof-jorgensen-von-dreele` experiment (a truncated JvD block must fail closed rather than
+// `tof_jorgensen_von_dreele` experiment (a truncated JvD block must fail closed rather than
 // silently refine a zeroed Lorentzian). Order matches the write order and crysta's peak[7..9].
 // Tag spellings sourced from the spec table: changing a spec's canonical edi name moves the
 // serialized contract with it, here as everywhere.
@@ -1565,7 +1580,7 @@ const std::array<const char*, 3> kLorentzTags{{spec::peak_broad_lorentz_gamma_0.
 // An older file's experiment-level size and strain terms (ADR-0129), read into every
 // linked phase's sample-broadening row.
 const std::array<const char*, 4> kLegacyIsotropicTags{
-    {"_peak.broad_gauss_size", "_peak.broad_gauss_strain", "_peak.broad_lorentz_size", "_peak.broad_lorentz_strain"}};
+    {"_microstructure.size_gauss", "_microstructure.strain_gauss", "_microstructure.size_lorentz", "_microstructure.strain_lorentz"}};
 std::array<Parameter SampleBroadening::*, 4> isotropic_members();
 
 // Per experiment, the older `_peak` terms its file declared that now are every linked phase's copies: each older term
@@ -1574,12 +1589,15 @@ std::array<Parameter SampleBroadening::*, 4> isotropic_members();
 using LegacyTerms = std::map<std::string, std::vector<std::pair<std::string, std::string>>>;
 
 // The legacy terms of an older time-of-flight file's experiment-level size and strain terms.
-std::vector<std::pair<std::string, std::string>> legacy_isotropic_terms() {
-    std::vector<std::pair<std::string, std::string>> out;
-    for (const char* term : {"broad_gauss_size", "broad_gauss_strain", "broad_lorentz_size", "broad_lorentz_strain"}) {
-        out.emplace_back(term, term);
+std::vector<std::pair<std::string, std::string>> legacy_isotropic_terms(int version) {
+    std::vector<std::pair<std::string, std::string>> terms;
+    for (const crysta::ProjectItemMove& move : crysta::project_item_moves) {
+        if (version >= move.first && version <= move.last && move.to.starts_with("_microstructure.")) {
+            terms.emplace_back(move.from.substr(move.from.find('.') + 1),
+                               move.to.substr(move.to.find('.') + 1));
+        }
     }
-    return out;
+    return terms;
 }
 
 // The TCH X and Y reading `block` moved into the phases: set in the file, and 0 and fixed after reading.
@@ -1587,14 +1605,15 @@ std::vector<std::pair<std::string, std::string>> moved_tch_terms(const Block& bl
                                                                  const std::string& where) {
     std::vector<std::pair<std::string, std::string>> out;
     const std::array<std::tuple<const char*, const OptionalParameter*, const char*>, 2> kinds{{
-        {"broad_lorentz_x", &experiment.peak.broad_lorentz_x, "broad_lorentz_strain"},
-        {"broad_lorentz_y", &experiment.peak.broad_lorentz_y, "broad_lorentz_size"},
+        {"broad_lorentz_x", &experiment.peak.broad_lorentz_x, "strain_lorentz"},
+        {"broad_lorentz_y", &experiment.peak.broad_lorentz_y, "size_lorentz"},
     }};
-    if (block.loop_with(detail::microstructure_structure_id_tag()) != nullptr) {
-        return out;  // a current file: nothing moved
+    if (crysta::experiment_schema_version(block.require("_edi.schema_version", where)) >= 5 ||
+        block.loop_with(detail::microstructure_structure_id_tag()) != nullptr) {
+        return out;
     }
     for (const auto& [old_name, now, new_name] : kinds) {
-        const std::string* token = block.find(std::string("_peak.") + old_name);
+        const std::string* token = block.find(std::string("_instrument_profile.") + old_name);
         if (token == nullptr || !*now || (*now)->value.get() != 0. || (*now)->free.get()) continue;
         const Parameter declared = parse_parameter(*token, where);
         if (declared.value.get() != 0. || declared.free.get()) out.emplace_back(old_name, new_name);
@@ -1635,9 +1654,13 @@ std::map<std::string, std::string> legacy_isotropic_names(const Project& project
     return out;
 }
 
-std::string current_name(const std::map<std::string, std::string>& legacy, const std::string& name) {
-    const auto found = legacy.find(name);
-    return found == legacy.end() ? name : found->second;
+std::string current_name(const std::map<std::string, std::string>& legacy,
+                         const std::map<std::string, int>& versions, const std::string& name) {
+    if (const auto found = legacy.find(name); found != legacy.end()) {
+        return found->second;
+    }
+    const auto version = versions.find(name.substr(0, name.find('.')));
+    return version == versions.end() ? name : crysta::project_parameter_reference(name, version->second);
 }
 
 // ADR-0129, after the analysis is read: an older experiment's term, now every linked phase's copy, is one
@@ -1658,7 +1681,7 @@ void group_legacy_isotropic(Project& project, const LegacyTerms& legacy) {
         // The lead phase first: its copies carry the older names, the others follow it.
         const LinkedStructure& lead = lead_link(*experiment);
         const bool follower_only_jvd = &lead != experiment->linked_structures.front().get() &&
-                                       experiment->peak.type == "tof-jorgensen-von-dreele";
+                                       experiment->peak.type == "tof_jorgensen_von_dreele";
         std::vector<std::string> entries{datablock_key(lead.structure_id.value(), "structure")};
         for (const auto& link : experiment->linked_structures) {
             if (link.get() != &lead) entries.push_back(datablock_key(link->structure_id.value(), "structure"));
@@ -1668,7 +1691,7 @@ void group_legacy_isotropic(Project& project, const LegacyTerms& legacy) {
         };
         std::map<std::string, std::string> term_of;  // alias id -> term, for the first phase's copies
         for (const auto& alias : project.aliases) {
-            for (const char* term : {"broad_gauss_size", "broad_gauss_strain", "broad_lorentz_size", "broad_lorentz_strain"}) {
+            for (const char* term : {"size_gauss", "strain_gauss", "size_lorentz", "strain_lorentz"}) {
                 if (is_moved(term) && alias->parameter_unique_name.value() == copy(entries.front(), term)) {
                     term_of.emplace(alias->id.value(), term);
                 }
@@ -1742,8 +1765,8 @@ void group_legacy_isotropic(Project& project, const LegacyTerms& legacy) {
             }
         }
         const auto members = isotropic_members();
-        const char* const kTerms[4] = {"broad_gauss_size", "broad_gauss_strain", "broad_lorentz_size",
-                                       "broad_lorentz_strain"};
+        const char* const kTerms[4] = {"size_gauss", "strain_gauss", "size_lorentz",
+                                       "strain_lorentz"};
         for (std::size_t t = 0; t < 4; ++t) {
             const char* term = kTerms[t];
             if (!is_moved(term)) continue;
@@ -1787,17 +1810,17 @@ std::array<Parameter SampleBroadening::*, 4> isotropic_members() {
     return {&SampleBroadening::broad_gauss_size, &SampleBroadening::broad_gauss_strain,
             &SampleBroadening::broad_lorentz_size, &SampleBroadening::broad_lorentz_strain};
 }
-constexpr const char* kPeakJorgensen = "tof-jorgensen";
-constexpr const char* kPeakJvd = "tof-jorgensen-von-dreele";
+constexpr const char* kPeakJorgensen = "tof_jorgensen";
+constexpr const char* kPeakJvd = "tof_jorgensen_von_dreele";
 
 // ---- experiment families -----------------------------------------------------------------
 //
-// The closed `_peak.type` token table, mirroring crysta's shipped grammar — the
+// The closed `_peak_profile.function` token table, mirroring crysta's shipped grammar — the
 // token→(kind, implemented) rows. The default CW
 // profile is the TCH pseudo-Voigt. `implemented: false` means recognised-but-refused BY NAME: the
 // token is a known file, not a typo, and loading it is refused naming the token.
-constexpr const char* kPeakCwlDefault = "cwl-tch-pseudo-voigt";
-constexpr const char* kPeakTofPseudoVoigt = "tof-pseudo-voigt";
+constexpr const char* kPeakCwlDefault = "cwl_tch_pseudo_voigt";
+constexpr const char* kPeakTofPseudoVoigt = "tof_pseudo_voigt";
 constexpr const char* kBeamModeTof = "time-of-flight";
 constexpr const char* kBeamModeCwl = "constant wavelength";  // WITH a space — quoted on write
 
@@ -1813,12 +1836,12 @@ std::map<std::string, PeakTypeRow>& peak_type_rows() {
     static std::map<std::string, PeakTypeRow> rows{
         {kPeakJorgensen, {BeamModeEnum::TIME_OF_FLIGHT, true}},
         {kPeakJvd, {BeamModeEnum::TIME_OF_FLIGHT, true}},
-        {"cwl-gaussian", {BeamModeEnum::CONSTANT_WAVELENGTH, true}},
-        {"cwl-lorentzian", {BeamModeEnum::CONSTANT_WAVELENGTH, true}},
-        {"cwl-pseudo-voigt", {BeamModeEnum::CONSTANT_WAVELENGTH, true}},
-        {"cwl-pseudo-voigt-berar-baldinozzi", {BeamModeEnum::CONSTANT_WAVELENGTH, true}},
-        {"cwl-tch-pseudo-voigt", {BeamModeEnum::CONSTANT_WAVELENGTH, true}},
-        {"cwl-tch-pseudo-voigt-fcj", {BeamModeEnum::CONSTANT_WAVELENGTH, true}},
+        {"cwl_gaussian", {BeamModeEnum::CONSTANT_WAVELENGTH, true}},
+        {"cwl_lorentzian", {BeamModeEnum::CONSTANT_WAVELENGTH, true}},
+        {"cwl_pseudo_voigt", {BeamModeEnum::CONSTANT_WAVELENGTH, true}},
+        {"cwl_pseudo_voigt_berar_baldinozzi", {BeamModeEnum::CONSTANT_WAVELENGTH, true}},
+        {"cwl_tch_pseudo_voigt", {BeamModeEnum::CONSTANT_WAVELENGTH, true}},
+        {"cwl_tch_pseudo_voigt_fcj", {BeamModeEnum::CONSTANT_WAVELENGTH, true}},
         {kPeakTofPseudoVoigt, {BeamModeEnum::TIME_OF_FLIGHT, true}},
     };
     return rows;
@@ -1827,28 +1850,28 @@ std::map<std::string, PeakTypeRow>& peak_type_rows() {
 // The per-family tag registry: every CW profile requires U, V, W and the two instrument scalars, and
 // the TCH pair also X, Y (crysta's required family-`cwl` rows, by profile); the forbidden set on each family is the FULL other family — a
 // tag on a type that does not consume it is a hard error naming both tags (the
-// `tof-jorgensen`-forbids-Lorentzian idiom, generalised; verified against crysta's loader, which
-// refuses e.g. `_peak.broad_gauss_size` on a CW block as family-crossing). `_peak.cutoff_fwhm`
+// `tof_jorgensen`-forbids-Lorentzian idiom, generalised; verified against crysta's loader, which
+// refuses e.g. `_microstructure.size_gauss` on a CW block as family-crossing). `_peak_profile.cutoff_widths`
 // is family-NEUTRAL (not a dictionary parameter row; both context builders consume it) and appears
 // in neither set.
-constexpr std::array<const char*, 3> kCwlPeakTags{{"_peak.broad_gauss_u", "_peak.broad_gauss_v",
-                                                   "_peak.broad_gauss_w"}};
-constexpr std::array<const char*, 2> kCwlLorentzTags{{"_peak.broad_lorentz_x",
-                                                      "_peak.broad_lorentz_y"}};
+constexpr std::array<const char*, 3> kCwlPeakTags{{"_instrument_profile.broad_gauss_u", "_instrument_profile.broad_gauss_v",
+                                                   "_instrument_profile.broad_gauss_w"}};
+constexpr std::array<const char*, 2> kCwlLorentzTags{{"_instrument_profile.broad_lorentz_x",
+                                                      "_instrument_profile.broad_lorentz_y"}};
 constexpr std::array<const char*, 2> kCwlInstrumentTags{{"_instrument.setup_wavelength",
                                                          "_instrument.calib_twotheta_offset"}};
-constexpr std::array<const char*, 19> kTofFamilyTags{{
-    "_peak.rise_alpha_0", "_peak.rise_alpha_1", "_peak.decay_beta_0", "_peak.decay_beta_1",
-    "_peak.broad_gauss_sigma_0", "_peak.broad_gauss_sigma_1", "_peak.broad_gauss_sigma_2",
-    "_peak.broad_gauss_size", "_peak.broad_gauss_strain", "_peak.broad_lorentz_gamma_0",
-    "_peak.broad_lorentz_gamma_1", "_peak.broad_lorentz_gamma_2", "_peak.broad_lorentz_size",
-    "_peak.broad_lorentz_strain", "_instrument.setup_twotheta_bank",
+constexpr std::array<const char*, 15> kTofFamilyTags{{
+    "_instrument_profile.rise_alpha_0", "_instrument_profile.rise_alpha_1", "_instrument_profile.decay_beta_0", "_instrument_profile.decay_beta_1",
+    "_instrument_profile.broad_gauss_sigma_0", "_instrument_profile.broad_gauss_sigma_1", "_instrument_profile.broad_gauss_sigma_2",
+    "_instrument_profile.broad_lorentz_gamma_0",
+    "_instrument_profile.broad_lorentz_gamma_1", "_instrument_profile.broad_lorentz_gamma_2",
+    "_instrument.setup_twotheta_bank",
     "_instrument.calib_d_to_tof_offset", "_instrument.calib_d_to_tof_linear",
     "_instrument.calib_d_to_tof_quadratic", "_instrument.calib_d_to_tof_reciprocal",
 }};
 constexpr std::array<const char*, 16> kCwlFamilyTags{{
-    "_peak.broad_gauss_u", "_peak.broad_gauss_v", "_peak.broad_gauss_w", "_peak.broad_lorentz_x",
-    "_peak.broad_lorentz_y", "_peak.broad_lorentz_z", "_peak.mixing_eta_0", "_peak.mixing_eta_1",
+    "_instrument_profile.broad_gauss_u", "_instrument_profile.broad_gauss_v", "_instrument_profile.broad_gauss_w", "_instrument_profile.broad_lorentz_x",
+    "_instrument_profile.broad_lorentz_y", "_instrument_profile.broad_lorentz_z", "_peak_profile.mixing_eta_0", "_peak_profile.mixing_eta_1",
     "_instrument.setup_wavelength", "_instrument.calib_twotheta_offset",
     "_instrument.calib_sample_displacement", "_instrument.calib_sample_transparency",
     "_instrument.setup_polarization_coefficient", "_instrument.setup_monochromator_twotheta",
@@ -1859,27 +1882,27 @@ const char* family_name(BeamModeEnum mode) {
     return mode == BeamModeEnum::CONSTANT_WAVELENGTH ? "constant-wavelength" : "time-of-flight";
 }
 
-// Resolve the experiment kind from the `_peak.type` family, cross-validated against
+// Resolve the experiment kind from the `_peak_profile.function` family, cross-validated against
 // `_experiment_type.beam_mode` per the shipped four-case matrix: both matching
 // pairs accepted; either valid beam token against the other family rejected naming BOTH tags; any
 // other beam token a bad enum. An absent `beam_mode` is NOT an error (the kind comes from the
-// `_peak.type` family alone — how every pre-CW file loads), and an absent `_peak.type` keeps the
-// historical `tof-jorgensen` default.
+// `_peak_profile.function` family alone — how every pre-CW file loads), and an absent `_peak_profile.function` keeps the
+// historical `tof_jorgensen` default.
 struct ResolvedExperimentKind {
     std::string peak_type;                // the verbatim token (for error text and family checks)
-    std::optional<std::string> declared;  // the token iff the block carried `_peak.type`
+    std::optional<std::string> declared;  // the token iff the block carried `_peak_profile.function`
     BeamModeEnum mode = BeamModeEnum::CONSTANT_WAVELENGTH;
     bool beam_declared = false;  // whether the block carried `_experiment_type.beam_mode`
 };
 
 ResolvedExperimentKind resolve_experiment_kind(const Block& block, const std::string& where) {
-    const std::string* type_item = block.find("_peak.type");
+    const std::string* type_item = block.find("_peak_profile.function");
     const std::string peak_type = type_item != nullptr ? *type_item : kPeakJorgensen;
     const auto& rows = peak_type_rows();
     const auto found_row = rows.find(peak_type);
     if (found_row == rows.end()) {
         fail_schema(where, "unsupported-peak-type",
-                    "unsupported _peak.type '" + peak_type +
+                    "unsupported _peak_profile.function '" + peak_type +
                       "' (not a shipped or registered profile token)");
     }
     const PeakTypeRow* row = &found_row->second;
@@ -1887,7 +1910,7 @@ ResolvedExperimentKind resolve_experiment_kind(const Block& block, const std::st
         // Recognised-but-refused, by name (Fork 3 (a)): a reserved rung is a known token this build
         // cannot compute — never silently painted as the symmetric rung 0.
         fail_domain(where, "reserved-peak-type",
-                    "_peak.type '" + peak_type +
+                    "_peak_profile.function '" + peak_type +
                         "' is a reserved profile type this build cannot compute yet");
     }
     const std::string* beam = block.find("_experiment_type.beam_mode");
@@ -1895,7 +1918,7 @@ ResolvedExperimentKind resolve_experiment_kind(const Block& block, const std::st
         if (*beam != kBeamModeTof && *beam != kBeamModeCwl) {
             fail_schema(where, "unknown-beam-mode",
                         "_experiment_type.beam_mode '" + *beam +
-                            "' is not a known beam mode for _peak.type '" + peak_type +
+                            "' is not a known beam mode for _peak_profile.function '" + peak_type +
                           "' (expected 'time-of-flight' or 'constant wavelength')");
         }
         const BeamModeEnum beam_mode =
@@ -1903,7 +1926,7 @@ ResolvedExperimentKind resolve_experiment_kind(const Block& block, const std::st
         if (beam_mode != row->mode) {
             fail_domain(where, "beam-mode-contradicts-peak-type",
                         "_experiment_type.beam_mode '" + *beam +
-                            "' contradicts _peak.type '" + peak_type + "', which is a " +
+                            "' contradicts _peak_profile.function '" + peak_type + "', which is a " +
                           std::string(family_name(row->mode)) + " profile");
         }
     }
@@ -1915,7 +1938,7 @@ ResolvedExperimentKind resolve_experiment_kind(const Block& block, const std::st
 // tag registry, generalising the hard-coded JvD/Lorentz check: required / forbidden tag sets are
 // per experiment family, a family crossing is a hard error naming both tags, and one background
 // implementation (line-segment) is shared by both families. An unknown or reserved
-// `_peak.type` was already refused by resolve_experiment_kind; a selector/body mismatch here fails
+// `_peak_profile.function` was already refused by resolve_experiment_kind; a selector/body mismatch here fails
 // closed rather than returning a plausible model — the packet's fail-closed format-detection
 // contract and diffraction-lib's edi/serialize.py `_validate_selector_body_consistency` shape,
 // restricted to the implementations edi-core reads.
@@ -1927,7 +1950,7 @@ void validate_experiment_selectors(const Block& block, const std::string& peak_t
         for (const std::string& tag : loop.tags) {
             const std::string category = detail::one_row_category(tag);
             if (!category.empty()) {
-                fail_schema(where, category == "_peak" ? "peak-item-in-loop" : "scalar-item-in-loop",
+                fail_schema(where, (category == "_peak_profile" || category == "_instrument_profile") ? "peak-item-in-loop" : "scalar-item-in-loop",
                             tag + " is a scalar item, not a loop column");
             }
         }
@@ -1939,7 +1962,7 @@ void validate_experiment_selectors(const Block& block, const std::string& peak_t
         if (block_has_tag(block, tag)) {
             fail_domain(where, "tag-of-other-family",
                         std::string("tag ") + tag + " belongs to the " + other_family +
-                            " family and cannot appear with _peak.type '" + peak_type + "'");
+                            " family and cannot appear with _peak_profile.function '" + peak_type + "'");
         }
     };
     if (mode == BeamModeEnum::CONSTANT_WAVELENGTH) {
@@ -1954,40 +1977,40 @@ void validate_experiment_selectors(const Block& block, const std::string& peak_t
         for (const char* tag : kCwlPeakTags) {
             if (!block_has_tag(block, tag)) {
                 fail_schema(where, "missing-family-tag",
-                            "_peak.type '" + peak_type + "' requires " + tag);
+                            "_peak_profile.function '" + peak_type + "' requires " + tag);
             }
         }
         for (const char* tag : kCwlLorentzTags) {
             if (slots.lorentz_xy && !block_has_tag(block, tag)) {
                 fail_schema(where, "missing-family-tag",
-                            "_peak.type '" + peak_type + "' requires " + tag);
+                            "_peak_profile.function '" + peak_type + "' requires " + tag);
             }
         }
         const auto forbid_profile = [&](const char* tag, bool carried) {
             if (!carried && block_has_tag(block, tag)) {
                 fail_domain(where, "tag-of-other-profile",
-                            std::string("tag ") + tag + " is not a parameter of _peak.type '" +
+                            std::string("tag ") + tag + " is not a parameter of _peak_profile.function '" +
                                 peak_type + "': each profile carries only its own parameters");
             }
         };
         for (const char* tag : kCwlLorentzTags) {
             forbid_profile(tag, slots.lorentz_xy);
         }
-        forbid_profile("_peak.broad_lorentz_z", slots.lorentz_xy);
-        for (const char* tag : {"_peak.mixing_eta_0", "_peak.mixing_eta_1"}) {
+        forbid_profile("_instrument_profile.broad_lorentz_z", slots.lorentz_xy);
+        for (const char* tag : {"_peak_profile.mixing_eta_0", "_peak_profile.mixing_eta_1"}) {
             forbid_profile(tag, slots.mixing_eta);
         }
-        for (const char* tag : {"_peak.asym_fcj_1", "_peak.asym_fcj_2"}) {
+        for (const char* tag : {"_instrument_profile.asym_fcj_sl", "_instrument_profile.asym_fcj_dl"}) {
             forbid_profile(tag, slots.fcj);
         }
-        for (const char* tag : {"_peak.asym_beba_a0", "_peak.asym_beba_b0", "_peak.asym_beba_a1",
-                                "_peak.asym_beba_b1", "_peak.asym_beba_limit"}) {
+        for (const char* tag : {"_instrument_profile.asym_bb_a0", "_instrument_profile.asym_bb_b0", "_instrument_profile.asym_bb_a1",
+                                "_instrument_profile.asym_bb_b1", "_instrument_profile.asym_bb_limit"}) {
             forbid_profile(tag, slots.beba);
         }
         for (const char* tag : kCwlInstrumentTags) {
             if (!block_has_tag(block, tag)) {
                 fail_schema(where, "missing-family-tag",
-                            "_peak.type '" + peak_type + "' requires " + tag);
+                            "_peak_profile.function '" + peak_type + "' requires " + tag);
             }
         }
     } else {
@@ -2003,7 +2026,7 @@ void validate_experiment_selectors(const Block& block, const std::string& peak_t
         for (const char* tag : kLorentzTags) {
             if (peak_type == kPeakJvd && !block_has_tag(block, tag)) {
                 fail_schema(where, "missing-family-tag",
-                            std::string("_peak.type 'tof-jorgensen-von-dreele' requires ") + tag);
+                            std::string("_peak_profile.function 'tof_jorgensen_von_dreele' requires ") + tag);
             }
         }
     }
@@ -2772,7 +2795,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
     }
     BraggPdExperiment experiment;
     experiment.name = block.name;
-    // Resolve the experiment kind from the `_peak.type` family cross-validated against
+    // Resolve the experiment kind from the `_peak_profile.function` family cross-validated against
     // `_experiment_type.beam_mode` (the shipped four-case matrix), then validate the per-family
     // registry before decoding any body field.
     const ResolvedExperimentKind resolved = resolve_experiment_kind(block, where);
@@ -2852,7 +2875,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
     if (const std::string* digest = block.find("_data_source.digest")) experiment.data_digest = *digest;
     read_background_estimate(block, experiment, where);
     validate_experiment_selectors(block, resolved.peak_type, resolved.mode, where);
-    experiment.peak.cutoff_fwhm = to_double(block.require("_peak.cutoff_fwhm", where), where);
+    experiment.peak.cutoff_fwhm = to_double(block.require("_peak_profile.cutoff_widths", where), where);
 
     // The size and strain terms an older TOF file declares for the whole experiment, moved to
     // each linked phase below.
@@ -3037,11 +3060,15 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         read_spec_into(block, experiment.peak.broad_gauss_sigma_2, where);
         for (std::size_t i = 0; i < kLegacyIsotropicTags.size(); ++i) {
             if (const std::string* token = block.find(kLegacyIsotropicTags[i])) {
+                if (crysta::experiment_schema_version(block.require("_edi.schema_version", where)) >= 5) {
+                    fail_schema(where, "scalar-microstructure-item",
+                                std::string(kLegacyIsotropicTags[i]) + " must be in a phase loop");
+                }
                 legacy_isotropic[i] = parse_parameter(*token, where);
             }
         }
         // The JvD Lorentzian block. `validate_experiment_selectors` has already proven the five
-        // tags are all present exactly when the selector is 'tof-jorgensen-von-dreele', so a pure
+        // tags are all present exactly when the selector is 'tof_jorgensen_von_dreele', so a pure
         // Jorgensen experiment leaves them at their {0, 0, false} defaults (no profile
         // contribution).
         if (pseudo_voigt) {
@@ -3265,11 +3292,11 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
                 auto item = std::make_shared<SampleBroadening>();
                 item->structure_id = structure_of(*loop, row, sb);
                 token(*loop, row, sb, item->size_model, "size_model");
-                token(*loop, row, sb, item->ellipsoid_basis, "ellipsoid_basis");
-                token(*loop, row, sb, item->axial_form, "axial_form");
+                token(*loop, row, sb, item->ellipsoid_basis, "size_ellipsoid_form");
+                token(*loop, row, sb, item->axial_form, "size_axial_form");
                 token(*loop, row, sb, item->strain_model, "strain_model");
                 detail::Written<int>* const axis[3] = {&item->axis_h, &item->axis_k, &item->axis_l};
-                static const char* const kAxisItems[3] = {"axis_h", "axis_k", "axis_l"};
+                static const char* const kAxisItems[3] = {"size_index_h", "size_index_k", "size_index_l"};
                 std::array<double, 3> read{0., 0., 1.};
                 bool written[3] = {false, false, false};
                 for (std::size_t i = 0; i < 3; ++i) {
@@ -3289,8 +3316,8 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
                     if (written[i]) *axis[i] = admitted[i];
                 }
                 static const char* const kParameterItems[6] = {"size_mixing",        "strain_mixing",
-                                                               "broad_gauss_size",   "broad_gauss_strain",
-                                                               "broad_lorentz_size", "broad_lorentz_strain"};
+                                                               "size_gauss",   "strain_gauss",
+                                                               "size_lorentz", "strain_lorentz"};
                 const std::vector<Parameter*> parameters = item->parameters();
                 for (std::size_t i = 0; i < 6; ++i) {
                     number(*loop, row, sb + kParameterItems[i], *parameters[i]);
@@ -3338,8 +3365,8 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         if (std::any_of(legacy_isotropic.begin(), legacy_isotropic.end(),
                         [](const std::optional<Parameter>& term) { return term.has_value(); })) {
             const Loop* loop = block.loop_with(sb + "structure_id");
-            for (const char* term : {"broad_gauss_size", "broad_gauss_strain", "broad_lorentz_size",
-                                     "broad_lorentz_strain"}) {
+            for (const char* term : {"size_gauss", "strain_gauss", "size_lorentz",
+                                     "strain_lorentz"}) {
                 if (loop != nullptr && loop->column(sb + term) >= 0) {
                     fail_domain(where, "sample-broadening-legacy",
                                 "the isotropic size and strain terms are declared both in _peak and in " +
@@ -3376,7 +3403,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
             for (const std::vector<std::string>& row : loop->rows) {
                 auto item = std::make_shared<Row>();
                 item->structure_id = loop_cell(*loop, row, category + ".structure_id", where);
-                item->label = loop_cell(*loop, row, category + ".label", where);
+                item->label = loop_cell(*loop, row, category + ".basis_label", where);
                 const bool modelled = std::any_of(
                     experiment.sample_broadening.begin(), experiment.sample_broadening.end(),
                     [&](const std::shared_ptr<SampleBroadening>& model) {
@@ -3404,7 +3431,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         // An older file (below schema 5, with no _microstructure loop) had its TCH X and Y fitted to the sample, so
         // they become the phases' isotropic Lorentzian terms. A schema-5 file's X and Y are instrument terms and
         // stay, whether or not a phase has a model.
-        if (block.require("_edi.schema_version", where) != "5" && block.loop_with(sb + "structure_id") == nullptr) {
+        if (crysta::experiment_schema_version(block.require("_edi.schema_version", where)) < 5 && block.loop_with(sb + "structure_id") == nullptr) {
             move_tch_lorentz(experiment, nullptr, [](const std::string&) {});
         }
         try {
@@ -3864,7 +3891,8 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
         };
         const auto phase_prefix = [&](const std::string& structure_id) { return prefix() + entry_of(structure_id) + "."; };
         const auto peak = [&](const std::string& name, ParameterPtr parameter) {
-            add(parameter,[&] {return std::pair<std::string,std::string>{prefix() + name,prefix() + "peak." + name};});
+            const char* category = name.starts_with("mixing_eta_") ? "peak_profile." : "instrument_profile.";
+            add(parameter,[&] {return std::pair<std::string,std::string>{prefix() + name,prefix() + category + name};});
         };
         const auto instrument = [&](const std::string& name, ParameterPtr parameter) {
             add(parameter,[&] {return std::pair<std::string,std::string>{prefix() + name,prefix() + "instrument." + name};});
@@ -3917,13 +3945,13 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
             // null.
             using Named = std::pair<const char*, OptionalParameter*>;
             for (const auto& [name, asym] :
-                 {Named{"asym_fcj_1", &experiment.peak.asym_fcj_1},
-                  Named{"asym_fcj_2", &experiment.peak.asym_fcj_2},
-                  Named{"asym_beba_a0", &experiment.peak.asym_beba_a0},
-                  Named{"asym_beba_b0", &experiment.peak.asym_beba_b0},
-                  Named{"asym_beba_a1", &experiment.peak.asym_beba_a1},
-                  Named{"asym_beba_b1", &experiment.peak.asym_beba_b1},
-                  Named{"asym_beba_limit", &experiment.peak.asym_beba_limit}}) {
+                 {Named{"asym_fcj_sl", &experiment.peak.asym_fcj_1},
+                  Named{"asym_fcj_dl", &experiment.peak.asym_fcj_2},
+                  Named{"asym_bb_a0", &experiment.peak.asym_beba_a0},
+                  Named{"asym_bb_b0", &experiment.peak.asym_beba_b0},
+                  Named{"asym_bb_a1", &experiment.peak.asym_beba_a1},
+                  Named{"asym_bb_b1", &experiment.peak.asym_beba_b1},
+                  Named{"asym_bb_limit", &experiment.peak.asym_beba_limit}}) {
                 if (*asym) {
                     peak(name, &**asym);
                 }
@@ -4032,10 +4060,10 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
             const auto broadening = microstructure(row->structure_id.value());
             broadening(&row->size_mixing, "size_mixing");
             broadening(&row->strain_mixing, "strain_mixing");
-            broadening(&row->broad_gauss_size, "broad_gauss_size");  // TOF and CW
-            broadening(&row->broad_gauss_strain, "broad_gauss_strain");
-            broadening(&row->broad_lorentz_size, "broad_lorentz_size");
-            broadening(&row->broad_lorentz_strain, "broad_lorentz_strain");
+            broadening(&row->broad_gauss_size, "size_gauss");  // TOF and CW
+            broadening(&row->broad_gauss_strain, "strain_gauss");
+            broadening(&row->broad_lorentz_size, "size_lorentz");
+            broadening(&row->broad_lorentz_strain, "strain_lorentz");
         }
         const auto coefficients = [&](auto& rows, const std::string& category) {
             for (auto& row : rows) {
@@ -4389,7 +4417,7 @@ BraggPdExperiment simulation_experiment(const std::string& name, const Experimen
         if (type.radiation_probe != "neutron") {
             throw std::invalid_argument("a single crystal is a neutron experiment; choose neutron first");
         }
-        std::string text = "data_" + name + "\n\n_edi.schema_version 5\n\n";
+        std::string text = "data_" + name + "\n\n_edi.schema_version 6\n\n";
         text += "_experiment_type.sample_form \"single crystal\"\n";
         text += "_experiment_type.beam_mode \"" + type.beam_mode + "\"\n";
         text += "_experiment_type.radiation_probe \"neutron\"\n";
@@ -4416,7 +4444,7 @@ BraggPdExperiment simulation_experiment(const std::string& name, const Experimen
         if (constant_wavelength && built.instrument.setup_wavelength) built.instrument.setup_wavelength->placeholder = true;
         return built;
     }
-    std::string text = "data_" + name + "\n\n_edi.schema_version 5\n\n";
+    std::string text = "data_" + name + "\n\n_edi.schema_version 6\n\n";
     text += "_experiment_type.sample_form \"" + type.sample_form + "\"\n";
     text += "_experiment_type.beam_mode \"" + type.beam_mode + "\"\n";
     text += "_experiment_type.radiation_probe \"" + type.radiation_probe + "\"\n";
@@ -4431,20 +4459,20 @@ BraggPdExperiment simulation_experiment(const std::string& name, const Experimen
         // fit, as it lists the zero offset.
         text += "_instrument.calib_twotheta_offset 0.\n"
                 "_instrument.calib_sample_displacement 0.\n_instrument.calib_sample_transparency 0.\n\n"
-                "_peak.type cwl-tch-pseudo-voigt\n"
-                "_peak.broad_gauss_u 0.1\n_peak.broad_gauss_v -0.1\n_peak.broad_gauss_w 0.1\n"
-                "_peak.broad_lorentz_x 0.\n_peak.broad_lorentz_y 0.\n_peak.cutoff_fwhm 8.\n\n"
+                "_peak_profile.function cwl_tch_pseudo_voigt\n"
+                "_instrument_profile.broad_gauss_u 0.1\n_instrument_profile.broad_gauss_v -0.1\n_instrument_profile.broad_gauss_w 0.1\n"
+                "_instrument_profile.broad_lorentz_x 0.\n_instrument_profile.broad_lorentz_y 0.\n_peak_profile.cutoff_widths 8.\n\n"
                 "_data_range.two_theta_min 10.\n_data_range.two_theta_max 150.\n"
                 "_data_range.two_theta_step 0.05\n";
     } else {
         text += "_instrument.setup_twotheta_bank 90.\n"
                 "_instrument.calib_d_to_tof_offset 0.\n_instrument.calib_d_to_tof_linear " + start_value(kStartDtofLinear) + "\n"
                 "_instrument.calib_d_to_tof_quadratic 0.\n\n"
-                "_peak.type tof-jorgensen\n"
-                "_peak.rise_alpha_0 0.\n_peak.rise_alpha_1 0.25\n"
-                "_peak.decay_beta_0 0.025\n_peak.decay_beta_1 0.03\n"
-                "_peak.broad_gauss_sigma_0 0.\n_peak.broad_gauss_sigma_1 80.\n_peak.broad_gauss_sigma_2 3.\n"
-                "_peak.cutoff_fwhm 8.\n\n"
+                "_peak_profile.function tof_jorgensen\n"
+                "_instrument_profile.rise_alpha_0 0.\n_instrument_profile.rise_alpha_1 0.25\n"
+                "_instrument_profile.decay_beta_0 0.025\n_instrument_profile.decay_beta_1 0.03\n"
+                "_instrument_profile.broad_gauss_sigma_0 0.\n_instrument_profile.broad_gauss_sigma_1 80.\n_instrument_profile.broad_gauss_sigma_2 3.\n"
+                "_peak_profile.cutoff_widths 8.\n\n"
                 "_data_range.time_of_flight_min 2000.\n_data_range.time_of_flight_max 20000.\n"
                 "_data_range.time_of_flight_step 10.\n";
     }
@@ -4574,7 +4602,7 @@ static BraggPdExperiment load_experiment_file_unrecorded(const std::string& path
     const Block block = edi_text_block(text, path, true, on_warning);
     require_edi_schema(block, path);
     // An edi file must say what it is: all four type axes, read from the block itself, because the
-    // builder would supply an absent one (beam mode from `_peak.type`, the others by default). A CIF
+    // builder would supply an absent one (beam mode from `_peak_profile.function`, the others by default). A CIF
     // from outside edi rarely names them; it takes the builder's defaults, its beam mode read from its axis.
     std::vector<std::string> tags;
     for (const Token& token : tokenize(text, path)) {
@@ -4698,7 +4726,7 @@ static void require_structure_axes(const Project& project, const BraggPdExperime
                                                   static_cast<double>(row->axis_l.get())});
             } catch (const std::invalid_argument& error) {
                 fail_domain(where, "sample-broadening-axis",
-                            "_microstructure.axis_h of structure '" + detail::printable_id(structure->name.value()) +
+                            "_microstructure.size_index_h of structure '" + detail::printable_id(structure->name.value()) +
                                 "': " + error.what());
             }
             break;
@@ -5057,6 +5085,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     // not modelled, so the value is not kept.
     std::set<std::string> warned_calculators;
     LegacyTerms legacy_isotropic;  // ADR-0129
+    std::map<std::string, int> experiment_versions;
     // crysta's rule, as for structures.
     for (const std::string& path : experiment_files) {
         const fs::path file(path);
@@ -5071,10 +5100,13 @@ static Project load_project_folder(const std::string& directory, const WarningSi
         }
         BraggPdExperiment experiment = reading_file(
             file.string(), [&] { return experiment_from_block(experiment_block, file.string(), assistant_result); });
+        const int version = crysta::experiment_schema_version(
+            experiment_block.require("_edi.schema_version", file.string()));
+        experiment_versions.emplace(datablock_key(experiment.name.value(), "experiment"), version);
         if (experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT &&
             std::any_of(kLegacyIsotropicTags.begin(), kLegacyIsotropicTags.end(),
                         [&](const char* tag) { return experiment_block.find(tag) != nullptr; })) {
-            legacy_isotropic[experiment.name.value()] = legacy_isotropic_terms();
+            legacy_isotropic[experiment.name.value()] = legacy_isotropic_terms(version);
         }
         if (auto moved = moved_tch_terms(experiment_block, experiment, file.string()); !moved.empty()) {
             legacy_isotropic[experiment.name.value()] = std::move(moved);
@@ -5408,7 +5440,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             for (const auto& row : shared->rows) {
                 ParametricSharedParameter parameter;
                 parameter.parameter_unique_name = current_name(
-                    legacy_names,
+                    legacy_names, experiment_versions,
                     loop_cell(*shared, row, "_parametric_fit_shared.parameter_unique_name", analysis_file.string()));
                 project.sequential_fit.shared.push_back(parameter);
             }
@@ -5437,7 +5469,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
                 alias.id = loop_cell(*aliases, row, "_alias.id", analysis_file.string());
                 // An older file's position name is refused, never guessed.
                 const std::string name = current_name(
-                    legacy_names, loop_cell(*aliases, row, "_alias.parameter_unique_name", analysis_file.string()));
+                    legacy_names, experiment_versions, loop_cell(*aliases, row, "_alias.parameter_unique_name", analysis_file.string()));
                 refuse_older_parameter_name(project, name);
                 alias.parameter_unique_name = name;
                 project.aliases.push_back(alias);
@@ -5447,8 +5479,11 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             const bool has_id = constraints->column("_constraint.id") >= 0;
             for (const auto& row : constraints->rows) {
                 ParameterConstraint constraint;
-                constraint.expression =
-                    loop_cell(*constraints, row, "_constraint.expression", analysis_file.string());
+                constraint.expression = crysta::project_constraint_expression(
+                    loop_cell(*constraints, row, "_constraint.expression", analysis_file.string()),
+                    [&](const std::string& name) {
+                        return current_name(legacy_names, experiment_versions, name);
+                    });
                 // An omitted id is the text left of the '=', as diffraction-lib and crysta read it;
                 // crysta then checks the whole constraint (refresh_relations below).
                 std::string id;
@@ -5566,7 +5601,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             result.prof_wr_expected = factor("_fit_result.prof_wr_expected");
             result.prof_cr_factor = factor("_fit_result.prof_cr_factor");
             result.prof_cwr_factor = factor("_fit_result.prof_cwr_factor");
-            result.profile_function = text("_fit_result.profile_function");
+            result.profile_function = std::string(crysta::project_value("_peak_profile.function", text("_fit_result.profile_function"), 5));
             result.background_function = text("_fit_result.background_function");
             result.descent = text("_fit_result.descent");
             result.stopping_rule = text("_fit_result.stopping_rule");
@@ -5661,9 +5696,9 @@ static Project load_project_folder(const std::string& directory, const WarningSi
                 pair->id = loop_cell(*correlations, row, "_fit_parameter_correlation.id", where);
                 pair->source_kind = loop_cell(*correlations, row, "_fit_parameter_correlation.source_kind", where);
                 pair->parameter_unique_name_i = current_name(
-                    legacy_names, loop_cell(*correlations, row, "_fit_parameter_correlation.parameter_unique_name_i", where));
+                    legacy_names, experiment_versions, loop_cell(*correlations, row, "_fit_parameter_correlation.parameter_unique_name_i", where));
                 pair->parameter_unique_name_j = current_name(
-                    legacy_names, loop_cell(*correlations, row, "_fit_parameter_correlation.parameter_unique_name_j", where));
+                    legacy_names, experiment_versions, loop_cell(*correlations, row, "_fit_parameter_correlation.parameter_unique_name_j", where));
                 refuse_older_correlation_name(pair->parameter_unique_name_i.value());
                 refuse_older_correlation_name(pair->parameter_unique_name_j.value());
                 const std::string text = loop_cell(*correlations, row, "_fit_parameter_correlation.correlation", where);
@@ -5709,7 +5744,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             for (const auto& row : fit_rows->rows) {
                 // An older file's position name is refused, never guessed.
                 const std::string id =
-                    current_name(legacy_ids, loop_cell(*fit_rows, row, "_fit_parameter.id", analysis_file.string()));
+                    current_name(legacy_ids, experiment_versions, loop_cell(*fit_rows, row, "_fit_parameter.id", analysis_file.string()));
                 refuse_older_parameter_name(project, id);
                 const auto slot = slot_map.find(id);
                 if (slot == slot_map.end()) {

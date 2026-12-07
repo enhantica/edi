@@ -24,21 +24,21 @@ namespace edi::detail {
 // Gaussian [0..8], Lorentzian [9..13]) — the same order to_crysta_experiment feeds the builder, so
 // build_index and the conversion cannot drift. V1 proves it rather than trusting this comment.
 const std::array<std::pair<const char*, PeakSlotField>, 10> kPeakSlots{{
-    {"peak.rise_alpha_0", +[](ExperimentBase& e) -> Parameter& { return e.peak.rise_alpha_0; }},
-    {"peak.rise_alpha_1", +[](ExperimentBase& e) -> Parameter& { return e.peak.rise_alpha_1; }},
-    {"peak.decay_beta_0", +[](ExperimentBase& e) -> Parameter& { return e.peak.decay_beta_0; }},
-    {"peak.decay_beta_1", +[](ExperimentBase& e) -> Parameter& { return e.peak.decay_beta_1; }},
-    {"peak.broad_gauss_sigma_0",
+    {"instrument_profile.rise_alpha_0", +[](ExperimentBase& e) -> Parameter& { return e.peak.rise_alpha_0; }},
+    {"instrument_profile.rise_alpha_1", +[](ExperimentBase& e) -> Parameter& { return e.peak.rise_alpha_1; }},
+    {"instrument_profile.decay_beta_0", +[](ExperimentBase& e) -> Parameter& { return e.peak.decay_beta_0; }},
+    {"instrument_profile.decay_beta_1", +[](ExperimentBase& e) -> Parameter& { return e.peak.decay_beta_1; }},
+    {"instrument_profile.broad_gauss_sigma_0",
      +[](ExperimentBase& e) -> Parameter& { return e.peak.broad_gauss_sigma_0; }},
-    {"peak.broad_gauss_sigma_1",
+    {"instrument_profile.broad_gauss_sigma_1",
      +[](ExperimentBase& e) -> Parameter& { return e.peak.broad_gauss_sigma_1; }},
-    {"peak.broad_gauss_sigma_2",
+    {"instrument_profile.broad_gauss_sigma_2",
      +[](ExperimentBase& e) -> Parameter& { return e.peak.broad_gauss_sigma_2; }},
-    {"peak.broad_lorentz_gamma_0",
+    {"instrument_profile.broad_lorentz_gamma_0",
      +[](ExperimentBase& e) -> Parameter& { return e.peak.broad_lorentz_gamma_0; }},
-    {"peak.broad_lorentz_gamma_1",
+    {"instrument_profile.broad_lorentz_gamma_1",
      +[](ExperimentBase& e) -> Parameter& { return e.peak.broad_lorentz_gamma_1; }},
-    {"peak.broad_lorentz_gamma_2",
+    {"instrument_profile.broad_lorentz_gamma_2",
      +[](ExperimentBase& e) -> Parameter& { return e.peak.broad_lorentz_gamma_2; }},
 }};
 
@@ -201,31 +201,31 @@ std::optional<ResolvedParameter> resolve_instrument_label(ExperimentBase& experi
          {+[](ExperimentBase& e) -> Parameter& { return e.instrument.calib_d_to_tof_reciprocal; },
           "instrument.calib_d_to_tof_reciprocal"}},
         {"rise_alpha_0",
-         {+[](ExperimentBase& e) -> Parameter& { return e.peak.rise_alpha_0; }, "peak.rise_alpha_0"}},
+         {+[](ExperimentBase& e) -> Parameter& { return e.peak.rise_alpha_0; }, "instrument_profile.rise_alpha_0"}},
         {"rise_alpha_1",
-         {+[](ExperimentBase& e) -> Parameter& { return e.peak.rise_alpha_1; }, "peak.rise_alpha_1"}},
+         {+[](ExperimentBase& e) -> Parameter& { return e.peak.rise_alpha_1; }, "instrument_profile.rise_alpha_1"}},
         {"decay_beta_0",
-         {+[](ExperimentBase& e) -> Parameter& { return e.peak.decay_beta_0; }, "peak.decay_beta_0"}},
+         {+[](ExperimentBase& e) -> Parameter& { return e.peak.decay_beta_0; }, "instrument_profile.decay_beta_0"}},
         {"decay_beta_1",
-         {+[](ExperimentBase& e) -> Parameter& { return e.peak.decay_beta_1; }, "peak.decay_beta_1"}},
+         {+[](ExperimentBase& e) -> Parameter& { return e.peak.decay_beta_1; }, "instrument_profile.decay_beta_1"}},
         {"broad_gauss_sigma_0",
          {+[](ExperimentBase& e) -> Parameter& { return e.peak.broad_gauss_sigma_0; },
-          "peak.broad_gauss_sigma_0"}},
+          "instrument_profile.broad_gauss_sigma_0"}},
         {"broad_gauss_sigma_1",
          {+[](ExperimentBase& e) -> Parameter& { return e.peak.broad_gauss_sigma_1; },
-          "peak.broad_gauss_sigma_1"}},
+          "instrument_profile.broad_gauss_sigma_1"}},
         {"broad_gauss_sigma_2",
          {+[](ExperimentBase& e) -> Parameter& { return e.peak.broad_gauss_sigma_2; },
-          "peak.broad_gauss_sigma_2"}},
+          "instrument_profile.broad_gauss_sigma_2"}},
         {"broad_lorentz_gamma_0",
          {+[](ExperimentBase& e) -> Parameter& { return e.peak.broad_lorentz_gamma_0; },
-          "peak.broad_lorentz_gamma_0"}},
+          "instrument_profile.broad_lorentz_gamma_0"}},
         {"broad_lorentz_gamma_1",
          {+[](ExperimentBase& e) -> Parameter& { return e.peak.broad_lorentz_gamma_1; },
-          "peak.broad_lorentz_gamma_1"}},
+          "instrument_profile.broad_lorentz_gamma_1"}},
         {"broad_lorentz_gamma_2",
          {+[](ExperimentBase& e) -> Parameter& { return e.peak.broad_lorentz_gamma_2; },
-          "peak.broad_lorentz_gamma_2"}},
+          "instrument_profile.broad_lorentz_gamma_2"}},
     };
     if (const auto it = kRequired.find(label); it != kRequired.end()) {
         return ResolvedParameter{&it->second.first(experiment), path_prefix + it->second.second};
@@ -261,51 +261,51 @@ std::optional<ResolvedParameter> resolve_instrument_label(ExperimentBase& experi
           "instrument.setup_wavelength_2_to_1_ratio"}},
         {"broad_gauss_u",
          {+[](ExperimentBase& e) -> OptionalParameter& { return e.peak.broad_gauss_u; },
-          "peak.broad_gauss_u"}},
+          "instrument_profile.broad_gauss_u"}},
         {"broad_gauss_v",
          {+[](ExperimentBase& e) -> OptionalParameter& { return e.peak.broad_gauss_v; },
-          "peak.broad_gauss_v"}},
+          "instrument_profile.broad_gauss_v"}},
         {"broad_gauss_w",
          {+[](ExperimentBase& e) -> OptionalParameter& { return e.peak.broad_gauss_w; },
-          "peak.broad_gauss_w"}},
+          "instrument_profile.broad_gauss_w"}},
         {"broad_lorentz_x",
          {+[](ExperimentBase& e) -> OptionalParameter& { return e.peak.broad_lorentz_x; },
-          "peak.broad_lorentz_x"}},
+          "instrument_profile.broad_lorentz_x"}},
         {"broad_lorentz_y",
          {+[](ExperimentBase& e) -> OptionalParameter& { return e.peak.broad_lorentz_y; },
-          "peak.broad_lorentz_y"}},
+          "instrument_profile.broad_lorentz_y"}},
         {"broad_lorentz_z",
          {+[](ExperimentBase& e) -> OptionalParameter& { return e.peak.broad_lorentz_z; },
-          "peak.broad_lorentz_z"}},
+          "instrument_profile.broad_lorentz_z"}},
         // The pseudo-Voigt mixing, present only on the profiles that carry it.
         {"mixing_eta_0",
          {+[](ExperimentBase& e) -> OptionalParameter& { return e.peak.mixing_eta_0; },
-          "peak.mixing_eta_0"}},
+          "peak_profile.mixing_eta_0"}},
         {"mixing_eta_1",
          {+[](ExperimentBase& e) -> OptionalParameter& { return e.peak.mixing_eta_1; },
-          "peak.mixing_eta_1"}},
+          "peak_profile.mixing_eta_1"}},
         // The CW asymmetry coefficients, present only on the rung that carries them.
-        {"asym_fcj_1",
+        {"asym_fcj_sl",
          {+[](ExperimentBase& e) -> OptionalParameter& { return e.peak.asym_fcj_1; },
-          "peak.asym_fcj_1"}},
-        {"asym_fcj_2",
+          "instrument_profile.asym_fcj_sl"}},
+        {"asym_fcj_dl",
          {+[](ExperimentBase& e) -> OptionalParameter& { return e.peak.asym_fcj_2; },
-          "peak.asym_fcj_2"}},
-        {"asym_beba_a0",
+          "instrument_profile.asym_fcj_dl"}},
+        {"asym_bb_a0",
          {+[](ExperimentBase& e) -> OptionalParameter& { return e.peak.asym_beba_a0; },
-          "peak.asym_beba_a0"}},
-        {"asym_beba_b0",
+          "instrument_profile.asym_bb_a0"}},
+        {"asym_bb_b0",
          {+[](ExperimentBase& e) -> OptionalParameter& { return e.peak.asym_beba_b0; },
-          "peak.asym_beba_b0"}},
-        {"asym_beba_a1",
+          "instrument_profile.asym_bb_b0"}},
+        {"asym_bb_a1",
          {+[](ExperimentBase& e) -> OptionalParameter& { return e.peak.asym_beba_a1; },
-          "peak.asym_beba_a1"}},
-        {"asym_beba_b1",
+          "instrument_profile.asym_bb_a1"}},
+        {"asym_bb_b1",
          {+[](ExperimentBase& e) -> OptionalParameter& { return e.peak.asym_beba_b1; },
-          "peak.asym_beba_b1"}},
-        {"asym_beba_limit",
+          "instrument_profile.asym_bb_b1"}},
+        {"asym_bb_limit",
          {+[](ExperimentBase& e) -> OptionalParameter& { return e.peak.asym_beba_limit; },
-          "peak.asym_beba_limit"}},
+          "instrument_profile.asym_bb_limit"}},
         {"abscor1",
          {+[](ExperimentBase& e) -> OptionalParameter& { return e.absorption.abscor1; },
           "absorption.abscor1"}},
@@ -862,7 +862,7 @@ std::vector<DescriptorEntry> model_descriptors(Project& project) {
             unique.append(".").append(name);
             entries.push_back({unique, at, "experiment", experiment->name, category, row, name, value});
         };
-        add("peak", "", "cutoff_fwhm", experiment->peak.cutoff_fwhm);
+        add("peak_profile", "", "cutoff_widths", experiment->peak.cutoff_fwhm);
         if (experiment->background_type == "line-segment") {
             for (const auto& point : experiment->background) {
                 add("background", point->id.value(), "position", point->position.get());
@@ -886,9 +886,9 @@ std::vector<DescriptorEntry> model_descriptors(Project& project) {
         }
         for (const auto& row : experiment->sample_broadening) {
             const std::string category(crysta::microstructure::kCategory);
-            add(category, row->structure_id.value(), "axis_h", row->axis_h.get());
-            add(category, row->structure_id.value(), "axis_k", row->axis_k.get());
-            add(category, row->structure_id.value(), "axis_l", row->axis_l.get());
+            add(category, row->structure_id.value(), "size_index_h", row->axis_h.get());
+            add(category, row->structure_id.value(), "size_index_k", row->axis_k.get());
+            add(category, row->structure_id.value(), "size_index_l", row->axis_l.get());
         }
     }
     return entries;

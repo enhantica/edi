@@ -85,6 +85,7 @@ header include/crysta/peaks/tof_jorgensen_von_dreele.hpp
 header include/crysta/peaks/tof_pseudo_voigt.hpp
 header include/crysta/project_output.hpp
 header include/crysta/project_record.hpp
+header include/crysta/project_spelling.hpp
 header include/crysta/publication.hpp
 header include/crysta/recompute.hpp
 header include/crysta/reflection_admission.hpp

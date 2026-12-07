@@ -422,7 +422,7 @@ BraggPdExperiment powder(const Block& block, const std::vector<Structure>& struc
     peak.broad_gauss_v = v;
     peak.broad_gauss_w = w;
     if (asymmetric && !lorentzian) {
-        peak.type = "cwl-pseudo-voigt-berar-baldinozzi";
+        peak.type = "cwl_pseudo_voigt_berar_baldinozzi";
         peak.mixing_eta_0 = Parameter(0.);
         peak.mixing_eta_1 = Parameter(0.);
         peak.asym_beba_a0 = asymmetry[0];
@@ -430,7 +430,7 @@ BraggPdExperiment powder(const Block& block, const std::vector<Structure>& struc
         peak.asym_beba_a1 = asymmetry[2];
         peak.asym_beba_b1 = asymmetry[3];
     } else {
-        peak.type = "cwl-tch-pseudo-voigt";
+        peak.type = "cwl_tch_pseudo_voigt";
         peak.broad_lorentz_x = x;
         peak.broad_lorentz_y = y;
         if (asymmetric && warn) {

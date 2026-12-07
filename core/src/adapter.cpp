@@ -6721,7 +6721,9 @@ std::string one_row_category(const std::string& tag) {
 #if __has_include("crysta/dictionary_items.hpp")  // drop the guard when the pin moves
     return crysta::one_row_category(tag);
 #else
-    return tag.rfind("_peak.", 0) == 0 ? "_peak" : std::string();
+    return tag.starts_with("_instrument_profile.") || tag.starts_with("_peak_profile.")
+               ? tag.substr(0, tag.find('.'))
+               : std::string();
 #endif
 }
 
@@ -7006,7 +7008,7 @@ const Parameter& seed_scale(const ExperimentBase& e) {
 // Every one of these is load-bearing for a joint fit:
 //   name          the joint free-set label prefix (`<bank>.<field>`) — without it labels collide;
 //   peak_type     selects the Jorgensen-von-Dreele Lorentzian free block; crysta defaults to plain
-//                 `tof-jorgensen`, under which a bracketed Lorentzian coefficient is REJECTED, so
+//                 `tof_jorgensen`, under which a bracketed Lorentzian coefficient is REJECTED, so
 //                 omitting this silently changes the free set (or hard-errors);
 //   absorption    the per-bank ABSCOR1; absent/0 means mu*R = 0, i.e. A == 1;
 //   dataset_weight, excluded_regions  the per-bank joint weight and mask;
@@ -7225,10 +7227,10 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
             crysta::PhaseBroadening built_row(
                 row.structure_id.value(), param(row.size_mixing, crysta::PROFILE, "size_mixing"),
                 param(row.strain_mixing, crysta::PROFILE, "strain_mixing"),
-                {param(row.broad_gauss_size, crysta::PROFILE, "broad_gauss_size"),
-                 param(row.broad_gauss_strain, crysta::PROFILE, "broad_gauss_strain"),
-                 param(row.broad_lorentz_size, crysta::PROFILE, "broad_lorentz_size"),
-                 param(row.broad_lorentz_strain, crysta::PROFILE, "broad_lorentz_strain")});
+                {param(row.broad_gauss_size, crysta::PROFILE, "size_gauss"),
+                 param(row.broad_gauss_strain, crysta::PROFILE, "strain_gauss"),
+                 param(row.broad_lorentz_size, crysta::PROFILE, "size_lorentz"),
+                 param(row.broad_lorentz_strain, crysta::PROFILE, "strain_lorentz")});
             built_row.size_model = row.size_model.value();
             built_row.ellipsoid_basis = row.ellipsoid_basis.value();
             built_row.axial_form = row.axial_form.value();
@@ -7323,9 +7325,9 @@ crysta::BraggPdExperiment to_crysta_cwl_experiment(const ExperimentBase& e, bool
     };
     std::vector<crysta::Parameter> peak;
     peak.reserve(5);
-    peak.push_back(param(required(e.peak.broad_gauss_u, "peak.broad_gauss_u"), crysta::PROFILE, "broad_gauss_u"));
-    peak.push_back(param(required(e.peak.broad_gauss_v, "peak.broad_gauss_v"), crysta::PROFILE, "broad_gauss_v"));
-    peak.push_back(param(required(e.peak.broad_gauss_w, "peak.broad_gauss_w"), crysta::PROFILE, "broad_gauss_w"));
+    peak.push_back(param(required(e.peak.broad_gauss_u, "instrument_profile.broad_gauss_u"), crysta::PROFILE, "broad_gauss_u"));
+    peak.push_back(param(required(e.peak.broad_gauss_v, "instrument_profile.broad_gauss_v"), crysta::PROFILE, "broad_gauss_v"));
+    peak.push_back(param(required(e.peak.broad_gauss_w, "instrument_profile.broad_gauss_w"), crysta::PROFILE, "broad_gauss_w"));
     // Every other slot the DECLARED profile carries, in crysta's dictionary order (its
     // peak_tags_for, ADR-0080) — exactly the slots crysta's loader would hold, whether or not a
     // programmatic model engaged them (an absent optional one takes the loader's default).
@@ -7338,21 +7340,21 @@ crysta::BraggPdExperiment to_crysta_cwl_experiment(const ExperimentBase& e, bool
     const std::string declared = effective_peak_type(e);
     const CwlProfileSlots slots = cwl_profile_slots(declared);
     if (slots.lorentz_xy) {
-        peak.push_back(param(required(e.peak.broad_lorentz_x, "peak.broad_lorentz_x"), crysta::PROFILE, "broad_lorentz_x"));
-        peak.push_back(param(required(e.peak.broad_lorentz_y, "peak.broad_lorentz_y"), crysta::PROFILE, "broad_lorentz_y"));
+        peak.push_back(param(required(e.peak.broad_lorentz_x, "instrument_profile.broad_lorentz_x"), crysta::PROFILE, "broad_lorentz_x"));
+        peak.push_back(param(required(e.peak.broad_lorentz_y, "instrument_profile.broad_lorentz_y"), crysta::PROFILE, "broad_lorentz_y"));
     } else if (slots.mixing_eta) {
         slot(e.peak.mixing_eta_0, "mixing_eta_0", 0.0);
         slot(e.peak.mixing_eta_1, "mixing_eta_1", 0.0);
     }
     if (slots.fcj) {
-        slot(e.peak.asym_fcj_1, "asym_fcj_1", 0.0);
-        slot(e.peak.asym_fcj_2, "asym_fcj_2", 0.0);
+        slot(e.peak.asym_fcj_1, "asym_fcj_sl", 0.0);
+        slot(e.peak.asym_fcj_2, "asym_fcj_dl", 0.0);
     } else if (slots.beba) {
-        slot(e.peak.asym_beba_a0, "asym_beba_a0", 0.0);
-        slot(e.peak.asym_beba_b0, "asym_beba_b0", 0.0);
-        slot(e.peak.asym_beba_a1, "asym_beba_a1", 0.0);
-        slot(e.peak.asym_beba_b1, "asym_beba_b1", 0.0);
-        slot(e.peak.asym_beba_limit, "asym_beba_limit", 180.0);
+        slot(e.peak.asym_beba_a0, "asym_bb_a0", 0.0);
+        slot(e.peak.asym_beba_b0, "asym_bb_b0", 0.0);
+        slot(e.peak.asym_beba_a1, "asym_bb_a1", 0.0);
+        slot(e.peak.asym_beba_b1, "asym_bb_b1", 0.0);
+        slot(e.peak.asym_beba_limit, "asym_bb_limit", 180.0);
     }
     // Z, crysta's optional trailing TCH slot, after every other slot. A fixed 0 is the same as none,
     // so it is left out and a project without Z saves as before.
@@ -7406,7 +7408,7 @@ crysta::BraggPdExperiment to_crysta_cwl_experiment(const ExperimentBase& e, bool
     // TOF-only abscor guard reads it
     apply_post_build_fields(e, built);
     if (!e.peak.type) {
-        built.peak_type = "cwl-tch-pseudo-voigt";  // never leave the TOF default on a CW experiment
+        built.peak_type = "cwl_tch_pseudo_voigt";  // never leave the TOF default on a CW experiment
     }
     return crysta::BraggPdExperiment(built);  // a copy: an experiment never moves
 }
@@ -9439,7 +9441,7 @@ bool doublet_carry_inexact(const ExperimentBase& experiment) {
 std::optional<std::array<double, 2>> sphere_terms(const ExperimentBase& experiment, const SampleBroadening& row,
                                                   const MicrostructureShape* shape) {
     const std::string key = datablock_key(row.structure_id.value(), "structure");
-    if (row.size_model.value() == "ellipsoid" && row.ellipsoid_basis.value() == "native") {
+    if (row.size_model.value() == "ellipsoid" && row.ellipsoid_basis.value() == "reciprocal") {
         std::optional<double> diagonal;
         for (const auto& coefficient : experiment.size_coefficients) {
             if (datablock_key(coefficient->structure_id.value(), "structure") != key) continue;
@@ -9521,7 +9523,7 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
     }
     // An Ellipsoid's frame is what an importer read, so the model reproduces its source (ADR-0129); it is
     // never chosen.
-    if (item == "ellipsoid_basis") {
+    if (item == "size_ellipsoid_form") {
         throw std::invalid_argument(crysta::microstructure::tag(item) +
                                     " is set by an import so the model reproduces its source; it is not a choice");
     }
@@ -9627,7 +9629,7 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
     const std::string key_of_phase = datablock_key(structure.name, "structure");
     const bool new_size_model = item == "size_model" && next.size_model.value() != token;
     // A spheroid (a Uniaxial's GSAS-II form) starts as the same sphere, its two sizes equal.
-    const bool new_spheroid = item == "axial_form" && token == "spheroid" && next.size_model.value() == "uniaxial" &&
+    const bool new_spheroid = item == "size_axial_form" && token == "spheroid" && next.size_model.value() == "uniaxial" &&
                               next.axial_form.value() != "spheroid";
     const bool new_ellipsoid = (new_size_model && token == "ellipsoid") || new_spheroid;
     std::optional<double> sphere;
@@ -9656,7 +9658,7 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
     }
     // A model the user picks computes on its own law; an import's law goes with the model it came with.
     if (new_size_model) {
-        next.ellipsoid_basis = std::string("native");
+        next.ellipsoid_basis = std::string("reciprocal");
         next.axial_form = std::string("platelet");
     }
     if (shape_item) {
@@ -9825,8 +9827,8 @@ detail::WrittenText SampleBroadening::* sample_broadening_field(const std::strin
     static const std::map<std::string, detail::WrittenText SampleBroadening::*> fields{
         {"size_model", &SampleBroadening::size_model},
         {"strain_model", &SampleBroadening::strain_model},
-        {"ellipsoid_basis", &SampleBroadening::ellipsoid_basis},
-        {"axial_form", &SampleBroadening::axial_form}};
+        {"size_ellipsoid_form", &SampleBroadening::ellipsoid_basis},
+        {"size_axial_form", &SampleBroadening::axial_form}};
     const auto found = fields.find(item);
     if (found == fields.end()) throw std::invalid_argument("'" + item + "' is not a microstructure choice");
     return found->second;
@@ -9889,10 +9891,10 @@ void settle_isotropic_models(ExperimentBase& experiment) {
                                         model.value() + "'; an isotropic and an anisotropic " + kind +
                                         " model are not set together");
         };
-        settle("size", row->size_model, row->broad_gauss_size, row->broad_lorentz_size, "broad_gauss_size",
-               "broad_lorentz_size");
-        settle("strain", row->strain_model, row->broad_gauss_strain, row->broad_lorentz_strain, "broad_gauss_strain",
-               "broad_lorentz_strain");
+        settle("size", row->size_model, row->broad_gauss_size, row->broad_lorentz_size, "size_gauss",
+               "size_lorentz");
+        settle("strain", row->strain_model, row->broad_gauss_strain, row->broad_lorentz_strain, "strain_gauss",
+               "strain_lorentz");
     }
     drop_unused_microstructure_rows(experiment);
 }
@@ -9927,9 +9929,9 @@ std::vector<std::pair<std::string, std::string>> move_tch_lorentz(ExperimentBase
     };
     static const std::array<Kind, 2> kKinds{{
         {&PeakBase::broad_lorentz_x, &SampleBroadening::broad_lorentz_strain, &SampleBroadening::strain_model,
-         "broad_lorentz_x", "broad_lorentz_strain", "strain"},
+         "broad_lorentz_x", "strain_lorentz", "strain"},
         {&PeakBase::broad_lorentz_y, &SampleBroadening::broad_lorentz_size, &SampleBroadening::size_model,
-         "broad_lorentz_y", "broad_lorentz_size", "size"},
+         "broad_lorentz_y", "size_lorentz", "size"},
     }};
     const auto row_of = [&experiment](const std::string& id) -> std::shared_ptr<SampleBroadening> {
         const std::string key = datablock_key(id, "structure");

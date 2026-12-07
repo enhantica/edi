@@ -48,7 +48,7 @@ int term_order(const std::string& path) {
         {"broad_lorentz_x", 0}, {"broad_lorentz_y", 1},
         {"calib_d_to_tof_offset", 0}, {"calib_d_to_tof_linear", 1}, {"calib_d_to_tof_quadratic", 2},
         {"calib_d_to_tof_reciprocal", 3},
-        {"asym_beba_a0", 0}, {"asym_beba_b0", 1}, {"asym_beba_a1", 2}, {"asym_beba_b1", 3},
+        {"asym_bb_a0", 0}, {"asym_bb_b0", 1}, {"asym_bb_a1", 2}, {"asym_bb_b1", 3},
         {"adp_11", 0}, {"adp_22", 0}, {"adp_33", 0}, {"adp_12", 1}, {"adp_13", 1}, {"adp_23", 1},
         {"coefficient_11", 0}, {"coefficient_22", 0}, {"coefficient_33", 0},
         {"coefficient_12", 1}, {"coefficient_13", 1}, {"coefficient_23", 1}};
@@ -140,8 +140,8 @@ std::string stage_of(FitSequenceFamily family, bool xray, const ParameterEntry& 
     if (category == "background") return "background";
     if (item == "instrument.calib_twotheta_offset" || item == "instrument.calib_d_to_tof_offset") return "scale";
     if (category == "instrument" && name.starts_with("calib_d_to_tof_")) return "calibration";
-    if (category == "peak") {
-        if (name.starts_with("asym_") && name != "asym_beba_limit") return "asymmetry";
+    if (category == "peak_profile" || category == "instrument_profile") {
+        if (name.starts_with("asym_") && name != "asym_bb_limit") return "asymmetry";
         if (name.starts_with("rise_") || name.starts_with("decay_")) return "asymmetry";
         if (name.starts_with("broad_") || name.starts_with("mixing_")) return "profile";
         return {};
@@ -541,7 +541,7 @@ std::string physical_check(Project& accepted, Project& candidate) {
         if (entry.category == "cell") changed_cells.insert(entry.block_name);
         // Anything a width reads: the profile, every size and strain term (shape, coefficients, the isotropic terms)
         // and the beam. A cell move reaches the widths through d and the direction, below.
-        if (entry.category == "peak" || entry.category.starts_with(crysta::microstructure::kCategory) ||
+        if (entry.category == "peak_profile" || entry.category == "instrument_profile" || entry.category.starts_with(crysta::microstructure::kCategory) ||
             (entry.category == "instrument" &&
             (entry.name.starts_with("calib_") || entry.name.starts_with("setup_wavelength"))))
             changed_profiles.insert(entry.block_name);

@@ -188,15 +188,15 @@ void admit_experiment(const BraggPdExperiment& experiment, const Project& projec
         refuse("cryspy weighs every experiment of a joint fit equally");
     }
     const auto& peak = experiment.peak;
-    const std::string type = peak.type.value_or("cwl-tch-pseudo-voigt");
-    if (type == "cwl-pseudo-voigt-berar-baldinozzi") {
+    const std::string type = peak.type.value_or("cwl_tch_pseudo_voigt");
+    if (type == "cwl_pseudo_voigt_berar_baldinozzi") {
         if (!zero(peak.mixing_eta_0) || !zero(peak.mixing_eta_1)) {
             refuse("cryspy's Bérar–Baldinozzi peak is a Gaussian; the pseudo-Voigt mixing must be zero and fixed");
         }
         if (peak.asym_beba_limit && peak.asym_beba_limit->value.get() < 180.) {
             refuse("cryspy applies the Bérar–Baldinozzi asymmetry at every angle; the angular limit must be 180");
         }
-    } else if (type != "cwl-tch-pseudo-voigt") {
+    } else if (type != "cwl_tch_pseudo_voigt") {
         refuse("the peak profile " + type + " has no cryspy counterpart; cryspy has the Thompson-Cox-Hastings "
                "pseudo-Voigt and its Gaussian with Bérar–Baldinozzi asymmetry");
     }
@@ -298,7 +298,7 @@ void write_powder(std::ostream& out, const BraggPdExperiment& experiment, const 
     if (!experiment.data) unsupported("experiment " + name + " has no measured data");
     const auto& data = *experiment.data;
     const auto& peak = experiment.peak;
-    const bool beba = peak.type.value_or("cwl-tch-pseudo-voigt") == "cwl-pseudo-voigt-berar-baldinozzi";
+    const bool beba = peak.type.value_or("cwl_tch_pseudo_voigt") == "cwl_pseudo_voigt_berar_baldinozzi";
     const auto lorentz = [&](const OptionalParameter& own, Parameter SampleBroadening::*member, const char* what) {
         const Parameter* phase = phase_lorentz(experiment, own, member, what);
         return phase != nullptr ? number(*phase, of(what)) : number(own, of(what));

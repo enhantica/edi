@@ -3730,18 +3730,18 @@ inline const char* token(ScatteringTypeEnum value) {
 }
 inline const char* token(PeakProfileTypeEnum value) {
     switch (value) {
-        case PeakProfileTypeEnum::TOF_JORGENSEN: return "tof-jorgensen";
-        case PeakProfileTypeEnum::TOF_JORGENSEN_VON_DREELE: return "tof-jorgensen-von-dreele";
-        case PeakProfileTypeEnum::CWL_GAUSSIAN: return "cwl-gaussian";
-        case PeakProfileTypeEnum::CWL_LORENTZIAN: return "cwl-lorentzian";
-        case PeakProfileTypeEnum::CWL_PSEUDO_VOIGT: return "cwl-pseudo-voigt";
+        case PeakProfileTypeEnum::TOF_JORGENSEN: return "tof_jorgensen";
+        case PeakProfileTypeEnum::TOF_JORGENSEN_VON_DREELE: return "tof_jorgensen_von_dreele";
+        case PeakProfileTypeEnum::CWL_GAUSSIAN: return "cwl_gaussian";
+        case PeakProfileTypeEnum::CWL_LORENTZIAN: return "cwl_lorentzian";
+        case PeakProfileTypeEnum::CWL_PSEUDO_VOIGT: return "cwl_pseudo_voigt";
         case PeakProfileTypeEnum::CWL_PSEUDO_VOIGT_BERAR_BALDINOZZI:
-            return "cwl-pseudo-voigt-berar-baldinozzi";
-        case PeakProfileTypeEnum::CWL_TCH_PSEUDO_VOIGT: return "cwl-tch-pseudo-voigt";
-        case PeakProfileTypeEnum::CWL_TCH_PSEUDO_VOIGT_FCJ: return "cwl-tch-pseudo-voigt-fcj";
-        case PeakProfileTypeEnum::TOF_PSEUDO_VOIGT: return "tof-pseudo-voigt";
+            return "cwl_pseudo_voigt_berar_baldinozzi";
+        case PeakProfileTypeEnum::CWL_TCH_PSEUDO_VOIGT: return "cwl_tch_pseudo_voigt";
+        case PeakProfileTypeEnum::CWL_TCH_PSEUDO_VOIGT_FCJ: return "cwl_tch_pseudo_voigt_fcj";
+        case PeakProfileTypeEnum::TOF_PSEUDO_VOIGT: return "tof_pseudo_voigt";
     }
-    return "tof-jorgensen";
+    return "tof_jorgensen";
 }
 
 // The constant-wavelength profile family: which optional `_peak` slots a CW
@@ -3755,10 +3755,10 @@ struct CwlProfileSlots {
 };
 inline CwlProfileSlots cwl_profile_slots(const std::string& token) {
     CwlProfileSlots result;
-    result.beba = token == "cwl-pseudo-voigt-berar-baldinozzi";
-    result.mixing_eta = result.beba || token == "cwl-pseudo-voigt";
-    result.fcj = token == "cwl-tch-pseudo-voigt-fcj";
-    result.lorentz_xy = !result.mixing_eta && token != "cwl-gaussian" && token != "cwl-lorentzian";
+    result.beba = token == "cwl_pseudo_voigt_berar_baldinozzi";
+    result.mixing_eta = result.beba || token == "cwl_pseudo_voigt";
+    result.fcj = token == "cwl_tch_pseudo_voigt_fcj";
+    result.lorentz_xy = !result.mixing_eta && token != "cwl_gaussian" && token != "cwl_lorentzian";
     return result;
 }
 
@@ -3766,7 +3766,7 @@ inline CwlProfileSlots cwl_profile_slots(const std::string& token) {
 // source declared nothing; the writer emits a tag iff present) with the declared edi defaults.
 // Three defaults match upstream; `beam_mode` deliberately defaults TIME_OF_FLIGHT where upstream
 // defaults CW — edi's entire pre-CW corpus is TOF and the loader derives the mode from the
-// `_peak.type` family when the tag is absent (argued divergence, parity document).
+// `_peak_profile.function` family when the tag is absent (argued divergence, parity document).
 struct ExperimentType {
     std::optional<SampleFormEnum> sample_form;
     std::optional<BeamModeEnum> beam_mode;
@@ -3902,10 +3902,10 @@ struct PdDataBase {
 // so a TOF experiment carries no CW state at all; the loader requires all five on a
 // `cwl-*` experiment and the adapter fails closed on a programmatic CW model missing one.
 struct PeakBase {
-    // The profile selector TOKEN (seam 20 / I15, registration-live): the verbatim `_peak.type`
+    // The profile selector TOKEN (seam 20 / I15, registration-live): the verbatim `_peak_profile.function`
     // string, so a class-plus-registration extension is representable without a rebuild —
     // crysta's storage shape, mirrored. Presence-tracked: absent keeps the historical TOF path
-    // and the writer emits `_peak.type` iff present. The three shipped kernels keep their
+    // and the writer emits `_peak_profile.function` iff present. The three shipped kernels keep their
     // PeakProfileTypeEnum spellings on the Python surface (the view's getter maps them); the
     // two reserved CW rungs stay refused by name in the loader.
     std::optional<std::string> type;
@@ -3916,14 +3916,14 @@ struct PeakBase {
     // TOF Lorentzian (JvD) block; all zero for a pure Jorgensen experiment. The size and strain
     // terms are each phase's, in SampleBroadening.
     Parameter broad_lorentz_gamma_0, broad_lorentz_gamma_1, broad_lorentz_gamma_2;
-    // CW block, presence-tracked and engaged only on the `_peak.type` that carries each slot
+    // CW block, presence-tracked and engaged only on the `_peak_profile.function` that carries each slot
     // (cwl_profile_slots): Caglioti U/V/W on every CW profile, the TCH Lorentz X/Y with the optional
     // constant Z, and the pseudo-Voigt mixing eta = eta_0 + eta_1 2theta.
     OptionalParameter broad_gauss_u, broad_gauss_v, broad_gauss_w;
     OptionalParameter broad_lorentz_x, broad_lorentz_y, broad_lorentz_z;
     OptionalParameter mixing_eta_0, mixing_eta_1;
     // The CW asymmetry coefficients, likewise — Finger-Cox-Jephcoat (S/L, D/L) on
-    // `cwl-tch-pseudo-voigt-fcj`, Berar-Baldinozzi on `cwl-pseudo-voigt-berar-baldinozzi`.
+    // `cwl_tch_pseudo_voigt_fcj`, Berar-Baldinozzi on `cwl_pseudo_voigt_berar_baldinozzi`.
     OptionalParameter asym_fcj_1, asym_fcj_2;
     OptionalParameter asym_beba_a0, asym_beba_b0, asym_beba_a1, asym_beba_b1;
     OptionalParameter asym_beba_limit;  // FullProf AsyLim, deg; default 180
@@ -4327,8 +4327,8 @@ inline const std::set<std::string>* sample_broadening_tokens(const std::string& 
         {"strain_model", {"none", "isotropic", "stephens"}},
         {"shape", {"ellipsoid", "cylinder", "prism"}},
         {"shape_axis", {"a", "b", "c"}},
-        {"ellipsoid_basis", {"native", "gsas-ii", "quadratic"}},
-        {"axial_form", {"platelet", "needle", "spheroid"}}};
+        {"size_ellipsoid_form", {"reciprocal", "inverse_direct", "quadratic_hkl"}},
+        {"size_axial_form", {"platelet", "needle", "spheroid"}}};
     const auto found = kTokens.find(item);
     return found == kTokens.end() ? nullptr : &found->second;
 }
@@ -4347,7 +4347,7 @@ struct SampleBroadening : std::enable_shared_from_this<SampleBroadening> {
     detail::WrittenText size_model{"none"};
     // The frame an importer set so an Ellipsoid reproduces its source (ADR-0129); "native" unless read from
     // GSAS-II or FullProf's quadratic form, and never a model choice of its own.
-    detail::WrittenText ellipsoid_basis{"native"};
+    detail::WrittenText ellipsoid_basis{"reciprocal"};
     // A Uniaxial's form: platelet or needle (FullProf's) or spheroid (GSAS-II's ellipsoid of revolution).
     detail::WrittenText axial_form{"platelet"};
     detail::Written<int> axis_h{0};
@@ -4557,11 +4557,11 @@ struct RowSchema<edi::SampleBroadening> {
         &edi::SampleBroadening::strain_model, &edi::SampleBroadening::strain_mixing,
         &edi::SampleBroadening::broad_gauss_size, &edi::SampleBroadening::broad_gauss_strain,
         &edi::SampleBroadening::broad_lorentz_size, &edi::SampleBroadening::broad_lorentz_strain};
-    static constexpr std::array items{"structure_id",       "size_model",         "ellipsoid_basis",
-                                      "axial_form",         "axis_h",             "axis_k",
-                                      "axis_l",             "size_mixing",        "strain_model",
-                                      "strain_mixing",      "broad_gauss_size",   "broad_gauss_strain",
-                                      "broad_lorentz_size", "broad_lorentz_strain"};
+    static constexpr std::array items{"structure_id",       "size_model",         "size_ellipsoid_form",
+                                      "size_axial_form",         "size_index_h",             "size_index_k",
+                                      "size_index_l",             "size_mixing",        "strain_model",
+                                      "strain_mixing",      "size_gauss",   "strain_gauss",
+                                      "size_lorentz", "strain_lorentz"};
 };
 template <>
 struct RowSchema<edi::MicrostructureShape> {
@@ -4582,14 +4582,14 @@ struct RowSchema<edi::SizeCoefficient> {
     static constexpr const char* name = "_microstructure_size_coefficient";
     static constexpr auto fields = std::tuple{&edi::SizeCoefficient::id, &edi::SizeCoefficient::structure_id,
                                               &edi::SizeCoefficient::label, &edi::SizeCoefficient::value};
-    static constexpr std::array items{"", "structure_id", "label", "value"};
+    static constexpr std::array items{"", "structure_id", "basis_label", "value"};
 };
 template <>
 struct RowSchema<edi::StrainCoefficient> {
     static constexpr const char* name = "_microstructure_strain_coefficient";
     static constexpr auto fields = std::tuple{&edi::StrainCoefficient::id, &edi::StrainCoefficient::structure_id,
                                               &edi::StrainCoefficient::label, &edi::StrainCoefficient::value};
-    static constexpr std::array items{"", "structure_id", "label", "value"};
+    static constexpr std::array items{"", "structure_id", "basis_label", "value"};
 };
 }  // namespace crysta
 
@@ -4897,7 +4897,7 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
         if (experiment_type.beam_mode) {
             return *experiment_type.beam_mode;
         }
-        if (peak.type && peak.type->starts_with("cwl-")) {  // Every CW rung
+        if (peak.type && peak.type->starts_with("cwl_")) {  // Every CW rung
             return BeamModeEnum::CONSTANT_WAVELENGTH;
         }
         return BeamModeEnum::TIME_OF_FLIGHT;
@@ -6464,7 +6464,7 @@ inline std::optional<std::string> ParameterRenames::operator()(const std::string
     static const std::set<std::string> structure_categories{"cell", "atom_site", "atom_site_aniso",
                                                             "atom_site_moment", "magnetic_form_factor"};
     static const std::set<std::string> experiment_categories{
-        "peak", "instrument", "absorption", "background", "linked_structure", "preferred_orientation"};
+        "peak_profile", "instrument_profile", "instrument", "absorption", "background", "linked_structure", "preferred_orientation"};
     if (block == from && (structure ? structure_categories : experiment_categories).contains(category)) {
         return to + "." + rest;
     }
@@ -6610,14 +6610,47 @@ struct ScatteringSourceCategory {
 };
 static_assert(detail::one_entry_per_column(ScatteringSourceCategory::columns, ScatteringSourceCategory::items));
 
-struct PeakCategory {
+struct PeakProfileCategory {
     using Owner = PeakBase;
-    static constexpr const char* name = "_peak";
-    static constexpr auto columns = std::tuple{&PeakBase::type, &PeakBase::cutoff_fwhm, &PeakBase::rise_alpha_0, &PeakBase::rise_alpha_1, &PeakBase::decay_beta_0, &PeakBase::decay_beta_1, &PeakBase::broad_gauss_sigma_0, &PeakBase::broad_gauss_sigma_1, &PeakBase::broad_gauss_sigma_2, &PeakBase::broad_lorentz_gamma_0, &PeakBase::broad_lorentz_gamma_1, &PeakBase::broad_lorentz_gamma_2, &PeakBase::broad_gauss_u, &PeakBase::broad_gauss_v, &PeakBase::broad_gauss_w, &PeakBase::broad_lorentz_x, &PeakBase::broad_lorentz_y, &PeakBase::broad_lorentz_z, &PeakBase::mixing_eta_0, &PeakBase::mixing_eta_1, &PeakBase::asym_fcj_1, &PeakBase::asym_fcj_2, &PeakBase::asym_beba_a0, &PeakBase::asym_beba_b0, &PeakBase::asym_beba_a1, &PeakBase::asym_beba_b1, &PeakBase::asym_beba_limit};
-    static constexpr std::array items{"type", "cutoff_fwhm", "rise_alpha_0", "rise_alpha_1", "decay_beta_0", "decay_beta_1", "broad_gauss_sigma_0", "broad_gauss_sigma_1", "broad_gauss_sigma_2", "broad_lorentz_gamma_0", "broad_lorentz_gamma_1", "broad_lorentz_gamma_2", "broad_gauss_u", "broad_gauss_v", "broad_gauss_w", "broad_lorentz_x", "broad_lorentz_y", "broad_lorentz_z", "mixing_eta_0", "mixing_eta_1", "asym_fcj_1", "asym_fcj_2", "asym_beba_a0", "asym_beba_b0", "asym_beba_a1", "asym_beba_b1", "asym_beba_limit"};
+    static constexpr const char* name = "_peak_profile";
+    static constexpr auto columns = std::tuple{&PeakBase::type,
+        &PeakBase::cutoff_fwhm,
+        &PeakBase::mixing_eta_0,
+        &PeakBase::mixing_eta_1};
+    static constexpr std::array items{"function", "cutoff_widths", "mixing_eta_0", "mixing_eta_1"};
+};
+static_assert(detail::one_entry_per_column(PeakProfileCategory::columns, PeakProfileCategory::items));
+
+struct InstrumentProfileCategory {
+    using Owner = PeakBase;
+    static constexpr const char* name = "_instrument_profile";
+    static constexpr auto columns = std::tuple{&PeakBase::rise_alpha_0,
+        &PeakBase::rise_alpha_1,
+        &PeakBase::decay_beta_0,
+        &PeakBase::decay_beta_1,
+        &PeakBase::broad_gauss_sigma_0,
+        &PeakBase::broad_gauss_sigma_1,
+        &PeakBase::broad_gauss_sigma_2,
+        &PeakBase::broad_lorentz_gamma_0,
+        &PeakBase::broad_lorentz_gamma_1,
+        &PeakBase::broad_lorentz_gamma_2,
+        &PeakBase::broad_gauss_u,
+        &PeakBase::broad_gauss_v,
+        &PeakBase::broad_gauss_w,
+        &PeakBase::broad_lorentz_x,
+        &PeakBase::broad_lorentz_y,
+        &PeakBase::broad_lorentz_z,
+        &PeakBase::asym_fcj_1,
+        &PeakBase::asym_fcj_2,
+        &PeakBase::asym_beba_a0,
+        &PeakBase::asym_beba_b0,
+        &PeakBase::asym_beba_a1,
+        &PeakBase::asym_beba_b1,
+        &PeakBase::asym_beba_limit};
+    static constexpr std::array items{"rise_alpha_0", "rise_alpha_1", "decay_beta_0", "decay_beta_1", "broad_gauss_sigma_0", "broad_gauss_sigma_1", "broad_gauss_sigma_2", "broad_lorentz_gamma_0", "broad_lorentz_gamma_1", "broad_lorentz_gamma_2", "broad_gauss_u", "broad_gauss_v", "broad_gauss_w", "broad_lorentz_x", "broad_lorentz_y", "broad_lorentz_z", "asym_fcj_sl", "asym_fcj_dl", "asym_bb_a0", "asym_bb_b0", "asym_bb_a1", "asym_bb_b1", "asym_bb_limit"};
     static constexpr std::array legacy{"_easydiffraction_peak"};
 };
-static_assert(detail::one_entry_per_column(PeakCategory::columns, PeakCategory::items));
+static_assert(detail::one_entry_per_column(InstrumentProfileCategory::columns, InstrumentProfileCategory::items));
 
 struct InstrumentCategory {
     using Owner = InstrumentBase;
@@ -7318,7 +7351,7 @@ inline const LinkedStructure& ExperimentBase::linked_structure() const {
 // (the TCH pseudo-Voigt for constant wavelength, Jorgensen for time of flight).
 inline std::string_view effective_peak_type_view(const ExperimentBase& experiment) {
     if(experiment.peak.type)return *experiment.peak.type;
-    return experiment.effective_beam_mode()==BeamModeEnum::CONSTANT_WAVELENGTH?"cwl-tch-pseudo-voigt":"tof-jorgensen";
+    return experiment.effective_beam_mode()==BeamModeEnum::CONSTANT_WAVELENGTH?"cwl_tch_pseudo_voigt":"tof_jorgensen";
 }
 inline std::string effective_peak_type(const ExperimentBase& experiment) {
     return std::string(effective_peak_type_view(experiment));
@@ -7333,21 +7366,21 @@ struct CwlPeakSlot {
 };
 inline const std::array<CwlPeakSlot, 15>& cwl_peak_slots() {
     static const std::array<CwlPeakSlot, 15> slots_table{{
-        {&PeakBase::broad_gauss_u, &spec::peak_broad_gauss_u, "_peak.broad_gauss_u"},
-        {&PeakBase::broad_gauss_v, &spec::peak_broad_gauss_v, "_peak.broad_gauss_v"},
-        {&PeakBase::broad_gauss_w, &spec::peak_broad_gauss_w, "_peak.broad_gauss_w"},
-        {&PeakBase::broad_lorentz_x, &spec::peak_broad_lorentz_x, "_peak.broad_lorentz_x"},
-        {&PeakBase::broad_lorentz_y, &spec::peak_broad_lorentz_y, "_peak.broad_lorentz_y"},
-        {&PeakBase::broad_lorentz_z, &spec::peak_broad_lorentz_z, "_peak.broad_lorentz_z"},
-        {&PeakBase::mixing_eta_0, &spec::peak_mixing_eta_0, "_peak.mixing_eta_0"},
-        {&PeakBase::mixing_eta_1, &spec::peak_mixing_eta_1, "_peak.mixing_eta_1"},
-        {&PeakBase::asym_fcj_1, &spec::peak_asym_fcj_1, "_peak.asym_fcj_1"},
-        {&PeakBase::asym_fcj_2, &spec::peak_asym_fcj_2, "_peak.asym_fcj_2"},
-        {&PeakBase::asym_beba_a0, &spec::peak_asym_beba_a0, "_peak.asym_beba_a0"},
-        {&PeakBase::asym_beba_b0, &spec::peak_asym_beba_b0, "_peak.asym_beba_b0"},
-        {&PeakBase::asym_beba_a1, &spec::peak_asym_beba_a1, "_peak.asym_beba_a1"},
-        {&PeakBase::asym_beba_b1, &spec::peak_asym_beba_b1, "_peak.asym_beba_b1"},
-        {&PeakBase::asym_beba_limit, &spec::peak_asym_beba_limit, "_peak.asym_beba_limit"},
+        {&PeakBase::broad_gauss_u, &spec::peak_broad_gauss_u, "_instrument_profile.broad_gauss_u"},
+        {&PeakBase::broad_gauss_v, &spec::peak_broad_gauss_v, "_instrument_profile.broad_gauss_v"},
+        {&PeakBase::broad_gauss_w, &spec::peak_broad_gauss_w, "_instrument_profile.broad_gauss_w"},
+        {&PeakBase::broad_lorentz_x, &spec::peak_broad_lorentz_x, "_instrument_profile.broad_lorentz_x"},
+        {&PeakBase::broad_lorentz_y, &spec::peak_broad_lorentz_y, "_instrument_profile.broad_lorentz_y"},
+        {&PeakBase::broad_lorentz_z, &spec::peak_broad_lorentz_z, "_instrument_profile.broad_lorentz_z"},
+        {&PeakBase::mixing_eta_0, &spec::peak_mixing_eta_0, "_peak_profile.mixing_eta_0"},
+        {&PeakBase::mixing_eta_1, &spec::peak_mixing_eta_1, "_peak_profile.mixing_eta_1"},
+        {&PeakBase::asym_fcj_1, &spec::peak_asym_fcj_1, "_instrument_profile.asym_fcj_sl"},
+        {&PeakBase::asym_fcj_2, &spec::peak_asym_fcj_2, "_instrument_profile.asym_fcj_dl"},
+        {&PeakBase::asym_beba_a0, &spec::peak_asym_beba_a0, "_instrument_profile.asym_bb_a0"},
+        {&PeakBase::asym_beba_b0, &spec::peak_asym_beba_b0, "_instrument_profile.asym_bb_b0"},
+        {&PeakBase::asym_beba_a1, &spec::peak_asym_beba_a1, "_instrument_profile.asym_bb_a1"},
+        {&PeakBase::asym_beba_b1, &spec::peak_asym_beba_b1, "_instrument_profile.asym_bb_b1"},
+        {&PeakBase::asym_beba_limit, &spec::peak_asym_beba_limit, "_instrument_profile.asym_bb_limit"},
     }};
     return slots_table;
 }
@@ -7386,25 +7419,25 @@ inline std::string peak_slots_mismatch(const ExperimentBase& experiment) {
     for (const detail::CwlPeakSlot& slot : detail::cwl_peak_slots()) {
         const OptionalParameter& field = experiment.peak.*slot.field;
         const std::string tag = slot.tag;
-        const bool lorentz = tag == "_peak.broad_lorentz_x" || tag == "_peak.broad_lorentz_y" ||
-                             tag == "_peak.broad_lorentz_z";
-        const bool carried = tag.rfind("_peak.broad_gauss_", 0) == 0 ? true
+        const bool lorentz = tag == "_instrument_profile.broad_lorentz_x" || tag == "_instrument_profile.broad_lorentz_y" ||
+                             tag == "_instrument_profile.broad_lorentz_z";
+        const bool carried = tag.rfind("_instrument_profile.broad_gauss_", 0) == 0 ? true
                              : lorentz                                  ? profile.lorentz_xy
-                             : tag.rfind("_peak.mixing_eta_", 0) == 0   ? profile.mixing_eta
-                             : tag.rfind("_peak.asym_fcj_", 0) == 0     ? profile.fcj
+                             : tag.rfind("_peak_profile.mixing_eta_", 0) == 0   ? profile.mixing_eta
+                             : tag.rfind("_instrument_profile.asym_fcj_", 0) == 0     ? profile.fcj
                                                                         : profile.beba;
         // Z is optional, 0 when absent.
-        const bool required = tag.rfind("_peak.broad_gauss_", 0) == 0 ||
-                              (lorentz && profile.lorentz_xy && tag != "_peak.broad_lorentz_z");
+        const bool required = tag.rfind("_instrument_profile.broad_gauss_", 0) == 0 ||
+                              (lorentz && profile.lorentz_xy && tag != "_instrument_profile.broad_lorentz_z");
         if (field.has_value() && !carried) {
             std::string message = where;
-            message.append(tag).append(" is not a parameter of _peak.type '").append(declared);
+            message.append(tag).append(" is not a parameter of _peak_profile.function '").append(declared);
             message.append("': each profile carries only its own parameters");
             return message;
         }
         if (!field.has_value() && required) {
             std::string message = where;
-            message.append("_peak.type '").append(declared).append("' requires ").append(tag);
+            message.append("_peak_profile.function '").append(declared).append("' requires ").append(tag);
             return message;
         }
         if (field.has_value() && field->spec != nullptr && field->spec != slot.spec) {

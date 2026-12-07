@@ -360,7 +360,7 @@ void cw_profile(BraggPdExperiment& experiment, const Value& instrument, const Va
         experiment.xray_form_factor = "it1992";
     }
     auto& peak = experiment.peak;
-    peak.type = "cwl-tch-pseudo-voigt-fcj";
+    peak.type = "cwl_tch_pseudo_voigt_fcj";
     peak.cutoff_fwhm = 50.;
     const auto aperture = std::max(axial.value.get(), 0.002) / 2;
     peak.asym_fcj_1 = Parameter(aperture, std::nullopt, axial.free.get());
@@ -401,7 +401,7 @@ void tof_profile(BraggPdExperiment& experiment, const Value& instrument) {
     assign_parameter(experiment.instrument.setup_twotheta_bank, angle);
 
     auto& peak = experiment.peak;
-    peak.type = "tof-jorgensen-von-dreele";
+    peak.type = "tof_jorgensen_von_dreele";
     peak.cutoff_fwhm = 50.;
     assign_parameter(peak.rise_alpha_1, value("alpha"));
     assign_parameter(peak.decay_beta_0, value("beta-0"));
@@ -564,7 +564,7 @@ void phase_broadening(BraggPdExperiment& experiment, const Structure& structure,
         } else {
             require(model == "ellipsoidal", where + ": unsupported GSAS-II size model '" + model + "'");
             row->size_model = "ellipsoid";
-            row->ellipsoid_basis = "gsas-ii";
+            row->ellipsoid_basis = "inverse_direct";
             const auto terms = numbers(size, "terms");
             const auto terms_refine = flags(size, "terms_refine");
             require(terms.size() == 6 && terms_refine.size() == 6, "invalid GSAS-II size ellipsoid");

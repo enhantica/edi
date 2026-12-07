@@ -38,7 +38,7 @@ struct Category {
     bool is_loop = false;
     std::size_t rows = 0;                    // loop rows (0 for a scalar category)
     std::vector<CategoryField> fields{};     // parameter fields in `.edi` order
-    std::vector<CategoryField> asymmetry{};  // peak only: the `_peak.asym_*` subheading
+    std::vector<CategoryField> asymmetry{};  // peak only: the `_instrument_profile.asym_*` subheading
     bool admitted = true;                    // false: shown only because the block carries it
 };
 
@@ -79,13 +79,13 @@ inline std::vector<std::pair<const char*, Parameter PeakBase::*>> tof_peak_field
 inline bool tof_profile_declares(const std::string& profile, const std::string& field) {
     const bool back_to_back = field.rfind("rise_alpha", 0) == 0 || field.rfind("decay_beta", 0) == 0;
     const bool lorentzian = field.rfind("broad_lorentz", 0) == 0;
-    if (profile == "tof-jorgensen") {
+    if (profile == "tof_jorgensen") {
         return !lorentzian;
     }
-    if (profile == "tof-pseudo-voigt") {
+    if (profile == "tof_pseudo_voigt") {
         return !back_to_back;
     }
-    return true;  // tof-jorgensen-von-dreele and registered extensions: every coefficient
+    return true;  // tof_jorgensen_von_dreele and registered extensions: every coefficient
 }
 
 inline void add_optional(std::vector<CategoryField>& fields, const char* name,
@@ -109,8 +109,15 @@ inline void add_if_shown(std::vector<CategoryField>& fields, const char* name, P
 // The peak category's parameter fields and asymmetry subheading for the experiment's profile. With `every_carried`
 // a time-of-flight experiment lists the coefficients its profile does not use too, as the Analysis table does
 // (edi ADR-0053); the Experiment page shows those only while free.
-inline Category peak_category(ExperimentBase& experiment, bool every_carried = false) {
-    Category category{"peak"};
+inline Category peak_profile_category(ExperimentBase& experiment) {
+    Category category{"peak_profile"};
+    detail::add_optional(category.fields, "mixing_eta_0", experiment.peak.mixing_eta_0);
+    detail::add_optional(category.fields, "mixing_eta_1", experiment.peak.mixing_eta_1);
+    return category;
+}
+
+inline Category instrument_profile_category(ExperimentBase& experiment, bool every_carried = false) {
+    Category category{"instrument_profile"};
     PeakBase& peak = experiment.peak;
     const bool constant_wavelength = experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH;
     const std::string profile = effective_peak_type(experiment);
@@ -121,15 +128,13 @@ inline Category peak_category(ExperimentBase& experiment, bool every_carried = f
         detail::add_optional(category.fields, "broad_lorentz_x", peak.broad_lorentz_x);
         detail::add_optional(category.fields, "broad_lorentz_y", peak.broad_lorentz_y);
         detail::add_optional(category.fields, "broad_lorentz_z", peak.broad_lorentz_z);
-        detail::add_optional(category.fields, "mixing_eta_0", peak.mixing_eta_0);
-        detail::add_optional(category.fields, "mixing_eta_1", peak.mixing_eta_1);
-        detail::add_optional(category.asymmetry, "asym_fcj_1", peak.asym_fcj_1);
-        detail::add_optional(category.asymmetry, "asym_fcj_2", peak.asym_fcj_2);
-        detail::add_optional(category.asymmetry, "asym_beba_a0", peak.asym_beba_a0);
-        detail::add_optional(category.asymmetry, "asym_beba_b0", peak.asym_beba_b0);
-        detail::add_optional(category.asymmetry, "asym_beba_a1", peak.asym_beba_a1);
-        detail::add_optional(category.asymmetry, "asym_beba_b1", peak.asym_beba_b1);
-        detail::add_optional(category.asymmetry, "asym_beba_limit", peak.asym_beba_limit);
+        detail::add_optional(category.asymmetry, "asym_fcj_sl", peak.asym_fcj_1);
+        detail::add_optional(category.asymmetry, "asym_fcj_dl", peak.asym_fcj_2);
+        detail::add_optional(category.asymmetry, "asym_bb_a0", peak.asym_beba_a0);
+        detail::add_optional(category.asymmetry, "asym_bb_b0", peak.asym_beba_b0);
+        detail::add_optional(category.asymmetry, "asym_bb_a1", peak.asym_beba_a1);
+        detail::add_optional(category.asymmetry, "asym_bb_b1", peak.asym_beba_b1);
+        detail::add_optional(category.asymmetry, "asym_bb_limit", peak.asym_beba_limit);
         for (const auto& [name, member] : detail::tof_peak_fields()) {  // inert on CW: only if free
             detail::add_if_shown(category.fields, name, peak.*member, false);
         }
@@ -257,7 +262,8 @@ inline std::vector<Category> experiment_categories(ExperimentBase& experiment, b
         categories.push_back(data);
     }
     categories.push_back(instrument_category(experiment));
-    categories.push_back(peak_category(experiment, every_carried));
+    categories.push_back(peak_profile_category(experiment));
+    categories.push_back(instrument_profile_category(experiment, every_carried));
     // The declared model's rows — the line-segment points, or a polynomial or Chebyshev model's
     // terms.
     if (experiment.background_type == "line-segment") {
@@ -333,11 +339,11 @@ inline std::vector<Category> experiment_categories(ExperimentBase& experiment, b
             const bool strain = strain_model != "none" && strain_model != "isotropic";
             const std::pair<const char*, Parameter*> fields[6] = {
                 {"size_mixing", &row->size_mixing},
-                {"broad_gauss_size", &row->broad_gauss_size},
-                {"broad_lorentz_size", &row->broad_lorentz_size},
+                {"size_gauss", &row->broad_gauss_size},
+                {"size_lorentz", &row->broad_lorentz_size},
                 {"strain_mixing", &row->strain_mixing},
-                {"broad_gauss_strain", &row->broad_gauss_strain},
-                {"broad_lorentz_strain", &row->broad_lorentz_strain}};
+                {"strain_gauss", &row->broad_gauss_strain},
+                {"strain_lorentz", &row->broad_lorentz_strain}};
             for (std::size_t i = 0; i < 6; ++i) {
                 const bool used = i == 0 ? size : i < 3 ? size_iso : i == 3 ? strain : strain_iso;
                 if (used || fields[i].second->free.get()) {
