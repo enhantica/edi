@@ -24,7 +24,12 @@ TABLE = ROOT / 'tools/ci/ci-shards.json'
 WORKFLOWS = ROOT / '.github/workflows'
 PUBLICATION_ENVIRONMENTS = {
     'installers.yml': {'publish-installers': 'testing-feed'},
-    'pages.yml': {'publish-docs': 'public-site', 'publish-wasm': 'public-site'},
+    'pages.yml': {
+        'publish-docs': 'public-site',
+        'publish-wasm': 'public-site',
+        'prepare-test-site': 'public-site',
+        'deploy-test-site': 'github-pages',
+    },
     'release-publish.yml': {'publish-downloads': 'public-site'},
 }
 
@@ -142,7 +147,36 @@ def publication_problems(filename: str, workflow: dict) -> list[str]:
         name = assigned.get('name') if isinstance(assigned, dict) else assigned
         if isinstance(name, str) and name.lower() == 'testing-feed':
             found.append(f'{filename}: {key} cannot use the testing-feed environment')
+    if filename == 'pages.yml':
+        found.extend(test_site_problems(jobs))
     return found
+
+
+def test_site_problems(jobs: dict) -> list[str]:
+    """Only deploy the site checked by the preview job in this run attempt."""
+    prepare = jobs.get('prepare-test-site') or {}
+    deploy = jobs.get('deploy-test-site') or {}
+    checked = 'checked-test-site-${{ github.run_attempt }}'
+    published = 'pages-site-test-${{ github.run_attempt }}'
+    store = (prepare.get('steps') or [{}])[-1]
+    if (
+        needs(prepare) != {'docs', 'wasm'}
+        or store.get('uses') != './.github/actions/store'
+        or store.get('with', {}).get('artifact') != checked
+        or store.get('with', {}).get('path') != 'site'
+    ):
+        return ['pages.yml: the checked test site must come from the docs and WebAssembly jobs']
+    actions = [
+        (step.get('uses', '').split('@', 1)[0], step.get('with', {}))
+        for step in deploy.get('steps', [])
+    ]
+    if needs(deploy) != {'prepare-test-site'} or actions != [
+        ('actions/download-artifact', {'name': checked, 'path': 'site'}),
+        ('actions/upload-pages-artifact', {'name': published, 'path': 'site'}),
+        ('actions/deploy-pages', {'artifact_name': published}),
+    ]:
+        return ['pages.yml: Pages must deploy the checked site of this run attempt']
+    return []
 
 
 def app_replay_problems(jobs: dict) -> list[str]:

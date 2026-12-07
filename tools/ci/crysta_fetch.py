@@ -41,6 +41,7 @@ REPOSITORY = 'enhantica/crysta'
 COLLECTION = 'enhantica/edi-data'
 SITE_PINS = 'crysta-commits.json'
 PIN = re.compile(rb'^CRYSTA_COMMIT *= *"([0-9a-f]{40})"', re.MULTILINE)
+RELEASE_TAG = re.compile(r'v[0-9]+(?:\.[0-9]+)+')
 CATEGORY_CENSUS = 'data/category-census.json'
 CENSUS_IDENTIFIER = re.compile(rb'"[A-Za-z_][A-Za-z_0-9]*",?')
 
@@ -137,10 +138,12 @@ def receipted(folder: Path) -> set[str]:
     return found
 
 
-def tree(where: Path, commit: str) -> dict[str, str]:
+def tree(where: Path, commit: str, *paths: str) -> dict[str, str]:
     """The regular files of a commit: each path and its blob id (links are not files)."""
     found = {}
-    listed = git(where, 'ls-tree', '-r', '-z', commit).decode('utf-8', 'surrogateescape')
+    listed = git(where, 'ls-tree', '-r', '-z', commit, '--', *paths).decode(
+        'utf-8', 'surrogateescape'
+    )
     for entry in filter(None, listed.split('\0')):
         head, path = entry.split('\t', 1)
         mode, kind, blob = head.split()
@@ -297,6 +300,18 @@ def checkout(root: Path) -> list[tuple[Path, str]]:
     return [(root, 'HEAD')]
 
 
+def released_python_blobs(root: Path) -> set[str]:
+    """The exact Python files from released Edi wheels, including the ones a site keeps."""
+    tags = git(root, 'tag', '--merged', 'HEAD', '--list', 'v[0-9]*').decode().splitlines()
+    return {
+        blob
+        for tag in tags
+        if RELEASE_TAG.fullmatch(tag)
+        for path, blob in tree(root, f'refs/tags/{tag}', 'lib/edi', 'lib/easydiffraction').items()
+        if path.endswith('.py')
+    }
+
+
 def collection(home: Path) -> list[tuple[Path, str]]:
     """The public sample collection edi ships; without it the lists only hold more."""
     remove(home)
@@ -336,7 +351,12 @@ def prepare(temp: Path, args: argparse.Namespace) -> int:
         pins.add(base)
     home = temp / 'crysta'
     fetch(home, args.sha, pins, os.environ['TOKEN'], full=args.full_history)
-    made = lists(home, pins, [*checkout(ROOT), *collection(temp / 'edi-data-published')])
+    public = checkout(ROOT)
+    made = lists(home, pins, [*public, *collection(temp / 'edi-data-published')])
+    if public:
+        # A retained wheel can carry an unchanged public file from an older Edi build.
+        # Admit its exact blob and keep the quoted-line comparison for all other bytes.
+        made.public.update(released_python_blobs(ROOT))
     environment = {
         'CRYSTA_SRC': str(home),
         'CRYSTA_LISTED_SHA': args.sha,

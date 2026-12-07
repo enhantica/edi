@@ -21,6 +21,10 @@ served users and contributors together, with the web application at `/webapp/` (
 - A published stable release builds the public site from its Git tag. A release made by the release workflow
   dispatches the same build at that tag. Branch builds can preview the docs. The contributor site is checked
   with strict MkDocs for the release.
+- The Docs site workflow's `test-build` dispatch from `main` publishes preview documentation and the web app
+  to <https://enhantica.github.io/edi/>. It checks the combined site before passing it to the GitHub Pages deployment
+  in the same run attempt. The preview has its own base URL, and `/app/` forwards to `/webapp/` with the original
+  query and fragment. Stable documentation continues to publish from release tags.
 - The release build executes the published tutorial notebooks with the tag's Python extension. The home page,
   installer links, CLI downloads and notebook setup use that version. What's new includes published release
   notes. After pushing to edi-sites' `deploy-docs` branch, the workflow checks the tag and commit at

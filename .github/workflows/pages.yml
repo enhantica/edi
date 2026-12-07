@@ -12,7 +12,7 @@ on:
       component:
         description: Site component to build and publish
         type: choice
-        options: [docs, wasm, all]
+        options: [docs, wasm, all, test-build]
         default: docs
 
 permissions:
@@ -59,6 +59,7 @@ jobs:
     environment: crysta-sdk
     env:
       EDI_DOCS_TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
+      SITE_BASE_URL: ${{ inputs.component == 'test-build' && 'https://enhantica.github.io/edi/' || 'https://easydiffraction.org/' }}
     runs-on: &linux ubuntu-24.04
     defaults:
       run:
@@ -67,7 +68,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: ${{ github.sha }}
-          fetch-tags: true
+          fetch-depth: 0
       - name: Confirm the stable release
         if: env.EDI_DOCS_TAG != ''
         shell: bash
@@ -128,7 +129,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EDI_REQUIRE_RELEASED_LESSONS: ${{ env.EDI_DOCS_TAG != '' && '1' || '0' }}
-        run: pixi run site-build --require-outputs --base-url https://easydiffraction.org/ --github-releases "$RUNNER_TEMP/edi-releases.json"
+        run: pixi run site-build --require-outputs --base-url "$SITE_BASE_URL" --github-releases "$RUNNER_TEMP/edi-releases.json"
       - name: Check and stamp the public site
         run: |
           for path in dev webapp; do
@@ -285,7 +286,7 @@ jobs:
     timeout-minutes: 10
     name: publish WebAssembly
     needs: wasm
-    if: github.event.repository.private == false && github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false && github.ref == 'refs/heads/main'
+    if: github.event.repository.private == false && github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false && github.ref == 'refs/heads/main' && inputs.component != 'test-build'
     concurrency:
       group: pages-publication
       cancel-in-progress: false
@@ -339,3 +340,89 @@ jobs:
         env:
           SITES_TOKEN: ${{ steps.sites-token.outputs.token }}
         run: bash tools/ci/push_deploy_branch.sh site deploy-docs
+
+  prepare-test-site:
+    timeout-minutes: 15
+    name: check the test build site
+    needs: [docs, wasm]
+    if: >-
+      github.event.repository.private == false &&
+      github.repository == 'enhantica/edi' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      inputs.component == 'test-build'
+    environment: public-site
+    runs-on: *linux
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Download the test build documentation
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.docs.outputs.artifact }}
+          path: site
+      - name: Download the test build WebAssembly
+        uses: actions/download-artifact@v4
+        with:
+          name: pages-webapp
+          path: webapp
+      - name: Assemble the test build site
+        shell: bash
+        run: |
+          bash tools/ci/docs-webapp.sh webapp site
+          mkdir site/app
+          cp tools/ci/test-site-app.html site/app/index.html
+      - name: The pinned crysta commit
+        id: crysta
+        shell: bash
+        run: bash tools/ci/crysta-source.sh
+      - name: crysta's source, whose lines no later step prints or stores
+        uses: ./.github/actions/crysta-source
+        with:
+          sha: ${{ steps.crysta.outputs.sha }}
+          app-id: ${{ vars.ENHANTICA_APP_ID }}
+          private-key: ${{ secrets.CRYSTA_READ_KEY }}
+          history: 'true'
+          site: site
+      - name: Store the checked test build site
+        uses: ./.github/actions/store
+        with:
+          artifact: checked-test-site-${{ github.run_attempt }}
+          path: site
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy-test-site:
+    timeout-minutes: 10
+    name: publish the test build site
+    needs: prepare-test-site
+    concurrency:
+      group: pages-test-publication
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
+    environment: github-pages
+    runs-on: *linux
+    steps:
+      - name: Download the checked test build site
+        uses: actions/download-artifact@v4
+        with:
+          name: checked-test-site-${{ github.run_attempt }}
+          path: site
+      - name: Upload the test build site for Pages
+        uses: actions/upload-pages-artifact@v4
+        with:
+          name: pages-site-test-${{ github.run_attempt }}
+          path: site
+      - name: Deploy the test build site to GitHub Pages
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: pages-site-test-${{ github.run_attempt }}

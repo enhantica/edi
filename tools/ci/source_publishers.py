@@ -37,6 +37,10 @@ REVIEWED = {
 QUIET = {(SETUP_PIXI, 'pin')}
 # What jobs without the source publish: how, the artifact or cache key itself, and its path.
 PUBLISHERS = {
+    'pages.yml/deploy-test-site': {
+        ('artifact', 'pages-site-test-${{ github.run_attempt }}', 'site'),
+        ('site', '', ''),
+    },
     'ci.yml/system-time': {('artifact', 'system-time', '${{ runner.temp }}/system-time/')},
     'ci.yml/system-durations': {
         (
