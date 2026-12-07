@@ -237,6 +237,8 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    are read when opening their native project. Instrument replacement, measurement swaps and cross-project
    calibration transfer move to E04-T83. To fit another sample, export the standard's fitted instrument and
    load it into a new experiment before loading the sample's observations.
+   Set the experiment type before loading its instrument or observations. Unlock allows refinement of instrument
+   values. Changing the profile of a file calibration or clearing a calibrated term requires a new experiment.
 8. **FullProf.** A standalone IRF reads its heading's Res or IRESO declaration, including the
    equals and colon spellings. A pcr beside an `.irf` imports as the file, locked, plus the pcr's own terms: U and X are the
    strains, Y with LorSiz the Lorentzian size, GauSiz the Gaussian size, V and W the correction; the export writes

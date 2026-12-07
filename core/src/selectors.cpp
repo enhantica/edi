@@ -547,7 +547,7 @@ PdCalculationRange pd_calculation_range(const ExperimentBase& experiment) {
 }
 
 void set_pd_calculation_range(ExperimentBase& experiment, PdRangeValue which, double value) {
-    if (experiment.data && !experiment.data->intensity_meas.get().empty()) {
+    if (!can_load_initial_measurements(experiment)) {
         throw std::invalid_argument("Cannot set the calculation range for experiment '" + experiment.name.value() +
                                     "': it is determined by the measured data");
     }

@@ -8,8 +8,8 @@ import EasyApplication.Gui.Elements as EaElements
 import edi.app
 
 // `experiment_type` (easydiffractionbeta's Diffraction radiation group), in the Experiments explorer under its
-// table: the selected experiment's four type axes, editable while it has no measured data and fixed once it has
-// (its data sets them), and its dimensionality and polarisation, each with the one value it admits (ADR-0054). A choice makes the experiment anew with that type
+// table: the selected experiment's type axes before its instrument or measurements are loaded, and its
+// dimensionality and polarisation (ADR-0054). A choice makes the experiment anew with that type
 // (ProjectViewModel.setExperimentType). The four axes show their values by the dictionary's names (edi ADR-0051).
 // Each axis lists every option; one no type crysta computes allows with the other choices is greyed and cannot be
 // picked (Time-of-flight greys X-ray, X-ray greys Time-of-flight and single crystal; the owner, 2026-11-16).
@@ -21,10 +21,9 @@ Grid {
     property ProjectViewModel project: null
     property ExperimentViewModel experiment: null
     property int experimentIndex: -1
-    // The type axes may change while nothing measured is held: a calculation grid, or a single crystal with no
-    // reflections loaded yet.
-    readonly property bool editable: experiment !== null && experiment.calculationOnly
-    readonly property string fixedReason: experiment === null ? qsTr("Add an experiment first") : qsTr("Fixed by the measured data: an experiment without data can change its type")
+    readonly property bool calibrated: experiment !== null && (experiment.instrumentLock === "locked" || experiment.instrumentFile !== "" || experiment.resolutionTable)
+    readonly property bool editable: experiment !== null && experiment.canLoadData && !calibrated
+    readonly property string fixedReason: experiment === null ? qsTr("Add an experiment first") : calibrated ? qsTr("Create a new experiment to keep the calibrated instrument of %1").arg(experiment.name) : qsTr("The measured data fixes the experiment type")
     readonly property string noAlternativeReason: qsTr("No other value is available for this experiment type")
     readonly property real cellWidth: (EaStyle.Sizes.sideBarContentWidth - (row.columns - 1) * row.columnSpacing) / row.columns
 

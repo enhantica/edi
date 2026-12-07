@@ -255,6 +255,17 @@ std::string linked_data_file(const std::string& project_root, const std::string&
 bool holds_measured_data(const BraggPdExperiment& experiment);
 // First observations can replace a calculation grid. A file or collection link already declares observations.
 bool can_load_initial_measurements(const ExperimentBase& experiment);
+
+// A type edit may reshape the grid and the instrument. A loaded measurement or calibration fixes the type.
+inline std::string experiment_type_refusal(const ExperimentBase& experiment) {
+    if (!can_load_initial_measurements(experiment)) {
+        return "experiment '" + experiment.name + "' holds measured data, which fixes its type";
+    }
+    if (has_instrument_calibration(experiment)) {
+        return "experiment '" + experiment.name + "' has a calibrated instrument; choose a new experiment to change its type";
+    }
+    return {};
+}
 /// Reads the linked file at `path` into `experiment` as its measured data, its declarations kept: a powder's pattern
 /// or a single crystal's reflections. Throws IoError when it cannot be read, or holds several datasets (a FullProf
 /// file's codes), which are copied into the project as separate experiments instead.

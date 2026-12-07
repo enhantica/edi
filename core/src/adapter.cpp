@@ -6992,14 +6992,18 @@ PdDataBase* live_source(const PdDataBase& object) noexcept {
     }
     return &*experiment->data;
 }
+
+void require_detached_data(const PdDataBase& object) {
+    if (live_source(object) != nullptr) {
+        throw std::invalid_argument("experiment '" + object.source.experiment()->name +
+                                    "': assign complete detached data to a new experiment before loading measurements");
+    }
+}
 }  // namespace
 
 void PdDataBase::write_column(detail::Written<std::vector<double>> PdDataBase::* column,
                               std::vector<double> values) {
-    if (PdDataBase* node = live_source(*this); node != nullptr && node != this) {
-        node->*column = values;
-        node->written = detail::Epoch();
-    }
+    require_detached_data(*this);
     this->*column = std::move(values);
     clear_computed();
     written = detail::Epoch();
@@ -7008,10 +7012,7 @@ void PdDataBase::write_column(detail::Written<std::vector<double>> PdDataBase::*
 void PdDataBase::write_axis(
     detail::Written<std::optional<std::vector<double>>> PdDataBase::* axis,
     std::optional<std::vector<double>> values) {
-    if (PdDataBase* node = live_source(*this); node != nullptr && node != this) {
-        node->*axis = values;
-        node->written = detail::Epoch();
-    }
+    require_detached_data(*this);
     this->*axis = std::move(values);
     clear_computed();
     written = detail::Epoch();

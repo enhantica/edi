@@ -35,9 +35,8 @@ Column {
             token: group.experiment ? group.experiment.peakType : ""
             reselect: true
             onSelected: token => group.experiment.peakType = token
-            // A locked instrument's values live in the profile's slots, so its profile is locked with it (ADR-0129).
-            writable: group.experiment === null || group.experiment.instrumentLock !== "locked"
-            disabledReason: qsTr("The profile is locked with the instrument; unlock it to change the profile.")
+            writable: group.experiment === null || (group.experiment.instrumentLock !== "locked" && group.experiment.instrumentFile === "" && !group.table)
+            disabledReason: qsTr("The calibrated instrument fixes the peak profile")
         }
     }
     // The instrument lock and, when the resolution came from one, the instrument file, each half the row as the Instrument

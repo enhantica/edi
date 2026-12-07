@@ -4,7 +4,9 @@
 #include <algorithm>
 #include <cstddef>
 #include <memory>
+#include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include "edi/model.hpp"
@@ -57,15 +59,17 @@ struct KeyedView {
         }
         return -1;
     }
-    // Insert-or-replace under `name` (upstream `__setitem__`): replace the item with the same
-    // canonical key IN PLACE, else append. Both go through the collection's own admission — the
-    // ids stay unique, and an item another collection holds is refused.
+    // Insert under `name`. Most collections replace an existing canonical key in place.
+    // Experiment admission requires a new key so measurements and calibration stay with their row.
     void set_item(const std::string& name, std::shared_ptr<T> item) {
         validate_insert(*this, *item);  // per-collection admission (ADL; a no-op by default)
         const std::string wanted = KeyTraits<T>::canonical(name);
         ItemVec<T>& items = vec();
         for (std::size_t i = 0; i < items.size(); ++i) {
             if (KeyTraits<T>::canonical(key_of(*items[i])) == wanted) {
+                if constexpr (std::is_same_v<T, BraggPdExperiment>) {
+                    throw std::invalid_argument("an experiment named '" + wanted + "' is already in the project");
+                }
                 items.replace_at(i, std::move(item));
                 return;
             }

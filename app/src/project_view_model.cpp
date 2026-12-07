@@ -3588,6 +3588,9 @@ bool ProjectViewModel::setExperimentType(int index, const QString& axis, const Q
     }
     QString error;
     try {
+        if (const auto refusal = edi::experiment_type_refusal(experiment); !refusal.empty()) {
+            throw std::invalid_argument(refusal);
+        }
         edi::BraggPdExperiment replacement = edi::simulation_experiment(experiment.name, type, structures);
         // Within one beam mode the grid stays as it was set.
         if (replacement.effective_beam_mode() == experiment.effective_beam_mode() && experiment.data.has_value() &&

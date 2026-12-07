@@ -19,6 +19,14 @@
 
 namespace edi::views {
 
+struct ExperimentTypeNode {
+    ExperimentBase* experiment = nullptr;
+    ExperimentType detached;
+
+    ExperimentType& storage() { return experiment ? experiment->experiment_type : detached; }
+    const ExperimentType& storage() const { return experiment ? experiment->experiment_type : detached; }
+};
+
 // ---- Peak ------------------------------------------------------------------------------------
 
 // The abstract peak node (bound as "PeakBase"; the value struct edi::PeakBase stays the storage).

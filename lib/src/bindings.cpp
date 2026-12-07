@@ -448,6 +448,19 @@ static std::optional<double> incoming_value(const std::optional<ParameterOrNumbe
     return std::get<double>(*incoming);
 }
 
+static void check_instrument_slot_write(const edi::ExperimentBase& experiment, const edi::Parameter& field,
+                                        bool clearing = false) {
+    if (const std::string refusal = edi::lock_refusal(experiment, field); !refusal.empty()) {
+        throw std::invalid_argument(refusal);
+    }
+    if (clearing && field.spec && !field.spec->edi_names.empty() &&
+        !edi::is_zero_offset_tag(field.spec->edi_names.front()) && edi::is_instrument_item(*field.spec) &&
+        edi::has_instrument_calibration(experiment)) {
+        throw std::invalid_argument("experiment '" + experiment.name + "': choose a new experiment to clear " +
+                                    field.spec->name + " from the calibrated instrument");
+    }
+}
+
 static void assign_parameter_slot(edi::Parameter& field, const ParameterOrNumber& incoming,
                                   const char* name) {
     if (const edi::Parameter* parameter = std::get_if<edi::Parameter>(&incoming)) {
@@ -581,6 +594,9 @@ static void def_view_parameter_field(nb::class_<View, Extra...>& cls, const char
         },
         [member, name](View& self, const ParameterOrNumber& incoming) {
             refuse_detached(self.storage().row.detached(), name);
+            if constexpr (std::is_base_of_v<edi::views::InstrumentNode, View> || std::is_base_of_v<edi::views::PeakNode, View>) {
+                check_instrument_slot_write(*self.experiment, self.storage().*member);
+            }
             if constexpr (std::is_base_of_v<edi::views::InstrumentNode, View>)
                 check_calibration_write(self.experiment, &(self.storage().*member), incoming_value(incoming));
             assign_parameter_slot(self.storage().*member, incoming, name);
@@ -605,6 +621,12 @@ static void def_view_optional_parameter_field(nb::class_<View, Extra...>& cls, c
         },
         [member, &spec, name](View& self, std::optional<ParameterOrNumber> incoming) {
             refuse_detached(self.storage().row.detached(), name);
+            if constexpr (std::is_base_of_v<edi::views::InstrumentNode, View> || std::is_base_of_v<edi::views::PeakNode, View>) {
+                const auto& field = self.storage().*member;
+                edi::Parameter slot;
+                slot.spec = &spec;
+                check_instrument_slot_write(*self.experiment, field ? *field : slot, !incoming && field.has_value());
+            }
             if constexpr (std::is_base_of_v<edi::views::InstrumentNode, View>)
                 check_calibration_write(self.experiment, &(self.storage().*member), incoming_value(incoming));
             assign_optional_parameter_slot(self.storage().*member, std::move(incoming), spec,
@@ -1537,8 +1559,10 @@ static void def_keyed_collection(nb::class_<View>& view_cls, nb::class_<Iter>& i
                 });
             },
             "item"_a,
-            "Insert or replace a pre-built item under its identity key (R15: replace acts on the "
-            "first match, in place; the passed object itself is stored).")
+            std::is_same_v<ItemT, edi::BraggPdExperiment>
+                ? "Add a pre-built experiment under an unused name."
+                : "Insert or replace a pre-built item under its identity key (R15: replace acts on the "
+                  "first match, in place; the passed object itself is stored).")
         .def(
             "remove",
             [](View& self, const std::string& name) {
@@ -2868,6 +2892,7 @@ NB_MODULE(_edi, m) {
             [](edi::Parameter& p, std::optional<double> uncertainty) {
                 refuse_detached(p);
                 refuse_estimated(p.category.get());
+                if (const auto* experiment = p.category.experiment()) check_instrument_slot_write(*experiment, p);
                 p.uncertainty = uncertainty;
             })
         // The persisted pre-fit snapshot (diffraction-lib spelling); None = disengaged,
@@ -2877,6 +2902,7 @@ NB_MODULE(_edi, m) {
             [](edi::Parameter& p, std::optional<double> start_value) {
                 refuse_detached(p);
                 refuse_estimated(p.category.get());
+                if (const auto* experiment = p.category.experiment()) check_instrument_slot_write(*experiment, p);
                 p.start_value = start_value;
             })
         .def_prop_rw(
@@ -2884,6 +2910,7 @@ NB_MODULE(_edi, m) {
             [](edi::Parameter& p, std::optional<double> start_uncertainty) {
                 refuse_detached(p);
                 refuse_estimated(p.category.get());
+                if (const auto* experiment = p.category.experiment()) check_instrument_slot_write(*experiment, p);
                 p.start_uncertainty = start_uncertainty;
             })
         .def_prop_rw(
@@ -3652,36 +3679,45 @@ NB_MODULE(_edi, m) {
 
     // The experiment-type category: presence-tracked axes read as their EFFECTIVE value (the
     // declared edi defaults) and engage on assignment; the writer round-trips presence.
-    nb::class_<edi::ExperimentType> experiment_type(m, "ExperimentType");
-    experiment_type.def("__setattr__", renewing_setattr<edi::ExperimentType>({}, renew_epoch), nb::arg("name"), nb::arg("value").none());
-    experiment_type.def(nb::init<>())
-        .def_prop_rw(
-            "sample_form",
-            [](const edi::ExperimentType& t) { return t.effective_sample_form(); },
-            [](edi::ExperimentType& t, edi::SampleFormEnum value) { t.sample_form = value; })
-        .def_prop_rw(
-            "beam_mode", [](const edi::ExperimentType& t) { return t.effective_beam_mode(); },
-            [](edi::ExperimentType& t, edi::BeamModeEnum value) { t.beam_mode = value; })
-        .def_prop_rw(
-            "radiation_probe",
-            [](const edi::ExperimentType& t) { return t.effective_radiation_probe(); },
-            [](edi::ExperimentType& t, edi::RadiationProbeEnum value) { t.radiation_probe = value; })
-        .def_prop_rw(
-            "scattering_type",
-            [](const edi::ExperimentType& t) { return t.effective_scattering_type(); },
-            [](edi::ExperimentType& t, edi::ScatteringTypeEnum value) { t.scattering_type = value; })
+    using TypeNode = edi::views::ExperimentTypeNode;
+    nb::class_<TypeNode> experiment_type(m, "ExperimentType");
+    experiment_type.def(nb::init<>());
+    const auto type_axis = [&experiment_type](const char* name, auto member, auto effective) {
+        using Enum = decltype((std::declval<edi::ExperimentType>().*effective)());
+        experiment_type.def_prop_rw(
+            name,
+            [effective](const TypeNode& node) { return (node.storage().*effective)(); },
+            [member, effective](TypeNode& node, Enum value) {
+                auto& type = node.storage();
+                if (node.experiment && type.*member != value) {
+                    if (const auto refusal = edi::experiment_type_refusal(*node.experiment); !refusal.empty()) {
+                        throw std::invalid_argument(refusal);
+                    }
+                }
+                type.*member = value;
+                renew_epoch(type);
+            });
+    };
+    type_axis("sample_form", &edi::ExperimentType::sample_form, &edi::ExperimentType::effective_sample_form);
+    type_axis("beam_mode", &edi::ExperimentType::beam_mode, &edi::ExperimentType::effective_beam_mode);
+    type_axis("radiation_probe", &edi::ExperimentType::radiation_probe, &edi::ExperimentType::effective_radiation_probe);
+    type_axis("scattering_type", &edi::ExperimentType::scattering_type, &edi::ExperimentType::effective_scattering_type);
+    experiment_type
         // ADR-0054: the description, read as its effective value and set as declared.
         .def_prop_rw(
-            "dimensionality", [](const edi::ExperimentType& t) { return t.effective_dimensionality(); },
-            [](edi::ExperimentType& t, const std::string& value) {
+            "dimensionality", [](const TypeNode& node) { return node.storage().effective_dimensionality(); },
+            [](TypeNode& node, const std::string& value) {
+                auto& t = node.storage();
                 if (value != "1d") {
                     throw nb::value_error(("dimensionality '" + value + "' is not a known token (expected '1d')").c_str());
                 }
                 t.dimensionality = value;
+                renew_epoch(t);
             })
         .def_prop_rw(
-            "polarisation", [](const edi::ExperimentType& t) { return t.effective_polarisation(); },
-            [](edi::ExperimentType& t, const std::string& value) {
+            "polarisation", [](const TypeNode& node) { return node.storage().effective_polarisation(); },
+            [](TypeNode& node, const std::string& value) {
+                auto& t = node.storage();
                 const bool xray = t.effective_radiation_probe() == edi::RadiationProbeEnum::XRAY;
                 if (value != (xray ? "." : "unpolarised")) {
                     throw nb::value_error(("polarisation '" + value + "' does not fit " +
@@ -3690,6 +3726,7 @@ NB_MODULE(_edi, m) {
                                               .c_str());
                 }
                 t.polarisation = value;
+                renew_epoch(t);
             });
 
     // The peak-profile category: typed selector + TOF/CW parameter blocks (CW presence-tracked).
@@ -3750,7 +3787,8 @@ NB_MODULE(_edi, m) {
                 // one, as the app's per-beam-mode lists do; an undeclared one may still follow the type,
                 // and the loader refuses a contradiction.
                 edi::PeakBase& peak = self.experiment->peak;
-                const bool declared = self.experiment->experiment_type.beam_mode.has_value();
+                const bool fixed_mode = self.experiment->experiment_type.beam_mode.has_value() ||
+                                        !edi::can_load_initial_measurements(*self.experiment);
                 // A locked instrument keeps its profile, whichever path names the new one (ADR-0129).
                 if (std::string refusal = edi::profile_lock_refusal(*self.experiment); !refusal.empty()) {
                     const std::string current = edi::effective_peak_type(*self.experiment);
@@ -3762,6 +3800,11 @@ NB_MODULE(_edi, m) {
                     return;
                 }
                 if (!value || value.is_none()) {
+                    if (!self.experiment->experiment_type.beam_mode && fixed_mode &&
+                        self.experiment->effective_beam_mode() == edi::BeamModeEnum::CONSTANT_WAVELENGTH) {
+                        throw std::invalid_argument("experiment '" + self.experiment->name +
+                                                    "': choose a constant-wavelength profile for its measured data");
+                    }
                     // No type: the beam mode's default, whose slots the block takes as any switch.
                     peak.type = std::nullopt;
                     edi::conform_peak_slots(peak, edi::effective_peak_type(*self.experiment));
@@ -3775,7 +3818,7 @@ NB_MODULE(_edi, m) {
                             "' is neither a shipped profile token nor a registered extension "
                             "(register it via PeakFactory.register)");
                     }
-                    if (declared) {
+                    if (fixed_mode) {
                         edi::select_peak_profile(*self.experiment, token);
                         return;
                     }
@@ -3785,7 +3828,7 @@ NB_MODULE(_edi, m) {
                     return;
                 }
                 const std::string token(edi::token(nb::cast<edi::PeakProfileTypeEnum>(value)));
-                if (declared) {
+                if (fixed_mode) {
                     edi::select_peak_profile(*self.experiment, token);
                     return;
                 }
@@ -4157,7 +4200,22 @@ NB_MODULE(_edi, m) {
         .def_prop_rw(  // A rename the owning project admits
             "name", [](const edi::ExperimentBase& self) { return self.name.value(); },
             [](edi::ExperimentBase& self, std::string value) { self.name = std::move(value); })
-        .def_rw("experiment_type", &edi::ExperimentBase::experiment_type)
+        .def_prop_rw(
+            "experiment_type",
+            [](edi::ExperimentBase& self) { return TypeNode{&self, {}}; },
+            [](edi::ExperimentBase& self, const TypeNode& incoming) {
+                const auto& from = incoming.storage();
+                auto& current = self.experiment_type;
+                if (from.sample_form != current.sample_form || from.beam_mode != current.beam_mode ||
+                    from.radiation_probe != current.radiation_probe || from.scattering_type != current.scattering_type) {
+                    if (const auto refusal = edi::experiment_type_refusal(self); !refusal.empty()) {
+                        throw std::invalid_argument(refusal);
+                    }
+                }
+                current = from;
+                renew_epoch(current);
+            },
+            nb::for_getter(nb::keep_alive<0, 1>()))
         .def_prop_rw(
             "linked_structure",
             [](edi::ExperimentBase& self) {
@@ -4250,11 +4308,8 @@ NB_MODULE(_edi, m) {
                 if (!self.data) {
                     return nb::none();
                 }
-                // The leaf matching the engaged axis, as a copy. Its computed columns only while
-                // they describe the experiment as it is now; and linked to this experiment's node,
-                // so a write through it reaches the node, as diffraction-lib's live category does
-                // (PdDataBase::write_column). The object keeps the experiment alive, so the link
-                // never dangles.
+                // The observation columns are read-only while linked. Computed reads can
+                // refresh from the live experiment, which the Python wrapper keeps alive.
                 edi::PdDataBase node = *self.data;
                 if (!self.computed_current()) {
                     node.clear_computed();
@@ -4271,9 +4326,20 @@ NB_MODULE(_edi, m) {
                                                 "': create a new experiment for new measured data");
                 }
                 if (incoming) {
+                    const auto& measured = incoming->intensity_meas.get();
+                    if (!measured.empty()) {
+                        const bool cwl = self.effective_beam_mode() == edi::BeamModeEnum::CONSTANT_WAVELENGTH;
+                        const auto& uncertainties = incoming->intensity_meas_su.get();
+                        if (incoming->two_theta.has_value() != cwl || incoming->time_of_flight.has_value() == cwl ||
+                            incoming->axis().size() != measured.size() ||
+                            (!uncertainties.empty() && uncertainties.size() != measured.size())) {
+                            throw std::invalid_argument("experiment '" + self.name +
+                                                        "': measured data needs a matching axis, counts and uncertainties");
+                        }
+                    }
                     incoming->clear_computed();
-                    self.calculation_only = incoming->intensity_meas.get().empty();
                 }
+                self.calculation_only = !incoming || incoming->intensity_meas.get().empty();
                 self.data = std::move(incoming);
                 self.refln.clear();
             },
@@ -5625,6 +5691,14 @@ NB_MODULE(_edi, m) {
                 return p.experiment();
             },
             [](edi::Project& p, const edi::BraggPdExperiment& incoming) {
+                if (!p.experiments.empty() && &incoming == p.experiments.front().get()) return;
+                if (!p.experiments.empty()) {
+                    const auto& held = *p.experiments.front();
+                    if (!edi::experiment_type_refusal(held).empty()) {
+                        throw std::invalid_argument("experiment '" + held.name +
+                                                    "': add a new experiment to keep the existing observations or calibration");
+                    }
+                }
                 edi::check_resolution_table(incoming, "Project.experiment");
                 // The single-block shortcut: an experiment made from code links nothing, so set here it links the
                 // project's only structure, as the blank link did (edi ADR-0079).

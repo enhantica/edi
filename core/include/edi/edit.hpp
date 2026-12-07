@@ -2097,14 +2097,12 @@ class Edit {
             return AppliedResult{nullptr, inserted.get()};
         });
     }
-    // An experiment without measured data replaced in its place by `replacement` (a new type of it, from
-    // simulation_experiment): refused once the experiment holds measured data, whose type the data fixes.
+    // A type change builds a new grid and instrument before either measurements or calibration are installed.
     static Edit replace_experiment(Project& project, const ExperimentBase& experiment, BraggPdExperiment replacement) {
         auto next = std::make_shared<BraggPdExperiment>(std::move(replacement));
         return Edit(ResultOperation{}, [&project, &experiment, next] {
-            if (!experiment.calculation_only) {
-                throw std::invalid_argument("the experiment '" + experiment.name +
-                                            "' holds measured data, which fixes its type");
+            if (const std::string refusal = experiment_type_refusal(experiment); !refusal.empty()) {
+                throw std::invalid_argument(refusal);
             }
             std::vector<ItemVec<BraggPdExperiment>::Ptr> all(project.experiments.begin(), project.experiments.end());
             const auto found = std::find_if(all.begin(), all.end(), [&experiment](const auto& held) {
@@ -2151,7 +2149,7 @@ class Edit {
     static constexpr std::size_t kMaximumGridPoints = 1000000;
     static Edit data_range(ExperimentBase& experiment, double start, double end, double step) {
         return Edit([&experiment, start, end, step] {
-            if (!experiment.calculation_only) {
+            if (!experiment.calculation_only || !can_load_initial_measurements(experiment)) {
                 throw std::invalid_argument("the experiment '" + experiment.name +
                                             "' holds measured data, whose points set its range");
             }

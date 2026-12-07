@@ -1446,9 +1446,7 @@ void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& fil
 }
 
 bool can_load_instrument_file(const ExperimentBase& experiment) {
-    return can_load_initial_measurements(experiment) && experiment.instrument_file_name.empty() &&
-           experiment.instrument_file_items.empty() && !is_instrument_locked(experiment) &&
-           experiment.peak.resolution_kind != "table";
+    return can_load_initial_measurements(experiment) && !has_instrument_calibration(experiment);
 }
 
 void load_initial_instrument(ExperimentBase& experiment, const InstrumentFile& file, const std::string& bank) {

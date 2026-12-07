@@ -1135,9 +1135,8 @@ class WrittenText {
 };
 
 // The experiment data node a handed-out data object was copied from — the experiment and the node's
-// identity then — so a write through the object reaches that node while it is still the one the
-// object came from (diffraction-lib's `experiment.data` is the live category). Set only by the
-// Python `data` getter, which keeps the experiment alive for as long as the object lives. A copy
+// identity then, so computed reads can follow the same node. Set only by the Python `data`
+// getter, which keeps the experiment alive for as long as the object lives. A copy
 // starts unlinked and an assignment keeps its own, so an experiment's own node, which is always
 // assigned or copied in, is never linked.
 class DataSource {
@@ -3827,10 +3826,8 @@ struct PdDataBase {
     // object to this node.
     detail::Epoch written;
 
-    // A write to a measured column or to the axis. The object's computed columns no longer describe
-    // it, so they are cleared; and when it was handed out as an experiment's data node that is still
-    // the one it came from, the write reaches that node too, whose computed categories its experiment
-    // then reads as not current.
+    // Detached data can be filled a column at a time. An experiment's current view refuses these
+    // writes so its observations are installed together through the whole-data setter.
     void write_column(detail::Written<std::vector<double>> PdDataBase::* column,
                       std::vector<double> values);
     void write_axis(detail::Written<std::optional<std::vector<double>>> PdDataBase::* axis,
@@ -6930,6 +6927,11 @@ inline bool is_instrument_locked(const ExperimentBase& experiment) {
     return experiment.instrument_file_locked == "yes" || experiment.instrument_file_locked == "all";
 }
 
+inline bool has_instrument_calibration(const ExperimentBase& experiment) {
+    return is_instrument_locked(experiment) || !experiment.instrument_file_name.empty() ||
+           !experiment.instrument_file_items.empty() || experiment.peak.resolution_kind == "table";
+}
+
 bool instrument_parameter_locked(const ExperimentBase& experiment, const Parameter& parameter);
 std::string lock_refusal(const ExperimentBase& experiment, const Parameter& parameter);
 
@@ -6941,7 +6943,10 @@ inline bool effectively_free(const Parameter& parameter) {
 // Why a change of the peak profile is refused: a locked instrument's values live in the profile's slots, and another
 // profile would drop or reinterpret them under the lock. Empty when the instrument is not locked.
 inline std::string profile_lock_refusal(const ExperimentBase& experiment) {
-    if (!is_instrument_locked(experiment)) return {};
+    if (!is_instrument_locked(experiment)) {
+        if (!has_instrument_calibration(experiment)) return {};
+        return "experiment '" + experiment.name + "': choose a new experiment to change the calibrated peak profile";
+    }
     if (experiment.instrument_file_name.empty() || experiment.instrument_file_locked == "all") {
         return "the peak profile is locked with the instrument; unlock the instrument to change it";
     }
