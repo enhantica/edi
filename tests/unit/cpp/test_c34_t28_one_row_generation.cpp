@@ -104,7 +104,7 @@ TEST_CASE("C34-T28 edi one-row public schemas retain every cell and category bou
     edi::ExperimentType type;
     all(type, std::tuple<edi::ExperimentTypeCategory>{});
     edi::PeakBase peak;
-    all(peak, std::tuple<edi::PeakCategory>{});
+    all(peak, std::tuple<edi::PeakProfileCategory, edi::InstrumentProfileCategory>{});
     edi::InstrumentBase instrument;
     all(instrument, std::tuple<edi::InstrumentCategory>{});
     edi::AbsorptionBase absorption;
@@ -150,8 +150,8 @@ TEST_CASE("C34-T28 plain generation encoding distinguishes cell and optional bou
                   " I21 adjacent strings cannot alias in a one-row generation");
     edi::PeakBase peak;
     peak.cutoff_fwhm = 0.0;
-    before = edi::OneRow<edi::PeakCategory>(peak).generation();
+    before = edi::OneRow<edi::PeakProfileCategory>(peak).generation();
     peak.cutoff_fwhm = -0.0;
-    CHECK_MESSAGE(before != edi::OneRow<edi::PeakCategory>(peak).generation(),
+    CHECK_MESSAGE(before != edi::OneRow<edi::PeakProfileCategory>(peak).generation(),
                   " I21 preserved plain doubles retain their exact representation");
 }

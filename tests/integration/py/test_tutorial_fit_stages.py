@@ -228,8 +228,7 @@ def test_stage_observer_rejects_flat_fits_and_missing_teaching_outputs(escape):
     with pytest.raises(AssertionError, match='already validated'):
         assert_teaching_stages(
             observe(
-                good
-                + 'experiment.instrument_profile.broad_gauss_u.free = True\n'
+                good + 'experiment.instrument_profile.broad_gauss_u.free = True\n'
                 'project.fit_sequential()\n'
             )
         )
