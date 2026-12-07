@@ -1473,10 +1473,12 @@ Structure structure_from_block(const Block& block, const std::string& where) {
     // A displacive, occupancy or strain family in the `_iso_` text gives the structure its amplitude rows.
     try {
         sync_mode_amplitudes(structure);
-        if (const auto* selection = block.find(kModeFamiliesKey); selection != nullptr && *selection != ".") {
+        if (const auto* selection = block.find(kModeFamiliesKey); selection != nullptr &&
+            !(*selection == "." && block.bare_markers.contains(kModeFamiliesKey))) {
             std::istringstream input(*selection);
             std::vector<std::string> listed;
             for (std::string token; input >> token;) listed.push_back(std::move(token));
+            if (listed.empty()) throw std::invalid_argument("give one or more mode families, or use .");
             detail::restore_mode_families(structure, std::move(listed));
         }
     } catch (const std::invalid_argument& error) {
@@ -3858,7 +3860,19 @@ static Block edi_text_block(const std::string& text, const std::string& where, b
             throw IoError(error.what());
         }
         report_notes(notes, on_warning);
-        return parse_block(written, where, true, true);
+        Block converted = parse_block(written, where, true, true);
+        // The CIF builder supplies the scientific structure. Keep the front end's selection too.
+        if (!experiment && std::ranges::find(tags, kModeFamiliesKey) != tags.end()) {
+            const Block original = parse_block(text, where, true, false);
+            if (original.loop_with(kModeFamiliesKey) != nullptr) {
+                fail_schema(where, "scalar-item-in-loop", std::string(kModeFamiliesKey) + " is a scalar item, not a loop column");
+            }
+            if (const auto* selection = original.find(kModeFamiliesKey)) {
+                if (converted.find(kModeFamiliesKey) == nullptr) converted.items.emplace_back(kModeFamiliesKey, *selection);
+                if (original.bare_markers.contains(kModeFamiliesKey)) converted.bare_markers.insert(kModeFamiliesKey);
+            }
+        }
+        return converted;
     }
     if (std::any_of(tags.begin(), tags.end(), [](const std::string& tag) { return !detail::name_variants(tag).empty(); })) {
         refuse_adp_spellings(parse_block(text, where, true, false), where);
