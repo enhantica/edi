@@ -114,13 +114,6 @@ expires = 2026-12-13
 platforms = ["Linux"]
 
 [[test]]
-nodeid = "tests/system/py/test_project_output_source_boundary.py::test_project_output_sources_use_only_shared_output_helpers"
-owner = "slot B"
-reason = "Same AssertionError observed before the current Crysta pin."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
 nodeid = "tests/system/py/test_registry_family_execution.py::test_exact_boundary_norms_refuse_a_changed_value_or_each_partial[fcj_grad-native]"
 owner = "slot B"
 reason = "Same AssertionError observed before the current Crysta pin."
