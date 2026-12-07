@@ -8212,7 +8212,7 @@ QString ProjectViewModel::apply_mode_edit(const edi::Edit& change, const QString
         holdPublicationFailure(warning);
     }
     if (self && !retired_ && result.applied && !family.isEmpty()) {
-        emit information(tr("The %1 basis changed. Previous amplitude uncertainties, fit starts and relations "
+        emit information(tr("The %1 basis changed. Previous fit starts and relations "
                             "for that basis were discarded. Fit Undo can still restore other parameters.")
                              .arg(family));
     }

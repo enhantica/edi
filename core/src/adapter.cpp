@@ -2274,11 +2274,7 @@ void adopt_amplitude_rows(Structure& s, const crysta::Structure& built, const st
         added.id = id;
         added.value.spec = amplitude_spec_of(added.type());
         added.value.value = from->value();
-        if (family.empty()) {
-            added.value.uncertainty = from->uncertainty();
-        } else if (from->free()) {
-            added.value.uncertainty = std::nullopt;
-        }
+        added.value.uncertainty = from->uncertainty();
         added.value.free = from->free();
         s.mode_amplitudes.push_back(std::move(added));
     }
