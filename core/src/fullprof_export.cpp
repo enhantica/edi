@@ -1283,12 +1283,22 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
         if (resolution_files && bank.simulation() && !bank.tof()) continue;
         out << bank.file << '\n';
     }
+    // Every resolution file gets its own name before any is written, so no bank's file replaces another's. Names
+    // compare without regard to case, as on a case-insensitive file system, and never reuse the PCR's or a data file's.
+    const auto lower = [](std::string text) {
+        for (char& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return text;
+    };
+    std::set<std::string> taken{"project.pcr"};
+    for (const auto& bank : banks) taken.insert(lower(bank.file));
     for (std::size_t i = 0; i < banks.size(); ++i) {
-        for (std::size_t j = 0; j < i; ++j) {
-            if (banks[j].res != 0 && banks[j].resolution_file == banks[i].resolution_file) {
-                banks[i].resolution_file = "pattern_" + std::to_string(i + 1) + ".irf";
-            }
+        if (banks[i].res == 0) continue;
+        std::string name = banks[i].resolution_file;
+        for (int k = 1; taken.contains(lower(name)); ++k) {
+            name = "pattern_" + std::to_string(i + 1) + (k == 1 ? "" : "_" + std::to_string(k)) + ".irf";
         }
+        taken.insert(lower(name));
+        banks[i].resolution_file = name;
     }
     for (std::size_t i = 0; i < banks.size(); ++i) {
         if (banks[i].res == 0) continue;
