@@ -599,8 +599,19 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
     selection_restored_ = true;
     storeSelection();
     restoreViewSettings();
+    // An open project holds the cache entries its links name from the start, a cold one too, so upkeep and Clear
+    // keep what it will read.
+    holdCacheEntries();
     preview_->recalculate();
     publishCalculating();
+}
+
+void ProjectViewModel::holdCacheEntries() {
+    std::vector<std::string> digests;
+    for (const edi::Project* held : {project_.get(), scan_template_ ? &*scan_template_ : nullptr})
+        if (held != nullptr)
+            for (const auto& experiment : held->experiments) digests.push_back(experiment->data_digest);
+    edi::online::hold_cache_entries(this, digests);
 }
 
 void ProjectViewModel::retire() noexcept {
@@ -2788,6 +2799,7 @@ constexpr std::chrono::minutes kWholeWait{30};
 
 void ProjectViewModel::prepareLinkedData(const std::function<void(const QString& error, bool filled)>& done) {
     if (range_fetcher_ == nullptr) range_fetcher_ = new RangeFetcher(this);
+    holdCacheEntries();  // from the first preparation on, not only once one has finished
     const edi::Project& target = scan_template_ ? *scan_template_ : *project_;
     // What it runs for: the experiments by identity and link, so a project edited meanwhile is not filled from them.
     std::vector<std::pair<const edi::ExperimentBase*, std::string>> ran;
@@ -2924,9 +2936,7 @@ QString ProjectViewModel::applyPreparedData(const std::vector<std::pair<const ed
     serving_ = prepared.serving;
     served_series_ = prepared.served ? prepared.series_file : std::string();
     // Held while this project is open, so cache upkeep and Clear in Preferences keep what it reads from.
-    std::vector<std::string> digests;
-    for (const auto& experiment : target.experiments) digests.push_back(experiment->data_digest);
-    edi::online::hold_cache_entries(this, digests);
+    holdCacheEntries();
     for (edi::Project* held : {&target, project_.get()}) {
         held->linked_series_file = prepared.series_file;
         held->linked_scan_folder = prepared.scan_folder;
@@ -8984,6 +8994,7 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyEdit(const edi::Edit& chang
         // A load's publication applied: its copied folder is the project's from here, whatever is announced next
         // (edi ADR-0126, the copy's states).
         if (result.applied && load != 0) settleApplied(load);
+        if (result.applied) holdCacheEntries();  // a load or a link edit names other entries now
         if (result.applied && fit_) fit_->invalidateFitUndo();
         if (!self || retired_) { result.message = applied_warning; return result; }
     // ADR-0040: an experiment in auto background mode re-estimates its points once an edit changed its data or
@@ -9097,6 +9108,7 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyEdit(const edi::Edit& chang
         // A load's publication applied: its copied folder is the project's from here, whatever is announced next
         // (edi ADR-0126, the copy's states).
         if (result.applied && load != 0) settleApplied(load);
+        if (result.applied) holdCacheEntries();  // a load or a link edit names other entries now
         if (result.applied && fit_) fit_->invalidateFitUndo();
         if (!self || retired_) {
             result.message = result.applied ? applied_warning : result.message;

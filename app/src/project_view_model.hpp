@@ -1935,6 +1935,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // cache again, whatever the project already holds; `done` hears why not (empty on success) and whether anything
     // was filled.
     void prepareLinkedData(const std::function<void(const QString& error, bool filled)>& done);
+    // Holds the data cache entries every link of the project and its scan template names (edi ADR-0130).
+    void holdCacheEntries();
     // Applies what prepare_linked_data left the copy reading from, if the experiments it ran for are still the
     // project's, with the same links; else why not.
     // `copy` is the project the preparation ran on: a single file's pattern is taken from it, read from checked bytes.
