@@ -159,6 +159,8 @@ TestCase {
             group = Render.descendants(page).find(item => item.visible && item.contentItem && typeof item.title === "string" && /^Datasets( \(\d+\))?$/.test(item.title));
             return !!group;
         }, 1500, "A multi-dataset experiment has a Datasets group below Experiments");
+        const experiments = exposed(page, "experiments.list");
+        verify(group.mapToItem(page, 0, 0).y >= experiments.mapToItem(page, 0, experiments.height).y, "The Datasets group starts below the Experiments table");
         if (group.collapsed)
             clickItem(group.titleArea);
         return group;
@@ -185,7 +187,7 @@ TestCase {
             verify(caret(row) !== undefined, "Each dataset file exposes the dropdown caret");
         });
         const tableItems = new Set(Render.descendants(table));
-        const buttons = Render.descendants(group.contentItem).filter(item => item.visible && item instanceof T.AbstractButton && typeof item.text === "string" && item.text !== "" && !tableItems.has(item));
+        const buttons = Render.descendants(group.contentItem).filter(item => item.visible && item instanceof T.AbstractButton && !tableItems.has(item));
         compare(buttons.map(item => caption(item.text)), ["Load data"], "The Datasets group offers exactly one group action");
         verify(Math.abs(buttons[0].width - table.width) < table.width / 100, "Load data spans the same width as the datasets table");
         verify(caret(buttons[0]) !== undefined, "The Load data group button opens through a caret");
