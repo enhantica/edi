@@ -149,13 +149,12 @@ without computing any of them itself.
   magnetic dialog carries crysta's canonical basis. An imported ISODISTORT file keeps its own when crysta accepts it.
   Structure and Analysis both take the irrep, direction and short name from the mode label in that basis.
 - **Mode-based structures.** A structure is Mode-based when at least one family is enabled. An Atom-based structure
-  has editable atom sites and
-  moments and shows no mode groups or amplitude rows. For each enabled family, the parameters driven by its
-  amplitudes are greyed as derived values. Other families keep their usual parameter controls.
+  has editable atom sites and moments and shows no mode groups or amplitude rows. For each enabled family,
+  the parameters driven by its amplitudes are greyed as derived values. Other families keep their usual controls.
   The basis stays in the structure's `_iso_` text and each mode's amplitude is a parameter row (`iso_<type>mode`, by
   mode number). The Analysis page's Parameters table provides the usual slider and Free control for each amplitude.
-  Every calculation, fit and save
-  takes the values the amplitudes give; the structure's own coordinates, occupancies and cell follow them after an
+  Every calculation, fit and save takes the values the amplitudes give. The structure's coordinates,
+  occupancies and cell follow them after an
   edit in the mode group and after a fit, with the family text rewritten to match, so the two never disagree when
   the file is read back. On Structure, mode tables use the same compact layout as Magnetic moments, with numeric
   values aligned at the right of their content-width columns. They show the mode label, the sites it moves where
@@ -164,8 +163,9 @@ without computing any of them itself.
   and magnetic families for that structure. Magnetic modes require a magnetic structure. Checking a family
   decomposes it against the structure's own parent space group and transform. Magnetic conversion uses the
   zero-moment reference. Unchecking a family keeps the physical values its amplitudes gave. For magnetic modes,
-  the current crystal-axis moment components become the per-atom inputs. Applying the whole selection is one edit. If any requested family has no modes or the decomposition is refused, the
-  existing selection, basis and fit state stay in place.
+  the current crystal-axis moment components become the per-atom inputs. Applying the whole selection is one
+  edit. If any requested family has no modes or the decomposition is refused, the existing selection, basis
+  and fit state stay in place.
   Changing a family's basis gives its new amplitudes their own parameter rows with the uncertainties propagated
   by the decomposition. The edit discards fit starts and relations for the replaced parameters and reports this
   in Messages. Other families retain their rows and fit history. Fit Undo restores only starts that still belong
