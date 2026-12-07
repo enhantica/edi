@@ -1377,6 +1377,9 @@ StructureViewModel::StructureViewModel(const SavedFile& saved, edi::Structure& s
                                [this] { return edi::calculated_categories(structure_); });
     syncAtomTypes();
     syncCalcMethod();
+    // The Structures table's Structure cell (the owner, 2026-12-08); its tags come from tags.json.
+    kind_options_ = new OptionListModel(this);
+    kind_options_->setOptions({"crystal", "magnetic"}, "crystal", {tr("Crystal").toStdString(), tr("Magnetic").toStdString()});
     captureScene();
 }
 
@@ -1498,6 +1501,18 @@ QString StructureViewModel::setModeBased(const QString& type, bool modeBased, St
         plain_refusal(editor_.apply(edi::Edit::mode_based(structure_, type.toStdString(), modeBased, reference), true));
     if (!refusal.isEmpty()) mode_parents_[type] = before;
     return refusal;
+}
+
+void StructureViewModel::setModeFamily(const QString& family, bool on) {
+    static const QStringList order = {QStringLiteral("displ"), QStringLiteral("occ"), QStringLiteral("strain"),
+                                      QStringLiteral("mag")};
+    if (!order.contains(family) || mode_families_.contains(family) == on) return;
+    QStringList families;
+    for (const QString& known : order) {
+        if (known == family ? on : mode_families_.contains(known)) families.append(known);
+    }
+    mode_families_ = families;
+    emit modeFamiliesChanged();
 }
 
 bool StructureViewModel::hasModes(const QString& type) const {

@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: BSD-3-Clause
+pragma ComponentBehavior: Bound
+import QtQuick
+
+import EasyApplication.Gui.Style as EaStyle
+import EasyApplication.Gui.Elements as EaElements
+
+import edi.app
+
+// A table cell choosing one value of a tag family (the owner, 2026-12-08): the value's chip and the caret, as a Type
+// cell draws them, opening a menu of the family's options, each its chip and its name. `chosen` reports the pick; the
+// owner applies it (and may ask first).
+TypeTagsCell {
+    id: cell
+
+    property OptionListModel options: null
+    property string family: ""
+    property string token: ""
+    signal chosen(string token)
+
+    tags: family !== "" && token !== "" ? [Session.tag(family, token)] : []
+    onClicked: menu.popup(cell, 0, cell.height)
+
+    EaElements.Menu {
+        id: menu
+        objectName: cell.objectName !== "" ? `${cell.objectName}.menu` : ""
+        Instantiator {
+            model: cell.options && cell.options.revision >= 0 ? cell.options.count : 0
+            delegate: EaElements.MenuItem {
+                id: item
+                required property int index
+                readonly property string value: cell.options ? cell.options.tokenAt(index) : ""
+                readonly property var tag: Session.tag(cell.family, value)
+                objectName: cell.objectName !== "" ? `${cell.objectName}.option.${value}` : ""
+                enabled: cell.options !== null && cell.options.isEnabled(value)
+                leftPadding: chip.x + chip.width + EaStyle.Sizes.fontPixelSize * 0.5
+                text: cell.options ? cell.options.labelOf(value) : ""
+                TagChip {
+                    id: chip
+                    x: EaStyle.Sizes.fontPixelSize
+                    anchors.verticalCenter: parent.verticalCenter
+                    ink: !item.enabled ? EaStyle.Colors.themeForegroundDisabled : (EaStyle.Colors.isDarkPalette ? item.tag.dark : item.tag.light) || EaStyle.Colors.themeForeground
+                    outlined: item.tag.outlined === true
+                    icon: item.tag.glyph ?? ""
+                    label: item.tag.label ?? ""
+                }
+                onTriggered: if (value !== cell.token)
+                    cell.chosen(value)
+            }
+            onObjectAdded: (index, object) => menu.insertItem(index, object)
+            onObjectRemoved: (index, object) => menu.removeItem(object)
+        }
+    }
+}

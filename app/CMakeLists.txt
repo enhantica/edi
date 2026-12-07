@@ -223,6 +223,10 @@ qt_add_qml_module(edi_app_module
         qml/Components/DiagnosticsDialog.qml
         qml/Components/InfoDialog.qml
         qml/Components/TagChip.qml
+        qml/Components/TypeTagsCell.qml
+        qml/Components/ChipMenuCell.qml
+        qml/Components/LoadCellButton.qml
+        qml/Components/RowButtonCell.qml
         qml/Components/TagRowsWidth.qml
         qml/Components/DataLoadOptionsDialog.qml
         qml/Components/FeedbackDialog.qml
@@ -343,7 +347,9 @@ qt_add_qml_module(edi_app_module
         qml/Pages/Structure/MagneticAnalysisGroup.qml
         qml/Pages/Experiment/ExperimentPage.qml
         qml/Pages/Experiment/ExperimentTypeGroup.qml
+        qml/Pages/Experiment/DatasetsGroup.qml
         qml/Pages/Experiment/ExperimentsGroup.qml
+        qml/Pages/Experiment/ExperimentTypeDialog.qml
         qml/Pages/Experiment/InstrumentGroup.qml
         qml/Pages/Experiment/LinkedStructureGroup.qml
         qml/Pages/Experiment/PhaseRatiosGroup.qml
@@ -399,6 +405,7 @@ qt_add_qml_module(edi_app_module
         qml/Pages/Structure/SpaceGroupGroup.qml
         qml/Pages/Structure/StructurePage.qml
         qml/Pages/Structure/StructuresGroup.qml
+        qml/Pages/Structure/StructureTypeDialog.qml
         qml/Style/AppColors.qml
         qml/Style/AppSizes.qml
     RESOURCES

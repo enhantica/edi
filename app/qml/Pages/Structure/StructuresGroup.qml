@@ -38,30 +38,48 @@ SideBarGroup {
             currentRow: group.project ? group.project.currentStructureIndex : -1
             onRowActivated: row => ApplicationInfo.activateFormBlock(row, true)
 
-            // The Type column, right after the name, says how the structure is described. It is fixed by where the
-            // structure comes from, so it is shown disabled (the owner, 2026-11-15): Mode-based for a structure whose
-            // file holds a symmetry-mode family with fitted amplitudes, else Atom-based.
-            readonly property string atomBased: qsTr("Atom-based")
-            readonly property string modeBased: qsTr("Mode-based")
-            // After Type, Crystal or Magnetic for an atom-based structure (edi ADR-0078; the owner, 2026-11-18).
-            readonly property var kinds: [qsTr("Crystal"), qsTr("Magnetic")]
-            // The calculation methods crysta offers, by their dictionary names.
-            readonly property var methods: ["rietveld", "le_bail", "pawley"].map(token => Session.optionLabel("structure.calc_method", token))
-            // A selector column as wide as its widest option and the arrow, so a choice never crops or moves it (as
-            // the ADP type column; ADR-0103: a number kind is a selector sized from its options).
-            function selectorWidth(options: var): real {
-                return Math.ceil(Math.max(0, ...options.map(option => selectorMetrics.advanceWidth(option)))) + EaStyle.Sizes.fontPixelSize * 2.5;
+            // Three columns after the name (the owner, 2026-12-08): Structure (crystal, magnetic) and Calculation
+            // (Rietveld, Le Bail, Pawley) as dropdown cells, and Modes, a chip per symmetry-mode family the structure
+            // uses or `none`, opening Symmetry modes. Each column is as wide as its widest content.
+            function modeTags(structure: StructureViewModel): var {
+                if (!structure)
+                    return [];
+                const tags = structure.modeFamilies.map(family => Session.tag("modes", family));
+                return tags.length > 0 ? tags : [Session.tag("modes", "none")];
             }
+            function structureTags(structure: StructureViewModel): var {
+                return structure ? [Session.tag("structure", structure.magnetic ? "magnetic" : "crystal")] : [];
+            }
+            function calculationTags(structure: StructureViewModel): var {
+                return structure ? [Session.tag("calculation", structure.calcMethod)] : [];
+            }
+            function chipsWidth(tags: var): real {
+                let width = 0;
+                for (const tag of tags)
+                    width += Math.ceil(chipFont.advanceWidth(tag.label ?? "") + (tag.glyph ? EaStyle.Sizes.smallIconPixelSize + AppSizes.fieldSpacing / 2 : 0) + 2 * AppSizes.fieldSpacing) + AppSizes.fieldSpacing / 2;
+                return width;
+            }
+            function columnWidth(title: string, tagsOf: var): real {
+                let widest = headerFont.advanceWidth(title);
+                for (let row = 0; row < count && modelRevision >= 0; ++row)
+                    widest = Math.max(widest, chipsWidth(tagsOf(group.project.structures.item(row, "structure") as StructureViewModel)) + EaStyle.Sizes.fontPixelSize * 1.2);
+                return Math.ceil(widest) + 2 * AppSizes.tableCellMargin;
+            }
+            readonly property real structureWidth: columnWidth(qsTr("Structure"), structureTags)
+            readonly property real calculationWidth: columnWidth(qsTr("Calculation"), calculationTags)
+            readonly property real modesWidth: columnWidth(qsTr("Modes"), modeTags)
             FontMetrics {
-                id: selectorMetrics
+                id: headerFont
                 font.family: EaStyle.Fonts.fontFamily
                 font.pixelSize: EaStyle.Sizes.fontPixelSize
             }
+            FontMetrics {
+                id: chipFont
+                font.family: EaStyle.Fonts.fontFamily
+                font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.9
+            }
             // Its columns by kind (the shared column model, DataTable.columnKinds; ADR-0103 decision 4).
-            columnKinds: ["index", "mark", "name", "text", selectorWidth(kinds), selectorWidth(methods), "control"]
-            // Widths from column types, not rows (ADR-0103 rule 4): the name and the type are texts, the kind and the
-            // calculation selectors. Every column shows at every width: only the Analysis table drops columns
-            // (ADR-0103 decision 2).
+            columnKinds: ["index", "mark", "name", structureWidth, calculationWidth, modesWidth, "control"]
 
             header: EaComponents.ListViewHeader {
                 EaComponents.ListViewLabel {
@@ -80,16 +98,17 @@ SideBarGroup {
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignLeft
-                    text: qsTr("Type")
+                    text: qsTr("Structure")
                 }
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignLeft
-                    text: qsTr("Structure")
+                    text: qsTr("Calculation")
                 }
-                HeaderLabel {
+                EaComponents.ListViewLabel {
+                    elide: Text.ElideRight
                     horizontalAlignment: Text.AlignLeft
-                    uid: "structure.calc_method"
+                    text: qsTr("Modes")
                 }
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
@@ -130,83 +149,36 @@ SideBarGroup {
                     onActiveFocusChanged: ApplicationInfo.finishUiEvent(10, undefined)
                     onCommitted: text => row.structure.name = text
                 }
-                TextCell {
-                    horizontalAlignment: Text.AlignLeft
-                    objectName: `structures.type.${row.index}`
-                    readOnly: true
-                    enabled: false
-                    value: row.structure && row.structure.modeBased ? table.modeBased : table.atomBased
+                ChipMenuCell {
+                    objectName: `structures.structure.${row.index}`
+                    family: "structure"
+                    options: row.structure ? row.structure.kindOptions : null
+                    token: row.structure ? (row.structure.magnetic ? "magnetic" : "crystal") : ""
+                    toolTip: qsTr("Crystal or magnetic structure")
+                    onChosen: token => typeDialog.choose(row.structure, row.index, "structure", token)
                 }
-                // Magnetic sets the grey group of the space group; Crystal sets the family space group and drops the
-                // moments, after asking.
-                ComboCell {
-                    SearchableComboBox {
-                        objectName: `structures.kind.${row.index}`
-                        horizontalAlignment: Text.AlignLeft
-                        inTable: true
-                        anchors.verticalCenter: parent.verticalCenter
-                        model: table.kinds
-                        currentIndex: row.structure && row.structure.magnetic ? 1 : 0
-                        onActivated: index => {
-                            const structure = row.structure;
-                            currentIndex = Qt.binding(() => row.structure && row.structure.magnetic ? 1 : 0);
-                            if (!structure || (index === 1) === structure.magnetic)
-                                return;
-                            // An atom-based Crystal structure opens the magnetic popup (edi ADR-0078); Cancel changes
-                            // nothing.
-                            if (index === 1) {
-                                const popup = magneticPopupComponent.createObject(Overlay.overlay, {
-                                    project: group.project,
-                                    structureIndex: row.index,
-                                    structure: structure
-                                }) as AppDialog;
-                                popup.open();
-                                return;
-                            }
-                            const dialog = toCrystalComponent.createObject(Overlay.overlay, {
-                                structure: structure
-                            }) as AppDialog;
-                            dialog.open();
-                        }
+                ChipMenuCell {
+                    objectName: `structures.calculation.${row.index}`
+                    family: "calculation"
+                    options: row.structure ? row.structure.calcMethodOptions : null
+                    token: row.structure ? row.structure.calcMethod : ""
+                    toolTip: qsTr("How the structure's intensities are calculated")
+                    onChosen: token => typeDialog.choose(row.structure, row.index, "calculation", token)
+                }
+                TypeTagsCell {
+                    objectName: `structures.modes.${row.index}`
+                    tags: table.modeTags(row.structure)
+                    toolTip: qsTr("Symmetry modes")
+                    onClicked: {
+                        ApplicationInfo.activateFormBlock(row.index, true);
+                        typeDialog.openModes(row.structure, row.index);
                     }
                 }
-                // How the reflection intensities are calculated (edi ADR-0114): crysta's options for the structure.
-                // Where only Rietveld applies (a link to a single crystal or to total scattering) crysta's reason is the
-                // tooltip, and the box is disabled unless the structure is still Le Bail or Pawley: it then shows that
-                // method and offers Rietveld. Switching keeps the atoms; Undo switches back.
-                ComboCell {
-                    SearchableComboBox {
-                        id: calcMethodBox
-
-                        readonly property OptionListModel methods: row.structure ? row.structure.calcMethodOptions : null
-                        readonly property string reason: row.structure ? row.structure.calcMethodReason : ""
-                        readonly property string token: row.structure ? row.structure.calcMethod : ""
-
-                        objectName: `structures.calcMethod.${row.index}`
-                        horizontalAlignment: Text.AlignLeft
-                        inTable: true
-                        anchors.verticalCenter: parent.verticalCenter
-                        model: methods
-                        textRole: "label"
-                        enabled: methods !== null && (reason === "" || token !== "rietveld")
-                        currentIndex: methods && methods.revision >= 0 ? methods.indexOf(token) : -1
-                        ToolTip.text: reason !== "" ? reason : token !== "" ? Session.optionTooltip("structure.calc_method", token) : ""
-                        onActivated: index => {
-                            const structure = row.structure;
-                            const chosen = calcMethodBox.methods ? calcMethodBox.methods.tokenAt(index) : "";
-                            currentIndex = Qt.binding(() => calcMethodBox.methods && calcMethodBox.methods.revision >= 0 ? calcMethodBox.methods.indexOf(calcMethodBox.token) : -1);
-                            if (!structure || chosen === "" || chosen === structure.calcMethod)
-                                return;
-                            if (!structure.setCalcMethod(chosen))
-                                Session.reportRefusal(structure.calcMethodRefusal);
-                        }
-                    }
-                }
-                EaComponents.ListViewButton {
+                RowButtonCell {
                     horizontalAlignment: Text.AlignHCenter
                     objectName: `structures.remove.${row.index}`
                     fontIcon: "ed:fit-skipped-or-superseded"
-                    ToolTip.text: qsTr("Remove this structure")
+                    toolTip: qsTr("Remove this structure")
                     onClicked: group.project.removeStructure(row.index)
                 }
             }
@@ -216,25 +188,18 @@ SideBarGroup {
             id: magneticPopupComponent
             MagneticPopup {}
         }
-
-        Component {
-            id: toCrystalComponent
-            AppDialog {
-                id: toCrystal
-                objectName: "structures.toCrystal"
-                property StructureViewModel structure: null
-                title: qsTr("Make the structure a crystal")
-                standardButtons: Dialog.Ok | Dialog.Cancel
-                contentWidth: AppSizes.messagesDialogContentWidth
-                onClosed: destroy()
-                onAccepted: if (toCrystal.structure && !toCrystal.structure.setMagnetic(false))
-                    Session.reportRefusal(toCrystal.structure.magneticGroupRefusal)
-
-                EaElements.Label {
-                    width: toCrystal.contentWidth
-                    wrapMode: Text.Wrap
-                    text: qsTr("The structure takes its magnetic group's space group, and its magnetic moments and form factors are removed. Undo brings them back.")
-                }
+        StructureTypeDialog {
+            id: typeDialog
+            parent: Overlay.overlay
+            project: group.project
+            // Magnetic opens the magnetic popup (edi ADR-0078), which asks for the group; Cancel changes nothing.
+            onMagneticRequested: (structure, index) => {
+                const popup = magneticPopupComponent.createObject(Overlay.overlay, {
+                    project: group.project,
+                    structureIndex: index,
+                    structure: structure
+                }) as AppDialog;
+                popup.open();
             }
         }
 
@@ -265,7 +230,7 @@ SideBarGroup {
                 fontIcon: "ed:add-an-item"
                 text: buttons.wholeLabels ? qsTr("Create structure") : qsTr("Create")
                 ToolTip.text: qsTr("Add a structure with one atom site, to edit into the one you need")
-                onClicked: group.project.createStructure()
+                onClicked: typeDialog.openCreate()
             }
             EaElements.SideBarButton {
                 id: loadButton
@@ -273,7 +238,7 @@ SideBarGroup {
                 width: buttons.buttonWidth
                 enabled: group.project !== null && group.project.canLoadStructure
                 fontIcon: "ed:upload"
-                text: qsTr("Load")
+                text: buttons.wholeLabels ? qsTr("Load structure") : qsTr("Load")
 
                 // The menu's caret, from the icon font: the text fonts have no such character.
                 EaElements.Label {

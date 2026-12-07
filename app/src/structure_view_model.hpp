@@ -507,6 +507,9 @@ class StructureViewModel : public QObject {
     Q_PROPERTY(bool magnetic READ magnetic NOTIFY magneticChanged)
     // Mode-based (a symmetry-mode family whose amplitudes are fitted) or atom-based: the Structures table's Type.
     Q_PROPERTY(bool modeBased READ modeBased NOTIFY modeBasedChanged)
+    // The symmetry-mode families chosen in the Symmetry modes popup (displ, occ, strain, mag; empty: none). Only the
+    // choice: the modes themselves come later, and the project file's key with them (the owner, 2026-12-08).
+    Q_PROPERTY(QStringList modeFamilies READ modeFamilies NOTIFY modeFamiliesChanged)
     // The propagation vector a Magnetic structure without one has from its magnetic group: k = 0,0,0 for a group in
     // its parent's cell (types I-III, table-resolved); empty when the file gives vectors or none can be derived.
     Q_PROPERTY(QString derivedPropagationVector READ derivedPropagationVector NOTIFY derivedPropagationVectorChanged)
@@ -535,6 +538,8 @@ class StructureViewModel : public QObject {
     // whether the method takes the intensities from the pattern (Le Bail or Pawley).
     Q_PROPERTY(QString calcMethod READ calcMethod NOTIFY calcMethodChanged)
     Q_PROPERTY(edi_app::OptionListModel* calcMethodOptions READ calcMethodOptions CONSTANT)
+    // The type dialogs' selectors: Model (atom, mode) and Structure (crystal, magnetic), with the current tokens.
+    Q_PROPERTY(edi_app::OptionListModel* kindOptions READ kindOptions CONSTANT)
     Q_PROPERTY(QString calcMethodReason READ calcMethodReason NOTIFY calcMethodReasonChanged)
     Q_PROPERTY(QString calcMethodRefusal READ calcMethodRefusal NOTIFY calcMethodRefusalChanged)
     Q_PROPERTY(bool extractsIntensities READ extractsIntensities NOTIFY extractsIntensitiesChanged)
@@ -560,6 +565,9 @@ class StructureViewModel : public QObject {
     Q_INVOKABLE QString setModeBased(const QString& type, bool modeBased, edi_app::StructureViewModel* parent = nullptr);
     // Whether the structure holds modes of `type`.
     Q_INVOKABLE bool hasModes(const QString& type) const;
+    QStringList modeFamilies() const { return mode_families_; }
+    // Check or uncheck one family; the list keeps the popup's order.
+    Q_INVOKABLE void setModeFamily(const QString& family, bool on);
     // The structure a Mode-based type was decomposed from in this session, or empty for the parent record.
     Q_INVOKABLE QString modeParent(const QString& type) const { return mode_parents_.value(type); }
     ScatteringLengthListModel* scatteringLengths() const { return scattering_lengths_; }
@@ -599,6 +607,7 @@ class StructureViewModel : public QObject {
     QVariantList rotationalModes() const;
     QString calcMethod() const { return calc_method_; }
     OptionListModel* calcMethodOptions() const { return calc_method_options_; }
+    OptionListModel* kindOptions() const { return kind_options_; }
     QString calcMethodReason() const { return calc_method_reason_; }
     QString calcMethodRefusal() const { return calc_method_refusal_; }
     bool extractsIntensities() const { return calc_method_ != QLatin1String("rietveld"); }
@@ -618,6 +627,7 @@ class StructureViewModel : public QObject {
    signals:
     void nameChanged();
     void modeBasedChanged();
+    void modeFamiliesChanged();
     void rotationalModesChanged();
     void magneticChanged();
     void derivedPropagationVectorChanged();
@@ -664,6 +674,8 @@ class StructureViewModel : public QObject {
     BlockText* text_;
     QString magnetic_group_refusal_;
     OptionListModel* calc_method_options_;
+    OptionListModel* kind_options_ = nullptr;
+    QStringList mode_families_;
     QString calc_method_ = QStringLiteral("rietveld");
     QString calc_method_reason_;
     QString calc_method_refusal_;
