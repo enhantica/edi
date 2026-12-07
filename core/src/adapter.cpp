@@ -507,7 +507,8 @@ namespace {
 bool has_kept_modes(const Structure& structure) {
     return !structure.magnetic->mode_family_refused &&
            std::ranges::any_of(structure.magnetic->kept_iso, [](const auto& declaration) {
-               return std::ranges::find(declaration.names, "_iso_magneticmode_ID") != declaration.names.end();
+               const auto id_tag = crysta::IsoMagneticModeCategory::cif[1];
+               return std::ranges::find(declaration.names, id_tag) != declaration.names.end();
            });
 }
 
