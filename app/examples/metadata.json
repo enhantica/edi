@@ -861,6 +861,65 @@
         "docs/user/cli/pd-neut-tof_ncaf-wish/project/structures/ncaf.edi"
       ]
     },
+    "pd-neut-tof_ho2bacuo5-wish": {
+      "samples": [
+        "Ho₂BaCuO₅ [P2₁'/c]",
+        "Ho₂O₃ [Ia-3]"
+      ],
+      "origin": "WISH @ ISIS",
+      "detail": "Four detector bank pairs fitted jointly · Magnetic and displacive symmetry-mode amplitudes · FullProf's example",
+      "values": {
+        "sampleForm": [
+          "powder"
+        ],
+        "beamMode": [
+          "time-of-flight"
+        ],
+        "probe": [
+          "neutron"
+        ],
+        "scatteringType": [
+          "bragg"
+        ],
+        "purpose": [
+          "refinement"
+        ],
+        "fittingMode": [
+          "joint"
+        ],
+        "facilities": [
+          "ISIS"
+        ],
+        "instruments": [
+          "WISH"
+        ],
+        "dimensionality": [
+          "1d"
+        ],
+        "polarisation": [
+          "unpolarised"
+        ],
+        "structure": [
+          "crystal",
+          "magnetic"
+        ]
+      },
+      "searchAliases": [
+        "pd-neut-tof_ho2bacuo5-wish",
+        "Ho₂BaCuO₅ [P2₁'/c] / Ho₂O₃ [Ia-3] · WISH @ ISIS",
+        "Four detector bank pairs fitted jointly · Magnetic and displacive symmetry-mode amplitudes · FullProf's example"
+      ],
+      "sources": [
+        "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/project.edi",
+        "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/analysis/analysis.edi",
+        "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/experiments/wish_2_9.edi",
+        "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/experiments/wish_3_8.edi",
+        "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/experiments/wish_4_7.edi",
+        "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/experiments/wish_5_6.edi",
+        "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/structures/Ho2BaCuO5.edi",
+        "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/structures/Ho2O3.edi"
+      ]
+    },
     "pd-neut-tof_ferrite-austenite-beer": {
       "samples": [
         "Ferrite [Im-3m]",

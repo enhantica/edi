@@ -61,6 +61,11 @@ describes the equivalent manual construction through normal project actions.
    corresponding residual. A nonzero or actively refined single-crystal `x-Lambda/2` term
    requires a harmonic-contamination correction. The bundled assistant skill also describes
    manual export to FullProf.
+8. A symmetry-mode phase reads its `V_MODES` and `A_MODES` blocks as a displacive mode family,
+   and its `M_MODES` and `MA_MODES` blocks as a magnetic one, with the atoms at their reference
+   positions. The combined form (`Jbt=-6`, `Isy=2`) takes its group and parent from FullProf's
+   database. A nuclear phase (`Jbt=6`, `Isy=0`) keeps its own space group. The PCR names no parent
+   for it, so its mode labels give the k point by the irrep's letter, for example `[R]R4+`.
 
 ## Export
 

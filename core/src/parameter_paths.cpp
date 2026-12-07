@@ -14,6 +14,7 @@
 #include "edi/categories.hpp"
 #include "edi/model.hpp"
 #include "edi/parameter_walk.hpp"
+#include "edi/symmetry.hpp"
 
 // Lifted verbatim out of adapter.cpp; see the header for what this file is.
 
@@ -100,6 +101,30 @@ std::optional<ResolvedParameter> resolve_instrument_label(ExperimentBase& experi
         LinkedStructure& link = experiment.linked_structure();
         return ResolvedParameter{&link.scale,
                                  path_prefix + "linked_structures[" + link.structure_id.value() + "].scale"};
+    }
+    // A special reflection's term, by the row's id.
+    if (label.rfind("special_reflection[", 0) == 0) {
+        for (const auto& row : experiment.special_reflections) {
+            const std::string stem = "special_reflection[" + row->id.value() + "].";
+            if (label.rfind(stem, 0) != 0) continue;
+            const std::string term = label.substr(stem.size());
+            Parameter* slot = term == "broad_gauss_sigma_0"     ? &row->broad_gauss_sigma_0
+                              : term == "broad_lorentz_gamma_0" ? &row->broad_lorentz_gamma_0
+                              : term == "calib_d_to_tof_offset" ? &row->calib_d_to_tof_offset
+                                                                : nullptr;
+            if (slot == nullptr) return std::nullopt;
+            return ResolvedParameter{slot, path_prefix + "special_reflections[" + row->id.value() + "]." + term};
+        }
+        return std::nullopt;
+    }
+    // The bank's one link's Sabine extinction, when it declares one.
+    if (label == "extinction") {
+        if (experiment.linked_structures.size() != 1 || !experiment.linked_structure().has_extinction()) {
+            return std::nullopt;
+        }
+        LinkedStructure& link = experiment.linked_structure();
+        return ResolvedParameter{&link.extinction,
+                                 path_prefix + "linked_structures[" + link.structure_id.value() + "].extinction"};
     }
     if (label == "march_r" || label == "march_random_fract") {
         if (experiment.preferred_orientation.size() != 1 || experiment.linked_structures.size() != 1) {
@@ -349,6 +374,21 @@ std::optional<ResolvedParameter> resolve_structural_label(Structure& structure,
             for (std::size_t k = 0; k < 3; ++k) {
                 if (field == names[k]) return ResolvedParameter{components[k], base + names[k]};
             }
+            // A moment in spherical form: its modulus and angles, the parameters a fit refines.
+            const char* const spherical_names[3] = {"spherical_modulus", "spherical_polar", "spherical_azimuthal"};
+            const std::vector<Parameter*> spherical = moment.spherical_parameters();
+            for (std::size_t k = 0; moment.spherical_form.get() && k < 3; ++k) {
+                if (field == spherical_names[k]) return ResolvedParameter{spherical[k], base + spherical_names[k]};
+            }
+        }
+        // A symmetry-mode amplitude, `iso_<type>mode.<number>.value`, as crysta's fit labels it.
+        if (field == "value") {
+            for (auto& row_item : structure.mode_amplitudes) {
+                ModeAmplitude& row = *row_item;
+                const std::string category = "iso_" + row.type() + "mode";
+                if (site != category + "." + row.number()) continue;
+                return ResolvedParameter{&row.value, root + category + "[" + row.number() + "].value"};
+            }
         }
         // A magnetic atom type's form-factor coefficient, `<type>.j<n>_coefficient`.
         for (auto& row_item : structure.magnetic_form_factors) {
@@ -399,6 +439,17 @@ std::optional<ResolvedParameter> resolve_phase_label(Project& project, Experimen
         for (const auto& link : experiment.linked_structures) {
             if (datablock_key(link->structure_id, "structure") == key) {
                 return ResolvedParameter{&link->scale, root + "linked_structures[" + link->structure_id.value() + "].scale"};
+            }
+        }
+    }
+    if (rest.rfind("special_reflection[", 0) == 0) {  // a phase's special reflection
+        return resolve_instrument_label(experiment, rest, root);
+    }
+    if (rest == "extinction") {  // a time-of-flight phase's extinction
+        for (const auto& link : experiment.linked_structures) {
+            if (datablock_key(link->structure_id, "structure") == key && link->has_extinction()) {
+                return ResolvedParameter{&link->extinction,
+                                         root + "linked_structures[" + link->structure_id.value() + "].extinction"};
             }
         }
     }
@@ -617,6 +668,16 @@ std::vector<ParameterEntry> parameter_entries(Project& project) {
                     entry.path = path_of(
                         detail::resolve_structural_label(*structure, entry.row_label + "." + field.name, root),
                         field.parameter, root + "magnetic_form_factor[" + entry.row_label + "]." + field.name);
+                } else if (category.id.starts_with("iso_") && category.id.ends_with("mode")) {
+                    // A Mode-based structure's amplitudes, after its other values, each row a mode by its number.
+                    std::size_t row = 0;
+                    for (const auto& amplitude : structure->mode_amplitudes) {
+                        if ("iso_" + amplitude->type() + "mode" != category.id) continue;
+                        if (row++ == i) entry.row_label = amplitude->number();
+                    }
+                    entry.path = path_of(
+                        detail::resolve_structural_label(*structure, category.id + "." + entry.row_label + ".value", root),
+                        field.parameter, root + category.id + "[" + entry.row_label + "].value");
                 } else {
                     entry.path = path_of(
                         detail::resolve_structural_label(*structure, category.id + "_" + field.name, root),
@@ -677,6 +738,24 @@ std::vector<ParameterEntry> parameter_entries(Project& project) {
                 entry.path = path_of(detail::resolve_instrument_label(*experiment, label, prefix), field.parameter,
                                      spelled);
                 entries.push_back(entry);
+            }
+        }
+        // A TOF phase's extinction and its special reflections, after the categories: the phase-ratio
+        // rows hold one scale each, and the special reflections have no group of their own.
+        for (const auto& link : experiment->linked_structures) {
+            if (!link->has_extinction()) continue;
+            const std::string row = link->structure_id.value();
+            entries.push_back({&link->extinction, prefix + "linked_structures[" + row + "].extinction", "experiment",
+                               experiment->name, "linked_structure", row, "extinction", true});
+        }
+        for (const auto& special : experiment->special_reflections) {
+            const std::string row = special->id.value();
+            for (const auto& [name, parameter] :
+                 {std::pair<const char*, Parameter*>{"broad_gauss_sigma_0", &special->broad_gauss_sigma_0},
+                  std::pair<const char*, Parameter*>{"broad_lorentz_gamma_0", &special->broad_lorentz_gamma_0},
+                  std::pair<const char*, Parameter*>{"calib_d_to_tof_offset", &special->calib_d_to_tof_offset}}) {
+                entries.push_back({parameter, prefix + "special_reflections[" + row + "]." + name, "experiment",
+                                   experiment->name, "special_reflection", row, name, true});
             }
         }
     }
@@ -842,6 +921,23 @@ bool copy_parameter_states(Project& to, Project& from) {
         }
         if (target.start_uncertainty.get() != source.start_uncertainty.get()) {
             target.start_uncertainty = source.start_uncertainty.get();
+        }
+    }
+    // A moment fitted in spherical form shows the components its fitted modulus and angles give.
+    for (const auto& structure : to.structures) {
+        (void)follow_spherical_moments(*structure);
+    }
+    // A Mode-based structure's values follow its amplitudes, with the family text that goes with them.
+    for (std::size_t i = 0; i < to.structures.size() && i < from.structures.size(); ++i) {
+        Structure& structure = *to.structures[i];
+        if (structure.mode_amplitudes.empty()) continue;
+        if (structure.magnetic->kept_iso != from.structures[i]->magnetic->kept_iso) {
+            const auto kept = from.structures[i]->magnetic->kept_iso;
+            structure.magnetic.modify([&kept](MagneticDescription& magnetic) { magnetic.kept_iso = kept; });
+        }
+        try {
+            (void)follow_mode_amplitudes(structure);
+        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) the calculation reports a family it refuses
         }
     }
     return true;

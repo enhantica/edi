@@ -211,6 +211,13 @@ projects:
     diffraction-lib: refine-ncaf-wish
     executing: true
     user-facing: true
+  - id: pd-neut-tof_ho2bacuo5-wish
+    title: "Ho₂BaCuO₅ on WISH"
+    short-name: "Ho₂BaCuO₅"
+    # FullProf's own example, opened from its .pcr: four banks, structure and magnetic order as mode amplitudes.
+    follows-diffraction-lib: refine-ncaf-wish
+    executing: true
+    user-facing: true
   - id: pd-neut-tof_ferrite-austenite-beer
     title: "Ferrite and austenite on BEER"
     short-name: "α-Fe+γ-Fe"

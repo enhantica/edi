@@ -623,6 +623,28 @@
       ]
     },
     {
+      "id": "lesson-5.7",
+      "title": "5.7. Fit by symmetry modes",
+      "description": "Fit mode amplitudes instead of coordinates and moments, on four banks at once",
+      "project": "temporary",
+      "start": "aside",
+      "completion": [
+        "keep",
+        "discard"
+      ],
+      "stop": "restore-user-project",
+      "tour": "lessons/5.7.json",
+      "tags": [
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "fittingMode:joint",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:time-of-flight",
+        "structure:magnetic"
+      ]
+    },
+    {
       "id": "lesson-6.1",
       "title": "6.1. Two phases in one pattern",
       "description": "Fit two phases in one pattern and compare a cylinder absorption correction",

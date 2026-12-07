@@ -102,6 +102,9 @@ counts are below 1, its factors carry that rounding.
 | [`pd-neut-tof_ncaf-wish`](../cli/pd-neut-tof_ncaf-wish/index.md) | edi | 18973 | 193 | 8.69 | 7.69 | 2.50 | 9.497 |
 |  | FullProf | 18973 | 193 | 8.70 | 7.70 | 2.50 | 9.504 |
 |  | diffraction-lib | – | – | – | – | – | not compared¹ |
+| [`pd-neut-tof_ho2bacuo5-wish`](../cli/pd-neut-tof_ho2bacuo5-wish/index.md) | edi | 13426 | 248 | 3.31 | 3.16 | 0.66 | 22.93 |
+|  | FullProf | – | – | – | – | – | not compared¹ |
+|  | diffraction-lib | – | – | – | – | – | not compared¹ |
 | [`pd-neut-tof_ferrite-austenite-beer`](../cli/pd-neut-tof_ferrite-austenite-beer/index.md) | edi | 5642 | 73 | 4.97 | 7.13 | 1.92 | 13.78 |
 |  | FullProf | 5642 | 73 | 4.98 | 7.25 | 1.92 | 14.24 |
 |  | diffraction-lib | 5642 | 73 | 4.98 | 7.13 | 1.92 | 13.77 |
@@ -133,6 +136,8 @@ counts are below 1, its factors carry that rounding.
 - [`pd-neut-tof_cecoal-polaris`](../cli/pd-neut-tof_cecoal-polaris/index.md), diffraction-lib: Time-of-flight absorption: the fit frees the cylinder absorption ABSCOR1, and diffraction-lib has no time-of-flight absorption.
 - [`pd-neut-tof_ceo2-pearl`](../cli/pd-neut-tof_ceo2-pearl/index.md), diffraction-lib: Polynomial background: diffraction-lib reads line-segment and Chebyshev backgrounds only.
 - [`pd-neut-tof_ncaf-wish`](../cli/pd-neut-tof_ncaf-wish/index.md), diffraction-lib: Time-of-flight absorption: banks 1+10, 2+9 and 3+8 carry a cylinder absorption, and diffraction-lib has no time-of-flight absorption.
+- [`pd-neut-tof_ho2bacuo5-wish`](../cli/pd-neut-tof_ho2bacuo5-wish/index.md), FullProf: FullProf 8.50 evaluates the cylinder absorption of every pattern at the last pattern's angle, where edi uses each bank's own angle, so its calculated curves are not the same model on three of the four banks; the fit is compared on FullProf's magnetic mode amplitudes instead (the case's PROVENANCE.md).
+- [`pd-neut-tof_ho2bacuo5-wish`](../cli/pd-neut-tof_ho2bacuo5-wish/index.md), diffraction-lib: Magnetic structure: diffraction-lib has no magnetic structures and no symmetry-mode amplitudes.
 - [`pd-xray-cwl_pbso4-lab`](../cli/pd-xray-cwl_pbso4-lab/index.md), diffraction-lib: Bérar-Baldinozzi asymmetry: diffraction-lib's profile carries the TCH widths X and Y beside it, edi's a pseudo-Voigt mixing eta, so the two programs fit different models and their minima are not compared.
 - [`pd-neut-xray-cwl_pbso4-d1a-lab`](../cli/pd-neut-xray-cwl_pbso4-d1a-lab/index.md), diffraction-lib: Bérar-Baldinozzi asymmetry: diffraction-lib's profile carries the TCH widths X and Y beside it, edi's a pseudo-Voigt mixing eta, so the two programs fit different models and their minima are not compared.
 - [`pd-neut-cwl_cosio-d20_scan-213f`](../cli/pd-neut-cwl_cosio-d20_scan-213f/index.md), FullProf: No FullProf run of the scan: FullProf fits the 2.3 K pattern in pd-neut-cwl_cosio-d20_2k.
@@ -168,6 +173,8 @@ Examples whose programs free different numbers of parameters:
 | `pd-neut-tof_lbco-si-mcstas` | lbco | 3.89027(14) | 3.89027 | 3.89044(14) |
 | `pd-neut-tof_lbco-si-mcstas` | si | 5.43249(64) | 5.43245 | 5.43271(64) |
 | `pd-neut-tof_ncaf-wish` | ncaf | 10.25026 | 10.25026 | – |
+| `pd-neut-tof_ho2bacuo5-wish` | Ho2BaCuO5 | 12.16127(27), 11.30805(25), 7.11292(16) | – | – |
+| `pd-neut-tof_ho2bacuo5-wish` | Ho2O3 | 10.57655(97) | – | – |
 | `pd-neut-tof_ferrite-austenite-beer` | austenite | 3.64680 | 3.64680 | 3.64680 |
 | `pd-neut-tof_ferrite-austenite-beer` | ferrite | 2.88600 | 2.88600 | 2.88600 |
 | `pd-xray-cwl_pbso4-lab` | pbso4 | 8.480763(89), 5.398867(58), 6.960385(75) | 8.48066, 5.39888, 6.96026 | – |
