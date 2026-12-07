@@ -515,42 +515,61 @@ std::vector<const CifToken*> block_values(const CifBlock& block, std::string_vie
     return values;
 }
 
-std::set<std::string> dataset_ids(const CifBlock& block) {
+struct DatasetMembership {
     std::set<std::string> ids;
+    std::string error;
+};
+
+DatasetMembership dataset_membership(const CifBlock& block) {
+    DatasetMembership membership;
     for (const CifToken* value : block_values(block, "_audit_dataset.id", "_audit_dataset_id")) {
         // DDLm Word compares as written and contains no ASCII whitespace.
-        if (!stated_scalar(*value) || value->text.empty() || value->text.find_first_of(" \t\r\n") != std::string::npos ||
-            !ids.insert(value->text).second) return {};
+        if (!stated_scalar(*value) || value->text.empty() || value->text.find_first_of(" \t\r\n") != std::string::npos) {
+            membership.error = "_audit_dataset.id must be a stated Word";
+        } else if (!membership.ids.insert(value->text).second) {
+            membership.error = "_audit_dataset.id " + value->text + " is given twice";
+        }
     }
-    return ids;
+    return membership;
 }
 
-std::set<std::string> diffractograms_in_dataset(const CifDocument& doc, const CifBlock& block,
-                                               const std::map<std::string, int>& code_count, const std::string& where) {
-    const auto ids = dataset_ids(block);
-    std::set<std::string> diffractograms;
+using DiffractogramKeys = std::map<std::string, std::set<std::string>>;
+
+DiffractogramKeys diffractogram_keys(const CifDocument& doc, const CifBlock& block, const std::set<std::string>& ids,
+                                    const std::map<std::string, int>& code_count, const std::string& where) {
+    DiffractogramKeys keys;
+    // The empty namespace is local to this block. A grouped block contributes its own rows to each of its datasets.
+    if (ids.empty()) keys.try_emplace("");
+    for (const std::string& id : ids) keys.try_emplace(id);
     for (const CifBlock& candidate : doc.blocks) {
+        std::vector<std::set<std::string>*> scopes;
         if (&candidate != &block) {
             if (ids.empty() || !candidate.error.empty() || code_count.at(unicode_text::caseless(candidate.code)) > 1) continue;
-            const auto sibling_ids = dataset_ids(candidate);
-            if (std::none_of(sibling_ids.begin(), sibling_ids.end(), [&](const std::string& id) { return ids.contains(id); })) {
-                continue;
+            const auto sibling = dataset_membership(candidate);
+            for (const std::string& id : sibling.ids) {
+                if (auto scope = keys.find(id); scope != keys.end()) scopes.push_back(&scope->second);
             }
+            if (scopes.empty()) continue;
+            if (!sibling.error.empty()) throw IoError(where + ": data block " + candidate.code + ": " + sibling.error);
             std::set<std::string> names;
             if (collect_names(doc, candidate, names)) continue;
+        } else {
+            for (auto& [dataset, scope] : keys) scopes.push_back(&scope);
         }
         for (const CifToken* value : block_values(candidate, "_pd_diffractogram.id", "_pd_diffractogram_id")) {
             if (!stated_scalar(*value)) {
                 throw IoError(where + ": data block " + candidate.code +
                               " does not declare a stated scalar _pd_diffractogram.id for every parent record");
             }
-            if (!diffractograms.insert(value->text).second) {
-                throw IoError(where + ": _pd_diffractogram.id " + value->text +
-                              " is given twice in the lookup scope (data block " + candidate.code + ")");
+            for (auto* scope : scopes) {
+                if (!scope->insert(value->text).second) {
+                    throw IoError(where + ": _pd_diffractogram.id " + value->text +
+                                  " is given twice in the lookup scope (data block " + candidate.code + ")");
+                }
             }
         }
     }
-    return diffractograms;
+    return keys;
 }
 
 TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std::map<std::string, int>& code_count,
@@ -559,6 +578,8 @@ TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std:
     const auto fail = [&](const std::string& what) { throw IoError(where + ": " + what); };
     std::set<std::string> seen;
     if (const auto duplicate = collect_names(doc, block, seen)) fail(*duplicate + " is given twice");
+    const auto membership = dataset_membership(block);
+    if (!membership.error.empty()) fail(membership.error);
     TypedBlock out;
     // A standard uncertainty is no part of an instrument term (profile_of drops it), so the bank reads the number
     // alone; edi's own `()` mark is kept.
@@ -620,9 +641,18 @@ TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std:
                 std::set<std::string> owners;
                 for (std::size_t v = c; v < loop.values.size(); v += columns.size()) owners.insert(loop.values[v].text);
                 // Only the link target may come from a block in the same declared dataset.
-                const auto diffractograms = diffractograms_in_dataset(doc, block, code_count, where);
+                const auto namespaces = diffractogram_keys(doc, block, membership.ids, code_count, where);
                 for (const std::string& owner : owners) {
-                    if (!diffractograms.contains(owner)) {
+                    bool resolved = false;
+                    for (const auto& [dataset, keys] : namespaces) {
+                        if (keys.empty()) continue;  // This dataset may have its parent records in another file.
+                        if (!keys.contains(owner)) {
+                            fail(name + " " + owner + " links to a diffractogram the file does not declare "
+                                 "(_pd_diffractogram.id) in dataset " + dataset);
+                        }
+                        resolved = true;
+                    }
+                    if (!resolved) {
                         fail(name + " " + owner + " links to a diffractogram the file does not declare (_pd_diffractogram.id)");
                     }
                 }
