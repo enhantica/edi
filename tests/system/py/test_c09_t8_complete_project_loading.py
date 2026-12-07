@@ -57,11 +57,11 @@ SINGLE_LABELS = {
     'scale': 'experiment.linked_structure.scale',
     'calib_d_to_tof_offset': 'experiment.instrument.calib_d_to_tof_offset',
     'calib_d_to_tof_linear': 'experiment.instrument.calib_d_to_tof_linear',
-    'broad_gauss_sigma_2': 'experiment.peak.broad_gauss_sigma_2',
-    'rise_alpha_0': 'experiment.peak.rise_alpha_0',
-    'rise_alpha_1': 'experiment.peak.rise_alpha_1',
-    'decay_beta_0': 'experiment.peak.decay_beta_0',
-    'decay_beta_1': 'experiment.peak.decay_beta_1',
+    'broad_gauss_sigma_2': 'experiment.instrument_profile.broad_gauss_sigma_2',
+    'rise_alpha_0': 'experiment.instrument_profile.rise_alpha_0',
+    'rise_alpha_1': 'experiment.instrument_profile.rise_alpha_1',
+    'decay_beta_0': 'experiment.instrument_profile.decay_beta_0',
+    'decay_beta_1': 'experiment.instrument_profile.decay_beta_1',
 }
 
 

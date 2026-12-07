@@ -154,7 +154,8 @@ def test_strategy_observer_refuses_each_withdrawn_or_non_cumulative_route(escape
     elif escape in {'two-new-blocks', 'upstream-excuse'}:
         broken = GOOD.replace(
             'for point in experiment.background:',
-            'experiment.peak.broad_gauss_v.free = True\nfor point in experiment.background:',
+            'experiment.instrument_profile.broad_gauss_v.free = True\n'
+            'for point in experiment.background:',
         )
         if escape == 'upstream-excuse':
             broken = '# Follow diffraction-lib instead because its cycles merge blocks.\n' + broken

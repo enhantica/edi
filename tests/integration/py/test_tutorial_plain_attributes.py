@@ -163,24 +163,32 @@ def test_all_copyable_tutorial_and_docs_code_uses_explicit_attributes(surface):
 @pytest.mark.parametrize(
     'escape',
     [
-        'getattr(experiment.peak, "u").free = True',
-        'setattr(experiment.peak.u, "free", True)',
-        'import builtins as b\nb.getattr(experiment.peak, "u").free = True',
-        'fetch = getattr\nfetch(experiment.peak, "u").free = True',
-        'from builtins import getattr as fetch\nfetch(experiment.peak, "u").free = True',
+        'getattr(experiment.instrument_profile, "u").free = True',
+        'setattr(experiment.instrument_profile.u, "free", True)',
+        'import builtins as b\nb.getattr(experiment.instrument_profile, "u").free = True',
+        'fetch = getattr\nfetch(experiment.instrument_profile, "u").free = True',
+        (
+            'from builtins import getattr as fetch\n'
+            'fetch(experiment.instrument_profile, "u").free = True'
+        ),
         'for name in ("u", "v"):\n    experiment.instrument_profile[name].free = True',
         (
-            'for name in ("u", "v"):\n    parameter = vars(experiment.peak)[name]\n'
+            'for name in ("u", "v"):\n    parameter = vars(experiment.instrument_profile)[name]\n'
             '    parameter.free = True'
         ),
         (
-            'names = ("u", "v")\nfor name in names:\n    experiment.instrument_profile[name].free = True'
+            'names = ("u", "v")\nfor name in names:\n'
+            '    experiment.instrument_profile[name].free = True'
         ),
     ],
+    ids=lambda source: source.replace('experiment.instrument_profile', 'experiment.peak').replace(
+        '\n', r'\n'
+    ),
 )
 def test_plain_attribute_observer_refuses_dynamic_access_and_string_loop_escapes(escape):
     plain_attributes(
-        'experiment.peak.u.free = True\nexperiment.peak.v.free = True', 'positive control'
+        'experiment.instrument_profile.u.free = True\nexperiment.instrument_profile.v.free = True',
+        'positive control',
     )
     with pytest.raises(AssertionError, match='Gate 3:'):
         plain_attributes(escape, 'negative control')
