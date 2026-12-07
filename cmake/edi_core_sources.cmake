@@ -61,6 +61,8 @@ function(edi_core_sources root out)
         ${root}/core/src/fullprof_irf.cpp
         ${root}/core/src/gsas_instrument.cpp
         ${root}/core/src/maud_instrument.cpp
+        ${root}/core/src/unicode_text.cpp
+        ${root}/core/src/unicode_data.cpp
         ${root}/core/src/worker.cpp
         ${root}/core/src/live_preview.cpp
         ${root}/core/src/fit_job.cpp
