@@ -106,7 +106,7 @@ def test_actual_watchdog_and_blocking_control(observations, scenario):
 def validate_input(trace, scenario, manifest):
     observed_input = one(trace, 'input')
     if scenario in {'e58-pages', 'e58-pattern', SCENARIO}:
-        assert observed_input['patterns'] == (43802 if manifest['full_scan'] else 4000), (
+        assert observed_input['points'] == (43802 if manifest['full_scan'] else 4000), (
             'The app must actually load the declared scan scale'
         )
         assert observed_input['structures'] == 2 and observed_input['measured'] is True, (
