@@ -5843,6 +5843,21 @@ void fill_crysta_relations(const Project& model, crysta::Project& converted) {
     for (const auto& member : model.experiment_set_members) {
         converted.experiment_set_members.push_back({member->experiment_id.value(), member->set_id.value()});
     }
+    // ADR-0129: crysta saves each dataset in its experiment's file; a dataset of no experiment keeps a file of its own.
+    std::map<std::string, std::string> file_of;
+    for (const auto& member : model.experiment_datasets) {
+        file_of[KeyTraits<BraggPdExperiment>::canonical(member->dataset_id.value())] = member->experiment_id.value();
+    }
+    // A crysta SDK before the field saves one file per block, as before.
+    const auto place = [&file_of](auto& dataset) {
+        if constexpr (requires { dataset.experiment_file; }) {
+            const auto found = file_of.find(KeyTraits<BraggPdExperiment>::canonical(dataset.name.value()));
+            dataset.experiment_file = found != file_of.end() ? found->second : std::string();
+        }
+    };
+    for (auto& dataset : converted.experiments) {
+        place(dataset);
+    }
 }
 
 // ADR-0116: a joint fit's shared groups as equality ties, `<member> = <leader>`, built for this fit only and never
