@@ -236,7 +236,10 @@ std::string spelling(const std::string& name) {
 // A data name's identity: its current `.edi` name (an alias and its item are one name), compared without case as CIF
 // compares names and codes (canonical caseless matching, CIF 2.0 §3.4 and Table 1).
 std::string name_key(const std::string& tag) {
-    return unicode_text::caseless(crysta::current_edi_name(lower(tag), true));
+    const std::string folded = unicode_text::caseless(crysta::current_edi_name(lower(tag), true));
+    if (folded == "_audit_dataset_id") return "_audit_dataset.id";
+    if (folded == "_pd_diffractogram_id") return "_pd_diffractogram.id";
+    return folded;
 }
 
 struct CifItem {
@@ -523,7 +526,7 @@ std::set<std::string> dataset_ids(const CifBlock& block) {
 }
 
 std::set<std::string> diffractograms_in_dataset(const CifDocument& doc, const CifBlock& block,
-                                               const std::map<std::string, int>& code_count) {
+                                               const std::map<std::string, int>& code_count, const std::string& where) {
     const auto ids = dataset_ids(block);
     std::set<std::string> diffractograms;
     for (const CifBlock& candidate : doc.blocks) {
@@ -536,12 +539,15 @@ std::set<std::string> diffractograms_in_dataset(const CifDocument& doc, const Ci
             std::set<std::string> names;
             if (collect_names(doc, candidate, names)) continue;
         }
-        const auto targets = block_values(candidate, "_pd_diffractogram.id", "_pd_diffractogram_id");
-        if (&candidate != &block && std::any_of(targets.begin(), targets.end(), [](const CifToken* value) {
-                return !stated_scalar(*value);
-            })) continue;
-        for (const CifToken* value : targets) {
-            if (stated_scalar(*value)) diffractograms.insert(value->text);
+        for (const CifToken* value : block_values(candidate, "_pd_diffractogram.id", "_pd_diffractogram_id")) {
+            if (!stated_scalar(*value)) {
+                throw IoError(where + ": data block " + candidate.code +
+                              " does not declare a stated scalar _pd_diffractogram.id for every parent record");
+            }
+            if (!diffractograms.insert(value->text).second) {
+                throw IoError(where + ": _pd_diffractogram.id " + value->text +
+                              " is given twice in the lookup scope (data block " + candidate.code + ")");
+            }
         }
     }
     return diffractograms;
@@ -614,7 +620,7 @@ TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std:
                 std::set<std::string> owners;
                 for (std::size_t v = c; v < loop.values.size(); v += columns.size()) owners.insert(loop.values[v].text);
                 // Only the link target may come from a block in the same declared dataset.
-                const auto diffractograms = diffractograms_in_dataset(doc, block, code_count);
+                const auto diffractograms = diffractograms_in_dataset(doc, block, code_count, where);
                 for (const std::string& owner : owners) {
                     if (!diffractograms.contains(owner)) {
                         fail(name + " " + owner + " links to a diffractogram the file does not declare (_pd_diffractogram.id)");
