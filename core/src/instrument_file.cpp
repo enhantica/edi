@@ -249,8 +249,9 @@ std::string map_d_to_tof_loop(std::string text, const std::string& where) {
                 std::string exponent;
                 if (power_value && power_value->known()) {
                     const std::string& written = power_token.text;
-                    exponent = instrument_text::whole_decimal(written.substr(0, written.find('(')), false, false)
-                                   .value_or(std::string());
+                    const auto read = instrument_text::scan_number(written.substr(0, written.find('(')),
+                                                                   instrument_text::Grammar::cif);
+                    exponent = read ? read->whole().value_or(std::string()) : std::string();
                 }
                 const CifToken& coeff_token = *values[row + std::size_t(coeff)];
                 const auto decoded = instrument_text::decode(coeff_token);

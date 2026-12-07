@@ -90,7 +90,7 @@ Bank cw_bank(const Source& file, int res) {
                 // One wavelength (CrysFML's IRF reader takes it so).
                 wave = Row{values[0], values[0], 0.};
             } else if (label == "prof" && !values.empty()) {
-                if (integer_word(fields[1]) != 7) file.fail("PROF " + fields[1] + ": only PROF 7 (TCH pseudo-Voigt) is read", i);
+                if (integer_word(fields[1], Grammar::fortran) != 7) file.fail("PROF " + fields[1] + ": only PROF 7 (TCH pseudo-Voigt) is read", i);
             } else if (label == "cthm" && values.size() == 1 && values[0] >= 0. && values[0] <= 1.) {
                 polarization = values[0];
             } else if (label == "asym" && values.size() == 2) {
@@ -108,11 +108,11 @@ Bank cw_bank(const Source& file, int res) {
             widths = values;
             continue;
         }
-        if (!numeric(fields)) file.fail("unsupported record " + fields[0], i);
+        if (!numeric(fields, file.grammar)) file.fail("unsupported record " + fields[0], i);
         const Row values = file.numbers(fields, 0, i);
         if (res == 4) {
             if (!count) {
-                if (values.size() != 1 || !integer_word(fields[0]) || values[0] < 1.) {
+                if (values.size() != 1 || !integer_word(fields[0], Grammar::fortran) || values[0] < 1.) {
                     file.fail("a Res=4 table starts with its number of points", i);
                 }
                 // The bound before the conversion, so a count no size_t holds is refused, not converted.
@@ -216,7 +216,7 @@ Bank tof_bank(const Source& file, std::size_t from, std::size_t to, int res) {
     // A look-up count is stated once: a second one would leave which holds unsaid.
     const auto count = [&](const std::string& text, std::size_t i, const std::string& what) {
         if (points) file.fail("the look-up table states a second count", i);
-        const auto whole = integer_word(text);
+        const auto whole = integer_word(text, Grammar::fortran);
         if (!whole) file.fail(what + " '" + text + "' is not a whole number", i);
         points = double(*whole);
     };
@@ -225,7 +225,7 @@ Bank tof_bank(const Source& file, std::size_t from, std::size_t to, int res) {
         if (fields.empty()) continue;
         const std::string label = lower(fields[0]);
         if (label == "end") break;
-        if (numeric(fields)) {
+        if (numeric(fields, file.grammar)) {
             const Row values = file.numbers(fields, 0, i);
             if (listing) {
                 if (values.size() != 6) file.fail("a look-up row is d, σ², γ, α, β, shift", i);
@@ -265,7 +265,7 @@ Bank tof_bank(const Source& file, std::size_t from, std::size_t to, int res) {
         const Row values = file.numbers(fields, 1, i);
         if (label == "nprof") {
             const long long want = res == 6 ? 10 : 9;
-            const auto nprof = values.empty() ? std::nullopt : integer_word(fields[1]);
+            const auto nprof = values.empty() ? std::nullopt : integer_word(fields[1], Grammar::fortran);
             if (!nprof || (*nprof != want && !(res == 5 && *nprof == 13))) {
                 file.fail("NPROF " + (values.empty() ? std::string("?") : number(values[0])) + " is not read with Res=" +
                               std::to_string(res),
@@ -391,6 +391,7 @@ Bank tof_bank(const Source& file, std::size_t from, std::size_t to, int res) {
 
 InstrumentFile read_irf(const std::string& path, int res) {
     Source file(path);
+    file.grammar = Grammar::fortran;  // FullProf reads its fields as Fortran list-directed numbers
     // Nothing after the last END is the file's (a file of banks may end each with one).
     for (std::size_t i = file.lines.size(); i-- > 0;) {
         const auto fields = words(file.lines[i]);
@@ -409,7 +410,7 @@ InstrumentFile read_irf(const std::string& path, int res) {
                                                         "uvwxyz", "uvwxyz1", "uvwxyz2"};
         for (std::size_t i = 0; i < file.lines.size(); ++i) {
             const auto fields = words(file.lines[i]);
-            if (i > 0 && !fields.empty() && (numeric(fields) || heading_ends.contains(lower(fields[0])))) break;
+            if (i > 0 && !fields.empty() && (numeric(fields, file.grammar) || heading_ends.contains(lower(fields[0])))) break;
             text += file.lines[i] + "\n";
         }
     }
@@ -419,7 +420,7 @@ InstrumentFile read_irf(const std::string& path, int res) {
                                                       "tofrg", "d2tof", "zd2tof", "d2tot", "twoth", "sigma", "gamma",
                                                       "alfbe", "alfbt", "list_sig_gam_alf_bet_shift", "end"};
         const auto fields = words(file.lines.front());
-        if (!fields.empty() && !numeric(fields) && !directives.contains(lower(fields[0]))) file.lines.front().clear();
+        if (!fields.empty() && !numeric(fields, file.grammar) && !directives.contains(lower(fields[0]))) file.lines.front().clear();
     }
     if (res == 0) res = res_note(text);
     // A Res the caller or the file's note states holds for every bank; otherwise each TOF bank's own lines say
@@ -431,7 +432,7 @@ InstrumentFile read_irf(const std::string& path, int res) {
         if (fields.empty()) continue;
         const std::string label = lower(fields[0]);
         if (label == "d2tof" || label == "zd2tof" || label == "tofrg" || label == "sigma") tof = true;
-        if (numeric(fields) && fields.size() == 6) keyword_rows = true;
+        if (numeric(fields, file.grammar) && fields.size() == 6) keyword_rows = true;
     }
     if (res == 0) res = tof ? 5 : (keyword_rows ? 1 : 4);
     if (res < 1 || res > 6) throw IoError(path + ": Res=" + std::to_string(res) + " is not an instrument resolution file");

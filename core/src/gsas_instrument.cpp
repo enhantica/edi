@@ -96,12 +96,13 @@ Bank instprm_bank(const Source& file, const Items& items, std::size_t at) {
     if (!items.error.empty()) throw IoError(items.error);
     const auto has = [&](const std::string& key) { return items.values.contains(key); };
     const auto line_of = [&](const std::string& key) { return has(key) ? items.lines.at(key) : at; };
-    // An item's value, decoded as every reader decodes one; an item named without a value is not given.
+    // An item's value, read as GSAS-II reads one: float() or it is not a number (GSAS-II would keep it as text and
+    // compute with it), an empty value included.
     const auto decoded = [&](const std::string& key) {
         if (!items.values.contains(key)) return Decoded{};
-        const auto read = decode(items.values.at(key));
+        const auto read = scan_number(items.values.at(key), Grammar::python);
         if (!read) file.fail(key + " '" + items.values.at(key) + "' is not a number", line_of(key));
-        return *read;
+        return Decoded{Decoded::Kind::value, read->value};
     };
     const auto given = [&](const std::string& key) { return decoded(key).known(); };
     const auto value = [&](const std::string& key, std::optional<double> otherwise = std::nullopt) {
@@ -243,8 +244,8 @@ std::pair<int, Row> profile(const Source& file, const Records& records, int bank
     const Row numbers = file.numbers(head, 0, header->second);
     // Whole numbers in range before either is converted.
     // GSAS-II reads the type with int(), so each is an integer as written.
-    if (!(integer_word(head[0]) && numbers[0] >= 1. && numbers[0] <= 99.) ||
-        !(integer_word(head[1]) && numbers[1] >= 1. && numbers[1] <= 99.)) {
+    if (!(integer_word(head[0], file.grammar) && numbers[0] >= 1. && numbers[0] <= 99.) ||
+        !(integer_word(head[1], file.grammar) && numbers[1] >= 1. && numbers[1] <= 99.)) {
         file.fail("a PRCF record is the profile type, its number of terms and the cut-off", header->second);
     }
     const int type = static_cast<int>(numbers[0]);
@@ -307,7 +308,7 @@ Bank prm_bank(const Source& file, const Records& records, const std::string& hty
     const auto [type, terms] = profile(file, records, index, at);
     // A fixed-width field, decoded as every reader decodes a value: blank is absent, never 0.
     const auto decoded_at = [&](const std::string& text) {
-        const auto value = decode(text);
+        const auto value = decode(text, file.grammar);
         if (!value) file.fail("'" + text + "' is not a number", at);
         return *value;
     };
@@ -414,15 +415,17 @@ Bank prm_bank(const Source& file, const Records& records, const std::string& hty
 namespace {
 // The two places a bank number appears are read as GSAS-II reads them. A `#Bank n:` header is `int(n)`: a sign and
 // digits, an underscore allowed between two digits, nothing else (`2.0` is no header). A Bank item is `float(value)`,
-// which must be a whole number, read exactly (whole_decimal), so `2.00000000000000001` is no bank. Either is named by
+// which must be a whole number, read exactly (scan_number), so `2.00000000000000001` is no bank. Either is named by
 // its plain decimal (`+2`, `0002` and `2e0` are bank 2), so a number of any length keeps its identity.
 std::optional<std::string> bank_number(std::string_view text, bool header) {
-    return instrument_text::whole_decimal(text, header, true);
+    const auto read = scan_number(text, Grammar::python, header);
+    return read ? read->whole() : std::nullopt;
 }
 }  // namespace
 
 InstrumentFile read_instprm(const std::string& path) {
     Source file(path);
+    file.grammar = Grammar::python;
     if (file.lines.empty() || file.lines.front().find("GSAS-II") == std::string::npos) {
         file.fail("not a GSAS-II instrument parameter file", 0);
     }
@@ -485,12 +488,15 @@ InstrumentFile read_instprm(const std::string& path) {
             refuse("a multi-line item (a pdabc look-up table) is not read");
             continue;
         }
-        // GSAS-II drops every space and splits on ';' (GSASIIfiles.ReadInstprm). Every record it splits must be
-        // name:value, so a blank line, `;;` or a trailing `;` is an empty record and refused.
+        // GSAS-II drops every space, strips the line's ends and splits on ';' (GSASIIfiles.ReadInstprm); a tab inside
+        // stays, so `0.<tab>125` is no number. Every record it splits must be name:value, so a blank line, `;;` or a
+        // trailing `;` is an empty record and refused.
         std::string line;
         for (char c : raw) {
-            if (c != ' ' && c != '\t') line += c;
+            if (c != ' ') line += c;
         }
+        while (!line.empty() && std::isspace(static_cast<unsigned char>(line.front()))) line.erase(0, 1);
+        while (!line.empty() && std::isspace(static_cast<unsigned char>(line.back()))) line.pop_back();
         std::vector<std::string> fields(1);
         for (char c : line) {
             if (c == ';') fields.emplace_back();
@@ -550,6 +556,7 @@ InstrumentFile read_instprm(const std::string& path) {
 
 InstrumentFile read_gsas_prm(const std::string& path) {
     Source file(path);
+    file.grammar = Grammar::python;  // GSAS-II reads the records with float() and int()
     Records records;
     for (std::size_t i = 0; i < file.lines.size(); ++i) {
         const std::string& line = file.lines[i];
@@ -572,7 +579,7 @@ InstrumentFile read_gsas_prm(const std::string& path) {
     int count = 1;
     if (const auto* bank = records.find(0, "BANK  ")) {
         const Row n = file.numbers(words(bank->first), 0, bank->second);
-        if (n.size() != 1 || !integer_word(words(bank->first)[0]) || n[0] < 1 || n[0] > 99) {
+        if (n.size() != 1 || !integer_word(words(bank->first)[0], file.grammar) || n[0] < 1 || n[0] > 99) {
             file.fail("BANK is the number of banks", bank->second);
         }
         count = static_cast<int>(n[0]);

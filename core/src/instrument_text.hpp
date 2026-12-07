@@ -41,24 +41,50 @@ inline std::vector<std::string> words(const std::string& line) {
 }
 
 
-// A decimal number whose exact value is whole, as its plain decimal (`+2`, `0002`, `2.0` and `2e0` are all `2`); no
-// number otherwise. It is never rounded through a double, so `1.00000000000000001` is not whole. `integer` allows no
-// fraction or exponent; `underscores` allows Python's single underscore between two digits.
-inline std::optional<std::string> whole_decimal(std::string_view text, bool integer, bool underscores) {
-    while (!text.empty() && std::isspace(static_cast<unsigned char>(text.front()))) text.remove_prefix(1);
-    while (!text.empty() && std::isspace(static_cast<unsigned char>(text.back()))) text.remove_suffix(1);
+// The number grammars of the instrument formats, one per format, each from the format's own reader. Every numeric
+// field of a format is read by its grammar, and anything the grammar does not parse is refused.
+// - cif: CIF 1.1's numeric value (MAUD writes CIF): [+-] digits [. digits] or . digits, an exponent e or E with an
+//   optional sign and any digits, then the standard uncertainty in brackets, handled by decode_field.
+// - fortran: a Fortran list-directed real (FullProf): the same mantissa, an exponent letter e, d or q (either case)
+//   with an optional sign, or a bare sign (`1.0-3`).
+// - python: Python's float() and int() (GSAS-II's INSTPRM and PRM readers): the cif mantissa and exponent, with a
+//   single underscore allowed between two digits, white space around it ignored.
+// An integer field (`integer`) is the sign and digits alone.
+enum class Grammar { cif, fortran, python };
+
+// A number as written, exactly: digits × 10^exponent, the digits without leading or trailing zeros.
+struct Written {
+    bool negative = false;
+    std::string digits;
+    long long exponent = 0;
+    double value = 0.;
+
+    // Its plain decimal when whole (`+2`, `0002`, `2.0` and `20e-1` are `2`), never rounded through a double.
+    std::optional<std::string> whole() const {
+        if (digits.empty()) return std::string("0");
+        if (exponent < 0) return std::nullopt;
+        return (negative ? "-" : "") + digits + std::string(static_cast<std::size_t>(exponent), '0');
+    }
+};
+
+inline std::optional<Written> scan_number(std::string_view text, Grammar grammar, bool integer = false) {
+    if (grammar == Grammar::python) {
+        while (!text.empty() && std::isspace(static_cast<unsigned char>(text.front()))) text.remove_prefix(1);
+        while (!text.empty() && std::isspace(static_cast<unsigned char>(text.back()))) text.remove_suffix(1);
+    }
+    const bool underscores = grammar == Grammar::python;
     std::size_t at = 0;
     bool broken = false;
-    const bool negative = at < text.size() && text[at] == '-';
+    Written out;
+    out.negative = at < text.size() && text[at] == '-';
     if (at < text.size() && (text[at] == '+' || text[at] == '-')) ++at;
-    // Digits, with Python's underscores: one at a time, between two digits.
+    const auto is_digit = [&](std::size_t i) { return i < text.size() && std::isdigit(static_cast<unsigned char>(text[i])); };
     const auto digits = [&] {
         std::string run;
         while (at < text.size()) {
-            if (std::isdigit(static_cast<unsigned char>(text[at]))) {
+            if (is_digit(at)) {
                 run += text[at++];
-            } else if (underscores && text[at] == '_' && !run.empty() && at + 1 < text.size() &&
-                       std::isdigit(static_cast<unsigned char>(text[at + 1]))) {
+            } else if (underscores && text[at] == '_' && !run.empty() && is_digit(at + 1)) {
                 ++at;
             } else {
                 break;
@@ -74,84 +100,102 @@ inline std::optional<std::string> whole_decimal(std::string_view text, bool inte
         fraction = digits();
     }
     if (whole.empty() && fraction.empty()) return std::nullopt;
-    long long exponent = 0;
-    if (!integer && at < text.size() && (text[at] == 'e' || text[at] == 'E')) {
-        ++at;
-        const bool down = at < text.size() && text[at] == '-';
-        if (at < text.size() && (text[at] == '+' || text[at] == '-')) ++at;
-        const std::string power = digits();
-        // A whole number someone wrote is short: an exponent past a few digits is no such number.
-        if (power.empty() || power.size() > 4) return std::nullopt;
-        exponent = down ? -std::stoll(power) : std::stoll(power);
+    std::string power;
+    bool down = false;
+    if (!integer && at < text.size()) {
+        const char letter = static_cast<char>(std::tolower(static_cast<unsigned char>(text[at])));
+        const bool lettered = letter == 'e' || (grammar == Grammar::fortran && (letter == 'd' || letter == 'q'));
+        // Fortran also writes the exponent's sign alone after the mantissa (`1.0-3`).
+        const bool signed_only = grammar == Grammar::fortran && (letter == '+' || letter == '-') && is_digit(at + 1);
+        if (lettered || signed_only) {
+            if (lettered) ++at;
+            down = at < text.size() && text[at] == '-';
+            if (at < text.size() && (text[at] == '+' || text[at] == '-')) ++at;
+            power = digits();
+            if (power.empty()) return std::nullopt;
+        }
     }
     if (broken || at != text.size()) return std::nullopt;
+    // The exponent's leading zeros say nothing; one too long for any double leaves no number.
+    const std::size_t lead = power.find_first_not_of('0');
+    power = lead == std::string::npos ? std::string() : power.substr(lead);
+    if (power.size() > 9) return std::nullopt;
+    long long exponent = power.empty() ? 0 : std::stoll(power);
+    if (down) exponent = -exponent;
     std::string mantissa = whole + fraction;
     exponent -= static_cast<long long>(fraction.size());
-    if (exponent >= 0) {
-        mantissa.append(static_cast<std::size_t>(exponent), '0');
+    const std::size_t first = mantissa.find_first_not_of('0');
+    if (first == std::string::npos) {
+        mantissa.clear();
+        exponent = 0;
     } else {
-        const std::size_t cut = static_cast<std::size_t>(-exponent);
-        const std::size_t keep = cut >= mantissa.size() ? 0 : mantissa.size() - cut;
-        if (mantissa.find_first_not_of('0', keep) != std::string::npos) return std::nullopt;
-        mantissa.resize(keep);
+        mantissa = mantissa.substr(first);
+        const std::size_t last = mantissa.find_last_not_of('0');
+        exponent += static_cast<long long>(mantissa.size() - 1 - last);
+        mantissa.resize(last + 1);
     }
-    const std::size_t lead = mantissa.find_first_not_of('0');
-    if (lead == std::string::npos) return std::string("0");
-    return (negative ? "-" : "") + mantissa.substr(lead);
+    out.digits = mantissa;
+    out.exponent = exponent;
+    const std::string spelled = (out.negative ? "-" : "") + (mantissa.empty() ? std::string("0") : mantissa) + "e" +
+                                std::to_string(exponent);
+    const auto [stop, error] = std::from_chars(spelled.data(), spelled.data() + spelled.size(), out.value);
+    if (error != std::errc{} || stop != spelled.data() + spelled.size() || !std::isfinite(out.value)) return std::nullopt;
+    return out;
 }
 
-// An integer as written (`7`, `+7`, `007`), never a decimal that rounds to one: the counts and codes the Fortran and
-// Python readers of these files read as integers.
-inline std::optional<long long> integer_word(const std::string& word) {
-    const auto whole = whole_decimal(word, true, false);
+// An integer field as written (`7`, `+7`, `007`), never a decimal that rounds to one.
+inline std::optional<long long> integer_word(const std::string& word, Grammar grammar) {
+    const auto read = scan_number(word, grammar, true);
+    if (!read) return std::nullopt;
+    const auto whole = read->whole();
     if (!whole || whole->size() > 18) return std::nullopt;
     return std::stoll(*whole);
 }
 
-// One value as an instrument file gives it, decoded the same way by every reader: a number, or absent (nothing
-// there), or unknown (an unquoted `?` or `.`). A number may carry a sign and a standard uncertainty in brackets after
-// it, which is dropped; empty brackets, which mark a refined value in edi's own files, are no foreign spelling. A
-// quoted field is text: a quoted number reads as the number, a quoted `?` or nothing is no value. Anything else is
-// refused by the caller, and an absent or unknown value is never read as 0.
+// One value as an instrument file gives it: a number, or absent (nothing there), or unknown (CIF's unquoted `?` or
+// `.`). A CIF number may carry a standard uncertainty in brackets after it, which is dropped; empty brackets, which
+// mark a refined value in edi's own files, are no foreign spelling. A quoted CIF field is text: a quoted number
+// reads as the number, a quoted `?` or nothing is no value. Fortran and Python fields are their number alone. Anything
+// else is refused by the caller, and an absent or unknown value is never read as 0.
 struct Decoded {
     enum class Kind { absent, unknown, value } kind = Kind::absent;
     double number = 0.;
     bool known() const { return kind == Kind::value; }
 };
 
-inline std::optional<Decoded> decode_field(std::string token, bool quoted) {
+inline std::optional<Decoded> decode_field(std::string token, bool quoted, Grammar grammar = Grammar::cif) {
     if (!quoted) {
         const auto first = token.find_first_not_of(" \t");
         if (first == std::string::npos) return Decoded{};
         token = token.substr(first, token.find_last_not_of(" \t") - first + 1);
-        if (token == "?" || token == ".") return Decoded{Decoded::Kind::unknown, 0.};
+        if (grammar == Grammar::cif && (token == "?" || token == ".")) return Decoded{Decoded::Kind::unknown, 0.};
     }
-    if (const auto open = token.find('('); open != std::string::npos) {
-        const auto close = token.find(')', open);
-        if (close != token.size() - 1 || open == 0 || close == open + 1) return std::nullopt;
-        for (std::size_t i = open + 1; i < close; ++i) {
-            if (!std::isdigit(static_cast<unsigned char>(token[i]))) return std::nullopt;
+    if (grammar == Grammar::cif) {
+        if (const auto open = token.find('('); open != std::string::npos) {
+            const auto close = token.find(')', open);
+            if (close != token.size() - 1 || open == 0 || close == open + 1) return std::nullopt;
+            for (std::size_t i = open + 1; i < close; ++i) {
+                if (!std::isdigit(static_cast<unsigned char>(token[i]))) return std::nullopt;
+            }
+            token = token.substr(0, open);
         }
-        token = token.substr(0, open);
     }
-    if (token.size() > 1 && token.front() == '+' && token[1] != '-' && token[1] != '+') token.erase(0, 1);
-    if (token.empty()) return std::nullopt;
-    double value = 0.;
-    const char* end = token.data() + token.size();
-    const auto [stop, error] = std::from_chars(token.data(), end, value);
-    if (error != std::errc{} || stop != end || !std::isfinite(value)) return std::nullopt;
-    return Decoded{Decoded::Kind::value, value};
+    const auto read = scan_number(token, grammar);
+    if (!read) return std::nullopt;
+    return Decoded{Decoded::Kind::value, read->value};
 }
 
-// A field of a line-oriented file as written: matching quotes around it make it a quoted field.
-inline std::optional<Decoded> decode(std::string token) {
+// A field of a line-oriented file as written. In CIF, matching quotes around it make it a quoted field; a Fortran or
+// Python field is never quoted. A blank field is absent.
+inline std::optional<Decoded> decode(std::string token, Grammar grammar = Grammar::cif) {
     const auto first = token.find_first_not_of(" \t");
     if (first == std::string::npos) return Decoded{};
     token = token.substr(first, token.find_last_not_of(" \t") - first + 1);
-    if (token.size() >= 2 && (token.front() == '\'' || token.front() == '"') && token.back() == token.front()) {
+    if (grammar == Grammar::cif && token.size() >= 2 && (token.front() == '\'' || token.front() == '"') &&
+        token.back() == token.front()) {
         return decode_field(token.substr(1, token.size() - 2), true);
     }
-    return decode_field(token, false);
+    return decode_field(token, false, grammar);
 }
 
 // A CIF token, as edi's one CIF lexer reads it (cif_lexer.hpp): every reader of CIF text, MAUD's included, reads it
@@ -165,15 +209,16 @@ inline std::vector<CifToken> cif_tokens(const std::string& text, const std::stri
 // A CIF token, decoded with its quote bit: a quoted `'?'` is text, never unknown.
 inline std::optional<Decoded> decode(const CifToken& token) { return decode_field(token.text, token.quoted); }
 
-// A number, as decode() reads one: every reader's numeric field goes through it.
-inline std::optional<double> parse_number(const std::string& word) {
-    const auto value = decode(word);
+// A number, as decode() reads one in the format's grammar: every reader's numeric field goes through it.
+inline std::optional<double> parse_number(const std::string& word, Grammar grammar) {
+    const auto value = decode(word, grammar);
     if (!value || !value->known()) return std::nullopt;
     return value->number;
 }
 
-inline bool numeric(const std::vector<std::string>& fields) {
-    return !fields.empty() && std::all_of(fields.begin(), fields.end(), [](const auto& w) { return bool(parse_number(w)); });
+inline bool numeric(const std::vector<std::string>& fields, Grammar grammar) {
+    return !fields.empty() &&
+           std::all_of(fields.begin(), fields.end(), [&](const auto& w) { return bool(parse_number(w, grammar)); });
 }
 
 // The shortest text that reads back as the same double.
@@ -190,6 +235,7 @@ inline std::string number(double value) {
 struct Source {
     std::string path;
     std::vector<std::string> lines;
+    Grammar grammar = Grammar::cif;  // the format's number grammar, which every numeric field is read by
 
     explicit Source(std::string file) : path(std::move(file)) {
         std::ifstream in(path, std::ios::binary);
@@ -239,7 +285,7 @@ struct Source {
     Row numbers(const std::vector<std::string>& fields, std::size_t from, std::size_t line) const {
         Row out;
         for (std::size_t i = from; i < fields.size(); ++i) {
-            const auto value = parse_number(fields[i]);
+            const auto value = parse_number(fields[i], grammar);
             if (!value) fail("'" + fields[i] + "' is not a number", line);
             out.push_back(*value);
         }
