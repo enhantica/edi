@@ -24,6 +24,7 @@ Column {
     readonly property DistortionModeListModel modes: !structure ? null : modeType === "occupancy" ? structure.occupancyModes : modeType === "strain" ? structure.strainModes : structure.displaciveModes
     readonly property string uid: `iso_${modeType}mode.value`
     readonly property string units: modeType === "displacive" ? "Å" : ""
+    readonly property bool showsSites: modeType !== "strain"
     // A refusal is reported as the Structures table reports its own (Session.reportRefusal), never as a line here.
     function report(refusal: string) {
         if (refusal !== "")
@@ -67,8 +68,8 @@ Column {
         defaultInfoText: qsTr("No mode")
         sourceModel: group.modes
 
-        columnKinds: ["index", "name", group.modeType === "strain" ? 0 : "short", "value", "control"]
-        spreadColumns: group.modeType === "strain" ? [1, 3] : [1, 2, 3]
+        columnKinds: ["index", "name", group.showsSites ? "short" : 0.001, "value", "control"]
+        spreadColumns: group.showsSites ? [1, 2, 3] : [1, 3]
 
         header: EaComponents.ListViewHeader {
             EaComponents.ListViewLabel {
@@ -81,7 +82,8 @@ Column {
             }
             EaComponents.ListViewLabel {
                 horizontalAlignment: Text.AlignLeft
-                text: group.modeType === "strain" ? "" : qsTr("Sites")
+                visible: group.showsSites
+                text: qsTr("Sites")
             }
             HeaderLabel {
                 horizontalAlignment: Text.AlignRight
@@ -128,6 +130,7 @@ Column {
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignLeft
+                visible: group.showsSites
                 text: row.sites
             }
             // ISODISTORT's As: editing it moves the atoms (or the cell) through the mode; an irrep's total is read-only.
