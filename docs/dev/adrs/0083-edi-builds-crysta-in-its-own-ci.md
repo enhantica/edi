@@ -384,8 +384,9 @@ source as for a Git checkout. Exported tests/fitting keeps its sibling tests/fix
 than being copied as an isolated corpus. Explicit standalone corpus overrides retain their
 narrow copy behavior. Source fingerprinting, fit-site admission and session cleanup remain
 mandatory. A registered FullProf fit can use an exact staged copy of its captured PCR and
-its GSAS and IRF companions. This permits testing the FullProf loader with the measured data
-used by the reference and still requires the linked Crysta corpus to resolve.
+its declared measured-data and instrument companions. The registry names the staged PCR filename
+when the capture is stored under a different name. This permits testing the FullProf loader with
+the measured data used by the reference and still requires the linked Crysta corpus to resolve.
 Workflow observers also follow local reusable workflows to inspect real runners
 and source-token scopes; missing, opaque, malformed or cyclic calls refuse instead of hiding
 jobs. Source acquisition requires contents:read only, with fork-visible source checks token-free.

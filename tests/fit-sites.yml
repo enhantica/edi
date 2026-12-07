@@ -347,9 +347,24 @@ sites:
   - file: tests/system/py/test_wish_mode_fullprof.py
     fullprof:
       control: symmetry_mode_fitting/wish/fit/wish.pcr
-      companions: symmetry_mode_fitting/wish/source
+      companions:
+        - symmetry_mode_fitting/wish/source/44565-2_9raw.gss
+        - symmetry_mode_fitting/wish/source/44565-3_8raw.gss
+        - symmetry_mode_fitting/wish/source/44565-4_7raw.gss
+        - symmetry_mode_fitting/wish/source/44565-5_6raw.gss
+        - symmetry_mode_fitting/wish/source/TOF_irf_LookUpTable.irf
+        - symmetry_mode_fitting/wish/source/TOF_irf_ShapePar.irf
     why: The FullProf importer fits the four measured WISH banks from a disposable copy of the captured inputs.
     assertion_feed: FullProf magnetic-mode amplitudes and their standard uncertainties.
+
+  - file: tests/system/py/test_lmo_mode_fullprof.py
+    fullprof:
+      control: symmetry_mode_fitting/lmo/fit.pcr
+      filename: LMO_Modes_Pnma.pcr
+      companions:
+        - symmetry_mode_fitting/lmo/lamn_3t2.dat
+    why: The FullProf importer fits the measured LaMnO3 pattern from the conventional-weight capture.
+    assertion_feed: FullProf displacive-mode amplitudes and their standard uncertainties.
 
   - file: tests/integration/py/test_fitting_corpus_witness.py
     case: single-crystal-cwl-tbti-basic

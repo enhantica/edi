@@ -273,24 +273,23 @@ def _declared_fullprof_origin(node_file: str, origin: str | None) -> bool:
         return False
 
 
-def _fullprof_origin_matches(repo: Path, capture: dict[str, str], staged: Path) -> bool:
+def _fullprof_origin_matches(repo: Path, capture: dict, staged: Path) -> bool:
     fixtures = (repo / 'tests/fixtures').resolve()
     control = (fixtures / capture['control']).resolve()
-    companions = (fixtures / capture['companions']).resolve()
+    declared = capture['companions']
+    if not isinstance(declared, list) or not declared:
+        return False
+    companions = [(fixtures / path).resolve() for path in declared]
     if (
-        staged.name != control.name
+        staged.name != capture.get('filename', control.name)
+        or staged.suffix != '.pcr'
         or control.suffix != '.pcr'
-        or not control.is_relative_to(fixtures)
-        or not companions.is_relative_to(fixtures)
+        or any(not path.is_relative_to(fixtures) for path in [control, *companions])
     ):
         return False
-    inputs = {
-        path.name: path.read_bytes()
-        for path in companions.iterdir()
-        if path.suffix in {'.gss', '.irf'} and path.resolve().is_relative_to(companions)
-    }
-    inputs[control.name] = control.read_bytes()
-    return len(inputs) > 1 and _catalogue_tree_bytes(staged.parent) == inputs
+    inputs = {path.name: path.read_bytes() for path in companions}
+    inputs[staged.name] = control.read_bytes()
+    return len(inputs) == len(companions) + 1 and _catalogue_tree_bytes(staged.parent) == inputs
 
 
 def _declared_tutorial_stage_origin(node_file: str, origin: str | None) -> bool:
