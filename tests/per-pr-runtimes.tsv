@@ -10,11 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-06T16:35:00Z
+# measured_utc = 2026-12-07T11:25:34Z
 #
-# Recorded from: carried measurements and focused selector collection
-# Collected tests: 276128; with a reported duration: 94853
-# Module-scoped fixture costs recorded: 244
+# Recorded from: focused WISH profile, reference custody and cadence replay
+# Collected tests: 276153; with a reported duration: 94865
+# Module-scoped fixture costs recorded: 245
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 276128
+# inventory_python = 276136
 # inventory_cpp = 17
-# inventory_measured = 197046
+# inventory_measured = 197054
 # inventory_unmeasured = 79099
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94220
+# inventory_pr_python = 94228
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -194544,6 +194544,10 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_weight_fractions.py::tes
 0.000	tests/integration/py/test_windows_sdk_consumer.py::test_windows_reader_requires_runtime_and_compiler_independently_of_entry_count[wrong-id-empty]
 0.000	tests/integration/py/test_windows_sdk_consumer.py::test_windows_reader_requires_runtime_and_compiler_independently_of_entry_count[wrong-id-retained]
 0.000	tests/integration/py/test_windows_sdk_consumer.py::test_windows_reader_uses_explicit_installer_lock_and_exact_qualified_layout
+0.050	tests/integration/py/test_wish_mode_reference.py::test_wish_fullprof_inputs_and_outputs_retain_their_capture_digests
+0.390	tests/integration/py/test_wish_mode_reference.py::test_wish_mode_moments_equal_fullprof_at_its_fitted_amplitudes
+0.390	tests/integration/py/test_wish_mode_reference.py::test_wish_native_basis_is_the_independent_fullprof_transcription
+0.180	tests/integration/py/test_wish_mode_reference.py::test_wish_profiles_are_fixed_and_the_fit_reports_mode_uncertainties
 0.020	tests/integration/py/test_workflow_reuse_observer.py::test_actual_shared_sdk_exposes_all_platform_runners_and_only_source_read_scope
 0.000	tests/integration/py/test_workflow_reuse_observer.py::test_unproved_reusable_workflow_cannot_hide_jobs[cycle]
 0.000	tests/integration/py/test_workflow_reuse_observer.py::test_unproved_reusable_workflow_cannot_hide_jobs[malformed]
@@ -263389,19 +263393,19 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_joint_series.py::test_scan_re
 0.310	tests/system/py/test_joint_series.py::test_single_structure_cross_bank_equality_has_joint_free_count_and_covariance
 0.860	tests/system/py/test_joint_series.py::test_two_phase_ratio_fit_retains_three_independents_and_joint_covariance
 0.770	tests/system/py/test_joint_series.py::test_uncommitted_complete_experiment_rows_are_removed_before_resume
-0.100	tests/system/py/test_joint_series_cadence.py::test_actual_slow_driver_refuses_pr_leaks[discoverable]
-0.110	tests/system/py/test_joint_series_cadence.py::test_actual_slow_driver_refuses_pr_leaks[duplicate]
-0.100	tests/system/py/test_joint_series_cadence.py::test_actual_slow_driver_refuses_pr_leaks[none]
-0.090	tests/system/py/test_joint_series_cadence.py::test_actual_slow_driver_refuses_pr_leaks[undeclared]
-0.090	tests/system/py/test_joint_series_cadence.py::test_actual_slow_driver_refuses_pr_leaks[wrong_root]
-2.670	tests/system/py/test_joint_series_cadence.py::test_ordinary_pytest_collection_cannot_find_slow_fits
+0.160	tests/system/py/test_joint_series_cadence.py::test_actual_slow_driver_refuses_pr_leaks[discoverable]
+0.160	tests/system/py/test_joint_series_cadence.py::test_actual_slow_driver_refuses_pr_leaks[duplicate]
+0.160	tests/system/py/test_joint_series_cadence.py::test_actual_slow_driver_refuses_pr_leaks[none]
+0.160	tests/system/py/test_joint_series_cadence.py::test_actual_slow_driver_refuses_pr_leaks[undeclared]
+0.110	tests/system/py/test_joint_series_cadence.py::test_actual_slow_driver_refuses_pr_leaks[wrong_root]
+2.060	tests/system/py/test_joint_series_cadence.py::test_ordinary_pytest_collection_cannot_find_slow_fits
 0.010	tests/system/py/test_joint_series_cadence.py::test_pr_task_graph_requires_shared_seed_preparation
 0.000	tests/system/py/test_joint_series_cadence.py::test_prepared_seeded_input_cannot_repair_or_trust_changed_bytes[input]
 0.000	tests/system/py/test_joint_series_cadence.py::test_prepared_seeded_input_cannot_repair_or_trust_changed_bytes[missing]
 0.000	tests/system/py/test_joint_series_cadence.py::test_prepared_seeded_input_cannot_repair_or_trust_changed_bytes[profile]
 0.000	tests/system/py/test_joint_series_cadence.py::test_prepared_seeded_input_cannot_repair_or_trust_changed_bytes[spec]
-0.060	tests/system/py/test_joint_series_cadence.py::test_slow_ci_steps_are_schedule_or_manual_only
-0.050	tests/system/py/test_joint_series_cadence.py::test_slow_shape_and_pr_discovery_are_separate
+0.230	tests/system/py/test_joint_series_cadence.py::test_slow_ci_steps_are_schedule_or_manual_only
+0.000	tests/system/py/test_joint_series_cadence.py::test_slow_shape_and_pr_discovery_are_separate
 0.000	tests/system/py/test_joint_series_defect_controls.py::test_cif2_list_cells_preserve_scalar_category_checks[["a]b" [1 2] 'x#y']]
 0.000	tests/system/py/test_joint_series_defect_controls.py::test_cif2_list_cells_preserve_scalar_category_checks[[1 # kept comment\n 2]]
 0.000	tests/system/py/test_joint_series_defect_controls.py::test_cif2_list_cells_preserve_scalar_category_checks[[1 2]]
@@ -272588,6 +272592,10 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_web_parallel_build.py:
 0.000	tests/system/py/test_web_parallel_oracles.py::test_owner_five_bank_reference_is_not_a_generated_web_pin
 0.320	tests/system/py/test_web_parallel_oracles.py::test_web_fit_native_reference_covers_parameters_and_calculated_pattern[lbco]
 4.600	tests/system/py/test_web_parallel_oracles.py::test_web_fit_native_reference_covers_parameters_and_calculated_pattern[ncaf]
+0.050	tests/system/py/test_wish_mode_fullprof.py::test_wish_calculated_intensities_match_fullprof_at_fixed_amplitudes[2]
+0.080	tests/system/py/test_wish_mode_fullprof.py::test_wish_calculated_intensities_match_fullprof_at_fixed_amplitudes[3]
+0.100	tests/system/py/test_wish_mode_fullprof.py::test_wish_calculated_intensities_match_fullprof_at_fixed_amplitudes[4]
+0.131	tests/system/py/test_wish_mode_fullprof.py::test_wish_calculated_intensities_match_fullprof_at_fixed_amplitudes[5]
 0.620	tests/system/py/test_writer_owned_neighbors.py::test_every_save_retains_exact_neighbors_of_its_generated_entity_documents[same-size-copy-experiments-assistant-copy-folder]
 0.560	tests/system/py/test_writer_owned_neighbors.py::test_every_save_retains_exact_neighbors_of_its_generated_entity_documents[same-size-copy-experiments-assistant-copy-zip]
 0.670	tests/system/py/test_writer_owned_neighbors.py::test_every_save_retains_exact_neighbors_of_its_generated_entity_documents[same-size-copy-experiments-assistant-folder]
@@ -276426,6 +276434,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 3.795	tests/system/py/test_visible_web_controls.py
 # module-cost: 0.020	tests/system/py/test_web_archive_permissions.py
 # module-cost: 0.549	tests/system/py/test_web_parallel_build.py
+# module-cost: 5.189	tests/system/py/test_wish_mode_fullprof.py
 # module-cost: 2.709	tests/system/py/test_writer_owned_neighbors.py
 # module-cost: 2.483	tests/unit/py/test_browser_iteration_domains.py
 # module-cost: 3.595	tests/unit/py/test_browser_solver_vehicles.py

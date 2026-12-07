@@ -1,5 +1,5 @@
 {
-  "captured_utc": "2026-12-06T00:24:24.012461+00:00",
+  "captured_utc": "2026-12-07T11:18:28.346383+00:00",
   "version": "8.50 - Jun2026-ILL JRC",
   "executable": "$FULLPROF/fp2k",
   "executable_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
@@ -24,7 +24,7 @@
     },
     {
       "pattern": 2,
-      "input_sha256": "553508c9f7ad0d10ad499d89455b816fada9f6d0feb9aeb6af8469935426b127",
+      "input_sha256": "8c263198ca1279d090d9a27ac64e81dd289b0fe68a411df8173290b742361c22",
       "companions": {
         "44565-4_7raw.gss": "9bfadc37f3dc08ba76057a523c7b64415110c54473ebade58ed1f4c396a21946",
         "TOF_irf_LookUpTable.irf": "60f40070bb9ac5bb33cf035568f2b3b547190c565eba7b3775db5eafbffe76e0",
@@ -32,7 +32,8 @@
       },
       "exit_code": 174,
       "profile": "wish_02.plt",
-      "profile_sha256": "a9c6eb6ab0459df8abf1ea2976e44aaa6c864e1c1cb6a1845cbb554f9845652c"
+      "profile_sha256": "39d39af2718850a1b9855bb9afc1b78a9f7145e392aaa2e97699bd6623e70236",
+      "control_change": "Use (1 -1 1) for the (1 -1 -1) width row."
     },
     {
       "pattern": 3,

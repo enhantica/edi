@@ -344,7 +344,7 @@ sites:
     why: The independent ISODISTORT children use the pinned D20 observations with only the linked scale free.
     assertion_feed: Signed values from the external child, file declaration uniqueness, and a fitted signal preserved through reopen.
 
-  - file: tests/system/py/test_wish_mode_fullprof.py
+  - file: tests/system/slow/wish_mode_fullprof.py
     fullprof:
       control: symmetry_mode_fitting/wish/fit/wish.pcr
       companions:

@@ -18,18 +18,20 @@ from tests.fixtures.joint_series import prepare_seeded
 
 ROOT = Path(__file__).resolve().parents[3]
 SLOW = 'tests/system/slow/seeded_series.py'
+SLOW_PATHS = (SLOW, 'tests/system/slow/wish_mode_fullprof.py')
 GROUP = 'nightly-only'
 
 
 def require_isolation(policy, patterns):
     group = policy['groups'][GROUP]
-    assert group['slow_paths'] == [SLOW], (
-        'Only the owner-authorized slow witness belongs to slow cadence'
+    assert group['slow_paths'] == list(SLOW_PATHS), (
+        'The slow cadence selects the declared seeded-series and WISH fits'
     )
-    assert SLOW in group['paths'], 'The slow witness must retain its declared cadence authority'
-    assert not any(fnmatch.fnmatch(Path(SLOW).name, p) for p in patterns), (
-        'The slow filename must stay outside ordinary PR collection'
-    )
+    for path in SLOW_PATHS:
+        assert path in group['paths'], 'Every slow fit retains its declared cadence authority'
+        assert not any(fnmatch.fnmatch(Path(path).name, p) for p in patterns), (
+            'Every slow filename stays outside ordinary PR collection'
+        )
 
 
 def test_slow_shape_and_pr_discovery_are_separate(monkeypatch, tmp_path):
@@ -84,9 +86,10 @@ def test_actual_slow_driver_refuses_pr_leaks(tmp_path, defect):
         )
         group['slow_paths'] = [selected]
         group['paths'].append(selected)
-    path = work / selected
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text('')
+    for name in {*SLOW_PATHS, selected}:
+        path = work / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('')
     (work / 'tests/test-groups.json').write_text(json.dumps(policy))
     executable = tmp_path / 'bin'
     executable.mkdir()
@@ -112,8 +115,8 @@ def test_actual_slow_driver_refuses_pr_leaks(tmp_path, defect):
     )
     if defect == 'none':
         assert run.returncode == 23, 'The real slow driver must propagate pytest failure'
-        assert json.loads(recorder.read_text()) == ['-m', 'pytest', SLOW, '-q'], (
-            'The slow driver must execute exactly its declared scientific file without deselection'
+        assert json.loads(recorder.read_text()) == ['-m', 'pytest', *SLOW_PATHS, '-q'], (
+            'The slow driver executes exactly its declared scientific files'
         )
     else:
         assert run.returncode != 0, (
@@ -163,15 +166,10 @@ def test_slow_ci_steps_are_schedule_or_manual_only():
         ('system', 'system-macos'),
         (
             'pixi run slow-seeded-series',
-            (
-                '${{ !cancelled() && matrix.part == 1 && '
-                "(github.event_name == 'schedule' || inputs.release == true) }}"
-            ),
+            ("${{ !cancelled() && matrix.part == 1 && (needs.changes.outputs.mode == 'full') }}"),
         ),
     )
-    assert actual == expected, (
-        'Slow seeded fits must execute only in the declared nightly and release CI steps'
-    )
+    assert actual == expected, 'Slow fits execute on the first shard of each full CI platform'
     bad = copy.deepcopy(actual)
     key = next(iter(bad))
     bad[key] = (bad[key][0], '${{ true }}')
@@ -195,6 +193,7 @@ def test_ordinary_pytest_collection_cannot_find_slow_fits():
             'no:cacheprovider',
         ],
         cwd=ROOT,
+        env={**os.environ, 'PYTEST_DISABLE_PLUGIN_AUTOLOAD': '1'},
         capture_output=True,
         text=True,
         timeout=4,

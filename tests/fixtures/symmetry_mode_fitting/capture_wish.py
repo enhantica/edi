@@ -166,11 +166,28 @@ def one_pattern(control, pattern):
     return re.sub(r'(?m)^(!  2Th1/TOF1[^\n]*\n[^\n]* +)[1-4]$', r'\g<1>1', control)
 
 
+def bank_capture_control(frozen, pattern):
+    control = one_pattern(frozen, pattern)
+    if pattern != 2:
+        return control
+
+    # FullProf matches this width increment to the literal index it lists for WISH bank 4.
+    control, count = re.subn(
+        r'(?m)^([ \t]+1[ \t]+-1[ \t]+)-1([ \t]+0[ \t]+30120\.656\b)',
+        r'\g<1>1\2',
+        control,
+    )
+    if count != 1:
+        msg = 'Expected one bank 4 width increment on the alternate reflection index'
+        raise ValueError(msg)
+    return control
+
+
 def capture_bank(root, output, suite, pattern):
     profile = output / f'wish_0{pattern}.plt'
     with tempfile.TemporaryDirectory(prefix='wish-', dir=output.parent) as temp:
         work = Path(temp)
-        bank_control = one_pattern((root / 'fixed/input.pcr').read_text(), pattern)
+        bank_control = bank_capture_control((root / 'fixed/input.pcr').read_text(), pattern)
         source_name = next(line for line in bank_control.splitlines() if line in NAMES[1:5])
         companions = (source_name, *NAMES[-2:])
         for name in companions:
@@ -201,7 +218,7 @@ def capture_bank(root, output, suite, pattern):
             msg = f'FullProf did not finish pattern {pattern} at fixed parameters'
             raise ValueError(msg)
         shutil.copyfile(capture, profile)
-        return version[1], {
+        receipt = {
             'pattern': pattern,
             'input_sha256': input_sha256,
             'companions': {name: digest(work / name) for name in companions},
@@ -209,6 +226,9 @@ def capture_bank(root, output, suite, pattern):
             'profile': profile.name,
             'profile_sha256': digest(profile),
         }
+        if pattern == 2:
+            receipt['control_change'] = 'Use (1 -1 1) for the (1 -1 -1) width row.'
+        return version[1], receipt
 
 
 def capture_bank_profiles(root, output, suite):

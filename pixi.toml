@@ -424,6 +424,7 @@ nightly-only-tests = { cmd = [
     "tests/system/py/test_tutorial_recipe_native_states.py",
     "tests/system/py/test_tutorial_assistant_create.py",
     "tests/system/slow/seeded_series.py",
+    "tests/system/slow/wish_mode_fullprof.py",
     "-q",
 ], depends-on = ["core-build"] }
 # The weekly-only group is the CIF import matrix: about 140,000 short tests, two hours serial.
