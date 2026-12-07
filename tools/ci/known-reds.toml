@@ -261,27 +261,6 @@ reason = "Example or verification projects fail their native opening and populat
 expires = 2026-12-13
 
 [[test]]
-nodeid = "tests/integration/app/test_onboarding_views.py::test_production_onboarding_control[public_documentation_destinations:changes]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Home documentation links or the Recent Projects resize check fail."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/integration/app/test_onboarding_views.py::test_production_onboarding_control[public_documentation_destinations:documentation]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Home documentation links or the Recent Projects resize check fail."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/integration/app/test_onboarding_views.py::test_production_onboarding_control[recent_table_grows_when_sidebar_grows]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Home documentation links or the Recent Projects resize check fail."
-expires = 2026-12-13
-
-[[test]]
 nodeid = "tests/integration/app/test_online_load.py::test_online_load_controls[from_web_opens_source_selector-experiment]"
 platforms = ["Linux", "macOS"]
 owner = "slot B"
@@ -328,13 +307,6 @@ nodeid = "tests/integration/app/test_scan_view_content.py::test_scan_view_conten
 platforms = ["macOS"]
 owner = "slot B"
 reason = "The scan chart fails its axis, interpolation or reload check."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/integration/app/test_selector_callers.py::test_every_selector_caller_has_a_behavior_witness"
-platforms = ["Linux", "macOS"]
-owner = "slot B"
-reason = "The selector inventory has callers without a matching behavior check."
 expires = 2026-12-13
 
 [[test]]

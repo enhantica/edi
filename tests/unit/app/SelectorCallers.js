@@ -14,7 +14,8 @@ var callers = [
         "path": "app/qml/Pages/Analysis/FittingModeGroup.qml",
         "owner": "analysis",
         "names": [
-            "fittingMode.type"
+            "fittingMode.type",
+            "sequentialFit.parallelFits"
         ]
     },
     {
@@ -107,6 +108,16 @@ var callers = [
         ]
     },
     {
+        "component": "ReflectionAdmissionRow",
+        "path": "app/qml/Pages/Experiment/ReflectionAdmissionRow.qml",
+        "owner": "experiment",
+        "fixture": "sc-neut-cwl_tb2ti2o7-heidi_exclusions",
+        "names": [
+            "reflns.merge",
+            "reflns.absences"
+        ]
+    },
+    {
         "component": "ScatteringSourceGroup",
         "path": "app/qml/Pages/Experiment/ScatteringSourceGroup.qml",
         "owner": "experiment",
@@ -126,6 +137,15 @@ var callers = [
         "choices": {
             "structure.appearance.momentView": {"property": "momentView", "tokens": ["through_atom", "from_centre", "from_surface"]}
         }
+    },
+    {
+        "component": "PolyhedraGroup",
+        "path": "app/qml/Pages/Structure/PolyhedraGroup.qml",
+        "owner": "polyhedra",
+        "names": [
+            "structure.polyhedra.colour",
+            "structure.polyhedra.extent"
+        ]
     },
     {
         "component": "AtomSiteMomentGroup",
