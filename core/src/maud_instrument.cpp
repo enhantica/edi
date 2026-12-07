@@ -45,6 +45,24 @@ struct Instrument {
     }
 };
 
+constexpr std::string_view instrument_object_name = "diffraction instrument";
+
+struct MaudObject {
+    std::string name;
+    std::size_t first, end, first_instrument;
+
+    bool is_instrument() const { return name == instrument_object_name; }
+    bool holds(std::size_t line) const { return first < line && line < end; }
+};
+
+struct MaudBlock {
+    std::size_t begin = 0, end = 0;
+    std::vector<MaudObject> objects;
+    std::vector<Instrument> instruments;
+    std::string error;
+    std::size_t error_line = 0;
+};
+
 // Whether a line is an object marker or starts a data block, as MAUD writes them; never a line inside a text field.
 // MAUD's tokenizer lowercases a marker's keyword (CIFtoken), so the prefix matches without regard to case.
 // It skips the line's leading white space first, as MAUD's tokenizer does (CIFtoken).
@@ -56,12 +74,12 @@ bool line_starts(const Source& file, std::size_t i, std::string_view prefix) {
     return lower(line.substr(from, prefix.size())) == lower(std::string(prefix));
 }
 
-// The object name after a marker's prefix (`line_starts` holds), its trailing white space dropped.
+// Canonical name after a marker's prefix, with trailing white space removed.
 std::string marker_rest(const Source& file, std::size_t i, std::string_view prefix) {
     const std::string& line = file.lines[i];
     std::string name = line.substr(line.find_first_not_of(" \t") + prefix.size());
     while (!name.empty() && std::isspace(static_cast<unsigned char>(name.back()))) name.pop_back();
-    return name;
+    return lower(name);
 }
 
 // The unquoted token `word` (a tag or keyword: a quoted value is never one).
@@ -70,13 +88,11 @@ bool is_word(const CifToken& token, std::string_view word) { return !token.quote
 
 // A `data_` token opens a block wherever it stands on its line.
 bool opens_block(const CifToken& token) { return !token.quoted && lower(token.text).starts_with("data_"); }
-bool opens_block(const Source& file, std::size_t line) {
-    return std::any_of(file.line_tokens[line].begin(), file.line_tokens[line].end(),
-                       [](const CifToken& token) { return opens_block(token); });
-}
 
-std::vector<Instrument> instruments(const Source& file) {
-    std::vector<Instrument> out;
+std::vector<MaudBlock> read_maud_blocks(const Source& file) {
+    std::vector<MaudBlock> blocks;
+    MaudBlock block;
+    auto& out = block.instruments;
     bool inside = false;
     std::vector<std::string> loop_tags;
     std::size_t loop_column = 0;
@@ -121,106 +137,84 @@ std::vector<Instrument> instruments(const Source& file) {
     // MAUD declares the 2θ offset on the Instrument and on its AngularDisalignment, and each angular calibration reads
     // only its own (Instrument.getCorrectedCoordinate, AngularDisalignment.calibrateX): a name both may declare is
     // kept with its owning object, `name@object`, when a subordinate object's markers enclose it.
-    struct OpenObject {
-        std::string name;
-        std::size_t first_instrument;
-    };
-    std::vector<OpenObject> objects;
+    std::vector<std::size_t> open;
+    const auto top = [&]() -> MaudObject& { return block.objects[open.back()]; };
     std::size_t instrument_depth = 0;
     const auto owned = [&](const std::string& tag) {
-        if (!inside || objects.size() <= instrument_depth) return tag;
+        if (!inside || open.size() <= instrument_depth) return tag;
         if (tag != "_riet_par_2-theta_offset" && tag != "_inst_ang_calibration_coeff") return tag;
-        return tag + "@" + objects.back().name;
+        return tag + "@" + top().name;
     };
-    // MAUD brackets each object separately (XRDcat): an object closes before its parent does, under its own name.
-    const auto marker_name = [&](std::size_t i, std::string_view prefix) { return lower(marker_rest(file, i, prefix)); };
-    // An Instrument opened by its own marker (rooted) must close by its own marker; a flat one ends at its close, or
-    // at the close of the data set holding it. A second Instrument close after the first closes nothing.
-    bool rooted = false, ended_by_close = false;
-    const auto instrument_error = [&](const std::string& what, std::size_t line) {
-        if (!out.empty() && out.back().error.empty()) {
-            out.back().error = what;
-            out.back().error_line = line;
-        }
+    bool rooted = false;
+    const auto block_error = [&](std::string what, std::size_t line) {
+        if (!block.error.empty()) return;
+        block.error = std::move(what);
+        block.error_line = line;
     };
-    const auto object_error = [&](const OpenObject& object, const std::string& what, std::size_t line) {
-        for (std::size_t k = object.first_instrument; k < out.size(); ++k) {
-            if (!out[k].error.empty()) continue;
-            out[k].error = what;
-            out[k].error_line = line;
-        }
-    };
-    const auto check_open_objects = [&](std::size_t line, std::string_view boundary) {
-        if (inside && objects.size() > instrument_depth) {
-            record_error("the object '" + objects.back().name + "' is not closed before the instrument ends", line);
+    const auto finish_block = [&](std::size_t end, std::string_view boundary) {
+        close_loop();
+        close_item();
+        const auto line = std::min(end, file.lines.empty() ? std::size_t{0} : file.lines.size() - 1);
+        if (inside && open.size() > instrument_depth) {
+            record_error("the object '" + top().name + "' is not closed before the instrument ends", line);
         }
         if (inside && rooted) {
             record_error("the Instrument's object is not closed before the " + std::string(boundary) + " ends", line);
         }
-        if (!objects.empty()) {
-            const auto& outer = objects.front();
-            object_error(outer, "the object '" + outer.name + "' is not closed before the " + std::string(boundary) + " ends",
-                         line);
+        if (!open.empty()) {
+            const auto& outer = block.objects[open.front()];
+            for (std::size_t k = outer.first_instrument; k < out.size(); ++k) {
+                if (!out[k].error.empty()) continue;
+                out[k].error = "the object '" + outer.name + "' is not closed before the " + std::string(boundary) + " ends";
+                out[k].error_line = line;
+            }
+            for (std::size_t id : open) block.objects[id].end = end;
         }
+        block.end = end;
+        if (!out.empty()) blocks.push_back(std::move(block));
+        block = {};
+        block.begin = end;
+        open.clear();
+        inside = false;
     };
     for (std::size_t i = 0; i < file.lines.size(); ++i) {
         if (line_starts(file, i, "#end_subordinateObject_")) {
             close_loop();
             close_item();
-            // The Instrument's close ends it, its open marker written or not, once every object of its own is
-            // closed. Otherwise the close of the object holding the instrument (the data set an unmarked instrument
-            // stands in) ends it, and any other close names the innermost open object.
-            const std::string name = marker_name(i, "#end_subordinateObject_");
-            const auto out_of_order = [&] {
-                const auto& open = objects.back();
-                const std::string what = "#end_subordinateObject_" + name + " closes while the object '" + open.name +
-                                         "' is open";
-                if (inside && objects.size() > instrument_depth) record_error(what, i);
-                object_error(open, what, i);
-            };
-            if (inside && name == "diffraction instrument") {
-                if (objects.size() > instrument_depth) {
-                    out_of_order();
-                    continue;
-                }
-                if (!objects.empty() && objects.back().name == name) objects.pop_back();
+            const std::string name = marker_rest(file, i, "#end_subordinateObject_");
+            // Legacy instrument records can end with an Instrument close after a flat device.
+            if (inside && !rooted && open.size() == instrument_depth && name == instrument_object_name &&
+                (open.empty() || !top().is_instrument())) {
                 inside = false;
-                ended_by_close = true;
                 continue;
             }
-            if (!inside && name == "diffraction instrument" && ended_by_close &&
-                (objects.empty() || objects.back().name != name)) {
-                instrument_error("#end_subordinateObject_Diffraction Instrument closes no open Instrument", i);
+            if (open.empty() || top().name != name || name.empty()) {
+                const std::string wanted = name == instrument_object_name ? "Instrument" : "object";
+                block_error("#end_subordinateObject_" + name +
+                                (open.empty() ? " closes no open " + wanted
+                                              : " closes while the object '" + top().name + "' is open"),
+                            i);
                 continue;
             }
-            if (objects.empty()) {
-                record_error("#end_subordinateObject_" + name + " closes no open object", i);
-                continue;
-            }
-            if (objects.back().name != name) {
-                out_of_order();
-                continue;
-            }
-            if (inside && objects.size() <= instrument_depth) inside = false;
-            objects.pop_back();
+            if (inside && open.size() <= instrument_depth) inside = false;
+            top().end = i;
+            open.pop_back();
             continue;
         }
         if (line_starts(file, i, "#subordinateObject_")) {
             close_loop();
             close_item();
-            objects.push_back({marker_name(i, "#subordinateObject_"), out.size()});
+            std::string name = marker_rest(file, i, "#subordinateObject_");
+            if (name.empty()) block_error("#subordinateObject_ has no object name", i);
+            open.push_back(block.objects.size());
+            block.objects.push_back({std::move(name), i, i, out.size()});
             if (inside) out.back().marked = true;
             continue;
         }
         for (const CifToken& cif : file.line_tokens[i]) {
             const std::string token = cif.quoted ? cif.text : lower(cif.text);
             if (opens_block(cif)) {
-                close_loop();
-                close_item();
-                check_open_objects(i, "block");
-                inside = false;
-                ended_by_close = false;
-                objects.clear();
+                finish_block(i, "block");
                 continue;
             }
             if (is_word(cif, "loop_")) {
@@ -247,23 +241,22 @@ std::vector<Instrument> instruments(const Source& file) {
                     // An object holds one instrument (XRDcat writes one device per object): a second device inside
                     // the object the open instrument stands in, before it closes, makes both instruments its error.
                     // Flat instruments, in no object, still follow one another.
-                    const bool same_object = inside && instrument_depth > 0 && objects.size() >= instrument_depth;
+                    const bool same_object = inside && instrument_depth > 0 && open.size() >= instrument_depth;
                     if (same_object) {
                         record_error("a second _diffrn_measurement_device is declared before the object '" +
-                                         objects[instrument_depth - 1].name + "' holding this instrument closes",
+                                         block.objects[open[instrument_depth - 1]].name + "' holding this instrument closes",
                                      i);
                     }
                     out.push_back({});
                     if (same_object) {
-                        out.back().error = "the object '" + objects[instrument_depth - 1].name +
+                        out.back().error = "the object '" + block.objects[open[instrument_depth - 1]].name +
                                            "' already holds an instrument; this is a second _diffrn_measurement_device";
                         out.back().error_line = i;
                     }
                     out.back().start = i;
                     inside = true;
-                    instrument_depth = objects.size();
-                    rooted = !objects.empty() && objects.back().name == "diffraction instrument";
-                    ended_by_close = false;
+                    instrument_depth = open.size();
+                    rooted = !open.empty() && top().is_instrument();
                 }
                 declare(owned(token), i);
                 pending = owned(token);
@@ -288,11 +281,8 @@ std::vector<Instrument> instruments(const Source& file) {
             }
         }
     }
-    close_loop();
-    close_item();
-    const std::size_t last = file.lines.empty() ? 0 : file.lines.size() - 1;
-    check_open_objects(last, "file");
-    return out;
+    finish_block(file.lines.size(), "file");
+    return blocks;
 }
 
 // A MAUD number, decoded as every reader decodes one, its quote bit kept: a quoted `'?'` is no number.
@@ -536,83 +526,36 @@ struct Scope {
     }
 };
 
-Scope owner_scope(const Source& file, std::size_t start) {
-    constexpr std::string_view begin = "#subordinateObject_", end = "#end_subordinateObject_";
-    Scope scope;
-    scope.to = file.lines.size();
-    for (std::size_t i = 0; i < file.lines.size(); ++i) {
-        if (!opens_block(file, i)) continue;
-        if (i <= start) scope.from = i;
-        else if (scope.to == file.lines.size()) scope.to = i;
-    }
-    struct Object {
-        std::string name;
-        std::size_t first, last;
-        bool closed;
+Scope owner_scope(const MaudBlock& block, const Instrument& selected) {
+    const auto owner_of = [&](std::size_t line) -> const MaudObject* {
+        // Objects are stored by opening position, so the first match in reverse is the nearest one.
+        for (auto object = block.objects.rbegin(); object != block.objects.rend(); ++object) {
+            if (object->holds(line) && !object->is_instrument()) return &*object;
+        }
+        return nullptr;
     };
-    std::vector<Object> objects, open;
-    std::vector<std::size_t> devices;  // the lines naming an instrument
-    for (std::size_t i = scope.from; i < scope.to; ++i) {
-        if (line_starts(file, i, begin)) {
-            open.push_back({marker_rest(file, i, begin), i, i, false});
-        } else if (line_starts(file, i, end) && !open.empty() &&
-                   lower(open.back().name) == lower(marker_rest(file, i, end))) {
-            open.back().last = i;
-            open.back().closed = true;
-            objects.push_back(open.back());
-            open.pop_back();
+    const auto* owner = owner_of(selected.start);
+    Scope scope;
+    scope.from = owner ? owner->first : block.begin;
+    scope.to = owner ? owner->end : block.end;
+    for (const Instrument& other : block.instruments) {
+        if (&other != &selected && owner_of(other.start) == owner) ++scope.sharing;
+    }
+    for (const MaudObject& object : block.objects) {
+        if (object.holds(selected.start) || object.end < scope.from || object.first > scope.to) continue;
+        if (std::any_of(block.instruments.begin(), block.instruments.end(),
+                        [&](const Instrument& other) { return object.holds(other.start); })) {
+            scope.foreign.emplace_back(object.first, object.end);
         }
-    }
-    // The instruments as the bank enumeration finds them (a device tag heading a loop column names none).
-    for (const Instrument& found : instruments(file)) {
-        if (found.start >= scope.from && found.start < scope.to) devices.push_back(found.start);
-    }
-    for (Object& object : open) {
-        object.last = scope.to - 1;
-        objects.push_back(object);
-    }
-    const auto holds = [](const Object& object, std::size_t line) { return line > object.first && line < object.last + 1; };
-    const Object* owner = nullptr;
-    for (const Object& object : objects) {
-        if (!holds(object, start) || lower(object.name).rfind("diffraction instrument", 0) == 0) continue;
-        if (owner == nullptr || object.first > owner->first) owner = &object;
-    }
-    if (owner != nullptr) {
-        if (!owner->closed)
-            file.fail("the data set '" + owner->name + "' holding this instrument has no #end_subordinateObject_" +
-                          owner->name,
-                      owner->first);
-        scope.from = owner->first;
-        scope.to = owner->last;
-    }
-    for (const Object& object : objects) {
-        if (holds(object, start) || object.last < scope.from || object.first > scope.to) continue;
-        if (std::any_of(devices.begin(), devices.end(), [&](std::size_t line) { return holds(object, line); }))
-            scope.foreign.emplace_back(object.first, object.last);
-    }
-    // Another instrument shares the data set unless a data-set object of its own holds it: its instrument object
-    // alone does not say which scan is whose.
-    bool own_token = false;  // the selected instrument's own token on its line; any other there shares
-    for (std::size_t line : devices) {
-        if (line == start && !own_token) {
-            own_token = true;
-            continue;
-        }
-        if (line < scope.from || line > scope.to) continue;
-        const bool own_set = std::any_of(objects.begin(), objects.end(), [&](const Object& object) {
-            return holds(object, line) && !holds(object, start) && object.name.rfind("Diffraction Instrument", 0) != 0 &&
-                   object.first >= scope.from && object.last <= scope.to;
-        });
-        if (line == start || !own_set) ++scope.sharing;
     }
     return scope;
 }
 
-Span data_span(const Source& file, std::size_t start) {
+Span data_span(const Source& file, const MaudBlock& block, const Instrument& instrument) {
     Span out;
     std::optional<double> low, high;
-    // Only the instrument's own data set: another's range or scan is not this instrument's grid.
-    const Scope scope = owner_scope(file, start);
+    const auto start = instrument.start;
+    const Scope scope = owner_scope(block, instrument);
     const std::size_t scope_from = scope.from, scope_to = scope.to;
     // Each end of the data set's range on its own: the nearest before the instrument (a MAUD analysis lists the range
     // there), else the first after it (an instrument file of its own lists it after).
@@ -789,7 +732,8 @@ std::string listed(const Row& row) {
     return out;
 }
 
-Bank maud_bank(const Source& file, const Instrument& instrument) {
+Bank maud_bank(const Source& file, const MaudBlock& block, const Instrument& instrument) {
+    if (!block.error.empty()) file.fail(block.error, block.error_line);
     // Two instruments named on one line share their data set and every item after it: nothing says whose they are.
     const auto& named = file.line_tokens[instrument.start];
     if (std::count_if(named.begin(), named.end(), [](const CifToken& token) {
@@ -1013,7 +957,7 @@ Bank maud_bank(const Source& file, const Instrument& instrument) {
     bank.item("_peak.mixing_eta_0", eta_0, !mixing.empty());
     bank.item("_peak.mixing_eta_1", eta_1, mixing.size() > 1);
     if (asymmetry.on()) {
-        const Span span = data_span(file, instrument.start);
+        const Span span = data_span(file, block, instrument);
         const auto width = [&](double two_theta) {
             const double t = tan_law ? std::tan(two_theta * M_PI / 360.) : two_theta;
             // MAUD keeps the mixing within [0, 1] at every angle.
@@ -1127,20 +1071,23 @@ InstrumentFile maud_file(Source& file) {
     }
     file.lines = std::move(lines);
     file.tokenize();
-    std::vector<Instrument> found = instruments(file);
-    if (found.empty()) file.fail("no MAUD instrument (_diffrn_measurement_device) in the file", 0);
+    const auto blocks = read_maud_blocks(file);
+    std::size_t count = 0;
+    for (const MaudBlock& block : blocks) count += block.instruments.size();
+    if (count == 0) file.fail("no MAUD instrument (_diffrn_measurement_device) in the file", 0);
     std::vector<Bank> banks;
-    for (std::size_t k = 0; k < found.size(); ++k) {
-        Bank bank;
-        // One instrument's data set that does not convert leaves the others of the file usable.
-        try {
-            bank = maud_bank(file, found[k]);
-        } catch (const IoError& error) {
-            if (found.size() == 1) throw;
-            bank.refusal = error.what();
+    for (const MaudBlock& block : blocks) {
+        for (const Instrument& instrument : block.instruments) {
+            Bank bank;
+            try {
+                bank = maud_bank(file, block, instrument);
+            } catch (const IoError& error) {
+                if (count == 1) throw;
+                bank.refusal = error.what();
+            }
+            if (count > 1) bank.name = std::to_string(banks.size() + 1);
+            banks.push_back(std::move(bank));
         }
-        bank.name = found.size() > 1 ? std::to_string(k + 1) : std::string();
-        banks.push_back(std::move(bank));
     }
     return instrument_file(path, "maud", banks);
 }
