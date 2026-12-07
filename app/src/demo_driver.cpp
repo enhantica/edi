@@ -418,7 +418,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         const auto openMagnetic = [&](const char* variable, const QString& preset) {
             return startMagnetic + QStringList{"open-project:" + qEnvironmentVariable(variable), structure,
                                                "sideBar.tab.tools", "expand:group.magnetic_analysis",
-                                               "spaceGroup.magneticAnalysis", "wait:magnetic.inputRow",
+                                               "spaceGroup.magneticAnalysis", "wait-enabled:magnetic.k",
                                                "magnetic.k", "choose:" + preset, "wait:magnetic.node.0.card"};
         };
         steps_.push_back({"magnetic-multik-ho-01-single-arm",
@@ -445,8 +445,8 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                               + QStringList{"open-project:" + qEnvironmentVariable("EDI_DEMO_MAGNETIC_PROJECT_HO"),
                                             experiment, "mainArea.tab.pattern", "sideBar.tab.extras",
                                             "expand:group.k_search", "kSearch.mark", "wait:kSearch.x.0",
-                                            "kSearch.findK", "wait:kSearch.mode", "kSearch.mode", "choose:multi",
-                                            "wait:chart.kVectors"}});
+                                            "kSearch.findK", "wait-enabled:kSearch.mode", "kSearch.mode", "choose:multi",
+                                            "wait:chart.kVector.0"}});
     }
     // The Analysis page's Extra fit groups of a fitted example: the fit result's flags as titled fields, the start
     // values as a read-only table, and a generated calculated table without hover tint. Run only when asked
@@ -4938,9 +4938,11 @@ void DemoDriver::next_action() {
             wait_fit_then([this] { settle_then([this] { next_action(); }); });
             return;
         }
-        // `wait:<objectName>`: the next action once the named item is shown, for a state a worker brings.
-        if (action.startsWith(QLatin1String("wait:"))) {
-            wait_shown_then(action.mid(5), [this] { settle_then([this] { next_action(); }); });
+        // `wait:<objectName>` waits for the item to appear. `wait-enabled:` also waits for it to accept input.
+        const bool wait_enabled = action.startsWith(QLatin1String("wait-enabled:"));
+        if (wait_enabled || action.startsWith(QLatin1String("wait:"))) {
+            wait_shown_then(action.section(QLatin1Char(':'), 1), [this] { settle_then([this] { next_action(); }); },
+                            wait_enabled);
             return;
         }
         if (action.startsWith(QLatin1String("wait-joint-round:")) || action == QLatin1String("wait-joint-iteration")) {
@@ -5657,18 +5659,23 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
     });
 }
 
-void DemoDriver::wait_shown_then(const QString& object_name, const std::function<void()>& next, int waited_ms) {
+void DemoDriver::wait_shown_then(const QString& object_name, const std::function<void()>& next,
+                                bool require_enabled, int waited_ms) {
     // Shown, not on screen: a card below the dialog's fold counts, and `reveal:` scrolls to it.
     QQuickItem* item = locate(object_name, false);
-    if (item != nullptr && item->isVisible() && item->width() > 0) {
+    if (item != nullptr && item->isVisible() && item->width() > 0 && (!require_enabled || item->isEnabled())) {
         next();
         return;
     }
     if (waited_ms >= kAppearWaitMs) {
-        fail(QStringLiteral("step %1: '%2' did not appear in %3 s").arg(steps_[current_].image, object_name).arg(kAppearWaitMs / 1000));
+        fail(QStringLiteral("step %1: '%2' did not %3 in %4 s")
+                 .arg(steps_[current_].image, object_name, require_enabled ? QStringLiteral("enable") : QStringLiteral("appear"))
+                 .arg(kAppearWaitMs / 1000));
         return;
     }
-    QTimer::singleShot(200, this, [this, object_name, next, waited_ms] { wait_shown_then(object_name, next, waited_ms + 200); });
+    QTimer::singleShot(200, this, [this, object_name, next, require_enabled, waited_ms] {
+        wait_shown_then(object_name, next, require_enabled, waited_ms + 200);
+    });
 }
 
 void DemoDriver::wait_fit_then(const std::function<void()>& next, int waited_ms, int files) {
