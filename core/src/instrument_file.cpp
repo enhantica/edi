@@ -223,6 +223,16 @@ std::vector<std::string> missing_terms(BraggPdExperiment& source, const ParsedBl
 
 // ---- the CIF's typed record ---------------------------------------------------------------------------------------
 
+// A data name as the typed record spells it: its canonical caseless form when that is ASCII, as every name edi and
+// the dictionary know is, so `_peaK.broad_gauss_w` (a Kelvin sign) is `_peak.broad_gauss_w` to every reader of the
+// block; any other name in lower case. Casefolding never lengthens a name it makes ASCII, so the spelling fits in
+// the bytes of the original.
+std::string spelling(const std::string& name) {
+    const std::string folded = unicode_text::caseless(name);
+    const bool ascii = std::all_of(folded.begin(), folded.end(), [](char c) { return static_cast<unsigned char>(c) < 0x80; });
+    return ascii && folded.size() <= name.size() ? folded : lower(name);
+}
+
 // A data name's identity: its current `.edi` name (an alias and its item are one name), compared without case as CIF
 // compares names and codes (canonical caseless matching, CIF 2.0 §3.4 and Table 1).
 std::string name_key(const std::string& tag) {
@@ -314,7 +324,8 @@ CifDocument frame_cif(const std::string& text, const std::string& where) {
         pending.reset();
         in_loop = false;
     };
-    for (const CifToken& token : cif_tokens(text, where)) {
+    for (CifToken token : cif_tokens(text, where)) {
+        if (!token.quoted && token.text.starts_with('_')) token.text = spelling(token.text);
         const std::string word = token.quoted ? std::string() : lower(token.text);
         const bool keyword = is_keyword(token);
         if (frame) {
@@ -555,6 +566,11 @@ std::string bank_text(const CifDocument& doc, const std::string& source, const C
         if (source[i] == '\n' || source[i] == '\r') out[i] = source[i];
     }
     const auto keep = [&](const CifToken& token) {
+        // A name is written as the typed record spells it, in its own bytes (the rest blank).
+        if (!token.quoted && token.text.starts_with('_')) {
+            std::copy(token.text.begin(), token.text.end(), out.begin() + static_cast<std::ptrdiff_t>(token.offset));
+            return;
+        }
         std::size_t end = token.end;
         if (typed.uncertain.contains(token.offset)) end = token.offset + token.text.find('(');
         std::copy(source.begin() + static_cast<std::ptrdiff_t>(token.offset),
@@ -609,12 +625,21 @@ InstrumentFile read_cif(const std::string& path) {
         if (!maud[k] && instrument[k]) ++native;
         if (instrument[k]) ++instruments;
     }
-    // MAUD exports its instrument as CIF-like text of its own, its instruments counted over the whole file.
-    if (native == 0 && is_maud_instrument(doc.framed)) return read_maud_text(path, doc.framed);
     // Block codes are unique without regard to case (CIF 1.1, and CIF 2.0's canonical caseless matching):
     // `data_PEARL` and `data_pearl` are one code twice, and neither block is a bank, while the other banks stand.
     std::map<std::string, int> code_count;
     for (const CifBlock& block : doc.blocks) ++code_count[unicode_text::caseless(block.code)];
+    // MAUD exports its instrument as CIF-like text of its own, its instruments counted over the whole file. It is
+    // still a CIF, framed as any other: a block that does not frame, or a code given twice, refuses it.
+    if (native == 0 && is_maud_instrument(doc.framed)) {
+        for (const CifBlock& block : doc.blocks) {
+            if (!block.error.empty()) throw IoError(block.error);
+            if (code_count[unicode_text::caseless(block.code)] > 1) {
+                throw IoError(path + ": the data block code " + block.code + " is given twice (codes ignore case)");
+            }
+        }
+        return read_maud_text(path, doc.framed);
+    }
     InstrumentFile file;
     file.name = base_name(path);
     file.format = "cif";
@@ -633,6 +658,7 @@ InstrumentFile read_cif(const std::string& path) {
             // A MAUD block beside native ones: its instruments are banks named by the block (and their place in it).
             InstrumentFile part;
             try {
+                if (!block.error.empty()) throw IoError(block.error);
                 part = read_maud_text(path, raw_text(block));
             } catch (const std::exception& error) {
                 if (instruments == 1) throw;
