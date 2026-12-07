@@ -124,10 +124,11 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    `IRFTYPE` names its law (`TCH_pV_IRF1` to `3`, the laws of Res=1 to 3; none is `TCH_pV_IRF1`), which decides an
    unstated Res and must be a stated one. CrysFML's `N_POINTS` table is a Res=4 table of the size it states (FullProf's
    60-point limit binds its bare table only), its rows read only with no shift and a unit intensity factor, and the
-   `IRFTYPE` CrysFML writes before it names no law the table uses. A TOF look-up table is typed with its axis:
-   FullProf's own look-up file states `NPROF` and lists d (Å), CrysFML's writer heads its list with `N_POINTS` and
-   lists time of flight (µs), and only a d table becomes a bank. A table whose bank states both, or neither, is
-   refused, since its first column could be either. A `GEOM` line in
+   `IRFTYPE` CrysFML writes before it names no law the table uses. A TOF look-up table is typed with its axis: FullProf's lists
+   d (Å), CrysFML's time of flight (µs). CrysFML's writer heads its list with `N_POINTS`, a µs table; otherwise the
+   bank's own `TOFRG` (µs) and `D2TOF` (d to µs) place it, as d when its knots reach `TOFRG` through `D2TOF`, as µs
+   when they reach it themselves. `NPROF` says neither, since CrysFML's reader skips it. Only a d table becomes a
+   bank; a table both or neither reading places, or one without `TOFRG`, is refused. A `GEOM` line in
    a TOF file is metadata, as to CrysFML. `ASYMM` is `ASYM`. GSAS-II's files split and strip as Python does, at any
    Unicode white space: a bank header, an item's line, and a legacy record's values. A legacy bank's records are
    read as GSAS-II reads them, every one it reads: IRAD a whole number (a CW one a source of GSAS-II's table, 0 to 7),
@@ -140,10 +141,11 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    ending in LF, CRLF or a lone CR. A MAUD range bound is a scalar of its data set, never a loop column, and holds one value. A MAUD
    instrument's loop names its columns, and its item holds one value (a second is no one's and refuses the instrument), and a property MAUD writes
    as an item is never read from a loop column. A MAUD instrument's angular calibration is read with the object that owns its coefficients (MAUD's object
-   markers; without them, the selected calibration's when it declares the name, else the Instrument's):
+   markers, matched without regard to case and closed in order inside the Instrument; without them, the selected
+   calibration's when it declares the name, else the Instrument's):
    `Instrument disalignment` (MAUD's default) shifts by its own constant, `no ang` by the Instrument's with the
-   opposite sign, and `Polynomial Angular` by its constant when its slope is one; a non-zero coefficient the selected
-   calibration does not read is refused and its intensity
+   opposite sign, and `Polynomial Angular` by its constant when its slope is one. The Instrument's offset is inert under the
+   other two, as in MAUD; a non-zero coefficient of another calibration object is refused and its intensity
    calibration none: any other moves or scales every point, and is refused by name. A MAUD CIF is framed as any CIF first, so a block that does not
    frame or a code given twice refuses it. Which
    blocks there are, whether a file is MAUD's, whether it names its schema, which tokens are a MAUD instrument, a
@@ -154,7 +156,8 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    Real pdCIF types it (`1.0` is power 1), compared exactly, so `1.00000000000000001` is no power edi draws; a column the loop names twice, in either spelling, is refused, and so is a column pdCIF does not give the loop
    (its id, the diffractogram's id and the coefficient's uncertainty are read, the uncertainty as a number). pdCIF
    keys a row by its diffractogram, and a bank is one calibration, so a loop holding the rows of two diffractograms
-   is refused, never merged by power, and a term id is a Code (one word, matched without regard to case) naming one row. A block declares each name once, as an item or a loop
+   is refused, never merged by power, and a term id is a Code (one word, matched without regard to case) naming one row. Where the loop has a key
+   column, every cell of it is one stated scalar: a CIF 2.0 list or table, or an unquoted `?` or `.`, is refused. A block declares each name once, as an item or a loop
    column, two spellings of one item (a name and its alias) counting as one, checked on its own text before any loop
    is mapped. A CIF 2.0 file keeps its heading first, so its lists read as they did. An
    item named twice is refused before an unset occurrence could be dropped. A CIF block must name `_peak.type` and state every resolution term its
