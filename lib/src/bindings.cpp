@@ -1115,6 +1115,28 @@ static nb::object factory_create(const nb::object& registry, const std::string& 
     return cls(experiment);
 }
 
+static nb::object peak_factory_create(const std::string& tag, nb::object experiment) {
+    if (!experiment.is_none()) {
+        return factory_create(*g_peak_registry, tag, std::move(experiment));
+    }
+    const nb::object cls = registry_lookup(*g_peak_registry, tag);
+    const auto mode = edi::peak_type_beam_mode(tag);
+    if (!mode) {
+        throw std::invalid_argument("peak type '" + tag + "' has no registered beam mode");
+    }
+    experiment = (*g_bragg_experiment_cls)();
+    auto& model = nb::cast<edi::ExperimentBase&>(experiment);
+    model.experiment_type.beam_mode = *mode;
+    edi::select_peak_profile(model, tag);
+    if (*mode == edi::BeamModeEnum::CONSTANT_WAVELENGTH) {
+        model.peak.broad_gauss_u = edi::Parameter(0.0);
+        model.peak.broad_gauss_v = edi::Parameter(0.0);
+        model.peak.broad_gauss_w = edi::Parameter(0.0);
+        edi::canonicalize_peak_specs(model.peak);
+    }
+    return cls(experiment);
+}
+
 static nb::dict copy_registry(const nb::object& registry) {
     nb::dict out;
     for (auto item : nb::cast<nb::dict>(registry)) {
@@ -5116,10 +5138,7 @@ NB_MODULE(_edi, m) {
             "Print the supported peak types (diffraction-lib FactoryBase.show_supported — "
             "ruling absorb-ten-26).")
         .def_static(
-            "create",
-            [](const std::string& tag, nb::object experiment) {
-                return factory_create(*g_peak_registry, tag, std::move(experiment));
-            },
+            "create", &peak_factory_create,
             "tag"_a = "tof_jorgensen", "experiment"_a = nb::none())
         .def_static(
             "create_default_for",
@@ -5127,7 +5146,7 @@ NB_MODULE(_edi, m) {
                 const std::string tag = (value == "constant wavelength" || value == "cwl")
                                             ? "cwl_tch_pseudo_voigt"
                                             : "tof_jorgensen";
-                return factory_create(*g_peak_registry, tag, std::move(experiment));
+                return peak_factory_create(tag, std::move(experiment));
             },
             "value"_a, "experiment"_a = nb::none())
         .def_static("registry", [] { return copy_registry(*g_peak_registry); })

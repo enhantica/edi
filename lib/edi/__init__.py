@@ -1799,6 +1799,8 @@ class ExperimentFactory:
         if is_cw:
             own = _CW_PROFILE_KEYS.get(peak_type, _TCH_KEYS)
             profile_keys = _CW_PEAK_PARAM_KEYS | own.keys()
+            if 'broad_lorentz_y' in own:
+                profile_keys.add('broad_lorentz_z')
             instrument_keys = _cw_instrument_keys(experiment)
             for name, default in own.items():
                 setattr(experiment.instrument_profile, name, Parameter(default))
