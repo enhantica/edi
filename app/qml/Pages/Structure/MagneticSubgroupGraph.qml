@@ -75,7 +75,7 @@ Flickable {
             return qsTr("needs %1").arg(needs.join(" \u2295 "));
         if (needs.length === 1)
             return qsTr("inside %1").arg(needs[0]);
-        if (n.momentAllowed && missingArms.length > 0)
+        if (n?.momentAllowed && missingArms.length > 0)
             return missingArms.length === 1 ? qsTr("only with %1").arg(missingArms[0]) : qsTr("only with additional arms");
         return qsTr("No order parameter");
     }
