@@ -206,7 +206,10 @@ AppDialog {
             (kFields.itemAt(i) as EaElements.TextField).text = parts[i];
     }
     function vectorKey(text) {
-        return text.replace(/\s/g, "");
+        const parts = text.replace(/\s/g, "").split(",");
+        if (parts.find(part => part !== "0")?.startsWith("-"))
+            return parts.map(part => part.startsWith("-") ? part.slice(1) : part === "0" ? part : "-" + part).join(",");
+        return parts.join(",");
     }
     function isPrimaryArm(arm) {
         const key = vectorKey(arm);
@@ -249,7 +252,7 @@ AppDialog {
     }
     function setArm(at, arm) {
         const key = vectorKey(arm);
-        if (key === vectorKey(k) || extraArms.some((existing, i) => i !== at && vectorKey(existing) === key)) {
+        if (key === vectorKey(starArms[0] ?? k) || extraArms.some((existing, i) => i !== at && vectorKey(existing) === key)) {
             refusal = qsTr("That propagation vector is already selected.");
             return;
         }
@@ -273,7 +276,8 @@ AppDialog {
         setArm(at, arms[0]);
     }
     function cleanPrimaryDuplicate() {
-        extraArms = extraArms.filter(arm => vectorKey(arm) !== vectorKey(k));
+        const primary = vectorKey(starArms[0] ?? k);
+        extraArms = extraArms.filter(arm => vectorKey(arm) !== primary);
     }
     // The shown graph and selection belong to the k they were found for: switching to Other, or typing a k not yet
     // committed, takes them away at once and ignores any answer still on its way. A k other than the Find k row's
