@@ -31,6 +31,7 @@ using namespace instrument_text;
 struct Instrument {
     std::map<std::string, std::vector<CifToken>> values;  // each value as the lexer read it, its quote bit kept
     std::map<std::string, std::size_t> lines;
+    std::set<std::string> scalars;                  // each name given as an item, not a loop column
     std::set<std::string> declared;                 // each name declared in the instrument's scope
     std::map<std::string, std::size_t> redeclared;  // a name declared again, with the line of its second declaration
     std::size_t start = 0;
@@ -152,7 +153,10 @@ std::vector<Instrument> instruments(const Source& file) {
                 continue;
             }
             if (!pending.empty()) {
-                if (inside) out.back().add(pending, cif, i);
+                if (inside) {
+                    out.back().add(pending, cif, i);
+                    out.back().scalars.insert(pending);
+                }
                 pending.clear();
             }
         }
@@ -500,22 +504,63 @@ Span data_span(const Source& file, std::size_t start) {
             if (scope.skips(i)) continue;
             for (const CifToken& token : file.line_tokens[i]) stream.emplace_back(&token, i);
         }
-        for (std::size_t f = 0; f < stream.size(); ++f) {
-            const bool min = is_word(*stream[f].first, "_pd_proc_2theta_range_min");
-            if (!min && !is_word(*stream[f].first, "_pd_proc_2theta_range_max")) continue;
-            const std::size_t i = stream[f].second;
+        // The stream framed into its declarations first: an item and its one value, or a loop column and its rows.
+        // A bound is a data set's scalar, so one written as a loop column, of any number of rows, is no range.
+        struct Declared {
+            const CifToken* name;
+            std::size_t line;
+            bool column = false;
+            std::vector<const CifToken*> values;
+        };
+        std::vector<Declared> declared;
+        {
+            const auto keyword = [](const CifToken& token) {
+                if (token.quoted) return false;
+                const std::string word = lower(token.text);
+                return word.starts_with('_') || word == "loop_" || word.starts_with("data_") || word.starts_with("save_");
+            };
+            std::vector<std::size_t> columns;  // the open loop's declarations
+            bool loop = false, rows = false;
+            std::size_t next = 0;
+            for (const auto& [token, line] : stream) {
+                if (is_word(*token, "loop_")) {
+                    loop = true;
+                    rows = false;
+                    columns.clear();
+                    next = 0;
+                    continue;
+                }
+                if (keyword(*token)) {
+                    if (loop && !rows) {
+                        columns.push_back(declared.size());
+                        declared.push_back({token, line, true, {}});
+                        continue;
+                    }
+                    loop = false;
+                    declared.push_back({token, line, false, {}});
+                    continue;
+                }
+                if (loop) {
+                    rows = true;
+                    if (!columns.empty()) declared[columns[next++ % columns.size()]].values.push_back(token);
+                } else if (!declared.empty() && !declared.back().column && declared.back().values.empty()) {
+                    declared.back().values.push_back(token);
+                }
+            }
+        }
+        for (const Declared& entry : declared) {
+            const bool min = is_word(*entry.name, "_pd_proc_2theta_range_min");
+            if (!min && !is_word(*entry.name, "_pd_proc_2theta_range_max")) continue;
+            const std::size_t i = entry.line;
             // The data set declares each bound once: of two, neither is its range.
-            if (++(min ? seen_min : seen_max) > 1) {
-                file.fail(stream[f].first->text + " is declared twice in the data set", i);
-            }
-            const CifToken* given = f + 1 < stream.size() ? stream[f + 1].first : nullptr;
-            if (given == nullptr || (!given->quoted && given->text.starts_with('_'))) {
-                file.fail(stream[f].first->text + " has no value", i);
-            }
+            if (++(min ? seen_min : seen_max) > 1) file.fail(entry.name->text + " is declared twice in the data set", i);
+            if (entry.column) file.fail(entry.name->text + " is a loop column: a range bound is one value", i);
+            if (entry.values.empty()) file.fail(entry.name->text + " has no value", i);
+            const CifToken* given = entry.values.front();
             const auto value = decode(*given);
             if (!value) file.fail((given->quoted ? "'" + given->text + "'" : given->text) + " is not a number", i);
             if (!value->known()) continue;
-            if (i < start || (i == start && stream[f].first->offset < device)) (min ? low : high) = value->number;
+            if (i < start || (i == start && entry.name->offset < device)) (min ? low : high) = value->number;
             else if (!(min ? low_after : high_after)) (min ? low_after : high_after) = value->number;
         }
         if (!low) low = low_after;
@@ -679,6 +724,15 @@ Bank maud_bank(const Source& file, const Instrument& instrument) {
                 text.find("synchrotron") != std::string::npos) {
                 probe = "xray";
             }
+        }
+    }
+    // MAUD writes its broadening and asymmetry coefficients as vectors, each a loop column
+    // (InstrumentBroadeningPVCaglioti): one written as an item is not MAUD's record.
+    for (const char* vector : {"_riet_par_caglioti_value", "_riet_par_gaussian_value", "_riet_par_asymmetry_value",
+                               "_riet_par_asymmetry_exp"}) {
+        if (instrument.scalars.contains(vector)) {
+            file.fail(std::string(vector) + " is a coefficient vector, written as a loop column, not an item",
+                      line_of(vector));
         }
     }
     const Row caglioti = numbers("_riet_par_caglioti_value");
