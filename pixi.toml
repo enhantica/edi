@@ -350,8 +350,17 @@ bash = ">=5.2"
 cpp-tidy = { cmd = ["bash", "tools/ci/cpp-tidy.sh"] }
 cpp-cppcheck = { cmd = ["bash", "tools/ci/cpp-cppcheck.sh"] }
 
+[feature.font-tools.dependencies]
+python = "3.14.*"
+fonttools = "==4.63.0"
+
+[feature.font-tools.tasks]
+build-fallback-fonts = { cmd = ["python", "tools/fonts/build_fallback_fonts.py"] }
+check-fallback-fonts = { cmd = ["python", "tools/fonts/build_fallback_fonts.py", "--check"] }
+
 [environments]
 app = ["app"]
+font-tools = { features = ["font-tools"], no-default-feature = true }
 cpp-lint = { features = ["cpp-lint"], no-default-feature = true }
 
 [pypi-dependencies]

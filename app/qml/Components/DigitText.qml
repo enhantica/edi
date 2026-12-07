@@ -15,10 +15,7 @@ Row {
 
     property string text: ""
     property color color: EaStyle.Colors.themeForeground
-    property font font: Qt.font({
-        "family": EaStyle.Fonts.fontFamily,
-        "pixelSize": EaStyle.Sizes.fontPixelSize
-    })
+    property font font: ApplicationInfo.bundledFont(EaStyle.Fonts.fontFamily, EaStyle.Sizes.fontPixelSize, "Regular", Font.Normal)
     // The widest digit, rounded up.
     readonly property real cell: ApplicationInfo.digitCellWidth()
     // The text as runs: each digit alone, each arrow alone, anything else whole.
@@ -40,8 +37,7 @@ Row {
     }
     TextMetrics {
         id: arrowInk
-        font.family: EaStyle.Fonts.encodeSansRegular.name
-        font.pixelSize: value.font.pixelSize
+        font: ApplicationInfo.bundledFont(EaStyle.Fonts.encodeSansRegular.name, value.font.pixelSize, "Regular", Font.Normal)
         text: "→"
     }
 
@@ -58,8 +54,7 @@ Row {
             // On the row's baseline; an arrow with its ink's middle on the digits' ink middle.
             y: arrow ? metrics.ascent + digitInk.tightBoundingRect.y + digitInk.tightBoundingRect.height / 2 - (baselineOffset + arrowInk.tightBoundingRect.y + arrowInk.tightBoundingRect.height / 2) : metrics.ascent - baselineOffset
             horizontalAlignment: Text.AlignHCenter
-            font.family: arrow ? EaStyle.Fonts.encodeSansRegular.name : value.font.family
-            font.pixelSize: value.font.pixelSize
+            font: arrow ? arrowInk.font : value.font
             color: value.color
             textFormat: Text.PlainText
             text: modelData

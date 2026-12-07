@@ -82,18 +82,12 @@ Rectangle {
                 // The column's width, not its text's: the font shrinks to fit this width, which would otherwise follow
                 // the text it sizes (a binding loop).
                 width: column.width
-                // The large light text is Noto Sans Light, by its own loader's family and its style, never by
-                // a weight (ADR-0015 §10).
-                font.family: EaStyle.Fonts.notoSansLight.name
-                // Smaller where the name is wider than the view, down to one and a half times the text size: a
-                // text input cannot elide, and the name was cut at the view's edge (the owner, 2026-11-21).
-                font.pixelSize: Math.max(Math.round(EaStyle.Sizes.fontPixelSize * 1.5), Math.min(AppSizes.descriptionTitleFontPixelSize, Math.floor(AppSizes.descriptionTitleFontPixelSize * (nameInput.width - nameInput.leftPadding - nameInput.rightPadding) / Math.max(1, nameMetrics.advanceWidth))))
-                font.styleName: "Light"
+                // Measure at the largest size, with the same face as the input.
+                readonly property int fittedFontPixels: Math.max(Math.round(EaStyle.Sizes.fontPixelSize * 1.5), Math.min(AppSizes.descriptionTitleFontPixelSize, Math.floor(AppSizes.descriptionTitleFontPixelSize * (width - leftPadding - rightPadding) / Math.max(1, nameMetrics.advanceWidth))))
+                font: ApplicationInfo.bundledFont(EaStyle.Fonts.notoSansLight.name, fittedFontPixels, "Light", Font.Light)
                 TextMetrics {
                     id: nameMetrics
-                    font.family: EaStyle.Fonts.notoSansLight.name
-                    font.pixelSize: AppSizes.descriptionTitleFontPixelSize
-                    font.styleName: "Light"
+                    font: ApplicationInfo.bundledFont(EaStyle.Fonts.notoSansLight.name, AppSizes.descriptionTitleFontPixelSize, "Light", Font.Light)
                     text: nameInput.text
                 }
                 placeholderText: qsTr("Enter project name here")
@@ -123,6 +117,13 @@ Rectangle {
                         text = Qt.binding(() => tab.project ? tab.project.name : "");
                     });
                 }
+            }
+
+            EaElements.Label {
+                visible: ApplicationInfo.hasUncoveredText(nameInput.text, nameMetrics.font)
+                width: column.width
+                elide: Text.ElideRight
+                text: qsTr("Characters outside the bundled fonts appear as boxes.")
             }
 
             Item {

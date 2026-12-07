@@ -130,6 +130,9 @@ int bounded_max_iterations(int declared) { return declared > 0 ? declared : 50; 
 
 void write_back(const std::vector<RefinedValue>& refined) {
     for (const RefinedValue& item : refined) {
+        check_moment_component(item.resolved.target->spec, item.value);
+    }
+    for (const RefinedValue& item : refined) {
         // Capture the pre-fit snapshot (upstream `_capture_fit_parameter_state`) before the
         // refined write — the edi model is untouched while the engine fits its throwaway crysta
         // project, so the target still holds its fit-start state here. Single-level: a new fit

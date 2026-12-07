@@ -254,7 +254,6 @@ JKQTMathTextEmptyBoxNode::Units JKQTMathTextEmptyBoxNode::String2Units(QString t
 double JKQTMathTextEmptyBoxNode::Units2PixelWidth(double value, Units unit, JKQTMathTextEnvironment currentEv, QPaintDevice *pd) const
 {
     QFont f=currentEv.getFont(parentMathText);
-    f.setStyleStrategy(QFont::PreferDefault);
     if (unit==EBUem) {
         const double em=JKQTMathTextGetHorAdvance(f, QChar(0x2003), pd);
         //qDebug()<<"em="<<em<<"pix";
