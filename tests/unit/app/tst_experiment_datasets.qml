@@ -248,6 +248,7 @@ TestCase {
             "total": "total"
         }
     })
+    readonly property color experimentTypeInk: "#0168a6"
 
     function optionTag(root, field, token, optionText) {
         const context = field.label + " / " + token;
@@ -261,12 +262,18 @@ TestCase {
             compare(tag.label, tag.label.toLowerCase(), "A fixed experiment type choice uses a lower-case tag: " + context);
         }
         const tagText = Render.texts(tag).find(item => item.text === tag.label);
-        compare(String(tagText.color), "#0168a6", "The option tag uses the experiment group's light colour: " + context);
         const tagItems = Render.descendants(tag);
         const caption = Render.texts(root).find(item => !tagItems.includes(item) && item.text.replace(/<\/?font\b[^>]*>/g, "") === optionText);
         verify(caption, "The tag is accompanied by separate visible option text: " + context);
         verify(tag.mapToItem(root, tag.width, 0).x <= caption.mapToItem(root, caption.leftPadding || 0, 0).x,
-               "The option tag ends before the option text starts: " + context);
+               "The option tag sits entirely to the left of the option text: " + context);
+        if (field.enabled) {
+            compare(tagText.color, experimentTypeInk, "An enabled selector uses the experiment group's light tag colour: " + context);
+        } else {
+            const disabledInk = Style.Colors.themeForegroundDisabled;
+            tryCompare(caption, "color", disabledInk, 1500, "A disabled selector uses the app's disabled colour for the option text: " + context);
+            tryCompare(tagText, "color", disabledInk, 1500, "A disabled selector uses the same disabled colour for its tag label: " + context);
+        }
         return tag;
     }
 
@@ -289,11 +296,11 @@ TestCase {
     }
 
     function checkTypeOptions(popup, inspectLists) {
-        const shown = {};
+        const shown = [];
         for (const field of fields(popup)) {
             const tag = shownOptionTag(field);
             if (typeTagsByField[field.label])
-                shown[tag.label] = String(Render.texts(tag).find(item => item.text === tag.label).color);
+                shown.push(tag.label);
             if (!inspectLists || !field.enabled)
                 continue;
             openOptionList(field);
@@ -314,13 +321,13 @@ TestCase {
     }
 
     function checkTypeCell(type, shown) {
-        const tableTags = chips(type);
-        const tableColors = {};
+        const spellings = Object.values(typeTagsByField).flatMap(values => Object.values(values));
+        const tableTags = chips(type).filter(tag => spellings.includes(tag.label));
+        compare(tableTags.map(tag => tag.label).sort(), shown.sort(), "The Experiments Type cell shows the same labels as the selected options");
         for (const tag of tableTags) {
-            if (Object.values(typeTagsByField).some(spellings => Object.values(spellings).includes(tag.label)))
-                tableColors[tag.label] = String(Render.texts(tag).find(item => item.text === tag.label).color);
+            const label = Render.texts(tag).find(item => item.text === tag.label);
+            compare(label.color, experimentTypeInk, "The Experiments Type cell uses the experiment group's light tag colour: " + tag.label);
         }
-        compare(tableColors, shown, "The Experiments Type cell shows the same labels and colours as the selected options");
     }
 
     function test_create_type_option_labels_data() {
@@ -396,6 +403,13 @@ TestCase {
             const popup = dialog("Type of " + name);
             compare(fieldLabels(popup), experimentTypes, "Type of experiment exposes each type selector");
             checkTypeCell(type, checkTypeOptions(popup, data.inspectLists));
+            if (data.tag === "measured") {
+                const locked = fields(popup).slice(0, 4);
+                verify(locked.every(field => !field.enabled), "Measured data disables the four selectors whose values it determines");
+                Style.Colors.theme = Style.Colors.DarkTheme;
+                for (const field of locked)
+                    shownOptionTag(field);
+            }
         } finally {
             Style.Colors.theme = original;
         }
