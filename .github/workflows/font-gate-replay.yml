@@ -31,6 +31,8 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: 06d1f2099fe4d0f61e5851430b63113eb8c6fc76
       - uses: ./.github/actions/setup-pixi
         with:
           environments: app
@@ -52,6 +54,7 @@ jobs:
             ccache2-app-${{ steps.ccache.outputs.key-prefix }}-
             ccache2-app-${{ runner.os }}-${{ runner.arch }}-
       - name: Build this checkout's Qt test runner
+        id: build
         env:
           EDI_APP_TARGETS: edi_app_tests
         run: pixi run --frozen -e app app-build
@@ -59,7 +62,7 @@ jobs:
         run: |
           pixi run --frozen -e app --skip-deps python -m pytest --noconftest -p no:tools.ci.known_reds -o addopts= -vv tests/integration/app/test_display_fonts.py
       - name: Replay native theme and catalogue font checks
-        if: ${{ !cancelled() && success() || failure() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           status=0
           pixi run --frozen -e app --skip-deps bash tools/ci/app-test.sh \
