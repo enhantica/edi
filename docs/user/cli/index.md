@@ -1,15 +1,13 @@
 ---
 title: Examples
 description: >-
-  The example catalogue: 25 complete projects, each fitted or calculated from the command line, opened in the app
-  and worked through in a tutorial.
+  Complete projects to fit or calculate from the command line, open in the app, or work through in a tutorial.
 ---
 
 # Examples
 
-Twenty-five complete projects, from a calculation without data to sequential fits of whole scans. Each is one project
-you can use three ways: fit it from the command line, open it in the app from the Examples on the Home page, or work
-through its tutorial, which loads the same files.
+The examples range from a calculation without data to sequential fits of whole scans. Fit a project from the command
+line, open it from Examples on the app Home page, or work through its tutorial using the same files.
 
 ```bash
 python -m edi fit docs/user/cli/<case>/project --dry
