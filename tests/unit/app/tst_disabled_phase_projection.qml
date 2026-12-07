@@ -173,9 +173,10 @@ TestCase {
                 project.toggleKMarkAt(35);
             const note = project.kSearch.note;
             const search = project.kSnapshot();
-            expect("Find k snapshots the enabled Crystal only (" + note + "; " + project.lastError + ")", search.parent === project.structureIndex(active) && search.marks?.length > 0);
+            expect("Find k snapshots the enabled Crystal only (" + note + "; " + project.lastError + ")", search.id > 0 && search.parent === project.structureIndex(active) && search.marks.length > 0);
         } else {
-            expect("Find k never snapshots a disabled Crystal", Object.keys(project.kSnapshot()).length === 0);
+            const search = project.kSnapshot();
+            expect("Find k never snapshots a disabled Crystal", search.id === 0 && search.parent === -1 && search.marks.length === 0);
         }
         chart.setPeakMode(false);
         for (const phase of phases) {
@@ -231,8 +232,8 @@ TestCase {
         tryVerify(() => project.structures.count !== count || popup.refusal !== "", 5000, "Add returns either an actual publication or an explicit refusal");
         if (project.structures.count !== count) {
             expect("Add publishes both children together", project.structures.count === count + 2);
-            const children = project.lastMagneticAdded().map(row => row.name);
-            expect("Add selects the first added magnetic phase", project.currentStructure.name === children[0]);
+            const children = Array.from(project.lastMagneticAdded());
+            expect("Add selects the first added magnetic phase", children.length === 2 && project.currentStructure.name === children[0]);
             expect("Both added phases inherit the parent's texture", children.length === 2 && children.every(name => textureRows().includes(name)));
             const after = project.analysis.text.text;
             const marchTargets = text => text.match(/\bd20\.(?:preferred_orientation\.)?[^\s]+\.march_r\b/g) ?? [];

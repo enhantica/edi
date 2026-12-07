@@ -760,7 +760,7 @@ Popup {
                                 visible: signInSteps.details.url.length > 0
                                 fontIcon: "ed:external-link"
                                 text: qsTr("Open sign-in page")
-                                ToolTip.visible: hovered
+                                toolTipSelfExplanatory: true
                                 ToolTip.text: qsTr("If the sign-in page did not open, open it here.")
                                 onClicked: Qt.openUrlExternally(signInSteps.details.url)
                             }
@@ -1302,6 +1302,7 @@ Popup {
             footer: EaElements.DialogButtonBox {
                 EaElements.Button {
                     objectName: "assistant.sessionAccountSwitch.switch"
+                    fontIcon: "ed:account"
                     text: qsTr("Switch account")
                     DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
                     onClicked: {
@@ -1318,6 +1319,7 @@ Popup {
                 }
                 EaElements.Button {
                     objectName: "assistant.sessionAccountSwitch.cancel"
+                    fontIcon: "ed:close"
                     text: qsTr("Cancel")
                     DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
                 }

@@ -13,6 +13,8 @@ from tests.integration.py.test_table_and_about_contract import properties, qml_o
 ROOT = Path(__file__).resolve().parents[3]
 QML = ROOT / 'app/qml'
 DEFERRED = json.loads((ROOT / 'tests/fixtures/shared_ui/deferred.json').read_text())
+SHARED_TOOLTIP = 'app/qml/Base/Gui/Elements/ToolTip.qml'
+PINNED_GUIDE = 'base/Gui/Components/GuideWindow.qml'
 
 
 def pinned_gui():
@@ -61,20 +63,37 @@ def test_overlap_deferrals_are_explicit():
         )
 
 
+def starts_ternary(words, index):
+    return (
+        words[index] == '?'
+        and (index == 0 or words[index - 1] != '?')
+        and index + 1 < len(words)
+        and words[index + 1] != '?'
+        and not words[index + 1].startswith('.')
+    )
+
+
 def binding(body, name):
     depth = 0
     for index, word in enumerate(body[:-1]):
         if depth == 0 and word == name and body[index + 1] == ':':
             result = []
-            level = 0
+            level = ternaries = 0
             for offset in range(index + 2, len(body)):
                 value = body[offset]
-                if level == 0 and (
-                    value in {'property', 'readonly', 'function', 'signal', ';'}
-                    or (offset + 1 < len(body) and body[offset + 1] == ':')
+                if (
+                    level == 0
+                    and ternaries == 0
+                    and (
+                        value in {'property', 'readonly', 'function', 'signal', ';'}
+                        or (offset + 1 < len(body) and body[offset + 1] == ':')
+                    )
                 ):
                     break
                 result.append(value)
+                if level == 0:
+                    ternaries += starts_ternary(body, offset)
+                    ternaries -= value == ':' and ternaries > 0
                 level += value in {'(', '[', '{'}
                 level -= value in {')', ']', '}'}
             return result
@@ -168,9 +187,37 @@ def test_census_rejects_visibility_bypasses():
     assert tooltip_violations(valid.replace('ToolTip.delay: Policy.Vars.toolTipDelay;', '')), (
         'Attached tooltips must use the shared delay as well as the level decision'
     )
+    mixed = prefix + (
+        'T.ToolTip { visible: requested && (data || Policy.Vars.toolTipAllowed(false, false)); '
+        'delay: data ? 0 : Policy.Vars.toolTipDelay }'
+    )
+    assert not tooltip_violations(mixed, path=SHARED_TOOLTIP), (
+        'ADR-0076 only the shared renderer gates help while rendering requested data immediately'
+    )
+    for changed in (
+        mixed.replace('data ||', 'true ||'),
+        mixed.replace('false, false))', 'false, false) || true)'),
+        mixed.replace('data ? 0', 'data ? 1000'),
+        mixed.replace(
+            'data ? 0 : Policy.Vars.toolTipDelay', 'data ? Policy.Vars.toolTipDelay : 0'
+        ),
+    ):
+        assert tooltip_violations(changed, path=SHARED_TOOLTIP), (
+            'The data route cannot bypass the level for help or give help a frozen delay'
+        )
+    assert tooltip_violations(mixed, path='app/qml/Caller.qml'), (
+        'A caller cannot install its own data and help policy'
+    )
+    guide = prefix + 'ToolTip { delay: 0; requested: pageOpen }'
+    assert not tooltip_violations(guide, path=PINNED_GUIDE), (
+        'The pinned guide opens with its page and inherits the shared level decision'
+    )
+    assert tooltip_violations(guide.replace('requested:', 'visible:'), path=PINNED_GUIDE), (
+        'The guide cannot use its immediate delay to bypass the level decision'
+    )
 
 
-def tooltip_violations(source):
+def tooltip_violations(source, *, path=None):
     # ADR-0076 names the entry point; the level actor checks gate 2's truth table.
     aliases = re.findall(r'import\s+EasyApplication.Gui.Globals\s+as\s+(\w+)', source)
     decisions = {alias + '.Vars.toolTipAllowed' for alias in aliases}
@@ -179,13 +226,27 @@ def tooltip_violations(source):
         explicit = kind.rsplit('.', 1)[-1] in {'ToolTip', 'WarningToolTip'}
         visible = 'visible' if explicit else 'ToolTip.visible'
         delay_name = 'delay' if explicit else 'ToolTip.delay'
-        if delay_name in dict(properties(body)) and binding(body, delay_name) not in [
-            [alias + '.Vars.toolTipDelay'] for alias in aliases
-        ]:
+        props = dict(properties(body))
+        shared_renderer = path == SHARED_TOOLTIP and kind == 'T.ToolTip'
+        allowed_delays = [[alias + '.Vars.toolTipDelay'] for alias in aliases]
+        if shared_renderer:
+            allowed_delays.extend(
+                ['data', '?', '0', ':', alias + '.Vars.toolTipDelay'] for alias in aliases
+            )
+        if path == PINNED_GUIDE and explicit and 'requested' in props and visible not in props:
+            allowed_delays.append(['0'])
+        if delay_name in props and binding(body, delay_name) not in allowed_delays:
             failures.append(delay_name + ' freezes a per-instance delay outside the shared policy')
-        if visible not in dict(properties(body)):
+        if visible not in props:
             continue
-        if not any(requires_decision(binding(body, visible), name) for name in decisions):
+        request = binding(body, visible)
+        if shared_renderer and request[-1:] == [')']:
+            data_branch = ['(', 'data', '|', '|']
+            for index in range(len(request) - 3):
+                if request[index : index + 4] == data_branch:
+                    request = [*request[:index], *request[index + 4 : -1]]
+                    break
+        if not any(requires_decision(request, name) for name in decisions):
             failures.append(visible + ' bypasses the level decision')
         if not explicit and binding(body, 'ToolTip.delay') not in [
             [alias + '.Vars.toolTipDelay'] for alias in aliases
@@ -216,7 +277,7 @@ def test_tooltip_uses_share_one_level_decision():
                 'WarningToolTip',
             } or 'ToolTip.visible' in dict(properties(body)):
                 found.append(path)
-        failures.extend(path + ': ' + problem for problem in tooltip_violations(source))
+        failures.extend(path + ': ' + problem for problem in tooltip_violations(source, path=path))
     assert found, (
         'The census must reach actual tooltip declarations, including the shared component'
     )

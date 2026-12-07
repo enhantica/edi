@@ -485,8 +485,7 @@ AppDialog {
                                     text: structureEntry.crystal === undefined ? "" : structureChoice.line(structureEntry.crystal)
                                 }
                             }
-                            ToolTip.text: structureName.text
-                            ToolTip.visible: hovered && structureName.truncated
+                            elidedToolTipText: structureName.truncated ? structureName.text : ""
                         }
                         onActivated: index => popup.chooseStructure(popup.crystals[index].index)
                     }
@@ -529,7 +528,7 @@ AppDialog {
                                     popup.extraArms = [];
                                     popup.invalidateGraph();
                                 }
-                                onEditingFinished: popup.find()
+                                onAccepted: popup.find()
                             }
                         }
                     }
@@ -919,8 +918,6 @@ AppDialog {
                                 color: graphView.isIsotropy(listRow.data_) ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundDisabled
                                 text: graphView.irrepLineOf(listRow.data_)
                                 ToolTip.text: graphView.irrepToolTipOf(listRow.data_)
-                                ToolTip.visible: hovered && text !== ""
-                                ToolTip.delay: 300
                             }
                             Repeater {
                                 model: listView.siteColumns(listRow.data_)

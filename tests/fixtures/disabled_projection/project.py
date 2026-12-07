@@ -57,6 +57,7 @@ def materialize(root, *, active='obsidian', additions=False, broken=False, seque
         'zz_obsidian': 'd20.preferred_orientation.obsidian.march_r',
         'zz_reference': 'd20.instrument.calib_twotheta_offset',
         'zz_unused': 'd20.peak.broad_gauss_w',
+        'zz_wavelength': 'd20.instrument.setup_wavelength',
     }
     if additions:
         relation = {'ac_azure': relation['ac_azure']}

@@ -531,6 +531,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void makeSpellingLater();
     bool view_calculation_ = false;
     std::uint64_t texts_request_ = 0;
+    std::uint64_t scan_report_revision_ = 0;
     std::uint64_t spelling_request_ = 0;
     std::string savedFile(const std::string& relative) const;
     // The same file as a save writes it without calculating: what finds the generated groups.
