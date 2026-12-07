@@ -191,27 +191,6 @@ reason = "Home documentation links or the Recent Projects resize check fail."
 expires = 2026-12-13
 
 [[test]]
-nodeid = "tests/integration/app/test_online_load.py::test_online_load_controls[from_web_opens_source_selector-experiment]"
-platforms = ["Linux", "macOS"]
-owner = "slot B"
-reason = "The From web action fails its source-selector check."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/integration/app/test_online_load.py::test_online_load_controls[from_web_opens_source_selector-structure]"
-platforms = ["Linux", "macOS"]
-owner = "slot B"
-reason = "The From web action fails its source-selector check."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/integration/app/test_online_structure_loading.py::test_cod_falls_back_to_easydiffraction"
-platforms = ["Linux", "macOS"]
-owner = "slot B"
-reason = "Online structure loading fails its fallback from COD."
-expires = 2026-12-13
-
-[[test]]
 nodeid = "tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_evolution_error_bars_and_range_survive_reload]"
 platforms = ["Linux", "macOS"]
 owner = "slot B"
