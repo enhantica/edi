@@ -10,10 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-06T20:30:21Z
+# measured_utc = 2026-12-07T04:44:00Z
 #
-# Recorded from: carried bank plus E04-T76 adaptation and forward-pattern runs
-# Collected tests: 277905; with a reported duration: 95752
+# Recorded from: E04-T76 gsas-green (24 focused timings)
+# Collected tests: 277924; with a reported duration: 95820
+# Module-scoped fixture costs recorded: 244
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -30,8 +31,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 277907
 # inventory_cpp = 17
-# inventory_measured = 198368
-# inventory_unmeasured = 79556
+# inventory_measured = 198380
+# inventory_unmeasured = 79544
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 95999
 
@@ -191978,29 +191979,29 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import
 0.670	tests/integration/py/test_sample_broadening_import.py::test_fullprof_tof_models_match_source_pattern[tof_quadratic_cross-ellipsoid-none-None]
 0.100	tests/integration/py/test_sample_broadening_import.py::test_fullprof_tof_models_match_source_pattern[tof_stephens-none-stephens-None]
 0.040	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[ellipsoidal-generalized-0.5-cw]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[ellipsoidal-generalized-0.5-tof]
-0.050	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[ellipsoidal-generalized-1-cw]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[ellipsoidal-generalized-1-tof]
+0.090	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[ellipsoidal-generalized-0.5-tof]
+0.040	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[ellipsoidal-generalized-1-cw]
+0.090	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[ellipsoidal-generalized-1-tof]
 0.030	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[ellipsoidal-isotropic-0.5-cw]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[ellipsoidal-isotropic-0.5-tof]
-0.040	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[ellipsoidal-isotropic-1-cw]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[ellipsoidal-isotropic-1-tof]
+0.080	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[ellipsoidal-isotropic-0.5-tof]
+0.030	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[ellipsoidal-isotropic-1-cw]
+0.070	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[ellipsoidal-isotropic-1-tof]
 0.040	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[isotropic-generalized-0.5-cw]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[isotropic-generalized-0.5-tof]
+0.080	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[isotropic-generalized-0.5-tof]
 0.040	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[isotropic-generalized-1-cw]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[isotropic-generalized-1-tof]
+0.090	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[isotropic-generalized-1-tof]
 0.030	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[isotropic-isotropic-0.5-cw]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[isotropic-isotropic-0.5-tof]
+0.070	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[isotropic-isotropic-0.5-tof]
 0.050	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[isotropic-isotropic-1-cw]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[isotropic-isotropic-1-tof]
+0.080	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[isotropic-isotropic-1-tof]
 0.030	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[uniaxial-isotropic-0.5-cw]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[uniaxial-isotropic-0.5-tof]
-0.040	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[uniaxial-isotropic-1-cw]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[uniaxial-isotropic-1-tof]
-0.070	tests/integration/py/test_sample_broadening_import.py::test_manually_selected_spheroid_matches_gsas_import[0.5-cw]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_manually_selected_spheroid_matches_gsas_import[0.5-tof]
-0.080	tests/integration/py/test_sample_broadening_import.py::test_manually_selected_spheroid_matches_gsas_import[1-cw]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_manually_selected_spheroid_matches_gsas_import[1-tof]
+0.080	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[uniaxial-isotropic-0.5-tof]
+0.030	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[uniaxial-isotropic-1-cw]
+0.080	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[uniaxial-isotropic-1-tof]
+0.060	tests/integration/py/test_sample_broadening_import.py::test_manually_selected_spheroid_matches_gsas_import[0.5-cw]
+0.140	tests/integration/py/test_sample_broadening_import.py::test_manually_selected_spheroid_matches_gsas_import[0.5-tof]
+0.070	tests/integration/py/test_sample_broadening_import.py::test_manually_selected_spheroid_matches_gsas_import[1-cw]
+0.140	tests/integration/py/test_sample_broadening_import.py::test_manually_selected_spheroid_matches_gsas_import[1-tof]
 0.000	tests/integration/py/test_saved_stop_rule_adaptations.py::test_saved_stop_set_projection_refuses_changed_or_ambiguous_choices[changed]
 0.000	tests/integration/py/test_saved_stop_rule_adaptations.py::test_saved_stop_set_projection_refuses_changed_or_ambiguous_choices[duplicate-input]
 0.000	tests/integration/py/test_saved_stop_rule_adaptations.py::test_saved_stop_set_projection_refuses_changed_or_ambiguous_choices[duplicate-save]

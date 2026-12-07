@@ -29,19 +29,31 @@ extinction is outside native import support. FullProf uses the original Polaris
 observations. The import gate removes the two uniform row flags, retaining every
 TOF, intensity and sigma token, and checks the calculation range against FullProf.
 
-### Stock and published TOF curves
+### TOF parity and stock regression pins
 
-The TOF import uses the portable GPX and the unmodified GSAS-II profile in
-`gsas/stock-tof`. Both files were recovered from edi `23ccbada5`, which ran
-the pinned GSAS-II at zero cycles. The adapter faces a 1% relative L2
-requirement on that full grid, as it does for the unchanged padded CW cases.
+The TOF imports use the original portable GPXs from edi `23ccbada5`. They
+retain the observed channel and instrument grid from unmodified GSAS-II.
+The 1% relative L2 test uses `gsas/corrected-tof`, the zero-cycle calculation
+from that same GSAS-II revision with the rising Lorentzian real argument
+changed from `-ALP*DT` to `ALP*DT` in `EPSVOIGT`. The control retains the stock
+reflection lists, width calculations, profile windows, and exponential-integral
+routine. The manifest records the one-line source change, both source hashes,
+compiler, locked environment, and each corrected profile's hashes.
 
-The neighbouring TOF TSV files still record the separately evaluated published
-convolution. The generator runs the stock and published calculations with the
-same control parameters, checks that their grids coincide, and records each
-profile's digest. The portable TOF GPX receives the stock observations. The
-published reference remains a convention diagnostic and does not stand in for
-the stock import target.
+Regenerate the control in the pinned GSAS-II environment using a local source
+checkout containing the pinned revision.
+
+```bash
+pixi run --locked -m tools/deps/gsas-ii/pixi.toml python \
+  tests/fixtures/sample_broadening/generate_corrected_gsas.py \
+  <scratch-output> --gsas-source <gsas-ii-checkout>
+```
+
+The generator first requires the stock calculation to reproduce all ten
+checked-in `gsas/stock-tof` profile hashes. The import tests keep the measured
+edi-to-stock relative L2 for each case as a labelled regression pin in
+`gsas/gsas-reference.json`. The adjacent published-convolution TSVs remain a
+separate diagnostic. The padded CW controls keep their original GSAS-II profiles.
 
 ### FullProf beam and model matrix
 

@@ -127,21 +127,39 @@ def _gsas_case(case):
         'The separate published-convolution and CW witnesses retain their original provenance.'
     )
     reference_bytes = published
+    stock = None
     if case.startswith('tof-'):
-        reference_bytes = gzip.decompress((FIXTURE / 'stock-tof' / f'{case}.tsv.gz').read_bytes())
-        assert hashlib.sha256(reference_bytes).hexdigest() == evidence['stock_profile_sha256'], (
-            'The TOF import target is the unmodified GSAS-II zero-cycle profile.'
+        corrected = FIXTURE / 'corrected-tof'
+        correction = json.loads((corrected / 'reference.json').read_text(encoding='ascii'))
+        assert correction['gsas_ii_commit'] == manifest['gsas_ii_commit'], (
+            'The stock and sign-corrected calculations use the same pinned GSAS-II revision.'
+        )
+        reference_bytes = gzip.decompress((corrected / f'{case}.tsv.gz').read_bytes())
+        assert (
+            hashlib.sha256(reference_bytes).hexdigest()
+            == correction['profiles'][case]['profile_sha256']
+        ), 'TOF parity uses the zero-cycle profile with the rising Lorentzian sign corrected.'
+
+        stock_bytes = gzip.decompress((FIXTURE / 'stock-tof' / f'{case}.tsv.gz').read_bytes())
+        assert hashlib.sha256(stock_bytes).hexdigest() == evidence['stock_profile_sha256'], (
+            'The stock comparison retains the unmodified GSAS-II zero-cycle profile.'
+        )
+        regression = manifest['stock_tof_edi_regression']
+        stock = (
+            np.loadtxt(BytesIO(stock_bytes), unpack=True),
+            regression['residuals'][case],
+            regression['absolute_tolerance'],
         )
     reference_x, reference_y = np.loadtxt(BytesIO(reference_bytes), unpack=True)
     assert reference_x.size == evidence['points'] and np.linalg.norm(reference_y) > 0, (
         'The reference must cover the recorded grid and contain a nonzero powder signal.'
     )
 
-    return project_bytes, (reference_x, reference_y)
+    return project_bytes, (reference_x, reference_y, stock)
 
 
 def _compare_gsas_pattern(pattern, reference, case):
-    reference_x, reference_y = reference
+    reference_x, reference_y, stock = reference
     np.testing.assert_allclose(
         pattern.axis(),
         reference_x,
@@ -154,10 +172,18 @@ def _compare_gsas_pattern(pattern, reference, case):
         'Every point of the independent GSAS-II pattern is covered by the imported calculation.'
     )
     relative_l2 = np.linalg.norm(candidate - reference_y) / np.linalg.norm(reference_y)
+    engine = 'sign-corrected GSAS-II' if stock is not None else 'GSAS-II'
     assert relative_l2 <= 0.01, (
-        f'{case} must reproduce the GSAS-II forward pattern within 1% relative L2.'
+        f'{case} must reproduce the {engine} forward pattern within 1% relative L2.'
     )
-    return candidate
+    if stock is not None:
+        (stock_x, stock_y), measured_residual, tolerance = stock
+        np.testing.assert_array_equal(stock_x, reference_x)
+        stock_residual = np.linalg.norm(candidate - stock_y) / np.linalg.norm(stock_y)
+        assert stock_residual == pytest.approx(measured_residual, abs=tolerance, rel=0), (
+            f'{case} retains the recorded relative L2 residual against unmodified GSAS-II '
+            'with its known TOF rising Lorentzian sign defect.'
+        )
 
 
 @pytest.mark.parametrize(

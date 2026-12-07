@@ -237,5 +237,22 @@
       "stock_profile_sha256": "a0249e0727f2a5a217f2c2ec8fb08127c8fea9fec4e5babc1d1028a9eeff0f26",
       "stock_ycalc_sha256": "ad82e0e77e6a2ee2f6865c5a4b836445d45ffa52fb073b19d3f676a5e1d20f1d"
     }
-  ]
+  ],
+  "stock_tof_edi_regression": {
+    "kind": "edi relative L2 against the unmodified GSAS-II TOF calculation",
+    "edi_revision": "769b8edd1d92d5a94c0a4cf994981581be3ff959",
+    "absolute_tolerance": 5e-05,
+    "residuals": {
+      "tof-isotropic-isotropic-1": 0.08589131570679848,
+      "tof-isotropic-isotropic-0.5": 0.07470654500574513,
+      "tof-uniaxial-isotropic-1": 0.08188367279903502,
+      "tof-uniaxial-isotropic-0.5": 0.07081344683564335,
+      "tof-ellipsoidal-isotropic-1": 0.08073400346406756,
+      "tof-ellipsoidal-isotropic-0.5": 0.07018840826035189,
+      "tof-isotropic-generalized-1": 0.059871125375466246,
+      "tof-isotropic-generalized-0.5": 0.06372841692784854,
+      "tof-ellipsoidal-generalized-1": 0.058750140724191435,
+      "tof-ellipsoidal-generalized-0.5": 0.06197914424792785
+    }
+  }
 }
