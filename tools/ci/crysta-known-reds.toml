@@ -16,41 +16,6 @@ expires = 2026-12-13
 platforms = ["Linux"]
 
 [[test]]
-nodeid = "tests/system/py/test_joint_series_starts.py::test_actual_joint_fit[3-False-sequential]"
-owner = "slot B"
-reason = "Same AssertionError observed before the current Crysta pin."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
-nodeid = "tests/system/py/test_joint_series_starts.py::test_actual_joint_fit[3-True-sequential]"
-owner = "slot B"
-reason = "Same AssertionError observed before the current Crysta pin."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
-nodeid = "tests/system/py/test_latest_fit_uncertainty.py::test_every_fit_path_clears_fixed_su_and_keeps_dependent_su[joint]"
-owner = "slot B"
-reason = "Same AssertionError observed before the current Crysta pin."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
-nodeid = "tests/system/py/test_latest_fit_uncertainty.py::test_every_fit_path_clears_fixed_su_and_keeps_dependent_su[multiphase]"
-owner = "slot B"
-reason = "Same AssertionError observed before the current Crysta pin."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
-nodeid = "tests/system/py/test_latest_fit_uncertainty.py::test_every_fit_path_clears_fixed_su_and_keeps_dependent_su[single]"
-owner = "slot B"
-reason = "Same AssertionError observed before the current Crysta pin."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
 nodeid = "tests/system/py/test_magnetic_token_consumer_inventory.py::test_every_magnetic_field_and_consumer_has_qualified_route_witnesses"
 owner = "slot B"
 reason = "Same AssertionError observed before the current Crysta pin."
