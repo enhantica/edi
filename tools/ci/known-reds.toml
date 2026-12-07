@@ -65,34 +65,6 @@ reason = "Home documentation links or the Recent Projects resize check fail."
 expires = 2026-12-13
 
 [[test]]
-nodeid = "tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_evolution_error_bars_and_range_survive_reload]"
-platforms = ["Linux", "macOS"]
-owner = "slot B"
-reason = "The scan chart fails its axis, interpolation or reload check."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_independent_axis_type_buttons:stacked-y]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The scan chart fails its axis, interpolation or reload check."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_map_interpolation_default]"
-platforms = ["macOS"]
-owner = "slot B"
-reason = "The scan chart fails its axis, interpolation or reload check."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_offered_maps_are_readable_in_both_themes:map-dark]"
-platforms = ["macOS"]
-owner = "slot B"
-reason = "The scan chart fails its axis, interpolation or reload check."
-expires = 2026-12-13
-
-[[test]]
 nodeid = "tests/integration/app/test_selector_callers.py::test_every_selector_caller_has_a_behavior_witness"
 platforms = ["Linux", "macOS"]
 owner = "slot B"
