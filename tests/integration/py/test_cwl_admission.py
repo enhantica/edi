@@ -212,6 +212,10 @@ def test_held_old_view_cannot_reengage_a_removed_slot(tmp_path, source, escape):
     parameter = getattr(old_owner, field)
     parameter.value = 0.23
     previous = parameter.value
+    project.save_as(tmp_path / 'engaged')
+    assert profiles.tag(field) + ' ' in (tmp_path / 'engaged/experiments/bank.edi').read_text(), (
+        'The retained-view witness starts with the same field in the writer output'
+    )
     project.experiments[0].peak_profile.function = profiles.selector(profiles.TOKENS[0])
     assert not parameter.is_attached(), (
         'A removed optional peak slot reports the detached lifetime of ADR-0012'
@@ -248,6 +252,11 @@ def test_wrong_concrete_peak_view_cannot_add_foreign_slots(tmp_path):
     assert control_view.broad_lorentz_x.value == pytest.approx(0), (
         'The concrete-view escape must first prove its valid constructor and slot access'
     )
+    control.save_as(tmp_path / 'engaged')
+    assert (
+        '_instrument_profile.broad_lorentz_x '
+        in (tmp_path / 'engaged/experiments/bank.edi').read_text()
+    ), 'A TCH save supplies the writer-side positive control for X'
     project = engine.Project.load(profiles.write_project(tmp_path / 'input', profiles.TOKENS[0]))
     with pytest.raises((ValueError, RuntimeError, AttributeError, TypeError)):
         engine.CwlTchPseudoVoigt(project.experiments[0]).broad_lorentz_x.value = 0.37

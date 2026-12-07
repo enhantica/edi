@@ -110,7 +110,8 @@ def owned_model(field):
     subject.experiments = [
         Record(
             name=name,
-            peak=Record(),  # This unit models owned scales/extinction, with no profile slots.
+            instrument_profile=Record(),
+            peak_profile=Record(),
             linked_structures=[Record(structure_id='sample', scale=scale, enabled=True)],
             extinction=extinction if name == 'first' else None,
             experiment_type=Record(

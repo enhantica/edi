@@ -6,6 +6,7 @@ import re
 import numpy as np
 import pytest
 
+from tests.fixtures.parametric_series.cases import replace_line
 from tests.fixtures.phase_factors.reference import axial_profiles
 from tests.fixtures.project_save.reference import six_digits
 from tests.fixtures.saved_spelling.profile_bounds import phase_errors, polynomial_error
@@ -56,7 +57,7 @@ def phase_vehicle(root, mode):
     experiment = root / 'experiments/bank.edi'
     header = experiment.read_text().split('loop_\n_data.')[0]
     header = header.replace('phase 0\nother 0', 'phase 0.8\nother 1.2')
-    header = header.replace('_peak.broad_gauss_w 0.15', '_instrument_profile.broad_gauss_w 0.0025')
+    header = replace_line(header, '_peak.broad_gauss_w 0.15', '_peak.broad_gauss_w 0.0025')
     header = header.replace('1 0 4()\n2 1 1()\n3 2 3', '1 0 10()\n2 1 0()\n3 2 0')
     header += 'loop_\n_data.two_theta\n_data.intensity_meas\n_data.intensity_meas_su\n'
     grid = np.linspace(20, 29, 901)

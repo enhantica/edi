@@ -258,7 +258,7 @@ TestCase {
         compare(absorption.maximum, Infinity, "seam 4: absorption has no upper bound");
         project = example(1);
         compare(project.currentStructure.cell.lengthA.uncertainty, 0.001, "seam 2: decimal uncertainty expansion");
-        compare(findParameter(project, "experiment.peak.decay_beta_0").uncertainty, 0.01, "seam 2: nonidentity decimal uncertainty expansion");
+        compare(findParameter(project, "experiment.instrument_profile.decay_beta_0").uncertainty, 0.01, "seam 2: nonidentity decimal uncertainty expansion");
         compare(findParameter(project, "experiment.instrument.calib_d_to_tof_linear").value, 7476.91, "seam 1: TOF calibration retains stored units");
     }
     function test_invalid_write_is_silent_and_state_preserving() {
@@ -340,6 +340,8 @@ TestCase {
             compare(r.parameter.value, 0, "I17: new FCJ field uses loader default");
             verify(!r.parameter.free, "I17: new FCJ field starts fixed");
         });
+        const fcjTags = ["_instrument_profile.asym_fcj_sl", "_instrument_profile.asym_fcj_dl"];
+        fcjTags.forEach(tag => verify(exp.text.text.includes(tag + " "), "I17: the active FCJ field is persisted"));
         exp.peakType = originalProfile;
         ordered(rows(exp.peak).map(r => [r.parameter.name, r.parameter.value, r.parameter.free]), before, "I17: the TCH and FCJ round trip retains every shared value and free flag");
         tryVerify(() => exp.text.text.includes("_data.intensity_calc"), 5000, "I17: returning to TCH republishes its calculated writer text");
@@ -347,13 +349,15 @@ TestCase {
         exp.peakType = "cwl_pseudo_voigt_berar_baldinozzi";
         ordered(fieldNames(exp.peakAsymmetry), Oracle.frozen.profiles[exp.peakType].slice(5), "I17: BeBa replaces FCJ");
         compare(rows(exp.peakAsymmetry)[4].parameter.value, 180, "I17: BeBa limit loader default");
-        verify(!exp.text.text.includes("_peak.asym_fcj_"), "I17: disengaged fields disappear from persisted Text");
+        fcjTags.forEach(tag => verify(!exp.text.text.includes(tag + " "), "I17: the disengaged FCJ field disappears from Text"));
+        const mixingTags = ["_peak_profile.mixing_eta_0", "_peak_profile.mixing_eta_1"];
+        mixingTags.forEach(tag => verify(exp.text.text.includes(tag + " "), "I17: the active BeBa mixing field is persisted"));
         // Crysta ADR-0080 section 4 reshapes each family to its owned slots.
         // BeBa shares Caglioti U/V/W; TCH X/Y are removed and newly defaulted.
         exp.peakType = originalProfile;
         ordered(rows(exp.peak).slice(0, 3).map(r => [r.parameter.name, r.parameter.value, r.parameter.free]), before.slice(0, 3), "I17 D-j: BeBa and TCH retain their shared Caglioti values and free flags");
         ordered(fieldNames(exp.peak), Oracle.frozen.profiles[originalProfile], "I17: returning to TCH restores exactly its own parameter slots");
-        verify(!exp.text.text.includes("_peak.mixing_eta_"), "I17: returning to TCH removes the pseudo-Voigt-only mixing slots");
+        mixingTags.forEach(tag => verify(!exp.text.text.includes(tag + " "), "I17: returning to TCH removes the mixing field"));
         verify(!exp.text.text.includes("_data.intensity_calc"), "I17: the returned profile is stale until its queued recalculation publishes");
         tryVerify(() => exp.text.text.includes("_data.intensity_calc"), 5000, "I17: the queued recalculation republishes the computed experiment text");
         ["none", "cylinder-lobanov", "cylinder-hewat"].forEach(token => {

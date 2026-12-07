@@ -117,14 +117,14 @@ def test_loaded_group_preserves_selected_member(tmp_path):
     root = cases.model(tmp_path / 'source')
     first = root / 'experiments/0_zeta.edi'
     first.write_text(
-        first.read_text().replace(
-            '_peak.broad_gauss_w 0.15', '_instrument_profile.broad_gauss_w 0.45()'
+        cases.replace_line(
+            first.read_text(), '_peak.broad_gauss_w 0.15', '_peak.broad_gauss_w 0.45()'
         )
     )
     third = root / 'experiments/2_third.edi'
     third.write_text(
-        third.read_text().replace(
-            '_peak.broad_gauss_w 0.15', '_instrument_profile.broad_gauss_w 0.85'
+        cases.replace_line(
+            third.read_text(), '_peak.broad_gauss_w 0.15', '_peak.broad_gauss_w 0.85'
         )
     )
     cases.append_shared(root, ['third.instrument_profile.broad_gauss_w'])

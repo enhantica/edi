@@ -26,8 +26,9 @@ CWL_PEAK = (
     'broad_gauss_w',
     'broad_lorentz_x',
     'broad_lorentz_y',
-    'asym_fcj_1',
-    'asym_fcj_2',
+    'broad_lorentz_z',
+    'asym_fcj_sl',
+    'asym_fcj_dl',
 )
 EXTINCTION = (
     'domain_radius',
@@ -184,14 +185,20 @@ def fixed_declaration(key, letter):
 
 
 def owned_experiment_shape(experiment, bind):
-    # The independent profile schema also owns aliases to peak coefficients.
-    peak_fields = {field for fields in PROFILES.values() for field in fields}
+    # The historical declarations supply the field inventory for both current owners.
+    renamed = {'asym_fcj_1': 'asym_fcj_sl', 'asym_fcj_2': 'asym_fcj_dl'}
+    peak_fields = {
+        renamed.get(field, field.replace('asym_beba_', 'asym_bb_'))
+        for fields in PROFILES.values()
+        for field in fields
+    }
     if experiment.experiment_type.beam_mode.name == 'CONSTANT_WAVELENGTH':
         peak_fields.update(CWL_PEAK)
     for field in sorted(peak_fields):
-        parameter = getattr(experiment.peak, field, None)
+        category = 'peak_profile' if field.startswith('mixing_eta_') else 'instrument_profile'
+        parameter = getattr(getattr(experiment, category), field, None)
         if parameter is not None:
-            bind(f'{experiment.name}.peak.{field}', parameter)
+            bind(f'{experiment.name}.{category}.{field}', parameter)
     links = list(experiment.linked_structures)
     assert len({row.structure_id for row in links}) == len(links), (
         'Linked-scale rows retain unique ids within their actual bank'

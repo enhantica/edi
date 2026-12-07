@@ -43,7 +43,32 @@ def parameter(project, bank, path):
         return experiment.linked_structures['phase'].scale
     if path == 'background.1.intensity':
         return experiment.background[0].intensity
-    return experiment.peak.broad_gauss_w
+    assert path == 'instrument_profile.broad_gauss_w', (
+        'Each sharing fixture resolves the specific parameter it declares'
+    )
+    return experiment.instrument_profile.broad_gauss_w
+
+
+def replace_line(text, before, after):
+    """Replace one complete record in a staged project document."""
+    lines = text.splitlines(keepends=True)
+    matches = [index for index, line in enumerate(lines) if line.rstrip('\r\n') == before]
+    assert len(matches) == 1, f'The staged project must contain exactly one source cell {before}'
+    index = matches[0]
+    lines[index] = after + lines[index][len(before) :]
+    return ''.join(lines)
+
+
+def set_cubic_widths(experiment, w):
+    text = experiment.read_text()
+    for field, before, after in (
+        ('u', '0.1()', '0.12'),
+        ('v', '-0.02()', '-0.03'),
+        ('w', '0.17()', w),
+    ):
+        tag = f'_peak.broad_gauss_{field}'
+        text = replace_line(text, f'{tag} {before}', f'{tag} {after}')
+    experiment.write_text(text)
 
 
 def append_shared(root, names):

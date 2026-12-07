@@ -509,7 +509,7 @@ def test_materialized_stop_keeps_actual_cwl_profile_and_refuses_its_removal(tmp_
     assert scalars(text, '_experiment_type.')['_experiment_type.beam_mode'] == (
         'constant wavelength'
     ), 'The independently declared original CWL beam is retained rather than retagged'
-    assert scalars(text, '_peak.')['_peak_profile.function'] == 'cwl_tch_pseudo_voigt', (
+    assert scalars(text, '_peak_profile.')['_peak_profile.function'] == 'cwl_tch_pseudo_voigt', (
         'The actual saved profile must survive the synthetic background/data replacement'
     )
     assert edi.Project.load(str(target)) is not None, (

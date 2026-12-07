@@ -26,7 +26,10 @@ CASES = {
         'bank.phase.march_r',
         'bank.phase.march_random_fract',
     ),
-    'profile-switch': ('bank.peak.broad_lorentz_x', 'bank.peak.broad_lorentz_y'),
+    'profile-switch': (
+        'bank.instrument_profile.broad_lorentz_x',
+        'bank.instrument_profile.broad_lorentz_y',
+    ),
 }
 
 
@@ -138,7 +141,16 @@ def remove_live_row(project, kind, structure='phase'):
     elif kind == 'texture-remove':
         project.experiment.preferred_orientation.remove(structure)
     elif kind == 'profile-switch':
-        project.experiment.peak.type = 'cwl-gaussian'
+        profile = project.experiment.instrument_profile
+        assert profile.broad_lorentz_x is not None and profile.broad_lorentz_y is not None, (
+            'The correlation history starts with both live Lorentzian parameters'
+        )
+        project.experiment.peak_profile.function = 'cwl_gaussian'
+        profile = project.experiment.instrument_profile
+        assert all(
+            getattr(profile, field, None) is None
+            for field in ('broad_lorentz_x', 'broad_lorentz_y')
+        ), 'The Gaussian switch removes both live Lorentzian parameters'
 
 
 def frozen_loop(namespace):

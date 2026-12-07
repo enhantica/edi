@@ -12,6 +12,7 @@ import pytest
 
 from tests.fixtures.magnetic_pnma import commensurate, reference
 from tests.fixtures.native_process import native_executable
+from tests.fixtures.parametric_series.cases import replace_line
 from tests.fixtures.scan_csv import (
     CONDITION_COLUMNS,
     COSIO_AGREEMENT_COLUMNS,
@@ -64,22 +65,14 @@ def scan(root, bad=None):
     )
     experiment = (reference.ROOT / 'compound-experiment.edi').read_text()
     experiment = experiment.split('loop_\n_data.two_theta')[0]
-    experiment = (
-        experiment
-        .replace('_instrument.setup_wavelength 1.87', '_instrument.setup_wavelength 1.54')
-        .replace(
-            '_instrument.calib_twotheta_offset 0.29433', '_instrument.calib_twotheta_offset 0'
-        )
-        .replace(
-            '_instrument_profile.broad_gauss_u 0.273213', '_instrument_profile.broad_gauss_u 0'
-        )
-        .replace(
-            '_instrument_profile.broad_gauss_v -0.587787', '_instrument_profile.broad_gauss_v 0'
-        )
-        .replace(
-            '_instrument_profile.broad_gauss_w 0.410988', '_instrument_profile.broad_gauss_w .04'
-        )
-    )
+    for before, after in (
+        ('_instrument.setup_wavelength 1.87', '_instrument.setup_wavelength 1.54'),
+        ('_instrument.calib_twotheta_offset 0.29433', '_instrument.calib_twotheta_offset 0'),
+        ('_peak.broad_gauss_u 0.273213', '_peak.broad_gauss_u 0'),
+        ('_peak.broad_gauss_v -0.587787', '_peak.broad_gauss_v 0'),
+        ('_peak.broad_gauss_w 0.410988', '_peak.broad_gauss_w .04'),
+    ):
+        experiment = replace_line(experiment, before, after)
     points = ''.join(f'{54.5 + i * 0.05:.8f} {2 + i * 0.01:.8f} 1\n' for i in range(21))
     reference.project(
         root,

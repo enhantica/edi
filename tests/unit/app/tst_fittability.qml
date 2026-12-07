@@ -112,7 +112,10 @@ TestCase {
             const source = Probe.repoUrl("docs/user/cli/pd-neut-tof_diamond-dream_basic/project");
             const copy = SettingsProof.copyProject(source);
             const file = "experiments/dream.edi";
-            const text = SettingsProof.text(copy, file).replace("_peak_profile.function tof_jorgensen", "_peak_profile.function " + profile);
+            const sourceText = SettingsProof.text(copy, file);
+            const selector = /^_peak_profile\.function tof_jorgensen$/gm;
+            compare((sourceText.match(selector) || []).length, 1, "The TOF inventory source has one Jorgensen selector");
+            const text = sourceText.replace(selector, "_peak_profile.function " + profile);
             verify(SettingsProof.write(copy, file, text), "The TOF inventory witness changes only its declared profile");
             group.destroy();
             const table = open(copy);

@@ -107,13 +107,13 @@ def test_main_saved_bytes_regression_pin(tmp_path, case, rule):
             source=ROOT / case,
         )
         saved = native_edi_bytes((tmp_path / 'saved/experiments/dream.edi').read_bytes())
-        fixed = b'_peak.broad_lorentz_gamma_1 0.1\n'
+        fixed = b'_instrument_profile.broad_lorentz_gamma_1 0.1\n'
         assert saved.count(fixed) == 1, (
             'The saved unsupported Lorentzian coefficient has exactly one fixed spelling'
         )
         # Restore only the historical flag in memory to compare every other saved byte to main.
         actual['experiments/dream.edi'] = prior_digest(
-            saved.replace(fixed, b'_peak.broad_lorentz_gamma_1 0.1()\n'),
+            saved.replace(fixed, b'_instrument_profile.broad_lorentz_gamma_1 0.1()\n'),
             REFERENCE['projects'][case][rule]['experiments/dream.edi'],
             name='experiments/dream.edi',
         )

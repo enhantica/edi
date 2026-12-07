@@ -48,7 +48,7 @@ SCAN_FREE_PARAMETER_NAMES = {
     ),
     *(f'cosio.atom_site.O3.{field}' for field in ('fract_x', 'fract_y', 'fract_z', 'adp_iso')),
     *(
-        f'd20.peak.{field}'
+        f'd20.instrument_profile.{field}'
         for field in ('broad_gauss_u', 'broad_gauss_v', 'broad_gauss_w', 'broad_lorentz_y')
     ),
     'd20.instrument.calib_twotheta_offset',
@@ -851,18 +851,7 @@ def authored_batch_scan(target, *, mode, count):
     fixture = Path(cases.__file__).parent / 'cubic'
     shutil.copytree(fixture, target)
     experiment = target / 'experiments/0_zeta.edi'
-    fixed = (
-        experiment
-        .read_text()
-        .replace('_peak.broad_gauss_u 0.1()', '_instrument_profile.broad_gauss_u 0.12')
-        .replace('_peak.broad_gauss_v -0.02()', '_instrument_profile.broad_gauss_v -0.03')
-        .replace('_peak.broad_gauss_w 0.17()', '_instrument_profile.broad_gauss_w 0.15')
-    )
-    if mode == 'joint':
-        fixed = fixed.replace(
-            '_peak.broad_gauss_w 0.15', '_instrument_profile.broad_gauss_w 0.26()'
-        )
-    experiment.write_text(fixed)
+    cases.set_cubic_widths(experiment, '0.26()' if mode == 'joint' else '0.15')
     model = target / 'structures/phase.edi'
     model.write_text(model.read_text().replace('()', ''))
     analysis = target / 'analysis/analysis.edi'
@@ -952,8 +941,8 @@ def test_joint_fit_projects_the_actual_iterate_slice_for_the_selected_bank(
     sharing.append_shared(root, ['zeta.instrument_profile.broad_gauss_w'])
     experiment = root / 'experiments/0_zeta.edi'
     experiment.write_text(
-        experiment.read_text().replace(
-            '_peak.broad_gauss_w 0.15', '_instrument_profile.broad_gauss_w 0.17()'
+        sharing.replace_line(
+            experiment.read_text(), '_peak.broad_gauss_w 0.15', '_peak.broad_gauss_w 0.17()'
         )
     )
     if axis == 'd-constant':
@@ -961,8 +950,7 @@ def test_joint_fit_projects_the_actual_iterate_slice_for_the_selected_bank(
         later = root / 'experiments/1_alpha.edi'
         scale = f'phase {cases.SCALES[0][1]}'
         text = later.read_text()
-        assert scale + '()' in text, 'The later bank declares a positive free scale'
-        later.write_text(text.replace(scale + '()', scale))
+        later.write_text(sharing.replace_line(text, scale + '()', scale))
         for path in (root / 'scan').glob('*_b1.xy'):
             triples = (row.split() for row in path.read_text().splitlines())
             path.write_text(''.join(f'{x} 30.75 {sigma}\n' for x, _, sigma in triples))
