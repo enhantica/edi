@@ -125,8 +125,12 @@ public:
             return "Normal Qt fallback must draw the uncovered character from the alternate face";
         }
         for (const auto& run : actual.glyphRuns()) {
-            if (fingerprint(run.rawFont()) != fingerprint(packaged))
-                return "The design font used a different face while shaping uncovered text";
+            const auto used = run.rawFont();
+            if (fingerprint(used) != fingerprint(packaged)) {
+                return QString("Text requesting %1 (%2) drew with %3 (%4), expected %5")
+                    .arg(selected.family(), selected.styleName(), used.familyName(),
+                         used.styleName(), facePath);
+            }
         }
         const auto missingRuns = actual.glyphRuns(missingAt, 1);
         if (missingRuns.size() != 1 || missingRuns.constFirst().glyphIndexes() != QList<quint32>{0})
