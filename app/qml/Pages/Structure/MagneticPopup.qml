@@ -523,7 +523,7 @@ AppDialog {
                                     popup.extraArms = [];
                                     popup.invalidateGraph();
                                 }
-                                onEditingFinished: popup.find()
+                                onAccepted: popup.find()
                             }
                         }
                     }
