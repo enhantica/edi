@@ -4420,10 +4420,7 @@ PlainDataRows read_nexus_pattern(const std::string& path, BeamModeEnum beam_mode
             // group by its own name, so two banks never share an experiment name.
             std::set<std::string> taken;
             const auto bank_of = [&path, &taken](const nexus::Layout& layout) {
-                const std::size_t second = layout.signal.find('/', 1);
-                const std::size_t third = second == std::string::npos ? second : layout.signal.find('/', second + 1);
-                if (third == std::string::npos) throw std::invalid_argument(layout.signal + " is not /<entry>/<data>/<signal>");
-                std::string group = layout.signal.substr(second + 1, third - second - 1);
+                std::string group = nexus::signal_place(layout.signal).data;
                 constexpr std::string_view reduced = "data_bank";
                 if (group.size() > reduced.size() && group.compare(0, reduced.size(), reduced) == 0)
                     group.erase(0, std::string_view("data_").size());
@@ -4594,7 +4591,10 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
             instrument.setup_wavelength->placeholder = false;  // the file supplied it
         }
         if (preset.d_to_tof_offset) instrument.calib_d_to_tof_offset.value = *preset.d_to_tof_offset;
-        if (preset.d_to_tof_linear) instrument.calib_d_to_tof_linear.value = *preset.d_to_tof_linear;
+        if (preset.d_to_tof_linear) {
+            instrument.calib_d_to_tof_linear.value = *preset.d_to_tof_linear;
+            instrument.calib_d_to_tof_linear.placeholder = false;  // the file supplied it
+        }
         if (preset.d_to_tof_quadratic) instrument.calib_d_to_tof_quadratic.value = *preset.d_to_tof_quadratic;
         if (preset.d_to_tof_reciprocal) instrument.calib_d_to_tof_reciprocal.value = *preset.d_to_tof_reciprocal;
         if (preset.twotheta_bank) instrument.setup_twotheta_bank.value = *preset.twotheta_bank;

@@ -151,6 +151,15 @@ std::size_t point_index(const Layout& layout, const std::string& key) {
     return index;
 }
 
+SignalPlace signal_place(const std::string& signal) {
+    // /<entry>[/<subentry>]/<data>/<signal>: the signal's group, and every group above it.
+    const std::size_t last = signal.rfind('/');
+    const std::size_t parent = last == std::string::npos || last == 0 ? std::string::npos : signal.rfind('/', last - 1);
+    if (parent == std::string::npos || parent == 0)
+        throw std::invalid_argument(signal + " is not /<entry>/<data>/<signal>");
+    return {signal.substr(0, parent), signal.substr(parent + 1, last - parent - 1)};
+}
+
 #ifdef EDI_HAS_HDF5
 
 bool available() { return true; }
@@ -241,12 +250,24 @@ std::string definition_of(const HighFive::Group& entry) {
 // NeXus class, read where plaid-xrd reads it.
 std::string entry_of(const HighFive::Group& root) {
     bool any = false;
+    std::vector<std::string> entries;
     for (const std::string& name : root.listObjectNames()) {
         if (root.getObjectType(name) != HighFive::ObjectType::Group) continue;
         const HighFive::Group group = root.getGroup(name);
         if (group_attribute(group, "NX_class") != "NXentry") continue;
         any = true;
         if (definition_of(group) == "nxazint1d") return name;
+        entries.push_back(name);
+    }
+    // A multichannel file declares its NXazint1d in an NXsubentry of its entry: the path to it, entry/subentry.
+    for (const std::string& name : entries) {
+        const HighFive::Group group = root.getGroup(name);
+        for (const std::string& sub : group.listObjectNames()) {
+            if (group.getObjectType(sub) != HighFive::ObjectType::Group) continue;
+            const HighFive::Group subentry = group.getGroup(sub);
+            if (group_attribute(subentry, "NX_class") == "NXsubentry" && definition_of(subentry) == "nxazint1d")
+                return name + "/" + sub;
+        }
     }
     if (!any && root.exist("entry") && root.getObjectType("entry") == HighFive::ObjectType::Group) {
         const HighFive::Group entry = root.getGroup("entry");
@@ -334,8 +355,10 @@ static std::size_t signal_rank(const std::string& path, const std::string& name)
             const HighFive::Group root = file.getGroup("/");
             const HighFive::Group group = root.getGroup(entry_of(root)).getGroup(name);
             const std::string signal = group_attribute(group, "signal");
+            // An NXdata group names its signal: one that does not is not left out quietly, since it may be a bank.
             if (signal.empty() || !group.exist(signal) || group.getObjectType(signal) != HighFive::ObjectType::Dataset)
-                return std::size_t{0};
+                throw std::invalid_argument(path + ": the NXdata group " + name +
+                                            " names no signal dataset it holds, so its pattern cannot be read");
             return group.getDataSet(signal).getDimensions().size();
         } catch (const HighFive::Exception& error) {
             throw std::invalid_argument(path + " could not be read as HDF5: " + error.what());
@@ -453,9 +476,28 @@ static Layout read_layout(const std::string& path, const std::string& wanted = {
             if (axis.empty() || axis == "." || !data_group.exist(axis))
                 throw std::invalid_argument(
                     base + " names no x axis for its signal (its `axes` attribute)");
-            Layout found = pattern_in(data_group, base, signal, axis, "", {"errors", signal + "_errors"});
+            // NXazint1d names the signal's own errors <signal>_errors; a generic group may hold `errors`.
+            Layout found = pattern_in(data_group, base, signal, axis, "",
+                                      azint ? std::vector<std::string>{signal + "_errors", "errors"}
+                                            : std::vector<std::string>{"errors", signal + "_errors"});
             if (azint) {
                 found.key_prefix = plaid_prefix(path);
+                // Whether I was divided by `norm` (NXazint1d's required normalization_applied); a file that does not
+                // say is read as normalized, as azint writes by default.
+                if (has_dataset(entry_group, "normalization_applied")) {
+                    // h5py writes a boolean as HDF5's FALSE/TRUE enum, which HighFive reads as bool; others an
+                    // integer.
+                    const HighFive::DataSet flag = entry_group.getDataSet("normalization_applied");
+                    try {
+                        found.normalized = flag.read<bool>();
+                    } catch (const HighFive::Exception&) {
+                        try {
+                            found.normalized = flag.read<int>() != 0;
+                        } catch (const HighFive::Exception&) {
+                            throw std::invalid_argument("/" + entry + "/normalization_applied is not a boolean");
+                        }
+                    }
+                }
                 // azint divides each bin by the pixels it collected (`norm`); a bin no pixel reached holds nothing.
                 if (has_dataset(data_group, "norm")) {
                     const std::vector<std::size_t> norm = dimensions(data_group.getDataSet("norm"));
@@ -515,17 +557,26 @@ std::optional<double> scalar_field(const HighFive::Group& group, const std::stri
 }  // namespace
 
 static Metadata read_metadata(const std::string& path, const Layout& layout) {
-    // The entry and the NXdata come from the signal's path: /<entry>/<data>/<signal>.
-    const std::size_t second = layout.signal.find('/', 1);
-    const std::size_t third = second == std::string::npos ? second : layout.signal.find('/', second + 1);
-    if (third == std::string::npos) throw std::invalid_argument(layout.signal + " is not /<entry>/<data>/<signal>");
-    const std::string entry = layout.signal.substr(0, second);
-    const std::string data = layout.signal.substr(second + 1, third - second - 1);
+    // The entry and the NXdata come from the signal's path; an NXsubentry's instrument is its own, else its entry's.
+    const SignalPlace place = signal_place(layout.signal);
+    const std::string& data = place.data;
+    std::vector<std::string> entries{place.entry};
+    for (std::size_t at = place.entry.rfind('/'); at != std::string::npos && at > 0; at = place.entry.rfind('/', at - 1))
+        entries.push_back(place.entry.substr(0, at));
     return Worker::instance().run([&] {
         try {
             const HighFive::SilenceHDF5 quiet(block_driver_for(path) >= 0);
             const HighFive::File file = open_read(path);
             Metadata found;
+            const auto group_at = [&file](const std::string& at) {
+                return file.exist(at) && file.getObjectType(at) == HighFive::ObjectType::Group;
+            };
+            std::string entry = entries.front();
+            for (const std::string& each : entries)
+                if (group_at(each + "/instrument")) {
+                    entry = each;
+                    break;
+                }
             const std::string mono = entry + "/instrument/monochromator";
             if (file.exist(mono) && file.getObjectType(mono) == HighFive::ObjectType::Group) {
                 const HighFive::Group group = file.getGroup(mono);
@@ -673,26 +724,25 @@ Layout layout(const std::string& path) {
 
 std::vector<Layout> bank_layouts(const std::string& path) {
     const std::vector<std::string> names = with_blocks(path, [&] { return read_bank_names(path); });
-    // A file of several banks holds two or more NXdata groups of one pattern each on the same time-of-flight, d or Q
-    // axis as the entry's own pattern: each is a bank (a constant-wavelength file reads its one pattern). A series or a detector image beside them is not a bank, and a group whose
-    // signal is one pattern but cannot be read as one refuses the file rather than being left out.
+    // A file of several banks holds two or more NXdata groups of one pattern each on a time-of-flight, d or Q axis:
+    // each is a bank. A file whose own pattern is on 2θ is a constant-wavelength file and reads that one pattern. A
+    // series or a detector image beside the banks is not a bank, and a group that names no signal, or whose signal
+    // is one pattern but cannot be read as one, refuses the file rather than being left out.
     if (names.size() < 2) return {layout(path)};
+    try {
+        if (layout(path).kind == Axis::TwoTheta) return {layout(path)};
+    } catch (const std::invalid_argument&) {
+        // The entry names no default pattern of its own: its groups decide.
+    }
     std::vector<Layout> patterns;
     for (const std::string& name : names) {
         if (with_blocks(path, [&] { return signal_rank(path, name); }) != 1) continue;
         patterns.push_back(with_blocks(path, [&] { return read_layout(path, name); }));
     }
-    // The banks' axis is the entry's own pattern's, or the first pattern's when the entry names none of them.
-    std::optional<Axis> kind;
-    try {
-        kind = layout(path).kind;
-    } catch (const std::invalid_argument&) {
-        if (!patterns.empty()) kind = patterns.front().kind;
-    }
+    // Every one is converted with its own calibration, after which group is a bank has been decided here.
     std::vector<Layout> layouts;
-    if (kind && *kind != Axis::TwoTheta)
-        for (Layout& pattern : patterns)
-            if (pattern.kind == *kind) layouts.push_back(std::move(pattern));
+    for (Layout& pattern : patterns)
+        if (pattern.kind != Axis::TwoTheta) layouts.push_back(std::move(pattern));
     if (layouts.size() < 2) return {layout(path)};
     return layouts;
 }
@@ -762,7 +812,7 @@ Rows read_rows(const std::string& path, const Layout& layout, std::size_t point)
         if (!block->norm.empty()) {
             const double norm = block->norm[one_norm ? i : at + i];
             if (!(norm > 0.0)) continue;  // no pixel reached this bin
-            sigma = std::sqrt(std::max(y, 0.0) / norm);
+            sigma = std::sqrt(layout.normalized ? std::max(y, 0.0) / norm : std::max(y, 0.0));
         }
         rows.x.push_back(block->x[i]);
         rows.y.push_back(y);

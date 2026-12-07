@@ -63,6 +63,9 @@ struct Layout {
     bool edges = false;  // the axis holds bin edges: one value more than the signal's row
     std::string norm;    // an azint file's `norm` beside the signal (pixels per bin), empty when not used
     std::string key_prefix;  // a DanMAX series names its points `<prefix><index>`; empty: zero-padded indices
+    // An azint file's intensities are divided by `norm` (its entry's normalization_applied; true when it does not say),
+    // so a bin's σ derived from them is √(I / norm), else √I.
+    bool normalized = true;
     std::size_t points() const { return shape.size() == 2 ? shape[0] : 1; }
 };
 
@@ -76,7 +79,7 @@ struct Rows {
 
 /// Find the pattern of a NeXus file: its `NXentry` (one whose `definition` is `NXazint1d`, else the root's
 /// `default`, else the only one), its `NXdata` (the entry's `default`, else the only one), that group's `signal` and
-/// `axes` attributes (the last axis is x), the errors (`errors` or `<signal>_errors`) and the axis' units. Bin edges
+/// `axes` attributes (the last axis is x), the errors (`<signal>_errors` or `errors` for an `NXazint1d` entry, else `errors` or `<signal>_errors`) and the axis' units. Bin edges
 /// become centres. An `NXazint1d` entry also gives its `norm` and names its points as plaid-xrd exports them,
 /// `<file name without extension>_<index>`. Without one, DanMAX's older files are read where plaid-xrd reads them:
 /// `<entry>/data1d` (`I`, `2th` or `q`, `I_error`) and `<entry>/dataxrd1d` (`xrd`, `tth` or `q`, `xrd_error`), a 2θ
@@ -90,10 +93,12 @@ std::vector<Layout> bank_layouts(const std::string& path);
 
 /// The pattern of a 1-D signal, or row `point` of a 2-D one (its key: `point_key`). A series is read a whole HDF5 chunk
 /// at a time, the chunk holding the point, and the last chunks read are kept for the next points. Without errors, an azint pattern's σ is √(I / norm)
-/// and its bins of norm 0, which no pixel reached, are left out. Throws std::invalid_argument for a point out of range.
+/// (√I when the file says its intensities were not normalized) and its bins of norm 0, which no pixel reached, are
+/// left out. Throws std::invalid_argument for a point out of range.
 Rows read_rows(const std::string& path, const Layout& layout, std::size_t point = 0);
 
-/// What a NeXus file says of its instrument, each value in edi's unit and only when the file gives it:
+/// What a NeXus file says of its instrument, each value in edi's unit and only when the file gives it, under the
+/// signal's entry or, for an NXsubentry without an instrument, its entry's:
 /// `/<entry>/instrument/monochromator/wavelength` in Å, else that group's `energy` (keV or eV) as a wavelength; for a
 /// pattern in an NXdata named `data_bank<k>`,
 /// the NXdetector `/<entry>/instrument/bank<k>`'s `difc` (µs/Å), `difa` (µs/Å²), `tzero` (µs) and
@@ -104,6 +109,13 @@ struct Metadata {
     std::optional<double> difc, difa, tzero, polar_angle;
 };
 Metadata metadata(const std::string& path, const Layout& layout);
+/// Where a layout's signal lies: its NXdata group's name and the path of the entry above it, `/<entry>` or
+/// `/<entry>/<subentry>`. Throws std::invalid_argument for a path that is not `/<entry>/<data>/<signal>` or deeper.
+struct SignalPlace {
+    std::string entry;
+    std::string data;
+};
+SignalPlace signal_place(const std::string& signal);
 /// The key of point `index` in a series of `count` points: the index zero-padded to the digits of
 /// `count - 1`.
 std::string point_key(std::size_t index, std::size_t count);
