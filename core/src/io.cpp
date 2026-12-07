@@ -3240,13 +3240,13 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
     return experiment;
 }
 
-// The Ikeda-Carpenter domain, by crysta's rule: the rate times, the widths and slow time over the
-// fast time and the storage, over the experiment's own time-of-flight grid when it has one, else
-// beta_0 alone (and alpha_0 when alpha_1 is 0). Run where an experiment is read and again once its
-// linked data file is, and on every imported project.
+// By crysta's rules: every time-of-flight calibration must grow with d, for the bank and each special
+// reflection row, with both grid ends on that branch; and the Ikeda-Carpenter domain: the rate times,
+// the widths and slow time over the fast time and the storage, over the experiment's own grid when it
+// has one, else beta_0 alone (and alpha_0 when alpha_1 is 0). Run where an experiment is read and
+// again once its linked data file is, and on every imported project.
 static void refuse_ikeda_carpenter_rate_times(const BraggPdExperiment& experiment, const std::string& where) {
-    if (experiment.effective_beam_mode() != BeamModeEnum::TIME_OF_FLIGHT ||
-        experiment.peak.type.value_or("") != kPeakTofIkedaCarpenter)
+    if (experiment.effective_beam_mode() != BeamModeEnum::TIME_OF_FLIGHT)
         return;
     // Known once the grid is embedded, generated or read from the linked file; a supplied grid whose
     // ends have no d under the calibration is refused, never taken as not known.
@@ -3262,6 +3262,20 @@ static void refuse_ikeda_carpenter_rate_times(const BraggPdExperiment& experimen
     }
     const auto& peak = experiment.peak;
     const auto& instrument = experiment.instrument;
+    // Each special reflection is calculated with its own additions to the bank's terms.
+    std::vector<crysta::TofSpecialRow> specials;
+    for (const auto& row : experiment.special_reflections) {
+        specials.push_back({row->broad_gauss_sigma_0.value, row->broad_lorentz_gamma_0.value,
+                            row->calib_d_to_tof_offset.value, "[" + row->id.value() + "]"});
+    }
+    if (peak.type.value_or("") != kPeakTofIkedaCarpenter) {
+        if (const std::string calibration = crysta::tof_calibration_load_message(
+                instrument.calib_d_to_tof_offset.value, instrument.calib_d_to_tof_linear.value,
+                instrument.calib_d_to_tof_quadratic.value, grid_known, tof_min, tof_max, specials);
+            !calibration.empty())
+            throw IoError(where + ": experiment '" + experiment.name + "': " + calibration);
+        return;
+    }
     // crysta's 14 profile slots, kappa in the fourth (0 when unset, as crysta reads it).
     const double kappa = peak.storage_kappa.has_value() ? peak.storage_kappa->value : 0.0;
     const std::array<double, 14> slots{peak.rise_alpha_0.value,          peak.rise_alpha_1.value,
@@ -3271,12 +3285,6 @@ static void refuse_ikeda_carpenter_rate_times(const BraggPdExperiment& experimen
                                        peak.broad_gauss_strain.value,    peak.broad_lorentz_gamma_0.value,
                                        peak.broad_lorentz_gamma_1.value, peak.broad_lorentz_gamma_2.value,
                                        peak.broad_lorentz_size.value,    peak.broad_lorentz_strain.value};
-    // Each special reflection is calculated with its own additions to these terms.
-    std::vector<crysta::IkedaCarpenterSpecial> specials;
-    for (const auto& row : experiment.special_reflections) {
-        specials.push_back({row->broad_gauss_sigma_0.value, row->broad_lorentz_gamma_0.value,
-                            row->calib_d_to_tof_offset.value, "[" + row->id.value() + "]"});
-    }
     if (const std::string domain = crysta::ikeda_carpenter_load_message(
             slots, instrument.setup_twotheta_bank.value, instrument.calib_d_to_tof_offset.value,
             instrument.calib_d_to_tof_linear.value, instrument.calib_d_to_tof_quadratic.value, grid_known,
