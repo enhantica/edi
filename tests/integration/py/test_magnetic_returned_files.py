@@ -82,7 +82,7 @@ def test_edi_reads_published_gsas_moment_units_once(name, expected):
     moment = structure.atom_site_moment['Fe1']
     actual = tuple(getattr(moment, 'crystalaxis_' + axis).value for axis in 'xyz')
     assert actual[0] == expected[0], 'The published zero x moment stays exactly zero'
-    # crysta ADR-0092 §7 rounds fixed values to six significant digits.
+    # The writer rounds fixed values to six significant digits.
     # Both nonzero components have magnitude between one and ten Bohr magnetons.
     assert actual[1:] == pytest.approx(expected[1:], abs=5e-6, rel=0), (
         'Legacy GSAS moments scale once and modern moments retain their published units '
