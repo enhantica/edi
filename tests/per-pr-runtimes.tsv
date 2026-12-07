@@ -10,11 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-06T16:35:00Z
+# measured_utc = 2026-12-07T03:39:09Z
 #
-# Recorded from: measured test run (1 node(s) measured once, 197033 banked, 0 stale row(s) dropped)
-# Collected tests: 276100; with a reported duration: 94848
-# Module-scoped fixture costs recorded: 243
+# Recorded from: native CeB6 child setting replay
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -30,8 +28,8 @@
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 276119
-# inventory_cpp = 17
-# inventory_measured = 197043
+# inventory_cpp = 19
+# inventory_measured = 197045
 # inventory_unmeasured = 79093
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 94211
@@ -1431,6 +1429,8 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_web_control_geometry.py
 UNMEASURED:failed-in-this-run	tests/integration/app/test_web_control_geometry.py::test_visual_children_remain_discoverable_without_qobject_parentage
 0.684	tests/integration/cpp/test_assistant_sequence_stage_trace.cpp::Assistant native iterations retain free membership and the weighted stage objective
 0.556	tests/integration/cpp/test_assistant_sequence_stage_trace.cpp::Assistant reduced retry retains the previously accepted scale on the engine boundary
+0.392	tests/integration/cpp/test_ceb6_child_settings.cpp::CeB6 57.387 loads in its quarter-entry magnetic setting
+0.379	tests/integration/cpp/test_ceb6_child_settings.cpp::CeB6 62.450 loads in its quarter-entry magnetic setting
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::An invalid disabled second candidate row refuses the whole transaction
 0.034	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::The candidate transaction accepts three independently valid staged rows
 0.064	tests/integration/cpp/test_magnetic_legacy_editor.cpp::Regression pin preserves type I native and FullProf editor paths
