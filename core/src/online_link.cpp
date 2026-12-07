@@ -75,6 +75,24 @@ fs::path member_path(const std::string& digest, const std::string& name) {
     return entry_path(digest) / safe_relative_path(name);
 }
 
+// Makes `folder` inside the cache, then requires it and every folder above it up to the cache root to be a real
+// folder: a link put in place of the digest folder or one of its children is never written through.
+void make_cache_folder(const fs::path& folder) {
+    std::error_code ec;
+    fs::create_directories(folder, ec);
+    if (ec) throw std::invalid_argument("cannot create " + folder.string());
+    const fs::path root = fs::path(cache_root());
+    const fs::path relative = folder.lexically_relative(root);
+    if (relative.empty() || *relative.begin() == "..") throw std::invalid_argument(folder.string() + " is outside the cache");
+    fs::path at = root;
+    for (const fs::path& step : relative) {
+        at /= step;
+        const fs::file_status status = fs::symlink_status(at, ec);
+        if (ec || !fs::is_directory(status) || fs::is_symlink(status))
+            throw std::invalid_argument(at.string() + " in the data cache is not a folder");
+    }
+}
+
 void touch(const fs::path& folder) {
     std::error_code ec;
     fs::last_write_time(folder, fs::file_time_type::clock::now(), ec);
@@ -108,8 +126,22 @@ std::uint64_t folder_size(const fs::path& folder) {
     return total;
 }
 
+// The entries open projects read from, by owner (hold_cache_entries).
+std::mutex& held_lock() {
+    static std::mutex lock;
+    return lock;
+}
+std::map<const void*, std::set<std::string>>& held_entries() {
+    static std::map<const void*, std::set<std::string>> held;
+    return held;
+}
+
 bool kept(const std::string& name, const std::vector<std::string>& keep) {
-    return std::any_of(keep.begin(), keep.end(), [&](const std::string& digest) { return lower(digest) == name; });
+    if (std::any_of(keep.begin(), keep.end(), [&](const std::string& digest) { return lower(digest) == name; }))
+        return true;
+    const std::lock_guard guard(held_lock());
+    return std::any_of(held_entries().begin(), held_entries().end(),
+                       [&](const auto& owner) { return owner.second.count(name) != 0; });
 }
 
 std::string join_names(const std::vector<std::string>& names) {
@@ -381,17 +413,14 @@ std::optional<std::string> cached_file(const std::string& digest, const std::str
 
 std::string staging_file(const std::string& digest, const std::string& name) {
     const fs::path target = member_path(digest, name);
-    std::error_code ec;
-    fs::create_directories(target.parent_path(), ec);
-    if (ec) throw std::invalid_argument("cannot create " + target.parent_path().string());
+    make_cache_folder(target.parent_path());
     return (target.parent_path() / ("." + target.filename().string() + "." + private_suffix() + ".partial")).string();
 }
 
 std::string block_copy(const std::string& digest, const std::string& name, std::uint64_t size) {
     const fs::path target = member_path(digest, name);
     std::error_code ec;
-    fs::create_directories(target.parent_path(), ec);
-    if (ec) throw std::invalid_argument("cannot create " + target.parent_path().string());
+    make_cache_folder(target.parent_path());
     // A hidden name, so no reader takes it for the checked whole file; the extension stays, so it reads as HDF5.
     const fs::path copy = target.parent_path() / (".blocks-" + target.filename().string());
     const fs::file_status status = fs::symlink_status(copy, ec);
@@ -472,7 +501,11 @@ std::optional<std::string> adopt_legacy(const std::string& sha256, const std::st
         return std::nullopt;
     }
     const fs::path target = member_path(sha256, name);
-    fs::create_directories(target.parent_path(), ec);
+    try {
+        make_cache_folder(target.parent_path());
+    } catch (const std::invalid_argument&) {
+        return std::nullopt;
+    }
     fs::rename(legacy, target, ec);
     if (ec) return std::nullopt;
     touch(target.parent_path());
@@ -483,6 +516,18 @@ std::uint64_t cache_size() {
     const std::string root = cache_root();
     if (root.empty()) return 0;
     return folder_size(fs::path(root) / "data");
+}
+
+void hold_cache_entries(const void* owner, const std::vector<std::string>& digests) {
+    std::set<std::string> held;
+    for (const std::string& digest : digests)
+        if (is_digest(digest)) held.insert(lower(digest));
+    const std::lock_guard guard(held_lock());
+    if (held.empty()) {
+        held_entries().erase(owner);
+    } else {
+        held_entries()[owner] = std::move(held);
+    }
 }
 
 std::uint64_t evict(std::uint64_t limit, const std::vector<std::string>& keep) {
@@ -673,8 +718,7 @@ std::string prepare_files(const DataLink& link, std::vector<ListedFile> members,
                                     std::to_string(link.file_count) + " the link records");
     const fs::path folder = entry_path(link.digest);
     std::error_code ec;
-    fs::create_directories(folder, ec);
-    if (ec) throw std::invalid_argument("cannot create " + folder.string());
+    make_cache_folder(folder);
 
     std::set<std::string> names;
     for (const auto& member : members) names.insert(member.name);
