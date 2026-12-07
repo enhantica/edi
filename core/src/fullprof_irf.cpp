@@ -435,11 +435,42 @@ Bank cw_bank(const Source& file, const std::vector<Record>& records, int res) {
 
 // ---- time of flight, Res=5 and 6 ---------------------------------------------------------------------------------
 
+// Two dialects share the LIST_SIG_GAM_ALF_BET_SHIFT record and differ in its first coordinate. FullProf's own look-up
+// file states its profile (`NPROF 9`, "To be used with function NPROF=9 in FullProf (Res=5)") and lists d in Å.
+// CrysFML's IRF_TOF_Type lists TOF in µs; its writer (Write_IRF) heads the list with N_POINTS and never writes
+// NPROF, which its reader does not read. The table is typed with its axis, and only a d table becomes a bank.
+enum class TableAxis { d_spacing, time_of_flight, unstated };
+
+struct LookupTable {
+    TableAxis axis = TableAxis::unstated;
+    std::size_t marked_at = 0;  // the line of the record that named the axis
+    std::vector<Row> rows;
+    bool empty() const { return rows.empty(); }
+};
+
+// The table's axis from the bank's own records: NPROF is FullProf's, N_POINTS CrysFML's writer's.
+LookupTable lookup_axis(const Source& file, const std::vector<Record>& records, std::size_t from, std::size_t to) {
+    std::optional<std::size_t> nprof, n_points;
+    for (std::size_t r = from; r < to && !ends(file, records[r]); ++r) {
+        if (records[r].is("nprof") && !nprof) nprof = records[r].line;
+        if (records[r].is("n_points") && !n_points) n_points = records[r].line;
+    }
+    if (nprof && n_points) {
+        file.fail("the bank has FullProf's NPROF and CrysFML's N_POINTS: its look-up table is by d or by time of flight, "
+                  "not both",
+                  *n_points);
+    }
+    LookupTable table;
+    if (nprof) table = {TableAxis::d_spacing, *nprof, {}};
+    if (n_points) table = {TableAxis::time_of_flight, *n_points, {}};
+    return table;
+}
+
 Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_t from, std::size_t to, int res) {
     Bank bank;
     std::optional<Row> d2tof, d2tot, sigma, gamma, alfbe, alfbt;
     std::optional<double> twoth;
-    std::vector<Row> table;
+    LookupTable table = lookup_axis(file, records, from, to);
     bool listing = false, listed = false, interrupted = false;
     std::optional<double> points;
     const std::size_t first_line = from < records.size() ? records[from].line : 0;
@@ -457,16 +488,6 @@ Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_
         if (!whole) file.fail(what + " '" + record.values.spelled[0] + "' is not a whole number", i);
         points = double(*whole);
     };
-    // Two dialects share the LIST record: FullProf's look-up table lists its knots by d (Å), CrysFML's (its
-    // IRF_TOF_Type, which its writer heads with N_POINTS) by time of flight (µs). edi's table is by d, and a µs knot
-    // read as Å would place every width at the wrong peak, so CrysFML's table is refused before any row is read.
-    for (std::size_t r = from; r < to && !ends(file, records[r]); ++r) {
-        if (records[r].is("n_points")) {
-            file.fail("N_POINTS heads CrysFML's look-up table, whose knots are times of flight (µs); edi reads "
-                      "FullProf's, by d",
-                      records[r].line);
-        }
-    }
     std::set<std::string> given;
     for (std::size_t r = from; r < to; ++r) {
         const Record& record = records[r];
@@ -477,8 +498,8 @@ Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_
             const Row& values = numbers(file, record);
             if (listing) {
                 if (values.size() != 6) file.fail("a look-up row is d, σ², γ, α, β, shift", i);
-                if (!table.empty() && values[0] <= table.back()[0]) file.fail("the look-up table is not in d order", i);
-                table.push_back(values);
+                if (!table.empty() && values[0] <= table.rows.back()[0]) file.fail("the look-up table is not in d order", i);
+                table.rows.push_back(values);
             }
             // Rows outside a LIST are FullProf's own report of the shape parameters (TOF_irf_ShapePar.irf); not read.
             continue;
@@ -497,6 +518,14 @@ Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_
             list_line = i;
             if (record.words.size() > 1) file.fail("LIST_SIG_GAM_ALF_BET_SHIFT takes only its count", i);
             if (!record.words.empty()) count(record, "the look-up count");
+            continue;
+        }
+        // CrysFML's writer heads its table with N_POINTS, its count; the record marks the table's axis (lookup_axis).
+        if (record.is("n_points")) {
+            if (record.words.size() != 1 || !record.values.error.empty() || record.values.spelled.size() != 1 ||
+                !integer_word(record.values.spelled[0], Grammar::fortran)) {
+                file.fail("N_POINTS is the look-up table's count alone", i);
+            }
             continue;
         }
         // FullProf's generated look-up file states its count on a line of its own, after the rows.
@@ -555,8 +584,8 @@ Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_
                   "stated",
                   list_line);
     }
-    if (points && *points != double(table.size())) {
-        file.fail("the look-up table holds " + std::to_string(table.size()) + " rows, not its stated " + number(*points),
+    if (points && *points != double(table.rows.size())) {
+        file.fail("the look-up table holds " + std::to_string(table.rows.size()) + " rows, not its stated " + number(*points),
                   first_line);
     }
     if (!d2tof || !twoth || (res == 6 && (!d2tot || !alfbe || !alfbt))) {
@@ -628,12 +657,25 @@ Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_
         put("_peak.decay_beta_1", alfbe, 3);
     }
     if (!table.empty()) {
+        // Every axis is answered: only FullProf's d table is edi's.
+        switch (table.axis) {
+        case TableAxis::d_spacing:
+            break;
+        case TableAxis::time_of_flight:
+            file.fail("N_POINTS marks CrysFML's look-up table, whose knots are times of flight (µs); edi reads "
+                      "FullProf's, by d (NPROF)",
+                      table.marked_at);
+        case TableAxis::unstated:
+            file.fail("the look-up table's bank states neither NPROF (FullProf's table, by d) nor N_POINTS (CrysFML's, "
+                      "by time of flight), so its first column's axis is not known",
+                      list_line);
+        }
         bank.line("_peak.resolution_kind table");
         bank.line("loop_\n_peak_table.id\n_peak_table.d_spacing\n_peak_table.broad_gauss_variance\n"
                   "_peak_table.broad_lorentz_fwhm\n_peak_table.rise_alpha\n_peak_table.decay_beta\n_peak_table.centre_shift");
-        for (std::size_t k = 0; k < table.size(); ++k) {
+        for (std::size_t k = 0; k < table.rows.size(); ++k) {
             std::string row = std::to_string(k + 1);
-            for (double value : table[k]) row += " " + number(value);
+            for (double value : table.rows[k]) row += " " + number(value);
             bank.line(row);
         }
     }
