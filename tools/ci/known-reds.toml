@@ -3,7 +3,7 @@
 
 [[test]]
 nodeid = "tests/integration/app/test_sequential_pattern_drawing.py::test_current_scan_pattern_is_drawn_without_stale_curve_or_missing_fill[fills]"
-platforms = ["Linux", "macOS"]
+platforms = ["macOS"]
 owner = "slot B"
 reason = "The scan chart fails its axis, interpolation or reload check."
 expires = 2026-12-13
