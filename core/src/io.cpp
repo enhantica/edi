@@ -1657,6 +1657,8 @@ void group_legacy_isotropic(Project& project, const LegacyTerms& legacy) {
         const std::string key = datablock_key(experiment->name.value(), "experiment");
         // The lead phase first: its copies carry the older names, the others follow it.
         const LinkedStructure& lead = lead_link(*experiment);
+        const bool follower_only_jvd = &lead != experiment->linked_structures.front().get() &&
+                                       experiment->peak.type == "tof-jorgensen-von-dreele";
         std::vector<std::string> entries{datablock_key(lead.structure_id.value(), "structure")};
         for (const auto& link : experiment->linked_structures) {
             if (link.get() != &lead) entries.push_back(datablock_key(link->structure_id.value(), "structure"));
@@ -1746,6 +1748,20 @@ void group_legacy_isotropic(Project& project, const LegacyTerms& legacy) {
             const char* term = kTerms[t];
             if (!is_moved(term)) continue;
             const std::string name = copy(entries.front(), term);
+            if (follower_only_jvd && std::string_view(term).starts_with("broad_lorentz_") &&
+                !dependent.contains(term) &&
+                std::any_of(experiment->sample_broadening.begin(), experiment->sample_broadening.end(),
+                            [&](const auto& row) {
+                                return datablock_key(row->structure_id.value(), "structure") == entries.front() &&
+                                       ((*row).*members[t]).free.get();
+                            })) {
+                fail_domain(experiment->name.value(), "legacy-follower-width",
+                            std::string("cannot preserve the legacy fit for _peak.") + term +
+                                " when the first linked structure is disabled and '" +
+                                lead.structure_id.value() +
+                                "' is enabled. Enable the first link before migration, or declare the width "
+                                "per phase and fit it again.");
+            }
             // A term fixed at 0 in every phase and named by no alias changes nothing: no group is listed for it.
             const bool moves = std::any_of(experiment->sample_broadening.begin(), experiment->sample_broadening.end(),
                                            [&](const auto& row) {

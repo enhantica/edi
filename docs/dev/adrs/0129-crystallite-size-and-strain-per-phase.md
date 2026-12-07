@@ -50,7 +50,12 @@ terms, and its FullProf and GSAS-II imports folded anisotropic models away or re
    file saved before this change are read into each linked phase's row as one ADR-0116 shared
    group, so the fitted value is still one number. Such a group spans the phases of one
    experiment and its ties are built in every fit kind, not only in a joint fit. The old
-   parameter names read as the group's name.
+   parameter names read as the group's name. A legacy Jorgensen–Von Dreele fit with the
+   first linked phase disabled and a free experiment-level Lorentzian size or strain term
+   on a participating follower is refused at load. The historical fit can stop at a different
+   coefficient even with the same initial value and free set. The refusal names the term and
+   the participating phase. Enable the first link before migration, or declare the width per
+   phase and fit it again.
 6. **App.** The Experiment page's "Peak profile" group has the profile function, an "Instrument" section and a
    "Microstructure" section (owner, 2026-12-06), shown for every powder experiment that links a phase: a table with one
    row per linked phase, its structure's colour as Linked structures shows it, then Size model · Form · Strain model
