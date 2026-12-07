@@ -10,7 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-07T19:38:04Z
+# measured_utc = 2026-12-07T19:41:56Z
 #
 # Recorded from: Calibration transitions and CW table aperture replay
 # Collected tests: 299092; with a reported duration: 95678
@@ -3375,16 +3375,16 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_c34_t27_structure_geomet
 0.020	tests/integration/py/test_c34_t28_pr_artifact.py::test_qualified_archive_reader_refuses_substitution_without_fallback[package-osx-arm64]
 0.020	tests/integration/py/test_c34_t28_pr_artifact.py::test_qualified_archive_reader_refuses_substitution_without_fallback[version-linux-64]
 0.020	tests/integration/py/test_c34_t28_pr_artifact.py::test_qualified_archive_reader_refuses_substitution_without_fallback[version-osx-arm64]
-0.100	tests/integration/py/test_calibration_transitions.py::test_change_instrument_resolves_old_calibration_relations[cli-editing-cif-cw-displacement]
-0.120	tests/integration/py/test_calibration_transitions.py::test_change_instrument_resolves_old_calibration_relations[cli-editing-gsas.prm-bank-1]
+0.110	tests/integration/py/test_calibration_transitions.py::test_change_instrument_resolves_old_calibration_relations[cli-editing-cif-cw-displacement]
+0.100	tests/integration/py/test_calibration_transitions.py::test_change_instrument_resolves_old_calibration_relations[cli-editing-gsas.prm-bank-1]
 0.100	tests/integration/py/test_calibration_transitions.py::test_change_instrument_resolves_old_calibration_relations[cli-editing-instprm-bank-2]
-0.170	tests/integration/py/test_calibration_transitions.py::test_change_instrument_resolves_old_calibration_relations[cli-editing-irf-cw-preserves-receiver-shifts]
-0.090	tests/integration/py/test_calibration_transitions.py::test_change_instrument_resolves_old_calibration_relations[cli-editing-maud.par-bank-2]
+0.120	tests/integration/py/test_calibration_transitions.py::test_change_instrument_resolves_old_calibration_relations[cli-editing-irf-cw-preserves-receiver-shifts]
+0.100	tests/integration/py/test_calibration_transitions.py::test_change_instrument_resolves_old_calibration_relations[cli-editing-maud.par-bank-2]
 0.130	tests/integration/py/test_calibration_transitions.py::test_change_instrument_resolves_old_calibration_relations[cli-held-cif-cw-displacement]
-0.140	tests/integration/py/test_calibration_transitions.py::test_change_instrument_resolves_old_calibration_relations[cli-held-gsas.prm-bank-1]
+0.120	tests/integration/py/test_calibration_transitions.py::test_change_instrument_resolves_old_calibration_relations[cli-held-gsas.prm-bank-1]
 0.110	tests/integration/py/test_calibration_transitions.py::test_change_instrument_resolves_old_calibration_relations[cli-held-instprm-bank-2]
 0.120	tests/integration/py/test_calibration_transitions.py::test_change_instrument_resolves_old_calibration_relations[cli-held-irf-cw-preserves-receiver-shifts]
-0.130	tests/integration/py/test_calibration_transitions.py::test_change_instrument_resolves_old_calibration_relations[cli-held-maud.par-bank-2]
+0.110	tests/integration/py/test_calibration_transitions.py::test_change_instrument_resolves_old_calibration_relations[cli-held-maud.par-bank-2]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_calibration_transitions.py::test_change_instrument_resolves_old_calibration_relations[python-editing-cif-cw-displacement]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_calibration_transitions.py::test_change_instrument_resolves_old_calibration_relations[python-editing-gsas.prm-bank-1]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_calibration_transitions.py::test_change_instrument_resolves_old_calibration_relations[python-editing-instprm-bank-2]
@@ -3395,20 +3395,20 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_calibration_transitions.
 UNMEASURED:failed-in-this-run	tests/integration/py/test_calibration_transitions.py::test_change_instrument_resolves_old_calibration_relations[python-held-instprm-bank-2]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_calibration_transitions.py::test_change_instrument_resolves_old_calibration_relations[python-held-irf-cw-preserves-receiver-shifts]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_calibration_transitions.py::test_change_instrument_resolves_old_calibration_relations[python-held-maud.par-bank-2]
-0.100	tests/integration/py/test_calibration_transitions.py::test_crossover_export_keeps_or_names_thermal_offset[cif-cli]
+0.110	tests/integration/py/test_calibration_transitions.py::test_crossover_export_keeps_or_names_thermal_offset[cif-cli]
 0.060	tests/integration/py/test_calibration_transitions.py::test_crossover_export_keeps_or_names_thermal_offset[cif-python]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_calibration_transitions.py::test_crossover_export_keeps_or_names_thermal_offset[irf-cli]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_calibration_transitions.py::test_crossover_export_keeps_or_names_thermal_offset[irf-python]
-0.320	tests/integration/py/test_calibration_transitions.py::test_fullprof_pcr_calibration_handoff_and_exchange
-0.100	tests/integration/py/test_calibration_transitions.py::test_python_native_calibration_handoff_and_measurement_swap[editing-embedded]
+0.350	tests/integration/py/test_calibration_transitions.py::test_fullprof_pcr_calibration_handoff_and_exchange
+0.130	tests/integration/py/test_calibration_transitions.py::test_python_native_calibration_handoff_and_measurement_swap[editing-embedded]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_calibration_transitions.py::test_python_native_calibration_handoff_and_measurement_swap[editing-grid]
 0.120	tests/integration/py/test_calibration_transitions.py::test_python_native_calibration_handoff_and_measurement_swap[editing-linked]
-0.130	tests/integration/py/test_calibration_transitions.py::test_python_native_calibration_handoff_and_measurement_swap[held-embedded]
+0.140	tests/integration/py/test_calibration_transitions.py::test_python_native_calibration_handoff_and_measurement_swap[held-embedded]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_calibration_transitions.py::test_python_native_calibration_handoff_and_measurement_swap[held-grid]
-0.120	tests/integration/py/test_calibration_transitions.py::test_python_native_calibration_handoff_and_measurement_swap[held-linked]
-0.120	tests/integration/py/test_calibration_transitions.py::test_replacing_fullprof_correction_calibration_is_atomic[cli]
+0.130	tests/integration/py/test_calibration_transitions.py::test_python_native_calibration_handoff_and_measurement_swap[held-linked]
+0.110	tests/integration/py/test_calibration_transitions.py::test_replacing_fullprof_correction_calibration_is_atomic[cli]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_calibration_transitions.py::test_replacing_fullprof_correction_calibration_is_atomic[python]
-0.190	tests/integration/py/test_calibration_transitions.py::test_saved_shared_group_keeps_calibration_on_data_swap[editing]
+0.220	tests/integration/py/test_calibration_transitions.py::test_saved_shared_group_keeps_calibration_on_data_swap[editing]
 0.130	tests/integration/py/test_calibration_transitions.py::test_saved_shared_group_keeps_calibration_on_data_swap[held]
 0.140	tests/integration/py/test_case_pin_contract_controls.py::test_a_changed_start_fails_until_re_pinned_with_a_reason
 0.440	tests/integration/py/test_case_pin_contract_controls.py::test_changing_a_pin_cannot_reuse_old_source_provenance[tol_abs-committed]
@@ -277492,7 +277492,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 6.696	tests/system/app/test_assistant_sequence_models.py
 # module-cost: 59.094	tests/system/app/test_assistant_sequence_replay.py
 # module-cost: 0.472	tests/system/app/test_c18_t5_magnetic_isotropy.py
-# module-cost: 14.395	tests/system/app/test_calibration_transitions_app.py
+# module-cost: 9.340	tests/system/app/test_calibration_transitions_app.py
 # module-cost: 136.195	tests/system/app/test_disabled_phase_projection.py
 # module-cost: 5.974	tests/system/app/test_instrument_cif_source_app.py
 # module-cost: 63.470	tests/system/app/test_instrument_source_banks_app.py

@@ -122,7 +122,9 @@ def desktop_transitions(tmp_path_factory):
         rows.append({'tag': tag, 'operation': 'swap', 'directory': str(folder)})
     folder = root / 'unlinked-control'
     folder.mkdir()
-    control = native.make_project(native.cif_text(proof.calibration_fields(), {}), tof=False)
+    control = native.make_project(
+        native.cif_text(proof.calibration_fields() | proof.FULLPROF_XRAY, {}), tof=False
+    )
     control.experiment.name = 'experiment1'
     control.save_as(folder / 'standard')
     (folder / 'sample.xye').write_text(

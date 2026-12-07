@@ -32,6 +32,10 @@ RELATION_ERROR = (
 )
 V = '_peak.broad_gauss_v'
 U = '_peak.broad_gauss_u'
+FULLPROF_XRAY = {
+    '_scattering_source.xray_form_factor': 'it1992',
+    '_scattering_source.xray_dispersion': 'sasaki1989',
+}
 THERMAL = '_instrument.calib_d_to_tof_thermal_offset'
 
 
@@ -94,7 +98,7 @@ def receiver(fields, name='experiment1', *, tof=False, shared=False, locked=Fals
 
 def stage_native(root, *, locked, data_kind='linked', shared=False):
     fields = calibration_fields()
-    standard = receiver(fields, shared=shared, locked=locked)
+    standard = receiver(fields | FULLPROF_XRAY, shared=shared, locked=locked)
     folder = root / 'standard'
     standard.save_as(folder)
     experiment = folder / 'experiments' / 'experiment1.edi'
