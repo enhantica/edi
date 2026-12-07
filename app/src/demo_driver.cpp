@@ -453,9 +453,33 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                           {"chart.kVector.0.press", "wait-enabled:chart.kVectorPopup.analyse",
                            "chart.kVectorPopup.analyse", "wait:magnetic.kChip.1",
                            "wait:magnetic.node.0.card"}});
+        if (only.startsWith(QLatin1String("magnetic-multik-search-cancel-"))) {
+            steps_.push_back(
+                {"magnetic-multik-search-cancel-01-running",
+                 startMagnetic +
+                     QStringList{
+                         "open-project:" + qEnvironmentVariable("EDI_DEMO_MAGNETIC_PROJECT_HO"),
+                         experiment, "mainArea.tab.pattern", "sideBar.tab.tools",
+                         "expand:group.k_search", "kSearch.mark", "wait:kSearch.x.1",
+                         "kSearch.findK", "wait-enabled:kSearch.mode", "kSearch.mode",
+                         "choose:multi", "wait-settled"}});
+            steps_.push_back({"magnetic-multik-search-cancel-02-restarted",
+                              {"chart.kVectorPopup.cancel", "kSearch.findK",
+                               "wait-enabled:kSearch.mode", "chart.kVectorPopup.cancel"}});
+        }
+        if (only.startsWith(QLatin1String("magnetic-multik-order-"))) {
+            steps_.push_back(
+                {"magnetic-multik-order-01-single-arm",
+                 openMagnetic("EDI_DEMO_MAGNETIC_PROJECT_HO", "R (1/2, 0, 1/2) · 2a, b, 2c") +
+                     QStringList{"magnetic.levels", "choose:All"}});
+            steps_.push_back({"magnetic-multik-order-02-two-arms",
+                              {"magnetic.arms", "choose:all", "wait:magnetic.kChip.1",
+                               "wait:magnetic.node.0.card"}});
+        }
     }
-    // The Analysis page's Extra fit groups of a fitted example: the fit result's flags as titled fields, the start
-    // values as a read-only table, and a generated calculated table without hover tint. Run only when asked
+    // The Analysis page's Extra fit groups of a fitted example: the fit result's flags as titled
+    // fields, the start values as a read-only table, and a generated calculated table without
+    // hover tint. Run only when asked
     // (`--demo-only fitgroups-`).
     if (only.startsWith(QLatin1String("fitgroups-"))) {
         const QStringList fitted = start + open_cli_project("pd-neut-tof_ncaf-wish")
