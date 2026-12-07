@@ -9,13 +9,6 @@ expires = 2026-12-13
 platforms = ["Linux"]
 
 [[test]]
-nodeid = "tests/system/py/test_c34_t28_python_freshness.py::test_python_write_keeps_the_pre_move_freshness_regression_pin[whole-structure]"
-owner = "slot B"
-reason = "Same AssertionError observed before the current Crysta pin."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
 nodeid = "tests/system/py/test_single_phase_fit_bytes.py::test_complete_single_phase_fit_retains_original_scientific_bytes[cosio-d20-s1]"
 owner = "slot B"
 reason = "Same AssertionError observed before the current Crysta pin."
