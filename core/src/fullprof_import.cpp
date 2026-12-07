@@ -2025,12 +2025,44 @@ std::vector<std::array<int, 4>> reflection_rows(const PCR& pcr, const fs::path& 
     return rows;
 }
 
-// The intensity file of a Jbt=3 phase (Irf=2): two title lines, then h k l, multiplicity and
-// |F|^2 per reflection. Each becomes a held Pawley row of the pattern's experiment, keyed by its
-// orbit; FullProf's |F|^2 and scale have crysta's units.
+// The intensity file of a Jbt=3 phase (Irf=2): two title lines, then h k l, multiplicity and the
+// integrated intensity per reflection. FullProf's integrated intensity carries the multiplicity and
+// the Lorentz-polarisation factor (its manual, eq. 3.2), 1 / (2 sin^2(theta) cos(theta)) for a
+// neutron pattern without a monochromator term (eq. 3.26). EDI's held row is |F|^2 with those
+// factors divided out, at the reflection's angle in the phase's starting cell. Each row is keyed by
+// its orbit.
 void held_intensities(const PCR& pcr, const fs::path& file, const Structure& structure,
-                      BraggPdExperiment& experiment, std::size_t line) {
+                      const Pattern& pattern, std::size_t line) {
     const auto& name = structure.name.value();
+    BraggPdExperiment& experiment = *pattern.model;
+    const auto& wavelength = experiment.instrument.setup_wavelength;
+    if (pattern.tof() || pattern.xray() || pattern.polarization_model != 0 || !wavelength ||
+        !(wavelength->value.get() > 0.)) {
+        pcr.fail("FullProf profile matching with constant relative intensities (Jbt=3) is read for a "
+                 "constant-wavelength neutron pattern with Ilo=0",
+                 line);
+    }
+    const double lambda = wavelength->value.get();
+    const auto& cell = structure.cell;
+    const double degree = std::numbers::pi / 180.;
+    const std::array<double, 3> lengths{cell.length_a.value.get(), cell.length_b.value.get(),
+                                        cell.length_c.value.get()};
+    const std::array<double, 3> cosines{std::cos(cell.angle_alpha.value.get() * degree),
+                                        std::cos(cell.angle_beta.value.get() * degree),
+                                        std::cos(cell.angle_gamma.value.get() * degree)};
+    // 1/d^2 from the inverse of the direct metric tensor.
+    const double g11 = lengths[0] * lengths[0], g22 = lengths[1] * lengths[1], g33 = lengths[2] * lengths[2];
+    const double g12 = lengths[0] * lengths[1] * cosines[2], g13 = lengths[0] * lengths[2] * cosines[1],
+                 g23 = lengths[1] * lengths[2] * cosines[0];
+    const double det = g11 * (g22 * g33 - g23 * g23) - g12 * (g12 * g33 - g23 * g13) + g13 * (g12 * g23 - g22 * g13);
+    const auto inverse_d_squared = [&](const std::array<int, 3>& hkl) {
+        const std::array<double, 3> h{static_cast<double>(hkl[0]), static_cast<double>(hkl[1]),
+                                      static_cast<double>(hkl[2])};
+        const double i11 = g22 * g33 - g23 * g23, i22 = g11 * g33 - g13 * g13, i33 = g11 * g22 - g12 * g12;
+        const double i12 = g13 * g23 - g12 * g33, i13 = g12 * g23 - g13 * g22, i23 = g12 * g13 - g11 * g23;
+        return (i11 * h[0] * h[0] + i22 * h[1] * h[1] + i33 * h[2] * h[2] + 2. * i12 * h[0] * h[1] +
+                2. * i13 * h[0] * h[2] + 2. * i23 * h[1] * h[2]) / det;
+    };
     std::error_code error;
     if (!fs::is_regular_file(file, error)) {
         pcr.fail("Missing FullProf intensity file " + file.filename().string() + " of phase '" + name + "' (Irf=2)",
@@ -2054,14 +2086,20 @@ void held_intensities(const PCR& pcr, const fs::path& file, const Structure& str
             valid = result == std::errc{} && end == fields[i].data() + fields[i].size();
         }
         if (!valid || row[3] < 1 || (row[0] == 0 && row[1] == 0 && row[2] == 0)) {
-            throw IoError(where + ": expected h k l, a positive multiplicity and |F|^2 in a FullProf intensity file");
+            throw IoError(where + ": expected h k l, a positive multiplicity and an intensity in a FullProf intensity file");
         }
         const double f_squared = number(std::string(fields[4]), where);
         if (!std::isfinite(f_squared) || f_squared < 0.) {
-            throw IoError(where + ": expected |F|^2 of at least 0 in a FullProf intensity file");
+            throw IoError(where + ": expected an intensity of at least 0 in a FullProf intensity file");
         }
-        hkls.push_back({row[0], row[1], row[2]});
-        values.push_back(f_squared);
+        const std::array<int, 3> hkl{row[0], row[1], row[2]};
+        const double sin_theta = lambda * std::sqrt(inverse_d_squared(hkl)) / 2.;
+        if (!(det > 0.) || !(sin_theta > 0.) || sin_theta >= 1.) {
+            throw IoError(where + ": the reflection has no diffraction angle in the phase's cell at the pattern's wavelength");
+        }
+        const double cos_theta = std::sqrt(1. - sin_theta * sin_theta);
+        hkls.push_back(hkl);
+        values.push_back(f_squared * 2. * sin_theta * sin_theta * cos_theta / row[3]);
     }
     if (in.bad()) {
         throw IoError("Could not finish reading the FullProf intensity file " + file.string());
@@ -2715,7 +2753,7 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
                      "intensity file (Irf=2)",
                      phase);
         }
-        held_intensities(pcr, phase_file(i), *structure, *patterns[i].model, phase);
+        held_intensities(pcr, phase_file(i), *structure, patterns[i], phase);
     }
     auto atom_line = atom_header;
     std::vector<std::pair<std::shared_ptr<AtomSite>, Coded>> occupancies;
