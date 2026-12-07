@@ -3271,10 +3271,16 @@ static void refuse_ikeda_carpenter_rate_times(const BraggPdExperiment& experimen
                                        peak.broad_gauss_strain.value,    peak.broad_lorentz_gamma_0.value,
                                        peak.broad_lorentz_gamma_1.value, peak.broad_lorentz_gamma_2.value,
                                        peak.broad_lorentz_size.value,    peak.broad_lorentz_strain.value};
+    // Each special reflection is calculated with its own additions to these terms.
+    std::vector<crysta::IkedaCarpenterSpecial> specials;
+    for (const auto& row : experiment.special_reflections) {
+        specials.push_back({row->broad_gauss_sigma_0.value, row->broad_lorentz_gamma_0.value,
+                            row->calib_d_to_tof_offset.value, "[" + row->id.value() + "]"});
+    }
     if (const std::string domain = crysta::ikeda_carpenter_load_message(
             slots, instrument.setup_twotheta_bank.value, instrument.calib_d_to_tof_offset.value,
             instrument.calib_d_to_tof_linear.value, instrument.calib_d_to_tof_quadratic.value, grid_known,
-            tof_min, tof_max);
+            tof_min, tof_max, specials);
         !domain.empty())
         throw IoError(where + ": experiment '" + experiment.name + "': " + domain);
 }
