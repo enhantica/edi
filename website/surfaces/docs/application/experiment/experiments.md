@@ -38,6 +38,13 @@ Use [experiment types and labels](../../user-guide/glossary.md#experiment-types-
 </div>
 <!-- /gui-guide -->
 
+## Load reflections
+
+For a single-crystal experiment, choose the reflection file under **Load ▾ → Measured data → From file…**.
+Enter the wavelength if a constant-wavelength experiment still needs it. Time-of-flight reflections
+carry their own wavelengths. The dialog offers **Automatic scale** to bring the calculated intensities
+closer to the data.
+
 ## Load a powder pattern
 
 Create or select an experiment first. Open **Load ▾** and choose **From file…** under **Measured data**. Text files may contain `x y` or `x y sigma` columns separated by spaces, tabs or commas.
@@ -47,21 +54,23 @@ Create or select an experiment first. Open **Load ▾** and choose **From file�
 | Constant wavelength | 2θ in degrees |
 | Time of flight | Time in microseconds |
 
-Once the file is read, one popup asks only what the file cannot say and offers the automatic starting steps. A
-constant-wavelength experiment that still has the starting wavelength is asked for it, and a time-of-flight experiment
-for its d-to-TOF conversion (DIFC); an experiment that already has the value is not asked. Three check boxes follow,
-each checked: **Automatic excluded regions** lists the low-angle direct-beam region found in a constant-wavelength
-powder pattern as an editable suggestion, **Automatic background** sets the background to automatic estimation and
-estimates it from the data outside the excluded regions, and **Automatic scale** brings the calculated pattern to the
-data's level. A checked step computes its result for the new data in place of what the experiment had for earlier data;
-unchecking it keeps the existing values. **OK** loads the data and applies the checked steps as one
-step, so **Undo** restores the experiment as it was; **Cancel** loads nothing. The popup can be skipped for loads that
-ask no value with **Preferences → Projects → Loading measured data: Apply the defaults**.
+The **Load measured data** dialog asks for missing instrument values. For constant wavelength, enter the
+wavelength. For an X-ray doublet, also enter the second wavelength and relative intensity. For time-of-flight
+powder data, enter the bank calibration (offset, DIFC and DIFA). Values already supplied are kept.
 
-Check the import message for skipped or adjusted rows and for what the automatic steps did. After loading, the measured
-points define the range and the experiment type is fixed. Instrument, profile, background and exclusions are retained
-unless a checked step replaced them. Use the same **Load ▾ → Measured data → From file…** route to replace the data;
-**Undo** restores the preceding state.
+The powder options start checked:
+
+- **Automatic excluded regions** finds the direct beam at low angles or noisy ends of a time-of-flight pattern.
+  The result replaces the old regions, including when it finds none.
+- **Automatic background** estimates the background from the new data outside the excluded regions.
+- **Automatic scale** adjusts the phase scales to bring the calculated intensities closer to the data.
+
+Untick an option to keep its current settings. **OK** loads the data and applies the options in one step.
+Use **Undo** to restore the previous experiment or **Cancel** to leave it as it is. To apply the defaults
+whenever the calibration is known, choose **Preferences → Projects → Loading measured data → Apply the defaults**.
+
+Check **Messages** for the import summary and what changed. The new data set the range and fix the experiment type.
+Use the same load command again to replace the data.
 
 <!-- gui-guide:load-a-powder-pattern -->
 <div class="gui-viewer" markdown="1">

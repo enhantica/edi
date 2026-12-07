@@ -32,11 +32,17 @@ The reader:
 - skips rows with an intensity of zero or less;
 - sorts the rows by x and keeps the first of two rows with the same x.
 
-One message in the status bar's Messages says how many points were loaded and what was skipped or
-changed. The data replaces the simulation's range, whose fields then show the data's start, end
-and step, and the experiment's type can no longer change. Its instrument, peak, background and
-excluded regions stay as they were. An experiment still called `experimentN` takes the file's name;
-a name you gave it stays.
+In **Load measured data**, fill in any missing calibration. For a constant-wavelength pattern, enter
+the wavelength and, for an X-ray doublet, the second wavelength and its relative intensity. For a
+time-of-flight powder pattern, enter the bank's offset, DIFC and DIFA.
+
+The app offers to find excluded regions, estimate the background and set the scale from the new data.
+Untick any option whose values you want to keep. **OK** applies the load and the selected options in
+one step. To apply the defaults whenever the calibration is already known, choose **Preferences →
+Projects → Loading measured data → Apply the defaults**.
+
+Open **Messages** in the status bar to see what the load changed. The measured data set the range and
+fix the experiment type. The file names an experiment that still has its original generated name.
 
 The File cell then shows the file's name; clicking it loads another file in place of the data.
 **Undo** takes a load back, to the simulation or to the data before. Saving stores the data in the

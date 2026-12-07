@@ -19,6 +19,7 @@ rows:
   A full experiment from the web: all
   Measured data from a file: all
   Measured data from the web: all
+  Calibration prompts and automatic starting options: all
   Several datasets as experiments: all
   Several datasets as a scan: [pd]
   # Structure model
@@ -35,11 +36,13 @@ rows:
   Select scattering-table and dispersion sources: all
   Total scattering and PDF: [pd]
   Incommensurate and modulated structures: all
-  'Symmetry modes: displacive, occupational and magnetic': all
+  Displacive and occupational symmetry modes: all
   Commensurate magnetic structures: [neut]
   Magnetic space groups of types I–III: [neut]
   Type IV magnetic space groups (anti-translations): [neut]
   Magnetic symmetry analysis for a propagation vector: [neut]
+  Magnetic irreps and the single-irrep group filter: [neut]
+  View and edit magnetic symmetry modes: [neut, pd]
   Propagation vector search from unexplained peaks: [neut, pd]
   Incommensurate magnetic structures: [neut]
   Magnetic domains: [neut]
@@ -134,6 +137,7 @@ rows:
   Code signing on macOS: all
   Code signing on Windows: all
   Updates download only the components that changed: all
+  Opt in to test builds: all
   'Optional components: assistants and voice input': all
   # AI assistant
   Built-in assistant with ChatGPT: all
@@ -143,6 +147,9 @@ rows:
   Voice input: all
   # Application
   Measured data read in the background: all
+  Parallel calculations and fits in the browser: all
+  Solid, Light and Technical icon styles: all
+  Step-by-step tutorial path: all
   Web app in one browser tab at a time: all
   Data files up to 50 MB in the web app: all
   Folder and user names in any language on Windows: all

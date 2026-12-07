@@ -13,4 +13,11 @@ template: gui.html
 
 On **Structure → Tools**, expand **Magnetic symmetry analysis** and press **Magnetic symmetry analysis…**. The dialog lists the magnetic space groups the current Crystal structure allows for a propagation vector k, as a graph of groups by level or as a table, with each magnetic site's allowed moment components. Choose k from the special points of the space group or type one, tick the magnetic sites, select the groups you want and press **Add**: each becomes a [Magnetic structure](magnetic-space-group.md) of the project, with its [propagation vector](propagation-vectors.md) and [magnetic moments](magnetic-moments.md) ready to refine.
 
-A Magnetic structure is analysed from the Crystal structure it came from: select that structure first.
+Select the parent Crystal structure to analyse a structure you have already added. The calculation runs offline.
+
+## Compare irreducible representations
+
+The graph cards and the list's **Irrep** column show the irreducible representation (irrep) and
+order-parameter direction when a single irrep gives that magnetic group. Choose **isotropy: Only**
+to keep those groups, or **isotropy: Any** to see all groups. Hover over the irrep label for details.
+For a structure with [symmetry modes](symmetry-modes.md), you can inspect and edit their amplitudes.

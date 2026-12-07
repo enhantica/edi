@@ -2,7 +2,8 @@
 
 When you ask the assistant to fit your project, it runs edi's standard fitting sequence. ChatGPT, Claude and GitHub
 Copilot use the same fitting code for a given project, scope and set of constraints. The model reads your request, asks
-for missing information with a question card, and explains the result.
+for missing information with a question card and explains the result. The sequence covers single
+and joint fits. For a scan, use the app’s sequential fitting controls.
 
 ## What the sequence does
 

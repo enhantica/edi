@@ -66,6 +66,16 @@ automatically when a new version is found. The updater installs into your existi
 downloads only the components that changed.
 On the next launch, **What's new** shows the changes since your previous version.
 
+### Test builds
+
+Test builds let you try changes before the next release. Open **Preferences → Updates**, tick
+**Include test builds** and choose **Check now**. You can also tick it under **Update** on the
+Maintenance Tool's first page. For an installation shared by all users, change it in the Maintenance Tool.
+
+The update notice identifies test builds by name. Untick **Include test builds** to see only release
+updates. Your installed version stays in place until you update again. If your installation has no
+switch, check for a release update first.
+
 ## Open local projects
 
 Choose **Open project…** and select a folder or zip archive. You can also drop a project folder, its `project.edi` file or a zip archive onto the application window.

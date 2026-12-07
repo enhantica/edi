@@ -61,6 +61,12 @@ Ask a question about the open project or describe the result you want. For examp
 parameters to fit first and why, or ask the assistant to fit the background and inspect the
 residual before fitting the peak profile.
 
+The assistant asks for missing facts about the measurement, such as the radiation or wavelength. When you
+ask it to fit, EasyDiffraction runs the same checked sequence for a given project and set of constraints
+with ChatGPT, Claude or GitHub Copilot. The stages follow the experiment type, including powder and
+single-crystal data, at constant wavelength or time of flight. The result card shows the stages and the
+values from the fit. Use the [scan fitting controls](../../application/analysis/sequential-fit.md) for a series of measurements.
+
 When EasyDiffraction asks for approval to share project information or attached files, review the
 selection before continuing. Use **Stop** to interrupt ongoing work.
 

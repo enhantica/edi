@@ -7,6 +7,11 @@ template: gui.html
 
 The interface follows the same analysis workflow as the [User guide](../user-guide/analysis-workflow/index.md). The top bar selects a page, the central workspace shows its main view, and the sidebar contains the related controls.
 
+## Icon style
+
+Open **Preferences → Appearance** and choose **Solid**, **Light** or **Technical** under **Icon style**.
+The app and this guide use the same symbols for workflow pages, charts and scientific controls.
+
 ## Main regions
 
 Choose a tab to inspect each region. These four areas stay in the same places on every workflow page.

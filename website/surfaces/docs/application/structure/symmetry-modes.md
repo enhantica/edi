@@ -11,6 +11,9 @@ template: gui.html
 Shown: magnetic structure with symmetry modes.
 <!-- /group-tags -->
 
-On **Structure → Main**, expand **Symmetry modes** when the selected magnetic structure includes modes. The table groups modes by irreducible representation (irrep). Each group shows its order-parameter direction and total amplitude. Each mode shows its short name, site and amplitude. Hover over the short name to see the full ISODISTORT name.
+On **Structure → Main**, expand **Symmetry modes** when the selected magnetic structure has symmetry modes. EasyDiffraction can compute these modes offline for supported commensurate structures
+with a known parent and one propagation vector.
+
+The table groups modes by irreducible representation (irrep). Each group shows its order-parameter direction and total amplitude. Each mode shows its short name, site and amplitude. Hover over the short name to see the full ISODISTORT name.
 
 Edit a mode's **Amplitude** in Bohr magnetons (μB) to update the moments shown in [Magnetic moments](magnetic-moments.md). The group total is the square root of the sum of its squared mode amplitudes.

@@ -6,16 +6,14 @@ releases and may change again within days.
 
 ## Turning them on
 
-Test builds come through the same updates as releases. EasyDiffraction 26.18 predates the
-**Include test builds** setting. Check for a stable update if your installation has no switch.
-On installations with the switch, either of these turns it on, and both show the same setting:
+Test builds come through the same updates as releases. Both places show the same setting:
 
 - in the app, open **Preferences**, then **Updates**, and tick **Include test builds**;
 - in the Maintenance Tool, tick **Include test builds** under **Update** on its first page.
 
-From then on the app's new version notice and the Maintenance Tool offer the newest version,
-whether it is a release or a test build. The app's notice names a test build as one: "Test build
-26.18.1 is available".
+Choose **Check now** in **Preferences → Updates**. The app and Maintenance Tool offer the newest
+available version, and the app labels a test build in the update notice. If your installation has
+no switch, check for a release update first.
 
 If EasyDiffraction was installed for all users, the app shows the setting but cannot change it;
 change it in the Maintenance Tool instead.
@@ -28,5 +26,4 @@ offered that release as soon as it is out.
 
 ## Build signatures
 
-The signing status can vary by platform and test build. Take test builds only through **Include test builds**,
-never from a download elsewhere.
+Signing can vary by platform and test build. Use **Include test builds** to get test builds through the updater.

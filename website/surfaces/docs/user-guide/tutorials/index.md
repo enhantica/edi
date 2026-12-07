@@ -1,6 +1,9 @@
 # Tutorials
 
-The tutorials form one learning path: lessons in order, section by section, each building on the ones before it, from a first calculated pattern to magnetic structures and several datasets. A lesson names what it teaches, the project and data it starts from and the result to compare at each step. Each lesson has a page for each interface it runs in, and the pages teach the same steps in the same order:
+Start with **Getting started** and follow the sections in order. Calculate your first pattern, build
+a structure, fit powder and single-crystal data, then work with magnetic structures and several datasets.
+Each lesson tells you what you will learn, what to start with and what result to expect. Choose an
+interface below. Where a lesson is offered in several interfaces, it teaches the same steps in each.
 
 - [Application tutorials](../../application/tutorials/index.md), which the app also runs from **Home → Tutorials**
 - [Python tutorials](../../python/tutorials/index.md)

@@ -10,6 +10,12 @@ Open EasyDiffraction in a browser, with no application installation.
 
 The [application layout](workspace.md) and controls are identical in the browser and on the desktop. File access and saving depend on your browser.
 
+## Calculations in the browser
+
+The app calculates patterns and runs fits on your computer. Its WebAssembly engine can share the work across
+several threads and keeps calculations off the page thread. Use a current version of
+Chrome, Edge, Firefox or Safari that allows WebAssembly threads and shared memory.
+
 ## Open and save files
 
 **Open project…** accepts a folder or zip archive. When importing a structure or measured pattern, select the file in your browser's file chooser.

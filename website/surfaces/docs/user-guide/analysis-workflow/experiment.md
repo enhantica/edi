@@ -14,7 +14,8 @@ Measured observations supply the intensities and uncertainties used by a fit. A 
 
 A saved experiment declares one of these forms. A complete project can contain both simulation and measured-data experiments; fitting uses the experiments with observations.
 
-For powder text input, verify the independent variable, its units, intensity and optional uncertainty column. Check the imported range and any import diagnostics. See [data formats](../data-formats.md) before preparing a file.
+For powder text input, verify the independent variable, its units, intensity and optional uncertainty column. Check the imported range and any import diagnostics. See [data formats](../data-formats.md) before preparing a file. The [application guide](../../application/experiment/experiments.md#load-a-powder-pattern) explains
+the calibration prompts and what the app can set automatically during a load.
 
 ## Instrument and peak profile
 
