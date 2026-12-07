@@ -715,6 +715,39 @@ Bank maud_bank(const Source& file, const Instrument& instrument) {
             if (row[k] != 0.) file.fail(what, line_of(tag));
         }
     };
+    // MAUD's angular calibration maps the scan axis (AngularCalibration subclasses): none ('no ang'), or a polynomial
+    // 2θ' = Σ cⱼ 2θʲ that is the identity, is all edi's instrument holds; any other changes every peak's position.
+    // A calibration's coefficients come with the calibration that names them.
+    for (const auto& kind : all("_inst_angular_calibration")) {
+        const std::string name = lower(kind);
+        if (name == "no ang") continue;
+        if (name == "polynomial angular") {
+            const Row coeff = numbers("_inst_ang_calibration_coeff");
+            bool identity = coeff.size() >= 2 && coeff[0] == 0. && coeff[1] == 1.;
+            for (std::size_t k = 2; k < coeff.size(); ++k) identity = identity && coeff[k] == 0.;
+            if (!identity) {
+                file.fail("MAUD's polynomial angular calibration is not read (only the identity, 0 and 1, is)",
+                          line_of("_inst_angular_calibration"));
+            }
+            continue;
+        }
+        file.fail("MAUD angular calibration '" + kind + "' is not read ('no ang' is)", line_of("_inst_angular_calibration"));
+    }
+    if (!tokens("_inst_ang_calibration_coeff").empty() &&
+        lower(all("_inst_angular_calibration").empty() ? std::string() : all("_inst_angular_calibration").front()) !=
+            "polynomial angular") {
+        file.fail("_inst_ang_calibration_coeff belongs to a polynomial angular calibration, which the instrument does "
+                  "not name",
+                  line_of("_inst_ang_calibration_coeff"));
+    }
+    // An intensity calibration scales each point; edi reads none ('none cal').
+    for (const auto& kind : all("_inst_intensity_calibration")) {
+        const std::string name = lower(kind);
+        if (name != "none cal" && name != "none") {
+            file.fail("MAUD intensity calibration '" + kind + "' is not read ('none cal' is)",
+                      line_of("_inst_intensity_calibration"));
+        }
+    }
     for (const auto& model : all("_diffrn_inst_broadening")) {
         if (model != "Caglioti PV") {
             file.fail("MAUD instrument broadening '" + model + "' is not read (Caglioti PV is)",
