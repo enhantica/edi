@@ -147,7 +147,12 @@ def released_controller_text() -> str:
     return controller
 
 
-def released_controller(config: Path, _tool_bytes: int = 0) -> None:
+def released_controller(
+    config: Path,
+    _tool_bytes: int = 0,
+    *,
+    testing_default: bool = False,  # noqa: ARG001 - the released controller has no channel default
+) -> None:
     """Write the stylesheet and the controller as the released write_controller wrote them."""
     stylesheet = released_text('tools/installer/Installer.qss')
     if '@STEP_LIST_INSET@' not in stylesheet:
