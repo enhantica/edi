@@ -130,11 +130,11 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    it. The heading is the full column list `d-spacing Sigma^2 Gamma Alpha Beta Shift` or the time-of-flight
    equivalent starting with `TOF`. Only FullProf's `for pattern # n` suffix, with a positive decimal index, can
    follow the columns. The bank's own `TOFRG` (µs)
-   and `D2TOF` (d to µs) place the knots,
-   as d when they reach `TOFRG` through `D2TOF`, as µs when they reach it themselves: a placement must agree with the
-   declaration, and places an undeclared table alone. `NPROF` says neither, since CrysFML's reader skips it. Only a
-   d table becomes a bank; declarations that disagree, an undeclared table both or neither reading places, or one
-   without `TOFRG`, are refused. edi's writer heads its table by d and states its row count after the list keyword,
+   and `D2TOF` (d to µs) place an unstated axis as d when the knots reach `TOFRG` through `D2TOF`, and as µs
+   when they reach it directly. `NPROF` says neither, since CrysFML's reader skips it. Only a d table becomes a bank.
+   Explicit declarations must agree, and an unstated axis needs unambiguous placement. Outside a declared d table
+   the engine holds the nearest endpoint and warns for the painted reflections. edi's writer heads its table by d
+   and states its row count after the list keyword,
    so a table it writes, standalone or beside a PCR, reopens without `TOFRG`. A PCR export names every bank's
    resolution file before writing any. The PCR reference is one unquoted line. A portable ASCII source basename
    may be kept. Other source names and case-insensitive collisions get a numbered basename. A `GEOM` line in
@@ -154,11 +154,12 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    order within its data block, including the Instrument's root when present and any enclosing data set. An
    unmatched close invalidates the block even outside an active instrument. An unfinished object outside any
    affected instrument makes its data block incomplete. A flat legacy instrument can end
-   with one Instrument close. The same parsed objects determine scan ownership. Each instrument belongs to the
-   nearest enclosing data-set object or, by default, its data block. An Instrument root alone establishes no
-   separate scan owner. A range or measured scan shared by multiple instruments is ambiguous.
-   The closure rules apply even when asymmetry is off. An object holds one instrument: a
-   second `_diffrn_measurement_device` before the object holding the first closes refuses both. Without markers, the
+   with one Instrument close. An object claims its device until the matching object close. A second device within
+   a still-open claimed object refuses both. Sequential unmarked devices at block level can follow one another.
+   The closure rules apply even when asymmetry is off. In a marked instrument, the device declaration names its
+   own enclosing object. Legacy files may also use the historical Instrument marker. The instrument's range and
+   scan belong to the nearest enclosing data-set object or, by default, its data block. A renamed Instrument
+   has the same scan owner. A range or measured scan shared by multiple instruments is ambiguous. Without markers, the
    selected
    calibration's when it declares the name, else the Instrument's):
    `Instrument disalignment` (MAUD's default) shifts by its own constant, `no ang` by the Instrument's with the
@@ -176,10 +177,11 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    keys a row by its diffractogram, and a bank is one calibration, so a loop holding the rows of two diffractograms
    is refused, never merged by power, and a term id is a Code (one word, matched without regard to case) naming one row. Where the loop has a key
    column, every cell of it is one stated scalar: a CIF 2.0 list or table (as the lexer reads it, so a CIF 1.1 bare
-   `{t1}` is a scalar), or an unquoted `?` or `.`, is refused. A diffractogram link names a stated scalar
-   `_pd_diffractogram.id` in its own block or a well-formed block sharing an identical, stated `_audit_dataset.id`.
-   Every parent key in that lookup scope must be stated and unique across scalar declarations and loop rows.
-   Only the target ID can come from the sibling. The calibration stays in the selected instrument block. A loop
+   `{t1}` is a scalar), or an unquoted `?` or `.`, is refused. A block owns its stated scalar `_pd_diffractogram.id`
+   records. An omitted `_audit_dataset.id` leaves those keys local. A stated dataset key must be a unique Word
+   within its block. A grouped block contributes its keys to each declared dataset independently. A shared
+   calibration's link must resolve to one key in each of its datasets with parent records present. At least one
+   must resolve in the file. The calibration stays in the selected instrument block. A loop
    with no link column belongs to its block's one diffractogram. A block declares each name once, as an item or a loop
    column, two spellings of one item (a name and its alias) counting as one, checked on its own text before any loop
    is mapped. A CIF 2.0 file keeps its heading first, so its lists read as they did. An
