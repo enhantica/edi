@@ -20,7 +20,12 @@ Column {
     readonly property ProjectViewModel project: Session.project
     // A magnetic structure's moments are a mode type too, listed first.
     readonly property var types: structure && structure.magnetic ? ["magnetic", "displacive", "occupancy", "strain"] : ["displacive", "occupancy", "strain"]
-    readonly property var typeNames: ({ "magnetic": qsTr("Magnetic"), "displacive": qsTr("Displacive"), "occupancy": qsTr("Occupancy"), "strain": qsTr("Strain") })
+    readonly property var typeNames: ({
+            "magnetic": qsTr("Magnetic"),
+            "displacive": qsTr("Displacive"),
+            "occupancy": qsTr("Occupancy"),
+            "strain": qsTr("Strain")
+        })
     readonly property var descriptions: [qsTr("Atom-based"), qsTr("Mode-based")]
     // The parents a type can be decomposed from: the parent record, then the project's other structures.
     readonly property string parentRecord: {
