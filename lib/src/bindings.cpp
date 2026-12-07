@@ -5582,6 +5582,24 @@ NB_MODULE(_edi, m) {
                                                    &edi::ExperimentBase::name};
             },
             nb::keep_alive<0, 1>())
+        // ADR-0129: the experiments as groups of datasets, for the Python experiments view (edi/__init__.py).
+        .def("_experiment_groups",
+             [](const edi::Project& p) {
+                 nb::list out;
+                 for (const edi::ExperimentGroup& group : edi::experiment_groups(p)) {
+                     nb::list datasets;
+                     for (const std::size_t index : group.datasets) {
+                         datasets.append(index);
+                     }
+                     out.append(nb::make_tuple(group.name, datasets));
+                 }
+                 return out;
+             })
+        .def("_set_experiment_datasets",
+             [](edi::Project& p, const std::string& name, const std::vector<std::string>& datasets) {
+                 edi::set_experiment_datasets(p, name, datasets);
+             },
+             "name"_a, "datasets"_a)
         .def_prop_rw(
             "structure",
             [](edi::Project& p) -> edi::Structure& {
