@@ -55,6 +55,8 @@ The learning path, section by section. Each lesson also runs in the app, from **
 | 5.5. Type IV | Advanced |
 | 5.6. Fit a magnetic single crystal | Advanced |
 | 5.7. Fit by symmetry modes | Advanced |
+| 5.8. Fit CeB₆ with two propagation vectors | Advanced |
+| 5.9. Fit two arms of the Ho₂BaNiO₅ star | Advanced |
 
 ## 6. Several phases and datasets
 

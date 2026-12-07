@@ -1,0 +1,252 @@
+id: '5.9'
+section: 5
+title: Fit two arms of the Ho₂BaNiO₅ star
+summary: Fit magnetic modes and compare the same pattern with one arm held at zero
+level: Advanced
+purpose:
+- refinement
+tags:
+  fittingMode:
+  - single
+  sampleForm:
+  - powder
+  probe:
+  - neutron
+  beamMode:
+  - constant wavelength
+  structure:
+  - magnetic
+minutes: 15
+prerequisites:
+- '5.7'
+- '5.8'
+before: Fit symmetry-mode amplitudes and read several propagation vectors (5.7, 5.8).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: 'Use the Python package for the Command line commands. The one-arm trial uses the Python parameter handles to prepare a second project folder.'
+learn:
+- Read two arms of one propagation-vector star.
+- Fit six magnetic mode amplitudes against one neutron powder pattern.
+- Hold the amplitudes of one arm at zero and judge the change in the residual.
+start:
+  note: Use FullProf's measured D1B Ho₂BaNiO₅ pattern and its starting Fourier coefficients converted to magnetic mode amplitudes.
+  cases:
+  - case: pd-neut-cwl_ho2banio5-d1b
+    files:
+    - project.edi
+    - analysis/analysis.edi
+    - experiments/pattern.edi
+    - structures/Ho2BaNiO5.edi
+    - structures/Ho2BaNiO5_14_80.edi
+steps:
+- id: step-01
+  action: Open the Ho₂BaNiO₅ example and select its magnetic structure.
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - fill:examples.search=pd-neut-cwl_ho2banio5-d1b
+  - examples.open.pd-neut-cwl_ho2banio5-d1b
+  - appBar.tab.structure
+  - structures.row.1
+  python: |-
+    path = edi.download_data('pd-neut-cwl_ho2banio5-d1b', destination='data')
+    project = edi.Project.load(path)
+    structure = project.structures['Ho2BaNiO5_14_80']
+  cli: |-
+    # Work in a new empty folder.
+    python -m edi download-data pd-neut-cwl_ho2banio5-d1b -d downloads && mv downloads/*/pd-neut-cwl_ho2banio5-d1b ho2
+    ls ho2/structures
+  callouts:
+  - title: Start from the Project page
+    text: Click **Start** to begin on the Project page.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Find the Ho₂BaNiO₅ example
+    text: In **Examples**, enter **pd-neut-cwl_ho2banio5-d1b** in the search.
+    page: project
+    target: examples.search
+    check: examples-search:pd-neut-cwl_ho2banio5-d1b
+  - title: Open the D1B pattern
+    text: Click **Ho₂BaNiO₅ [P_a2_1/c] · D1B @ ILL**. This powder pattern contains both nuclear and magnetic reflections.
+    page: project
+    target: examples.open.pd-neut-cwl_ho2banio5-d1b
+    check: example:pd-neut-cwl_ho2banio5-d1b
+  - title: Open Structure
+    text: Click **Structure** to see the Immm parent and the magnetic supercell.
+    page: project
+    target: appBar.tab.structure
+    check: page:structure
+  - title: Select the magnetic supercell
+    text: In **Structures**, select **Ho2BaNiO5_14_80**.
+    page: structure
+    target: structures.row.1
+    check: magnetic-group:14.80
+    tab: basic
+- id: step-02
+  action: Read the two arms and their symmetry modes.
+  python: |-
+    print('BNS:', structure.space_group_magn['number_bns'])
+    print('k₁:', structure.parent_propagation_vector['k1'].kxkykz)
+    print('k₂:', structure.parent_propagation_vector['k2'].kxkykz)
+
+    def magnetic_amplitudes(model):
+        return [
+            parameter
+            for parameter in model.parameters
+            if (parameter.name, parameter.units) == ('value', 'bohr_magnetons')
+        ]
+
+    amplitudes = magnetic_amplitudes(structure)
+    print(f'{len(amplitudes)} magnetic amplitudes')
+  cli: |-
+    grep -A2 '^_parent_propagation_vector.kxkykz' ho2/structures/Ho2BaNiO5_14_80.edi
+    awk '/^_iso_magneticmode_value/ {on=1; next} on && NF {print; next} on {exit}' ho2/structures/Ho2BaNiO5_14_80.edi
+  callouts:
+  - title: Read the first arm
+    text: In **Propagation vectors**, the first row is (½, 0, ½) in the reciprocal basis of the Immm parent.
+    page: structure
+    target: propagationVector.vector.0
+    tab: basic
+  - title: Read the second arm
+    text: The second row is (−½, 0, ½). A parent reflection perpendicular to a relates it to the first arm, so both belong to one star.
+    page: structure
+    target: propagationVector.vector.1
+    tab: basic
+  - title: Read the symmetry modes
+    text: '**Symmetry modes** shows amplitudes in μB. Modes 1 and 4 carry the b components of Ho and Ni. The other four carry components in the ac plane.'
+    page: structure
+    target: symmetryModes.list
+    tab: basic
+  explain: Both arms fit into a 2a × b × 2c magnetic cell, with magnetic space group P_a2_1/c (BNS 14.80).
+- id: step-03
+  action: Fit both arms.
+  python: |-
+    fit_two = project.analysis.fit()
+    print(f'Two arms: Rwp {100 * fit_two.rwp:.2f}%')
+    print(f'Ho mode 3: {amplitudes[2].value:.2f} μB')
+    project.display.fit.results()
+  cli: |-
+    python -m edi fit ho2 --report machine --verbosity full > ho2-two.txt
+    grep -E '^(status|n_free|rwp|param\.Ho2BaNiO5_14_80\.iso_magneticmode\.3\.value\.value)=' ho2-two.txt
+  callouts:
+  - title: Open Analysis
+    text: Click **Analysis** to fit the six mode amplitudes already marked free.
+    page: structure
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Show Pattern
+    text: Select **Pattern** in Analysis to see the calculated curve and residual.
+    page: analysis
+    target: mainArea.tab.pattern
+    check: open:mainArea.tab.pattern
+  - title: Fit the two arms
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Read the two-arm result
+    text: '**Overall status** shows **Success** and Rwp is about 5.49%. FullProf gives 5.52%. Close the results with **OK**.'
+    page: analysis
+    target: fit.results.list
+    check: results-closed
+    expectChi2: 45.62
+  explain: Ho mode 3 fits to about 25.45 μB in the normalized mode basis. FullProf gives 25.51(21) μB in the same basis. The corresponding Ho moment component along c is about 9 μB.
+- id: step-04
+  action: Set the two b-component amplitudes to zero and hold them.
+  python: |-
+    amplitudes[0].free = False
+    amplitudes[0].value = 0
+    amplitudes[3].free = False
+    amplitudes[3].value = 0
+    print(f'Ho My: {structure.atom_site_moment["HO"].crystalaxis_y.value:.0f} μB')
+    print(f'Ni My: {structure.atom_site_moment["NI"].crystalaxis_y.value:.0f} μB')
+  cli: |-
+    # Keep the two-arm fit in ho2. The parameter handles write consistent moments and amplitudes.
+    python - <<'PY'
+    import easydiffraction as edi
+
+    project = edi.Project.load('ho2')
+    structure = project.structures['Ho2BaNiO5_14_80']
+    amplitudes = [
+        parameter
+        for parameter in structure.parameters
+        if (parameter.name, parameter.units) == ('value', 'bohr_magnetons')
+    ]
+    for mode in (amplitudes[0], amplitudes[3]):
+        mode.free = False
+        mode.value = 0
+    project.save_as('ho2-one-arm')
+    PY
+  callouts:
+  - title: Show the mode parameters
+    text: Choose **Symmetry modes** as the category filter above **Parameters**.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Symmetry modes
+    tab: basic
+  - title: Fix Ho mode 1
+    text: Clear **Free** on Ho's mR1+ amplitude (mode 1).
+    page: analysis
+    target: parameters.free@iso_magneticmode.1.value
+    check: untick:iso_magneticmode.1.value
+    tab: basic
+  - title: Zero Ho mode 1
+    text: Set the value of the Ho mR1+ amplitude to 0 μB.
+    page: analysis
+    target: parameters.value@iso_magneticmode.1.value
+    check: value:iso_magneticmode.1.value=0
+    tab: basic
+  - title: Fix Ni mode 4
+    text: Clear **Free** on Ni's mR1+ amplitude (mode 4).
+    page: analysis
+    target: parameters.free@iso_magneticmode.4.value
+    check: untick:iso_magneticmode.4.value
+    tab: basic
+  - title: Zero Ni mode 4
+    text: Set the value of the Ni mR1+ amplitude to 0 μB.
+    page: analysis
+    target: parameters.value@iso_magneticmode.4.value
+    check: value:iso_magneticmode.4.value=0
+    tab: basic
+  explain: The site moments follow the amplitudes. Both b components are zero, leaving only the ac-plane order from the other arm in the same supercell.
+- id: step-05
+  action: Refit and compare the residuals.
+  python: |-
+    fit_one = project.analysis.fit()
+    print(f'One arm: Rwp {100 * fit_one.rwp:.2f}%')
+    project.display.pattern('pattern')
+  cli: |-
+    python -m edi fit ho2-one-arm --report machine --verbosity full > ho2-one.txt
+    grep -E '^(n_free|rwp)=' ho2-two.txt ho2-one.txt
+  callouts:
+  - title: Keep the Pattern view open
+    text: Select **Pattern** to compare the new fit with the same observations.
+    page: analysis
+    target: mainArea.tab.pattern
+    check: open:mainArea.tab.pattern
+  - title: Refit with one arm
+    text: Press **Fit** with the two b-component amplitudes held at zero.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Compare the residuals
+    text: Rwp is again about 5.49%. Compare it with the first fit, then close the results with **OK**.
+    page: analysis
+    target: fit.results.list
+    check: results-closed
+    expectChi2: 45.37
+  explain: The difference in Rwp is too small to establish the b components from this pattern. The converted FullProf uncertainties for both b-component amplitudes also include zero.
+results:
+- The two-arm fit uses six magnetic mode amplitudes and gives Rwp about 5.49%, against FullProf's 5.52%.
+- Setting Ho mode 1 and Ni mode 4 to zero leaves the other arm and gives Rwp about 5.49% again.
+data:
+- '[Measured D1B data, amplitudes and FullProf comparison](https://github.com/enhantica/edi/blob/main/docs/user/cli/pd-neut-cwl_ho2banio5-d1b/PROVENANCE.md)'
+next: '6.1'

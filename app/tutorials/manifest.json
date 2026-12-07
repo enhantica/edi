@@ -645,6 +645,50 @@
       ]
     },
     {
+      "id": "lesson-5.8",
+      "title": "5.8. Fit CeB₆ with two propagation vectors",
+      "description": "Refine a magnetic supercell against a neutron difference pattern",
+      "project": "temporary",
+      "start": "aside",
+      "completion": [
+        "keep",
+        "discard"
+      ],
+      "stop": "restore-user-project",
+      "tour": "lessons/5.8.json",
+      "tags": [
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "fittingMode:single",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:constant wavelength",
+        "structure:magnetic"
+      ]
+    },
+    {
+      "id": "lesson-5.9",
+      "title": "5.9. Fit two arms of the Ho₂BaNiO₅ star",
+      "description": "Fit magnetic modes and compare the same pattern with one arm held at zero",
+      "project": "temporary",
+      "start": "aside",
+      "completion": [
+        "keep",
+        "discard"
+      ],
+      "stop": "restore-user-project",
+      "tour": "lessons/5.9.json",
+      "tags": [
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "fittingMode:single",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:constant wavelength",
+        "structure:magnetic"
+      ]
+    },
+    {
       "id": "lesson-6.1",
       "title": "6.1. Two phases in one pattern",
       "description": "Fit two phases in one pattern and compare a cylinder absorption correction",

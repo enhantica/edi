@@ -1,0 +1,131 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Start from a measured example",
+          "text": "Click **Start** to open the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Find the CeB₆ example",
+          "text": "In **Examples**, enter **pd-neut-cwl_ceb6-d20** in the search.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-cwl_ceb6-d20"
+        },
+        {
+          "title": "Open the D20 difference pattern",
+          "text": "Click **CeB₆ [P_abam] · D20 @ ILL**. The D20 difference pattern contains the magnetic Bragg peaks after subtraction.",
+          "page": "project",
+          "target": "examples.open.pd-neut-cwl_ceb6-d20",
+          "check": "example:pd-neut-cwl_ceb6-d20"
+        },
+        {
+          "title": "Open Structure",
+          "text": "Click **Structure** to see the cubic parent and the magnetic supercell.",
+          "page": "project",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Select the magnetic supercell",
+          "text": "In **Structures**, select **ceb6_55_360**.",
+          "page": "structure",
+          "target": "structures.row.1",
+          "check": "magnetic-group:55.360",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the first propagation vector",
+          "text": "In **Propagation vectors**, the first row is (¼, ¼, 0), in the cubic parent's reciprocal basis.",
+          "page": "structure",
+          "target": "propagationVector.vector.0",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the second propagation vector",
+          "text": "The second row is (¼, ¼, ½). The half along c makes this a different star of the cubic parent.",
+          "page": "structure",
+          "target": "propagationVector.vector.1",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the magnetic space group",
+          "text": "**Number BNS** is 55.360, P_abam. Its supercell measures 4a × 4b × 2c in parent-cell axes.",
+          "page": "structure",
+          "target": "magneticSpaceGroup.numberBns",
+          "tab": "basic"
+        },
+        {
+          "title": "Open Experiment",
+          "text": "Click **Experiment** to see how the two structures are linked to the pattern.",
+          "page": "structure",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Keep the scale fixed",
+          "text": "In **Linked structures**, the scale for **ceb6_55_360** is fixed at about 0.03174. In a pattern of magnetic peaks, scaling both moments changes the intensities in the same way as changing this scale.",
+          "page": "experiment",
+          "target": "linkedStructure.scale.1",
+          "tab": "basic"
+        },
+        {
+          "title": "Open Analysis",
+          "text": "Click **Analysis** to fit the difference pattern.",
+          "page": "experiment",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Show Pattern",
+          "text": "Select **Pattern** in Analysis to see the fit and its residual.",
+          "page": "analysis",
+          "target": "mainArea.tab.pattern",
+          "check": "open:mainArea.tab.pattern"
+        },
+        {
+          "title": "Run the fit",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the result",
+          "text": "**Overall status** shows **Success**. The reduced χ² is about 2.39 and Rwp is about 3.95%. Close the results with **OK**.",
+          "page": "analysis",
+          "target": "fit.results.list",
+          "check": "results-closed",
+          "expectChi2": 2.39
+        },
+        {
+          "title": "Open Structure again",
+          "text": "Click **Structure** and keep **ceb6_55_360** selected.",
+          "page": "analysis",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Show crystal-axis components",
+          "text": "In **Magnetic moments**, set the component display to **Crystal axes**.",
+          "page": "structure",
+          "target": "atomSiteMoments.form",
+          "check": "token:atomSiteMoments.form=crystal_axes",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the fitted moments",
+          "text": "Read **My** on **Ce_1** and **Ce_2**. The values are about 0.383 and 0.302 μB. Symmetry gives Mx = −My and Mz = 0 on both orbits.",
+          "page": "structure",
+          "target": "atomSiteMoments.list",
+          "tab": "basic"
+        }
+      ]
+    }
+  ]
+}

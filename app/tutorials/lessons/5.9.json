@@ -1,0 +1,157 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Start from the Project page",
+          "text": "Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Find the Ho₂BaNiO₅ example",
+          "text": "In **Examples**, enter **pd-neut-cwl_ho2banio5-d1b** in the search.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-cwl_ho2banio5-d1b"
+        },
+        {
+          "title": "Open the D1B pattern",
+          "text": "Click **Ho₂BaNiO₅ [P_a2_1/c] · D1B @ ILL**. This powder pattern contains both nuclear and magnetic reflections.",
+          "page": "project",
+          "target": "examples.open.pd-neut-cwl_ho2banio5-d1b",
+          "check": "example:pd-neut-cwl_ho2banio5-d1b"
+        },
+        {
+          "title": "Open Structure",
+          "text": "Click **Structure** to see the Immm parent and the magnetic supercell.",
+          "page": "project",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Select the magnetic supercell",
+          "text": "In **Structures**, select **Ho2BaNiO5_14_80**.",
+          "page": "structure",
+          "target": "structures.row.1",
+          "check": "magnetic-group:14.80",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the first arm",
+          "text": "In **Propagation vectors**, the first row is (½, 0, ½) in the reciprocal basis of the Immm parent.",
+          "page": "structure",
+          "target": "propagationVector.vector.0",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the second arm",
+          "text": "The second row is (−½, 0, ½). A parent reflection perpendicular to a relates it to the first arm, so both belong to one star.",
+          "page": "structure",
+          "target": "propagationVector.vector.1",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the symmetry modes",
+          "text": "**Symmetry modes** shows amplitudes in μB. Modes 1 and 4 carry the b components of Ho and Ni. The other four carry components in the ac plane.",
+          "page": "structure",
+          "target": "symmetryModes.list",
+          "tab": "basic"
+        },
+        {
+          "title": "Open Analysis",
+          "text": "Click **Analysis** to fit the six mode amplitudes already marked free.",
+          "page": "structure",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Show Pattern",
+          "text": "Select **Pattern** in Analysis to see the calculated curve and residual.",
+          "page": "analysis",
+          "target": "mainArea.tab.pattern",
+          "check": "open:mainArea.tab.pattern"
+        },
+        {
+          "title": "Fit the two arms",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the two-arm result",
+          "text": "**Overall status** shows **Success** and Rwp is about 5.49%. FullProf gives 5.52%. Close the results with **OK**.",
+          "page": "analysis",
+          "target": "fit.results.list",
+          "check": "results-closed",
+          "expectChi2": 45.62
+        },
+        {
+          "title": "Show the mode parameters",
+          "text": "Choose **Symmetry modes** as the category filter above **Parameters**.",
+          "page": "analysis",
+          "target": "parameters.category",
+          "check": "pick:parameters.category=Symmetry modes",
+          "tab": "basic"
+        },
+        {
+          "title": "Fix Ho mode 1",
+          "text": "Clear **Free** on Ho's mR1+ amplitude (mode 1).",
+          "page": "analysis",
+          "target": "parameters.free@iso_magneticmode.1.value",
+          "check": "untick:iso_magneticmode.1.value",
+          "tab": "basic"
+        },
+        {
+          "title": "Zero Ho mode 1",
+          "text": "Set the value of the Ho mR1+ amplitude to 0 μB.",
+          "page": "analysis",
+          "target": "parameters.value@iso_magneticmode.1.value",
+          "check": "value:iso_magneticmode.1.value=0",
+          "tab": "basic"
+        },
+        {
+          "title": "Fix Ni mode 4",
+          "text": "Clear **Free** on Ni's mR1+ amplitude (mode 4).",
+          "page": "analysis",
+          "target": "parameters.free@iso_magneticmode.4.value",
+          "check": "untick:iso_magneticmode.4.value",
+          "tab": "basic"
+        },
+        {
+          "title": "Zero Ni mode 4",
+          "text": "Set the value of the Ni mR1+ amplitude to 0 μB.",
+          "page": "analysis",
+          "target": "parameters.value@iso_magneticmode.4.value",
+          "check": "value:iso_magneticmode.4.value=0",
+          "tab": "basic"
+        },
+        {
+          "title": "Keep the Pattern view open",
+          "text": "Select **Pattern** to compare the new fit with the same observations.",
+          "page": "analysis",
+          "target": "mainArea.tab.pattern",
+          "check": "open:mainArea.tab.pattern"
+        },
+        {
+          "title": "Refit with one arm",
+          "text": "Press **Fit** with the two b-component amplitudes held at zero.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Compare the residuals",
+          "text": "Rwp is again about 5.49%. Compare it with the first fit, then close the results with **OK**.",
+          "page": "analysis",
+          "target": "fit.results.list",
+          "check": "results-closed",
+          "expectChi2": 45.37
+        }
+      ]
+    }
+  ]
+}

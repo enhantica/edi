@@ -213,7 +213,7 @@ steps:
     tab: basic
   - title: Read the fitted amplitude of mode 2
     text: 'The amplitude of mode 2 is about 14.23 μB. FullProf gives 14.21 μB with an s.u. of 0.85 μB in the same convention,
-      so the two agree. Next is lesson 6.1, Two phases in one pattern.'
+      so the two agree. Next is lesson 5.8, Fit CeB₆ with two propagation vectors.'
     page: analysis
     target: parameters.value@iso_magneticmode.2.value
     tab: basic
@@ -230,4 +230,4 @@ results:
 data:
 - Catalogue project `pd-neut-tof_ho2bacuo5-wish` → `projects/pd-neut-tof_ho2bacuo5-wish.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 - '[Case inputs and FullProf''s amplitudes](https://github.com/enhantica/edi/blob/main/docs/user/cli/pd-neut-tof_ho2bacuo5-wish/PROVENANCE.md)'
-next: '6.1'
+next: '5.8'

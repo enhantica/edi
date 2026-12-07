@@ -1,0 +1,205 @@
+id: '5.8'
+section: 5
+title: Fit CeB₆ with two propagation vectors
+summary: Refine a magnetic supercell against a neutron difference pattern
+level: Advanced
+purpose:
+- refinement
+tags:
+  fittingMode:
+  - single
+  sampleForm:
+  - powder
+  probe:
+  - neutron
+  beamMode:
+  - constant wavelength
+  structure:
+  - magnetic
+minutes: 15
+prerequisites:
+- '5.1'
+- '5.3'
+before: Read a magnetic structure and its propagation vector (5.1, 5.3).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: 'Use the Python package for the Command line download and fit. The notebook plots need a front end that renders HTML.'
+learn:
+- Read two propagation vectors in the basis of the same parent cell.
+- Recognize why a magnetic difference pattern needs a fixed scale when fitting moment sizes.
+- Compare fitted moment components with FullProf's Fourier refinement.
+start:
+  note: Use FullProf's CeB₆ D20 example. Subtracting the 3.8 K pattern from the 0.06 K pattern cancels the nuclear peaks.
+  cases:
+  - case: pd-neut-cwl_ceb6-d20
+    files:
+    - project.edi
+    - analysis/analysis.edi
+    - experiments/d20.edi
+    - structures/ceb6.edi
+    - structures/ceb6_55_360.edi
+steps:
+- id: step-01
+  action: Open the CeB₆ example and select its magnetic structure.
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - fill:examples.search=pd-neut-cwl_ceb6-d20
+  - examples.open.pd-neut-cwl_ceb6-d20
+  - appBar.tab.structure
+  - structures.row.1
+  python: |-
+    path = edi.download_data('pd-neut-cwl_ceb6-d20', destination='data')
+    project = edi.Project.load(path)
+    structure = project.structures['ceb6_55_360']
+    experiment = project.experiments['d20']
+  cli: |-
+    # Work in a new empty folder.
+    python -m edi download-data pd-neut-cwl_ceb6-d20 -d downloads && mv downloads/*/pd-neut-cwl_ceb6-d20 ceb6
+    ls ceb6/structures
+  callouts:
+  - title: Start from a measured example
+    text: Click **Start** to open the Project page.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Find the CeB₆ example
+    text: In **Examples**, enter **pd-neut-cwl_ceb6-d20** in the search.
+    page: project
+    target: examples.search
+    check: examples-search:pd-neut-cwl_ceb6-d20
+  - title: Open the D20 difference pattern
+    text: Click **CeB₆ [P_abam] · D20 @ ILL**. The D20 difference pattern contains the magnetic Bragg peaks after subtraction.
+    page: project
+    target: examples.open.pd-neut-cwl_ceb6-d20
+    check: example:pd-neut-cwl_ceb6-d20
+  - title: Open Structure
+    text: Click **Structure** to see the cubic parent and the magnetic supercell.
+    page: project
+    target: appBar.tab.structure
+    check: page:structure
+  - title: Select the magnetic supercell
+    text: In **Structures**, select **ceb6_55_360**.
+    page: structure
+    target: structures.row.1
+    check: magnetic-group:55.360
+    tab: basic
+- id: step-02
+  action: Read the two propagation vectors and the supercell.
+  python: |-
+    print('BNS:', structure.space_group_magn['number_bns'])
+    print('k₁:', structure.parent_propagation_vector['k1'].kxkykz)
+    print('k₂:', structure.parent_propagation_vector['k2'].kxkykz)
+    print('Supercell:', structure.parent_space_group['child_transform_pp_abc'])
+  cli: |-
+    grep -E '^_space_group_magn.number_BNS|^_parent_space_group.child_transform_Pp_abc' ceb6/structures/ceb6_55_360.edi
+    grep -A2 '^_parent_propagation_vector.kxkykz' ceb6/structures/ceb6_55_360.edi
+  callouts:
+  - title: Read the first propagation vector
+    text: In **Propagation vectors**, the first row is (¼, ¼, 0), in the cubic parent's reciprocal basis.
+    page: structure
+    target: propagationVector.vector.0
+    tab: basic
+  - title: Read the second propagation vector
+    text: The second row is (¼, ¼, ½). The half along c makes this a different star of the cubic parent.
+    page: structure
+    target: propagationVector.vector.1
+    tab: basic
+  - title: Read the magnetic space group
+    text: '**Number BNS** is 55.360, P_abam. Its supercell measures 4a × 4b × 2c in parent-cell axes.'
+    page: structure
+    target: magneticSpaceGroup.numberBns
+    tab: basic
+  explain: FullProf writes the terms at k₁, −k₁, k₂ and −k₂. Each negative vector supplies the conjugate term for its positive vector, so the real magnetic order has two independent members.
+- id: step-03
+  action: Check the fixed scale before fitting.
+  python: |-
+    scale = experiment.linked_structures['ceb6_55_360'].scale
+    print(f'Scale {scale.value:.8f}, free: {scale.free}')
+  cli: |-
+    grep '^ceb6_55_360 ' ceb6/experiments/d20.edi
+  callouts:
+  - title: Open Experiment
+    text: Click **Experiment** to see how the two structures are linked to the pattern.
+    page: structure
+    target: appBar.tab.experiment
+    check: page:experiment
+  - title: Keep the scale fixed
+    text: In **Linked structures**, the scale for **ceb6_55_360** is fixed at about 0.03174. In a pattern of magnetic peaks, scaling both moments changes the intensities in the same way as changing this scale.
+    page: experiment
+    target: linkedStructure.scale.1
+    tab: basic
+  explain: FullProf's scale is divided by 32² because the magnetic cell contains 32 cubic cells and intensities are squared structure factors. Two My components and the peak mixing η are free.
+- id: step-04
+  action: Fit the difference pattern.
+  python: |-
+    result = project.analysis.fit()
+    print(f'Rwp {100 * result.rwp:.2f}%, reduced χ² {result.reduced_chi_square:.2f}')
+    project.display.fit.results()
+  cli: |-
+    python -m edi fit ceb6 --report machine --verbosity full > ceb6-fit.txt
+    grep -E '^(status|n_free|rwp|reduced_chi_square)=' ceb6-fit.txt
+  callouts:
+  - title: Open Analysis
+    text: Click **Analysis** to fit the difference pattern.
+    page: experiment
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Show Pattern
+    text: Select **Pattern** in Analysis to see the fit and its residual.
+    page: analysis
+    target: mainArea.tab.pattern
+    check: open:mainArea.tab.pattern
+  - title: Run the fit
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Read the result
+    text: '**Overall status** shows **Success**. The reduced χ² is about 2.39 and Rwp is about 3.95%. Close the results with **OK**.'
+    page: analysis
+    target: fit.results.list
+    check: results-closed
+    expectChi2: 2.39
+  explain: Compare edi's Rwp of 3.95% with FullProf's 3.97%. The programs count different numbers of contributing points, so compare Rwp and the fitted moments directly.
+- id: step-05
+  action: Compare the two fitted My components.
+  python: |-
+    ce_1 = structure.atom_site_moment['Ce_1'].crystalaxis_y.value
+    ce_2 = structure.atom_site_moment['Ce_2'].crystalaxis_y.value
+    print(f'Ce_1 My {ce_1:.3f} μB')
+    print(f'Ce_2 My {ce_2:.3f} μB')
+  cli: |-
+    grep -E '^param\.ceb6_55_360\.Ce_[12]\.crystalaxis_y\.value=' ceb6-fit.txt
+  callouts:
+  - title: Open Structure again
+    text: Click **Structure** and keep **ceb6_55_360** selected.
+    page: analysis
+    target: appBar.tab.structure
+    check: page:structure
+  - title: Show crystal-axis components
+    text: In **Magnetic moments**, set the component display to **Crystal axes**.
+    page: structure
+    target: atomSiteMoments.form
+    check: token:atomSiteMoments.form=crystal_axes
+    tab: basic
+  - title: Read the fitted moments
+    text: Read **My** on **Ce_1** and **Ce_2**. The values are about 0.383 and 0.302 μB. Symmetry gives Mx = −My and Mz = 0 on both orbits.
+    page: structure
+    target: atomSiteMoments.list
+    tab: basic
+  explain: FullProf gives 0.383(4) and 0.302(4) μB for these My components after the sign and orbit mapping. The moment lengths are √2 times the My components.
+results:
+- The magnetic model holds two propagation vectors and uses the 4a × 4b × 2c supercell.
+- The fitted Ce_1 and Ce_2 My components are about 0.383 and 0.302 μB with the scale fixed.
+- The fit reaches Rwp about 3.95% against FullProf's 3.97%.
+data:
+- '[D20 difference pattern, FullProf fit and normalization](https://github.com/enhantica/edi/blob/main/docs/user/cli/pd-neut-cwl_ceb6-d20/PROVENANCE.md)'
+next: '5.9'

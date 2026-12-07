@@ -77,7 +77,7 @@
         },
         {
           "title": "Read the fitted amplitude of mode 2",
-          "text": "The amplitude of mode 2 is about 14.23 μB. FullProf gives 14.21 μB with an s.u. of 0.85 μB in the same convention, so the two agree. Next is lesson 6.1, Two phases in one pattern.",
+          "text": "The amplitude of mode 2 is about 14.23 μB. FullProf gives 14.21 μB with an s.u. of 0.85 μB in the same convention, so the two agree. Next is lesson 5.8, Fit CeB₆ with two propagation vectors.",
           "page": "analysis",
           "target": "parameters.value@iso_magneticmode.2.value",
           "tab": "basic"
