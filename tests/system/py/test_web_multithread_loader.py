@@ -124,7 +124,8 @@ const workers = options.find(arg => arg.startsWith('--engine-workers='))?.split(
 console.log('FIT_CALL ' + JSON.stringify([mode, ...options.sort()]));
 mkdirSync(output, {recursive: true});
 writeFileSync(join(output, `${mode}-${fitCase}-measurement.json`), JSON.stringify({
-  kit: 'multithread', isolated: true, sharedArrayBuffer: true, nativeNumerics: true,
+  kit: 'multithread', isolated: true, sharedArrayBuffer: true,
+  nativeNumerics: !(workers === '1' && fitCase === process.env.OMIT_NATIVE_PARITY),
   engineWorkers: workers, coreCount: 4, wasm: 'fixture', iterations: 5,
   fitElapsedMs: workers === '1' ? 200 : 100,
 }));
@@ -135,11 +136,13 @@ writeFileSync(join(output, `${mode}-${fitCase}-measurement.json`), JSON.stringif
 
     reference = f'--written-reference={tmp_path / "native reference"}'
     timing = '--ci-timing-only'
+    one_worker = '--ci-one-worker-only'
     direct_routes = [('multithread', '1'), ('multithread', 'auto')]
     shim = ('shim', 'auto')
     phases = (
         ([], ('lbco', 'ncaf'), [*direct_routes, shim], reference),
         (['--ci-functional-only'], ('lbco', 'ncaf'), [direct_routes[1], shim], reference),
+        ([one_worker], ('lbco', 'ncaf'), direct_routes[:1], reference),
         ([timing], ('ncaf',), direct_routes, timing),
     )
     for index, (phase, fit_cases, routes, handoff) in enumerate(phases):
@@ -173,3 +176,27 @@ writeFileSync(join(output, `${mode}-${fitCase}-measurement.json`), JSON.stringif
             for case in fit_cases
             for mode, workers in routes
         ), f'Every {label} fit must receive its exact native reference or timing flag'
+
+    for case in ('lbco', 'ncaf'):
+        result = subprocess.run(
+            [
+                str(environment_node()),
+                str(matrix),
+                str(tmp_path / 'site'),
+                str(tmp_path / f'missing-native-{case}'),
+                'chrome',
+                one_worker,
+                reference,
+            ],
+            cwd=tmp_path,
+            env={**os.environ, 'OMIT_NATIVE_PARITY': case},
+            text=True,
+            capture_output=True,
+            check=False,
+            timeout=10,
+        )
+        assert result.returncode != 0 and 'independent native capture' in result.stderr, (
+            f'The one-worker {case} phase must fail when its child omits native parity: '
+            + result.stdout
+            + result.stderr
+        )

@@ -10,6 +10,7 @@
 #include <QDirIterator>
 #include <QElapsedTimer>
 #include <QCryptographicHash>
+#include <QDebug>
 #include <QDir>
 #include <QEventLoop>
 #include <QFile>
@@ -64,6 +65,7 @@
 #include "edi/threading.hpp"
 #include "fit_view_model.hpp"
 #include "experiment_view_model.hpp"
+#include "item_locator.hpp"
 #include "option_list_model.hpp"
 #include "parameter_item.hpp"
 #include "parameter_table_model.hpp"
@@ -127,6 +129,32 @@ QStringList open_example(const QString& id) {
 // Open a test project the app does not bundle, from the Project page, when a step needs that project's own content.
 QStringList open_cli_project(const QString& id) {
     return {QStringLiteral("appBar.tab.project"), QStringLiteral("open-cli-project:") + id};
+}
+
+void log_navigation_geometry(const QQuickWindow& window, const QString& name, const QQuickItem* target) {
+    const QQuickItem* page = nullptr;
+    for (const auto* tab : window.findChildren<QQuickItem*>()) {
+        if (tab->objectName().startsWith(QLatin1String("appBar.tab.")) && tab->property("checked").toBool()) {
+            page = qvariant_cast<QQuickItem*>(tab->property("page"));
+            qWarning() << "demo navigation page" << tab->objectName() << "bounds" << itemSceneRect(page)
+                       << "visible bounds" << visibleSceneRect(page);
+            break;
+        }
+    }
+    qWarning() << "demo navigation window" << window.size() << "device pixel ratio" << window.devicePixelRatio();
+    // The same name is used on several pages. Report every declared button and the clip rectangles in scene coordinates.
+    for (const auto* item : window.findChildren<QQuickItem*>(name)) {
+        QDebug log = qWarning();
+        log << "demo navigation target" << name << "selected by driver" << (item == target)
+            << "on checked page" << (page && page->isAncestorOf(item)) << "enabled" << item->isEnabled()
+            << "visible" << item->isVisible() << "bounds" << itemSceneRect(item) << "visible bounds" << visibleSceneRect(item);
+        for (auto* ancestor = item->parentItem(); ancestor != nullptr; ancestor = ancestor->parentItem()) {
+            if (ancestor->clip()) {
+                log << "clip" << ancestor->metaObject()->className() << ancestor->objectName()
+                    << ancestor->mapRectToScene(ancestor->clipRect());
+            }
+        }
+    }
 }
 
 }  // namespace
@@ -3259,8 +3287,10 @@ void DemoDriver::trace_issued(const Step&) {
     // The press's target is the selection it made, read from the model at once.
     const int dataset = trace_state().value(QStringLiteral("selection")).toInt();
     pending_.back().dataset = dataset;
-    if (!frame_watches_.isEmpty() && frame_watches_.last().request == pending_.back().request)
+    if (!frame_watches_.isEmpty() && frame_watches_.last().request == pending_.back().request) {
         frame_watches_.last().dataset = dataset;
+        navigation_request_ = pending_.back().request;
+    }
 }
 
 bool DemoDriver::trace_complete(int code) {
@@ -3331,6 +3361,7 @@ void DemoDriver::trace_watch() {
     // Both run on the render thread: they are dropped before quitting, so none can run while the driver goes away.
     trace_sync_ = connect(&window_, &QQuickWindow::afterSynchronizing, this, [this] {
         const QJsonObject displayed = trace_state();
+        const int selection = displayed.value(QStringLiteral("selection")).toInt();
         QJsonArray frames, presented;
         // One observation a swap, so the swap's render names one request: a press's first frame comes first (it must
         // be the first swap after the press); a settled frame waits for the next swap, which checks it again.
@@ -3345,7 +3376,8 @@ void DemoDriver::trace_watch() {
         QString buffers;
         if (chosen == nullptr) {
             for (FrameWatch& watch : frame_watches_) {
-                if (!watch.chart || !watch.presented || watch.settled || !watch.controller) continue;
+                if (watch.request != navigation_request_ || watch.dataset != selection ||
+                    !watch.chart || !watch.presented || watch.settled || !watch.controller) continue;
                 // Settled: the chart's current upload was made from the selected dataset's data, the series objects
                 // hold that upload now (read back from them), and every measured point they draw is a point of the
                 // selected data as the project holds it. The generation named is the one drawn.
@@ -3527,11 +3559,11 @@ void DemoDriver::trace_frame() {
     QJsonObject state = trace_state();
     const int selection = state.value(QStringLiteral("selection")).toInt();
     const QString native = trace_native_identity();
-    // A press's dataset is presented once the chart has uploaded data whose content is that dataset's, as the project
-    // holds it: an upload of anything else, or one made before the press, is not.
+    // Only the latest press can claim an upload, even if it returns to a dataset an earlier press selected.
     for (FrameWatch& watch : frame_watches_) {
-        if (watch.presented || !watch.controller || watch.dataset < 0) continue;
-        if (watch.native.isEmpty() && selection == watch.dataset) watch.native = native;
+        if (watch.request != navigation_request_ || watch.presented || !watch.controller ||
+            watch.dataset < 0 || selection != watch.dataset) continue;
+        if (watch.native.isEmpty()) watch.native = native;
         if (!watch.native.isEmpty() && watch.controller->traceGeneration() > watch.base &&
             watch.controller->traceIdentity() == watch.native && !watch.controller->traceUploadIdentity().isEmpty()) {
             watch.presented = true;
@@ -3559,7 +3591,7 @@ void DemoDriver::trace_frame() {
             const QQuickItem* button = pending.button ? pending.button.data() : find_held(pending.object, false);
             reached = button != nullptr && button->property("checked").toBool();
         } else if (pending.dataset >= 0) {
-            superseded = selection != pending.dataset;
+            superseded = pending.request != navigation_request_ || selection != pending.dataset;
             reached = superseded || !native.isEmpty();
         } else if (pending.before >= 0) {
             reached = selection != pending.before;
@@ -6815,10 +6847,15 @@ QQuickItem* DemoDriver::find_held(const QString& object_name, bool must_be_usabl
 }
 
 bool DemoDriver::click(const QString& object_name) {
-    QQuickItem* item = current_ < steps_.size() && steps_[current_].navigation != 0 ? find_held(object_name, true)
-                                                                                   : find(object_name, true);
+    const bool navigation = current_ < steps_.size() && steps_[current_].navigation != 0;
+    QQuickItem* item = navigation ? find_held(object_name, true) : find(object_name, true);
     // A click at an item off screen reaches nothing, so the run stops rather than capture an unchanged page.
     if (item == nullptr || !item->isVisible() || !item->isEnabled() || !on_screen(item)) {
+        if (navigation && item && item->isVisible() && item->isEnabled()) {
+            log_navigation_geometry(window_, object_name, item);
+            const QString capture = steps_[current_].image + QStringLiteral("-off-screen.png");
+            if (!grab().save(output_dir_.filePath(capture))) qWarning() << "demo could not save" << capture;
+        }
         fail(QStringLiteral("step %1: control '%2' is %3")
                  .arg(steps_[current_].image, object_name,
                       item == nullptr         ? QStringLiteral("missing")
