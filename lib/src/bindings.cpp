@@ -1246,6 +1246,12 @@ static edi::Project* host_of(const edi::ItemKey& key) {
 
 // Before a calculation or fit: crysta re-marks every parameter and clears a dependent's stale free flag
 // with its warning, as crysta's own entry points do. A set that cannot hold is refused by the call itself.
+// The project's linked data, checked and fetched through the Python transports (edi._collection), before
+// anything reads it (edi ADR-0130): a fit or a calculation never reads a linked file the cache holds unchecked.
+static void prepare_linked(edi::Project& self) {
+    nb::module_::import_("edi._collection").attr("_fill_linked")(nb::cast(self, nb::rv_policy::reference));
+}
+
 static void warn_dependents(edi::Project& project) {
     try {
         edi::refresh_relations(project, warn_python);
@@ -6187,6 +6193,7 @@ NB_MODULE(_edi, m) {
         .def(
             "calculate",
             [](edi::Project& self) {
+                prepare_linked(self);  // every entry that reads measured data checks its links first
                 // The model is the single source of truth — no grid, bank, cutoff or
                 // scattering argument exists; the result is read from
                 // experiment.data.intensity_calc.
@@ -6204,6 +6211,7 @@ NB_MODULE(_edi, m) {
             [](edi::Project& self, const std::optional<nb::callable>& on_iteration,
                const std::optional<nb::callable>& on_start,
                const std::optional<nb::callable>& should_cancel) {
+                prepare_linked(self);  // every entry that reads measured data checks its links first
                 warn_dependents(self);
                 return fit_with_callbacks(
                     on_iteration, on_start, should_cancel,
@@ -6227,6 +6235,7 @@ NB_MODULE(_edi, m) {
             [](edi::Project& self, const std::optional<nb::callable>& on_iteration,
                const std::optional<nb::callable>& on_start,
                const std::optional<nb::callable>& should_cancel) {
+                prepare_linked(self);  // every entry that reads measured data checks its links first
                 warn_dependents(self);
                 return fit_with_callbacks(
                     on_iteration, on_start, should_cancel,
@@ -6247,6 +6256,7 @@ NB_MODULE(_edi, m) {
             "fit_sequence",
             [](edi::Project& self, const std::optional<nb::dict>& scope, const std::optional<nb::dict>& givens,
                const std::optional<nb::callable>& on_iteration, const std::optional<nb::callable>& should_cancel) {
+                prepare_linked(self);  // every entry that reads measured data checks its links first
                 const auto json = nb::module_::import_("json");
                 const auto text = [&](const std::optional<nb::dict>& value) {
                     return value ? nb::cast<std::string>(json.attr("dumps")(*value)) : std::string();
@@ -6284,6 +6294,7 @@ NB_MODULE(_edi, m) {
                const std::optional<nb::callable>& on_scan_start,
                const std::optional<nb::callable>& on_file_complete,
                const std::optional<nb::callable>& should_cancel) {
+                prepare_linked(self);  // every entry that reads measured data checks its links first
                 warn_dependents(self);
                 return fit_with_scan_callbacks(
                     on_iteration, on_start, on_scan_start, on_file_complete, should_cancel,
@@ -6319,6 +6330,7 @@ NB_MODULE(_edi, m) {
                const std::optional<nb::callable>& on_scan_start,
                const std::optional<nb::callable>& on_file_complete,
                const std::optional<nb::callable>& should_cancel) {
+                prepare_linked(self);  // every entry that reads measured data checks its links first
                 warn_dependents(self);
                 return fit_with_scan_callbacks(
                     on_iteration, on_start, on_scan_start, on_file_complete, should_cancel,
@@ -6347,6 +6359,7 @@ NB_MODULE(_edi, m) {
                const std::optional<nb::callable>& on_scan_start,
                const std::optional<nb::callable>& on_file_complete,
                const std::optional<nb::callable>& should_cancel) {
+                prepare_linked(self);  // every entry that reads measured data checks its links first
                 warn_dependents(self);
                 return fit_with_scan_callbacks(
                     on_iteration, on_start, on_scan_start, on_file_complete, should_cancel,

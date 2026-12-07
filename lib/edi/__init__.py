@@ -686,10 +686,8 @@ class Analysis:
         if verbosity not in _FIT_VERBOSITY:
             choices = ', '.join(_FIT_VERBOSITY)
             raise ValueError(f'verbosity must be one of {choices}, not {verbosity!r}')
-        # Linked collection data first, from the cache or downloaded once (ADR-0130).
-        from edi._collection import _fill_linked  # noqa: PLC0415
-
-        _fill_linked(self._project)
+        # Linked data is checked, from the cache or downloaded once, by each native fit itself
+        # (ADR-0130), whichever way it is called.
         if verbosity != 'off' and all(callback is None for callback in subscribed):
             # Imported here: the module imports this package.
             from edi.__main__ import human_fit  # noqa: PLC0415
