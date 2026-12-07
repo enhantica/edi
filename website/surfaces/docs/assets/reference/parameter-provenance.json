@@ -1,10 +1,21 @@
 {
-  "edi_commit": "5ae4c1c6232079ac75f244554dbe0b0ee2a0b157",
+  "edi_commit": "018edd8a97db43dd40d9ea5427fbe86c5f826a03",
+  "crysta_commit": "abbb85730fb1a5f7ea37d5fdcb2fcfe39eaa1672",
   "source_sha256": {
-    "app/src/app_info.cpp": "69af7c781414896d7a4315cf93e94d7f5b9a0ffc12186f79e9f31767b0b6fb85",
+    "app/src/app_info.cpp": "1579eee145b02294fb023168160644c70247af34811cb531cb716415f7934348",
     "tools/docs/reference-metadata.cpp": "3577e74717c5f50744e47ba40afd743dc1434c634853a4386ddafea4d3131448",
-    "tools/docs/python-reference.py": "060dfb492abdb8feeccf98e4fb3dbcaba979ad4d61832a5879ba4fd7c7c92acd",
-    "data/category-census.json": "b002c39b5839d3b20b805cd3493eba59c899563cfdfa67c0b7abbddc7b170744"
+    "tools/docs/python-reference.py": "a68dd2826017c285a1d7eaa189c1f4669b5eef1a8fdb693a91a72bf8dc9f283d",
+    "data/category-census.json": "1405587300cc2fcb3bd97f0ccb9e5fc3e2a0d1352551134c4aed926c5ebea647",
+    "lib/src/bindings.cpp": "e533b8230fed571104d64e3970a8da69a5ab2ea07382e9c32b2c0700eb882d0d"
   },
-  "sdk_library_sha256": "13b1c03ea1555125540e50309180f801efa927fae288e4a1380332da1765a7e3"
+  "crysta_dictionary_sha256": {
+    "data/dictionary/categories.tsv": "9749589ecea9479d23c135c7f622997d061fc6cec06c99c84e7369ab8c6eb9ab",
+    "data/dictionary/items.tsv": "e20ca79d66e4fb7cb9a2ab1aaea8c1400f272685dc454b033887e1cfa74d43a9",
+    "data/dictionary/options.tsv": "2f3ebdf2f5b26cf899ffad880f02b16a5482bcb8630acc2479d3a35361b7ebea",
+    "data/dictionary/parameters.tsv": "9f94e0d80c634739872f11ffdcf75254ce9762b99478c4d8bd34ad98d9553617",
+    "data/dictionary/variants.tsv": "694a04b8ab2b5df6e44ae66002b00b37402a788b4ea0b72c6e5090bc638442c4"
+  },
+  "baseline_edi_commit": "5ae4c1c6232079ac75f244554dbe0b0ee2a0b157",
+  "baseline_sdk_library_sha256": "13b1c03ea1555125540e50309180f801efa927fae288e4a1380332da1765a7e3",
+  "method": "Refresh profile and microstructure items from the generated Crysta dictionary tables and migrate paths from the previous edi reference capture."
 }

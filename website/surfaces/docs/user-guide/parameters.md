@@ -83,38 +83,38 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
 
     | Parameter or field | GUI name |
     | --- | --- |
-    | [Cell length a](../physics/parameters.md#cell-length-a) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62973;</span> <span class="ed-reference-icon" aria-hidden="true">&#61874;</span> <span class="ed-reference-icon" aria-hidden="true">&#62789;</span> </span><span class="ed-icon-text">a</span></span> |
-    | [Cell length b](../physics/parameters.md#cell-length-b) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62973;</span> <span class="ed-reference-icon" aria-hidden="true">&#61874;</span> <span class="ed-reference-icon" aria-hidden="true">&#62789;</span> </span><span class="ed-icon-text">b</span></span> |
-    | [Cell length c](../physics/parameters.md#cell-length-c) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62973;</span> <span class="ed-reference-icon" aria-hidden="true">&#61874;</span> <span class="ed-reference-icon" aria-hidden="true">&#62789;</span> </span><span class="ed-icon-text">c</span></span> |
-    | [Cell angle α](../physics/parameters.md#cell-angle-alpha) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62973;</span> <span class="ed-reference-icon" aria-hidden="true">&#61874;</span> <span class="ed-reference-icon" aria-hidden="true">&#62789;</span> </span><span class="ed-icon-text">α</span></span> |
-    | [Cell angle β](../physics/parameters.md#cell-angle-beta) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62973;</span> <span class="ed-reference-icon" aria-hidden="true">&#61874;</span> <span class="ed-reference-icon" aria-hidden="true">&#62789;</span> </span><span class="ed-icon-text">β</span></span> |
-    | [Cell angle γ](../physics/parameters.md#cell-angle-gamma) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62973;</span> <span class="ed-reference-icon" aria-hidden="true">&#61874;</span> <span class="ed-reference-icon" aria-hidden="true">&#62789;</span> </span><span class="ed-icon-text">γ</span></span> |
+    | [Cell length a](../physics/parameters.md#cell-length-a) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#57867;</span> <span class="ed-reference-icon" aria-hidden="true">&#61874;</span> <span class="ed-reference-icon" aria-hidden="true">&#57941;</span> </span><span class="ed-icon-text">a</span></span> |
+    | [Cell length b](../physics/parameters.md#cell-length-b) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#57867;</span> <span class="ed-reference-icon" aria-hidden="true">&#61874;</span> <span class="ed-reference-icon" aria-hidden="true">&#57941;</span> </span><span class="ed-icon-text">b</span></span> |
+    | [Cell length c](../physics/parameters.md#cell-length-c) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#57867;</span> <span class="ed-reference-icon" aria-hidden="true">&#61874;</span> <span class="ed-reference-icon" aria-hidden="true">&#57941;</span> </span><span class="ed-icon-text">c</span></span> |
+    | [Cell angle α](../physics/parameters.md#cell-angle-alpha) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#57867;</span> <span class="ed-reference-icon" aria-hidden="true">&#61874;</span> <span class="ed-reference-icon" aria-hidden="true">&#58030;</span> </span><span class="ed-icon-text">α</span></span> |
+    | [Cell angle β](../physics/parameters.md#cell-angle-beta) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#57867;</span> <span class="ed-reference-icon" aria-hidden="true">&#61874;</span> <span class="ed-reference-icon" aria-hidden="true">&#58030;</span> </span><span class="ed-icon-text">β</span></span> |
+    | [Cell angle γ](../physics/parameters.md#cell-angle-gamma) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#57867;</span> <span class="ed-reference-icon" aria-hidden="true">&#61874;</span> <span class="ed-reference-icon" aria-hidden="true">&#58030;</span> </span><span class="ed-icon-text">γ</span></span> |
 
     <span class="ed-reference-anchor" id="names-atom-site">**[<span class="ed-reference-icon" data-reference-category="atom-site" aria-hidden="true">&#62930;</span> Atom site](../physics/parameters.md#atom-site)**</span>
 
     | Parameter or field | GUI name |
     | --- | --- |
-    | [Atom-site identifier](../physics/parameters.md#atom-site-id) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62973;</span> <span class="ed-reference-icon" aria-hidden="true">&#62930;</span> </span><span class="ed-icon-text">id</span></span> |
-    | [Chemical element](../physics/parameters.md#atom-site-type-symbol) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62973;</span> <span class="ed-reference-icon" aria-hidden="true">&#62930;</span> </span><span class="ed-icon-text">type</span></span> |
-    | [Wyckoff position](../physics/parameters.md#atom-site-wyckoff-letter) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62973;</span> <span class="ed-reference-icon" aria-hidden="true">&#62930;</span> </span><span class="ed-icon-text">WP</span></span> |
-    | [Displacement parameter type](../physics/parameters.md#atom-site-adp-type) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62973;</span> <span class="ed-reference-icon" aria-hidden="true">&#62930;</span> <span class="ed-reference-icon" aria-hidden="true">&#61618;</span> </span><span class="ed-icon-text">ADP type</span></span> |
-    | [Fractional x-coordinate](../physics/parameters.md#atom-site-fract-x) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62973;</span> <span class="ed-reference-icon" aria-hidden="true">&#62930;</span> <span class="ed-reference-icon" aria-hidden="true">&#62405;</span> </span><span class="ed-icon-text">x</span></span> |
-    | [Fractional y-coordinate](../physics/parameters.md#atom-site-fract-y) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62973;</span> <span class="ed-reference-icon" aria-hidden="true">&#62930;</span> <span class="ed-reference-icon" aria-hidden="true">&#62405;</span> </span><span class="ed-icon-text">y</span></span> |
-    | [Fractional z-coordinate](../physics/parameters.md#atom-site-fract-z) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62973;</span> <span class="ed-reference-icon" aria-hidden="true">&#62930;</span> <span class="ed-reference-icon" aria-hidden="true">&#62405;</span> </span><span class="ed-icon-text">z</span></span> |
-    | [Occupancy](../physics/parameters.md#atom-site-occupancy) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62973;</span> <span class="ed-reference-icon" aria-hidden="true">&#62930;</span> <span class="ed-reference-icon" aria-hidden="true">&#62837;</span> </span><span class="ed-icon-text">occ</span></span> |
-    | [Isotropic or equivalent displacement](../physics/parameters.md#atom-site-adp-iso) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62973;</span> <span class="ed-reference-icon" aria-hidden="true">&#62930;</span> <span class="ed-reference-icon" aria-hidden="true">&#61618;</span> </span><span class="ed-icon-text">iso/eq</span></span> |
+    | [Atom-site identifier](../physics/parameters.md#atom-site-id) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#57867;</span> <span class="ed-reference-icon" aria-hidden="true">&#62930;</span> </span><span class="ed-icon-text">id</span></span> |
+    | [Chemical element](../physics/parameters.md#atom-site-type-symbol) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#57867;</span> <span class="ed-reference-icon" aria-hidden="true">&#62930;</span> </span><span class="ed-icon-text">type</span></span> |
+    | [Wyckoff position](../physics/parameters.md#atom-site-wyckoff-letter) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#57867;</span> <span class="ed-reference-icon" aria-hidden="true">&#62930;</span> </span><span class="ed-icon-text">WP</span></span> |
+    | [Displacement parameter type](../physics/parameters.md#atom-site-adp-type) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#57867;</span> <span class="ed-reference-icon" aria-hidden="true">&#62930;</span> <span class="ed-reference-icon" aria-hidden="true">&#57940;</span> </span><span class="ed-icon-text">ADP type</span></span> |
+    | [Fractional x-coordinate](../physics/parameters.md#atom-site-fract-x) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#57867;</span> <span class="ed-reference-icon" aria-hidden="true">&#62930;</span> <span class="ed-reference-icon" aria-hidden="true">&#58031;</span> </span><span class="ed-icon-text">x</span></span> |
+    | [Fractional y-coordinate](../physics/parameters.md#atom-site-fract-y) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#57867;</span> <span class="ed-reference-icon" aria-hidden="true">&#62930;</span> <span class="ed-reference-icon" aria-hidden="true">&#58031;</span> </span><span class="ed-icon-text">y</span></span> |
+    | [Fractional z-coordinate](../physics/parameters.md#atom-site-fract-z) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#57867;</span> <span class="ed-reference-icon" aria-hidden="true">&#62930;</span> <span class="ed-reference-icon" aria-hidden="true">&#58031;</span> </span><span class="ed-icon-text">z</span></span> |
+    | [Occupancy](../physics/parameters.md#atom-site-occupancy) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#57867;</span> <span class="ed-reference-icon" aria-hidden="true">&#62930;</span> <span class="ed-reference-icon" aria-hidden="true">&#58032;</span> </span><span class="ed-icon-text">occ</span></span> |
+    | [Isotropic or equivalent displacement](../physics/parameters.md#atom-site-adp-iso) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#57867;</span> <span class="ed-reference-icon" aria-hidden="true">&#62930;</span> <span class="ed-reference-icon" aria-hidden="true">&#57940;</span> </span><span class="ed-icon-text">iso/eq</span></span> |
 
     <span class="ed-reference-anchor" id="names-atom-site-aniso">**[<span class="ed-reference-icon" data-reference-category="atom-site-aniso" aria-hidden="true">&#61618;</span> Atomic displacement](../physics/parameters.md#atom-site-aniso)**</span>
 
     | Parameter or field | GUI name |
     | --- | --- |
-    | [Anisotropic atom-site identifier](../physics/parameters.md#atom-site-aniso-id) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62973;</span> <span class="ed-reference-icon" aria-hidden="true">&#61618;</span> </span><span class="ed-icon-text">id</span></span> |
-    | [Displacement tensor component 11](../physics/parameters.md#atom-site-aniso-adp-11) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62973;</span> <span class="ed-reference-icon" aria-hidden="true">&#61618;</span> <span class="ed-reference-icon" aria-hidden="true">&#61618;</span> </span><span class="ed-icon-text">11</span></span> |
-    | [Displacement tensor component 22](../physics/parameters.md#atom-site-aniso-adp-22) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62973;</span> <span class="ed-reference-icon" aria-hidden="true">&#61618;</span> <span class="ed-reference-icon" aria-hidden="true">&#61618;</span> </span><span class="ed-icon-text">22</span></span> |
-    | [Displacement tensor component 33](../physics/parameters.md#atom-site-aniso-adp-33) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62973;</span> <span class="ed-reference-icon" aria-hidden="true">&#61618;</span> <span class="ed-reference-icon" aria-hidden="true">&#61618;</span> </span><span class="ed-icon-text">33</span></span> |
-    | [Displacement tensor component 12](../physics/parameters.md#atom-site-aniso-adp-12) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62973;</span> <span class="ed-reference-icon" aria-hidden="true">&#61618;</span> <span class="ed-reference-icon" aria-hidden="true">&#61618;</span> </span><span class="ed-icon-text">12</span></span> |
-    | [Displacement tensor component 13](../physics/parameters.md#atom-site-aniso-adp-13) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62973;</span> <span class="ed-reference-icon" aria-hidden="true">&#61618;</span> <span class="ed-reference-icon" aria-hidden="true">&#61618;</span> </span><span class="ed-icon-text">13</span></span> |
-    | [Displacement tensor component 23](../physics/parameters.md#atom-site-aniso-adp-23) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62973;</span> <span class="ed-reference-icon" aria-hidden="true">&#61618;</span> <span class="ed-reference-icon" aria-hidden="true">&#61618;</span> </span><span class="ed-icon-text">23</span></span> |
+    | [Anisotropic atom-site identifier](../physics/parameters.md#atom-site-aniso-id) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#57867;</span> <span class="ed-reference-icon" aria-hidden="true">&#61618;</span> </span><span class="ed-icon-text">id</span></span> |
+    | [Displacement tensor component 11](../physics/parameters.md#atom-site-aniso-adp-11) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#57867;</span> <span class="ed-reference-icon" aria-hidden="true">&#61618;</span> <span class="ed-reference-icon" aria-hidden="true">&#57940;</span> </span><span class="ed-icon-text">11</span></span> |
+    | [Displacement tensor component 22](../physics/parameters.md#atom-site-aniso-adp-22) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#57867;</span> <span class="ed-reference-icon" aria-hidden="true">&#61618;</span> <span class="ed-reference-icon" aria-hidden="true">&#57940;</span> </span><span class="ed-icon-text">22</span></span> |
+    | [Displacement tensor component 33](../physics/parameters.md#atom-site-aniso-adp-33) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#57867;</span> <span class="ed-reference-icon" aria-hidden="true">&#61618;</span> <span class="ed-reference-icon" aria-hidden="true">&#57940;</span> </span><span class="ed-icon-text">33</span></span> |
+    | [Displacement tensor component 12](../physics/parameters.md#atom-site-aniso-adp-12) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#57867;</span> <span class="ed-reference-icon" aria-hidden="true">&#61618;</span> <span class="ed-reference-icon" aria-hidden="true">&#57940;</span> </span><span class="ed-icon-text">12</span></span> |
+    | [Displacement tensor component 13](../physics/parameters.md#atom-site-aniso-adp-13) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#57867;</span> <span class="ed-reference-icon" aria-hidden="true">&#61618;</span> <span class="ed-reference-icon" aria-hidden="true">&#57940;</span> </span><span class="ed-icon-text">13</span></span> |
+    | [Displacement tensor component 23](../physics/parameters.md#atom-site-aniso-adp-23) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#57867;</span> <span class="ed-reference-icon" aria-hidden="true">&#61618;</span> <span class="ed-reference-icon" aria-hidden="true">&#57940;</span> </span><span class="ed-icon-text">23</span></span> |
 
     <span class="ed-reference-anchor" id="names-scattering-length">**[<span class="ed-reference-icon" data-reference-category="scattering-length" aria-hidden="true">&#62789;</span> Scattering length](../physics/parameters.md#scattering-length)**</span>
 
@@ -143,10 +143,6 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | [Bonds](../physics/parameters.md#structure-view-bonds) | bonds |
     | [Cell](../physics/parameters.md#structure-view-cell) | cell |
     | [Axes](../physics/parameters.md#structure-view-axes) | axes |
-    | [Moments](../physics/parameters.md#structure-view-show-moments) | moments |
-    | [Moments as](../physics/parameters.md#structure-view-moment-form) | moments as |
-    | [Moment scale](../physics/parameters.md#structure-view-moment-scale) | moment scale |
-    | [Moment view](../physics/parameters.md#structure-view-moment-view) | Moment view |
 
     <span class="ed-reference-anchor" id="names-space-group-symop">**[<span class="ed-reference-icon" data-reference-category="space-group-symop" aria-hidden="true">&#62193;</span> Symmetry operator](../physics/parameters.md#space-group-symop)**</span>
 
@@ -159,7 +155,7 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | Parameter or field | GUI name |
     | --- | --- |
     | [Source atom site](../physics/parameters.md#expanded-atom-site-atom-site-id) | site |
-    | [Generating symmetry operation](../physics/parameters.md#expanded-atom-site-site-symmetry) | sym |
+    | [Generating symmetry operation](../physics/parameters.md#expanded-atom-site-site-symmetry) | symmetry |
     | [Fractional x-coordinate](../physics/parameters.md#expanded-atom-site-fract-x) | x |
     | [Fractional y-coordinate](../physics/parameters.md#expanded-atom-site-fract-y) | y |
     | [Fractional z-coordinate](../physics/parameters.md#expanded-atom-site-fract-z) | z |
@@ -167,8 +163,8 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | [Cartesian y-coordinate](../physics/parameters.md#expanded-atom-site-cartn-y) | Y |
     | [Cartesian z-coordinate](../physics/parameters.md#expanded-atom-site-cartn-z) | Z |
     | [Occupancy](../physics/parameters.md#expanded-atom-site-occupancy) | occ |
-    | [Isotropic displacement U](../physics/parameters.md#expanded-atom-site-u-iso) | Uiso |
-    | [Coincident-atom cluster](../physics/parameters.md#expanded-atom-site-cluster-id) | pos |
+    | [Isotropic displacement U](../physics/parameters.md#expanded-atom-site-u-iso) | U iso |
+    | [Coincident-atom cluster](../physics/parameters.md#expanded-atom-site-cluster-id) | cluster |
 
     <span class="ed-reference-anchor" id="names-geom-bond">**[<span class="ed-reference-icon" data-reference-category="geom-bond" aria-hidden="true">&#63396;</span> Bond](../physics/parameters.md#geom-bond)**</span>
 
@@ -271,10 +267,6 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | [Bonds](../physics/parameters.md#structure-view-bonds) | <code>_structure_view.bonds</code> |
     | [Cell](../physics/parameters.md#structure-view-cell) | <code>_structure_view.cell</code> |
     | [Axes](../physics/parameters.md#structure-view-axes) | <code>_structure_view.axes</code> |
-    | [Moments](../physics/parameters.md#structure-view-show-moments) | <code>_structure_view.show_moments</code> |
-    | [Moments as](../physics/parameters.md#structure-view-moment-form) | <code>_structure_view.moment_form</code> |
-    | [Moment scale](../physics/parameters.md#structure-view-moment-scale) | <code>_structure_view.moment_scale</code> |
-    | [Moment view](../physics/parameters.md#structure-view-moment-view) | <code>_structure_view.moment_view</code> |
 
     **[<span class="ed-reference-icon" data-reference-category="space-group-symop" aria-hidden="true">&#62193;</span> Symmetry operator](../physics/parameters.md#space-group-symop)**
 
@@ -399,10 +391,6 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | [Bonds](../physics/parameters.md#structure-view-bonds) | — |
     | [Cell](../physics/parameters.md#structure-view-cell) | — |
     | [Axes](../physics/parameters.md#structure-view-axes) | — |
-    | [Moments](../physics/parameters.md#structure-view-show-moments) | — |
-    | [Moments as](../physics/parameters.md#structure-view-moment-form) | — |
-    | [Moment scale](../physics/parameters.md#structure-view-moment-scale) | — |
-    | [Moment view](../physics/parameters.md#structure-view-moment-view) | — |
 
     **[<span class="ed-reference-icon" data-reference-category="space-group-symop" aria-hidden="true">&#62193;</span> Symmetry operator](../physics/parameters.md#space-group-symop)**
 
@@ -527,10 +515,6 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | [Bonds](../physics/parameters.md#structure-view-bonds) | <code>_edi_structure_view.bonds</code> |
     | [Cell](../physics/parameters.md#structure-view-cell) | <code>_edi_structure_view.cell</code> |
     | [Axes](../physics/parameters.md#structure-view-axes) | <code>_edi_structure_view.axes</code> |
-    | [Moments](../physics/parameters.md#structure-view-show-moments) | <code>_edi_structure_view.show_moments</code><details><summary>Accepted aliases</summary><code>_structure_view.show_moments</code></details> |
-    | [Moments as](../physics/parameters.md#structure-view-moment-form) | <code>_edi_structure_view.moment_form</code> |
-    | [Moment scale](../physics/parameters.md#structure-view-moment-scale) | <code>_edi_structure_view.moment_scale</code> |
-    | [Moment view](../physics/parameters.md#structure-view-moment-view) | <code>_edi_structure_view.moment_view</code> |
 
     **[<span class="ed-reference-icon" data-reference-category="space-group-symop" aria-hidden="true">&#62193;</span> Symmetry operator](../physics/parameters.md#space-group-symop)**
 
@@ -607,8 +591,21 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | [Min](../physics/parameters.md#data-range-time-of-flight-min) | min |
     | [Max](../physics/parameters.md#data-range-time-of-flight-max) | max |
     | [Step](../physics/parameters.md#data-range-time-of-flight-step) | step |
-    | [Max sin θ/λ](../physics/parameters.md#data-range-sin-theta-over-lambda-max) | max sin θ/λ |
     | [Time of flight](../physics/parameters.md#data-range-time-of-flight) | TOF |
+
+    <span class="ed-reference-anchor" id="names-instrument-profile-table">**[<span class="ed-reference-icon" data-reference-category="instrument-profile-table" aria-hidden="true">&#61646;</span> Instrument profile table](../physics/parameters.md#instrument-profile-table)**</span>
+
+    | Parameter or field | GUI name |
+    | --- | --- |
+    | [Id](../physics/parameters.md#instrument-profile-table-id) | id |
+    | [Scattering angle](../physics/parameters.md#instrument-profile-table-two-theta) | 2θ |
+    | [Interplanar spacing](../physics/parameters.md#instrument-profile-table-d-spacing) | d |
+    | [H_G](../physics/parameters.md#instrument-profile-table-broad-gauss-fwhm) | H_G |
+    | [Σ²](../physics/parameters.md#instrument-profile-table-broad-gauss-variance) | σ² |
+    | [H_L](../physics/parameters.md#instrument-profile-table-broad-lorentz-fwhm) | H_L |
+    | [Α](../physics/parameters.md#instrument-profile-table-rise-alpha) | α |
+    | [Β](../physics/parameters.md#instrument-profile-table-decay-beta) | β |
+    | [Shift](../physics/parameters.md#instrument-profile-table-centre-shift) | shift |
 
     <span class="ed-reference-anchor" id="names-background">**[<span class="ed-reference-icon" data-reference-category="background" aria-hidden="true">&#63550;</span> Background](../physics/parameters.md#background)**</span>
 
@@ -644,56 +641,119 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
 
     | Parameter or field | GUI name |
     | --- | --- |
-    | [TOF offset](../physics/parameters.md#instrument-calib-d-to-tof-offset) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#62263;</span> </span><span class="ed-icon-text">TOF offset</span></span> |
-    | [TOF linear](../physics/parameters.md#instrument-calib-d-to-tof-linear) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63417;</span> </span><span class="ed-icon-text">TOF linear</span></span> |
-    | [TOF quadratic](../physics/parameters.md#instrument-calib-d-to-tof-quadratic) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63417;</span> </span><span class="ed-icon-text">TOF quadratic</span></span> |
-    | [TOF reciprocal](../physics/parameters.md#instrument-calib-d-to-tof-reciprocal) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63417;</span> </span><span class="ed-icon-text">TOF reciprocal</span></span> |
-    | [Zero-point angular offset](../physics/parameters.md#instrument-calib-twotheta-offset) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#62263;</span> </span><span class="ed-icon-text">2θ offset</span></span> |
-    | [Wavelength](../physics/parameters.md#instrument-setup-wavelength) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63417;</span> </span><span class="ed-icon-text">Wavelength</span></span> |
-    | [Sample displacement](../physics/parameters.md#instrument-calib-sample-displacement) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#62263;</span> </span><span class="ed-icon-text">Sample displacement</span></span> |
-    | [Sample transparency](../physics/parameters.md#instrument-calib-sample-transparency) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#62263;</span> </span><span class="ed-icon-text">Sample transparency</span></span> |
-    | [Polarization coefficient](../physics/parameters.md#instrument-setup-polarization-coefficient) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#62992;</span> </span><span class="ed-icon-text">Polarization coefficient</span></span> |
-    | [Monochromator 2θ](../physics/parameters.md#instrument-setup-monochromator-twotheta) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#62992;</span> </span><span class="ed-icon-text">Monochromator 2θ</span></span> |
-    | [Secondary wavelength](../physics/parameters.md#instrument-setup-wavelength-2) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63417;</span> </span><span class="ed-icon-text">Wavelength 2</span></span> |
-    | [Secondary-to-primary intensity ratio](../physics/parameters.md#instrument-setup-wavelength-2-to-1-ratio) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63417;</span> </span><span class="ed-icon-text">Intensity ratio 2/1</span></span> |
+    | [TOF offset](../physics/parameters.md#instrument-calib-d-to-tof-offset) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#57882;</span> </span><span class="ed-icon-text">TOF offset</span></span> |
+    | [TOF linear](../physics/parameters.md#instrument-calib-d-to-tof-linear) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#58037;</span> </span><span class="ed-icon-text">TOF linear</span></span> |
+    | [TOF quadratic](../physics/parameters.md#instrument-calib-d-to-tof-quadratic) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#58037;</span> </span><span class="ed-icon-text">TOF quadratic</span></span> |
+    | [TOF reciprocal](../physics/parameters.md#instrument-calib-d-to-tof-reciprocal) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#58037;</span> </span><span class="ed-icon-text">TOF reciprocal</span></span> |
+    | [Zero-point angular offset](../physics/parameters.md#instrument-calib-twotheta-offset) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#57882;</span> </span><span class="ed-icon-text">2θ offset</span></span> |
+    | [Wavelength](../physics/parameters.md#instrument-setup-wavelength) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#58033;</span> </span><span class="ed-icon-text">Wavelength</span></span> |
+    | [Sample displacement](../physics/parameters.md#instrument-calib-sample-displacement) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#57882;</span> </span><span class="ed-icon-text">Sample displacement</span></span> |
+    | [Sample transparency](../physics/parameters.md#instrument-calib-sample-transparency) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#57882;</span> </span><span class="ed-icon-text">Sample transparency</span></span> |
+    | [Polarization coefficient](../physics/parameters.md#instrument-setup-polarization-coefficient) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#58034;</span> </span><span class="ed-icon-text">Polarization coefficient</span></span> |
+    | [Monochromator 2θ](../physics/parameters.md#instrument-setup-monochromator-twotheta) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#58030;</span> </span><span class="ed-icon-text">Monochromator 2θ</span></span> |
+    | [Secondary wavelength](../physics/parameters.md#instrument-setup-wavelength-2) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#58033;</span> </span><span class="ed-icon-text">Wavelength 2</span></span> |
+    | [Secondary-to-primary intensity ratio](../physics/parameters.md#instrument-setup-wavelength-2-to-1-ratio) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#58035;</span> </span><span class="ed-icon-text">Intensity ratio 2/1</span></span> |
     | [Instrument](../physics/parameters.md#instrument-name) | instrument |
     | [Facility](../physics/parameters.md#instrument-facility) | facility |
     | [2θ bank](../physics/parameters.md#instrument-setup-twotheta-bank) | 2θ bank |
 
-    <span class="ed-reference-anchor" id="names-peak">**[<span class="ed-reference-icon" data-reference-category="peak" aria-hidden="true">&#63007;</span> Peak profile](../physics/parameters.md#peak)**</span>
+    <span class="ed-reference-anchor" id="names-peak-profile">**[<span class="ed-reference-icon" data-reference-category="peak-profile" aria-hidden="true">&#63007;</span> Peak profile](../physics/parameters.md#peak-profile)**</span>
 
     | Parameter or field | GUI name |
     | --- | --- |
-    | [Exponential rise coefficient α₀](../physics/parameters.md#peak-rise-alpha-0) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> </span><span class="ed-icon-text">α₀</span></span> |
-    | [Exponential rise coefficient α₁](../physics/parameters.md#peak-rise-alpha-1) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> </span><span class="ed-icon-text">α₁</span></span> |
-    | [Exponential decay coefficient β₀](../physics/parameters.md#peak-decay-beta-0) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> </span><span class="ed-icon-text">β₀</span></span> |
-    | [Exponential decay coefficient β₁](../physics/parameters.md#peak-decay-beta-1) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> </span><span class="ed-icon-text">β₁</span></span> |
-    | [Gaussian broadening σ₀²](../physics/parameters.md#peak-broad-gauss-sigma-0) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> </span><span class="ed-icon-text">σ₀²</span></span> |
-    | [Gaussian broadening σ₁²](../physics/parameters.md#peak-broad-gauss-sigma-1) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> </span><span class="ed-icon-text">σ₁²</span></span> |
-    | [Gaussian broadening σ₂²](../physics/parameters.md#peak-broad-gauss-sigma-2) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> </span><span class="ed-icon-text">σ₂²</span></span> |
-    | [Gaussian broadening size G](../physics/parameters.md#peak-broad-gauss-size) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> </span><span class="ed-icon-text">size G</span></span> |
-    | [Gaussian broadening strain G](../physics/parameters.md#peak-broad-gauss-strain) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> </span><span class="ed-icon-text">strain G</span></span> |
-    | [Lorentzian broadening γ₀](../physics/parameters.md#peak-broad-lorentz-gamma-0) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> </span><span class="ed-icon-text">γ₀</span></span> |
-    | [Lorentzian broadening γ₁](../physics/parameters.md#peak-broad-lorentz-gamma-1) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> </span><span class="ed-icon-text">γ₁</span></span> |
-    | [Lorentzian broadening γ₂](../physics/parameters.md#peak-broad-lorentz-gamma-2) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> </span><span class="ed-icon-text">γ₂</span></span> |
-    | [Lorentzian broadening size L](../physics/parameters.md#peak-broad-lorentz-size) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> </span><span class="ed-icon-text">size L</span></span> |
-    | [Lorentzian broadening strain L](../physics/parameters.md#peak-broad-lorentz-strain) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> </span><span class="ed-icon-text">strain L</span></span> |
-    | [Gaussian broadening U](../physics/parameters.md#peak-broad-gauss-u) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> </span><span class="ed-icon-text">U</span></span> |
-    | [Gaussian broadening V](../physics/parameters.md#peak-broad-gauss-v) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> </span><span class="ed-icon-text">V</span></span> |
-    | [Gaussian broadening W](../physics/parameters.md#peak-broad-gauss-w) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> </span><span class="ed-icon-text">W</span></span> |
-    | [Lorentzian broadening X](../physics/parameters.md#peak-broad-lorentz-x) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> </span><span class="ed-icon-text">X</span></span> |
-    | [Lorentzian broadening Y](../physics/parameters.md#peak-broad-lorentz-y) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> </span><span class="ed-icon-text">Y</span></span> |
-    | [Pseudo-Voigt mixing intercept](../physics/parameters.md#peak-mixing-eta-0) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> </span><span class="ed-icon-text">Eta0</span></span> |
-    | [Pseudo-Voigt mixing slope](../physics/parameters.md#peak-mixing-eta-1) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> </span><span class="ed-icon-text">Eta1</span></span> |
-    | [FCJ asymmetry S/L](../physics/parameters.md#peak-asym-fcj-1) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#62741;</span> </span><span class="ed-icon-text">S/L</span></span> |
-    | [FCJ asymmetry D/L](../physics/parameters.md#peak-asym-fcj-2) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#62741;</span> </span><span class="ed-icon-text">D/L</span></span> |
-    | [Bérar-Baldinozzi asymmetry A₀](../physics/parameters.md#peak-asym-beba-a0) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#62741;</span> </span><span class="ed-icon-text">A₀</span></span> |
-    | [Bérar-Baldinozzi asymmetry B₀](../physics/parameters.md#peak-asym-beba-b0) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#62741;</span> </span><span class="ed-icon-text">B₀</span></span> |
-    | [Bérar-Baldinozzi asymmetry A₁](../physics/parameters.md#peak-asym-beba-a1) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#62741;</span> </span><span class="ed-icon-text">A₁</span></span> |
-    | [Bérar-Baldinozzi asymmetry B₁](../physics/parameters.md#peak-asym-beba-b1) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#62741;</span> </span><span class="ed-icon-text">B₁</span></span> |
-    | [Bérar-Baldinozzi asymmetry AsyLim](../physics/parameters.md#peak-asym-beba-limit) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#62741;</span> </span><span class="ed-icon-text">AsyLim</span></span> |
-    | [Profile](../physics/parameters.md#peak-type) | profile |
-    | [Peak calculation cutoff](../physics/parameters.md#peak-cutoff-fwhm) | cutoff (FWHM) |
+    | [Pseudo-Voigt mixing intercept](../physics/parameters.md#peak-profile-mixing-eta-0) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#58039;</span> </span><span class="ed-icon-text">Eta0</span></span> |
+    | [Pseudo-Voigt mixing slope](../physics/parameters.md#peak-profile-mixing-eta-1) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#58039;</span> </span><span class="ed-icon-text">Eta1</span></span> |
+    | [Function](../physics/parameters.md#peak-profile-function) | function |
+    | [Peak calculation cutoff](../physics/parameters.md#peak-profile-cutoff-widths) | cutoff widths |
+
+    <span class="ed-reference-anchor" id="names-instrument-profile">**[<span class="ed-reference-icon" data-reference-category="instrument-profile" aria-hidden="true">&#63007;</span> Instrument profile](../physics/parameters.md#instrument-profile)**</span>
+
+    | Parameter or field | GUI name |
+    | --- | --- |
+    | [Exponential rise coefficient α₀](../physics/parameters.md#instrument-profile-rise-alpha-0) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#58042;</span> </span><span class="ed-icon-text">α₀</span></span> |
+    | [Exponential rise coefficient α₁](../physics/parameters.md#instrument-profile-rise-alpha-1) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#58042;</span> </span><span class="ed-icon-text">α₁</span></span> |
+    | [Exponential decay coefficient β₀](../physics/parameters.md#instrument-profile-decay-beta-0) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#58043;</span> </span><span class="ed-icon-text">β₀</span></span> |
+    | [Exponential decay coefficient β₁](../physics/parameters.md#instrument-profile-decay-beta-1) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#58043;</span> </span><span class="ed-icon-text">β₁</span></span> |
+    | [Gaussian broadening σ₀²](../physics/parameters.md#instrument-profile-broad-gauss-sigma-0) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#58076;</span> </span><span class="ed-icon-text">σ₀²</span></span> |
+    | [Gaussian broadening σ₁²](../physics/parameters.md#instrument-profile-broad-gauss-sigma-1) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#58076;</span> </span><span class="ed-icon-text">σ₁²</span></span> |
+    | [Gaussian broadening σ₂²](../physics/parameters.md#instrument-profile-broad-gauss-sigma-2) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#58076;</span> </span><span class="ed-icon-text">σ₂²</span></span> |
+    | [Lorentzian broadening γ₀](../physics/parameters.md#instrument-profile-broad-lorentz-gamma-0) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#58076;</span> </span><span class="ed-icon-text">γ₀</span></span> |
+    | [Lorentzian broadening γ₁](../physics/parameters.md#instrument-profile-broad-lorentz-gamma-1) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#58076;</span> </span><span class="ed-icon-text">γ₁</span></span> |
+    | [Lorentzian broadening γ₂](../physics/parameters.md#instrument-profile-broad-lorentz-gamma-2) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#58076;</span> </span><span class="ed-icon-text">γ₂</span></span> |
+    | [Gaussian broadening U](../physics/parameters.md#instrument-profile-broad-gauss-u) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#58076;</span> </span><span class="ed-icon-text">U</span></span> |
+    | [Gaussian broadening V](../physics/parameters.md#instrument-profile-broad-gauss-v) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#58076;</span> </span><span class="ed-icon-text">V</span></span> |
+    | [Gaussian broadening W](../physics/parameters.md#instrument-profile-broad-gauss-w) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#58076;</span> </span><span class="ed-icon-text">W</span></span> |
+    | [Lorentzian broadening X](../physics/parameters.md#instrument-profile-broad-lorentz-x) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#58076;</span> </span><span class="ed-icon-text">X</span></span> |
+    | [Lorentzian broadening Y](../physics/parameters.md#instrument-profile-broad-lorentz-y) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#58076;</span> </span><span class="ed-icon-text">Y</span></span> |
+    | [Lorentzian broadening Z](../physics/parameters.md#instrument-profile-broad-lorentz-z) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#58076;</span> </span><span class="ed-icon-text">Z</span></span> |
+    | [FCJ asymmetry S/L](../physics/parameters.md#instrument-profile-asym-fcj-sl) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#58040;</span> </span><span class="ed-icon-text">S/L</span></span> |
+    | [FCJ asymmetry D/L](../physics/parameters.md#instrument-profile-asym-fcj-dl) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#58040;</span> </span><span class="ed-icon-text">D/L</span></span> |
+    | [Bérar-Baldinozzi asymmetry A₀](../physics/parameters.md#instrument-profile-asym-bb-a0) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#58040;</span> </span><span class="ed-icon-text">A₀</span></span> |
+    | [Bérar-Baldinozzi asymmetry B₀](../physics/parameters.md#instrument-profile-asym-bb-b0) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#58040;</span> </span><span class="ed-icon-text">B₀</span></span> |
+    | [Bérar-Baldinozzi asymmetry A₁](../physics/parameters.md#instrument-profile-asym-bb-a1) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#58040;</span> </span><span class="ed-icon-text">A₁</span></span> |
+    | [Bérar-Baldinozzi asymmetry B₁](../physics/parameters.md#instrument-profile-asym-bb-b1) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#58040;</span> </span><span class="ed-icon-text">B₁</span></span> |
+    | [Bérar-Baldinozzi asymmetry AsyLim](../physics/parameters.md#instrument-profile-asym-bb-limit) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#58041;</span> </span><span class="ed-icon-text">AsyLim</span></span> |
+    | [Gaussian broadening Gaussian width law](../physics/parameters.md#instrument-profile-broad-gauss-law) | Gaussian width law |
+    | [Lorentzian broadening Lorentzian width law](../physics/parameters.md#instrument-profile-broad-lorentz-law) | Lorentzian width law |
+    | [Resolution](../physics/parameters.md#instrument-profile-kind) | resolution |
+
+    <span class="ed-reference-anchor" id="names-microstructure">**[<span class="ed-reference-icon" data-reference-category="microstructure" aria-hidden="true">&#63007;</span> Microstructure](../physics/parameters.md#microstructure)**</span>
+
+    | Parameter or field | GUI name |
+    | --- | --- |
+    | [Ξ size](../physics/parameters.md#microstructure-size-mixing) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> </span><span class="ed-icon-text">ξ size</span></span> |
+    | [Ξ strain](../physics/parameters.md#microstructure-strain-mixing) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> </span><span class="ed-icon-text">ξ strain</span></span> |
+    | [Size G](../physics/parameters.md#microstructure-size-gauss) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#58044;</span> </span><span class="ed-icon-text">size G</span></span> |
+    | [Strain G](../physics/parameters.md#microstructure-strain-gauss) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#58045;</span> </span><span class="ed-icon-text">strain G</span></span> |
+    | [Size L](../physics/parameters.md#microstructure-size-lorentz) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#58044;</span> </span><span class="ed-icon-text">size L</span></span> |
+    | [Strain L](../physics/parameters.md#microstructure-strain-lorentz) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#58045;</span> </span><span class="ed-icon-text">strain L</span></span> |
+    | [Structure](../physics/parameters.md#microstructure-structure-id) | structure |
+    | [Size model](../physics/parameters.md#microstructure-size-model) | size model |
+    | [Ellipsoid form](../physics/parameters.md#microstructure-size-ellipsoid-form) | ellipsoid form |
+    | [Axial form](../physics/parameters.md#microstructure-size-axial-form) | axial form |
+    | [Strain model](../physics/parameters.md#microstructure-strain-model) | strain model |
+    | [H](../physics/parameters.md#microstructure-size-index-h) | h |
+    | [K](../physics/parameters.md#microstructure-size-index-k) | k |
+    | [L](../physics/parameters.md#microstructure-size-index-l) | l |
+
+    <span class="ed-reference-anchor" id="names-microstructure-size-coefficient">**[<span class="ed-reference-icon" data-reference-category="microstructure-size-coefficient" aria-hidden="true">&#63007;</span> Size coefficient](../physics/parameters.md#microstructure-size-coefficient)**</span>
+
+    | Parameter or field | GUI name |
+    | --- | --- |
+    | [Value](../physics/parameters.md#microstructure-size-coefficient-value) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> </span><span class="ed-icon-text">value</span></span> |
+    | [Structure](../physics/parameters.md#microstructure-size-coefficient-structure-id) | structure |
+    | [Basis label](../physics/parameters.md#microstructure-size-coefficient-basis-label) | basis label |
+
+    <span class="ed-reference-anchor" id="names-microstructure-strain-coefficient">**[<span class="ed-reference-icon" data-reference-category="microstructure-strain-coefficient" aria-hidden="true">&#63007;</span> Strain coefficient](../physics/parameters.md#microstructure-strain-coefficient)**</span>
+
+    | Parameter or field | GUI name |
+    | --- | --- |
+    | [Value](../physics/parameters.md#microstructure-strain-coefficient-value) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> </span><span class="ed-icon-text">value</span></span> |
+    | [Structure](../physics/parameters.md#microstructure-strain-coefficient-structure-id) | structure |
+    | [Basis label](../physics/parameters.md#microstructure-strain-coefficient-basis-label) | basis label |
+
+    <span class="ed-reference-anchor" id="names-microstructure-shape">**[<span class="ed-reference-icon" data-reference-category="microstructure-shape" aria-hidden="true">&#63007;</span> Crystallite shape](../physics/parameters.md#microstructure-shape)**</span>
+
+    | Parameter or field | GUI name |
+    | --- | --- |
+    | [L₁](../physics/parameters.md#microstructure-shape-length-1) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#57941;</span> </span><span class="ed-icon-text">L₁</span></span> |
+    | [L₂](../physics/parameters.md#microstructure-shape-length-2) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#57941;</span> </span><span class="ed-icon-text">L₂</span></span> |
+    | [L₃](../physics/parameters.md#microstructure-shape-length-3) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#57941;</span> </span><span class="ed-icon-text">L₃</span></span> |
+    | [Φ₁](../physics/parameters.md#microstructure-shape-angle-1) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#58030;</span> </span><span class="ed-icon-text">φ₁</span></span> |
+    | [Φ₂](../physics/parameters.md#microstructure-shape-angle-2) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#58030;</span> </span><span class="ed-icon-text">φ₂</span></span> |
+    | [Φ₃](../physics/parameters.md#microstructure-shape-angle-3) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> <span class="ed-reference-icon" aria-hidden="true">&#58030;</span> </span><span class="ed-icon-text">φ₃</span></span> |
+    | [Τ](../physics/parameters.md#microstructure-shape-size-tau) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62992;</span> <span class="ed-reference-icon" aria-hidden="true">&#63007;</span> </span><span class="ed-icon-text">τ</span></span> |
+    | [Structure](../physics/parameters.md#microstructure-shape-structure-id) | structure |
+    | [V](../physics/parameters.md#microstructure-shape-crystallite-volume) | V |
+    | [D sphere](../physics/parameters.md#microstructure-shape-crystallite-diameter) | D sphere |
+    | [LVol 1](../physics/parameters.md#microstructure-shape-crystallite-lvol-1) | LVol 1 |
+    | [LArea 1](../physics/parameters.md#microstructure-shape-crystallite-larea-1) | LArea 1 |
+    | [LVol 2](../physics/parameters.md#microstructure-shape-crystallite-lvol-2) | LVol 2 |
+    | [LArea 2](../physics/parameters.md#microstructure-shape-crystallite-larea-2) | LArea 2 |
+    | [LVol 3](../physics/parameters.md#microstructure-shape-crystallite-lvol-3) | LVol 3 |
+    | [LArea 3](../physics/parameters.md#microstructure-shape-crystallite-larea-3) | LArea 3 |
+    | [Shape](../physics/parameters.md#microstructure-shape-shape) | shape |
+    | [Shape axis](../physics/parameters.md#microstructure-shape-shape-axis) | shape axis |
 
     <span class="ed-reference-anchor" id="names-excluded-region">**[<span class="ed-reference-icon" data-reference-category="excluded-region" aria-hidden="true">&#61741;</span> Excluded region](../physics/parameters.md#excluded-region)**</span>
 
@@ -769,9 +829,6 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | Parameter or field | GUI name |
     | --- | --- |
     | [Measured-data filename](../physics/parameters.md#data-source-file-name) | data file |
-    | [Data path](../physics/parameters.md#data-source-path) | data path |
-    | [Collection entry](../physics/parameters.md#data-source-collection-id) | collection entry |
-    | [Data digest](../physics/parameters.md#data-source-digest) | data digest |
 
     <span class="ed-reference-anchor" id="names-data">**[<span class="ed-reference-icon" data-reference-category="data" aria-hidden="true">&#62263;</span> Measured data point](../physics/parameters.md#data)**</span>
 
@@ -803,7 +860,6 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | Parameter or field | GUI name |
     | --- | --- |
     | [Structure calc](../physics/parameters.md#pd-calc-component-intensities-net) | structure calc |
-    | [Structure magnetic calc](../physics/parameters.md#pd-calc-component-intensities-magnetic) | structure magnetic calc |
 
     <span class="ed-reference-anchor" id="names-refln">**[<span class="ed-reference-icon" data-reference-category="refln" aria-hidden="true">&#61498;</span> Reflection](../physics/parameters.md#refln)**</span>
 
@@ -818,8 +874,6 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | [F calc](../physics/parameters.md#refln-f-calc) | F calc |
     | [F meas](../physics/parameters.md#refln-f-meas) | F meas |
     | [F² calc](../physics/parameters.md#refln-f-squared-calc) | F² calc |
-    | [&#124;F_M⊥&#124;² calc](../physics/parameters.md#refln-f-m-perp-squared-calc) | &#124;F_M⊥&#124;² calc |
-    | [F² total calc](../physics/parameters.md#refln-f-squared-total-calc) | F² total calc |
     | [Measured intensity](../physics/parameters.md#refln-intensity-meas) | F² meas |
     | [Measured intensity uncertainty](../physics/parameters.md#refln-intensity-meas-su) | s.u. |
     | [Calculated intensity](../physics/parameters.md#refln-intensity-calc) | F² calc |
@@ -851,8 +905,21 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | [Min](../physics/parameters.md#data-range-time-of-flight-min) | <code>_data_range.time_of_flight_min</code> |
     | [Max](../physics/parameters.md#data-range-time-of-flight-max) | <code>_data_range.time_of_flight_max</code> |
     | [Step](../physics/parameters.md#data-range-time-of-flight-step) | <code>_data_range.time_of_flight_step</code> |
-    | [Max sin θ/λ](../physics/parameters.md#data-range-sin-theta-over-lambda-max) | <code>_data_range.sin_theta_over_lambda_max</code> |
     | [Time of flight](../physics/parameters.md#data-range-time-of-flight) | <code>_data_range.time_of_flight</code> |
+
+    **[<span class="ed-reference-icon" data-reference-category="instrument-profile-table" aria-hidden="true">&#61646;</span> Instrument profile table](../physics/parameters.md#instrument-profile-table)**
+
+    | Parameter or field | Edi name |
+    | --- | --- |
+    | [Id](../physics/parameters.md#instrument-profile-table-id) | <code>_instrument_profile_table.id</code> |
+    | [Scattering angle](../physics/parameters.md#instrument-profile-table-two-theta) | <code>_instrument_profile_table.two_theta</code> |
+    | [Interplanar spacing](../physics/parameters.md#instrument-profile-table-d-spacing) | <code>_instrument_profile_table.d_spacing</code> |
+    | [H_G](../physics/parameters.md#instrument-profile-table-broad-gauss-fwhm) | <code>_instrument_profile_table.broad_gauss_fwhm</code> |
+    | [Σ²](../physics/parameters.md#instrument-profile-table-broad-gauss-variance) | <code>_instrument_profile_table.broad_gauss_variance</code> |
+    | [H_L](../physics/parameters.md#instrument-profile-table-broad-lorentz-fwhm) | <code>_instrument_profile_table.broad_lorentz_fwhm</code> |
+    | [Α](../physics/parameters.md#instrument-profile-table-rise-alpha) | <code>_instrument_profile_table.rise_alpha</code> |
+    | [Β](../physics/parameters.md#instrument-profile-table-decay-beta) | <code>_instrument_profile_table.decay_beta</code> |
+    | [Shift](../physics/parameters.md#instrument-profile-table-centre-shift) | <code>_instrument_profile_table.centre_shift</code> |
 
     **[<span class="ed-reference-icon" data-reference-category="background" aria-hidden="true">&#63550;</span> Background](../physics/parameters.md#background)**
 
@@ -904,40 +971,103 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | [Facility](../physics/parameters.md#instrument-facility) | <code>_instrument.facility</code> |
     | [2θ bank](../physics/parameters.md#instrument-setup-twotheta-bank) | <code>_instrument.setup_twotheta_bank</code> |
 
-    **[<span class="ed-reference-icon" data-reference-category="peak" aria-hidden="true">&#63007;</span> Peak profile](../physics/parameters.md#peak)**
+    **[<span class="ed-reference-icon" data-reference-category="peak-profile" aria-hidden="true">&#63007;</span> Peak profile](../physics/parameters.md#peak-profile)**
 
     | Parameter or field | Edi name |
     | --- | --- |
-    | [Exponential rise coefficient α₀](../physics/parameters.md#peak-rise-alpha-0) | <code>_peak.rise_alpha_0</code> |
-    | [Exponential rise coefficient α₁](../physics/parameters.md#peak-rise-alpha-1) | <code>_peak.rise_alpha_1</code> |
-    | [Exponential decay coefficient β₀](../physics/parameters.md#peak-decay-beta-0) | <code>_peak.decay_beta_0</code> |
-    | [Exponential decay coefficient β₁](../physics/parameters.md#peak-decay-beta-1) | <code>_peak.decay_beta_1</code> |
-    | [Gaussian broadening σ₀²](../physics/parameters.md#peak-broad-gauss-sigma-0) | <code>_peak.broad_gauss_sigma_0</code> |
-    | [Gaussian broadening σ₁²](../physics/parameters.md#peak-broad-gauss-sigma-1) | <code>_peak.broad_gauss_sigma_1</code> |
-    | [Gaussian broadening σ₂²](../physics/parameters.md#peak-broad-gauss-sigma-2) | <code>_peak.broad_gauss_sigma_2</code> |
-    | [Gaussian broadening size G](../physics/parameters.md#peak-broad-gauss-size) | <code>_peak.broad_gauss_size</code> |
-    | [Gaussian broadening strain G](../physics/parameters.md#peak-broad-gauss-strain) | <code>_peak.broad_gauss_strain</code> |
-    | [Lorentzian broadening γ₀](../physics/parameters.md#peak-broad-lorentz-gamma-0) | <code>_peak.broad_lorentz_gamma_0</code> |
-    | [Lorentzian broadening γ₁](../physics/parameters.md#peak-broad-lorentz-gamma-1) | <code>_peak.broad_lorentz_gamma_1</code> |
-    | [Lorentzian broadening γ₂](../physics/parameters.md#peak-broad-lorentz-gamma-2) | <code>_peak.broad_lorentz_gamma_2</code> |
-    | [Lorentzian broadening size L](../physics/parameters.md#peak-broad-lorentz-size) | <code>_peak.broad_lorentz_size</code> |
-    | [Lorentzian broadening strain L](../physics/parameters.md#peak-broad-lorentz-strain) | <code>_peak.broad_lorentz_strain</code> |
-    | [Gaussian broadening U](../physics/parameters.md#peak-broad-gauss-u) | <code>_peak.broad_gauss_u</code> |
-    | [Gaussian broadening V](../physics/parameters.md#peak-broad-gauss-v) | <code>_peak.broad_gauss_v</code> |
-    | [Gaussian broadening W](../physics/parameters.md#peak-broad-gauss-w) | <code>_peak.broad_gauss_w</code> |
-    | [Lorentzian broadening X](../physics/parameters.md#peak-broad-lorentz-x) | <code>_peak.broad_lorentz_x</code> |
-    | [Lorentzian broadening Y](../physics/parameters.md#peak-broad-lorentz-y) | <code>_peak.broad_lorentz_y</code> |
-    | [Pseudo-Voigt mixing intercept](../physics/parameters.md#peak-mixing-eta-0) | <code>_peak.mixing_eta_0</code> |
-    | [Pseudo-Voigt mixing slope](../physics/parameters.md#peak-mixing-eta-1) | <code>_peak.mixing_eta_1</code> |
-    | [FCJ asymmetry S/L](../physics/parameters.md#peak-asym-fcj-1) | <code>_peak.asym_fcj_1</code> |
-    | [FCJ asymmetry D/L](../physics/parameters.md#peak-asym-fcj-2) | <code>_peak.asym_fcj_2</code> |
-    | [Bérar-Baldinozzi asymmetry A₀](../physics/parameters.md#peak-asym-beba-a0) | <code>_peak.asym_beba_a0</code> |
-    | [Bérar-Baldinozzi asymmetry B₀](../physics/parameters.md#peak-asym-beba-b0) | <code>_peak.asym_beba_b0</code> |
-    | [Bérar-Baldinozzi asymmetry A₁](../physics/parameters.md#peak-asym-beba-a1) | <code>_peak.asym_beba_a1</code> |
-    | [Bérar-Baldinozzi asymmetry B₁](../physics/parameters.md#peak-asym-beba-b1) | <code>_peak.asym_beba_b1</code> |
-    | [Bérar-Baldinozzi asymmetry AsyLim](../physics/parameters.md#peak-asym-beba-limit) | <code>_peak.asym_beba_limit</code> |
-    | [Profile](../physics/parameters.md#peak-type) | <code>_peak.type</code> |
-    | [Peak calculation cutoff](../physics/parameters.md#peak-cutoff-fwhm) | <code>_peak.cutoff_fwhm</code> |
+    | [Pseudo-Voigt mixing intercept](../physics/parameters.md#peak-profile-mixing-eta-0) | <code>_peak_profile.mixing_eta_0</code> |
+    | [Pseudo-Voigt mixing slope](../physics/parameters.md#peak-profile-mixing-eta-1) | <code>_peak_profile.mixing_eta_1</code> |
+    | [Function](../physics/parameters.md#peak-profile-function) | <code>_peak_profile.function</code> |
+    | [Peak calculation cutoff](../physics/parameters.md#peak-profile-cutoff-widths) | <code>_peak_profile.cutoff_widths</code> |
+
+    **[<span class="ed-reference-icon" data-reference-category="instrument-profile" aria-hidden="true">&#63007;</span> Instrument profile](../physics/parameters.md#instrument-profile)**
+
+    | Parameter or field | Edi name |
+    | --- | --- |
+    | [Exponential rise coefficient α₀](../physics/parameters.md#instrument-profile-rise-alpha-0) | <code>_instrument_profile.rise_alpha_0</code> |
+    | [Exponential rise coefficient α₁](../physics/parameters.md#instrument-profile-rise-alpha-1) | <code>_instrument_profile.rise_alpha_1</code> |
+    | [Exponential decay coefficient β₀](../physics/parameters.md#instrument-profile-decay-beta-0) | <code>_instrument_profile.decay_beta_0</code> |
+    | [Exponential decay coefficient β₁](../physics/parameters.md#instrument-profile-decay-beta-1) | <code>_instrument_profile.decay_beta_1</code> |
+    | [Gaussian broadening σ₀²](../physics/parameters.md#instrument-profile-broad-gauss-sigma-0) | <code>_instrument_profile.broad_gauss_sigma_0</code> |
+    | [Gaussian broadening σ₁²](../physics/parameters.md#instrument-profile-broad-gauss-sigma-1) | <code>_instrument_profile.broad_gauss_sigma_1</code> |
+    | [Gaussian broadening σ₂²](../physics/parameters.md#instrument-profile-broad-gauss-sigma-2) | <code>_instrument_profile.broad_gauss_sigma_2</code> |
+    | [Lorentzian broadening γ₀](../physics/parameters.md#instrument-profile-broad-lorentz-gamma-0) | <code>_instrument_profile.broad_lorentz_gamma_0</code> |
+    | [Lorentzian broadening γ₁](../physics/parameters.md#instrument-profile-broad-lorentz-gamma-1) | <code>_instrument_profile.broad_lorentz_gamma_1</code> |
+    | [Lorentzian broadening γ₂](../physics/parameters.md#instrument-profile-broad-lorentz-gamma-2) | <code>_instrument_profile.broad_lorentz_gamma_2</code> |
+    | [Gaussian broadening U](../physics/parameters.md#instrument-profile-broad-gauss-u) | <code>_instrument_profile.broad_gauss_u</code> |
+    | [Gaussian broadening V](../physics/parameters.md#instrument-profile-broad-gauss-v) | <code>_instrument_profile.broad_gauss_v</code> |
+    | [Gaussian broadening W](../physics/parameters.md#instrument-profile-broad-gauss-w) | <code>_instrument_profile.broad_gauss_w</code> |
+    | [Lorentzian broadening X](../physics/parameters.md#instrument-profile-broad-lorentz-x) | <code>_instrument_profile.broad_lorentz_x</code> |
+    | [Lorentzian broadening Y](../physics/parameters.md#instrument-profile-broad-lorentz-y) | <code>_instrument_profile.broad_lorentz_y</code> |
+    | [Lorentzian broadening Z](../physics/parameters.md#instrument-profile-broad-lorentz-z) | <code>_instrument_profile.broad_lorentz_z</code> |
+    | [FCJ asymmetry S/L](../physics/parameters.md#instrument-profile-asym-fcj-sl) | <code>_instrument_profile.asym_fcj_sl</code> |
+    | [FCJ asymmetry D/L](../physics/parameters.md#instrument-profile-asym-fcj-dl) | <code>_instrument_profile.asym_fcj_dl</code> |
+    | [Bérar-Baldinozzi asymmetry A₀](../physics/parameters.md#instrument-profile-asym-bb-a0) | <code>_instrument_profile.asym_bb_a0</code> |
+    | [Bérar-Baldinozzi asymmetry B₀](../physics/parameters.md#instrument-profile-asym-bb-b0) | <code>_instrument_profile.asym_bb_b0</code> |
+    | [Bérar-Baldinozzi asymmetry A₁](../physics/parameters.md#instrument-profile-asym-bb-a1) | <code>_instrument_profile.asym_bb_a1</code> |
+    | [Bérar-Baldinozzi asymmetry B₁](../physics/parameters.md#instrument-profile-asym-bb-b1) | <code>_instrument_profile.asym_bb_b1</code> |
+    | [Bérar-Baldinozzi asymmetry AsyLim](../physics/parameters.md#instrument-profile-asym-bb-limit) | <code>_instrument_profile.asym_bb_limit</code> |
+    | [Gaussian broadening Gaussian width law](../physics/parameters.md#instrument-profile-broad-gauss-law) | <code>_instrument_profile.broad_gauss_law</code> |
+    | [Lorentzian broadening Lorentzian width law](../physics/parameters.md#instrument-profile-broad-lorentz-law) | <code>_instrument_profile.broad_lorentz_law</code> |
+    | [Resolution](../physics/parameters.md#instrument-profile-kind) | <code>_instrument_profile.kind</code> |
+
+    **[<span class="ed-reference-icon" data-reference-category="microstructure" aria-hidden="true">&#63007;</span> Microstructure](../physics/parameters.md#microstructure)**
+
+    | Parameter or field | Edi name |
+    | --- | --- |
+    | [Ξ size](../physics/parameters.md#microstructure-size-mixing) | <code>_microstructure.size_mixing</code> |
+    | [Ξ strain](../physics/parameters.md#microstructure-strain-mixing) | <code>_microstructure.strain_mixing</code> |
+    | [Size G](../physics/parameters.md#microstructure-size-gauss) | <code>_microstructure.size_gauss</code> |
+    | [Strain G](../physics/parameters.md#microstructure-strain-gauss) | <code>_microstructure.strain_gauss</code> |
+    | [Size L](../physics/parameters.md#microstructure-size-lorentz) | <code>_microstructure.size_lorentz</code> |
+    | [Strain L](../physics/parameters.md#microstructure-strain-lorentz) | <code>_microstructure.strain_lorentz</code> |
+    | [Structure](../physics/parameters.md#microstructure-structure-id) | <code>_microstructure.structure_id</code> |
+    | [Size model](../physics/parameters.md#microstructure-size-model) | <code>_microstructure.size_model</code> |
+    | [Ellipsoid form](../physics/parameters.md#microstructure-size-ellipsoid-form) | <code>_microstructure.size_ellipsoid_form</code> |
+    | [Axial form](../physics/parameters.md#microstructure-size-axial-form) | <code>_microstructure.size_axial_form</code> |
+    | [Strain model](../physics/parameters.md#microstructure-strain-model) | <code>_microstructure.strain_model</code> |
+    | [H](../physics/parameters.md#microstructure-size-index-h) | <code>_microstructure.size_index_h</code> |
+    | [K](../physics/parameters.md#microstructure-size-index-k) | <code>_microstructure.size_index_k</code> |
+    | [L](../physics/parameters.md#microstructure-size-index-l) | <code>_microstructure.size_index_l</code> |
+
+    **[<span class="ed-reference-icon" data-reference-category="microstructure-size-coefficient" aria-hidden="true">&#63007;</span> Size coefficient](../physics/parameters.md#microstructure-size-coefficient)**
+
+    | Parameter or field | Edi name |
+    | --- | --- |
+    | [Value](../physics/parameters.md#microstructure-size-coefficient-value) | <code>_microstructure_size_coefficient.value</code> |
+    | [Structure](../physics/parameters.md#microstructure-size-coefficient-structure-id) | <code>_microstructure_size_coefficient.structure_id</code> |
+    | [Basis label](../physics/parameters.md#microstructure-size-coefficient-basis-label) | <code>_microstructure_size_coefficient.basis_label</code> |
+
+    **[<span class="ed-reference-icon" data-reference-category="microstructure-strain-coefficient" aria-hidden="true">&#63007;</span> Strain coefficient](../physics/parameters.md#microstructure-strain-coefficient)**
+
+    | Parameter or field | Edi name |
+    | --- | --- |
+    | [Value](../physics/parameters.md#microstructure-strain-coefficient-value) | <code>_microstructure_strain_coefficient.value</code> |
+    | [Structure](../physics/parameters.md#microstructure-strain-coefficient-structure-id) | <code>_microstructure_strain_coefficient.structure_id</code> |
+    | [Basis label](../physics/parameters.md#microstructure-strain-coefficient-basis-label) | <code>_microstructure_strain_coefficient.basis_label</code> |
+
+    **[<span class="ed-reference-icon" data-reference-category="microstructure-shape" aria-hidden="true">&#63007;</span> Crystallite shape](../physics/parameters.md#microstructure-shape)**
+
+    | Parameter or field | Edi name |
+    | --- | --- |
+    | [L₁](../physics/parameters.md#microstructure-shape-length-1) | <code>_microstructure_shape.length_1</code> |
+    | [L₂](../physics/parameters.md#microstructure-shape-length-2) | <code>_microstructure_shape.length_2</code> |
+    | [L₃](../physics/parameters.md#microstructure-shape-length-3) | <code>_microstructure_shape.length_3</code> |
+    | [Φ₁](../physics/parameters.md#microstructure-shape-angle-1) | <code>_microstructure_shape.angle_1</code> |
+    | [Φ₂](../physics/parameters.md#microstructure-shape-angle-2) | <code>_microstructure_shape.angle_2</code> |
+    | [Φ₃](../physics/parameters.md#microstructure-shape-angle-3) | <code>_microstructure_shape.angle_3</code> |
+    | [Τ](../physics/parameters.md#microstructure-shape-size-tau) | <code>_microstructure_shape.size_tau</code> |
+    | [Structure](../physics/parameters.md#microstructure-shape-structure-id) | <code>_microstructure_shape.structure_id</code> |
+    | [V](../physics/parameters.md#microstructure-shape-crystallite-volume) | <code>_microstructure_shape.crystallite_volume</code> |
+    | [D sphere](../physics/parameters.md#microstructure-shape-crystallite-diameter) | <code>_microstructure_shape.crystallite_diameter</code> |
+    | [LVol 1](../physics/parameters.md#microstructure-shape-crystallite-lvol-1) | <code>_microstructure_shape.crystallite_lvol_1</code> |
+    | [LArea 1](../physics/parameters.md#microstructure-shape-crystallite-larea-1) | <code>_microstructure_shape.crystallite_larea_1</code> |
+    | [LVol 2](../physics/parameters.md#microstructure-shape-crystallite-lvol-2) | <code>_microstructure_shape.crystallite_lvol_2</code> |
+    | [LArea 2](../physics/parameters.md#microstructure-shape-crystallite-larea-2) | <code>_microstructure_shape.crystallite_larea_2</code> |
+    | [LVol 3](../physics/parameters.md#microstructure-shape-crystallite-lvol-3) | <code>_microstructure_shape.crystallite_lvol_3</code> |
+    | [LArea 3](../physics/parameters.md#microstructure-shape-crystallite-larea-3) | <code>_microstructure_shape.crystallite_larea_3</code> |
+    | [Shape](../physics/parameters.md#microstructure-shape-shape) | <code>_microstructure_shape.shape</code> |
+    | [Shape axis](../physics/parameters.md#microstructure-shape-shape-axis) | <code>_microstructure_shape.shape_axis</code> |
 
     **[<span class="ed-reference-icon" data-reference-category="excluded-region" aria-hidden="true">&#61741;</span> Excluded region](../physics/parameters.md#excluded-region)**
 
@@ -1013,9 +1143,6 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | Parameter or field | Edi name |
     | --- | --- |
     | [Measured-data filename](../physics/parameters.md#data-source-file-name) | <code>_data_source.file_name</code> |
-    | [Data path](../physics/parameters.md#data-source-path) | <code>_data_source.path</code> |
-    | [Collection entry](../physics/parameters.md#data-source-collection-id) | <code>_data_source.collection_id</code> |
-    | [Data digest](../physics/parameters.md#data-source-digest) | <code>_data_source.digest</code> |
 
     **[<span class="ed-reference-icon" data-reference-category="data" aria-hidden="true">&#62263;</span> Measured data point](../physics/parameters.md#data)**
 
@@ -1047,7 +1174,6 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | Parameter or field | Edi name |
     | --- | --- |
     | [Structure calc](../physics/parameters.md#pd-calc-component-intensities-net) | <code>_pd_calc.component_intensities_net</code> |
-    | [Structure magnetic calc](../physics/parameters.md#pd-calc-component-intensities-magnetic) | <code>_pd_calc.component_intensities_magnetic</code> |
 
     **[<span class="ed-reference-icon" data-reference-category="refln" aria-hidden="true">&#61498;</span> Reflection](../physics/parameters.md#refln)**
 
@@ -1062,8 +1188,6 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | [F calc](../physics/parameters.md#refln-f-calc) | <code>_refln.f_calc</code> |
     | [F meas](../physics/parameters.md#refln-f-meas) | <code>_refln.f_meas</code> |
     | [F² calc](../physics/parameters.md#refln-f-squared-calc) | <code>_refln.f_squared_calc</code> |
-    | [&#124;F_M⊥&#124;² calc](../physics/parameters.md#refln-f-m-perp-squared-calc) | <code>_refln.f_m_perp_squared_calc</code> |
-    | [F² total calc](../physics/parameters.md#refln-f-squared-total-calc) | <code>_refln.f_squared_total_calc</code> |
     | [Measured intensity](../physics/parameters.md#refln-intensity-meas) | <code>_refln.intensity_meas</code> |
     | [Measured intensity uncertainty](../physics/parameters.md#refln-intensity-meas-su) | <code>_refln.intensity_meas_su</code> |
     | [Calculated intensity](../physics/parameters.md#refln-intensity-calc) | <code>_refln.intensity_calc</code> |
@@ -1095,8 +1219,21 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | [Min](../physics/parameters.md#data-range-time-of-flight-min) | — |
     | [Max](../physics/parameters.md#data-range-time-of-flight-max) | — |
     | [Step](../physics/parameters.md#data-range-time-of-flight-step) | — |
-    | [Max sin θ/λ](../physics/parameters.md#data-range-sin-theta-over-lambda-max) | — |
     | [Time of flight](../physics/parameters.md#data-range-time-of-flight) | — |
+
+    **[<span class="ed-reference-icon" data-reference-category="instrument-profile-table" aria-hidden="true">&#61646;</span> Instrument profile table](../physics/parameters.md#instrument-profile-table)**
+
+    | Parameter or field | Python name |
+    | --- | --- |
+    | [Id](../physics/parameters.md#instrument-profile-table-id) | — |
+    | [Scattering angle](../physics/parameters.md#instrument-profile-table-two-theta) | — |
+    | [Interplanar spacing](../physics/parameters.md#instrument-profile-table-d-spacing) | — |
+    | [H_G](../physics/parameters.md#instrument-profile-table-broad-gauss-fwhm) | — |
+    | [Σ²](../physics/parameters.md#instrument-profile-table-broad-gauss-variance) | — |
+    | [H_L](../physics/parameters.md#instrument-profile-table-broad-lorentz-fwhm) | — |
+    | [Α](../physics/parameters.md#instrument-profile-table-rise-alpha) | — |
+    | [Β](../physics/parameters.md#instrument-profile-table-decay-beta) | — |
+    | [Shift](../physics/parameters.md#instrument-profile-table-centre-shift) | — |
 
     **[<span class="ed-reference-icon" data-reference-category="background" aria-hidden="true">&#63550;</span> Background](../physics/parameters.md#background)**
 
@@ -1148,40 +1285,103 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | [Facility](../physics/parameters.md#instrument-facility) | <code>project.experiments[0].instrument.facility</code> |
     | [2θ bank](../physics/parameters.md#instrument-setup-twotheta-bank) | <code>project.experiments[0].instrument.setup_twotheta_bank</code> |
 
-    **[<span class="ed-reference-icon" data-reference-category="peak" aria-hidden="true">&#63007;</span> Peak profile](../physics/parameters.md#peak)**
+    **[<span class="ed-reference-icon" data-reference-category="peak-profile" aria-hidden="true">&#63007;</span> Peak profile](../physics/parameters.md#peak-profile)**
 
     | Parameter or field | Python name |
     | --- | --- |
-    | [Exponential rise coefficient α₀](../physics/parameters.md#peak-rise-alpha-0) | <code>project.experiments[0].peak.rise_alpha_0</code> |
-    | [Exponential rise coefficient α₁](../physics/parameters.md#peak-rise-alpha-1) | <code>project.experiments[0].peak.rise_alpha_1</code> |
-    | [Exponential decay coefficient β₀](../physics/parameters.md#peak-decay-beta-0) | <code>project.experiments[0].peak.decay_beta_0</code> |
-    | [Exponential decay coefficient β₁](../physics/parameters.md#peak-decay-beta-1) | <code>project.experiments[0].peak.decay_beta_1</code> |
-    | [Gaussian broadening σ₀²](../physics/parameters.md#peak-broad-gauss-sigma-0) | <code>project.experiments[0].peak.broad_gauss_sigma_0</code> |
-    | [Gaussian broadening σ₁²](../physics/parameters.md#peak-broad-gauss-sigma-1) | <code>project.experiments[0].peak.broad_gauss_sigma_1</code> |
-    | [Gaussian broadening σ₂²](../physics/parameters.md#peak-broad-gauss-sigma-2) | <code>project.experiments[0].peak.broad_gauss_sigma_2</code> |
-    | [Gaussian broadening size G](../physics/parameters.md#peak-broad-gauss-size) | <code>project.experiments[0].peak.broad_gauss_size</code> |
-    | [Gaussian broadening strain G](../physics/parameters.md#peak-broad-gauss-strain) | <code>project.experiments[0].peak.broad_gauss_strain</code> |
-    | [Lorentzian broadening γ₀](../physics/parameters.md#peak-broad-lorentz-gamma-0) | <code>project.experiments[0].peak.broad_lorentz_gamma_0</code> |
-    | [Lorentzian broadening γ₁](../physics/parameters.md#peak-broad-lorentz-gamma-1) | <code>project.experiments[0].peak.broad_lorentz_gamma_1</code> |
-    | [Lorentzian broadening γ₂](../physics/parameters.md#peak-broad-lorentz-gamma-2) | <code>project.experiments[0].peak.broad_lorentz_gamma_2</code> |
-    | [Lorentzian broadening size L](../physics/parameters.md#peak-broad-lorentz-size) | <code>project.experiments[0].peak.broad_lorentz_size</code> |
-    | [Lorentzian broadening strain L](../physics/parameters.md#peak-broad-lorentz-strain) | <code>project.experiments[0].peak.broad_lorentz_strain</code> |
-    | [Gaussian broadening U](../physics/parameters.md#peak-broad-gauss-u) | <code>project.experiments[0].peak.broad_gauss_u</code> |
-    | [Gaussian broadening V](../physics/parameters.md#peak-broad-gauss-v) | <code>project.experiments[0].peak.broad_gauss_v</code> |
-    | [Gaussian broadening W](../physics/parameters.md#peak-broad-gauss-w) | <code>project.experiments[0].peak.broad_gauss_w</code> |
-    | [Lorentzian broadening X](../physics/parameters.md#peak-broad-lorentz-x) | <code>project.experiments[0].peak.broad_lorentz_x</code> |
-    | [Lorentzian broadening Y](../physics/parameters.md#peak-broad-lorentz-y) | <code>project.experiments[0].peak.broad_lorentz_y</code> |
-    | [Pseudo-Voigt mixing intercept](../physics/parameters.md#peak-mixing-eta-0) | <code>project.experiments[0].peak.mixing_eta_0</code> |
-    | [Pseudo-Voigt mixing slope](../physics/parameters.md#peak-mixing-eta-1) | <code>project.experiments[0].peak.mixing_eta_1</code> |
-    | [FCJ asymmetry S/L](../physics/parameters.md#peak-asym-fcj-1) | <code>project.experiments[0].peak.asym_fcj_1</code> |
-    | [FCJ asymmetry D/L](../physics/parameters.md#peak-asym-fcj-2) | <code>project.experiments[0].peak.asym_fcj_2</code> |
-    | [Bérar-Baldinozzi asymmetry A₀](../physics/parameters.md#peak-asym-beba-a0) | <code>project.experiments[0].peak.asym_beba_a0</code> |
-    | [Bérar-Baldinozzi asymmetry B₀](../physics/parameters.md#peak-asym-beba-b0) | <code>project.experiments[0].peak.asym_beba_b0</code> |
-    | [Bérar-Baldinozzi asymmetry A₁](../physics/parameters.md#peak-asym-beba-a1) | <code>project.experiments[0].peak.asym_beba_a1</code> |
-    | [Bérar-Baldinozzi asymmetry B₁](../physics/parameters.md#peak-asym-beba-b1) | <code>project.experiments[0].peak.asym_beba_b1</code> |
-    | [Bérar-Baldinozzi asymmetry AsyLim](../physics/parameters.md#peak-asym-beba-limit) | <code>project.experiments[0].peak.asym_beba_limit</code> |
-    | [Profile](../physics/parameters.md#peak-type) | <code>project.experiments[0].peak.type</code> |
-    | [Peak calculation cutoff](../physics/parameters.md#peak-cutoff-fwhm) | <code>project.experiments[0].peak.cutoff_fwhm</code> |
+    | [Pseudo-Voigt mixing intercept](../physics/parameters.md#peak-profile-mixing-eta-0) | <code>project.experiments[0].peak_profile.mixing_eta_0</code> |
+    | [Pseudo-Voigt mixing slope](../physics/parameters.md#peak-profile-mixing-eta-1) | <code>project.experiments[0].peak_profile.mixing_eta_1</code> |
+    | [Function](../physics/parameters.md#peak-profile-function) | <code>project.experiments[0].peak_profile.function</code> |
+    | [Peak calculation cutoff](../physics/parameters.md#peak-profile-cutoff-widths) | <code>project.experiments[0].peak_profile.cutoff_widths</code> |
+
+    **[<span class="ed-reference-icon" data-reference-category="instrument-profile" aria-hidden="true">&#63007;</span> Instrument profile](../physics/parameters.md#instrument-profile)**
+
+    | Parameter or field | Python name |
+    | --- | --- |
+    | [Exponential rise coefficient α₀](../physics/parameters.md#instrument-profile-rise-alpha-0) | <code>project.experiments[0].instrument_profile.rise_alpha_0</code> |
+    | [Exponential rise coefficient α₁](../physics/parameters.md#instrument-profile-rise-alpha-1) | <code>project.experiments[0].instrument_profile.rise_alpha_1</code> |
+    | [Exponential decay coefficient β₀](../physics/parameters.md#instrument-profile-decay-beta-0) | <code>project.experiments[0].instrument_profile.decay_beta_0</code> |
+    | [Exponential decay coefficient β₁](../physics/parameters.md#instrument-profile-decay-beta-1) | <code>project.experiments[0].instrument_profile.decay_beta_1</code> |
+    | [Gaussian broadening σ₀²](../physics/parameters.md#instrument-profile-broad-gauss-sigma-0) | <code>project.experiments[0].instrument_profile.broad_gauss_sigma_0</code> |
+    | [Gaussian broadening σ₁²](../physics/parameters.md#instrument-profile-broad-gauss-sigma-1) | <code>project.experiments[0].instrument_profile.broad_gauss_sigma_1</code> |
+    | [Gaussian broadening σ₂²](../physics/parameters.md#instrument-profile-broad-gauss-sigma-2) | <code>project.experiments[0].instrument_profile.broad_gauss_sigma_2</code> |
+    | [Lorentzian broadening γ₀](../physics/parameters.md#instrument-profile-broad-lorentz-gamma-0) | <code>project.experiments[0].instrument_profile.broad_lorentz_gamma_0</code> |
+    | [Lorentzian broadening γ₁](../physics/parameters.md#instrument-profile-broad-lorentz-gamma-1) | <code>project.experiments[0].instrument_profile.broad_lorentz_gamma_1</code> |
+    | [Lorentzian broadening γ₂](../physics/parameters.md#instrument-profile-broad-lorentz-gamma-2) | <code>project.experiments[0].instrument_profile.broad_lorentz_gamma_2</code> |
+    | [Gaussian broadening U](../physics/parameters.md#instrument-profile-broad-gauss-u) | <code>project.experiments[0].instrument_profile.broad_gauss_u</code> |
+    | [Gaussian broadening V](../physics/parameters.md#instrument-profile-broad-gauss-v) | <code>project.experiments[0].instrument_profile.broad_gauss_v</code> |
+    | [Gaussian broadening W](../physics/parameters.md#instrument-profile-broad-gauss-w) | <code>project.experiments[0].instrument_profile.broad_gauss_w</code> |
+    | [Lorentzian broadening X](../physics/parameters.md#instrument-profile-broad-lorentz-x) | <code>project.experiments[0].instrument_profile.broad_lorentz_x</code> |
+    | [Lorentzian broadening Y](../physics/parameters.md#instrument-profile-broad-lorentz-y) | <code>project.experiments[0].instrument_profile.broad_lorentz_y</code> |
+    | [Lorentzian broadening Z](../physics/parameters.md#instrument-profile-broad-lorentz-z) | — |
+    | [FCJ asymmetry S/L](../physics/parameters.md#instrument-profile-asym-fcj-sl) | <code>project.experiments[0].instrument_profile.asym_fcj_sl</code> |
+    | [FCJ asymmetry D/L](../physics/parameters.md#instrument-profile-asym-fcj-dl) | <code>project.experiments[0].instrument_profile.asym_fcj_dl</code> |
+    | [Bérar-Baldinozzi asymmetry A₀](../physics/parameters.md#instrument-profile-asym-bb-a0) | <code>project.experiments[0].instrument_profile.asym_bb_a0</code> |
+    | [Bérar-Baldinozzi asymmetry B₀](../physics/parameters.md#instrument-profile-asym-bb-b0) | <code>project.experiments[0].instrument_profile.asym_bb_b0</code> |
+    | [Bérar-Baldinozzi asymmetry A₁](../physics/parameters.md#instrument-profile-asym-bb-a1) | <code>project.experiments[0].instrument_profile.asym_bb_a1</code> |
+    | [Bérar-Baldinozzi asymmetry B₁](../physics/parameters.md#instrument-profile-asym-bb-b1) | <code>project.experiments[0].instrument_profile.asym_bb_b1</code> |
+    | [Bérar-Baldinozzi asymmetry AsyLim](../physics/parameters.md#instrument-profile-asym-bb-limit) | <code>project.experiments[0].instrument_profile.asym_bb_limit</code> |
+    | [Gaussian broadening Gaussian width law](../physics/parameters.md#instrument-profile-broad-gauss-law) | — |
+    | [Lorentzian broadening Lorentzian width law](../physics/parameters.md#instrument-profile-broad-lorentz-law) | — |
+    | [Resolution](../physics/parameters.md#instrument-profile-kind) | — |
+
+    **[<span class="ed-reference-icon" data-reference-category="microstructure" aria-hidden="true">&#63007;</span> Microstructure](../physics/parameters.md#microstructure)**
+
+    | Parameter or field | Python name |
+    | --- | --- |
+    | [Ξ size](../physics/parameters.md#microstructure-size-mixing) | — |
+    | [Ξ strain](../physics/parameters.md#microstructure-strain-mixing) | — |
+    | [Size G](../physics/parameters.md#microstructure-size-gauss) | — |
+    | [Strain G](../physics/parameters.md#microstructure-strain-gauss) | — |
+    | [Size L](../physics/parameters.md#microstructure-size-lorentz) | — |
+    | [Strain L](../physics/parameters.md#microstructure-strain-lorentz) | — |
+    | [Structure](../physics/parameters.md#microstructure-structure-id) | — |
+    | [Size model](../physics/parameters.md#microstructure-size-model) | — |
+    | [Ellipsoid form](../physics/parameters.md#microstructure-size-ellipsoid-form) | — |
+    | [Axial form](../physics/parameters.md#microstructure-size-axial-form) | — |
+    | [Strain model](../physics/parameters.md#microstructure-strain-model) | — |
+    | [H](../physics/parameters.md#microstructure-size-index-h) | — |
+    | [K](../physics/parameters.md#microstructure-size-index-k) | — |
+    | [L](../physics/parameters.md#microstructure-size-index-l) | — |
+
+    **[<span class="ed-reference-icon" data-reference-category="microstructure-size-coefficient" aria-hidden="true">&#63007;</span> Size coefficient](../physics/parameters.md#microstructure-size-coefficient)**
+
+    | Parameter or field | Python name |
+    | --- | --- |
+    | [Value](../physics/parameters.md#microstructure-size-coefficient-value) | — |
+    | [Structure](../physics/parameters.md#microstructure-size-coefficient-structure-id) | — |
+    | [Basis label](../physics/parameters.md#microstructure-size-coefficient-basis-label) | — |
+
+    **[<span class="ed-reference-icon" data-reference-category="microstructure-strain-coefficient" aria-hidden="true">&#63007;</span> Strain coefficient](../physics/parameters.md#microstructure-strain-coefficient)**
+
+    | Parameter or field | Python name |
+    | --- | --- |
+    | [Value](../physics/parameters.md#microstructure-strain-coefficient-value) | — |
+    | [Structure](../physics/parameters.md#microstructure-strain-coefficient-structure-id) | — |
+    | [Basis label](../physics/parameters.md#microstructure-strain-coefficient-basis-label) | — |
+
+    **[<span class="ed-reference-icon" data-reference-category="microstructure-shape" aria-hidden="true">&#63007;</span> Crystallite shape](../physics/parameters.md#microstructure-shape)**
+
+    | Parameter or field | Python name |
+    | --- | --- |
+    | [L₁](../physics/parameters.md#microstructure-shape-length-1) | — |
+    | [L₂](../physics/parameters.md#microstructure-shape-length-2) | — |
+    | [L₃](../physics/parameters.md#microstructure-shape-length-3) | — |
+    | [Φ₁](../physics/parameters.md#microstructure-shape-angle-1) | — |
+    | [Φ₂](../physics/parameters.md#microstructure-shape-angle-2) | — |
+    | [Φ₃](../physics/parameters.md#microstructure-shape-angle-3) | — |
+    | [Τ](../physics/parameters.md#microstructure-shape-size-tau) | — |
+    | [Structure](../physics/parameters.md#microstructure-shape-structure-id) | — |
+    | [V](../physics/parameters.md#microstructure-shape-crystallite-volume) | — |
+    | [D sphere](../physics/parameters.md#microstructure-shape-crystallite-diameter) | — |
+    | [LVol 1](../physics/parameters.md#microstructure-shape-crystallite-lvol-1) | — |
+    | [LArea 1](../physics/parameters.md#microstructure-shape-crystallite-larea-1) | — |
+    | [LVol 2](../physics/parameters.md#microstructure-shape-crystallite-lvol-2) | — |
+    | [LArea 2](../physics/parameters.md#microstructure-shape-crystallite-larea-2) | — |
+    | [LVol 3](../physics/parameters.md#microstructure-shape-crystallite-lvol-3) | — |
+    | [LArea 3](../physics/parameters.md#microstructure-shape-crystallite-larea-3) | — |
+    | [Shape](../physics/parameters.md#microstructure-shape-shape) | — |
+    | [Shape axis](../physics/parameters.md#microstructure-shape-shape-axis) | — |
 
     **[<span class="ed-reference-icon" data-reference-category="excluded-region" aria-hidden="true">&#61741;</span> Excluded region](../physics/parameters.md#excluded-region)**
 
@@ -1257,9 +1457,6 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | Parameter or field | Python name |
     | --- | --- |
     | [Measured-data filename](../physics/parameters.md#data-source-file-name) | — |
-    | [Data path](../physics/parameters.md#data-source-path) | — |
-    | [Collection entry](../physics/parameters.md#data-source-collection-id) | — |
-    | [Data digest](../physics/parameters.md#data-source-digest) | — |
 
     **[<span class="ed-reference-icon" data-reference-category="data" aria-hidden="true">&#62263;</span> Measured data point](../physics/parameters.md#data)**
 
@@ -1291,7 +1488,6 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | Parameter or field | Python name |
     | --- | --- |
     | [Structure calc](../physics/parameters.md#pd-calc-component-intensities-net) | — |
-    | [Structure magnetic calc](../physics/parameters.md#pd-calc-component-intensities-magnetic) | — |
 
     **[<span class="ed-reference-icon" data-reference-category="refln" aria-hidden="true">&#61498;</span> Reflection](../physics/parameters.md#refln)**
 
@@ -1306,8 +1502,6 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | [F calc](../physics/parameters.md#refln-f-calc) | — |
     | [F meas](../physics/parameters.md#refln-f-meas) | — |
     | [F² calc](../physics/parameters.md#refln-f-squared-calc) | — |
-    | [&#124;F_M⊥&#124;² calc](../physics/parameters.md#refln-f-m-perp-squared-calc) | — |
-    | [F² total calc](../physics/parameters.md#refln-f-squared-total-calc) | — |
     | [Measured intensity](../physics/parameters.md#refln-intensity-meas) | — |
     | [Measured intensity uncertainty](../physics/parameters.md#refln-intensity-meas-su) | — |
     | [Calculated intensity](../physics/parameters.md#refln-intensity-calc) | — |
@@ -1339,8 +1533,21 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | [Min](../physics/parameters.md#data-range-time-of-flight-min) | <code>_edi_data_range.time_of_flight_min</code><details><summary>Accepted aliases</summary><code>_pd_meas.time_of_flight_range_min</code></details> |
     | [Max](../physics/parameters.md#data-range-time-of-flight-max) | <code>_edi_data_range.time_of_flight_max</code><details><summary>Accepted aliases</summary><code>_pd_meas.time_of_flight_range_max</code></details> |
     | [Step](../physics/parameters.md#data-range-time-of-flight-step) | <code>_edi_data_range.time_of_flight_step</code> |
-    | [Max sin θ/λ](../physics/parameters.md#data-range-sin-theta-over-lambda-max) | <code>_edi_data_range.sin_theta_over_lambda_max</code><details><summary>Accepted aliases</summary><code>_refln.sin_theta_over_lambda_range_max</code></details> |
     | [Time of flight](../physics/parameters.md#data-range-time-of-flight) | <code>_edi_data_range.time_of_flight</code> |
+
+    **[<span class="ed-reference-icon" data-reference-category="instrument-profile-table" aria-hidden="true">&#61646;</span> Instrument profile table](../physics/parameters.md#instrument-profile-table)**
+
+    | Parameter or field | CIF name |
+    | --- | --- |
+    | [Id](../physics/parameters.md#instrument-profile-table-id) | <code>_edi_instrument_profile_table.id</code> |
+    | [Scattering angle](../physics/parameters.md#instrument-profile-table-two-theta) | <code>_edi_instrument_profile_table.two_theta</code> |
+    | [Interplanar spacing](../physics/parameters.md#instrument-profile-table-d-spacing) | <code>_edi_instrument_profile_table.d_spacing</code> |
+    | [H_G](../physics/parameters.md#instrument-profile-table-broad-gauss-fwhm) | <code>_edi_instrument_profile_table.broad_gauss_fwhm</code> |
+    | [Σ²](../physics/parameters.md#instrument-profile-table-broad-gauss-variance) | <code>_edi_instrument_profile_table.broad_gauss_variance</code> |
+    | [H_L](../physics/parameters.md#instrument-profile-table-broad-lorentz-fwhm) | <code>_edi_instrument_profile_table.broad_lorentz_fwhm</code> |
+    | [Α](../physics/parameters.md#instrument-profile-table-rise-alpha) | <code>_edi_instrument_profile_table.rise_alpha</code> |
+    | [Β](../physics/parameters.md#instrument-profile-table-decay-beta) | <code>_edi_instrument_profile_table.decay_beta</code> |
+    | [Shift](../physics/parameters.md#instrument-profile-table-centre-shift) | <code>_edi_instrument_profile_table.centre_shift</code> |
 
     **[<span class="ed-reference-icon" data-reference-category="background" aria-hidden="true">&#63550;</span> Background](../physics/parameters.md#background)**
 
@@ -1392,40 +1599,103 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | [Facility](../physics/parameters.md#instrument-facility) | <code>_diffrn_source.facility</code> |
     | [2θ bank](../physics/parameters.md#instrument-setup-twotheta-bank) | <code>_pd_meas.2theta_fixed</code><details><summary>Accepted aliases</summary><code>_pd_meas_2theta_fixed</code><br><code>_instr.2theta_bank</code></details> |
 
-    **[<span class="ed-reference-icon" data-reference-category="peak" aria-hidden="true">&#63007;</span> Peak profile](../physics/parameters.md#peak)**
+    **[<span class="ed-reference-icon" data-reference-category="peak-profile" aria-hidden="true">&#63007;</span> Peak profile](../physics/parameters.md#peak-profile)**
 
     | Parameter or field | CIF name |
     | --- | --- |
-    | [Exponential rise coefficient α₀](../physics/parameters.md#peak-rise-alpha-0) | <code>_edi_peak.rise_alpha_0</code><details><summary>Accepted aliases</summary><code>_easydiffraction_peak.rise_alpha_0</code></details> |
-    | [Exponential rise coefficient α₁](../physics/parameters.md#peak-rise-alpha-1) | <code>_edi_peak.rise_alpha_1</code><details><summary>Accepted aliases</summary><code>_easydiffraction_peak.rise_alpha_1</code></details> |
-    | [Exponential decay coefficient β₀](../physics/parameters.md#peak-decay-beta-0) | <code>_edi_peak.decay_beta_0</code><details><summary>Accepted aliases</summary><code>_easydiffraction_peak.decay_beta_0</code></details> |
-    | [Exponential decay coefficient β₁](../physics/parameters.md#peak-decay-beta-1) | <code>_edi_peak.decay_beta_1</code><details><summary>Accepted aliases</summary><code>_easydiffraction_peak.decay_beta_1</code></details> |
-    | [Gaussian broadening σ₀²](../physics/parameters.md#peak-broad-gauss-sigma-0) | <code>_edi_peak.broad_gauss_sigma_0</code><details><summary>Accepted aliases</summary><code>_easydiffraction_peak.broad_gauss_sigma_0</code></details> |
-    | [Gaussian broadening σ₁²](../physics/parameters.md#peak-broad-gauss-sigma-1) | <code>_edi_peak.broad_gauss_sigma_1</code><details><summary>Accepted aliases</summary><code>_easydiffraction_peak.broad_gauss_sigma_1</code></details> |
-    | [Gaussian broadening σ₂²](../physics/parameters.md#peak-broad-gauss-sigma-2) | <code>_edi_peak.broad_gauss_sigma_2</code><details><summary>Accepted aliases</summary><code>_easydiffraction_peak.broad_gauss_sigma_2</code></details> |
-    | [Gaussian broadening size G](../physics/parameters.md#peak-broad-gauss-size) | <code>_edi_peak.broad_gauss_size</code> |
-    | [Gaussian broadening strain G](../physics/parameters.md#peak-broad-gauss-strain) | <code>_edi_peak.broad_gauss_strain</code> |
-    | [Lorentzian broadening γ₀](../physics/parameters.md#peak-broad-lorentz-gamma-0) | <code>_edi_peak.broad_lorentz_gamma_0</code><details><summary>Accepted aliases</summary><code>_easydiffraction_peak.broad_lorentz_gamma_0</code></details> |
-    | [Lorentzian broadening γ₁](../physics/parameters.md#peak-broad-lorentz-gamma-1) | <code>_edi_peak.broad_lorentz_gamma_1</code><details><summary>Accepted aliases</summary><code>_easydiffraction_peak.broad_lorentz_gamma_1</code></details> |
-    | [Lorentzian broadening γ₂](../physics/parameters.md#peak-broad-lorentz-gamma-2) | <code>_edi_peak.broad_lorentz_gamma_2</code><details><summary>Accepted aliases</summary><code>_easydiffraction_peak.broad_lorentz_gamma_2</code></details> |
-    | [Lorentzian broadening size L](../physics/parameters.md#peak-broad-lorentz-size) | <code>_edi_peak.broad_lorentz_size</code> |
-    | [Lorentzian broadening strain L](../physics/parameters.md#peak-broad-lorentz-strain) | <code>_edi_peak.broad_lorentz_strain</code> |
-    | [Gaussian broadening U](../physics/parameters.md#peak-broad-gauss-u) | <code>_edi_peak.broad_gauss_u</code><details><summary>Accepted aliases</summary><code>_easydiffraction_peak.broad_gauss_u</code></details> |
-    | [Gaussian broadening V](../physics/parameters.md#peak-broad-gauss-v) | <code>_edi_peak.broad_gauss_v</code><details><summary>Accepted aliases</summary><code>_easydiffraction_peak.broad_gauss_v</code></details> |
-    | [Gaussian broadening W](../physics/parameters.md#peak-broad-gauss-w) | <code>_edi_peak.broad_gauss_w</code><details><summary>Accepted aliases</summary><code>_easydiffraction_peak.broad_gauss_w</code></details> |
-    | [Lorentzian broadening X](../physics/parameters.md#peak-broad-lorentz-x) | <code>_edi_peak.broad_lorentz_x</code><details><summary>Accepted aliases</summary><code>_easydiffraction_peak.broad_lorentz_x</code></details> |
-    | [Lorentzian broadening Y](../physics/parameters.md#peak-broad-lorentz-y) | <code>_edi_peak.broad_lorentz_y</code><details><summary>Accepted aliases</summary><code>_easydiffraction_peak.broad_lorentz_y</code></details> |
-    | [Pseudo-Voigt mixing intercept](../physics/parameters.md#peak-mixing-eta-0) | <code>_edi_peak.mixing_eta_0</code><details><summary>Accepted aliases</summary><code>_easydiffraction_peak.mixing_eta_0</code></details> |
-    | [Pseudo-Voigt mixing slope](../physics/parameters.md#peak-mixing-eta-1) | <code>_edi_peak.mixing_eta_1</code><details><summary>Accepted aliases</summary><code>_easydiffraction_peak.mixing_eta_1</code></details> |
-    | [FCJ asymmetry S/L](../physics/parameters.md#peak-asym-fcj-1) | <code>_edi_peak.asym_fcj_1</code><details><summary>Accepted aliases</summary><code>_easydiffraction_peak.asym_fcj_1</code></details> |
-    | [FCJ asymmetry D/L](../physics/parameters.md#peak-asym-fcj-2) | <code>_edi_peak.asym_fcj_2</code><details><summary>Accepted aliases</summary><code>_easydiffraction_peak.asym_fcj_2</code></details> |
-    | [Bérar-Baldinozzi asymmetry A₀](../physics/parameters.md#peak-asym-beba-a0) | <code>_edi_peak.asym_beba_a0</code><details><summary>Accepted aliases</summary><code>_easydiffraction_peak.asym_beba_a0</code></details> |
-    | [Bérar-Baldinozzi asymmetry B₀](../physics/parameters.md#peak-asym-beba-b0) | <code>_edi_peak.asym_beba_b0</code><details><summary>Accepted aliases</summary><code>_easydiffraction_peak.asym_beba_b0</code></details> |
-    | [Bérar-Baldinozzi asymmetry A₁](../physics/parameters.md#peak-asym-beba-a1) | <code>_edi_peak.asym_beba_a1</code><details><summary>Accepted aliases</summary><code>_easydiffraction_peak.asym_beba_a1</code></details> |
-    | [Bérar-Baldinozzi asymmetry B₁](../physics/parameters.md#peak-asym-beba-b1) | <code>_edi_peak.asym_beba_b1</code><details><summary>Accepted aliases</summary><code>_easydiffraction_peak.asym_beba_b1</code></details> |
-    | [Bérar-Baldinozzi asymmetry AsyLim](../physics/parameters.md#peak-asym-beba-limit) | <code>_edi_peak.asym_beba_limit</code><details><summary>Accepted aliases</summary><code>_easydiffraction_peak.asym_beba_limit</code></details> |
-    | [Profile](../physics/parameters.md#peak-type) | <code>_edi_peak.type</code><details><summary>Accepted aliases</summary><code>_easydiffraction_peak.type</code></details> |
-    | [Peak calculation cutoff](../physics/parameters.md#peak-cutoff-fwhm) | <code>_edi_peak.cutoff_fwhm</code><details><summary>Accepted aliases</summary><code>_easydiffraction_peak.cutoff_fwhm</code></details> |
+    | [Pseudo-Voigt mixing intercept](../physics/parameters.md#peak-profile-mixing-eta-0) | <code>_edi_peak_profile.mixing_eta_0</code><details><summary>Accepted aliases</summary><code>_edi_peak.mixing_eta_0</code><br><code>_easydiffraction_peak.mixing_eta_0</code></details> |
+    | [Pseudo-Voigt mixing slope](../physics/parameters.md#peak-profile-mixing-eta-1) | <code>_edi_peak_profile.mixing_eta_1</code><details><summary>Accepted aliases</summary><code>_edi_peak.mixing_eta_1</code><br><code>_easydiffraction_peak.mixing_eta_1</code></details> |
+    | [Function](../physics/parameters.md#peak-profile-function) | <code>_edi_peak_profile.function</code><details><summary>Accepted aliases</summary><code>_edi_peak.type</code><br><code>_easydiffraction_peak.type</code></details> |
+    | [Peak calculation cutoff](../physics/parameters.md#peak-profile-cutoff-widths) | <code>_edi_peak_profile.cutoff_widths</code><details><summary>Accepted aliases</summary><code>_edi_peak.cutoff_fwhm</code><br><code>_easydiffraction_peak.cutoff_fwhm</code></details> |
+
+    **[<span class="ed-reference-icon" data-reference-category="instrument-profile" aria-hidden="true">&#63007;</span> Instrument profile](../physics/parameters.md#instrument-profile)**
+
+    | Parameter or field | CIF name |
+    | --- | --- |
+    | [Exponential rise coefficient α₀](../physics/parameters.md#instrument-profile-rise-alpha-0) | <code>_edi_instrument_profile.rise_alpha_0</code><details><summary>Accepted aliases</summary><code>_edi_peak.rise_alpha_0</code><br><code>_easydiffraction_peak.rise_alpha_0</code></details> |
+    | [Exponential rise coefficient α₁](../physics/parameters.md#instrument-profile-rise-alpha-1) | <code>_edi_instrument_profile.rise_alpha_1</code><details><summary>Accepted aliases</summary><code>_edi_peak.rise_alpha_1</code><br><code>_easydiffraction_peak.rise_alpha_1</code></details> |
+    | [Exponential decay coefficient β₀](../physics/parameters.md#instrument-profile-decay-beta-0) | <code>_edi_instrument_profile.decay_beta_0</code><details><summary>Accepted aliases</summary><code>_edi_peak.decay_beta_0</code><br><code>_easydiffraction_peak.decay_beta_0</code></details> |
+    | [Exponential decay coefficient β₁](../physics/parameters.md#instrument-profile-decay-beta-1) | <code>_edi_instrument_profile.decay_beta_1</code><details><summary>Accepted aliases</summary><code>_edi_peak.decay_beta_1</code><br><code>_easydiffraction_peak.decay_beta_1</code></details> |
+    | [Gaussian broadening σ₀²](../physics/parameters.md#instrument-profile-broad-gauss-sigma-0) | <code>_edi_instrument_profile.broad_gauss_sigma_0</code><details><summary>Accepted aliases</summary><code>_edi_peak.broad_gauss_sigma_0</code><br><code>_easydiffraction_peak.broad_gauss_sigma_0</code></details> |
+    | [Gaussian broadening σ₁²](../physics/parameters.md#instrument-profile-broad-gauss-sigma-1) | <code>_edi_instrument_profile.broad_gauss_sigma_1</code><details><summary>Accepted aliases</summary><code>_edi_peak.broad_gauss_sigma_1</code><br><code>_easydiffraction_peak.broad_gauss_sigma_1</code></details> |
+    | [Gaussian broadening σ₂²](../physics/parameters.md#instrument-profile-broad-gauss-sigma-2) | <code>_edi_instrument_profile.broad_gauss_sigma_2</code><details><summary>Accepted aliases</summary><code>_edi_peak.broad_gauss_sigma_2</code><br><code>_easydiffraction_peak.broad_gauss_sigma_2</code></details> |
+    | [Lorentzian broadening γ₀](../physics/parameters.md#instrument-profile-broad-lorentz-gamma-0) | <code>_edi_instrument_profile.broad_lorentz_gamma_0</code><details><summary>Accepted aliases</summary><code>_edi_peak.broad_lorentz_gamma_0</code><br><code>_easydiffraction_peak.broad_lorentz_gamma_0</code></details> |
+    | [Lorentzian broadening γ₁](../physics/parameters.md#instrument-profile-broad-lorentz-gamma-1) | <code>_edi_instrument_profile.broad_lorentz_gamma_1</code><details><summary>Accepted aliases</summary><code>_edi_peak.broad_lorentz_gamma_1</code><br><code>_easydiffraction_peak.broad_lorentz_gamma_1</code></details> |
+    | [Lorentzian broadening γ₂](../physics/parameters.md#instrument-profile-broad-lorentz-gamma-2) | <code>_edi_instrument_profile.broad_lorentz_gamma_2</code><details><summary>Accepted aliases</summary><code>_edi_peak.broad_lorentz_gamma_2</code><br><code>_easydiffraction_peak.broad_lorentz_gamma_2</code></details> |
+    | [Gaussian broadening U](../physics/parameters.md#instrument-profile-broad-gauss-u) | <code>_edi_instrument_profile.broad_gauss_u</code><details><summary>Accepted aliases</summary><code>_edi_peak.broad_gauss_u</code><br><code>_easydiffraction_peak.broad_gauss_u</code></details> |
+    | [Gaussian broadening V](../physics/parameters.md#instrument-profile-broad-gauss-v) | <code>_edi_instrument_profile.broad_gauss_v</code><details><summary>Accepted aliases</summary><code>_edi_peak.broad_gauss_v</code><br><code>_easydiffraction_peak.broad_gauss_v</code></details> |
+    | [Gaussian broadening W](../physics/parameters.md#instrument-profile-broad-gauss-w) | <code>_edi_instrument_profile.broad_gauss_w</code><details><summary>Accepted aliases</summary><code>_edi_peak.broad_gauss_w</code><br><code>_easydiffraction_peak.broad_gauss_w</code></details> |
+    | [Lorentzian broadening X](../physics/parameters.md#instrument-profile-broad-lorentz-x) | <code>_edi_instrument_profile.broad_lorentz_x</code><details><summary>Accepted aliases</summary><code>_edi_peak.broad_lorentz_x</code><br><code>_easydiffraction_peak.broad_lorentz_x</code></details> |
+    | [Lorentzian broadening Y](../physics/parameters.md#instrument-profile-broad-lorentz-y) | <code>_edi_instrument_profile.broad_lorentz_y</code><details><summary>Accepted aliases</summary><code>_edi_peak.broad_lorentz_y</code><br><code>_easydiffraction_peak.broad_lorentz_y</code></details> |
+    | [Lorentzian broadening Z](../physics/parameters.md#instrument-profile-broad-lorentz-z) | <code>_edi_instrument_profile.broad_lorentz_z</code> |
+    | [FCJ asymmetry S/L](../physics/parameters.md#instrument-profile-asym-fcj-sl) | <code>_edi_instrument_profile.asym_fcj_sl</code><details><summary>Accepted aliases</summary><code>_edi_peak.asym_fcj_1</code><br><code>_easydiffraction_peak.asym_fcj_1</code></details> |
+    | [FCJ asymmetry D/L](../physics/parameters.md#instrument-profile-asym-fcj-dl) | <code>_edi_instrument_profile.asym_fcj_dl</code><details><summary>Accepted aliases</summary><code>_edi_peak.asym_fcj_2</code><br><code>_easydiffraction_peak.asym_fcj_2</code></details> |
+    | [Bérar-Baldinozzi asymmetry A₀](../physics/parameters.md#instrument-profile-asym-bb-a0) | <code>_edi_instrument_profile.asym_bb_a0</code><details><summary>Accepted aliases</summary><code>_edi_peak.asym_beba_a0</code><br><code>_easydiffraction_peak.asym_beba_a0</code></details> |
+    | [Bérar-Baldinozzi asymmetry B₀](../physics/parameters.md#instrument-profile-asym-bb-b0) | <code>_edi_instrument_profile.asym_bb_b0</code><details><summary>Accepted aliases</summary><code>_edi_peak.asym_beba_b0</code><br><code>_easydiffraction_peak.asym_beba_b0</code></details> |
+    | [Bérar-Baldinozzi asymmetry A₁](../physics/parameters.md#instrument-profile-asym-bb-a1) | <code>_edi_instrument_profile.asym_bb_a1</code><details><summary>Accepted aliases</summary><code>_edi_peak.asym_beba_a1</code><br><code>_easydiffraction_peak.asym_beba_a1</code></details> |
+    | [Bérar-Baldinozzi asymmetry B₁](../physics/parameters.md#instrument-profile-asym-bb-b1) | <code>_edi_instrument_profile.asym_bb_b1</code><details><summary>Accepted aliases</summary><code>_edi_peak.asym_beba_b1</code><br><code>_easydiffraction_peak.asym_beba_b1</code></details> |
+    | [Bérar-Baldinozzi asymmetry AsyLim](../physics/parameters.md#instrument-profile-asym-bb-limit) | <code>_edi_instrument_profile.asym_bb_limit</code><details><summary>Accepted aliases</summary><code>_edi_peak.asym_beba_limit</code><br><code>_easydiffraction_peak.asym_beba_limit</code></details> |
+    | [Gaussian broadening Gaussian width law](../physics/parameters.md#instrument-profile-broad-gauss-law) | <code>_edi_instrument_profile.broad_gauss_law</code> |
+    | [Lorentzian broadening Lorentzian width law](../physics/parameters.md#instrument-profile-broad-lorentz-law) | <code>_edi_instrument_profile.broad_lorentz_law</code> |
+    | [Resolution](../physics/parameters.md#instrument-profile-kind) | <code>_edi_instrument_profile.kind</code> |
+
+    **[<span class="ed-reference-icon" data-reference-category="microstructure" aria-hidden="true">&#63007;</span> Microstructure](../physics/parameters.md#microstructure)**
+
+    | Parameter or field | CIF name |
+    | --- | --- |
+    | [Ξ size](../physics/parameters.md#microstructure-size-mixing) | <code>_edi_microstructure.size_mixing</code> |
+    | [Ξ strain](../physics/parameters.md#microstructure-strain-mixing) | <code>_edi_microstructure.strain_mixing</code> |
+    | [Size G](../physics/parameters.md#microstructure-size-gauss) | <code>_edi_microstructure.size_gauss</code> |
+    | [Strain G](../physics/parameters.md#microstructure-strain-gauss) | <code>_edi_microstructure.strain_gauss</code> |
+    | [Size L](../physics/parameters.md#microstructure-size-lorentz) | <code>_edi_microstructure.size_lorentz</code> |
+    | [Strain L](../physics/parameters.md#microstructure-strain-lorentz) | <code>_edi_microstructure.strain_lorentz</code> |
+    | [Structure](../physics/parameters.md#microstructure-structure-id) | <code>_edi_microstructure.structure_id</code> |
+    | [Size model](../physics/parameters.md#microstructure-size-model) | <code>_edi_microstructure.size_model</code> |
+    | [Ellipsoid form](../physics/parameters.md#microstructure-size-ellipsoid-form) | <code>_edi_microstructure.size_ellipsoid_form</code> |
+    | [Axial form](../physics/parameters.md#microstructure-size-axial-form) | <code>_edi_microstructure.size_axial_form</code> |
+    | [Strain model](../physics/parameters.md#microstructure-strain-model) | <code>_edi_microstructure.strain_model</code> |
+    | [H](../physics/parameters.md#microstructure-size-index-h) | <code>_edi_microstructure.size_index_h</code> |
+    | [K](../physics/parameters.md#microstructure-size-index-k) | <code>_edi_microstructure.size_index_k</code> |
+    | [L](../physics/parameters.md#microstructure-size-index-l) | <code>_edi_microstructure.size_index_l</code> |
+
+    **[<span class="ed-reference-icon" data-reference-category="microstructure-size-coefficient" aria-hidden="true">&#63007;</span> Size coefficient](../physics/parameters.md#microstructure-size-coefficient)**
+
+    | Parameter or field | CIF name |
+    | --- | --- |
+    | [Value](../physics/parameters.md#microstructure-size-coefficient-value) | <code>_edi_microstructure_size_coefficient.value</code> |
+    | [Structure](../physics/parameters.md#microstructure-size-coefficient-structure-id) | <code>_edi_microstructure_size_coefficient.structure_id</code> |
+    | [Basis label](../physics/parameters.md#microstructure-size-coefficient-basis-label) | <code>_edi_microstructure_size_coefficient.basis_label</code> |
+
+    **[<span class="ed-reference-icon" data-reference-category="microstructure-strain-coefficient" aria-hidden="true">&#63007;</span> Strain coefficient](../physics/parameters.md#microstructure-strain-coefficient)**
+
+    | Parameter or field | CIF name |
+    | --- | --- |
+    | [Value](../physics/parameters.md#microstructure-strain-coefficient-value) | <code>_edi_microstructure_strain_coefficient.value</code> |
+    | [Structure](../physics/parameters.md#microstructure-strain-coefficient-structure-id) | <code>_edi_microstructure_strain_coefficient.structure_id</code> |
+    | [Basis label](../physics/parameters.md#microstructure-strain-coefficient-basis-label) | <code>_edi_microstructure_strain_coefficient.basis_label</code> |
+
+    **[<span class="ed-reference-icon" data-reference-category="microstructure-shape" aria-hidden="true">&#63007;</span> Crystallite shape](../physics/parameters.md#microstructure-shape)**
+
+    | Parameter or field | CIF name |
+    | --- | --- |
+    | [L₁](../physics/parameters.md#microstructure-shape-length-1) | <code>_edi_microstructure_shape.length_1</code> |
+    | [L₂](../physics/parameters.md#microstructure-shape-length-2) | <code>_edi_microstructure_shape.length_2</code> |
+    | [L₃](../physics/parameters.md#microstructure-shape-length-3) | <code>_edi_microstructure_shape.length_3</code> |
+    | [Φ₁](../physics/parameters.md#microstructure-shape-angle-1) | <code>_edi_microstructure_shape.angle_1</code> |
+    | [Φ₂](../physics/parameters.md#microstructure-shape-angle-2) | <code>_edi_microstructure_shape.angle_2</code> |
+    | [Φ₃](../physics/parameters.md#microstructure-shape-angle-3) | <code>_edi_microstructure_shape.angle_3</code> |
+    | [Τ](../physics/parameters.md#microstructure-shape-size-tau) | <code>_edi_microstructure_shape.size_tau</code> |
+    | [Structure](../physics/parameters.md#microstructure-shape-structure-id) | <code>_edi_microstructure_shape.structure_id</code> |
+    | [V](../physics/parameters.md#microstructure-shape-crystallite-volume) | <code>_edi_microstructure_shape.crystallite_volume</code> |
+    | [D sphere](../physics/parameters.md#microstructure-shape-crystallite-diameter) | <code>_edi_microstructure_shape.crystallite_diameter</code> |
+    | [LVol 1](../physics/parameters.md#microstructure-shape-crystallite-lvol-1) | <code>_edi_microstructure_shape.crystallite_lvol_1</code> |
+    | [LArea 1](../physics/parameters.md#microstructure-shape-crystallite-larea-1) | <code>_edi_microstructure_shape.crystallite_larea_1</code> |
+    | [LVol 2](../physics/parameters.md#microstructure-shape-crystallite-lvol-2) | <code>_edi_microstructure_shape.crystallite_lvol_2</code> |
+    | [LArea 2](../physics/parameters.md#microstructure-shape-crystallite-larea-2) | <code>_edi_microstructure_shape.crystallite_larea_2</code> |
+    | [LVol 3](../physics/parameters.md#microstructure-shape-crystallite-lvol-3) | <code>_edi_microstructure_shape.crystallite_lvol_3</code> |
+    | [LArea 3](../physics/parameters.md#microstructure-shape-crystallite-larea-3) | <code>_edi_microstructure_shape.crystallite_larea_3</code> |
+    | [Shape](../physics/parameters.md#microstructure-shape-shape) | <code>_edi_microstructure_shape.shape</code> |
+    | [Shape axis](../physics/parameters.md#microstructure-shape-shape-axis) | <code>_edi_microstructure_shape.shape_axis</code> |
 
     **[<span class="ed-reference-icon" data-reference-category="excluded-region" aria-hidden="true">&#61741;</span> Excluded region](../physics/parameters.md#excluded-region)**
 
@@ -1501,9 +1771,6 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | Parameter or field | CIF name |
     | --- | --- |
     | [Measured-data filename](../physics/parameters.md#data-source-file-name) | <code>_edi_data_source.file_name</code> |
-    | [Data path](../physics/parameters.md#data-source-path) | <code>_edi_data_source.path</code> |
-    | [Collection entry](../physics/parameters.md#data-source-collection-id) | <code>_edi_data_source.collection_id</code> |
-    | [Data digest](../physics/parameters.md#data-source-digest) | <code>_edi_data_source.digest</code> |
 
     **[<span class="ed-reference-icon" data-reference-category="data" aria-hidden="true">&#62263;</span> Measured data point](../physics/parameters.md#data)**
 
@@ -1535,7 +1802,6 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | Parameter or field | CIF name |
     | --- | --- |
     | [Structure calc](../physics/parameters.md#pd-calc-component-intensities-net) | <code>_pd_calc.component_intensities_net</code> |
-    | [Structure magnetic calc](../physics/parameters.md#pd-calc-component-intensities-magnetic) | <code>_edi_pd_calc.component_intensities_magnetic</code> |
 
     **[<span class="ed-reference-icon" data-reference-category="refln" aria-hidden="true">&#61498;</span> Reflection](../physics/parameters.md#refln)**
 
@@ -1550,8 +1816,6 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | [F calc](../physics/parameters.md#refln-f-calc) | <code>_refln.F_calc</code><details><summary>Accepted aliases</summary><code>_refln_F_calc</code><br><code>_refln.f_calc</code></details> |
     | [F meas](../physics/parameters.md#refln-f-meas) | <code>_refln.F_meas</code><details><summary>Accepted aliases</summary><code>_refln_F_meas</code></details> |
     | [F² calc](../physics/parameters.md#refln-f-squared-calc) | <code>_refln.F_squared_calc</code><details><summary>Accepted aliases</summary><code>_refln_F_squared_calc</code><br><code>_refln.f_squared_calc</code></details> |
-    | [&#124;F_M⊥&#124;² calc](../physics/parameters.md#refln-f-m-perp-squared-calc) | <code>_edi_refln.f_m_perp_squared_calc</code> |
-    | [F² total calc](../physics/parameters.md#refln-f-squared-total-calc) | <code>_edi_refln.f_squared_total_calc</code> |
     | [Measured intensity](../physics/parameters.md#refln-intensity-meas) | <code>_refln.intensity_meas</code><details><summary>Accepted aliases</summary><code>_refln_intensity_meas</code></details> |
     | [Measured intensity uncertainty](../physics/parameters.md#refln-intensity-meas-su) | <code>_refln.intensity_meas_su</code><details><summary>Accepted aliases</summary><code>_refln_intensity_meas_su</code><br><code>_refln.intensity_sigma</code><br><code>_refln_intensity_sigma</code></details> |
     | [Calculated intensity](../physics/parameters.md#refln-intensity-calc) | <code>_refln.intensity_calc</code><details><summary>Accepted aliases</summary><code>_refln_intensity_calc</code></details> |
@@ -1604,72 +1868,6 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | --- | --- |
     | [X-axis](../physics/parameters.md#pattern-chart-x-axis) | x-axis |
 
-    <span class="ed-reference-anchor" id="names-evolution-chart">**[<span class="ed-reference-icon" data-reference-category="evolution-chart" aria-hidden="true">&#61953;</span> Evolution chart](../physics/parameters.md#evolution-chart)**</span>
-
-    | Parameter or field | GUI name |
-    | --- | --- |
-    | [Error bars](../physics/parameters.md#evolution-chart-error-bars) | Error bars |
-    | [Range](../physics/parameters.md#evolution-chart-range) | Range |
-
-    <span class="ed-reference-anchor" id="names-space-group-magn">**[<span class="ed-reference-icon" data-reference-category="space-group-magn" aria-hidden="true">&#61558;</span> Magnetic space group](../physics/parameters.md#space-group-magn)**</span>
-
-    | Parameter or field | GUI name |
-    | --- | --- |
-    | [BNS number](../physics/parameters.md#space-group-magn-number-bns) | BNS number |
-    | [BNS symbol](../physics/parameters.md#space-group-magn-name-bns) | BNS symbol |
-    | [UNI symbol](../physics/parameters.md#space-group-magn-name-uni) | UNI symbol |
-    | [OG number](../physics/parameters.md#space-group-magn-number-og) | OG number |
-    | [OG symbol](../physics/parameters.md#space-group-magn-name-og) | OG symbol |
-    | [Point group](../physics/parameters.md#space-group-magn-point-group-name-uni) | point group |
-    | [Point group number](../physics/parameters.md#space-group-magn-point-group-number-litvin) | point group number |
-
-    <span class="ed-reference-anchor" id="names-space-group-magn-transforms">**[<span class="ed-reference-icon" data-reference-category="space-group-magn-transforms" aria-hidden="true">&#62306;</span> Magnetic setting transform](../physics/parameters.md#space-group-magn-transforms)**</span>
-
-    | Parameter or field | GUI name |
-    | --- | --- |
-    | [Id](../physics/parameters.md#space-group-magn-transforms-id) | id |
-    | [Transform](../physics/parameters.md#space-group-magn-transforms-pp-abc) | transform |
-    | [Setting](../physics/parameters.md#space-group-magn-transforms-source) | setting |
-
-    <span class="ed-reference-anchor" id="names-parent-space-group">**[<span class="ed-reference-icon" data-reference-category="parent-space-group" aria-hidden="true">&#63423;</span> Parent space group](../physics/parameters.md#parent-space-group)**</span>
-
-    | Parameter or field | GUI name |
-    | --- | --- |
-    | [Name](../physics/parameters.md#parent-space-group-name-h-m-alt) | name |
-    | [Space-group number](../physics/parameters.md#parent-space-group-it-number) | number |
-    | [To standard](../physics/parameters.md#parent-space-group-transform-pp-abc) | to standard |
-    | [To magnetic cell](../physics/parameters.md#parent-space-group-child-transform-pp-abc) | to magnetic cell |
-    | [Reference setting](../physics/parameters.md#parent-space-group-reference-setting) | reference setting |
-    | [Derived](../physics/parameters.md#parent-space-group-derived) | derived |
-
-    <span class="ed-reference-anchor" id="names-parent-propagation-vector">**[<span class="ed-reference-icon" data-reference-category="parent-propagation-vector" aria-hidden="true">&#62219;</span> Propagation vector](../physics/parameters.md#parent-propagation-vector)**</span>
-
-    | Parameter or field | GUI name |
-    | --- | --- |
-    | [Id](../physics/parameters.md#parent-propagation-vector-id) | id |
-    | [K](../physics/parameters.md#parent-propagation-vector-kxkykz) | k |
-
-    <span class="ed-reference-anchor" id="names-atom-site-moment">**[<span class="ed-reference-icon" data-reference-category="atom-site-moment" aria-hidden="true">&#61732;</span> Magnetic moment](../physics/parameters.md#atom-site-moment)**</span>
-
-    | Parameter or field | GUI name |
-    | --- | --- |
-    | [Label](../physics/parameters.md#atom-site-moment-label) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#61732;</span> </span><span class="ed-icon-text">label</span></span> |
-    | [Mx](../physics/parameters.md#atom-site-moment-crystalaxis-x) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#61732;</span> </span><span class="ed-icon-text">Mx</span></span> |
-    | [My](../physics/parameters.md#atom-site-moment-crystalaxis-y) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#61732;</span> </span><span class="ed-icon-text">My</span></span> |
-    | [Mz](../physics/parameters.md#atom-site-moment-crystalaxis-z) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#61732;</span> </span><span class="ed-icon-text">Mz</span></span> |
-    | [Symmetry form](../physics/parameters.md#atom-site-moment-symmform) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#61732;</span> </span><span class="ed-icon-text">symmetry form</span></span> |
-
-    <span class="ed-reference-anchor" id="names-magnetic-form-factor">**[<span class="ed-reference-icon" data-reference-category="magnetic-form-factor" aria-hidden="true">&#62930;</span> Magnetic form factor](../physics/parameters.md#magnetic-form-factor)**</span>
-
-    | Parameter or field | GUI name |
-    | --- | --- |
-    | [Type](../physics/parameters.md#magnetic-form-factor-type-symbol) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62930;</span> </span><span class="ed-icon-text">type</span></span> |
-    | [Ion](../physics/parameters.md#magnetic-form-factor-ion) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62930;</span> </span><span class="ed-icon-text">ion</span></span> |
-    | [Approximation](../physics/parameters.md#magnetic-form-factor-approximation) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62930;</span> </span><span class="ed-icon-text">approximation</span></span> |
-    | [C₂](../physics/parameters.md#magnetic-form-factor-j2-coefficient) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62930;</span> </span><span class="ed-icon-text">C₂</span></span> |
-    | [C₄](../physics/parameters.md#magnetic-form-factor-j4-coefficient) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62930;</span> </span><span class="ed-icon-text">C₄</span></span> |
-    | [C₆](../physics/parameters.md#magnetic-form-factor-j6-coefficient) | <span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true"><span class="ed-reference-icon" aria-hidden="true">&#62930;</span> </span><span class="ed-icon-text">C₆</span></span> |
-
     <span class="ed-reference-anchor" id="names-calculator">**[<span class="ed-reference-icon" data-reference-category="calculator" aria-hidden="true">&#61932;</span> Calculator](../physics/parameters.md#calculator)**</span>
 
     | Parameter or field | GUI name |
@@ -1683,10 +1881,7 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | [Minimizer](../physics/parameters.md#minimizer-type) | minimizer |
     | [Max iterations](../physics/parameters.md#minimizer-max-iterations) | max iterations |
     | [Descent](../physics/parameters.md#minimizer-descent) | descent |
-    | [Χ² change tolerance](../physics/parameters.md#minimizer-chi-square-tolerance) | χ² change tolerance |
-    | [Stop rules](../physics/parameters.md#minimizer-stop-rules) | stop rules |
-    | [Shift/s.u. tolerance](../physics/parameters.md#minimizer-shift-tolerance) | Shift/s.u. tolerance |
-    | [Magnetic moments near zero](../physics/parameters.md#minimizer-moments-near-zero) | magnetic moments near zero |
+    | [Tolerance](../physics/parameters.md#minimizer-chi-square-tolerance) | tolerance |
 
     <span class="ed-reference-anchor" id="names-fitting-mode">**[<span class="ed-reference-icon" data-reference-category="fitting-mode" aria-hidden="true">&#61918;</span> Fitting mode](../physics/parameters.md#fitting-mode)**</span>
 
@@ -1755,30 +1950,6 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | [Project saved](../physics/parameters.md#report-file-project-last-modified) | project saved |
     | [Digest](../physics/parameters.md#report-file-digest) | digest |
 
-    <span class="ed-reference-anchor" id="names-space-group-symop-magn-operation">**[<span class="ed-reference-icon" data-reference-category="space-group-symop-magn-operation" aria-hidden="true">&#62193;</span> Magnetic operator](../physics/parameters.md#space-group-symop-magn-operation)**</span>
-
-    | Parameter or field | GUI name |
-    | --- | --- |
-    | [Id](../physics/parameters.md#space-group-symop-magn-operation-id) | id |
-    | [Operation](../physics/parameters.md#space-group-symop-magn-operation-xyz) | operation |
-
-    <span class="ed-reference-anchor" id="names-space-group-symop-magn-centering">**[<span class="ed-reference-icon" data-reference-category="space-group-symop-magn-centering" aria-hidden="true">&#61618;</span> Magnetic centring vector](../physics/parameters.md#space-group-symop-magn-centering)**</span>
-
-    | Parameter or field | GUI name |
-    | --- | --- |
-    | [Id](../physics/parameters.md#space-group-symop-magn-centering-id) | id |
-    | [Operation](../physics/parameters.md#space-group-symop-magn-centering-xyz) | operation |
-
-    <span class="ed-reference-anchor" id="names-expanded-atom-site-moment">**[<span class="ed-reference-icon" data-reference-category="expanded-atom-site-moment" aria-hidden="true">&#61732;</span> Moment in the cell](../physics/parameters.md#expanded-atom-site-moment)**</span>
-
-    | Parameter or field | GUI name |
-    | --- | --- |
-    | [Site](../physics/parameters.md#expanded-atom-site-moment-atom-site-id) | site |
-    | [Sym](../physics/parameters.md#expanded-atom-site-moment-site-symmetry) | sym |
-    | [Mx](../physics/parameters.md#expanded-atom-site-moment-crystalaxis-x) | Mx |
-    | [My](../physics/parameters.md#expanded-atom-site-moment-crystalaxis-y) | My |
-    | [Mz](../physics/parameters.md#expanded-atom-site-moment-crystalaxis-z) | Mz |
-
     <span class="ed-reference-anchor" id="names-fit-parameter">**[<span class="ed-reference-icon" data-reference-category="fit-parameter" aria-hidden="true">&#61914;</span> Fit start value](../physics/parameters.md#fit-parameter)**</span>
 
     | Parameter or field | GUI name |
@@ -1814,9 +1985,6 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | [Profile](../physics/parameters.md#fit-result-profile-function) | profile |
     | [Background](../physics/parameters.md#fit-result-background-function) | background |
     | [Descent](../physics/parameters.md#fit-result-descent) | descent |
-    | [Stopped by](../physics/parameters.md#fit-result-stopping-rule) | stopped by |
-    | [Stopping value](../physics/parameters.md#fit-result-stopping-value) | stopping value |
-    | [Last largest shift/s.u.](../physics/parameters.md#fit-result-last-shift-su) | last largest shift/s.u. |
 
     <span class="ed-reference-anchor" id="names-fit-result-bank">**[<span class="ed-reference-icon" data-reference-category="fit-result-bank" aria-hidden="true">&#61452;</span> Experiment fit result](../physics/parameters.md#fit-result-bank)**</span>
 
@@ -1897,72 +2065,6 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | --- | --- |
     | [X-axis](../physics/parameters.md#pattern-chart-x-axis) | <code>_pattern_chart.x_axis</code> |
 
-    **[<span class="ed-reference-icon" data-reference-category="evolution-chart" aria-hidden="true">&#61953;</span> Evolution chart](../physics/parameters.md#evolution-chart)**
-
-    | Parameter or field | Edi name |
-    | --- | --- |
-    | [Error bars](../physics/parameters.md#evolution-chart-error-bars) | <code>_evolution_chart.error_bars</code> |
-    | [Range](../physics/parameters.md#evolution-chart-range) | <code>_evolution_chart.range</code> |
-
-    **[<span class="ed-reference-icon" data-reference-category="space-group-magn" aria-hidden="true">&#61558;</span> Magnetic space group](../physics/parameters.md#space-group-magn)**
-
-    | Parameter or field | Edi name |
-    | --- | --- |
-    | [BNS number](../physics/parameters.md#space-group-magn-number-bns) | <code>_space_group_magn.number_BNS</code> |
-    | [BNS symbol](../physics/parameters.md#space-group-magn-name-bns) | <code>_space_group_magn.name_BNS</code> |
-    | [UNI symbol](../physics/parameters.md#space-group-magn-name-uni) | <code>_space_group_magn.name_UNI</code> |
-    | [OG number](../physics/parameters.md#space-group-magn-number-og) | <code>_space_group_magn.number_OG</code> |
-    | [OG symbol](../physics/parameters.md#space-group-magn-name-og) | <code>_space_group_magn.name_OG</code> |
-    | [Point group](../physics/parameters.md#space-group-magn-point-group-name-uni) | <code>_space_group_magn.point_group_name_UNI</code> |
-    | [Point group number](../physics/parameters.md#space-group-magn-point-group-number-litvin) | <code>_space_group_magn.point_group_number_Litvin</code> |
-
-    **[<span class="ed-reference-icon" data-reference-category="space-group-magn-transforms" aria-hidden="true">&#62306;</span> Magnetic setting transform](../physics/parameters.md#space-group-magn-transforms)**
-
-    | Parameter or field | Edi name |
-    | --- | --- |
-    | [Id](../physics/parameters.md#space-group-magn-transforms-id) | <code>_space_group_magn_transforms.id</code> |
-    | [Transform](../physics/parameters.md#space-group-magn-transforms-pp-abc) | <code>_space_group_magn_transforms.Pp_abc</code> |
-    | [Setting](../physics/parameters.md#space-group-magn-transforms-source) | <code>_space_group_magn_transforms.source</code> |
-
-    **[<span class="ed-reference-icon" data-reference-category="parent-space-group" aria-hidden="true">&#63423;</span> Parent space group](../physics/parameters.md#parent-space-group)**
-
-    | Parameter or field | Edi name |
-    | --- | --- |
-    | [Name](../physics/parameters.md#parent-space-group-name-h-m-alt) | <code>_parent_space_group.name_H-M_alt</code> |
-    | [Space-group number](../physics/parameters.md#parent-space-group-it-number) | <code>_parent_space_group.IT_number</code> |
-    | [To standard](../physics/parameters.md#parent-space-group-transform-pp-abc) | <code>_parent_space_group.transform_Pp_abc</code> |
-    | [To magnetic cell](../physics/parameters.md#parent-space-group-child-transform-pp-abc) | <code>_parent_space_group.child_transform_Pp_abc</code> |
-    | [Reference setting](../physics/parameters.md#parent-space-group-reference-setting) | <code>_parent_space_group.reference_setting</code> |
-    | [Derived](../physics/parameters.md#parent-space-group-derived) | <code>_parent_space_group.derived</code> |
-
-    **[<span class="ed-reference-icon" data-reference-category="parent-propagation-vector" aria-hidden="true">&#62219;</span> Propagation vector](../physics/parameters.md#parent-propagation-vector)**
-
-    | Parameter or field | Edi name |
-    | --- | --- |
-    | [Id](../physics/parameters.md#parent-propagation-vector-id) | <code>_parent_propagation_vector.id</code> |
-    | [K](../physics/parameters.md#parent-propagation-vector-kxkykz) | <code>_parent_propagation_vector.kxkykz</code> |
-
-    **[<span class="ed-reference-icon" data-reference-category="atom-site-moment" aria-hidden="true">&#61732;</span> Magnetic moment](../physics/parameters.md#atom-site-moment)**
-
-    | Parameter or field | Edi name |
-    | --- | --- |
-    | [Label](../physics/parameters.md#atom-site-moment-label) | <code>_atom_site_moment.label</code> |
-    | [Mx](../physics/parameters.md#atom-site-moment-crystalaxis-x) | <code>_atom_site_moment.crystalaxis_x</code> |
-    | [My](../physics/parameters.md#atom-site-moment-crystalaxis-y) | <code>_atom_site_moment.crystalaxis_y</code> |
-    | [Mz](../physics/parameters.md#atom-site-moment-crystalaxis-z) | <code>_atom_site_moment.crystalaxis_z</code> |
-    | [Symmetry form](../physics/parameters.md#atom-site-moment-symmform) | <code>_atom_site_moment.symmform</code> |
-
-    **[<span class="ed-reference-icon" data-reference-category="magnetic-form-factor" aria-hidden="true">&#62930;</span> Magnetic form factor](../physics/parameters.md#magnetic-form-factor)**
-
-    | Parameter or field | Edi name |
-    | --- | --- |
-    | [Type](../physics/parameters.md#magnetic-form-factor-type-symbol) | <code>_magnetic_form_factor.type_symbol</code> |
-    | [Ion](../physics/parameters.md#magnetic-form-factor-ion) | <code>_magnetic_form_factor.ion</code> |
-    | [Approximation](../physics/parameters.md#magnetic-form-factor-approximation) | <code>_magnetic_form_factor.approximation</code> |
-    | [C₂](../physics/parameters.md#magnetic-form-factor-j2-coefficient) | <code>_magnetic_form_factor.j2_coefficient</code> |
-    | [C₄](../physics/parameters.md#magnetic-form-factor-j4-coefficient) | <code>_magnetic_form_factor.j4_coefficient</code> |
-    | [C₆](../physics/parameters.md#magnetic-form-factor-j6-coefficient) | <code>_magnetic_form_factor.j6_coefficient</code> |
-
     **[<span class="ed-reference-icon" data-reference-category="calculator" aria-hidden="true">&#61932;</span> Calculator](../physics/parameters.md#calculator)**
 
     | Parameter or field | Edi name |
@@ -1976,10 +2078,7 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | [Minimizer](../physics/parameters.md#minimizer-type) | <code>_minimizer.type</code> |
     | [Max iterations](../physics/parameters.md#minimizer-max-iterations) | <code>_minimizer.max_iterations</code> |
     | [Descent](../physics/parameters.md#minimizer-descent) | <code>_minimizer.descent</code> |
-    | [Χ² change tolerance](../physics/parameters.md#minimizer-chi-square-tolerance) | <code>_minimizer.chi_square_tolerance</code> |
-    | [Stop rules](../physics/parameters.md#minimizer-stop-rules) | <code>_minimizer.stop_rules</code> |
-    | [Shift/s.u. tolerance](../physics/parameters.md#minimizer-shift-tolerance) | <code>_minimizer.shift_tolerance</code> |
-    | [Magnetic moments near zero](../physics/parameters.md#minimizer-moments-near-zero) | <code>_minimizer.moments_near_zero</code> |
+    | [Tolerance](../physics/parameters.md#minimizer-chi-square-tolerance) | <code>_minimizer.chi_square_tolerance</code> |
 
     **[<span class="ed-reference-icon" data-reference-category="fitting-mode" aria-hidden="true">&#61918;</span> Fitting mode](../physics/parameters.md#fitting-mode)**
 
@@ -2048,30 +2147,6 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | [Project saved](../physics/parameters.md#report-file-project-last-modified) | <code>_report_file.project_last_modified</code> |
     | [Digest](../physics/parameters.md#report-file-digest) | <code>_report_file.digest</code> |
 
-    **[<span class="ed-reference-icon" data-reference-category="space-group-symop-magn-operation" aria-hidden="true">&#62193;</span> Magnetic operator](../physics/parameters.md#space-group-symop-magn-operation)**
-
-    | Parameter or field | Edi name |
-    | --- | --- |
-    | [Id](../physics/parameters.md#space-group-symop-magn-operation-id) | <code>_space_group_symop_magn_operation.id</code> |
-    | [Operation](../physics/parameters.md#space-group-symop-magn-operation-xyz) | <code>_space_group_symop_magn_operation.xyz</code> |
-
-    **[<span class="ed-reference-icon" data-reference-category="space-group-symop-magn-centering" aria-hidden="true">&#61618;</span> Magnetic centring vector](../physics/parameters.md#space-group-symop-magn-centering)**
-
-    | Parameter or field | Edi name |
-    | --- | --- |
-    | [Id](../physics/parameters.md#space-group-symop-magn-centering-id) | <code>_space_group_symop_magn_centering.id</code> |
-    | [Operation](../physics/parameters.md#space-group-symop-magn-centering-xyz) | <code>_space_group_symop_magn_centering.xyz</code> |
-
-    **[<span class="ed-reference-icon" data-reference-category="expanded-atom-site-moment" aria-hidden="true">&#61732;</span> Moment in the cell](../physics/parameters.md#expanded-atom-site-moment)**
-
-    | Parameter or field | Edi name |
-    | --- | --- |
-    | [Site](../physics/parameters.md#expanded-atom-site-moment-atom-site-id) | <code>_expanded_atom_site_moment.atom_site_id</code> |
-    | [Sym](../physics/parameters.md#expanded-atom-site-moment-site-symmetry) | <code>_expanded_atom_site_moment.site_symmetry</code> |
-    | [Mx](../physics/parameters.md#expanded-atom-site-moment-crystalaxis-x) | <code>_expanded_atom_site_moment.crystalaxis_x</code> |
-    | [My](../physics/parameters.md#expanded-atom-site-moment-crystalaxis-y) | <code>_expanded_atom_site_moment.crystalaxis_y</code> |
-    | [Mz](../physics/parameters.md#expanded-atom-site-moment-crystalaxis-z) | <code>_expanded_atom_site_moment.crystalaxis_z</code> |
-
     **[<span class="ed-reference-icon" data-reference-category="fit-parameter" aria-hidden="true">&#61914;</span> Fit start value](../physics/parameters.md#fit-parameter)**
 
     | Parameter or field | Edi name |
@@ -2107,9 +2182,6 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | [Profile](../physics/parameters.md#fit-result-profile-function) | <code>_fit_result.profile_function</code> |
     | [Background](../physics/parameters.md#fit-result-background-function) | <code>_fit_result.background_function</code> |
     | [Descent](../physics/parameters.md#fit-result-descent) | <code>_fit_result.descent</code> |
-    | [Stopped by](../physics/parameters.md#fit-result-stopping-rule) | <code>_fit_result.stopping_rule</code> |
-    | [Stopping value](../physics/parameters.md#fit-result-stopping-value) | <code>_fit_result.stopping_value</code> |
-    | [Last largest shift/s.u.](../physics/parameters.md#fit-result-last-shift-su) | <code>_fit_result.last_shift_su</code> |
 
     **[<span class="ed-reference-icon" data-reference-category="fit-result-bank" aria-hidden="true">&#61452;</span> Experiment fit result](../physics/parameters.md#fit-result-bank)**
 
@@ -2190,72 +2262,6 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | --- | --- |
     | [X-axis](../physics/parameters.md#pattern-chart-x-axis) | — |
 
-    **[<span class="ed-reference-icon" data-reference-category="evolution-chart" aria-hidden="true">&#61953;</span> Evolution chart](../physics/parameters.md#evolution-chart)**
-
-    | Parameter or field | Python name |
-    | --- | --- |
-    | [Error bars](../physics/parameters.md#evolution-chart-error-bars) | — |
-    | [Range](../physics/parameters.md#evolution-chart-range) | — |
-
-    **[<span class="ed-reference-icon" data-reference-category="space-group-magn" aria-hidden="true">&#61558;</span> Magnetic space group](../physics/parameters.md#space-group-magn)**
-
-    | Parameter or field | Python name |
-    | --- | --- |
-    | [BNS number](../physics/parameters.md#space-group-magn-number-bns) | — |
-    | [BNS symbol](../physics/parameters.md#space-group-magn-name-bns) | — |
-    | [UNI symbol](../physics/parameters.md#space-group-magn-name-uni) | — |
-    | [OG number](../physics/parameters.md#space-group-magn-number-og) | — |
-    | [OG symbol](../physics/parameters.md#space-group-magn-name-og) | — |
-    | [Point group](../physics/parameters.md#space-group-magn-point-group-name-uni) | — |
-    | [Point group number](../physics/parameters.md#space-group-magn-point-group-number-litvin) | — |
-
-    **[<span class="ed-reference-icon" data-reference-category="space-group-magn-transforms" aria-hidden="true">&#62306;</span> Magnetic setting transform](../physics/parameters.md#space-group-magn-transforms)**
-
-    | Parameter or field | Python name |
-    | --- | --- |
-    | [Id](../physics/parameters.md#space-group-magn-transforms-id) | — |
-    | [Transform](../physics/parameters.md#space-group-magn-transforms-pp-abc) | — |
-    | [Setting](../physics/parameters.md#space-group-magn-transforms-source) | — |
-
-    **[<span class="ed-reference-icon" data-reference-category="parent-space-group" aria-hidden="true">&#63423;</span> Parent space group](../physics/parameters.md#parent-space-group)**
-
-    | Parameter or field | Python name |
-    | --- | --- |
-    | [Name](../physics/parameters.md#parent-space-group-name-h-m-alt) | — |
-    | [Space-group number](../physics/parameters.md#parent-space-group-it-number) | — |
-    | [To standard](../physics/parameters.md#parent-space-group-transform-pp-abc) | — |
-    | [To magnetic cell](../physics/parameters.md#parent-space-group-child-transform-pp-abc) | — |
-    | [Reference setting](../physics/parameters.md#parent-space-group-reference-setting) | — |
-    | [Derived](../physics/parameters.md#parent-space-group-derived) | — |
-
-    **[<span class="ed-reference-icon" data-reference-category="parent-propagation-vector" aria-hidden="true">&#62219;</span> Propagation vector](../physics/parameters.md#parent-propagation-vector)**
-
-    | Parameter or field | Python name |
-    | --- | --- |
-    | [Id](../physics/parameters.md#parent-propagation-vector-id) | — |
-    | [K](../physics/parameters.md#parent-propagation-vector-kxkykz) | — |
-
-    **[<span class="ed-reference-icon" data-reference-category="atom-site-moment" aria-hidden="true">&#61732;</span> Magnetic moment](../physics/parameters.md#atom-site-moment)**
-
-    | Parameter or field | Python name |
-    | --- | --- |
-    | [Label](../physics/parameters.md#atom-site-moment-label) | — |
-    | [Mx](../physics/parameters.md#atom-site-moment-crystalaxis-x) | <code>project.structures[0].atom_site_moment[0].crystalaxis_x</code> |
-    | [My](../physics/parameters.md#atom-site-moment-crystalaxis-y) | <code>project.structures[0].atom_site_moment[0].crystalaxis_y</code> |
-    | [Mz](../physics/parameters.md#atom-site-moment-crystalaxis-z) | <code>project.structures[0].atom_site_moment[0].crystalaxis_z</code> |
-    | [Symmetry form](../physics/parameters.md#atom-site-moment-symmform) | <code>project.structures[0].atom_site_moment[0].symmform</code> |
-
-    **[<span class="ed-reference-icon" data-reference-category="magnetic-form-factor" aria-hidden="true">&#62930;</span> Magnetic form factor](../physics/parameters.md#magnetic-form-factor)**
-
-    | Parameter or field | Python name |
-    | --- | --- |
-    | [Type](../physics/parameters.md#magnetic-form-factor-type-symbol) | — |
-    | [Ion](../physics/parameters.md#magnetic-form-factor-ion) | — |
-    | [Approximation](../physics/parameters.md#magnetic-form-factor-approximation) | — |
-    | [C₂](../physics/parameters.md#magnetic-form-factor-j2-coefficient) | — |
-    | [C₄](../physics/parameters.md#magnetic-form-factor-j4-coefficient) | — |
-    | [C₆](../physics/parameters.md#magnetic-form-factor-j6-coefficient) | — |
-
     **[<span class="ed-reference-icon" data-reference-category="calculator" aria-hidden="true">&#61932;</span> Calculator](../physics/parameters.md#calculator)**
 
     | Parameter or field | Python name |
@@ -2269,10 +2275,7 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | [Minimizer](../physics/parameters.md#minimizer-type) | — |
     | [Max iterations](../physics/parameters.md#minimizer-max-iterations) | — |
     | [Descent](../physics/parameters.md#minimizer-descent) | <code>project.descent</code> |
-    | [Χ² change tolerance](../physics/parameters.md#minimizer-chi-square-tolerance) | — |
-    | [Stop rules](../physics/parameters.md#minimizer-stop-rules) | — |
-    | [Shift/s.u. tolerance](../physics/parameters.md#minimizer-shift-tolerance) | — |
-    | [Magnetic moments near zero](../physics/parameters.md#minimizer-moments-near-zero) | — |
+    | [Tolerance](../physics/parameters.md#minimizer-chi-square-tolerance) | — |
 
     **[<span class="ed-reference-icon" data-reference-category="fitting-mode" aria-hidden="true">&#61918;</span> Fitting mode](../physics/parameters.md#fitting-mode)**
 
@@ -2341,30 +2344,6 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | [Project saved](../physics/parameters.md#report-file-project-last-modified) | — |
     | [Digest](../physics/parameters.md#report-file-digest) | — |
 
-    **[<span class="ed-reference-icon" data-reference-category="space-group-symop-magn-operation" aria-hidden="true">&#62193;</span> Magnetic operator](../physics/parameters.md#space-group-symop-magn-operation)**
-
-    | Parameter or field | Python name |
-    | --- | --- |
-    | [Id](../physics/parameters.md#space-group-symop-magn-operation-id) | — |
-    | [Operation](../physics/parameters.md#space-group-symop-magn-operation-xyz) | — |
-
-    **[<span class="ed-reference-icon" data-reference-category="space-group-symop-magn-centering" aria-hidden="true">&#61618;</span> Magnetic centring vector](../physics/parameters.md#space-group-symop-magn-centering)**
-
-    | Parameter or field | Python name |
-    | --- | --- |
-    | [Id](../physics/parameters.md#space-group-symop-magn-centering-id) | — |
-    | [Operation](../physics/parameters.md#space-group-symop-magn-centering-xyz) | — |
-
-    **[<span class="ed-reference-icon" data-reference-category="expanded-atom-site-moment" aria-hidden="true">&#61732;</span> Moment in the cell](../physics/parameters.md#expanded-atom-site-moment)**
-
-    | Parameter or field | Python name |
-    | --- | --- |
-    | [Site](../physics/parameters.md#expanded-atom-site-moment-atom-site-id) | — |
-    | [Sym](../physics/parameters.md#expanded-atom-site-moment-site-symmetry) | — |
-    | [Mx](../physics/parameters.md#expanded-atom-site-moment-crystalaxis-x) | — |
-    | [My](../physics/parameters.md#expanded-atom-site-moment-crystalaxis-y) | — |
-    | [Mz](../physics/parameters.md#expanded-atom-site-moment-crystalaxis-z) | — |
-
     **[<span class="ed-reference-icon" data-reference-category="fit-parameter" aria-hidden="true">&#61914;</span> Fit start value](../physics/parameters.md#fit-parameter)**
 
     | Parameter or field | Python name |
@@ -2400,9 +2379,6 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | [Profile](../physics/parameters.md#fit-result-profile-function) | — |
     | [Background](../physics/parameters.md#fit-result-background-function) | — |
     | [Descent](../physics/parameters.md#fit-result-descent) | — |
-    | [Stopped by](../physics/parameters.md#fit-result-stopping-rule) | — |
-    | [Stopping value](../physics/parameters.md#fit-result-stopping-value) | — |
-    | [Last largest shift/s.u.](../physics/parameters.md#fit-result-last-shift-su) | — |
 
     **[<span class="ed-reference-icon" data-reference-category="fit-result-bank" aria-hidden="true">&#61452;</span> Experiment fit result](../physics/parameters.md#fit-result-bank)**
 
@@ -2483,72 +2459,6 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | --- | --- |
     | [X-axis](../physics/parameters.md#pattern-chart-x-axis) | <code>_edi_pattern_chart.x_axis</code> |
 
-    **[<span class="ed-reference-icon" data-reference-category="evolution-chart" aria-hidden="true">&#61953;</span> Evolution chart](../physics/parameters.md#evolution-chart)**
-
-    | Parameter or field | CIF name |
-    | --- | --- |
-    | [Error bars](../physics/parameters.md#evolution-chart-error-bars) | <code>_edi_evolution_chart.error_bars</code> |
-    | [Range](../physics/parameters.md#evolution-chart-range) | <code>_edi_evolution_chart.range</code> |
-
-    **[<span class="ed-reference-icon" data-reference-category="space-group-magn" aria-hidden="true">&#61558;</span> Magnetic space group](../physics/parameters.md#space-group-magn)**
-
-    | Parameter or field | CIF name |
-    | --- | --- |
-    | [BNS number](../physics/parameters.md#space-group-magn-number-bns) | <code>_space_group_magn.number_BNS</code> |
-    | [BNS symbol](../physics/parameters.md#space-group-magn-name-bns) | <code>_space_group_magn.name_BNS</code> |
-    | [UNI symbol](../physics/parameters.md#space-group-magn-name-uni) | <code>_space_group_magn.name_UNI</code> |
-    | [OG number](../physics/parameters.md#space-group-magn-number-og) | <code>_space_group_magn.number_OG</code> |
-    | [OG symbol](../physics/parameters.md#space-group-magn-name-og) | <code>_space_group_magn.name_OG</code> |
-    | [Point group](../physics/parameters.md#space-group-magn-point-group-name-uni) | <code>_space_group_magn.point_group_name_UNI</code> |
-    | [Point group number](../physics/parameters.md#space-group-magn-point-group-number-litvin) | <code>_space_group_magn.point_group_number_Litvin</code><details><summary>Accepted aliases</summary><code>_space_group_magn.point_group_number</code></details> |
-
-    **[<span class="ed-reference-icon" data-reference-category="space-group-magn-transforms" aria-hidden="true">&#62306;</span> Magnetic setting transform](../physics/parameters.md#space-group-magn-transforms)**
-
-    | Parameter or field | CIF name |
-    | --- | --- |
-    | [Id](../physics/parameters.md#space-group-magn-transforms-id) | <code>_space_group_magn_transforms.id</code> |
-    | [Transform](../physics/parameters.md#space-group-magn-transforms-pp-abc) | <code>_space_group_magn_transforms.Pp_abc</code> |
-    | [Setting](../physics/parameters.md#space-group-magn-transforms-source) | <code>_space_group_magn_transforms.source</code> |
-
-    **[<span class="ed-reference-icon" data-reference-category="parent-space-group" aria-hidden="true">&#63423;</span> Parent space group](../physics/parameters.md#parent-space-group)**
-
-    | Parameter or field | CIF name |
-    | --- | --- |
-    | [Name](../physics/parameters.md#parent-space-group-name-h-m-alt) | <code>_parent_space_group.name_H-M_alt</code> |
-    | [Space-group number](../physics/parameters.md#parent-space-group-it-number) | <code>_parent_space_group.IT_number</code> |
-    | [To standard](../physics/parameters.md#parent-space-group-transform-pp-abc) | <code>_parent_space_group.transform_Pp_abc</code> |
-    | [To magnetic cell](../physics/parameters.md#parent-space-group-child-transform-pp-abc) | <code>_parent_space_group.child_transform_Pp_abc</code> |
-    | [Reference setting](../physics/parameters.md#parent-space-group-reference-setting) | <code>_parent_space_group.reference_setting</code> |
-    | [Derived](../physics/parameters.md#parent-space-group-derived) | <code>_edi_parent_space_group.derived</code> |
-
-    **[<span class="ed-reference-icon" data-reference-category="parent-propagation-vector" aria-hidden="true">&#62219;</span> Propagation vector](../physics/parameters.md#parent-propagation-vector)**
-
-    | Parameter or field | CIF name |
-    | --- | --- |
-    | [Id](../physics/parameters.md#parent-propagation-vector-id) | <code>_parent_propagation_vector.id</code> |
-    | [K](../physics/parameters.md#parent-propagation-vector-kxkykz) | <code>_parent_propagation_vector.kxkykz</code> |
-
-    **[<span class="ed-reference-icon" data-reference-category="atom-site-moment" aria-hidden="true">&#61732;</span> Magnetic moment](../physics/parameters.md#atom-site-moment)**
-
-    | Parameter or field | CIF name |
-    | --- | --- |
-    | [Label](../physics/parameters.md#atom-site-moment-label) | <code>_atom_site_moment.label</code><details><summary>Accepted aliases</summary><code>_atom_site_moment_label</code></details> |
-    | [Mx](../physics/parameters.md#atom-site-moment-crystalaxis-x) | <code>_atom_site_moment.crystalaxis_x</code><details><summary>Accepted aliases</summary><code>_atom_site_moment_crystalaxis_x</code></details> |
-    | [My](../physics/parameters.md#atom-site-moment-crystalaxis-y) | <code>_atom_site_moment.crystalaxis_y</code><details><summary>Accepted aliases</summary><code>_atom_site_moment_crystalaxis_y</code></details> |
-    | [Mz](../physics/parameters.md#atom-site-moment-crystalaxis-z) | <code>_atom_site_moment.crystalaxis_z</code><details><summary>Accepted aliases</summary><code>_atom_site_moment_crystalaxis_z</code></details> |
-    | [Symmetry form](../physics/parameters.md#atom-site-moment-symmform) | <code>_atom_site_moment.symmform</code><details><summary>Accepted aliases</summary><code>_atom_site_moment_symmform</code></details> |
-
-    **[<span class="ed-reference-icon" data-reference-category="magnetic-form-factor" aria-hidden="true">&#62930;</span> Magnetic form factor](../physics/parameters.md#magnetic-form-factor)**
-
-    | Parameter or field | CIF name |
-    | --- | --- |
-    | [Type](../physics/parameters.md#magnetic-form-factor-type-symbol) | <code>_edi_magnetic_form_factor.type_symbol</code> |
-    | [Ion](../physics/parameters.md#magnetic-form-factor-ion) | <code>_edi_magnetic_form_factor.ion</code> |
-    | [Approximation](../physics/parameters.md#magnetic-form-factor-approximation) | <code>_edi_magnetic_form_factor.approximation</code> |
-    | [C₂](../physics/parameters.md#magnetic-form-factor-j2-coefficient) | <code>_edi_magnetic_form_factor.j2_coefficient</code> |
-    | [C₄](../physics/parameters.md#magnetic-form-factor-j4-coefficient) | <code>_edi_magnetic_form_factor.j4_coefficient</code> |
-    | [C₆](../physics/parameters.md#magnetic-form-factor-j6-coefficient) | <code>_edi_magnetic_form_factor.j6_coefficient</code> |
-
     **[<span class="ed-reference-icon" data-reference-category="calculator" aria-hidden="true">&#61932;</span> Calculator](../physics/parameters.md#calculator)**
 
     | Parameter or field | CIF name |
@@ -2562,10 +2472,7 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | [Minimizer](../physics/parameters.md#minimizer-type) | <code>_edi_minimizer.type</code><details><summary>Accepted aliases</summary><code>_easydiffraction_minimizer.type</code></details> |
     | [Max iterations](../physics/parameters.md#minimizer-max-iterations) | <code>_edi_minimizer.max_iterations</code><details><summary>Accepted aliases</summary><code>_easydiffraction_minimizer.max_iterations</code></details> |
     | [Descent](../physics/parameters.md#minimizer-descent) | <code>_edi_minimizer.descent</code> |
-    | [Χ² change tolerance](../physics/parameters.md#minimizer-chi-square-tolerance) | <code>_edi_minimizer.chi_square_tolerance</code> |
-    | [Stop rules](../physics/parameters.md#minimizer-stop-rules) | <code>_edi_minimizer.stop_rules</code> |
-    | [Shift/s.u. tolerance](../physics/parameters.md#minimizer-shift-tolerance) | <code>_edi_minimizer.shift_tolerance</code> |
-    | [Magnetic moments near zero](../physics/parameters.md#minimizer-moments-near-zero) | <code>_edi_minimizer.moments_near_zero</code> |
+    | [Tolerance](../physics/parameters.md#minimizer-chi-square-tolerance) | <code>_edi_minimizer.chi_square_tolerance</code> |
 
     **[<span class="ed-reference-icon" data-reference-category="fitting-mode" aria-hidden="true">&#61918;</span> Fitting mode](../physics/parameters.md#fitting-mode)**
 
@@ -2634,30 +2541,6 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | [Project saved](../physics/parameters.md#report-file-project-last-modified) | <code>_edi_report_file.project_last_modified</code> |
     | [Digest](../physics/parameters.md#report-file-digest) | <code>_edi_report_file.digest</code> |
 
-    **[<span class="ed-reference-icon" data-reference-category="space-group-symop-magn-operation" aria-hidden="true">&#62193;</span> Magnetic operator](../physics/parameters.md#space-group-symop-magn-operation)**
-
-    | Parameter or field | CIF name |
-    | --- | --- |
-    | [Id](../physics/parameters.md#space-group-symop-magn-operation-id) | <code>_space_group_symop_magn_operation.id</code><details><summary>Accepted aliases</summary><code>_space_group_symop_magn.id</code></details> |
-    | [Operation](../physics/parameters.md#space-group-symop-magn-operation-xyz) | <code>_space_group_symop_magn_operation.xyz</code> |
-
-    **[<span class="ed-reference-icon" data-reference-category="space-group-symop-magn-centering" aria-hidden="true">&#61618;</span> Magnetic centring vector](../physics/parameters.md#space-group-symop-magn-centering)**
-
-    | Parameter or field | CIF name |
-    | --- | --- |
-    | [Id](../physics/parameters.md#space-group-symop-magn-centering-id) | <code>_space_group_symop_magn_centering.id</code> |
-    | [Operation](../physics/parameters.md#space-group-symop-magn-centering-xyz) | <code>_space_group_symop_magn_centering.xyz</code> |
-
-    **[<span class="ed-reference-icon" data-reference-category="expanded-atom-site-moment" aria-hidden="true">&#61732;</span> Moment in the cell](../physics/parameters.md#expanded-atom-site-moment)**
-
-    | Parameter or field | CIF name |
-    | --- | --- |
-    | [Site](../physics/parameters.md#expanded-atom-site-moment-atom-site-id) | <code>_edi_expanded_atom_site_moment.atom_site_id</code> |
-    | [Sym](../physics/parameters.md#expanded-atom-site-moment-site-symmetry) | <code>_edi_expanded_atom_site_moment.site_symmetry</code> |
-    | [Mx](../physics/parameters.md#expanded-atom-site-moment-crystalaxis-x) | <code>_edi_expanded_atom_site_moment.crystalaxis_x</code> |
-    | [My](../physics/parameters.md#expanded-atom-site-moment-crystalaxis-y) | <code>_edi_expanded_atom_site_moment.crystalaxis_y</code> |
-    | [Mz](../physics/parameters.md#expanded-atom-site-moment-crystalaxis-z) | <code>_edi_expanded_atom_site_moment.crystalaxis_z</code> |
-
     **[<span class="ed-reference-icon" data-reference-category="fit-parameter" aria-hidden="true">&#61914;</span> Fit start value](../physics/parameters.md#fit-parameter)**
 
     | Parameter or field | CIF name |
@@ -2693,9 +2576,6 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | [Profile](../physics/parameters.md#fit-result-profile-function) | <code>_edi_fit_result.profile_function</code><details><summary>Accepted aliases</summary><code>_fit_result.profile_function</code></details> |
     | [Background](../physics/parameters.md#fit-result-background-function) | <code>_edi_fit_result.background_function</code><details><summary>Accepted aliases</summary><code>_fit_result.background_function</code></details> |
     | [Descent](../physics/parameters.md#fit-result-descent) | <code>_edi_fit_result.descent</code> |
-    | [Stopped by](../physics/parameters.md#fit-result-stopping-rule) | <code>_edi_fit_result.stopping_rule</code> |
-    | [Stopping value](../physics/parameters.md#fit-result-stopping-value) | <code>_edi_fit_result.stopping_value</code> |
-    | [Last largest shift/s.u.](../physics/parameters.md#fit-result-last-shift-su) | <code>_edi_fit_result.last_shift_su</code> |
 
     **[<span class="ed-reference-icon" data-reference-category="fit-result-bank" aria-hidden="true">&#61452;</span> Experiment fit result](../physics/parameters.md#fit-result-bank)**
 
