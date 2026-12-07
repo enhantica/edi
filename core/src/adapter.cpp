@@ -2704,8 +2704,8 @@ void adopt_targets(Structure& s, const crysta::Structure& built, crysta::ModeTyp
                 take(item->crystalaxis_x, row.moment[0]);
                 take(item->crystalaxis_y, row.moment[1]);
                 take(item->crystalaxis_z, row.moment[2]);
-                // The amplitudes moved the components. An old spherical input would overwrite them.
-                if (built.mode_amplitudes.empty() && item->spherical_form.get()) item->spherical_form = false;
+                // The amplitudes set the components. A spherical input would overwrite them on reopen.
+                if (item->spherical_form.get()) item->spherical_form = false;
                 for (auto* parameter : item->spherical_parameters()) {
                     if (parameter->start_value.get()) parameter->start_value = std::nullopt;
                     if (parameter->start_uncertainty.get()) parameter->start_uncertainty = std::nullopt;
