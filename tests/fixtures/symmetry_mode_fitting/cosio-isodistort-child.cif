@@ -1,4 +1,3 @@
-# ISODISTORT CoSiO Gamma all-distortions child.
 data_isodistort-output
 
 _cell_length_a     10.61731
