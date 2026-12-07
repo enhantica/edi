@@ -170,6 +170,10 @@ without computing any of them itself.
   Editing a file in Text keeps the session's parent choices for surviving structures. Replacing a mode basis
   in Text clears that family's old fit starts and relations, and prompts for a new parent if a project structure
   was selected. Edit Undo restores the previous selection and fit state.
+  Making a magnetic structure a Crystal removes its magnetic amplitudes and the relations to them and to its
+  removed moments and form factors. Distortion families and their fit state stay when the crystal setting has
+  the same spatial operations. A different setting requires clearing the distortion families first. Adding
+  a grey group to a Crystal keeps its distortion basis and parent. Undo restores the previous Kind and data.
   A Mode-based structure also lists imported rotational rows with their held amplitudes.
 - **Find k from data.** Beside the k list, Find k from data offers each powder experiment linking the parent whose
   kept fit still matches its inputs (recorded when a fit is kept, compared again before a row is chosen; Calculate

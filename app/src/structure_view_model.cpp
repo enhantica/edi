@@ -1480,7 +1480,7 @@ QString StructureViewModel::propagationNotDerived() const {
 }
 
 bool StructureViewModel::setMagnetic(bool magnetic) {
-    const QString refusal = plain_refusal(editor_.apply(edi::Edit::structure_magnetic(structure_, magnetic), true));
+    const QString refusal = plain_refusal(editor_.apply_mode_edit(edi::Edit::structure_magnetic(structure_, magnetic)));
     if (refusal != magnetic_group_refusal_) {
         magnetic_group_refusal_ = refusal;
         emit magneticGroupRefusalChanged();
