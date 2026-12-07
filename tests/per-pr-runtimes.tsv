@@ -10,9 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-07T08:18:00Z
+# measured_utc = 2026-12-07T08:22:14Z
 #
-# Recorded from: measured test run (10084 node(s) measured once, 198274 banked, 3 stale row(s) dropped)
+# Recorded from: focused LATP and lesson 3.13 measurements
 # Collected tests: 287512; with a reported duration: 95811
 # Module-scoped fixture costs recorded: 247
 #
@@ -205868,7 +205868,7 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_c34_t24_cli_variants.p
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[sc-neut-tof_taurine-senju-0]
 0.420	tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[sc-neut-tof_taurine-unknown_basic-0]
 2.670	tests/system/py/test_c34_t24_cli_variants.py::test_later_variant_corruption_is_not_hidden_by_an_earlier_pass
-3.300	tests/system/py/test_c34_t24_cli_variants.py::test_project_variant_terminal_status_is_enforced
+4.030	tests/system/py/test_c34_t24_cli_variants.py::test_project_variant_terminal_status_is_enforced
 3.210	tests/system/py/test_c34_t24_declared_fit_conditions.py::test_absent_conditions_equal_explicit_engine_defaults
 1.030	tests/system/py/test_c34_t24_declared_fit_conditions.py::test_guarded_scan_records_its_observed_outcomes_without_assuming_convergence
 0.000	tests/system/py/test_c34_t24_declared_fit_conditions.py::test_provenance_gate_rejects_each_misattribution[chi_square_tolerance]
@@ -281364,7 +281364,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::t
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-3.10]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-3.11]
 0.003	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-3.12]
-15.787	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-3.13]
+0.004	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-3.13]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-3.1]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-3.2]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-3.3]
@@ -287796,7 +287796,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 149.476	tests/system/py/test_tutorial_assistant_pages.py
 # module-cost: 98.339	tests/system/py/test_tutorial_assistant_versions.py
 # module-cost: 14.005	tests/system/py/test_tutorial_built_tables.py
-# module-cost: 15.537	tests/system/py/test_tutorial_callout_markup.py
+# module-cost: 17.906	tests/system/py/test_tutorial_callout_markup.py
 # module-cost: 951.380	tests/system/py/test_tutorial_clean_wheel.py
 # module-cost: 0.672	tests/system/py/test_tutorial_cli_stream_parity.py
 # module-cost: 3.021	tests/system/py/test_tutorial_command_line_stages.py

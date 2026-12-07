@@ -138,10 +138,10 @@ def run_project(
         if project_id == PAWLEY_EXAMPLE:
             use_pawley_test_stop(target / 'project')
     if corrupt_status:
-        assert expected['variants']['asymmetry-off']['status'] == 'max_iter', (
-            'The status control must begin with the decided LATP iteration-limit outcome'
+        assert expected['variants']['asymmetry-off']['status'] == 'done', (
+            'The status control must begin with the pinned converged LATP fit'
         )
-        expected['variants']['asymmetry-off']['status'] = 'done'
+        expected['variants']['asymmetry-off']['status'] = 'max_iter'
         expected_path.write_text(json.dumps(expected))
     if corrupt:
         blocks = list(expected.get('variants', {}).values())
@@ -357,8 +357,8 @@ def test_project_variant_terminal_status_is_enforced(tmp_path):
     assert result.returncode != 0, (
         'A numerically agreeing fit must still refuse the wrong terminal status'
     )
-    assert "asymmetry-off: status='max_iter', expected done" in result.stdout + result.stderr, (
-        'The decided iteration-limit fit cannot masquerade as convergence'
+    assert "asymmetry-off: status='done', expected max_iter" in result.stdout + result.stderr, (
+        'The runner reports the actual convergence instead of the corrupted expected status'
     )
     assert len(calls) == 1, 'The status control must reach the real asymmetry-off template fit'
     assert_launched_unit(calls[0], 'asymmetry-off', expected, 'pd-xray-cwl_latp-bm01_scan')
