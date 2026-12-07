@@ -325,6 +325,24 @@ static std::vector<std::string> read_bank_names(const std::string& path) {
     });
 }
 
+// The rank of the signal the entry's NXdata group `name` names, 0 when it names none.
+static std::size_t signal_rank(const std::string& path, const std::string& name) {
+    return Worker::instance().run([&path, &name] {
+        try {
+            const HighFive::SilenceHDF5 quiet(block_driver_for(path) >= 0);
+            const HighFive::File file = open_read(path);
+            const HighFive::Group root = file.getGroup("/");
+            const HighFive::Group group = root.getGroup(entry_of(root)).getGroup(name);
+            const std::string signal = group_attribute(group, "signal");
+            if (signal.empty() || !group.exist(signal) || group.getObjectType(signal) != HighFive::ObjectType::Dataset)
+                return std::size_t{0};
+            return group.getDataSet(signal).getDimensions().size();
+        } catch (const HighFive::Exception& error) {
+            throw std::invalid_argument(path + " could not be read as HDF5: " + error.what());
+        }
+    });
+}
+
 namespace {
 
 // The pattern `group` (at `base`) holds: `signal`, its x axis `axis`, in `implied` units when the axis has no `units`
@@ -523,22 +541,24 @@ static Metadata read_metadata(const std::string& path, const Layout& layout) {
                     if (energy) found.wavelength = 12.398419843320026 / *energy;
                 }
             }
+            // A bank's calibration sits under instrument/ by its NXdata group's name, or for crysta's reduced layout
+            // (data_bank<k>) under instrument/bank<k>.
+            std::string bank = entry + "/instrument/" + data;
             constexpr std::string_view prefix = "data_bank";
-            if (data.compare(0, prefix.size(), prefix) == 0 && data.size() > prefix.size()) {
-                const std::string bank = entry + "/instrument/bank" + data.substr(prefix.size());
-                if (file.exist(bank) && file.getObjectType(bank) == HighFive::ObjectType::Group) {
-                    const HighFive::Group group = file.getGroup(bank);
-                    found.difc = scalar_field(group, "difc", bank, {{"us/angstrom", 1.0}, {"us/nm", 0.1}},
-                                              "d-to-TOF linear calibration");
-                    found.difa = scalar_field(group, "difa", bank, {{"us/angstrom^2", 1.0}, {"us/nm^2", 0.01}},
-                                              "d-to-TOF quadratic calibration");
-                    found.tzero = scalar_field(group, "tzero", bank, {{"us", 1.0}, {"microsecond", 1.0},
-                                                                      {"microseconds", 1.0}},
-                                               "d-to-TOF offset");
-                    found.polar_angle = scalar_field(group, "polar_angle", bank,
-                                                     {{"deg", 1.0}, {"degree", 1.0}, {"degrees", 1.0}},
-                                                     "bank's 2θ");
-                }
+            if (!file.exist(bank) && data.compare(0, prefix.size(), prefix) == 0 && data.size() > prefix.size())
+                bank = entry + "/instrument/bank" + data.substr(prefix.size());
+            if (file.exist(bank) && file.getObjectType(bank) == HighFive::ObjectType::Group) {
+                const HighFive::Group group = file.getGroup(bank);
+                found.difc = scalar_field(group, "difc", bank, {{"us/angstrom", 1.0}, {"us/nm", 0.1}},
+                                          "d-to-TOF linear calibration");
+                found.difa = scalar_field(group, "difa", bank, {{"us/angstrom^2", 1.0}, {"us/nm^2", 0.01}},
+                                          "d-to-TOF quadratic calibration");
+                found.tzero = scalar_field(group, "tzero", bank, {{"us", 1.0}, {"microsecond", 1.0},
+                                                                  {"microseconds", 1.0}},
+                                           "d-to-TOF offset");
+                found.polar_angle = scalar_field(group, "polar_angle", bank,
+                                                 {{"deg", 1.0}, {"degree", 1.0}, {"degrees", 1.0}},
+                                                 "bank's 2θ");
             }
             return found;
         } catch (const HighFive::Exception& error) {
@@ -653,18 +673,26 @@ Layout layout(const std::string& path) {
 
 std::vector<Layout> bank_layouts(const std::string& path) {
     const std::vector<std::string> names = with_blocks(path, [&] { return read_bank_names(path); });
-    // A file of several banks holds two or more time-of-flight NXdata groups: each is a bank. Anything else (one
-    // pattern, a monitor or a detector image beside it) is read as the entry's one pattern.
-    std::vector<Layout> layouts;
-    if (names.size() >= 2) {
-        for (const std::string& name : names) {
-            try {
-                Layout bank = with_blocks(path, [&] { return read_layout(path, name); });
-                if (bank.kind == Axis::TimeOfFlight && bank.points() == 1) layouts.push_back(std::move(bank));
-            } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch): not a pattern, so not a bank
-            }
-        }
+    // A file of several banks holds two or more NXdata groups of one pattern each on the same time-of-flight, d or Q
+    // axis as the entry's own pattern: each is a bank (a constant-wavelength file reads its one pattern). A series or a detector image beside them is not a bank, and a group whose
+    // signal is one pattern but cannot be read as one refuses the file rather than being left out.
+    if (names.size() < 2) return {layout(path)};
+    std::vector<Layout> patterns;
+    for (const std::string& name : names) {
+        if (with_blocks(path, [&] { return signal_rank(path, name); }) != 1) continue;
+        patterns.push_back(with_blocks(path, [&] { return read_layout(path, name); }));
     }
+    // The banks' axis is the entry's own pattern's, or the first pattern's when the entry names none of them.
+    std::optional<Axis> kind;
+    try {
+        kind = layout(path).kind;
+    } catch (const std::invalid_argument&) {
+        if (!patterns.empty()) kind = patterns.front().kind;
+    }
+    std::vector<Layout> layouts;
+    if (kind && *kind != Axis::TwoTheta)
+        for (Layout& pattern : patterns)
+            if (pattern.kind == *kind) layouts.push_back(std::move(pattern));
     if (layouts.size() < 2) return {layout(path)};
     return layouts;
 }

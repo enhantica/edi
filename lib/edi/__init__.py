@@ -1712,9 +1712,10 @@ class ExperimentFactory:
     ) -> list['BraggPdExperiment']:
         """One from_scratch experiment per pattern of a NeXus file.
 
-        A file of several time-of-flight banks (one ``data_bank<k>`` NXdata each, its calibration
-        under ``instrument/bank<k>``) gives one experiment per bank, named ``<name>_bank<k>``, each
-        with its own pattern and d-to-TOF calibration; a file of one pattern gives one experiment.
+        A file of several banks (one NXdata each, its calibration under ``instrument/<group>``, or
+        ``instrument/bank<k>`` for crysta's ``data_bank<k>``) gives one experiment per bank, named
+        ``<name>_bank<k>`` or ``<name>_<group>``, each with its own pattern and d-to-TOF
+        calibration; a file of one pattern gives one experiment.
         """
         experiment = cls.from_scratch(
             beam_mode=beam_mode,

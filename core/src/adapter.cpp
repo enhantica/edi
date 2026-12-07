@@ -4213,9 +4213,22 @@ PlainDataRows read_nexus_pattern(const std::string& path, BeamModeEnum beam_mode
             if (beam_mode == BeamModeEnum::CONSTANT_WAVELENGTH)
                 throw std::invalid_argument(path + " holds " + std::to_string(layouts.size()) +
                                             " TOF banks, not a constant-wavelength pattern");
-            const auto bank_of = [](const nexus::Layout& layout) {
-                const std::size_t start = layout.signal.find("/data_bank") + std::string_view("/data_bank").size();
-                return layout.signal.substr(start, layout.signal.find('/', start) - start);
+            // Each bank is named by its NXdata group: data_bank<k> (crysta's reduced layout) as bank<k>, any other
+            // group by its own name, so two banks never share an experiment name.
+            std::set<std::string> taken;
+            const auto bank_of = [&path, &taken](const nexus::Layout& layout) {
+                const std::size_t second = layout.signal.find('/', 1);
+                const std::size_t third = second == std::string::npos ? second : layout.signal.find('/', second + 1);
+                if (third == std::string::npos) throw std::invalid_argument(layout.signal + " is not /<entry>/<data>/<signal>");
+                std::string group = layout.signal.substr(second + 1, third - second - 1);
+                constexpr std::string_view reduced = "data_bank";
+                if (group.size() > reduced.size() && group.compare(0, reduced.size(), reduced) == 0)
+                    group.erase(0, std::string_view("data_").size());
+                for (char& c : group)
+                    if (!std::isalnum(static_cast<unsigned char>(c)) && c != '_') c = '_';
+                if (!taken.insert(group).second)
+                    throw std::invalid_argument(path + " holds two banks both named " + group);
+                return group;
             };
             read.bank = bank_of(layouts.front());
             for (std::size_t i = 1; i < layouts.size(); ++i) {
@@ -4401,12 +4414,12 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
     if (!rows.banks.empty()) {
         // One experiment per bank, each with its own pattern and calibration (S7c).
         const std::string base = load.experiment.name.value();
-        load.experiment.name = base + '_' + "bank" + rows.bank;
+        load.experiment.name = base + '_' + rows.bank;
         for (PlainDataRows& bank : rows.banks) {
             BraggPdExperiment next(blank);
             load.points += bank.x.size();
             take(next, bank);
-            next.name = base + '_' + "bank" + bank.bank;
+            next.name = base + '_' + bank.bank;
             load.more.push_back(std::move(next));
         }
     }

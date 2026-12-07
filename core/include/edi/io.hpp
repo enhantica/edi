@@ -497,8 +497,9 @@ struct PlainDataRows {
     std::size_t reordered = 0;
     std::size_t derived = 0;
     InstrumentPreset preset;
-    // A NeXus file of several TOF banks: this pattern is the first bank's, `bank` its number, and `banks` the others,
-    // each loaded as its own experiment named `<name>_bank<k>`. Empty otherwise.
+    // A NeXus file of several TOF banks: this pattern is the first bank's, `bank` its label (bank<k> for a
+    // data_bank<k> group, else the group's name), and `banks` the others, each loaded as its own experiment named
+    // `<name>_<label>`. Empty otherwise.
     std::string bank{};
     std::vector<PlainDataRows> banks{};
     // A NeXus axis kept as it is for the popup ("Q" or "d"); empty when converted (DataKind::defer_axis).
