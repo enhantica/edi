@@ -3427,17 +3427,81 @@ const BraggPdExperiment* hdf5_series_experiment(const Project& project) {
 namespace {
 
 // A NeXus pattern's x must be 2θ in degrees at constant wavelength, time of flight in µs at time of flight.
-void check_nexus_axis(const nexus::Layout& layout, BeamModeEnum beam_mode) {
+// What a NeXus axis conversion may use: the file's own values, else the experiment's (InstrumentPreset, in edi's
+// units). Each field the file gives wins.
+InstrumentPreset known_calibration(const nexus::Metadata& file, const InstrumentPreset& experiment) {
+    InstrumentPreset known = experiment;
+    if (file.wavelength) known.wavelength = file.wavelength;
+    if (file.difc) {
+        known.d_to_tof_linear = file.difc;
+        known.d_to_tof_quadratic = file.difa.value_or(0.0);
+        known.d_to_tof_offset = file.tzero.value_or(0.0);
+    }
+    return known;
+}
+
+// S7, one rule for every route that reads a NeXus pattern (a loaded file, a series' template and its points): the
+// file's axis as the x of a powder experiment of `beam_mode`. 2θ in degrees and time of flight in µs stay as they
+// are. At constant wavelength Q in Å⁻¹ becomes 2θ = 2·asin(Qλ/4π) and d in Å 2θ = 2·asin(λ/2d); at time of flight d
+// becomes TOF = offset + linear·d + quadratic·d², and Q is d = 2π/Q first. Rows are then ordered by x. Throws
+// naming the value the conversion needs and does not have, or a point no neutron of that wavelength reaches.
+// With no rows it only checks that the conversion can be made.
+void to_experiment_axis(const nexus::Layout& layout, const InstrumentPreset& known, BeamModeEnum beam_mode,
+                        nexus::Rows& rows) {
     const bool cw = beam_mode == BeamModeEnum::CONSTANT_WAVELENGTH;
-    if (layout.kind != (cw ? nexus::Axis::TwoTheta : nexus::Axis::TimeOfFlight))
+    const double pi = std::acos(-1.0);
+    using nexus::Axis;
+    if (layout.kind == (cw ? Axis::TwoTheta : Axis::TimeOfFlight)) return;
+    if (layout.kind == Axis::TwoTheta || layout.kind == Axis::TimeOfFlight)
         throw std::invalid_argument(layout.axis + " is in " + layout.units + "; a " +
                                     (cw ? std::string("constant-wavelength experiment reads 2θ in degrees")
                                         : std::string("time-of-flight experiment reads time of flight in µs")));
+    const std::string what = layout.kind == Axis::Q ? "Q" : "d";
+    if (cw && !known.wavelength)
+        throw std::invalid_argument(layout.axis + " is " + what + " in " + layout.units +
+                                    "; turning it into 2θ needs the wavelength, which neither the file nor the "
+                                    "experiment gives");
+    if (!cw && !known.d_to_tof_linear)
+        throw std::invalid_argument(layout.axis + " is " + what + " in " + layout.units +
+                                    "; turning it into time of flight needs the d-to-TOF conversion, which neither "
+                                    "the file nor the experiment gives");
+    for (double& x : rows.x) {
+        const double q = layout.kind == Axis::Q ? x : 2.0 * pi / x;
+        if (cw) {
+            const double lambda = *known.wavelength;
+            const double sine = q * lambda / (4.0 * pi);
+            if (!(sine <= 1.0 && sine > 0.0)) {
+                std::ostringstream text;
+                text << layout.axis << ": " << what << " = " << x << " " << layout.units
+                     << " is unreachable at wavelength " << lambda << " Å (past Bragg's 2θ = 180°)";
+                throw std::invalid_argument(text.str());
+            }
+            x = 2.0 * std::asin(sine) * 180.0 / pi;
+        } else {
+            const double d = layout.kind == Axis::Q ? 2.0 * pi / x : x;
+            if (!(d > 0.0)) throw std::invalid_argument(layout.axis + ": a d of zero or below has no time of flight");
+            x = known.d_to_tof_offset.value_or(0.0) + *known.d_to_tof_linear * d +
+                known.d_to_tof_quadratic.value_or(0.0) * d * d;
+        }
+    }
+    std::vector<std::size_t> order(rows.x.size());
+    std::iota(order.begin(), order.end(), std::size_t{0});
+    std::stable_sort(order.begin(), order.end(), [&rows](std::size_t a, std::size_t b) { return rows.x[a] < rows.x[b]; });
+    const auto reorder = [&order](std::vector<double>& values) {
+        if (values.size() != order.size()) return;
+        std::vector<double> sorted(values.size());
+        for (std::size_t i = 0; i < order.size(); ++i) sorted[i] = values[order[i]];
+        values = std::move(sorted);
+    };
+    reorder(rows.x);
+    reorder(rows.y);
+    reorder(rows.sigma);
 }
 
 struct SeriesFile {
     std::string path;
     nexus::Layout layout;
+    InstrumentPreset known;  // what turns its axis into the experiment's x
 };
 
 // The HDF5 file an HDF5 series reads, found as a linked data file is, and its layout, which must hold the saved
@@ -3465,7 +3529,9 @@ SeriesFile series_file(const Project& project) {
                                     series->data_member);
     if (found.layout.shape.size() != 2)
         throw std::invalid_argument(series->data_member + " in " + found.path + " is one pattern, not a series");
-    check_nexus_axis(found.layout, series->effective_beam_mode());
+    found.known = known_calibration(nexus::metadata(found.path, found.layout), experiment_calibration(*series));
+    nexus::Rows none;
+    to_experiment_axis(found.layout, found.known, series->effective_beam_mode(), none);
     return found;
 }
 
@@ -3477,8 +3543,11 @@ std::shared_ptr<const crysta::ScanPoints> hdf5_series_points(const Project& proj
     const std::size_t count = source.layout.points();
     points->keys.reserve(count);
     for (std::size_t i = 0; i < count; ++i) points->keys.push_back(nexus::point_key(i, count));
-    points->read = [path = std::move(source.path), layout = std::move(source.layout)](const std::string& key) {
+    const BeamModeEnum mode = hdf5_series_experiment(project)->effective_beam_mode();
+    points->read = [path = std::move(source.path), layout = std::move(source.layout), known = source.known,
+                    mode](const std::string& key) {
         nexus::Rows rows = nexus::read_rows(path, layout, nexus::point_index(key, layout.points()));
+        to_experiment_axis(layout, known, mode, rows);
         return crysta::ScanPointRows{std::move(rows.x), std::move(rows.y), std::move(rows.sigma)};
     };
     return points;
@@ -3549,15 +3618,16 @@ std::vector<std::string> scan_data_files(const ScanDatasets& datasets) {
     return files;
 }
 
-PdDataBase read_scan_dataset(const std::string& directory, const std::string& file, BeamModeEnum mode) {
+PdDataBase read_scan_dataset(const std::string& directory, const std::string& file, BeamModeEnum mode,
+                             const InstrumentPreset& known) {
     const crysta::PdDataBase read = [&] {
         std::error_code ec;
         if (!nexus::has_hdf5_extension(directory) || !std::filesystem::is_regular_file(directory, ec))
             return crysta::read_sequential_scan_data((std::filesystem::path(directory) / file).string());
-        // A point of an HDF5 series: `directory` is its file and `file` the point's key.
+        // A point of an HDF5 series: `directory` is its file and `file` the point's key, read as the fit reads it.
         const nexus::Layout layout = nexus::layout(directory);
-        check_nexus_axis(layout, mode);
         nexus::Rows rows = nexus::read_rows(directory, layout, nexus::point_index(file, layout.points()));
+        to_experiment_axis(layout, known_calibration(nexus::metadata(directory, layout), known), mode, rows);
         return crysta::read_scan_point_data({std::move(rows.x), std::move(rows.y), std::move(rows.sigma)}, file);
     }();
     PdDataBase data;
@@ -3592,8 +3662,22 @@ PlainDataLoad experiment_with_plain_data(const BraggPdExperiment& experiment, co
                                 take_file_name);
 }
 
+// The experiment's own wavelength and d-to-TOF conversion, unless they are start values nobody set (ADR-0126).
+InstrumentPreset experiment_calibration(const BraggPdExperiment& experiment) {
+    InstrumentPreset known;
+    const auto& instrument = experiment.instrument;
+    if (instrument.setup_wavelength && !instrument.setup_wavelength->placeholder)
+        known.wavelength = instrument.setup_wavelength->value;
+    if (!instrument.calib_d_to_tof_linear.placeholder) {
+        known.d_to_tof_linear = instrument.calib_d_to_tof_linear.value;
+        known.d_to_tof_quadratic = instrument.calib_d_to_tof_quadratic.value;
+        known.d_to_tof_offset = instrument.calib_d_to_tof_offset.value;
+    }
+    return known;
+}
+
 DataKind data_kind(const BraggPdExperiment& experiment) {
-    return DataKind{experiment.reflections.has_value(), experiment.effective_beam_mode()};
+    return DataKind{experiment.reflections.has_value(), experiment.effective_beam_mode(), experiment_calibration(experiment)};
 }
 
 struct ReflectionRead {
@@ -3651,32 +3735,13 @@ PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path) {
 // One NeXus pattern for a powder experiment of `beam_mode`: its x must be 2θ in degrees, or Q in Å⁻¹ with the file's
 // wavelength, at constant wavelength, or time of flight in µs. The file's wavelength or bank calibration presets the
 // instrument. A series gives its first point here; loading it as a series is the scan route.
-PlainDataRows read_nexus_pattern(const std::string& path, BeamModeEnum beam_mode) {
-    try {
-        const nexus::Layout layout = nexus::layout(path);
+PlainDataRows read_nexus_bank(const std::string& path, const nexus::Layout& layout, BeamModeEnum beam_mode,
+                              const InstrumentPreset& known) {
+    {
         const nexus::Metadata metadata = nexus::metadata(path, layout);
         const bool cw = beam_mode == BeamModeEnum::CONSTANT_WAVELENGTH;
         nexus::Rows rows = nexus::read_rows(path, layout, 0);
-        if (cw && layout.kind == nexus::Axis::Q) {
-            if (!metadata.wavelength)
-                throw std::invalid_argument(layout.axis + " is Q in " + layout.units +
-                                            "; turning it into 2θ needs the wavelength, which the file does not give");
-            // 2θ = 2·asin(Qλ/4π), in degrees; a Q past 4π/λ no wavelength-λ neutron reaches.
-            const double lambda = *metadata.wavelength;
-            const double pi = std::acos(-1.0);
-            for (double& x : rows.x) {
-                const double sine = x * lambda / (4.0 * pi);
-                if (!(sine <= 1.0 && sine >= -1.0)) {
-                    std::ostringstream text;
-                    text << layout.axis << ": Q = " << x << " " << layout.units << " is unreachable at wavelength "
-                         << lambda << " Å (Qλ/4π > 1, past Bragg's 2θ = 180°)";
-                    throw std::invalid_argument(text.str());
-                }
-                x = 2.0 * std::asin(sine) * 180.0 / pi;
-            }
-        } else {
-            check_nexus_axis(layout, beam_mode);
-        }
+        to_experiment_axis(layout, known_calibration(metadata, known), beam_mode, rows);
         PlainDataRows read = plain_rows_of(rows, path);
         if (cw) {
             read.preset.wavelength = metadata.wavelength;
@@ -3686,6 +3751,31 @@ PlainDataRows read_nexus_pattern(const std::string& path, BeamModeEnum beam_mode
             read.preset.d_to_tof_offset = metadata.tzero.value_or(0.0);
             read.preset.d_to_tof_reciprocal = 0.0;  // the layout has none
             read.preset.twotheta_bank = metadata.polar_angle;
+        }
+        return read;
+    }
+}
+
+// A NeXus pattern, or a file's TOF banks: the first bank's pattern holding the others (S7c), each converted to the
+// experiment's axis with its own bank's calibration.
+PlainDataRows read_nexus_pattern(const std::string& path, BeamModeEnum beam_mode, const InstrumentPreset& known) {
+    try {
+        const std::vector<nexus::Layout> layouts = nexus::bank_layouts(path);
+        PlainDataRows read = read_nexus_bank(path, layouts.front(), beam_mode, known);
+        if (layouts.size() > 1) {
+            if (beam_mode == BeamModeEnum::CONSTANT_WAVELENGTH)
+                throw std::invalid_argument(path + " holds " + std::to_string(layouts.size()) +
+                                            " TOF banks, not a constant-wavelength pattern");
+            const auto bank_of = [](const nexus::Layout& layout) {
+                const std::size_t start = layout.signal.find("/data_bank") + std::string_view("/data_bank").size();
+                return layout.signal.substr(start, layout.signal.find('/', start) - start);
+            };
+            read.bank = bank_of(layouts.front());
+            for (std::size_t i = 1; i < layouts.size(); ++i) {
+                PlainDataRows next = read_nexus_bank(path, layouts[i], beam_mode, known);
+                next.bank = bank_of(layouts[i]);
+                read.banks.push_back(std::move(next));
+            }
         }
         return read;
     } catch (const std::invalid_argument& error) {
@@ -3700,7 +3790,7 @@ DataFileRead read_data_file(const DataKind& kind, const std::string& reader_path
     read.source_path = source_path;
     read.kind = kind;
     if (!kind.reflections) {
-        read.pattern = nexus::has_hdf5_extension(source_path) ? read_nexus_pattern(reader_path, kind.beam_mode)
+        read.pattern = nexus::has_hdf5_extension(source_path) ? read_nexus_pattern(reader_path, kind.beam_mode, kind.known)
                                                               : read_plain_data(reader_path);
         return read;
     }
@@ -3822,27 +3912,31 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
     load.duplicates = rows.duplicates;
     load.reordered = rows.reordered;
     load.derived = rows.derived;
-    PdDataBase data;
     // The beam mode the experiment has now: a pattern's parse does not depend on it.
-    (experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH ? data.two_theta : data.time_of_flight) =
-        std::move(rows.x);
-    data.intensity_meas = std::move(rows.y);
-    data.intensity_meas_su = std::move(rows.sigma);
-    load.experiment.data = std::move(data);
-    load.experiment.calculation_only = false;
-    load.experiment.data_file = load.file_name;
-    // The instrument values the file gives preset their fields, which stay editable.
-    InstrumentBase& instrument = load.experiment.instrument;
-    const InstrumentPreset& preset = rows.preset;
-    if (preset.wavelength && instrument.setup_wavelength) {
-        instrument.setup_wavelength->value = *preset.wavelength;
-        instrument.setup_wavelength->placeholder = false;  // the file supplied it
-    }
-    if (preset.d_to_tof_offset) instrument.calib_d_to_tof_offset.value = *preset.d_to_tof_offset;
-    if (preset.d_to_tof_linear) instrument.calib_d_to_tof_linear.value = *preset.d_to_tof_linear;
-    if (preset.d_to_tof_quadratic) instrument.calib_d_to_tof_quadratic.value = *preset.d_to_tof_quadratic;
-    if (preset.d_to_tof_reciprocal) instrument.calib_d_to_tof_reciprocal.value = *preset.d_to_tof_reciprocal;
-    if (preset.twotheta_bank) instrument.setup_twotheta_bank.value = *preset.twotheta_bank;
+    const bool cw = experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH;
+    const auto take = [cw, &load](BraggPdExperiment& into, PlainDataRows& pattern) {
+        PdDataBase data;
+        (cw ? data.two_theta : data.time_of_flight) = std::move(pattern.x);
+        data.intensity_meas = std::move(pattern.y);
+        data.intensity_meas_su = std::move(pattern.sigma);
+        into.data = std::move(data);
+        into.calculation_only = false;
+        into.data_file = load.file_name;
+        // The instrument values the file gives preset their fields, which stay editable.
+        InstrumentBase& instrument = into.instrument;
+        const InstrumentPreset& preset = pattern.preset;
+        if (preset.wavelength && instrument.setup_wavelength) {
+            instrument.setup_wavelength->value = *preset.wavelength;
+            instrument.setup_wavelength->placeholder = false;  // the file supplied it
+        }
+        if (preset.d_to_tof_offset) instrument.calib_d_to_tof_offset.value = *preset.d_to_tof_offset;
+        if (preset.d_to_tof_linear) instrument.calib_d_to_tof_linear.value = *preset.d_to_tof_linear;
+        if (preset.d_to_tof_quadratic) instrument.calib_d_to_tof_quadratic.value = *preset.d_to_tof_quadratic;
+        if (preset.d_to_tof_reciprocal) instrument.calib_d_to_tof_reciprocal.value = *preset.d_to_tof_reciprocal;
+        if (preset.twotheta_bank) instrument.setup_twotheta_bank.value = *preset.twotheta_bank;
+    };
+    BraggPdExperiment blank(load.experiment);
+    take(load.experiment, rows);
     if (take_file_name) {
         // The file's stem, with anything a datablock name cannot hold made an underscore; a stem the save would
         // still refuse (a reserved device name) leaves the name as it was.
@@ -3854,6 +3948,18 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
         }
         if (persistable_name(stem)) {
             load.experiment.name = stem;
+        }
+    }
+    if (!rows.banks.empty()) {
+        // One experiment per bank, each with its own pattern and calibration (S7c).
+        const std::string base = load.experiment.name.value();
+        load.experiment.name = base + '_' + "bank" + rows.bank;
+        for (PlainDataRows& bank : rows.banks) {
+            BraggPdExperiment next(blank);
+            load.points += bank.x.size();
+            take(next, bank);
+            next.name = base + '_' + "bank" + bank.bank;
+            load.more.push_back(std::move(next));
         }
     }
     return load;
@@ -5651,6 +5757,7 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
     std::error_code ec;
     for (std::filesystem::directory_iterator it(*folder, ec), end; !ec && it != end; it.increment(ec))
         names.push_back(it->path().filename().string());
+    if (ec) throw std::invalid_argument("the scan's files at " + *folder + " could not be listed: " + ec.message());
     std::sort(names.begin(), names.end());
     const std::vector<std::string> patterns = scan_patterns(project.sequential_fit);
     for (const std::string& name : names) {
@@ -5661,11 +5768,18 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
         if (selected > 1)
             throw std::invalid_argument(name + " is selected by more than one experiment's _sequential_fit pattern");
     }
+    // The template experiment holds the template dataset's data once its file is here, as a copied scan's does. The
+    // folder counts as ready only once that read succeeded, so a failed read is tried again next time.
+    const std::string before = project.linked_scan_folder;
     project.linked_scan_folder = *folder;
-    // The template experiment holds the template dataset's data once its file is here, as a copied scan's does.
-    const std::string& chosen = project.sequential_fit.template_file;
-    if (!chosen.empty() && project.experiments.size() == 1 && !holds_measured_data(*linked))
-        set_scan_template_file(project, chosen);
+    const std::string chosen = project.sequential_fit.template_file;
+    try {
+        if (!chosen.empty() && project.experiments.size() == 1 && !holds_measured_data(*linked))
+            set_scan_template_file(project, chosen);
+    } catch (...) {
+        project.linked_scan_folder = before;
+        throw;
+    }
     return *folder;
 }
 
@@ -5709,7 +5823,8 @@ void set_scan_template_file(Project& project, const std::string& file) {
             : crysta::resolve_sequential_scan_dir(
                   project.scan_data_root.empty() ? project.path : project.scan_data_root,
                   scan_runtime_config(project).data_dir);
-    PdDataBase data = read_scan_dataset(directory, file, project.experiment().effective_beam_mode());
+    PdDataBase data = read_scan_dataset(directory, file, project.experiment().effective_beam_mode(),
+                                        experiment_calibration(project.experiment()));
     project.experiment().data = std::move(data);
     project.experiment().calculation_only = false;
     project.sequential_fit.template_file = file;

@@ -493,6 +493,10 @@ struct PlainDataRows {
     std::size_t reordered = 0;
     std::size_t derived = 0;
     InstrumentPreset preset;
+    // A NeXus file of several TOF banks: this pattern is the first bank's, `bank` its number, and `banks` the others,
+    // each loaded as its own experiment named `<name>_bank<k>`. Empty otherwise.
+    std::string bank{};
+    std::vector<PlainDataRows> banks{};
 };
 PlainDataRows read_plain_data(const std::string& path);
 
@@ -535,8 +539,14 @@ PlainDataLoad experiment_with_plain_data(const BraggPdExperiment& experiment, co
 struct DataKind {
     bool reflections = false;  // a single crystal's reflections, not a powder pattern
     BeamModeEnum beam_mode = BeamModeEnum::CONSTANT_WAVELENGTH;  // what the reflection reader takes
+    // The experiment's wavelength and d-to-TOF conversion, which turn a NeXus Q or d axis into its x when the file
+    // gives none (ADR-0130, S7).
+    InstrumentPreset known;
 };
 DataKind data_kind(const BraggPdExperiment& experiment);
+/// The experiment's own wavelength and d-to-TOF conversion, each left empty while it is the start value nobody set
+/// (ADR-0126): what a NeXus axis conversion falls back on.
+InstrumentPreset experiment_calibration(const BraggPdExperiment& experiment);
 struct ReflectionRead;
 struct DataFileRead {
     std::string source_path;  // the user's file, for its name

@@ -364,6 +364,12 @@ std::string block_copy(const std::string& digest, const std::string& name, std::
     if (ec) throw std::invalid_argument("cannot create " + target.parent_path().string());
     // A hidden name, so no reader takes it for the checked whole file; the extension stays, so it reads as HDF5.
     const fs::path copy = target.parent_path() / (".blocks-" + target.filename().string());
+    const fs::file_status status = fs::symlink_status(copy, ec);
+    if (fs::exists(status) && !fs::is_regular_file(status)) {
+        // A link or a folder in its place is never written through: it goes, and a regular file is made.
+        fs::remove_all(copy, ec);
+        if (ec) throw std::invalid_argument("cannot replace " + copy.string());
+    }
     if (!fs::is_regular_file(fs::symlink_status(copy, ec)) || fs::file_size(copy, ec) != size) {
         { std::ofstream made(copy, std::ios::binary | std::ios::trunc); }
         fs::resize_file(copy, size, ec);  // sparse where the file system allows
@@ -509,6 +515,7 @@ std::vector<std::string> damaged_members(const DataLink& link) {
         const std::size_t tab = line.find('\t');
         if (tab == std::string::npos) continue;
         const std::string name = line.substr(0, tab);
+        if (!admitted_name(name)) continue;  // never a path outside the entry, whatever the list says
         const fs::path path = folder / name;
         std::error_code ec;
         bool intact = false;
@@ -536,6 +543,42 @@ std::optional<std::string> cached_files(const DataLink& link) {
     const fs::path folder = entry_path(link.digest);
     std::error_code ec;
     if (!fs::is_directory(fs::symlink_status(folder, ec))) return std::nullopt;
+    const std::string wanted = lower(link.digest);
+    // The verified list saved beside the entry names the members: each must be here and match its digest; anything
+    // else in the entry goes, so the scan reads exactly the members (I13), however many strangers there are.
+    if (std::ifstream in(fs::path(folder.string() + ".files"), std::ios::binary);
+        in && fs::is_regular_file(fs::symlink_status(fs::path(folder.string() + ".files"), ec))) {
+        std::ostringstream text;
+        text << in.rdbuf();
+        if (sha256_hex(text.str()) == wanted) {
+            std::map<std::string, std::string> members;
+            std::istringstream lines(text.str());
+            for (std::string line; std::getline(lines, line);) {
+                const std::size_t tab = line.find('\t');
+                if (tab == std::string::npos || !admitted_name(line.substr(0, tab))) return std::nullopt;
+                members[line.substr(0, tab)] = line.substr(tab + 1);
+            }
+            if (static_cast<long long>(members.size()) != link.file_count) return std::nullopt;
+            for (const auto& [name, sha256] : members) {
+                if (!fs::is_regular_file(fs::symlink_status(folder / name, ec))) return std::nullopt;
+                try {
+                    if (file_sha256((folder / name).string()) != sha256) return std::nullopt;
+                } catch (const std::invalid_argument&) {
+                    return std::nullopt;
+                }
+            }
+            std::vector<fs::path> extra;
+            for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec))
+                if (members.count(it->path().filename().string()) == 0) extra.push_back(it->path());
+            if (ec) return std::nullopt;
+            for (const fs::path& path : extra) {
+                fs::remove_all(path, ec);
+                if (ec) return std::nullopt;
+            }
+            touch(folder);
+            return folder.string();
+        }
+    }
     std::vector<ListedFile> files;
     for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
         if (!fs::is_regular_file(it->symlink_status(ec))) return std::nullopt;
@@ -546,7 +589,6 @@ std::optional<std::string> cached_files(const DataLink& link) {
         }
     }
     if (ec || link.file_count < 1 || static_cast<long long>(files.size()) < link.file_count) return std::nullopt;
-    const std::string wanted = lower(link.digest);
     const auto matches = [&](std::vector<ListedFile> chosen) {
         try {
             sort_file_list(chosen);
@@ -607,12 +649,16 @@ std::string prepare_files(const DataLink& link, std::vector<ListedFile> members,
     std::set<std::string> names;
     for (const auto& member : members) names.insert(member.name);
     // Anything in the entry that is not a member goes before the driver lists the folder.
+    std::vector<fs::path> extra;
     for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
         const std::string name = it->path().filename().string();
-        if (names.count(name) == 0 || !it->is_regular_file()) {
-            std::error_code remove_ec;
-            fs::remove_all(it->path(), remove_ec);
-        }
+        std::error_code type_ec;
+        if (names.count(name) == 0 || !it->is_regular_file(type_ec) || it->is_symlink(type_ec)) extra.push_back(it->path());
+    }
+    if (ec) throw std::invalid_argument("cannot list " + folder.string() + ": " + ec.message());
+    for (const fs::path& path : extra) {
+        fs::remove_all(path, ec);
+        if (ec) throw std::invalid_argument("cannot remove " + path.string() + " from the data cache: " + ec.message());
     }
 
     // A member without a digest of its own is checked only through the file-list digest, so one already in the entry
@@ -652,8 +698,13 @@ std::string prepare_files(const DataLink& link, std::vector<ListedFile> members,
         if (file_list_digest(members) == lower(link.digest)) {
             // The verified list beside the entry (outside it, so a scan never lists it): offline, it names a member
             // whose cached copy was damaged later.
-            std::ofstream list(fs::path(folder.string() + ".files"), std::ios::binary | std::ios::trunc);
-            list << file_list_text(members);
+            const fs::path list_path(folder.string() + ".files");
+            const fs::file_status status = fs::symlink_status(list_path, ec);
+            if (fs::exists(status) && !fs::is_regular_file(status)) fs::remove_all(list_path, ec);
+            if (!fs::exists(fs::symlink_status(list_path, ec)) || fs::is_regular_file(fs::symlink_status(list_path, ec))) {
+                std::ofstream list(list_path, std::ios::binary | std::ios::trunc);
+                list << file_list_text(members);
+            }
             break;
         }
         if (pass == 0 && trusted) continue;

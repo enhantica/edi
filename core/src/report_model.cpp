@@ -329,7 +329,8 @@ ScanTemplate scan_template_of(const Project& scan) {
     }
     ExperimentBase& experiment = out.project.experiment();
     Edit::scan_view(out.project, experiment, std::move(values),
-                    read_scan_dataset(datasets.directory, file, experiment.effective_beam_mode()),
+                    read_scan_dataset(datasets.directory, file, experiment.effective_beam_mode(),
+                                      experiment_calibration(out.project.experiment())),
                     std::move(intensities))();
     return out;
 }

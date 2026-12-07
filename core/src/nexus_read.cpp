@@ -4,11 +4,16 @@
 #include <cstdint>
 #include <condition_variable>
 #include <deque>
+#include <exception>
 #include <initializer_list>
 #include <mutex>
 #include <optional>
 #include <stdexcept>
+#include <string>
+#include <string_view>
 #include <thread>
+#include <utility>
+#include <vector>
 
 #include "edi/hdf5_blocks.hpp"
 #include "edi/nexus.hpp"
@@ -201,15 +206,48 @@ std::vector<std::size_t> dimensions(const HighFive::DataSet& dataset) {
 
 }  // namespace
 
-Layout layout(const std::string& path) {
+// The entry's TOF banks, one NXdata named data_bank<k> each (crysta's reduced layout), in the order of k; none when
+// the entry names a default NXdata or holds fewer than two banks.
+static std::vector<std::string> read_bank_names(const std::string& path) {
     return Worker::instance().run([&path] {
+        try {
+            const HighFive::SilenceHDF5 quiet(block_driver_for(path) >= 0);
+            const HighFive::File file = open_read(path);
+            const HighFive::Group root = file.getGroup("/");
+            const HighFive::Group entry_group = root.getGroup(child_of_class(root, "NXentry", "the file"));
+            if (!group_attribute(entry_group, "default").empty()) return std::vector<std::string>{};
+            constexpr std::string_view prefix = "data_bank";
+            std::vector<std::pair<unsigned long long, std::string>> banks;
+            for (const std::string& name : entry_group.listObjectNames()) {
+                if (name.size() <= prefix.size() || name.compare(0, prefix.size(), prefix) != 0 ||
+                    name.size() > prefix.size() + 9 ||
+                    name.find_first_not_of("0123456789", prefix.size()) != std::string::npos)
+                    continue;
+                if (entry_group.getObjectType(name) != HighFive::ObjectType::Group ||
+                    group_attribute(entry_group.getGroup(name), "NX_class") != "NXdata")
+                    continue;
+                banks.emplace_back(std::stoull(name.substr(prefix.size())), name);
+            }
+            std::sort(banks.begin(), banks.end());
+            std::vector<std::string> names;
+            if (banks.size() >= 2)
+                for (auto& bank : banks) names.push_back(std::move(bank.second));
+            return names;
+        } catch (const HighFive::Exception& error) {
+            throw std::invalid_argument(path + " could not be read as HDF5: " + error.what());
+        }
+    });
+}
+
+static Layout read_layout(const std::string& path, const std::string& wanted = {}) {
+    return Worker::instance().run([&path, &wanted] {
         try {
             const HighFive::SilenceHDF5 quiet(block_driver_for(path) >= 0);
             const HighFive::File file = open_read(path);
             const HighFive::Group root = file.getGroup("/");
             const std::string entry = child_of_class(root, "NXentry", "the file");
             const HighFive::Group entry_group = root.getGroup(entry);
-            const std::string data = child_of_class(entry_group, "NXdata", "/" + entry);
+            const std::string data = wanted.empty() ? child_of_class(entry_group, "NXdata", "/" + entry) : wanted;
             const HighFive::Group data_group = entry_group.getGroup(data);
             const std::string base = "/" + entry + "/" + data;
             const std::string signal = group_attribute(data_group, "signal");
@@ -326,7 +364,7 @@ std::optional<double> scalar_field(const HighFive::Group& group, const std::stri
 
 }  // namespace
 
-Metadata metadata(const std::string& path, const Layout& layout) {
+static Metadata read_metadata(const std::string& path, const Layout& layout) {
     // The entry and the NXdata come from the signal's path: /<entry>/<data>/<signal>.
     const std::size_t second = layout.signal.find('/', 1);
     const std::size_t third = second == std::string::npos ? second : layout.signal.find('/', second + 1);
@@ -367,7 +405,7 @@ Metadata metadata(const std::string& path, const Layout& layout) {
     });
 }
 
-Rows read_rows(const std::string& path, const Layout& layout, std::size_t point) {
+static Rows read_point(const std::string& path, const Layout& layout, std::size_t point) {
     if (point >= layout.points())
         throw std::invalid_argument("point " + std::to_string(point) + " is past the last of " +
                                     std::to_string(layout.points()) + " points");
@@ -406,6 +444,55 @@ Rows read_rows(const std::string& path, const Layout& layout, std::size_t point)
     });
 }
 
+namespace {
+
+// A read of a file served block by block runs again after fetching each block it needed and did not hold, also when
+// libhdf5 answered anyway (a probe turning a failed read into "absent"), so a missing block never reads as missing
+// metadata. A failed fetch is thrown as it is.
+template <class Read>
+auto with_blocks(const std::string& path, Read&& read) {
+    if (block_driver_for(path) < 0) return read();
+    for (;;) {
+        begin_block_read(path);
+        std::optional<decltype(read())> out;
+        std::exception_ptr refused;
+        try {
+            out.emplace(read());
+        } catch (...) {
+            refused = std::current_exception();
+        }
+        const std::optional<std::uint64_t> missing = missing_block(path);
+        if (!missing) {
+            if (refused) std::rethrow_exception(refused);
+            return std::move(*out);
+        }
+        fetch_block(path, *missing);
+    }
+}
+
+}  // namespace
+
+Layout layout(const std::string& path) {
+    return with_blocks(path, [&] { return read_layout(path); });
+}
+
+std::vector<Layout> bank_layouts(const std::string& path) {
+    const std::vector<std::string> names = with_blocks(path, [&] { return read_bank_names(path); });
+    if (names.empty()) return {layout(path)};
+    std::vector<Layout> layouts;
+    layouts.reserve(names.size());
+    for (const std::string& name : names) layouts.push_back(with_blocks(path, [&] { return read_layout(path, name); }));
+    return layouts;
+}
+
+Metadata metadata(const std::string& path, const Layout& layout) {
+    return with_blocks(path, [&] { return read_metadata(path, layout); });
+}
+
+Rows read_rows(const std::string& path, const Layout& layout, std::size_t point) {
+    return with_blocks(path, [&] { return read_point(path, layout, point); });
+}
+
 #else
 
 bool available() { return false; }
@@ -413,6 +500,8 @@ bool available() { return false; }
 Layout layout(const std::string& path) {
     throw std::invalid_argument(path + " is an HDF5 file, which this build of edi does not read");
 }
+
+std::vector<Layout> bank_layouts(const std::string& path) { return {layout(path)}; }
 
 Rows read_rows(const std::string& path, const Layout&, std::size_t) {
     throw std::invalid_argument(path + " is an HDF5 file, which this build of edi does not read");

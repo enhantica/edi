@@ -15,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include "edi/io.hpp"
 #include "edi/model.hpp"
 #include "edi/scan_views.hpp"
 
@@ -71,8 +72,10 @@ std::string effective_scan_template_file(const Project& scan, const ScanDatasets
 /// The same, listing the scan's files itself; the declared file, or empty, when they cannot be listed.
 std::string effective_scan_template_file(const Project& scan);
 
-/// One dataset's measured pattern, read as the driver reads it, on the axis of `mode`.
-PdDataBase read_scan_dataset(const std::string& directory, const std::string& file, BeamModeEnum mode);
+/// One dataset's measured pattern, read as the driver reads it, on the axis of `mode`; an HDF5 series point's
+/// axis converted by the file's own calibration, else `known` (the experiment's), as the fit converts it.
+PdDataBase read_scan_dataset(const std::string& directory, const std::string& file, BeamModeEnum mode,
+                             const InstrumentPreset& known = {});
 
 /// The values the scan's extract rules take from one dataset file, in rule order.
 std::vector<std::string> scan_extract_values(const Project& project, const std::string& directory,

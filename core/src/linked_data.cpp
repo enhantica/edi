@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <cstdint>
 #include <fstream>
+#include <map>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -14,6 +16,7 @@
 #include "edi/model.hpp"
 #include "edi/nexus.hpp"
 #include "edi/online_link.hpp"
+#include "edi/online_location.hpp"
 #include "edi/safe_names.hpp"
 #include "edi/scan.hpp"
 
@@ -44,22 +47,12 @@ std::string whole_file(const std::string& path) {
     return size > 0 ? file_bytes(path, 0, static_cast<std::uint64_t>(size)) : std::string();
 }
 
-// Every read a fit makes of a series: its layout, each point's rows and what the file says of its instrument.
-void read_series(const std::string& path) {
-    const nexus::Layout layout = nexus::layout(path);
-    for (std::size_t point = 0; point < layout.points(); ++point) nexus::read_rows(path, layout, point);
-    try {
-        nexus::metadata(path, layout);
-    } catch (const std::invalid_argument&) {
-        if (nexus::missing_block(path)) throw;  // a refused value is the loader's to report, not this read's
-    }
-}
-
 // A web-linked HDF5 series read block by block (I7): the block table from the cache, else from `<address>.blocks`,
-// must match the link before any block is used; each block comes from the sparse copy when it still matches the
-// table, else by HTTP range, checked against the table before libhdf5 sees it. Nothing, so the caller reads the file
-// whole, when no table matches or the host does not serve the range asked. Once every block is here the whole file
-// is checked against the link's digest and becomes the cached file.
+// must match the link before any block is used. The file is then served block by block (nexus::serve_blocks): each
+// block a read needs comes from the sparse copy when it still matches the table, else by HTTP range, checked against
+// the table before libhdf5 sees it. Only what is read is fetched: the layout here, then the points a fit, a view or
+// a template read asks for, in their own order, so a canceled or resumed fit fetches nothing it does not read.
+// Nothing, so the caller reads the file whole, when no table matches or the host does not serve the first range asked.
 std::optional<std::string> read_blocks(const BraggPdExperiment& experiment, const std::string& name,
                                        const Transport& transport, const RangeTransport& ranges) {
     const std::string& digest = experiment.data_digest;
@@ -80,67 +73,140 @@ std::optional<std::string> read_blocks(const BraggPdExperiment& experiment, cons
     }
     if (!block_table_problem(text, data_link(experiment)).empty()) return std::nullopt;
     if (!cached) publish_file(digest, table_name, experiment.data_blocks_digest, text);
-    const BlockTable table = parse_block_table(text);
-    std::string copy = block_copy(digest, name, table.bytes);
-    nexus::serve_blocks(copy, table.bytes, table.block);
-    std::size_t present = 0;
-    for (;;) {
-        try {
-            read_series(copy);
-            break;
-        } catch (const std::invalid_argument&) {
-            const std::optional<std::uint64_t> missing = nexus::missing_block(copy);
-            if (!missing || *missing >= table.blocks.size()) {
-                nexus::stop_serving(copy);
-                throw;
-            }
-            const BlockRange asked{*missing, *missing * table.block,
-                                   std::min(*missing * table.block + table.block, table.bytes) - 1};
-            const std::uint64_t count = asked.last - asked.first + 1;
-            if (sha256_hex(file_bytes(copy, asked.first, count)) != table.blocks[*missing]) {
-                const RangeReply answer = ranges(experiment.data_url, asked.first, asked.last);
-                if (!answer.reply.ok) {
-                    nexus::stop_serving(copy);
-                    if (answer.reply.outage) throw Unreachable(answer.reply.error);
-                    return std::nullopt;
-                }
-                if (!serves_range(answer.status, answer.content_range, asked, table.bytes) ||
-                    answer.reply.bytes.size() != count) {
-                    nexus::stop_serving(copy);
-                    return std::nullopt;
-                }
-                if (sha256_hex(answer.reply.bytes) != table.blocks[*missing]) {
-                    nexus::stop_serving(copy);
-                    throw std::invalid_argument("experiment '" + experiment.name + "': block " +
-                                                std::to_string(*missing) + " of " + experiment.data_url +
-                                                " does not match the SHA-256 checksum of its block table");
-                }
-                std::fstream out(copy, std::ios::binary | std::ios::in | std::ios::out);
-                out.seekp(static_cast<std::streamoff>(asked.first));
-                out.write(answer.reply.bytes.data(), static_cast<std::streamsize>(count));
-                out.close();
-                if (!out) {
-                    nexus::stop_serving(copy);
-                    throw std::invalid_argument("cannot write " + copy);
-                }
-            }
-            nexus::add_block(copy, *missing);
-            ++present;
+    auto table = std::make_shared<const BlockTable>(parse_block_table(text));
+    std::string copy = block_copy(digest, name, table->bytes);
+    // Set when the host answers a range request with anything but that range: the file is then read whole.
+    auto no_ranges = std::make_shared<bool>(false);
+    nexus::serve_blocks(copy, table->bytes, table->block,
+                        [copy, table, no_ranges, ranges, url = experiment.data_url,
+                         who = experiment.name](std::uint64_t index) -> std::string {
+        if (index >= table->blocks.size()) throw std::invalid_argument(url + ": block " + std::to_string(index) + " is past the file");
+        const BlockRange asked{index, index * table->block, std::min(index * table->block + table->block, table->bytes) - 1};
+        const std::uint64_t count = asked.last - asked.first + 1;
+        std::string bytes = file_bytes(copy, asked.first, count);
+        if (bytes.size() == count && sha256_hex(bytes) == table->blocks[index]) return bytes;
+        if (!ranges) {
+            *no_ranges = true;
+            throw std::invalid_argument(url + " is read whole: no range reader was given");
         }
+        const RangeReply answer = ranges(url, asked.first, asked.last);
+        if (!answer.reply.ok) {
+            if (answer.reply.outage) throw Unreachable(answer.reply.error);
+            throw std::invalid_argument(url + ": " + answer.reply.error);
+        }
+        if (!serves_range(answer.status, answer.content_range, asked, table->bytes) || answer.reply.bytes.size() != count) {
+            *no_ranges = true;
+            throw std::invalid_argument(url + " did not serve the range asked");
+        }
+        if (sha256_hex(answer.reply.bytes) != table->blocks[index])
+            throw std::invalid_argument("experiment '" + who + "': block " + std::to_string(index) + " of " + url +
+                                        " does not match the SHA-256 checksum of its block table");
+        // Kept in the sparse copy for the next session, which checks it against the table again before using it.
+        std::fstream out(copy, std::ios::binary | std::ios::in | std::ios::out);
+        out.seekp(static_cast<std::streamoff>(asked.first));
+        out.write(answer.reply.bytes.data(), static_cast<std::streamsize>(count));
+        return answer.reply.bytes;
+    });
+    try {
+        nexus::layout(copy);
+    } catch (...) {
+        nexus::stop_serving(copy);
+        if (*no_ranges) return std::nullopt;
+        throw;
     }
-    if (present < table.blocks.size()) return copy;
-    // Every block is here: the whole file is checked once and published in place of the copy.
-    nexus::stop_serving(copy);
-    const std::string whole = whole_file(copy);
-    if (sha256_hex(whole) != lower_digest(digest))
-        throw std::invalid_argument("experiment '" + experiment.name + "': the data at " + experiment.data_url +
-                                    " no longer matches the SHA-256 checksum the project saved");
-    return publish_file(digest, name, digest, whole);
+    return copy;
 }
+
+// A scan linked by a folder's web address (P4, P5: a GitHub folder at its commit, or a folder an HTTP server lists):
+// from the cache when it holds exactly the linked files, else listed again from the address and each file read from
+// where the listing says, every file checked through the saved file list.
+void prepare_web_scan(Project& project, const BraggPdExperiment& scan, const Transport& transport) {
+    const std::string url = scan.data_url;
+    const bool held_before = cache_has_entry(scan.data_digest);
+    std::optional<Location> located;
+    // A folder whose listing gives no SHA-256 (an HTTP server's) has its files read first, to hash them: the saved
+    // file list's digest then checks what was read, as it checks a listed digest.
+    std::map<std::string, std::string> read;
+    const auto location = [&]() -> const Location& {
+        if (!located) located = resolve_location(url, transport);
+        if (!located->folder) throw std::invalid_argument(url + " is no longer a folder");
+        return *located;
+    };
+    const auto read_file = [&](const LocatedFile& file) {
+        MemberReply reply;
+        const Reply answer = transport(file.url);
+        reply.ok = answer.ok;
+        reply.bytes = answer.bytes;
+        reply.error = answer.error;
+        reply.outage = answer.outage;
+        return reply;
+    };
+    try {
+        prepare_scan(
+            project,
+            [&] {
+                std::vector<ListedFile> members;
+                for (const LocatedFile& file : location().files) {
+                    ListedFile member{file.name, file.sha256, file.bytes};
+                    if (member.sha256.empty()) {
+                        const MemberReply reply = read_file(file);
+                        if (!reply.ok) {
+                            if (reply.outage) throw Unreachable(file.name + ": " + reply.error);
+                            throw std::invalid_argument(file.name + ": " + reply.error);
+                        }
+                        member.sha256 = sha256_hex(reply.bytes);
+                        member.bytes = static_cast<long long>(reply.bytes.size());
+                        read[file.name] = reply.bytes;
+                    }
+                    members.push_back(std::move(member));
+                }
+                return members;
+            },
+            [&](const ListedFile& member) {
+                if (const auto held = read.find(member.name); held != read.end()) {
+                    MemberReply reply;
+                    reply.ok = true;
+                    reply.bytes = held->second;
+                    return reply;
+                }
+                const std::vector<LocatedFile>& files = location().files;
+                const auto file = std::find_if(files.begin(), files.end(),
+                                               [&](const LocatedFile& f) { return f.name == member.name; });
+                if (file == files.end()) {
+                    MemberReply reply;
+                    reply.error = "the folder no longer lists it";
+                    return reply;
+                }
+                return read_file(*file);
+            });
+    } catch (const Unreachable& error) {
+        throw Unreachable("linked data not available offline: " + url + ": " +
+                          (held_before ? std::string(kDamaged) : std::string()) + error.what());
+    }
+}
+
 }  // namespace
 
 void fill_linked_data(Project& project, const std::vector<std::string>& sources, const Transport& transport,
                       const RangeTransport& ranges) {
+    // Once this read is done, however it ends, the cache is held to its limit; this project's entries stay.
+    struct HoldCache {
+        const Project& project;
+        explicit HoldCache(const Project& held) : project(held) {}
+        HoldCache(const HoldCache&) = delete;
+        HoldCache(HoldCache&&) = delete;
+        HoldCache& operator=(HoldCache&&) = delete;
+        HoldCache& operator=(const HoldCache&) = delete;
+        ~HoldCache() {
+            try {
+                std::vector<std::string> keep;
+                for (const auto& experiment : project.experiments)
+                    if (!experiment->data_digest.empty()) keep.push_back(experiment->data_digest);
+                evict(default_cache_limit, keep);
+            } catch (...) {  // NOLINT(bugprone-empty-catch): eviction is upkeep; the read's own outcome stands
+            }
+        }
+    } const hold{project};
     std::optional<Index> index;
     std::vector<std::string> bases = sources;
     std::string unreachable;
@@ -250,9 +316,11 @@ void fill_linked_data(Project& project, const std::vector<std::string>& sources,
     // A linked scan's files (P4): from the cache when it holds exactly them, else from the collection entry's file
     // list, each checked against its digest and the list against the link's.
     if (const BraggPdExperiment* scan = linked_scan_experiment(project)) {
-        if (scan->collection_id.empty())
-            throw std::invalid_argument("experiment '" + scan->name +
-                                        "' links a scan from a web address, which only the app reads so far");
+        if (scan->collection_id.empty()) {
+            prepare_web_scan(project, *scan, transport);
+            prepare_hdf5_series(project);
+            return;
+        }
         const std::string id = scan->collection_id;
         const bool held_before = cache_has_entry(scan->data_digest);
         const Entry* entry = nullptr;

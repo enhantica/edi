@@ -3,15 +3,17 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <list>
 #include <map>
+#include <memory>
 #include <mutex>
-#include <set>
 #include <stdexcept>
+#include <string>
+#include <utility>
 
 #ifdef EDI_HAS_HDF5
 #include <cstdlib>
 #include <cstring>
-#include <fstream>
 #include <new>
 
 #include <H5FDdevelop.h>
@@ -22,10 +24,16 @@ namespace edi::nexus {
 
 namespace {
 
+// At most this many bytes of verified blocks are held per served file; past it the least recently used go.
+constexpr std::uint64_t kHeldBytes = std::uint64_t{64} << 20;
+
 struct Served {
     std::uint64_t size = 0;
     std::uint64_t block = 0;
-    std::set<std::uint64_t> present;
+    BlockFetch fetch;
+    std::map<std::uint64_t, std::string> held;  // verified bytes by block
+    std::list<std::uint64_t> recent;             // most recently used first
+    std::uint64_t held_bytes = 0;
     std::optional<std::uint64_t> missing;
 };
 
@@ -34,38 +42,68 @@ std::mutex& lock() {
     return held;
 }
 
-std::map<std::string, Served>& served() {
-    static std::map<std::string, Served> held;
+std::map<std::string, std::shared_ptr<Served>>& served() {
+    static std::map<std::string, std::shared_ptr<Served>> held;
     return held;
+}
+
+std::shared_ptr<Served> served_for(const std::string& path) {
+    const std::lock_guard guard(lock());
+    const auto found = served().find(path);
+    return found == served().end() ? nullptr : found->second;
 }
 
 }  // namespace
 
-void serve_blocks(const std::string& path, std::uint64_t size, std::uint64_t block) {
+void serve_blocks(const std::string& path, std::uint64_t size, std::uint64_t block, BlockFetch fetch) {
     if (block == 0) throw std::invalid_argument("a block of 0 bytes");
+    auto one = std::make_shared<Served>();
+    one->size = size;
+    one->block = block;
+    one->fetch = std::move(fetch);
     const std::lock_guard guard(lock());
-    Served& one = served()[path];
-    if (one.size != size || one.block != block) one = Served{size, block, {}, {}};
-}
-
-void add_block(const std::string& path, std::uint64_t index) {
-    const std::lock_guard guard(lock());
-    const auto found = served().find(path);
-    if (found == served().end()) throw std::invalid_argument(path + " is not served block by block");
-    found->second.present.insert(index);
-    found->second.missing.reset();
-}
-
-std::optional<std::uint64_t> missing_block(const std::string& path) {
-    const std::lock_guard guard(lock());
-    const auto found = served().find(path);
-    if (found == served().end()) return std::nullopt;
-    return found->second.missing;
+    served()[path] = std::move(one);
 }
 
 void stop_serving(const std::string& path) {
     const std::lock_guard guard(lock());
     served().erase(path);
+}
+
+void begin_block_read(const std::string& path) {
+    const auto one = served_for(path);
+    if (one == nullptr) return;
+    const std::lock_guard guard(lock());
+    one->missing.reset();
+    while (!one->recent.empty() && one->held_bytes > kHeldBytes) {
+        const auto oldest = one->held.find(one->recent.back());
+        one->held_bytes -= oldest->second.size();
+        one->held.erase(oldest);
+        one->recent.pop_back();
+    }
+}
+
+std::optional<std::uint64_t> missing_block(const std::string& path) {
+    const auto one = served_for(path);
+    if (one == nullptr) return std::nullopt;
+    const std::lock_guard guard(lock());
+    return one->missing;
+}
+
+void fetch_block(const std::string& path, std::uint64_t index) {
+    const auto one = served_for(path);
+    if (one == nullptr) throw std::invalid_argument(path + " is not served block by block");
+    if (index * one->block >= one->size) throw std::invalid_argument(path + ": block " + std::to_string(index) + " is past the file");
+    std::string bytes = one->fetch(index);
+    const std::uint64_t expected = std::min(one->block, one->size - index * one->block);
+    if (bytes.size() != expected)
+        throw std::invalid_argument(path + ": block " + std::to_string(index) + " has " + std::to_string(bytes.size()) +
+                                    " bytes, not " + std::to_string(expected));
+    const std::lock_guard guard(lock());
+    if (one->held.count(index) != 0) return;
+    one->held_bytes += bytes.size();
+    one->recent.push_front(index);
+    one->held.emplace(index, std::move(bytes));
 }
 
 #ifdef EDI_HAS_HDF5
@@ -76,30 +114,21 @@ namespace {
 struct BlockFile {
     H5FD_t pub;  // first, as every driver's file must begin
     std::string path;
-    std::ifstream stream;
+    std::shared_ptr<Served> served;
     haddr_t eoa = 0;
     haddr_t eof = 0;
 };
 
 H5FD_t* open_file(const char* name, unsigned flags, hid_t, haddr_t) {
     if ((flags & H5F_ACC_RDWR) != 0) return nullptr;  // read only
-    std::uint64_t size = 0;
-    {
-        const std::lock_guard guard(lock());
-        const auto found = served().find(name);
-        if (found == served().end()) return nullptr;
-        size = found->second.size;
-    }
+    std::shared_ptr<Served> one = served_for(name);
+    if (one == nullptr) return nullptr;
     auto* file = new (std::nothrow) BlockFile;  // NOLINT(cppcoreguidelines-owning-memory): libhdf5 owns it until close
     if (file == nullptr) return nullptr;
     std::memset(&file->pub, 0, sizeof(file->pub));
     file->path = name;
-    file->stream.open(name, std::ios::binary);
-    if (!file->stream) {
-        delete file;  // NOLINT(cppcoreguidelines-owning-memory)
-        return nullptr;
-    }
-    file->eof = static_cast<haddr_t>(size);
+    file->eof = static_cast<haddr_t>(one->size);
+    file->served = std::move(one);
     return &file->pub;
 }
 
@@ -131,30 +160,26 @@ haddr_t get_eof(const H5FD_t* handle, H5FD_mem_t) {
     return reinterpret_cast<const BlockFile*>(handle)->eof;  // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
 }
 
-// A read inside present blocks comes from the sparse copy; past the end of the file it is zeros, as libhdf5 expects.
-// A read that needs a missing block fails and records it, so the caller can fetch it.
+// A read inside the file comes from held, verified blocks only; past the end of the file it is zeros, as libhdf5
+// expects. A block not held fails the read and is recorded, for the reader to fetch.
 herr_t read_file(H5FD_t* handle, H5FD_mem_t, hid_t, haddr_t address, size_t size, void* buffer) {
     auto* file = reinterpret_cast<BlockFile*>(handle);  // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
     auto* out = static_cast<char*>(buffer);
+    Served& one = *file->served;
     const std::uint64_t end = address + size;
     const std::uint64_t inside = std::min<std::uint64_t>(end, file->eof);
-    if (address < inside) {
-        const std::lock_guard guard(lock());
-        const auto found = served().find(file->path);
-        if (found == served().end()) return -1;
-        Served& one = found->second;
-        for (std::uint64_t index = address / one.block; index * one.block < inside; ++index) {
-            if (one.present.count(index) == 0) {
-                one.missing = index;
-                return -1;
-            }
+    const std::lock_guard guard(lock());
+    for (std::uint64_t at = address; at < inside;) {
+        const std::uint64_t index = at / one.block;
+        const auto found = one.held.find(index);
+        if (found == one.held.end()) {
+            if (!one.missing) one.missing = index;
+            return -1;
         }
-    }
-    if (address < inside) {
-        file->stream.clear();
-        file->stream.seekg(static_cast<std::streamoff>(address));
-        file->stream.read(out, static_cast<std::streamsize>(inside - address));
-        if (!file->stream) return -1;
+        const std::uint64_t offset = at - index * one.block;
+        const std::uint64_t count = std::min<std::uint64_t>(inside - at, found->second.size() - offset);
+        std::memcpy(out + (at - address), found->second.data() + offset, static_cast<size_t>(count));
+        at += count;
     }
     const std::uint64_t filled = address < inside ? inside - address : 0;
     std::memset(out + filled, 0, size - static_cast<size_t>(filled));
@@ -190,10 +215,7 @@ hid_t driver() {
 }  // namespace
 
 std::int64_t block_driver_for(const std::string& path) {
-    {
-        const std::lock_guard guard(lock());
-        if (served().count(path) == 0) return -1;
-    }
+    if (served_for(path) == nullptr) return -1;
     return driver();
 }
 
