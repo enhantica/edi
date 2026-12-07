@@ -461,6 +461,7 @@ void OnlineSearch::searchAddress(const QString& address, int generation) {
                 return;
             }
             try {
+                web_folder_ = resolve->location().folder ? QString::fromStdString(resolve->location().link_url) : QString();
                 finish(webEntries(resolve->location()));
             } catch (const std::exception& error) {
                 fail(QString::fromUtf8(error.what()), false);
@@ -626,8 +627,8 @@ void OnlineSearch::load(int row, QObject* project, QObject* target) {
     if (entry->kind == "data") {
         const edi::online::File& f = entry->files.front();
         fields.origin = source_id_ == web_source()
-                            ? CollectionOrigin{{}, QString::fromStdString(f.sha256), QString::fromStdString(f.path)}
-                            : CollectionOrigin{QString::fromStdString(entry->id), QString::fromStdString(f.sha256), {}};
+                            ? CollectionOrigin{{}, QString::fromStdString(f.sha256), QString::fromStdString(f.path), {}}
+                            : CollectionOrigin{QString::fromStdString(entry->id), QString::fromStdString(f.sha256), {}, {}};
     }
     const QString kind = QString::fromStdString(entry->kind);
     const int generation = generation_;
@@ -743,16 +744,19 @@ void OnlineSearch::downloadFiles(const std::vector<edi::online::File>& chosen, c
     auto wanted = std::make_shared<QList<Wanted>>();
     QList<CollectionOrigin> origins;
     const bool web = source_id_ == web_source();
+    // A web folder's row names its one entry for every file; rows chosen one by one name each file.
+    const bool folderRow = web && chosen.size() > 1 && ids.size() == static_cast<qsizetype>(chosen.size()) &&
+                           ids.count(ids.front()) == ids.size();
     for (std::size_t i = 0; i < chosen.size(); ++i) {
         const edi::online::File& f = chosen[i];
         const QString path = QString::fromStdString(f.path);
         wanted->append({path, QString::fromStdString(edi::online::file_name(f)), QString::fromStdString(f.sha256), f.bytes});
         // A collection's file keeps its entry and digest; a web address's its URL (ADR-0130).
         if (web)
-            origins.append(CollectionOrigin{{}, QString::fromStdString(f.sha256), path});
+            origins.append(CollectionOrigin{{}, QString::fromStdString(f.sha256), path, folderRow ? web_folder_ : QString()});
         else
             origins.append(CollectionOrigin{i < static_cast<std::size_t>(ids.size()) ? ids.at(static_cast<qsizetype>(i)) : QString(),
-                                            QString::fromStdString(f.sha256), {}});
+                                            QString::fromStdString(f.sha256), {}, {}});
     }
     if (wanted->isEmpty()) return;
     const QPointer<QObject> requestProject(project), requestTarget(target);

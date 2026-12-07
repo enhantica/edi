@@ -3004,6 +3004,9 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
                                           const QString& id,
                                           const std::function<void(std::shared_ptr<const ScanFiles>, const QString&)>& done) {
             if (examples.isNull()) return done({}, tr("The data collections are not available"));
+            // A folder linked by its web address is listed from there; a collection entry from the collections.
+            if (id.startsWith(QStringLiteral("https://")) || id.startsWith(QStringLiteral("http://")))
+                return examples->fetchWebFiles(id, done);
             examples->whenRead(id, [examples, id, done] {
                 if (examples.isNull()) return done({}, tr("The data collections are not available"));
                 if (!examples->knows(id)) return done({}, tr("No data collection holds %1").arg(id));

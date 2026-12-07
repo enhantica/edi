@@ -270,6 +270,7 @@ void ScanViewModel::setScan(const ScanSession* session, const edi::Project* proj
             publish(d_available_, true, &ScanViewModel::dAvailableChanged);
         }
         mode_ = project->experiment().effective_beam_mode();
+        known_ = edi::experiment_calibration(project->experiment());
         emit timeOfFlightChanged();
     }
     listing_values_ = source_ != nullptr && !source_->sequential_fit.extract.empty() && !extracted_title.isEmpty();
@@ -676,7 +677,7 @@ void ScanViewModel::readNext() {
         batch.push_back(by_bank ? files_.at(at_point) : files_.at(unit.index));
     }
     run_in_background([self, generation, stop, chosen_units, batch = std::move(batch), source = source_, directory = directory_,
-                       mode = mode_, values = has_values_, datasets = datasets_, index, rule = rule_,
+                       mode = mode_, known = known_, values = has_values_, datasets = datasets_, index, rule = rule_,
                        chosen = rows_experiment_, by_bank,
                        at_point] {
         std::vector<Read> done;
@@ -725,7 +726,7 @@ void ScanViewModel::readNext() {
             // The pattern: unreadable, it is not drawn and is counted as such.
             if (!datasets && !value_only) {
                 try {
-                    const edi::PdDataBase data = edi::read_scan_dataset(directory, file, mode);
+                    const edi::PdDataBase data = edi::read_scan_dataset(directory, file, mode, known);
                     const std::vector<double>& x = data.axis();
                     const std::vector<double>& y = data.intensity_meas.get();
                     if (std::none_of(x.begin(), x.end(), [](double value) { return std::isfinite(value); })) {

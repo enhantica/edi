@@ -253,6 +253,8 @@ private:
     QNetworkAccessManager* network_ = nullptr;
     QString kind_ = QStringLiteral("structure");
     QString source_id_, message_, detail_, alternative_id_;
+    // The address of the last folder a web address resolved to, which a folder's row links whole.
+    QString web_folder_;
     bool busy_ = false, unreachable_ = false, searched_ = false;
     int generation_ = 0;
     QHash<QString, std::shared_ptr<edi::online::Index>> indexes_;

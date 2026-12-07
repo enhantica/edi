@@ -13,6 +13,7 @@
 #include <QtTest/QtTest>
 #include <cmath>
 
+#include "edi/nexus.hpp"
 #include "edi/online_link.hpp"
 #include "edi/project_archive.hpp"
 #include "collection_origin.hpp"
@@ -362,6 +363,37 @@ private slots:
         QVERIFY(!QDir(cache.path()).exists() || QDir(cache.path()).isEmpty());
     }
 
+    // Copy, the preset for a small file, works for a series too: a saved project holds the file under scans/ and
+    // reads the series there.
+    void seriesLoadCopiesIntoTheProject() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString series = QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/series.h5");
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+        const QString saved = root.filePath(QStringLiteral("copied"));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(saved), false, false), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        ExperimentViewModel* experiment = project->experimentModels().constFirst();
+        QVERIFY2(wait_for_load(*project, project->loadDatasets(experiment, {QUrl::fromLocalFile(series)}, true, true, {})),
+                 qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QDirIterator copies(saved + QStringLiteral("/scans"), {QStringLiteral("series.h5")}, QDir::Files,
+                            QDirIterator::Subdirectories);
+        QVERIFY2(copies.hasNext(), "the series file was not copied under scans/");
+        QCOMPARE(bytes(copies.next()), bytes(series));
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QString text;
+        QDirIterator experiments(saved + QStringLiteral("/experiments"), {QStringLiteral("*.edi")}, QDir::Files);
+        while (experiments.hasNext()) text += QString::fromUtf8(bytes(experiments.next()));
+        QVERIFY2(text.contains(QStringLiteral("_data_source.member")), qPrintable(text));
+        QVERIFY2(text.contains(QStringLiteral("scans/")), qPrintable(text));
+        QVERIFY2(!text.contains(QStringLiteral("online_links")), qPrintable(text));
+    }
+
     // What the browser stores or downloads for a place named .h5 is a NeXus project holding the folder's files; any
     // other name gets the .zip (ADR-0130).
     void browserArchiveFollowsThePlaceName() {
@@ -418,6 +450,14 @@ private slots:
         session.setNextSaveData(QStringLiteral("copy"));
         QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(saved), true, false), qPrintable(session.lastError()));
         QCOMPARE(bytes(saved).left(4), QByteArray("\x89HDF", 4));
+        // Its NeXus layer plots the series' template: the entry's default NXdata holds one pattern with errors.
+        const edi::nexus::Layout plotted = edi::nexus::layout(saved.toStdString());
+        QCOMPARE(plotted.shape.size(), std::size_t{1});
+        QVERIFY(plotted.kind == edi::nexus::Axis::TwoTheta);
+        QVERIFY(!plotted.errors.empty());
+        const edi::nexus::Rows rows = edi::nexus::read_rows(saved.toStdString(), plotted, 0);
+        QVERIFY(rows.x.size() > 10);
+        QCOMPARE(rows.y.size(), rows.x.size());
 
         // What the file holds, unpacked the way opening it does.
         const QString unpacked = root.filePath(QStringLiteral("unpacked"));

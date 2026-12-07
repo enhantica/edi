@@ -331,6 +331,7 @@ class ScanViewModel : public QObject {
     std::string directory_;
     std::vector<std::string> files_;
     edi::BeamModeEnum mode_ = edi::BeamModeEnum::CONSTANT_WAVELENGTH;
+    edi::InstrumentPreset known_;  // what turns an HDF5 series' axis into the experiment's x (ADR-0130)
     std::vector<Pattern> patterns_;
     std::vector<double> values_;  // each dataset's first extracted value, NaN when it has none
     std::vector<QString> value_texts_;  // the same as the file writes it

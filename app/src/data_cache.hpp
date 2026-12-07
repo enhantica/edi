@@ -19,7 +19,7 @@ class DataCache : public QObject {
    public:
     explicit DataCache(QObject* parent = nullptr);
     QString size() const { return size_; }
-    /// Measure the cache again.
+    /// Hold the cache to its limit (least recently used entries go first), then measure it again.
     Q_INVOKABLE void refresh();
     /// Delete every cached file but those of the digests in `keep`, then measure again.
     Q_INVOKABLE void clear(const QStringList& keep = {});

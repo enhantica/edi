@@ -56,6 +56,9 @@ public:
     /// Download every file of an entry of several files, each checked against the index; `done` gets them in the
     /// entry's order or an error. A location that cannot be reached, or that leaves a file out, hands over to the next.
     void fetchFiles(const QString& id, const FilesDone& done);
+    // The files of a folder linked by its web address (a GitHub folder at its commit or a listed HTTP folder): listed
+    // again from the address, then each read; prepare_scan checks them against the saved file list (ADR-0130).
+    void fetchWebFiles(const QString& address, const FilesDone& done);
     /// The entry's zip in a temporary folder; `done` gets the archive or an error.
     void fetchProject(const QString& id, ProjectDone done, FetchProgress progress = {});
     /// The file name the entry's path ends with; empty for an unknown entry.

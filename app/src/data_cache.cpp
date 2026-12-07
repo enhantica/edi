@@ -13,6 +13,8 @@ namespace edi_app {
 DataCache::DataCache(QObject* parent) : QObject(parent) { refresh(); }
 
 void DataCache::refresh() {
+    // The cache is held to its limit here too, least recently used first, as each read of linked data holds it.
+    edi::online::evict(edi::online::default_cache_limit, {});
     const auto bytes = static_cast<qint64>(edi::online::cache_size());
     const QString next = QLocale().formattedDataSize(bytes, 1, QLocale::DataSizeSIFormat);
     if (next == size_) return;
