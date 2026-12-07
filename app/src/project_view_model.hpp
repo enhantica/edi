@@ -1734,6 +1734,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::vector<DataReadOrder> reads;
         std::optional<PreparedScan> scan;
         std::function<bool()> second;
+        // Load datasets asked copy or link already (an HDF5 series): the popup does not ask it again.
+        bool storage_chosen = false;
     };
     // The copied scan or series folder a load made (edi ADR-0126): owned by the pending load from the moment no job
     // writes it until a publication takes it, and removed with its owner on every other exit, a project closing in a
@@ -1783,6 +1785,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         // size of the bytes received.
         CollectionOrigin origin;
         qint64 origin_bytes = -1;
+        bool storage_chosen = false;  // DataLoadOrder::storage_chosen
     };
     // The popup's choices, parsed, for the options job.
     struct LoadChoices {

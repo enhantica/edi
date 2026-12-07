@@ -3440,6 +3440,36 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         };
         return stageLoadPlan(std::move(plan));
     };
+    // A plan with a copy this call made (a series or a scan copied into the project): the copy is the load's until the
+    // edit publishing the plan applies (settleApplied), so a refusal, a cancellation, a replacement or a failure before
+    // that edit removes it, and nothing after that edit can.
+    const auto stageCopied = [this, self, own, &stage, &refuse](edi::Project next, std::vector<std::size_t> produced,
+                                                       std::vector<std::string> sources, std::function<void()> after,
+                                                       ScanCopy held) {
+        if (own != 0) {
+            // The second phase: the copy rides with this load's plan to its publication.
+            if (held.scan) settling_loads_[own].copy = std::move(held);
+            return stage(std::move(next), std::move(produced), std::move(sources), std::move(after), nullptr);
+        }
+        // A load started while another is staged would stage its plan in that load's place.
+        if (second_phase_) return refuse(tr("Another load is being prepared. Load this data again when it is done."));
+        // Published in this call: under a receipt of its own, so the applying edit hands the copy over.
+        load_serial_ = load_serial_ == std::numeric_limits<int>::max() ? 1 : load_serial_ + 1;
+        const int receipt = load_serial_;
+        settling_loads_[receipt].copy = std::move(held);
+        const int outer = std::exchange(publishing_load_, receipt);
+        const auto settle = qScopeGuard([this, self, receipt, outer] {
+            if (!self) return;
+            publishing_load_ = outer;
+            const auto found = settling_loads_.find(receipt);
+            if (found == settling_loads_.end()) return;
+            SettlingLoad settled = std::move(found->second);
+            settling_loads_.erase(found);
+            if (settled.applied) settled.copy.transfer();
+            else settled.copy.release();
+        });
+        return stage(std::move(next), std::move(produced), std::move(sources), std::move(after), nullptr);
+    };
     // Where each experiment's data comes from, one decision for every route (edi ADR-0069): copied, the data is held;
     // linked, a file keeps its place and a collection's file its entry and digest, a powder pattern and a single
     // crystal's reflections alike. A file of several datasets (a FullProf file's codes) is copied, one experiment
@@ -3501,29 +3531,22 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
                 copyRoot = freshRoot;
             }
         }
-        // What this load writes before it is published belongs to the load: removed unless the project takes it, when
-        // the plan is refused, cancelled or replaced as well as when reading fails here.
-        struct Staged {
-            std::string root;    // a working folder made for this load
-            std::string folder;  // the copy's folder inside an existing one
-            bool kept = false;
-            Staged() = default;
-            Staged(const Staged&) = delete;
-            Staged& operator=(const Staged&) = delete;
-            ~Staged() {
-                if (kept) return;
-                std::error_code ec;
-                if (!root.empty()) edi::remove_archive_directory(root);
-                else if (!folder.empty()) std::filesystem::remove_all(folder, ec);
-            }
-        };
-        const auto staged = std::make_shared<Staged>();
-        staged->root = freshRoot;
         QString scanFolder = QStringLiteral("scans/") + QString::fromStdString(source.name.value());
         if (!copyRoot.empty()) {
             const QDir root(QString::fromStdString(copyRoot));
             for (int n = 2; root.exists(scanFolder); ++n)
                 scanFolder = QStringLiteral("scans/%1_%2").arg(QString::fromStdString(source.name.value())).arg(n);
+        }
+        // What this load copies belongs to the load until the edit publishing it applies (settleApplied), as a
+        // copied scan's folder does: a refusal, a cancellation or a replacement removes it.
+        ScanCopy held;
+        if (copy) {
+            PreparedScan prepared;
+            prepared.directory = QString::fromStdString(copyRoot);
+            prepared.fresh_root = QString::fromStdString(freshRoot);
+            prepared.folder = scanFolder;
+            held.scan = prepared;
+            held.owned = true;
         }
         edi::Project next(base);
         const std::string path = files.front().toLocalFile().toStdString();
@@ -3536,7 +3559,6 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
                 // download keeps the digest its link was checked against.
                 const std::filesystem::path folder = std::filesystem::path(copyRoot) / scanFolder.toStdString();
                 const std::string leaf = std::filesystem::path(path).filename().string();
-                if (staged->root.empty()) staged->folder = folder.string();
                 std::filesystem::create_directories(folder);
                 std::filesystem::copy_file(path, folder / leaf, std::filesystem::copy_options::overwrite_existing);
                 if (!origins.isEmpty()) read.experiment.data_digest = origins.front().digest.toStdString();
@@ -3572,12 +3594,12 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         }
         const auto count = static_cast<qlonglong>(series->points());
         const QString name = fileName(files.front());
-        return stage(std::move(next), {0}, {path},
-                     [this, self, count, name, staged] {
-                         staged->kept = true;  // published: the project reads its copy there
-                         if (self && !retired_) qCInfo(lcApp, "%lld patterns linked as a series from %s", count, qPrintable(name));
-                     },
-                     nullptr);
+        return stageCopied(std::move(next), {0}, {path},
+                           [this, self, count, name] {
+                               if (self && !retired_)
+                                   qCInfo(lcApp, "%lld patterns linked as a series from %s", count, qPrintable(name));
+                           },
+                           std::move(held));
     }
     if (replacing && files.size() == 1 && !asScan) {
         // One file in place of a scan: the template experiment takes its data, as Load data does elsewhere; further
@@ -3857,32 +3879,30 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
     QString folder = prepared ? prepared->folder : QStringLiteral("scans/") + QString::fromStdString(source.name.value());
     for (int n = 2; !prepared && root.exists(folder); ++n) folder = QStringLiteral("scans/%1_%2").arg(QString::fromStdString(source.name.value())).arg(n);
     const QString target = root.filePath(folder);
-    const auto discard = [freshRoot, target] {
-        if (!freshRoot.isEmpty()) edi::remove_archive_directory(freshRoot.toStdString());
-        else QDir(target).removeRecursively();
-    };
+    // A copy made here is this load's (stageCopied); one the first phase's job made is held by the pending load.
+    ScanCopy held;
+    if (!prepared) {
+        held.scan = PreparedScan{directory, freshRoot, folder};
+        held.owned = true;
+    }
     // Save As can give the project another folder while the job copies: the scan is recorded relative to the folder
     // the project resolves it in, so that has to be the folder holding the copies.
     if (prepared && !project.path.empty() &&
         QDir(QString::fromStdString(project.path)).canonicalPath() != root.canonicalPath()) {
-        discard();
         return refuse(tr("The project was saved to another folder while the files were copied, so nothing was loaded. "
                          "Load them again."));
     }
     if (!prepared && !root.mkpath(folder)) {
-        discard();
         return refuse(tr("The folder %1 could not be made in the project").arg(folder));
     }
     QStringList names;
     for (const QUrl& file : files) {
         const QString name = fileName(file);
         if (names.contains(name)) {
-            discard();
-            return refuse(tr("Two of the files are named %1; a scan's files need distinct names").arg(name));
+                return refuse(tr("Two of the files are named %1; a scan's files need distinct names").arg(name));
         }
         if (!prepared && !QFile::copy(file.toLocalFile(), QDir(target).filePath(name))) {
-            discard();
-            return refuse(tr("%1 could not be copied into the project").arg(name));
+                return refuse(tr("%1 could not be copied into the project").arg(name));
         }
         names.append(name);
     }
@@ -3904,14 +3924,12 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         next.sequential_fit.reverse = false;
         next.sequential_fit.template_file = names.front().toStdString();
     } catch (const std::exception& problem) {
-        discard();
         return refuse(tr("%1 could not be loaded: %2").arg(names.front(), QString::fromUtf8(problem.what())));
     }
     const int count = static_cast<int>(files.size());
-    // A staged plan's refusal removes the copy through the pending load's scan; a synchronous call's through discard.
-    return stage(std::move(next), {0}, {first},
-                 [count, folder] { qCInfo(lcApp, "%d datasets loaded as a scan in %s", count, qPrintable(folder)); },
-                 prepared ? std::function<void()>() : std::function<void()>(discard));
+    return stageCopied(std::move(next), {0}, {first},
+                       [count, folder] { qCInfo(lcApp, "%d datasets loaded as a scan in %s", count, qPrintable(folder)); },
+                       std::move(held));
 }
 
 bool ProjectViewModel::canCreateExperiment() const {
@@ -4740,23 +4758,18 @@ bool ProjectViewModel::loadDatasets(ExperimentViewModel* experiment, const QList
         wanted.take_file_name = separate;
         order.reads.push_back(std::move(wanted));
     };
-    // One HDF5 file of a series of patterns: its first point is read by the job like any file, so the popup asks for
-    // what it lacks before its route copies or links it (the route reads the same file).
-    const bool series = [&] {
-        if (files.size() != 1 || origins.size() > 1 || !edi::nexus::has_hdf5_extension(files.front().toLocalFile().toStdString()))
-            return false;
-        try {
-            return edi::nexus::layout(files.front().toLocalFile().toStdString()).shape.size() == 2;
-        } catch (const std::exception&) {
-            return false;  // the route reads it and says why
-        }
-    }();
+    // One HDF5 file as a scan, a series of patterns: its first point is read by the job like any file, so the popup asks
+    // for what it lacks before its route copies or links it (the route reads the same file). Told by its name: the
+    // job opens it, never this thread.
+    const bool series = files.size() == 1 && origins.size() <= 1 &&
+                        edi::nexus::has_hdf5_extension(files.front().toLocalFile().toStdString());
     if (replacing && files.size() == 1 && !asScan) {
         read(files.front().toLocalFile(), false);
     } else if (!asScan) {
         for (const QUrl& file : files) read(file.toLocalFile(), true);
     } else if (series && project.experiments.size() == 1) {
         read(files.front().toLocalFile(), false);
+        order.storage_chosen = true;
     } else if (project.experiments.size() != 1 || (!copy && !origins.isEmpty()) ||
                (copy && files.size() == 1 && edi::nexus::has_hdf5_extension(files.front().toLocalFile().toStdString()))) {
         // Read now: several experiments, a linked download, or one HDF5 file, a series whose own route copies it
@@ -4822,6 +4835,7 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
     pending.copy.scan = order.scan;  // the job writes it: owned once the job is done (finishDataLoad)
     pending.job_copies = order.scan.has_value();
     pending.second = std::move(order.second);
+    pending.storage_chosen = order.storage_chosen;
     pending.cancelled = std::make_shared<std::atomic<bool>>(false);
     // A file from a collection or a web address may be linked; a load of several files decides in Load N datasets as.
     if (order.files.size() == 1) {
@@ -5192,7 +5206,8 @@ bool ProjectViewModel::applyDataLoad(const QList<DataLoadAnswer>& essentials, bo
     }
     parsed.background = background;
     parsed.scale = scale;
-    parsed.copy = copy;
+    // A series' route already made what Load datasets chose: the popup's default never re-links it.
+    parsed.copy = copy || pending.storage_chosen;
     parsed.origin = pending.origin;
     std::map<std::string, ReadOutcome> outcomes = std::move(pending.outcomes);
     proceedDataLoad(std::move(pending), std::move(outcomes), std::move(parsed));
@@ -5297,7 +5312,7 @@ DataLoadQuestion ProjectViewModel::dataLoadQuestionFor(const PendingLoad& pendin
     }
     // ADR-0130 and I9: one measured-data file, local or from a collection or a web address, always shows its storage
     // choice, preset by ADR-0069's rule. An HDF5 series keeps its own Keep linked choice.
-    if (previews.size() == 1 && previews.front().experiment->data_member.empty()) {
+    if (!pending.storage_chosen && previews.size() == 1 && previews.front().experiment->data_member.empty()) {
         const bool online = !pending.origin.id.isEmpty() || !pending.origin.url.isEmpty();
         const qint64 bytes =
             online ? pending.origin_bytes : QFileInfo(QString::fromStdString(previews.front().file)).size();
