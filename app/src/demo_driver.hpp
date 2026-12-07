@@ -192,7 +192,7 @@ class DemoDriver : public QObject {
     // The UI trace's hooks (ui_probe.hpp): no-ops, with no state, where EDI_UI_INSTRUMENTATION is off.
     void trace_step_begin(const Step& step);    // a measured step starts: the trace's begin, a wait's action, the control
     void trace_issue(const QString& action);    // a measured step's action is about to be issued
-    void trace_issued(const Step& step);        // a next or previous press has been issued
+    bool trace_issued(const Step& step);        // a next or previous press has been issued
     bool trace_complete(int code);              // the trace's end, when it began; true if it ends the run itself
     QString only_;
 #if EDI_UI_INSTRUMENTATION
@@ -276,8 +276,6 @@ class DemoDriver : public QObject {
     // presses of a held key.
     QQuickItem* find_held(const QString& object_name, bool must_be_usable);
     QHash<QString, QPointer<QQuickItem>> held_items_;
-    qint64 nav_base_ = -1;
-    int nav_index_ = 0;
     QElapsedTimer timer_;
     std::vector<double> pre_fit_values_;
     QString loaded_cli_project_;

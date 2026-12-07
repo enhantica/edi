@@ -3148,16 +3148,16 @@ void DemoDriver::run_step() {
     const Step& step = steps_[current_];
     if (!step.trace.isEmpty()) trace_step_begin(step);
     action_ = 0;
-    // Next and previous presses go out on a 100 ms schedule from the first of a run of them, as a held key would.
     if (step.navigation != 0) {
-        if (!nav_clock_.isValid()) nav_clock_.start();
-        const qint64 now = nav_clock_.elapsed();
-        if (current_ == 0 || steps_[current_ - 1].navigation == 0) {
-            nav_base_ = now;
-            nav_index_ = 0;
-        }
-        const qint64 due = replay_ ? now : nav_base_ + qint64{100} * nav_index_++;
-        QTimer::singleShot(static_cast<int>(std::max<qint64>(0, due - now)), Qt::PreciseTimer, this, [this] { next_action(); });
+        const bool continuing = current_ > 0 && steps_[current_ - 1].navigation != 0;
+        // Space clicks from the last dispatch so a missed deadline never queues a burst.
+        const int delay = continuing && !replay_
+                              ? static_cast<int>(std::max<qint64>(0, 100 - nav_clock_.elapsed()))
+                              : 0;
+        QTimer::singleShot(delay, Qt::PreciseTimer, this, [this] {
+            nav_clock_.start();
+            next_action();
+        });
         return;
     }
     next_action();
@@ -3310,15 +3310,24 @@ void DemoDriver::trace_issue(const QString& action) {
                             {"before_selection", now.value(QStringLiteral("selection"))}});
 }
 
-void DemoDriver::trace_issued(const Step&) {
-    if (!ui_trace_on() || pending_.empty()) return;
-    // The press's target is the selection it made, read from the model at once.
-    const int dataset = trace_state().value(QStringLiteral("selection")).toInt();
-    pending_.back().dataset = dataset;
-    if (!frame_watches_.isEmpty() && frame_watches_.last().request == pending_.back().request) {
-        frame_watches_.last().dataset = dataset;
-        navigation_request_ = pending_.back().request;
+bool DemoDriver::trace_issued(const Step& step) {
+    if (!ui_trace_on() || pending_.empty()) return true;
+    Pending& pending = pending_.back();
+    const ProjectViewModel* project = open_project(window_);
+    const int dataset = project ? project->currentExperimentIndex() : -1;
+    pending.dataset = dataset;
+    EDI_UI_TRACE("selection-applied", {{"request", pending.request}, {"before_selection", pending.before},
+                                       {"selection", dataset}, {"input", input_identity_}});
+    if (dataset != pending.before + step.navigation) {
+        fail(QStringLiteral("step %1: navigation from %2 selected %3")
+                 .arg(step.image).arg(pending.before).arg(dataset));
+        return false;
     }
+    if (!frame_watches_.isEmpty() && frame_watches_.last().request == pending.request) {
+        frame_watches_.last().dataset = dataset;
+        navigation_request_ = pending.request;
+    }
+    return true;
 }
 
 bool DemoDriver::trace_complete(int code) {
@@ -3635,6 +3644,8 @@ void DemoDriver::trace_frame() {
         QJsonObject reached_state = state;
         reached_state.insert(QStringLiteral("request"), pending.request);
         reached_state.insert(QStringLiteral("selected_object"), pending.object);
+        if (!pending.direction.isEmpty())
+            reached_state.insert(QStringLiteral("selection"), pending.dataset);
         if (!pending.page.isEmpty()) {
             // A page visit: its tab buttons are collected once it is built, and the inventory once every page is.
             for (const QPointer<QQuickItem>& tab : page_tabs_) {
@@ -3680,7 +3691,7 @@ void DemoDriver::trace_frame() {
 #else
 void DemoDriver::trace_step_begin(const Step&) {}
 void DemoDriver::trace_issue(const QString&) {}
-void DemoDriver::trace_issued(const Step&) {}
+bool DemoDriver::trace_issued(const Step&) { return true; }
 bool DemoDriver::trace_complete(int) { return false; }
 #endif
 
@@ -4769,7 +4780,7 @@ void DemoDriver::next_action() {
             return;  // fail() has ended the run
         }
         if (issues && step.navigation != 0) {
-            trace_issued(step);
+            if (!trace_issued(step)) return;
             // The press is the step: the next one follows on its schedule, with no capture or wait in between.
             if (replay_) replay_end_step();
             ++current_;
