@@ -6869,7 +6869,7 @@ crysta::BraggPdExperiment to_crysta_cwl_experiment(const ExperimentBase& e, bool
         slot(e.peak.asym_beba_b1, "asym_beba_b1", 0.0);
         slot(e.peak.asym_beba_limit, "asym_beba_limit", 180.0);
     }
-    // Z, crysta's optional trailing TCH slot (ADR-0143), after every other slot. A fixed 0 is the same as none,
+    // Z, crysta's optional trailing TCH slot, after every other slot. A fixed 0 is the same as none,
     // so it is left out and a project without Z saves as before.
     if (slots.lorentz_xy && e.peak.broad_lorentz_z &&
         (e.peak.broad_lorentz_z->value.get() != 0. || e.peak.broad_lorentz_z->free.get())) {
