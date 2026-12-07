@@ -1562,20 +1562,6 @@ expires = 2026-12-13
 platforms = ["Linux"]
 
 [[test]]
-nodeid = "tests/system/py/test_residual_execution_contract.py::test_every_leaf_provider_reaches_shared_parallel_and_vector_seams"
-owner = "slot B"
-reason = "Same AssertionError observed before the current Crysta pin."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
-nodeid = "tests/system/py/test_residual_execution_contract.py::test_every_residual_provider_uses_ad_without_perturbation_evaluations"
-owner = "slot B"
-reason = "Same AssertionError observed before the current Crysta pin."
-expires = 2026-12-13
-platforms = ["Linux"]
-
-[[test]]
 nodeid = "tests/system/py/test_single_phase_fit_bytes.py::test_complete_single_phase_fit_retains_original_scientific_bytes[cosio-d20-s1]"
 owner = "slot B"
 reason = "Same AssertionError observed before the current Crysta pin."
