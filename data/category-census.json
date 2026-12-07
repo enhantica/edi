@@ -1187,6 +1187,33 @@
       "row": "ExperimentSetMember"
     },
     {
+      "name": "_experiment",
+      "form": "loop",
+      "columns": [
+        {
+          "member": "ExperimentDataset::experiment_id",
+          "type": "detail::WrittenText",
+          "items": [
+            "id"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "ExperimentDataset::dataset_id",
+          "type": "ItemKey",
+          "items": [
+            "datasets"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        }
+      ],
+      "row": "ExperimentDataset"
+    },
+    {
       "name": "_fit_parameter_correlation",
       "form": "loop",
       "columns": [
@@ -6636,6 +6663,16 @@
       "category": "_experiment_set_member"
     },
     {
+      "member": "ExperimentDataset::dataset_id",
+      "type": "ItemKey",
+      "category": "_experiment"
+    },
+    {
+      "member": "ExperimentDataset::experiment_id",
+      "type": "detail::WrittenText",
+      "category": "_experiment"
+    },
+    {
       "member": "ParameterAlias::id",
       "type": "ItemKey",
       "category": "_alias"
@@ -7078,6 +7115,13 @@
       ]
     },
     {
+      "member": "Project::experiment_datasets",
+      "type": "ItemVec<ExperimentDataset>",
+      "holds": [
+        "_experiment"
+      ]
+    },
+    {
       "member": "Project::fit_result",
       "type": "FitResultRecord",
       "holds": [
@@ -7200,6 +7244,9 @@
     ],
     "_excluded_region": [
       "_excluded_region"
+    ],
+    "_experiment": [
+      "_experiment"
     ],
     "_experiment_set": [
       "_experiment_set"
