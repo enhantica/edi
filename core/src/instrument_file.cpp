@@ -549,6 +549,11 @@ bool is_diffractogram_id(const CifToken& name) {
     return name_key(name.text) == "_pd_diffractogram.id";
 }
 
+bool is_calibration_field(const CifToken& name) {
+    const std::string key = name_key(name.text);
+    return key.starts_with("_pd_calib_d_to_tof.") || key.starts_with("_pd_calib_d_to_tof_");
+}
+
 const CifToken* diffractogram_key(const CifBlock& block, const std::string& where) {
     const auto fail = [&](const std::string& reason) {
         throw IoError(where + ": data block " + block.code + ": " + reason + " (_pd_diffractogram.id)");
@@ -601,8 +606,22 @@ TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std:
     const auto fail = [&](const std::string& what) { throw IoError(where + ": " + what); };
     std::set<std::string> seen;
     if (const auto duplicate = collect_names(doc, block, seen)) fail(*duplicate + " is given twice");
-    if (std::ranges::any_of(doc.preamble, [](const CifItem& item) { return is_diffractogram_id(item.name); })) {
-        fail("the diffractogram id belongs in a data block (_pd_diffractogram.id)");
+    for (const CifItem& item : doc.preamble) {
+        if (is_diffractogram_id(item.name)) fail("the diffractogram id belongs in a data block (_pd_diffractogram.id)");
+        if (is_calibration_field(item.name)) fail(item.name.text + " belongs in the _pd_calib_d_to_tof loop");
+    }
+    for (const CifItem& item : block.items) {
+        if (is_calibration_field(item.name)) fail(item.name.text + " belongs in the _pd_calib_d_to_tof loop");
+    }
+    const CifLoop* calibration = nullptr;
+    for (const CifLoop& loop : block.loops) {
+        const auto field = std::ranges::find_if(loop.columns, is_calibration_field);
+        if (field == loop.columns.end()) continue;
+        if (calibration) {
+            const auto first = std::ranges::find_if(calibration->columns, is_calibration_field);
+            fail(first->text + " and " + field->text + " belong in the same _pd_calib_d_to_tof loop");
+        }
+        calibration = &loop;
     }
     const CifToken* local_key = diffractogram_key(block, where);
     const auto membership = dataset_membership(block);
@@ -635,7 +654,7 @@ TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std:
         };
         const int power = column("_pd_calib_d_to_tof.power");
         const int coeff = column("_pd_calib_d_to_tof.coeff");
-        if (power < 0 && coeff < 0) {
+        if (&loop != calibration) {
             for (std::size_t v = 0; v < loop.values.size(); ++v) {
                 const CifToken& name = loop.columns[v % loop.columns.size()];
                 if (!numeric_name(name.text)) continue;
