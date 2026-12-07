@@ -189,16 +189,36 @@ Item {
                             background = series;
             verify(background !== null && background.count > 0, "The fill baseline is the chart's actual nonempty background curve");
             tryVerify(() => visibleFills().length === 2 && visibleFills().every(fill => fill.lowerSeries && fill.upperSeries && fill.lowerSeries.count > 0 && fill.upperSeries.count === fill.lowerSeries.count), 2000, "Every visible structure's real data finishes loading before its baseline is compared");
-            // Each plotted line is decimated separately. The exact full background is the engine's
-            // calculated pattern data, not another independently sampled presentation's array index.
             const chart = Render.descendants(page).find(item => item.objectName === "chart" && item.report === null);
-            const rows = Probe.rows(Session.project.currentExperiment.pattern);
-            const backgroundByX = new Map(rows.map(row => [chart.xAxis === "dSpacing" ? row.dSpacing : row.x, row.intensityBkg]));
+            compare(chart.xAxis, "timeOfFlight", "The BEER chart uses the fixture's native time-of-flight coordinates");
+            const experiment = Session.project.currentExperiment;
+            const rows = Probe.rows(experiment.pattern);
+            const excluded = Probe.rows(experiment.excludedRegions);
+            const intersectsExclusion = (left, right) => excluded.some(region => region.start <= right && region.end >= left);
+            const backgroundByX = new Map(rows.map(row => [row.x, row.intensityBkg]));
             verify(rows.length > 0 && backgroundByX.size === rows.length, "The exact calculated background has a nonempty unique x grid");
+            // Samples on either side of an excluded interval are separated by a NaN pair.
+            let previous = null;
+            let gap = false;
+            let finite = 0;
             for (let index = 0; index < background.count; ++index) {
                 const point = background.at(index);
+                if (Number.isNaN(point.x) && Number.isNaN(point.y)) {
+                    verify(previous !== null && !gap, "A background gap separates two runs with one break marker");
+                    gap = true;
+                    continue;
+                }
                 verify(backgroundByX.has(point.x) && point.y === backgroundByX.get(point.x), "The chart's sampled background retains the exact full calculated background values");
+                verify(!intersectsExclusion(point.x, point.x), "The sampled background omits each excluded coordinate");
+                if (previous !== null) {
+                    verify(previous < point.x, "The background samples retain time-of-flight order");
+                    compare(gap, intersectsExclusion(previous, point.x), "The background breaks exactly where samples straddle an excluded region");
+                }
+                previous = point.x;
+                gap = false;
+                ++finite;
             }
+            verify(finite >= 2 && !gap, "The sampled background starts and ends with real calculated samples");
             for (const fill of visibleFills()) {
                 verify(fill.lowerSeries !== null && fill.upperSeries !== null, "Every unstacked structure fill retains its own curve over a background baseline");
                 compare(fill.lowerSeries.count, fill.upperSeries.count, "Each structure's upper and lower curves share their own nonempty sample grid");
