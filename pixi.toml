@@ -565,6 +565,8 @@ entity-path-check = { cmd = ["python", "tools/checks/entity_path_convention.py"]
 # ADR-0018: every category has its schema, and the committed census is the generated one —
 # in verify-quick, verify-full and the CI lint job's static policy step.
 category-census-check = { cmd = ["python", "tools/checks/category_census.py"] }
+# Linked data is served, prepared and cached by edi::online::prepare_linked_data only (ADR-0130 point 9).
+linked-data-owner-check = "python tools/checks/linked_data_owner.py && python tools/checks/linked_data_owner.py --self-test"
 parameter-links-check = { cmd = ["python", "tools/checks/parameter_links.py"] }
 # ADR-0104: every visible label has a registry row, and the rows match their sources, crysta's dictionary among them,
 # which core-build fetches at the pinned commit — in verify-quick, verify-full and CI's checks after the native build.
