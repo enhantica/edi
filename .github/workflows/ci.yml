@@ -360,8 +360,10 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/.cache/edi-ccache
-          key: ccache2-app-${{ steps.ccache.outputs.key-prefix }}${{ github.run_id }}-${{ github.run_attempt }}
+          key: ccache2-app-${{ steps.ccache.outputs.key-prefix }}${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
+            ccache2-app-${{ steps.ccache.outputs.key-prefix }}${{ github.ref_name }}-
+            ccache2-app-${{ steps.ccache.outputs.key-prefix }}dev-
             ccache2-app-${{ steps.ccache.outputs.key-prefix }}
             ccache2-app-${{ runner.os }}-${{ runner.arch }}-
       - uses: ./.github/actions/crysta-sdk
@@ -494,12 +496,12 @@ jobs:
         if: ${{ !cancelled() && (runner.os != 'Windows' && (steps.inputs.outputs.run == 'true')) }}
         run: pixi run -e app ccache --show-stats
       - name: Save the compiler cache
-        if: ${{ !cancelled() && steps.ccache.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.ccache.outcome == 'success' && steps.build.outcome == 'success' }}
         uses: ./.github/actions/store
         with:
           ccache: pixi run -e app --skip-deps python
           path: ~/.cache/edi-ccache
-          key: ccache2-app-${{ steps.ccache.outputs.key-prefix }}${{ github.run_id }}-${{ github.run_attempt }}
+          key: ccache2-app-${{ steps.ccache.outputs.key-prefix }}${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
       # The system tier's tutorial tests observe the app's project storage through an observer linked from this build.
       # The task also packs the build files the observer's receipt names, which the system jobs unpack before their
       # tests (tools/ci/tutorial_transaction_inputs.py).

@@ -1,0 +1,133 @@
+name: Focused replay
+
+on:
+  workflow_dispatch:
+    inputs:
+      head:
+        description: Edi ref or commit to test
+        type: string
+        required: true
+      nodes:
+        description: One pytest node or doctest:unit:name / doctest:integration:name per line
+        type: string
+        required: true
+      native:
+        description: Rebuild the native code at the requested head
+        type: boolean
+        required: true
+      dev_run:
+        description: Dev Tests run ID carrying the Linux native build and pinned SDK
+        type: string
+        required: true
+  workflow_call:
+    inputs:
+      head:
+        type: string
+        required: true
+      nodes:
+        type: string
+        required: true
+      native:
+        type: boolean
+        required: true
+      dev_run:
+        type: string
+        required: true
+      cold:
+        type: boolean
+        default: false
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  replay:
+    if: github.repository == 'enhantica/edi'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: '4'
+      EDI_WERROR: 'ON'
+      EDI_CORE_TARGETS: edi_tests edi_integration_tests
+      OMP_NUM_THREADS: '2'
+      CRYSTA_SDK_ARCHIVES: ${{ github.workspace }}/crysta-sdk-archives
+      EDI_NATIVE_PRODUCER_RUN_ID: ${{ inputs.dev_run }}
+      EDI_REPLAY_NATIVE: ${{ inputs.native }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Keep the replay driver while checking out the requested head
+        run: cp tools/ci/{focused_replay.py,core-build.sh} "$RUNNER_TEMP/"
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.head }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the SDK and build producer
+        id: producer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$EDI_NATIVE_PRODUCER_RUN_ID" =~ ^[0-9]+$ ]]
+          base=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$EDI_NATIVE_PRODUCER_RUN_ID" --jq \
+            'select(.head_branch == "dev" and .head_repository.full_name == .repository.full_name and
+              .path == ".github/workflows/ci.yml" and .status == "completed" and
+              (.event == "push" or .event == "workflow_dispatch")) | .head_sha')
+          [[ "$base" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$base" HEAD
+          printf 'base=%s\nhead=%s\n' "$base" "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          printf 'Dev producer %s at %s. Requested head %s.\n' "$EDI_NATIVE_PRODUCER_RUN_ID" "$base" "$(git rev-parse HEAD)"
+      - uses: ./.github/actions/setup-pixi
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.dev_run }}
+          name: edi-crysta-sdk-linux-64
+          path: crysta-sdk-archives
+      - name: Check and acquire the pinned SDK without building
+        run: |
+          (cd "$CRYSTA_SDK_ARCHIVES" && sha256sum --check ./*.sha256)
+          pixi run --skip-deps bash tools/ci/build-crysta.sh
+          pixi run --skip-deps python tools/ci/crysta_sdk.py check --sdk build/crysta-prefix --platform linux-64
+      - id: ccache
+        if: inputs.native && !inputs.cold
+        uses: ./.github/actions/ccache
+        with:
+          max-size: 1G
+      - name: Restore the compiler cache
+        if: inputs.native && !inputs.cold
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/edi-ccache
+          key: ccache2-app-${{ steps.ccache.outputs.key-prefix }}${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ccache2-app-${{ steps.ccache.outputs.key-prefix }}${{ github.ref_name }}-
+            ccache2-app-${{ steps.ccache.outputs.key-prefix }}dev-
+            ccache2-app-${{ steps.ccache.outputs.key-prefix }}
+      - uses: actions/download-artifact@v4
+        if: ${{ !inputs.cold }}
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.dev_run }}
+          name: edi-native-linux-64
+          path: build/edi-native-artifact
+      - name: Restore the dev build as an incremental baseline
+        if: ${{ !inputs.cold }}
+        env:
+          EDI_REPLAY_BASE: ${{ steps.producer.outputs.base }}
+          EDI_REPLAY_HEAD: ${{ steps.producer.outputs.head }}
+        run: pixi run --skip-deps python "$RUNNER_TEMP/focused_replay.py" restore
+      - name: Build Edi at the requested head
+        if: inputs.native
+        env:
+          EDI_CORE_WITHOUT_CRYSTA_SOURCE: '1'
+        run: |
+          time pixi run --skip-deps bash "$RUNNER_TEMP/core-build.sh"
+          if [ -n "${CCACHE_DIR:-}" ]; then pixi run --skip-deps ccache --show-stats; fi
+          pixi run --skip-deps python "$RUNNER_TEMP/focused_replay.py" prove
+      - name: Run the selected tests
+        env:
+          EDI_REPLAY_NODES: ${{ inputs.nodes }}
+        run: pixi run --skip-deps python "$RUNNER_TEMP/focused_replay.py" test
