@@ -306,7 +306,7 @@ CifDocument frame_cif(const std::string& text, const std::string& where) {
     CifDocument doc;
     doc.framed = text;
     const std::size_t heading = cif_lexer::cif2_heading_end(text);
-    doc.heading = heading != std::string::npos ? heading : text.starts_with("\xEF\xBB\xBF") ? 3 : 0;
+    doc.heading = heading != std::string::npos ? heading : cif_lexer::utf8_bom_size(text);
 
     // A save frame's own items and loops are framed as a block's are.
     struct Frame {

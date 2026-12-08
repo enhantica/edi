@@ -26,6 +26,9 @@ struct Token {
 // read; edi's own projects were written for the lenient reading, which a quote inside a value relies on.
 std::vector<Token> tokenize(const std::string& text, const std::string& where, bool strict = false);
 
+// Number of bytes in the optional initial UTF-8 byte-order mark.
+std::size_t utf8_bom_size(const std::string& text) noexcept;
+
 // Where a CIF 2.0 file's heading line ends (after its line end, a byte-order mark before it allowed), or npos when the
 // text is not CIF 2.0: every reader and rewriter asks this one question.
 std::size_t cif2_heading_end(const std::string& text);

@@ -434,9 +434,14 @@ Token list_token(const std::string& text, std::size_t& index, bool cif2, const s
 }
 }  // namespace
 
+std::size_t utf8_bom_size(const std::string& text) noexcept {
+    constexpr char bom[] = {'\xEF', '\xBB', '\xBF'};
+    return text.starts_with(std::string_view(bom, sizeof bom)) ? sizeof bom : 0;
+}
+
 std::size_t cif2_heading_end(const std::string& text) {
     // An optional UTF-8 byte-order mark may come before the heading (the CIF2 grammar).
-    const std::size_t at = text.starts_with("\xEF\xBB\xBF") ? 3 : 0;
+    const std::size_t at = utf8_bom_size(text);
     if (text.compare(at, 10, "#\\#CIF_2.0") != 0) return std::string::npos;
     std::size_t end = at + 10;
     if (end < text.size() && !is_space(text[end])) return std::string::npos;
@@ -448,7 +453,8 @@ std::size_t cif2_heading_end(const std::string& text) {
 std::vector<Token> tokenize(const std::string& text, const std::string& where, bool strict) {
     std::vector<Token> tokens;
     // A UTF-8 byte-order mark is no token.
-    std::size_t index = text.starts_with("\xEF\xBB\xBF") ? 3 : 0;
+    const std::size_t bom_size = utf8_bom_size(text);
+    std::size_t index = bom_size;
     const std::size_t size = text.size();
     const bool cif2 = cif2_heading_end(text) != std::string::npos;
     while (index < size) {
@@ -457,8 +463,7 @@ std::vector<Token> tokenize(const std::string& text, const std::string& where, b
         // the next line that begins with `;`. Consumed as a single token so published-CIF prose
         // (author lists, section titles with `~2~`/`^-^` markup) never leaks as stray tokens.
         // A line ends in LF, CRLF or a lone CR (old Mac files, as MAUD's database writes them), as CIF 1.1 allows.
-        if (character == ';' && (index == 0 || text[index - 1] == '\n' || text[index - 1] == '\r' ||
-                                 (index == 3 && text.starts_with("\xEF\xBB\xBF")))) {
+        if (character == ';' && (index == bom_size || text[index - 1] == '\n' || text[index - 1] == '\r')) {
             const std::size_t opened = index;
             ++index;  // opening ';'
             std::string token;
