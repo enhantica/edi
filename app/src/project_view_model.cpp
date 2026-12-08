@@ -2954,7 +2954,7 @@ void ProjectViewModel::prepareLinkedData(const std::function<void(const QString&
         return reply;
     };
     // A collection file's web address, so a series with a block table is read by range there as a web link is.
-    reader.address = [self, await](const std::string& id, const std::string& name) -> std::string {
+    reader.address = [self, await](const std::string& id, const std::string& name) -> std::vector<std::string> {
         const auto answer = std::static_pointer_cast<const FetchedBytes>(await(
             "address\x1f" + id + "\x1f" + name, [self, id, name](const RangeFetcher::Answered& answered) {
                 if (!self || !self->collection_addresser_) {
@@ -2968,7 +2968,11 @@ void ProjectViewModel::prepareLinkedData(const std::function<void(const QString&
             }, kWholeWait));
         if (answer == nullptr) throw edi::online::Unreachable(id + ": no answer in time");
         if (!answer->error.isEmpty()) throw edi::online::Unreachable(id + ": " + answer->error.toStdString());
-        return answer->bytes.toStdString();
+        // One address per line, in the order to try them.
+        std::vector<std::string> addresses;
+        for (const QByteArray& line : answer->bytes.split('\n'))
+            if (!line.isEmpty()) addresses.push_back(line.toStdString());
+        return addresses;
     };
     // A web address through the same reader: the session's fetcher reads http(s) addresses itself, within `limit`.
     const edi::online::Transport transport = [reader](const std::string& url, std::uint64_t limit) {

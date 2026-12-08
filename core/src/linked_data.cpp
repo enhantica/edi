@@ -8,6 +8,7 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -54,15 +55,23 @@ std::string whole_file(const std::string& path) {
 std::optional<ServedSeries> serve_series_blocks(const BraggPdExperiment& experiment, const std::string& name,
                                                 const std::string& url, const std::string& text,
                                                 const RangeTransport& ranges, const FileTransport& to_file,
-                                                const std::function<std::string()>& locate) {
+                                                const std::function<std::vector<std::string>()>& locate) {
     if (!block_table_problem(text, data_link(experiment)).empty()) return std::nullopt;
     const std::string& digest = experiment.data_digest;
     auto table = std::make_shared<const BlockTable>(parse_block_table(text));
     std::string copy = block_copy(digest, name, table->bytes);
     // Set when the host answers a range request with anything but that range: the file is then read whole.
     auto no_ranges = std::make_shared<bool>(false);
-    // The address, given or found the first time a block is not held; `label` names the file in messages till then.
-    auto where = std::make_shared<std::string>(url);
+    // The addresses, given or found the first time a block is not held, and the one in use: a read moves on only when
+    // one cannot be reached. Reads of one registration can run on several threads, so they share these under a lock,
+    // never held while `locate` runs (in the browser it may stop to wait for an answer). `label` names the file.
+    struct Where {
+        std::mutex lock;
+        std::vector<std::string> addresses;
+        std::size_t at = 0;
+    };
+    auto where = std::make_shared<Where>();
+    if (!url.empty()) where->addresses.push_back(url);
     const std::string label = url.empty() ? name : url;
     nexus::Serving serving = nexus::serve_blocks(copy, table->bytes, table->block,
                         [copy, table, no_ranges, ranges, to_file, where, locate, label, digest, name,
@@ -75,21 +84,43 @@ std::optional<ServedSeries> serve_series_blocks(const BraggPdExperiment& experim
         // No ranges from this host (now, or at any block later than the first): the file whole, once, written to a
         // staging file as it arrives (never more than the link's size) and checked against the link before any of it
         // is used, fills the copy, which serves every block after it.
-        if (where->empty() && locate) {
+        bool known = false;
+        {
+            const std::lock_guard<std::mutex> held(where->lock);
+            known = !where->addresses.empty();
+        }
+        if (!known && locate) {
+            std::vector<std::string> found;
             try {
-                *where = locate();
+                found = locate();
             } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch): not listed; the whole read says so
             }
+            const std::lock_guard<std::mutex> held(where->lock);
+            if (where->addresses.empty()) where->addresses = std::move(found);
         }
+        // The address in use, or empty when there is none left; `next` moves past one that could not be reached.
+        const auto current = [&where]() -> std::string {
+            const std::lock_guard<std::mutex> held(where->lock);
+            return where->at < where->addresses.size() ? where->addresses[where->at] : std::string();
+        };
+        const auto next = [&where](const std::string& failed) {
+            const std::lock_guard<std::mutex> held(where->lock);
+            if (where->at < where->addresses.size() && where->addresses[where->at] == failed) ++where->at;
+            return where->at < where->addresses.size();
+        };
         const auto whole = [&](const std::string& why) -> std::string {
             *no_ranges = true;
-            if (!to_file || where->empty()) throw std::invalid_argument(label + " " + why + ", and it cannot be read whole here");
+            if (!to_file || current().empty()) throw std::invalid_argument(label + " " + why + ", and it cannot be read whole here");
             const std::string staged = staging_file(digest, name);
             const auto drop = [&staged] {
                 std::error_code ignored;
                 std::filesystem::remove(staged, ignored);
             };
-            const FileReply reply = to_file(*where, staged, table->bytes);
+            FileReply reply;
+            for (std::string from = current();; from = current()) {
+                reply = to_file(from, staged, table->bytes);
+                if (reply.ok || !reply.outage || !next(from)) break;
+            }
             if (!reply.ok) {
                 drop();
                 if (reply.outage) throw Unreachable(reply.error);
@@ -125,8 +156,12 @@ std::optional<ServedSeries> serve_series_blocks(const BraggPdExperiment& experim
                                             " does not match the SHA-256 checksum of its block table");
             return block;
         };
-        if (!ranges || where->empty()) return whole("is read whole: no range reader or address was given");
-        const RangeReply answer = ranges(*where, asked.first, asked.last);
+        if (!ranges || current().empty()) return whole("is read whole: no range reader or address was given");
+        RangeReply answer;
+        for (std::string from = current();; from = current()) {
+            answer = ranges(from, asked.first, asked.last);
+            if (answer.reply.ok || !answer.reply.outage || !next(from)) break;
+        }
         if (!answer.reply.ok) {
             if (answer.reply.outage) throw Unreachable(answer.reply.error);
             throw std::invalid_argument(label + ": " + answer.reply.error);
@@ -163,7 +198,7 @@ namespace {
 std::optional<ServedSeries> read_blocks(const BraggPdExperiment& experiment, const std::string& name,
                                         const std::string& url, const Transport& transport,
                                         const RangeTransport& ranges, const FileTransport& to_file,
-                                        const std::function<std::string()>& locate = {}) {
+                                        const std::function<std::vector<std::string>()>& locate = {}) {
     const std::string& digest = experiment.data_digest;
     const std::string table_name = name + ".blocks";
     std::string text;
@@ -176,18 +211,24 @@ std::optional<ServedSeries> read_blocks(const BraggPdExperiment& experiment, con
     } else if (cached) {
         text = whole_file(*cached);
     } else {
-        // Only now is the address needed, when the project and the cache hold no table.
-        std::string address = url;
-        if (address.empty() && locate) {
+        // Only now are the addresses needed, when the project and the cache hold no table; the next is tried only when
+        // one cannot be reached.
+        std::vector<std::string> addresses;
+        if (!url.empty()) addresses.push_back(url);
+        else if (locate) {
             try {
-                address = locate();
+                addresses = locate();
             } catch (const std::invalid_argument&) {
                 return std::nullopt;  // not listed: the whole read says so
             }
         }
-        if (address.empty()) return std::nullopt;
-        if (const std::size_t query = address.find_first_of("?#"); query != std::string::npos) address.resize(query);
-        const Reply reply = transport(address + ".blocks", block_table_bound(experiment.data_bytes));
+        if (addresses.empty()) return std::nullopt;
+        Reply reply;
+        for (std::string address : addresses) {
+            if (const std::size_t query = address.find_first_of("?#"); query != std::string::npos) address.resize(query);
+            reply = transport(address + ".blocks", block_table_bound(experiment.data_bytes));
+            if (reply.ok || !reply.outage) break;
+        }
         if (!reply.ok) {
             if (reply.outage) throw Unreachable(reply.error);
             return std::nullopt;
@@ -307,20 +348,35 @@ std::string linked_cache_name(const BraggPdExperiment& experiment) {
 }
 
 CollectionReader collection_reader(const std::vector<std::string>& sources, const Transport& transport) {
-    // The index is read once, and only for a file the cache lacks.
-    auto index = std::make_shared<std::optional<Index>>();
-    // read_index puts the source that answered first; the files are then read from there too.
-    auto bases = std::make_shared<std::vector<std::string>>(sources);
-    const auto entry_of = [index, bases, transport](const std::string& id) -> const Entry& {
-        if (!*index) *index = parse_index(read_index(*bases, transport));
-        const Entry* entry = find(**index, id);
+    // The index is read once, and only for a file the cache lacks. read_index puts the source that answered first; the
+    // files are then read from there too. Reads may run on several threads: the first read of the index, and the
+    // order of the sources, change under one lock (held across that read, a blocking call here).
+    struct Shared {
+        std::mutex lock;
+        std::optional<Index> index;
+        std::vector<std::string> bases;
+    };
+    auto shared = std::make_shared<Shared>();
+    shared->bases = sources;
+    // The sources in the order to read them, as read when the index is first read.
+    const auto bases_of = [shared] {
+        const std::lock_guard<std::mutex> held(shared->lock);
+        return std::make_shared<const std::vector<std::string>>(shared->bases);
+    };
+    const auto entry_of = [shared, transport](const std::string& id) -> const Entry& {
+        {
+            const std::lock_guard<std::mutex> held(shared->lock);
+            if (!shared->index) shared->index = parse_index(read_index(shared->bases, transport));
+        }
+        const Entry* entry = find(*shared->index, id);  // set once, never changed after
         if (entry == nullptr || entry->files.empty())
             throw std::invalid_argument("which the collection does not list");
         return *entry;
     };
     CollectionReader reader;
-    reader.file = [entry_of, bases, transport](const std::string& id, const std::string& own, std::uint64_t limit) {
+    reader.file = [entry_of, bases_of, transport](const std::string& id, const std::string& own, std::uint64_t limit) {
         const Entry& entry = entry_of(id);
+        const auto bases = bases_of();
         // An entry of several files: the experiment's own file, by its name.
         auto listed = entry.files.begin();
         if (entry.files.size() > 1) {
@@ -345,21 +401,40 @@ CollectionReader collection_reader(const std::vector<std::string>& sources, cons
         return out;
     };
     reader.members = [entry_of](const std::string& id) { return entry_members(entry_of(id)); };
-    reader.address = [entry_of, bases](const std::string& id, const std::string& own) -> std::string {
-        const Entry& entry = entry_of(id);
-        auto listed = entry.files.begin();
-        if (entry.files.size() > 1) {
-            listed = std::find_if(entry.files.begin(), entry.files.end(), [&](const File& f) {
+    reader.address = [entry_of, bases_of, transport](const std::string& id, const std::string& own) {
+        const auto listed_in = [&own](const Entry* entry) -> const File* {
+            if (entry == nullptr || entry->files.empty()) return nullptr;
+            if (entry->files.size() == 1) return &entry->files.front();
+            const auto found = std::find_if(entry->files.begin(), entry->files.end(), [&](const File& f) {
                 return !own.empty() && (f.path == own || f.path.ends_with("/" + own));
             });
-            if (listed == entry.files.end()) throw std::invalid_argument("which does not list its file '" + own + "'");
+            return found == entry->files.end() ? nullptr : &*found;
+        };
+        const auto web = [](const std::string& url) { return url.rfind("http://", 0) == 0 || url.rfind("https://", 0) == 0; };
+        std::string path;
+        try {
+            if (const File* file = listed_in(&entry_of(id))) path = file->path;
+        } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch): not in the first index; the others below
         }
-        // Read from the location that served the index, as `file` reads it; a folder location has no ranges.
-        if (bases->empty()) return {};
-        const std::string url = location_url(bases->front(), listed->path);
-        return url.rfind("http://", 0) == 0 || url.rfind("https://", 0) == 0 ? url : std::string();
+        const auto bases = bases_of();
+        // Not in the index that answered first: each other location's own index, in turn, the first listing it decides.
+        for (std::size_t at = 1; path.empty() && at < bases->size(); ++at) {
+            const Reply reply = transport(location_url((*bases)[at], "index.json"), kMetadataBytes);
+            if (!reply.ok) continue;
+            try {
+                const Index other = parse_index(reply.bytes);
+                if (const File* file = listed_in(find(other, id))) path = file->path;
+            } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch): a broken index lists nothing
+            }
+        }
+        if (path.empty()) throw std::invalid_argument("which does not list its file '" + own + "'");
+        // Every web location, the one that served the index first; a folder location has no ranges.
+        std::vector<std::string> addresses;
+        for (const std::string& base : *bases)
+            if (const std::string url = location_url(base, path); web(url)) addresses.push_back(url);
+        return addresses;
     };
-    reader.member = [entry_of, bases, transport](const std::string& id, const ListedFile& member) {
+    reader.member = [entry_of, bases_of, transport](const std::string& id, const ListedFile& member) {
         MemberReply reply;
         const Entry& listed = entry_of(id);
         const auto file = std::find_if(listed.files.begin(), listed.files.end(), [&](const File& f) {
@@ -371,7 +446,7 @@ CollectionReader collection_reader(const std::vector<std::string>& sources, cons
         }
         try {
             // Never more than the saved file list records for it.
-            reply.bytes = read_through(FileRead(*bases, *file).at_most(body_bound(member.bytes)), transport);
+            reply.bytes = read_through(FileRead(*bases_of(), *file).at_most(body_bound(member.bytes)), transport);
             reply.ok = true;
         } catch (const Unreachable& error) {
             reply.error = error.what();
@@ -445,7 +520,7 @@ PreparedData prepare_linked_data(Project& project, const CollectionReader& files
         // A collection file's address is looked up only when a block or the table must come from the host, so a series
         // whose table and read blocks are held reads offline.
         std::string range_url;
-        std::function<std::string()> locate;
+        std::function<std::vector<std::string>()> locate;
         if (!path && series && ranges && !experiment.data_blocks_digest.empty()) {
             if (web) {
                 range_url = experiment.data_url;
@@ -472,7 +547,7 @@ PreparedData prepare_linked_data(Project& project, const CollectionReader& files
         // Written to a staging file as it arrives, never more than the link's size, and published only once its digest
         // matches: a web link's file, or a collection file at the web address its collection gives. False when the
         // host could not be reached (noted); throws when it answered with anything but the linked file.
-        const auto stream = [&](const std::string& from) {
+        const auto stream = [&](const std::string& from, bool noted = true) {
             const std::string staged = staging_file(experiment.data_digest, name);
             const std::uint64_t limit = experiment.data_bytes.value_or(kUnsizedBytes);
             const FileReply got = to_file(from, staged, limit);
@@ -483,7 +558,7 @@ PreparedData prepare_linked_data(Project& project, const CollectionReader& files
             if (!got.ok) {
                 drop();
                 if (!got.outage) throw std::invalid_argument("experiment '" + experiment.name + "': " + what + ": " + got.error);
-                note(what + ": " + (held_before ? std::string(kDamaged) : std::string()) + got.error);
+                if (noted) note(what + ": " + (held_before ? std::string(kDamaged) : std::string()) + got.error);
                 return false;
             }
             const std::string mismatch = "experiment '" + experiment.name + "': the data at " + what +
@@ -501,15 +576,16 @@ PreparedData prepare_linked_data(Project& project, const CollectionReader& files
         };
         if (!path && web && !stream(experiment.data_url)) continue;
         if (!path && !web && streamed && files.address && admitted_name(name)) {
-            std::string located;
+            // Each web location in turn, the next only when one cannot be reached; when none can, the whole read below
+            // walks every location, folders included, and says what failed.
+            std::vector<std::string> located;
             try {
                 located = files.address(experiment.collection_id, experiment.data_file);
             } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch): not listed; the read below says so
-            } catch (const Unreachable& error) {
-                note(what + ": " + (held_before ? std::string(kDamaged) : std::string()) + error.what());
-                continue;
+            } catch (const Unreachable&) {            // NOLINT(bugprone-empty-catch): no index answered; likewise
             }
-            if (!located.empty() && !stream(located)) continue;
+            for (const std::string& from : located)
+                if (stream(from, false)) break;
         }
         if (!path) {
             Reply reply;

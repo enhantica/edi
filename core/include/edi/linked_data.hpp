@@ -46,9 +46,11 @@ struct CollectionReader {
     std::function<CollectionFile(const std::string& id, const std::string& name, std::uint64_t limit)> file;
     std::function<std::vector<ListedFile>(const std::string& id)> members;
     std::function<MemberReply(const std::string& id, const ListedFile& member)> member;
-    /// The web address `file` reads entry `id`'s file `name` from, for reads in blocks by range; empty when it has
-    /// none. Throws std::invalid_argument when the entry does not list it, Unreachable when the index cannot be read.
-    std::function<std::string(const std::string& id, const std::string& name)> address;
+    /// The web addresses entry `id`'s file `name` is read from in blocks by range, in the order to try them: the
+    /// location whose index lists it first, then the other web locations (each block is checked against the link's
+    /// table, so any of them serves). Empty when there are none. Throws std::invalid_argument when no index that
+    /// answered lists it, Unreachable when none could be read.
+    std::function<std::vector<std::string>(const std::string& id, const std::string& name)> address;
 };
 /// The reader of the collections at `sources` (an index, then each entry's files), through `transport`.
 CollectionReader collection_reader(const std::vector<std::string>& sources, const Transport& transport);
@@ -94,11 +96,12 @@ struct ServedSeries {
 /// digest and copied into the copy, which then serves every block: a fit that has started goes on. Nothing when the table does not belong
 /// to the link. The serving lasts while the answer's `serving` lives. With `url` empty, `locate` gives the address the
 /// first time a block is not in the copy, so a series whose blocks are all held reads offline; an empty address then
-/// reads the file whole, as a host without ranges does.
+/// reads the file whole, as a host without ranges does. `locate` may give several addresses (mirrors): a read moves
+/// to the next only when one cannot be reached.
 std::optional<ServedSeries> serve_series_blocks(const BraggPdExperiment& experiment, const std::string& name,
                                                 const std::string& url, const std::string& text,
                                                 const RangeTransport& ranges, const FileTransport& to_file,
-                                                const std::function<std::string()>& locate = {});
+                                                const std::function<std::vector<std::string>()>& locate = {});
 
 /// Download of a series read in blocks: fetches every block of `path` it does not hold yet through `serving` (its
 /// registration, from the experiment's link), from block `*next` on, keeping `*next` at the block it got to so a

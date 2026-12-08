@@ -242,7 +242,14 @@ void CollectionExamples::fetchBytes(const QString& id, BytesDone done, FetchProg
             done({}, tr("The bundled example could not be read"));
             return;
         }
-        const QByteArray bytes = bundled.readAll();
+        // Never more than the caller takes, however the file changed since it was installed.
+        const qint64 size = bundled.size();
+        const QByteArray bytes =
+            bundled.read((wanted.limit >= static_cast<quint64>(size) ? size : static_cast<qint64>(wanted.limit)) + 1);
+        if (static_cast<quint64>(bytes.size()) > wanted.limit) {
+            done({}, tr("The bundled example is larger than expected"));
+            return;
+        }
         if (progress) progress(bytes.size(), bytes.size());
         done(bytes, {});
         return;
@@ -253,7 +260,8 @@ void CollectionExamples::fetchBytes(const QString& id, BytesDone done, FetchProg
         return;
     }
     // A newer version the background check already downloaded.
-    if (const auto updated = updated_.constFind(id); wanted.member.isEmpty() && updated != updated_.constEnd()) {
+    if (const auto updated = updated_.constFind(id); wanted.member.isEmpty() && updated != updated_.constEnd() &&
+                                                     static_cast<quint64>(updated->bytes.size()) <= wanted.limit) {
         if (progress) progress(updated->bytes.size(), updated->bytes.size());
         done(updated->bytes, {});
         return;
@@ -269,43 +277,53 @@ void CollectionExamples::addressOf(const QString& id, const QString& member,
         done({}, tr("No online source that answered holds '%1'").arg(id));
         return;
     }
-    // The first web location; a folder location has no ranges, so no address.
-    QString base;
+    // The web locations; a folder location has no ranges.
+    QStringList bases;
     for (const QString& each : it->sources)
-        if (each.startsWith(QLatin1String("https://")) || each.startsWith(QLatin1String("http://"))) {
-            base = each;
-            break;
-        }
-    if (base.isEmpty()) {
-        done({}, {});
+        if (each.startsWith(QLatin1String("https://")) || each.startsWith(QLatin1String("http://"))) bases.append(each);
+    addressFrom(id, member, bases, 0, {}, done);
+}
+
+// Location `at`'s index first: when it cannot be read, or does not list the file, the next location's. The first
+// that lists it decides the file's path; the answer is that path at every web location, that one first, one per line
+// (each block read from any of them is checked against the link's table). Empty when none lists it; an error only
+// when no index could be read at all.
+void CollectionExamples::addressFrom(const QString& id, const QString& member, const QStringList& bases, int at,
+                                     const QString& failed,
+                                     const std::function<void(const QString&, const QString&)>& done) {
+    if (at >= bases.size()) {
+        done({}, failed);
         return;
     }
+    const QString base = bases.at(at);
     const QUrl index(QString::fromStdString(edi::online::location_url(base.toStdString(), "index.json")));
+    const QPointer<CollectionExamples> receiver(this);
     fetch_url(this, network_, index, edi::online::kMetadataBytes,
-              [id, member, base, done](const QByteArray& bytes, const QString& error, bool) {
-        if (!error.isEmpty()) {
-            done({}, error);
-            return;
-        }
+              [receiver, id, member, bases, at, failed, done](const QByteArray& bytes, const QString& error, bool) {
+        if (!receiver) return;
+        const auto next = [&](const QString& why) { receiver->addressFrom(id, member, bases, at + 1, why, done); };
+        if (!error.isEmpty()) return next(failed.isNull() ? error : failed);
+        const edi::online::File* file = nullptr;
+        edi::online::Index parsed;
         try {
-            const edi::online::Index parsed = edi::online::parse_index(bytes.toStdString());
+            parsed = edi::online::parse_index(bytes.toStdString());
             const edi::online::Entry* entry = edi::online::find(parsed, id.toStdString());
             const std::string own = member.toStdString();
-            const edi::online::File* file = nullptr;
             if (entry != nullptr)
                 for (const edi::online::File& each : entry->files)
                     if (entry->files.size() == 1 || each.path == own || each.path.ends_with("/" + own)) {
                         file = &each;
                         break;
                     }
-            if (file == nullptr) {
-                done({}, tr("'%1' does not list its file '%2'").arg(id, member));
-                return;
-            }
-            done(QString::fromStdString(edi::online::location_url(base.toStdString(), file->path)), {});
-        } catch (const std::exception& problem) {
-            done({}, QString::fromUtf8(problem.what()));
+        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): a broken index lists nothing
         }
+        // An index that answered but does not list it: the next location's, and no error if none does.
+        if (file == nullptr) return next(QString(""));
+        QStringList addresses;
+        for (int i = 0; i < bases.size(); ++i)
+            addresses.append(QString::fromStdString(
+                edi::online::location_url(bases.at((at + i) % bases.size()).toStdString(), file->path)));
+        done(addresses.join(QLatin1Char('\n')), {});
     });
 }
 

@@ -61,8 +61,9 @@ public:
     using Wanted = CollectionWanted;
     /// Download (or copy) the entry's file, checked against the index; `done` gets the bytes or an error.
     void fetchBytes(const QString& id, BytesDone done, FetchProgress progress = {}, Wanted wanted = {});
-    /// The web address the entry's file `member` is read from, for reads in blocks by range; `done` gets it, or empty
-    /// when the source answering is a folder (no ranges), or an error.
+    /// The web addresses the entry's file `member` is read from in blocks by range, one per line in the order to try
+    /// them; `done` gets them, empty when no index lists it or there is no web location, or an error when no index
+    /// could be read.
     void addressOf(const QString& id, const QString& member, const std::function<void(const QString&, const QString&)>& done);
     bool heldHere(const QString& id, const QString& path) const;
     /// Download every file of an entry of several files, each checked against the index; `done` gets them in the
@@ -87,6 +88,8 @@ private:
         QString sha256;
     };
     void updateNotice();
+    void addressFrom(const QString& id, const QString& member, const QStringList& bases, int at, const QString& failed,
+                     const std::function<void(const QString&, const QString&)>& done);
     // `omitted`: a location on this computer did not hold the file (left out of the app for its size), so a failure of
     // the online ones is said as the download it is.
     void fetchPaired(const QString& id, const QStringList& bases, int at, bool retried, BytesDone done, FetchProgress progress,
