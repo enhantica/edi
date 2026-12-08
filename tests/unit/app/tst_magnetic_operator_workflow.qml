@@ -588,6 +588,8 @@ Fe1 Fe a 0 0 0 1 .3 Biso
     }
 
     function launchMagneticAnalysis(route, parentName = "parent", available = true) {
+        const index = Session.project.structureIndex(parentName);
+        verify(index >= 0, "The project has the named Crystal row for analysis: " + parentName);
         if (route === "tools") {
             Ui.click(test, Probe, app, "sideBar.tab.tools");
             Ui.expandGroup(test, Probe, app, "group.magnetic_analysis");
@@ -602,7 +604,6 @@ Fe1 Fe a 0 0 0 1 .3 Biso
         } else {
             Ui.click(test, Probe, app, "sideBar.tab.basic");
             const table = findChild(Ui.page(app), "structures.list");
-            const index = Session.project.structureIndex(parentName);
             table.positionViewAtIndex(index, ListView.Contain);
             table.forceLayout();
             const parent = table.itemAtIndex(index);
@@ -611,7 +612,7 @@ Fe1 Fe a 0 0 0 1 .3 Biso
             choose(kind, "Magnetic");
         }
         tryVerify(() => !!popup(), 3000, "The desktop launch opens analysis over the Structure page");
-        compare(popup().structureIndex, Session.project.structureIndex(parentName), "The analysis uses the intended Crystal row");
+        compare(popup().structureIndex, index, "The analysis uses the intended Crystal row");
     }
 
     readonly property string parentFiles: "tests/fixtures/magnetic_k_set/published_same_star/"
@@ -636,9 +637,20 @@ Fe1 Fe a 0 0 0 1 .3 Biso
 
     function comparePopupMembers(waves) {
         compare(popup().members, waves, "The analysis has the expected ordered propagation vectors");
-        verify(pcontrol("magnetic.k").displayText.replace(/\s/g, "").includes(waves[0]), "The first expected arm appears in the primary k selector");
+        const primary = pcontrol("magnetic.k");
+        const initialLabel = primary.displayText;
+        const coordinate = "(" + waves[0] + ")";
+        const fieldsRow = pcontrol("magnetic.kFields");
+        if (fieldsRow.visible) {
+            const components = ["k₁", "k₂", "k₃"].map(name => Render.descendants(fieldsRow).find(item => item.placeholderText === name));
+            verify(components.every(Ui.rendered), "All three custom k component fields are rendered");
+            compare(components.map(item => item.text.trim()).join(","), waves[0], "The custom fields display the first arm in reciprocal-basis order");
+        }
         if (waves.length > 1)
             verify(pcontrol("magnetic.kChip.1").displayText.replace(/\s/g, "").includes(waves[1]), "The second expected arm appears in its own k selector");
+        tryVerify(() => !popup().busy, 15000, "The parent graph settles before the popup closes");
+        verify(primary.displayText.replace(/\s/g, "").includes(coordinate), "The settled primary selector displays the first arm: " + primary.displayText);
+        verify(initialLabel.replace(/\s/g, "").includes(coordinate), "The primary selector displays the first arm as soon as the analysis opens: " + initialLabel);
     }
 
     function test_magcif_child_analysis_data() {
@@ -707,8 +719,11 @@ Fe1 Fe a 0 0 0 1 .3 Biso
         if (data.scenario === "with_decoy") {
             openFileParent("parents/lasr-decoy.cif", "decoy");
             verify(Session.project.loadStructure(Probe.repoUrl(parentFiles + "2.42_LaSrFeO4_parent.cif")), "The same-metric decoy precedes the independently matched Crystal parent");
+            const parent = Session.project.structureIndex("lasr_parent");
+            const decoy = Session.project.structureIndex("decoy");
+            verify(decoy >= 0 && parent > decoy, "The imported Crystal row follows the geometrically different decoy");
             const child = loadMagneticChild(input, laWaves);
-            launchMagneticAnalysis(data.route);
+            launchMagneticAnalysis(data.route, "lasr_parent");
             comparePopupMembers(laWaves);
             if (data.route === "structure_kind") {
                 popup().close();
