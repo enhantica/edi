@@ -2397,6 +2397,7 @@ void ProjectViewModel::pointAtIncluded(const edi::Project& written) {
                 held->experiments[i]->data_path = saved.data_path;
                 held->experiments[i]->data_member = member;
                 held->linked_series_file.clear();
+                held->linked_series_file_hold.reset();
                 held->linked_series_serving = 0;
                 continue;
             }
@@ -2650,11 +2651,14 @@ bool ProjectViewModel::fillCollectionData(std::size_t index, const QString& file
     // copy through this project's registration; one read whole reads a private link to the checked file.
     if (!served_series_.empty() && file.toStdString() == served_series_) {
         project_->linked_series_file = served_series_;
+        project_->linked_series_file_hold.reset();
         project_->linked_series_serving = edi::nexus::serving_id(serving_);
     } else {
         try {
-            project_->linked_series_file =
+            edi::online::VerifiedView view =
                 edi::online::verified_file_view(project_->experiments[index]->data_digest, file.toStdString());
+            project_->linked_series_file = std::move(view.path);
+            project_->linked_series_file_hold = std::move(view.lease);
         } catch (const std::exception&) {
             return false;
         }
@@ -3005,8 +3009,10 @@ QString ProjectViewModel::applyPreparedData(const std::vector<std::pair<const ed
     for (const std::string& warning : prepared.warnings) emit message(QString::fromStdString(warning));
     for (edi::Project* held : {&target, project_.get()}) {
         held->linked_series_file = prepared.series_file;
+        held->linked_series_file_hold = prepared.series_file_hold;
         held->linked_series_serving = prepared.series_serving;
         held->linked_scan_folder = prepared.scan_folder;
+        held->linked_scan_folder_hold = prepared.scan_folder_hold;
     }
     // The scan was prepared on a copy: the template experiment here reads its dataset from the prepared folder, as
     // a copied scan's does.
@@ -3873,6 +3879,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         }
         edi::online::DataLink link;
         std::string folder;
+        std::shared_ptr<const void> folderHold;  // keeps the view `folder` names
         try {
             edi::online::sort_file_list(members);
             if (oneFolder)
@@ -3891,7 +3898,9 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
                 return reply;
             });
             // The first plot and the scan read a private view of exactly the kept, checked members.
-            folder = edi::online::verified_view(link, folder);
+            edi::online::VerifiedView view = edi::online::verified_view(link, folder);
+            folder = std::move(view.path);
+            folderHold = std::move(view.lease);
         } catch (const std::exception& problem) {
             return refuse(tr("The files of %1 could not be kept in the data cache: %2")
                               .arg(oneFolder ? webFolder : entry, QString::fromUtf8(problem.what())));
@@ -3922,6 +3931,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             next.sequential_fit.reverse = false;
             next.sequential_fit.template_file = members.front().name;
             next.linked_scan_folder = folder;
+            next.linked_scan_folder_hold = folderHold;
         } catch (const std::exception& problem) {
             return refuse(tr("%1 could not be loaded: %2").arg(QString::fromStdString(members.front().name), QString::fromUtf8(problem.what())));
         }

@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <random>
 #include <set>
@@ -226,6 +227,35 @@ void remove_view(const fs::path& folder) {
     remove_cached(folder, ec, true);
 }
 
+// The leases on this process's views, by view folder: a leased view is never removed (release_views). Shared with
+// each lease, so a lease ending after the owner (at exit) still has its table.
+struct Leases {
+    std::mutex lock;
+    std::map<std::string, int> count;
+};
+std::shared_ptr<Leases> leases() {
+    static const auto table = std::make_shared<Leases>();
+    return table;
+}
+std::shared_ptr<const void> lease_on(const fs::path& folder) {
+    const std::shared_ptr<Leases> table = leases();
+    const std::string key = folder.string();
+    {
+        const std::lock_guard<std::mutex> held(table->lock);
+        ++table->count[key];
+    }
+    return {new int(0), [table, key](const int* lease) {
+                delete lease;
+                const std::lock_guard<std::mutex> held(table->lock);
+                if (--table->count[key] <= 0) table->count.erase(key);
+            }};
+}
+bool leased(const fs::path& folder) {
+    const std::shared_ptr<Leases> table = leases();
+    const std::lock_guard<std::mutex> held(table->lock);
+    return table->count.count(folder.string()) != 0;
+}
+
 struct ViewOwner {
     std::mutex lock;
     std::string root;  // the cache root the folder below is in
@@ -309,29 +339,33 @@ bool checked_copy(const fs::path& from, const fs::path& to, const std::string& s
     return true;
 }
 
-// Builds view `digest` (the files `make` copies into a fresh folder) unless this process has it already, and answers
-// its folder. The folder appears whole or not at all: it is built aside and renamed into place.
-fs::path make_view(const std::string& digest, const std::function<void(const fs::path&)>& make) {
+// View `digest`: the folder itself (`leaf` empty, a linked folder's members) or its file `leaf` (a series under its own
+// name), made unless this process has it. `make` writes into the path `part` it is given, which is then renamed into
+// place, so a view appears whole or not at all. Answers the folder with a lease taken before the lock is released, so nothing
+// removes it in between.
+VerifiedView make_view(const std::string& digest, const std::string& leaf,
+                       const std::function<void(const fs::path& into, const fs::path& part)>& make) {
     ViewOwner& owner = view_owner();
     const std::lock_guard<std::mutex> held(owner.lock);
     const fs::path folder = own_views(owner) / digest;
     std::error_code ec;
-    if (fs::is_directory(fs::symlink_status(folder, ec))) return folder;
-    const fs::path aside = owner.folder / (digest + ".part");
-    remove_view(aside);
-    make_cache_folder(aside);
+    const fs::path target = leaf.empty() ? folder : folder / leaf;
+    if (fs::exists(fs::symlink_status(target, ec))) return {target.string(), lease_on(folder)};
+    if (!leaf.empty()) make_cache_folder(folder);
+    const fs::path part = leaf.empty() ? owner.folder / (digest + ".part") : folder / (leaf + ".part");
+    remove_view(part);
     try {
-        make(aside);
+        make(target, part);
     } catch (...) {
-        remove_view(aside);
+        remove_view(part);
         throw;
     }
-    fs::rename(aside, folder, ec);
+    fs::rename(part, target, ec);
     if (ec) {
-        remove_view(aside);
+        remove_view(part);
         throw std::invalid_argument("the view of " + digest + " could not be kept: " + ec.message());
     }
-    return folder;
+    return {target.string(), lease_on(folder)};
 }
 
 // Removes this process's views of digests neither `keep` nor an open project names (evict, Clear).
@@ -343,7 +377,7 @@ void release_views(const std::vector<std::string>& keep) {
     std::error_code ec;
     std::vector<fs::path> gone;
     for (fs::directory_iterator it(owner.folder, ec), end; !ec && it != end; it.increment(ec))
-        if (!kept(it->path().filename().string(), keep)) gone.push_back(it->path());
+        if (!kept(it->path().filename().string(), keep) && !leased(it->path())) gone.push_back(it->path());
     for (const fs::path& folder : gone) remove_view(folder);
 }
 
@@ -754,7 +788,7 @@ std::uint64_t evict(std::uint64_t limit, const std::vector<std::string>& keep) {
     }
     // Views count against the limit: those of ended processes and of digests nothing keeps go first.
     const std::uint64_t viewed = folder_size(fs::path(root) / "views");
-    release_views(keep);
+    if (total + viewed > limit) release_views(keep);
     const std::uint64_t left = folder_size(fs::path(root) / "views");
     std::uint64_t freed = viewed - std::min(viewed, left);
     total += viewed;
@@ -937,7 +971,7 @@ std::optional<std::string> cached_files(const DataLink& link) {
     return std::nullopt;
 }
 
-std::string verified_view(const DataLink& link, const std::string& folder) {
+VerifiedView verified_view(const DataLink& link, const std::string& folder) {
     const std::string wanted = lower(link.digest);
     if (!is_digest(wanted)) throw std::invalid_argument("not a SHA-256 digest: " + shown_name(link.digest));
     std::ifstream in(fs::path(folder + ".files"), std::ios::binary);
@@ -945,14 +979,15 @@ std::string verified_view(const DataLink& link, const std::string& folder) {
     std::ostringstream text;
     text << in.rdbuf();
     if (sha256_hex(text.str()) != wanted) throw std::invalid_argument("the file list of " + folder + " is damaged");
-    const fs::path view = make_view(wanted, [&](const fs::path& into) {
+    return make_view(wanted, {}, [&](const fs::path&, const fs::path& part) {
+        make_cache_folder(part);
         std::istringstream lines(text.str());
         long long count = 0;
         for (std::string line; std::getline(lines, line); ++count) {
             const std::size_t tab = line.find('\t');
             const std::string name = tab == std::string::npos ? std::string() : line.substr(0, tab);
             if (!admitted_name(name)) throw std::invalid_argument("the file list of " + folder + " names '" + name + "'");
-            if (!checked_copy(fs::path(folder) / name, into / name, line.substr(tab + 1)))
+            if (!checked_copy(fs::path(folder) / name, part / name, line.substr(tab + 1)))
                 throw std::invalid_argument(name + " in the downloaded copy of the linked folder does not match its "
                                             "checked file list: download the project's linked data again");
         }
@@ -960,21 +995,19 @@ std::string verified_view(const DataLink& link, const std::string& folder) {
             throw std::invalid_argument("the file list of " + folder + " names " + std::to_string(count) +
                                         " files, not the " + std::to_string(link.file_count) + " the link records");
     });
-    return view.string();
 }
 
-std::string verified_file_view(const std::string& digest, const std::string& path) {
+VerifiedView verified_file_view(const std::string& digest, const std::string& path) {
     const std::string wanted = lower(digest);
     if (!is_digest(wanted)) throw std::invalid_argument("not a SHA-256 digest: " + shown_name(digest));
+    // The file keeps its own name: a reader names points by it (a DanMAX key), so two links to the same bytes under
+    // different names each read their own.
     const std::string name = fs::path(path).filename().string();
-    const fs::path view = make_view(wanted, [&](const fs::path& into) {
-        if (!checked_copy(path, into / name, wanted))
+    if (!admitted_name(name)) throw std::invalid_argument("'" + name + "' is not a file name the cache keeps");
+    return make_view(wanted, name, [&](const fs::path&, const fs::path& part) {
+        if (!checked_copy(path, part, wanted))
             throw std::invalid_argument(path + " does not match the SHA-256 checksum the project saved");
     });
-    // A view made earlier in this process for the same bytes may name its file differently.
-    std::error_code ec;
-    for (fs::directory_iterator it(view, ec), end; !ec && it != end; it.increment(ec)) return it->path().string();
-    throw std::invalid_argument("the view of " + path + " is empty");
 }
 
 std::optional<std::string> listed_member_digest(const std::string& directory, const std::string& file) {

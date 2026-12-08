@@ -6534,18 +6534,21 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
     // folder counts as ready only once that read succeeded, so a failed read is tried again next time.
     // Every reader of the scan's files (the listing, a view, the fit and crysta's own folder readers) reads a private
     // view of exactly the verified members, never the shared cache entry.
-    const std::string view = online::verified_view(link, *folder);
+    const online::VerifiedView view = online::verified_view(link, *folder);
     const std::string before = project.linked_scan_folder;
-    project.linked_scan_folder = view;
+    const std::shared_ptr<const void> held_before = project.linked_scan_folder_hold;
+    project.linked_scan_folder = view.path;
+    project.linked_scan_folder_hold = view.lease;
     const std::string chosen = project.sequential_fit.template_file;
     try {
         if (!chosen.empty() && project.experiments.size() == 1 && !holds_measured_data(*linked))
             set_scan_template_file(project, chosen);
     } catch (...) {
         project.linked_scan_folder = before;
+        project.linked_scan_folder_hold = held_before;
         throw;
     }
-    return view;
+    return view.path;
 }
 
 void check_scan_template_file(const Project& project, const std::string& file) {

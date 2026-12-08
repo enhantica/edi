@@ -5843,6 +5843,11 @@ class Project : public detail::ProjectAnchor {
     // What keeps that registration serving while this project lives, for an interface that holds nothing else for
     // it (Python): it goes with the project, so a closed project serves nothing. Never persisted.
     std::shared_ptr<const void> linked_series_hold;
+    // What keeps the views linked_scan_folder and linked_series_file name (online::VerifiedView): a copy of the
+    // project carries them, so a fit or reader working on one keeps its files whatever upkeep runs meanwhile. Never
+    // persisted.
+    std::shared_ptr<const void> linked_scan_folder_hold;
+    std::shared_ptr<const void> linked_series_file_hold;
     // The .zip a project opened from an archive works for (edi ADR-0052): Python's `save()` writes `path` (the
     // unpacked folder) and then rewrites this archive from it; empty for a project in a folder. Never persisted.
     std::string archive;

@@ -65,6 +65,10 @@ struct PreparedData {
     bool served = false;
     std::shared_ptr<const void> serving;  // keeps a series read in blocks served; hold it while reading its points
     std::uint64_t series_serving = 0;      // that registration's id (nexus::serving_id), also kept in the project
+    // What keeps the checked views scan_folder and series_file (a series read whole) name; copy them to every project
+    // that reads those paths.
+    std::shared_ptr<const void> scan_folder_hold;
+    std::shared_ptr<const void> series_file_hold;
     // What the user should hear though nothing failed: a damaged cache copy deleted while the experiment kept the
     // data it already held.
     std::vector<std::string> warnings;

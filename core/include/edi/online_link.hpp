@@ -2,6 +2,7 @@
 #pragma once
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -208,17 +209,24 @@ using MemberFetch = std::function<MemberReply(const ListedFile& member)>;
 /// `link.digest`: its absolute path, read with no network. Other files in the entry are removed, so it then holds
 /// exactly the link's files. Empty when the files are not there; nothing is removed then.
 std::optional<std::string> cached_files(const DataLink& link);
+/// A view and what keeps it: the view is not removed while its lease lives, in this process, whatever evict or
+/// clear_cache are asked. Copy the lease to whatever reads the path (a project copy carries it).
+struct VerifiedView {
+    std::string path;
+    std::shared_ptr<const void> lease;
+};
 /// A private view of the verified cache entry `folder` of a linked source of several files: a folder holding exactly
 /// the members its file list (hashing to `link.digest`) names, each a read-only copy checked against the list. What
 /// reads a linked scan's files reads this view, never the shared entry, so an entry later changed in place, replaced
-/// or removed cannot reach it. Views belong to this process (`views/<process>/<digest>`, made once per digest and
-/// shared by its readers) and live until it ends, or until evict or clear_cache find their digest kept by nothing; the
-/// views of ended processes are removed whatever their age, a live process's never. Throws std::invalid_argument when
-/// a member does not match its list.
-std::string verified_view(const DataLink& link, const std::string& folder);
+/// or removed cannot reach it. Views belong to this process (`views/<process>/<digest>`, made once per digest) and
+/// live until it ends, or until evict or clear_cache find them kept by nothing and leased by no reader; the views of
+/// ended processes are removed whatever their age, a live process's never. Throws std::invalid_argument when a member
+/// does not match its list.
+VerifiedView verified_view(const DataLink& link, const std::string& folder);
 /// The same for one verified cache file `path` of content `digest` (a linked series read whole): a read-only copy
-/// checked against `digest`.
-std::string verified_file_view(const std::string& digest, const std::string& path);
+/// checked against `digest`, under the file's own name, so links to the same bytes under different names each read
+/// their own.
+VerifiedView verified_file_view(const std::string& digest, const std::string& path);
 
 /// For `file` in a folder of the data cache, the SHA-256 the folder's verified list records for it: what a read of
 /// that member must find. Nothing for a folder outside the cache. Refuses a cache folder whose list is missing or

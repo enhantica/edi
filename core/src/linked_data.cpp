@@ -655,8 +655,12 @@ PreparedData prepare_linked_data(Project& project, const CollectionReader& files
         prepared.files[at] = *path;
         if (series) {
             // A file read whole is read through a private link to the verified file, never the shared cache entry.
-            const std::string reads = prepared.series_serving != 0 ? *path : verified_file_view(experiment.data_digest, *path);
+            VerifiedView view{*path, nullptr};
+            if (prepared.series_serving == 0) view = verified_file_view(experiment.data_digest, *path);
+            const std::string reads = view.path;
             project.linked_series_file = reads;
+            project.linked_series_file_hold = view.lease;
+            prepared.series_file_hold = view.lease;
             project.linked_series_serving = prepared.series_serving;  // 0 for a file read whole
             prepared.series_file = reads;
         } else {
@@ -669,6 +673,7 @@ PreparedData prepare_linked_data(Project& project, const CollectionReader& files
     // so a file changed or added in the folder since never reaches the fit.
     if (const BraggPdExperiment* scan = linked_scan_experiment(project)) {
         project.linked_scan_folder.clear();
+        project.linked_scan_folder_hold.reset();
         if (scan->collection_id.empty()) {
             prepare_web_scan(project, *scan, transport);
         } else {
@@ -696,6 +701,7 @@ PreparedData prepare_linked_data(Project& project, const CollectionReader& files
             }
         }
         prepared.scan_folder = project.linked_scan_folder;
+        prepared.scan_folder_hold = project.linked_scan_folder_hold;
     }
     // An HDF5 series' template point, from the file the project links.
     prepare_hdf5_series(project);
