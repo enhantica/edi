@@ -205,7 +205,9 @@ Row {
             if (!inList) {
                 const kinds = chip ? ["slot", "icon"] : ["slot", "file", "icon"];
                 for (const kind of kinds) {
-                    if (kind === "file" ? lineWidth(line) <= room : baseFits())
+                    // Each piece goes only while the line is still short of room: a short name kept the Fit mark's
+                    // room after the chip went, yet both went at the same width.
+                    if (lineWidth(line) <= room || (kind !== "file" && baseFits()))
                         continue;
                     for (let n = line.length - 1; n >= 0; --n) {
                         const piece = line[n];
