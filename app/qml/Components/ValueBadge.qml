@@ -24,13 +24,23 @@ Rectangle {
     readonly property color tone: constrained ? EaStyle.Colors.themeForegroundMinor : AppColors.shared
     readonly property var glyph: EaStyle.Fonts.icon(constrained ? "fa-solid:equals" : "fa-solid:link")
 
-    // Placed inside `host` (a text field or a table cell): just after its text, centred on the text's line inside the
+    // Placed inside `host` (a text field or a table cell): one pixel after its text, centred on the text's line inside the
     // box, never on a title above it. The host adds `space` to its right padding, so the value ends before the badge.
-    property Item host: null
-    // The box after the host's last character, read again whenever the text moves (positionToRectangle does not track
-    // it).
-    readonly property rect last: host ? (host.text, host.width, host.contentWidth, host.horizontalAlignment, host.font.pixelSize, host.leftPadding, host.rightPadding, host.positionToRectangle(host.length)) : Qt.rect(0, 0, 0, 0)
-    x: host ? Math.min(host.width - size, Math.round(last.x + gap)) : 0
+    property TextInput host: null
+    // Where the host's text ends, from its laid-out width and alignment: bound properties, so the badge follows every
+    // change of the text (a fit's new value) once it is laid out.
+    readonly property real textEnd: {
+        if (!host)
+            return 0;
+        const room = host.width - host.leftPadding - host.rightPadding;
+        const align = host.effectiveHorizontalAlignment;
+        if (align === Text.AlignRight)
+            return host.width - host.rightPadding;
+        if (align === Text.AlignHCenter)
+            return host.leftPadding + (room + host.contentWidth) / 2;
+        return host.leftPadding + Math.min(host.contentWidth, room);
+    }
+    x: host ? Math.min(host.width - size, Math.round(textEnd + gap)) : 0
     y: host ? Math.round(host.topPadding + (host.height - host.topPadding - host.bottomPadding - height) / 2) : 0
 
     objectName: shown ? (constrained ? "valueBadge.constrained" : "valueBadge.shared") : ""
