@@ -8558,6 +8558,8 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyEdit(const edi::Edit& chang
                 // Written outside the template's own editor: what was made of it before is made again.
                 identityMemoFor(&*scan_template_).reset();
                 template_snapshot_.reset();
+                // The ×N chip reads the template's fitting mode, which only now has the new one.
+                syncExperimentGroups();
             } else if (scan_template_ && adjusting_ && !structural) {
                 // A drag step: the template takes the shown values once, on release (edi ADR-0070).
                 template_promotion_held_ = true;
