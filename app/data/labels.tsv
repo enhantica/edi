@@ -41,8 +41,8 @@ assistant.question.sending	Sending…
 assistant.reportPageUnavailable	Report page unavailable		
 assistant.send	Send		arrow-up
 assistant.sessionAccountSwitch	Switch account		
-assistant.sessionAccountSwitch.cancel	Cancel		
-assistant.sessionAccountSwitch.switch	Switch account		
+assistant.sessionAccountSwitch.cancel	Cancel		ed:close
+assistant.sessionAccountSwitch.switch	Switch account		ed:account
 assistant.sessions	Sessions		history
 assistant.sessionsDialog	Assistant sessions		
 assistant.showActions	Show actions		eye
@@ -74,10 +74,14 @@ atom_site.adp_type=Uani	U aniso
 atom_site.adp_type=Uiso	U iso		
 atom_site.adp_type=beta	β		
 atom_site.fract_x	x		map-marker-alt
+atom_site.fract_x_uncertainty	x s.u.		
 atom_site.fract_y	y		map-marker-alt
+atom_site.fract_y_uncertainty	y s.u.		
 atom_site.fract_z	z		map-marker-alt
+atom_site.fract_z_uncertainty	z s.u.		
 atom_site.id	ID		
 atom_site.occupancy	Occ		fill
+atom_site.occupancy_uncertainty	Occupancy s.u.		
 atom_site.type_symbol	Type		
 atom_site.wyckoff_letter	WP		
 atom_site_aniso	Atomic displacement		arrows-alt
@@ -108,8 +112,11 @@ atom_site_aniso.adp_33@beta	β₃₃		arrows-alt
 atom_site_aniso.id	ID		
 atom_site_moment	Magnetic moments		location-arrow
 atom_site_moment.crystalaxis_x	Mx		
+atom_site_moment.crystalaxis_x_uncertainty	Mx s.u.		
 atom_site_moment.crystalaxis_y	My		
+atom_site_moment.crystalaxis_y_uncertainty	My s.u.		
 atom_site_moment.crystalaxis_z	Mz		
+atom_site_moment.crystalaxis_z_uncertainty	Mz s.u.		
 atom_site_moment.label	Label		
 atom_site_moment.spherical_azimuthal	φ		
 atom_site_moment.spherical_modulus	|M|		
@@ -208,11 +215,17 @@ calculator.type	Calculator
 calculator.type=crysta	crysta		
 cell	Cell		cube
 cell.angle_alpha	α		ruler
+cell.angle_alpha_uncertainty	Alpha s.u.		
 cell.angle_beta	β		ruler
+cell.angle_beta_uncertainty	Beta s.u.		
 cell.angle_gamma	γ		ruler
+cell.angle_gamma_uncertainty	Gamma s.u.		
 cell.length_a	a		ruler
+cell.length_a_uncertainty	a s.u.		
 cell.length_b	b		ruler
+cell.length_b_uncertainty	b s.u.		
 cell.length_c	c		ruler
+cell.length_c_uncertainty	c s.u.		
 change.error	The change was not made		
 chart.findK.addedDialog	Magnetic structures added		
 chart.findK.addedDialog.close	Close		times
@@ -476,6 +489,7 @@ geom_bond.site_symmetry_1	Symmetry 1	Sym 1
 geom_bond.site_symmetry_2	Symmetry 2	Sym 2	
 group.examples	Examples		database
 group.getStarted	Get started		rocket
+group.iso_mode_type	Mode types		wave-square
 group.magnetic_analysis	Magnetic symmetry analysis		magnet
 group.patternUpdates	Pattern updates during a scan		chart-line
 group.performance	Performance		tachometer-alt
@@ -491,6 +505,7 @@ header.component	Component
 header.data_file	Data file		
 header.datablock	Datablock		
 header.dataset	Dataset		
+header.description	Description		
 header.experiment	Experiment		
 header.fit	Fit		
 header.formula	Formula		
@@ -505,6 +520,7 @@ header.licence	Licence
 header.magnetic_cell	Magnetic cell		
 header.max	Max		
 header.min	Min		
+header.mode	Mode		
 header.name	Name		
 header.name_description	Name / description		
 header.net_moment	Net moment		
@@ -513,6 +529,7 @@ header.role	Role
 header.s_u	s.u.		
 header.session	Session		
 header.site	Site		
+header.sites	Sites		
 header.source	Source		
 header.special_point	Special point		
 header.start	Start		
@@ -550,6 +567,15 @@ instrument.setup_wavelength	Wavelength		radiation
 instrument.setup_wavelength@doublet	Wavelength 1		radiation
 instrument.setup_wavelength_2	Wavelength 2		radiation
 instrument.setup_wavelength_2_to_1_ratio	Intensity ratio 2/1		radiation
+irrep	Order parameters		long-arrow-alt-right
+irrep.action	Action		
+irrep.dimension	Dimension		
+irrep.direction	Direction		
+irrep.direction_type	Direction type		
+irrep.id	Irrep		
+irrep.modes_number	Modes		
+irrep.presence	Presence		
+irrep.small_dimension	Small dimension		
 iso_deltamoment	Deltamoments		wave-square
 iso_deltamoment.id	ID		
 iso_deltamoment.label	Component		
@@ -557,10 +583,12 @@ iso_deltamoment.value	Deltamoment
 iso_displacivemode	Displacive modes		wave-square
 iso_displacivemode.id	ID		
 iso_displacivemode.label	Mode		
+iso_displacivemode.uncertainty	Standard uncertainty		
 iso_displacivemode.value	Amplitude		
 iso_magneticmode	Magnetic modes		wave-square
 iso_magneticmode.id	ID		
 iso_magneticmode.label	Mode		
+iso_magneticmode.uncertainty	Standard uncertainty		
 iso_magneticmode.value	Amplitude		
 iso_magneticmodematrix	Mode matrix		wave-square
 iso_magneticmodematrix.col	Column		
@@ -575,6 +603,7 @@ iso_moment.label	Component
 iso_occupancymode	Occupancy modes		wave-square
 iso_occupancymode.id	ID		
 iso_occupancymode.label	Mode		
+iso_occupancymode.uncertainty	Standard uncertainty		
 iso_occupancymode.value	Amplitude		
 iso_rotationalmode	Rotational modes		wave-square
 iso_rotationalmode.id	ID		
@@ -583,10 +612,13 @@ iso_rotationalmode.value	Amplitude
 iso_strainmode	Strain modes		wave-square
 iso_strainmode.id	ID		
 iso_strainmode.label	Mode		
+iso_strainmode.uncertainty	Standard uncertainty		
 iso_strainmode.value	Amplitude		
 joint_fit	Joint-fit weights		link
 joint_fit.weight	Weight		
 kSearch.findK	Find k		search
+k_selection	k selection		long-arrow-alt-right
+k_selection.admits	Admits		
 likes.no	Not really		thumbs-down
 likes.unsure	Not sure		question
 likes.yes	Yes		thumbs-up
@@ -595,6 +627,7 @@ linkedStructure.estimate	Estimate		magic
 linkedStructure.phaseRatiosShared	Share phase ratios		
 linked_structure	Linked structures		link
 linked_structure.enabled	Enabled		
+linked_structure.extinction	Extinction		
 linked_structure.scale	Scale		weight
 linked_structure.structure_id	Structure		
 linked_structure.weight_fraction	Weight fraction		
@@ -893,6 +926,14 @@ space_group_symop_magn_centering.xyz	Operation
 space_group_symop_magn_operation	Magnetic operators		sync-alt
 space_group_symop_magn_operation.id	ID		
 space_group_symop_magn_operation.xyz	Operation		
+special_reflection	Special reflections		shapes
+special_reflection.broad_gauss_sigma_0	Δσ₀²		
+special_reflection.broad_lorentz_gamma_0	Δγ₀		
+special_reflection.calib_d_to_tof_offset	Δ TOF		
+special_reflection.index_h	h		
+special_reflection.index_k	k		
+special_reflection.index_l	l		
+special_reflection.structure_id	Structure		
 structure	Calculation		calculator
 structure.appearance.axes	Axes		
 structure.appearance.bonds	Bonds		
@@ -903,6 +944,8 @@ structure.calc_method	Calculation	Calc.
 structure.calc_method=le_bail	Le Bail		
 structure.calc_method=pawley	Pawley		
 structure.calc_method=rietveld	Rietveld		
+structure.mode_families	Symmetry modes		
+structure.mode_reference	Dormant mode reference		
 structure.view.unavailable	The structure view needs a 3D graphics API, which this display does not provide		
 structure_view	Appearance		palette
 structure_view.adp_probability	Probability		arrows-alt
