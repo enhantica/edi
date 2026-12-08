@@ -162,6 +162,16 @@ SideBarGroup {
                             // nothing.
                             if (index === 1) {
                                 const input = group.project.magneticAnalysisInput(row.index);
+                                if (input.parentChoices.length > 0) {
+                                    const dialog = magneticParentComponent.createObject(Overlay.overlay, {
+                                        project: group.project,
+                                        analysisComponent: magneticPopupComponent,
+                                        childIndex: input.child,
+                                        parentIndexes: input.parentChoices
+                                    }) as AppDialog;
+                                    dialog.open();
+                                    return;
+                                }
                                 const popup = magneticPopupComponent.createObject(Overlay.overlay, {
                                     project: group.project,
                                     structureIndex: input.parent,
@@ -223,6 +233,11 @@ SideBarGroup {
         Component {
             id: magneticPopupComponent
             MagneticPopup {}
+        }
+
+        Component {
+            id: magneticParentComponent
+            MagneticParentDialog {}
         }
 
         Component {

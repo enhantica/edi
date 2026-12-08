@@ -5054,57 +5054,95 @@ QStringList ProjectViewModel::magneticStoredMembers(int index) const {
     return out;
 }
 
+namespace {
+
+QVariantMap magnetic_analysis_input(int parent, const QStringList& members = {}, bool ambiguous = false,
+                                    int child = -1, const QVariantList& parent_choices = {}) {
+    return {{QStringLiteral("parent"), parent},
+            {QStringLiteral("members"), members},
+            {QStringLiteral("ambiguousParent"), ambiguous},
+            {QStringLiteral("child"), child},
+            {QStringLiteral("parentChoices"), parent_choices}};
+}
+
+edi::MagneticParentMatch match_magnetic_parent(const edi::Structure& child, const edi::Structure& parent) {
+    if (&child == &parent) return edi::MagneticParentMatch::None;
+    try {
+        return edi::magnetic_parent_match(child, parent);
+    } catch (const std::invalid_argument&) {
+        return edi::MagneticParentMatch::None;
+    }
+}
+
+QStringList magnetic_members_from(const ProjectViewModel& project, const edi::Structure& child, int parent) {
+    QStringList members;
+    for (const auto& vector : child.magnetic->propagation_vectors) {
+        const QString written = QString::fromStdString(vector.second);
+        const auto arms = project.magneticArms(parent, written);
+        members.push_back(arms.isEmpty() ? written : arms.front());
+    }
+    return members;
+}
+
+}  // namespace
+
 QVariantMap ProjectViewModel::magneticAnalysisInput(int index) const {
+    using edi::MagneticParentMatch;
     const int count = static_cast<int>(project_->structures.size());
-    const auto result = [](int parent, const QStringList& members = {}, bool ambiguous = false) {
-        return QVariantMap{{QStringLiteral("parent"), parent},
-                           {QStringLiteral("members"), members},
-                           {QStringLiteral("ambiguousParent"), ambiguous}};
-    };
-    if (index < 0 || index >= count) return result(-1);
+    if (index < 0 || index >= count) return magnetic_analysis_input(-1);
     const auto structure = [this](int i) -> const edi::Structure& {
         return *project_->structures[static_cast<std::size_t>(i)];
     };
-    const auto matches = [&](int child, int parent) {
-        try {
-            return child != parent &&
-                   edi::magnetic_child_matches_parent(structure(child), structure(parent));
-        } catch (const std::invalid_argument&) {
-            return false;
-        }
-    };
-    const auto members_from = [&](int child, int parent) {
-        QStringList members;
-        for (const auto& vector : structure(child).magnetic->propagation_vectors) {
-            const QString written = QString::fromStdString(vector.second);
-            const auto arms = magneticArms(parent, written);
-            members.push_back(arms.isEmpty() ? written : arms.front());
-        }
-        return members;
+    const auto match = [&](int child, int parent) {
+        return match_magnetic_parent(structure(child), structure(parent));
     };
     if (edi::structure_magnetic(structure(index))) {
         int parent = -1;
+        QVariantList parent_choices;
         for (int i = 0; i < count; ++i) {
-            if (!matches(index, i)) continue;
-            if (parent >= 0) return result(-1, {}, true);
-            parent = i;
+            switch (match(index, i)) {
+            case MagneticParentMatch::Exact:
+                if (parent >= 0) return magnetic_analysis_input(-1, {}, true);
+                parent = i;
+                break;
+            case MagneticParentMatch::Topology:
+                parent_choices.append(i);
+                break;
+            case MagneticParentMatch::None:
+                break;
+            }
         }
-        return parent < 0 ? result(-1) : result(parent, members_from(index, parent));
+        if (parent >= 0) return magnetic_analysis_input(parent, magnetic_members_from(*this, structure(index), parent));
+        return magnetic_analysis_input(-1, {}, false, index, parent_choices);
     }
     const int selected = currentStructureIndex();
-    if (selected >= 0 && selected < count && matches(selected, index)) {
-        return result(index, members_from(selected, index));
+    if (selected >= 0 && selected < count) {
+        const auto selected_match = match(selected, index);
+        if (selected_match == MagneticParentMatch::Exact)
+            return magnetic_analysis_input(index, magnetic_members_from(*this, structure(selected), index));
+        if (selected_match == MagneticParentMatch::Topology)
+            return magnetic_analysis_input(index, {}, false, selected, {index});
     }
     const QStringList stored = magneticStoredMembers(index);
-    if (!stored.isEmpty()) return result(index, stored);
+    if (!stored.isEmpty()) return magnetic_analysis_input(index, stored);
     QStringList inherited;
     for (int i = 0; i < count; ++i) {
-        if (!matches(i, index)) continue;
-        const QStringList candidate = members_from(i, index);
-        if (!inherited.isEmpty() && inherited != candidate) return result(index);
+        if (match(i, index) != MagneticParentMatch::Exact) continue;
+        const QStringList candidate = magnetic_members_from(*this, structure(i), index);
+        if (!inherited.isEmpty() && inherited != candidate) return magnetic_analysis_input(index);
         inherited = candidate;
     }
-    return result(index, inherited);
+    return magnetic_analysis_input(index, inherited);
+}
+
+QVariantMap ProjectViewModel::confirmedMagneticAnalysisInput(int child, int parent) const {
+    const int count = static_cast<int>(project_->structures.size());
+    if (child < 0 || child >= count || parent < 0 || parent >= count) return magnetic_analysis_input(-1);
+    const auto& child_structure = *project_->structures[static_cast<std::size_t>(child)];
+    const auto& parent_structure = *project_->structures[static_cast<std::size_t>(parent)];
+    if (match_magnetic_parent(child_structure, parent_structure) == edi::MagneticParentMatch::None)
+        return magnetic_analysis_input(-1);
+    return magnetic_analysis_input(parent, magnetic_members_from(*this, child_structure, parent));
 }
 
 QStringList ProjectViewModel::magneticArms(int index, const QString& k) const {

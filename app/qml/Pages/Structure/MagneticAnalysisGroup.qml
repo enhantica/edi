@@ -22,7 +22,8 @@ SideBarGroup {
 
     property var analysisInput: ({
             parent: -1,
-            ambiguousParent: false
+            ambiguousParent: false,
+            parentChoices: []
         })
 
     function refreshAnalysisInput() {
@@ -32,7 +33,8 @@ SideBarGroup {
         } else {
             analysisInput = {
                 parent: structure === null ? -1 : index,
-                ambiguousParent: false
+                ambiguousParent: false,
+                parentChoices: []
             };
         }
     }
@@ -69,17 +71,29 @@ SideBarGroup {
             text: {
                 if (group.analysisInput.ambiguousParent)
                     return qsTr("Several Crystal rows match. Choose Magnetic on the Crystal row you want to analyse.");
+                if (group.analysisInput.parentChoices.length > 0)
+                    return qsTr("Choose the Crystal parent to analyse this structure's propagation vectors.");
                 return group.analysisInput.parent >= 0 ? qsTr("Find magnetic space groups of the crystal for the selected propagation vectors.") : qsTr("Load the matching Crystal parent to analyse this magnetic structure.");
             }
         }
         EaElements.SideBarButton {
             objectName: "spaceGroup.magneticAnalysis"
             wide: true  // the row to itself, as the sidebar's other single actions
-            enabled: group.analysisInput.parent >= 0 && group.popupComponent !== null
+            enabled: group.popupComponent !== null && (group.analysisInput.parent >= 0 || group.analysisInput.parentChoices.length > 0)
             fontIcon: "ed:magnetic-form-factors"
-            text: qsTr("Magnetic symmetry analysis…")
+            text: group.analysisInput.parentChoices.length > 0 ? qsTr("Choose Crystal parent…") : qsTr("Magnetic symmetry analysis…")
             onClicked: {
                 const input = group.project.magneticAnalysisInput(group.project.currentStructureIndex);
+                if (input.parentChoices.length > 0) {
+                    const dialog = magneticParentComponent.createObject(Overlay.overlay, {
+                        project: group.project,
+                        analysisComponent: group.popupComponent,
+                        childIndex: input.child,
+                        parentIndexes: input.parentChoices
+                    }) as AppDialog;
+                    dialog.open();
+                    return;
+                }
                 if (input.parent < 0)
                     return;
                 const popup = group.popupComponent.createObject(Overlay.overlay, {
@@ -91,5 +105,10 @@ SideBarGroup {
                 popup.open();
             }
         }
+    }
+
+    Component {
+        id: magneticParentComponent
+        MagneticParentDialog {}
     }
 }
