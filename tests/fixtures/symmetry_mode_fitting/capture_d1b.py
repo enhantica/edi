@@ -11,6 +11,8 @@ from pathlib import Path
 ROOT = Path(__file__).with_name('d1b')
 CASES = ('HoBaCuO-HT_y0modes', 'HoBaCuO-LT_y0modes')
 ACTIVE_FACTORS = ('Rp', 'Rwp', 'Rexp', 'Chi2')
+ALL_INCLUDED = 'RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS'
+HT_UNRESTRAINED = Path('FullProf-8.50/HoBaCuO-HT_y0modes-unrestrained.out')
 
 
 def half_printed_step(token):
@@ -113,8 +115,29 @@ def phase_targets(summary):
     return rows
 
 
-def agreement_targets(summary):
-    section = summary.split('RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS', 1)[1]
+def ht_chi2_target(output, dof):
+    section = output.split(ALL_INCLUDED, 1)[1]
+    headline = re.search(r'R-Factors:[^\n]*Chi2:\s+([\d.]+)', section)
+    conventional = re.search(
+        r'Conventional Rietveld Rp,Rwp,Re and Chi2:[^\n]*\s(\d+\.\d{3,})\s*$',
+        section,
+        re.MULTILINE,
+    )
+    counts = re.search(r'N-P\+C:\s*(\d+)', section)
+    if (
+        'Convergence reached at this CYCLE' not in output
+        or headline is None
+        or conventional is None
+        or counts is None
+        or int(counts[1]) != dof
+    ):
+        msg = 'The HT comparison needs converged FullProf factors at the same dof'
+        raise ValueError(msg)
+    return float(conventional[1]), half_printed_step(headline[1])
+
+
+def agreement_targets(summary, ht_output=None):
+    section = summary.split(ALL_INCLUDED, 1)[1]
     matches = re.search(
         r'Rp:\s+([\d.]+)\s+Rwp:\s+([\d.]+)\s+Rexp:\s+([\d.]+)\s+Chi2:\s+([\d.]+)',
         section,
@@ -123,27 +146,34 @@ def agreement_targets(summary):
     if matches is None or counts is None:
         msg = 'The FullProf summary is missing the all-included factors or degrees of freedom'
         raise ValueError(msg)
-    yield 'agreement.dof', int(counts[1]), 0
+    dof = int(counts[1])
+    yield 'agreement.dof', dof, 0
     for name, value in zip(ACTIVE_FACTORS, matches.groups(), strict=True):
-        yield f'agreement.{name}', float(value), tolerance(value)
+        target, margin = (
+            ht_chi2_target(ht_output, dof)
+            if name == 'Chi2' and ht_output is not None
+            else (float(value), tolerance(value))
+        )
+        yield f'agreement.{name}', target, margin
 
 
 def wanted_table(root, case):
     control = (root / f'Sequential-Modes/{case}.pcr').read_text()
     summary = (root / f'FullProf-8.50/{case}.sum').read_text()
     output = (root / f'FullProf-8.50/{case}.out').read_text()
+    ht_output = (root / HT_UNRESTRAINED).read_text() if case == CASES[0] else None
     rows = [
         f'{key}\t{value:.17g}\t{margin:.17g}\t{int(free)}'
         for key, value, margin, free in mode_targets(control, summary, output)
     ]
     rows += [
         f'{key}\t{value:.17g}\t{margin:.17g}\t-1'
-        for key, value, margin in (*phase_targets(summary), *agreement_targets(summary))
+        for key, value, margin in (*phase_targets(summary), *agreement_targets(summary, ht_output))
     ]
     return '\n'.join(rows) + '\n'
 
 
-def freeze(source, run):
+def freeze(source, run, ht_unrestrained_output):
     for directory in ('Sequential-Modes', 'Data-D1B', 'FullProf-8.50'):
         (ROOT / directory).mkdir(exist_ok=True)
     originals = {}
@@ -168,6 +198,7 @@ def freeze(source, run):
         msg = 'The as-run external reflection file differs from the original hkl2.hkl'
         raise ValueError(msg)
     (ROOT / 'Sequential-Modes/hkl2_1.hkl').write_bytes(reflection)
+    (ROOT / HT_UNRESTRAINED).write_bytes(ht_unrestrained_output.read_bytes())
     for case in CASES:
         for suffix in ('sum', 'out', 'fit.log'):
             name = f'{case}.{suffix}'
@@ -189,5 +220,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source', type=Path)
     parser.add_argument('run', type=Path)
+    parser.add_argument('--ht-unrestrained-output', type=Path, default=ROOT / HT_UNRESTRAINED)
     args = parser.parse_args()
-    freeze(args.source, args.run)
+    freeze(args.source, args.run, args.ht_unrestrained_output)
