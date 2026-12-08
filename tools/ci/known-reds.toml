@@ -9,20 +9,6 @@ reason = "The scan chart fails its axis, interpolation or reload check."
 expires = 2026-12-13
 
 [[test]]
-nodeid = "tests/integration/app/test_structure_toolbar.py::test_structure_toolbar_saved_state[off]"
-platforms = ["Linux", "macOS"]
-owner = "slot B"
-reason = "The Structure toolbar fails its saved visibility check."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/integration/app/test_structure_toolbar.py::test_structure_toolbar_saved_state[on]"
-platforms = ["Linux", "macOS"]
-owner = "slot B"
-reason = "The Structure toolbar fails its saved visibility check."
-expires = 2026-12-13
-
-[[test]]
 nodeid = "tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[find_k_table_analyse_add_stays_on_pattern]"
 platforms = ["Linux"]
 owner = "slot B"
@@ -48,13 +34,6 @@ nodeid = "tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_wor
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The magnetic workflow fails its native case or bounded completion check."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/system/app/test_ui_responsiveness.py::test_actual_watchdog_and_blocking_control[e58-pattern]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The native trace fails the responsiveness event or state checks."
 expires = 2026-12-13
 
 [[test]]
