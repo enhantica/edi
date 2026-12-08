@@ -87,6 +87,43 @@ def _range_transport(url: str, first: int, last: int) -> tuple[bytes | None, int
         return None, 0, '', f'{url}: {problem}', False
 
 
+def _copy_bounded(source: object, path: str, limit: int) -> int | None:
+    """Copy ``source`` to ``path`` a MiB at a time; ``None`` once it passes ``limit`` bytes."""
+    written = 0
+    with _Path(path).open('wb') as out:
+        while piece := source.read(1 << 20):
+            written += len(piece)
+            if written > limit:
+                return None
+            out.write(piece)
+    return written
+
+
+def _file_transport(url: str, path: str, limit: int) -> tuple[int | None, str, bool]:
+    """Write the file at ``url`` to ``path`` as it arrives, for a whole read of a large file.
+
+    Answers how many bytes were written, or none, why not and whether it was an outage. A body
+    longer than ``limit`` bytes, the size its link records, stops the transfer.
+    """
+    web = url.startswith(('http://', 'https://'))
+    try:
+        with (
+            _request.urlopen(url, timeout=60)  # noqa: S310 - http(s) only
+            if web
+            else _Path(url.removeprefix('file://')).open('rb')
+        ) as source:
+            written = _copy_bounded(source, path, limit)
+    except _error.HTTPError as problem:
+        return None, f'{url} answered {problem.code}', problem.code >= 500
+    except (_error.URLError, TimeoutError, ConnectionError, FileNotFoundError) as problem:
+        return None, f'{url}: {problem}', True
+    except (OSError, ValueError) as problem:
+        return None, f'{url}: {problem}', False
+    if written is None:
+        return None, f'{url} is longer than the {limit} bytes its link records', False
+    return written, '', False
+
+
 def _reached(call: object, *args: object, **kwargs: object) -> object:
     """Run a core read, turning 'no location could be reached' into ConnectionError."""
     try:
@@ -113,7 +150,7 @@ def _fill_linked(project: object) -> None:
     given = _os.environ.get('EDI_COLLECTION')
     sources = [given] if given else list(DEFAULT_SOURCES)
     try:
-        _fill_linked_data(project, sources, _transport, _range_transport)
+        _fill_linked_data(project, sources, _transport, _range_transport, _file_transport)
     except RuntimeError as problem:
         raise LinkedDataUnavailableError(str(problem)) from None
 

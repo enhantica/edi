@@ -111,7 +111,7 @@ void fit(const std::string& source, const std::string& output, bool dry,
     // stays served while `prepared` lives, through the fit.
     const edi::online::PreparedData prepared = edi::online::fill_linked_data(
         project, edi::online::sources_for("", "EDI_COLLECTION", edi::online::default_collection_sources()),
-        edi_cli::fetch, edi_cli::fetch_range);
+        edi_cli::fetch, edi_cli::fetch_range, edi_cli::fetch_to_file);
     for (const std::string& warning : prepared.warnings) std::cerr << "edi fit: " << warning << '\n';
     const bool from_archive = project.path.empty();
     if (from_archive && output.empty() && !dry) {

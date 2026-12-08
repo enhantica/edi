@@ -3,6 +3,10 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <limits>
 #include <string>
 
 #if defined(_WIN32)
@@ -16,6 +20,9 @@ namespace edi_cli {
 namespace {
 
 bool is_web(const std::string& url) { return url.rfind("http://", 0) == 0 || url.rfind("https://", 0) == 0; }
+
+// Where a body goes as it arrives, in place of memory; false stops the transfer.
+using Sink = std::function<bool(const char* data, std::size_t size)>;
 
 edi::online::Reply answered(long status, std::string bytes, const std::string& url) {
     if (status >= 200 && status < 300) return {true, std::move(bytes), {}, false};
@@ -46,7 +53,7 @@ edi::online::Reply failed(const std::string& url) {
 
 // One GET; with `range` set, only those bytes are asked and the answer's `Content-Range` is kept.
 edi::online::Reply web(const std::string& url, const std::string& range = {}, std::string* content_range = nullptr,
-                       long* answered_status = nullptr) {
+                       long* answered_status = nullptr, const Sink* sink = nullptr) {
     const std::wstring address = wide(url);
     URL_COMPONENTS parts{};
     parts.dwStructSize = sizeof(parts);
@@ -86,6 +93,7 @@ edi::online::Reply web(const std::string& url, const std::string& range = {}, st
             for (DWORD i = 0; i < length / sizeof(wchar_t); ++i) content_range->push_back(static_cast<char>(text[i]));
     }
     std::string bytes;
+    const bool streamed = sink != nullptr && status >= 200 && status < 300;
     for (;;) {
         DWORD available = 0;
         if (!WinHttpQueryDataAvailable(request.value, &available)) return failed(url);
@@ -95,6 +103,10 @@ edi::online::Reply web(const std::string& url, const std::string& range = {}, st
         DWORD read = 0;
         if (!WinHttpReadData(request.value, bytes.data() + start, available, &read)) return failed(url);
         bytes.resize(start + read);
+        if (streamed) {
+            if (!(*sink)(bytes.data(), bytes.size())) return {false, {}, url + ": the transfer was stopped", false};
+            bytes.clear();
+        }
     }
     return answered(static_cast<long>(status), std::move(bytes), url);
 }
@@ -118,7 +130,8 @@ struct Curl {
 
 constexpr int kUrl = 10002, kWriteFunction = 20011, kWriteData = 10001, kFollowLocation = 52, kConnectTimeout = 78,
               kTimeout = 13, kNoSignal = 99, kUserAgent = 10018, kResponseCode = 0x200002, kRange = 10007,
-              kHeaderFunction = 20079, kHeaderData = 10029, kWriteError = 23;
+              kHeaderFunction = 20079, kHeaderData = 10029, kWriteError = 23, kLowSpeedLimit = 19,
+              kLowSpeedTime = 20;
 
 template <typename Function>
 bool symbol(void* library, const char* name, Function& target) {
@@ -161,10 +174,24 @@ struct Body {
     std::string bytes;
     std::size_t limit = 0;
     bool cut = false;
+    const Sink* sink = nullptr;
+    bool stopped = false;
+    const Curl* curl = nullptr;
+    void* handle = nullptr;
 };
 
 std::size_t collect(char* data, std::size_t size, std::size_t count, void* target) {
     auto* body = static_cast<Body*>(target);
+    if (body->sink != nullptr) {
+        long status = 0;
+        body->curl->easy_getinfo(body->handle, kResponseCode, &status);
+        // An error page is kept in memory: its status decides the answer.
+        if (status >= 200 && status < 300) {
+            if ((*body->sink)(data, size * count)) return size * count;
+            body->stopped = true;
+            return 0;  // stops the transfer
+        }
+    }
     body->bytes.append(data, size * count);
     if (body->limit != 0 && body->bytes.size() > body->limit) {
         body->cut = true;
@@ -191,7 +218,7 @@ std::size_t header(char* data, std::size_t size, std::size_t count, void* target
 
 // One GET; with `range` set, only those bytes are asked and the answer's `Content-Range` is kept.
 edi::online::Reply web(const std::string& url, const std::string& range = {}, std::string* content_range = nullptr,
-                       long* answered_status = nullptr) {
+                       long* answered_status = nullptr, const Sink* sink = nullptr) {
     const Curl* c = curl();
     if (c == nullptr) {
         std::string why;
@@ -201,6 +228,9 @@ edi::online::Reply web(const std::string& url, const std::string& range = {}, st
     void* handle = c->easy_init();
     if (handle == nullptr) return {false, {}, url + ": libcurl could not start a transfer", true};
     Body body;
+    body.sink = sink;
+    body.curl = c;
+    body.handle = handle;
     std::string seen_range;
     c->easy_setopt(handle, kUrl, url.c_str());
     c->easy_setopt(handle, kWriteFunction, &collect);
@@ -214,11 +244,22 @@ edi::online::Reply web(const std::string& url, const std::string& range = {}, st
     }
     c->easy_setopt(handle, kFollowLocation, 1L);
     c->easy_setopt(handle, kConnectTimeout, 30L);
-    c->easy_setopt(handle, kTimeout, 300L);
+    if (sink != nullptr) {
+        // A whole large file may take long: only a transfer that stalls for a minute fails.
+        c->easy_setopt(handle, kTimeout, 0L);
+        c->easy_setopt(handle, kLowSpeedLimit, 1L);
+        c->easy_setopt(handle, kLowSpeedTime, 60L);
+    } else {
+        c->easy_setopt(handle, kTimeout, 300L);
+    }
     c->easy_setopt(handle, kNoSignal, 1L);
     c->easy_setopt(handle, kUserAgent, "edi");
     int code = c->easy_perform(handle);
     if (code == kWriteError && body.cut) code = 0;  // the answer was longer than the range: kept, cut short
+    if (code == kWriteError && body.stopped) {
+        c->easy_cleanup(handle);
+        return {false, {}, url + ": the transfer was stopped", false};
+    }
     long status = 0;
     if (code == 0) c->easy_getinfo(handle, kResponseCode, &status);
     c->easy_cleanup(handle);
@@ -247,6 +288,39 @@ bool web_ready(std::string& why) {
 
 edi::online::Reply fetch(const std::string& url) {
     return is_web(url) ? web(url) : edi::online::read_local(url);
+}
+
+edi::online::FileReply fetch_to_file(const std::string& url, const std::string& path, std::uint64_t limit) {
+    if (!is_web(url)) return edi::online::file_transport_of(&edi::online::read_local)(url, path, limit);
+    edi::online::FileReply answer;
+    std::ofstream out(std::filesystem::path(path), std::ios::binary | std::ios::trunc);
+    if (!out) {
+        answer.error = path + " could not be written";
+        return answer;
+    }
+    bool too_long = false;
+    const Sink sink = [&](const char* data, std::size_t size) {
+        if (size > limit - answer.bytes) {
+            too_long = true;
+            return false;
+        }
+        out.write(data, static_cast<std::streamsize>(size));
+        answer.bytes += size;
+        return static_cast<bool>(out);
+    };
+    const edi::online::Reply reply = web(url, {}, nullptr, nullptr, &sink);
+    out.close();
+    if (too_long) {
+        answer.error = url + " is longer than the " + std::to_string(limit) + " bytes its link records";
+    } else if (!out) {
+        answer.error = path + " could not be written";
+    } else if (!reply.ok) {
+        answer.error = reply.error;
+        answer.outage = reply.outage;
+    } else {
+        answer.ok = true;
+    }
+    return answer;
 }
 
 bool web_available(std::string& why) { return web_ready(why); }

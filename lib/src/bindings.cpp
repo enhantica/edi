@@ -2842,13 +2842,13 @@ NB_MODULE(_edi, m) {
                                                       python_transport(transport)));
     }, "sources"_a, "text"_a, "name"_a, "kind"_a, "format"_a, "destination"_a, "overwrite"_a, "transport"_a);
     m.def("_fill_linked_data", [python_transport](edi::Project& project, const std::vector<std::string>& sources,
-                                                  const nb::callable& transport, const nb::object& ranges) {
-        edi::online::RangeTransport range_transport;
-        if (!ranges.is_none()) {
-            // The block reader keeps this callable after the call returns and calls it from the fit, which runs
-            // with the GIL released, so it takes the GIL itself. It is let go under the GIL too, or left alone once
-            // Python has shut down (the reader's registry outlives the interpreter).
-            const std::shared_ptr<nb::object> held(new nb::object(ranges), [](nb::object* object) {
+                                                  const nb::callable& transport, const nb::object& ranges,
+                                                  const nb::object& to_file) {
+        // A callable the core keeps after the call returns and calls from the fit, which runs with the GIL released:
+        // it is let go under the GIL too, or left alone once Python has shut down (the reader's registry outlives the
+        // interpreter).
+        const auto keep = [](const nb::object& callable) {
+            return std::shared_ptr<nb::object>(new nb::object(callable), [](nb::object* object) {
                 if (Py_IsInitialized() == 0) {
                     object->release();
                 } else {
@@ -2857,6 +2857,32 @@ NB_MODULE(_edi, m) {
                 }
                 delete object;
             });
+        };
+        edi::online::FileTransport file_transport;
+        if (!to_file.is_none()) {
+            file_transport = [held = keep(to_file)](const std::string& url, const std::string& path, std::uint64_t limit) {
+                const nb::gil_scoped_acquire gil;
+                edi::online::FileReply reply;
+                try {
+                    const nb::tuple answer = nb::cast<nb::tuple>((*held)(url, path, limit));
+                    if (answer[0].is_none()) {
+                        reply.error = nb::cast<std::string>(answer[1]);
+                        reply.outage = nb::cast<bool>(answer[2]);
+                    } else {
+                        reply.ok = true;
+                        reply.bytes = nb::cast<std::uint64_t>(answer[0]);
+                    }
+                } catch (const std::exception& error) {  // a Python error stays on this side of the GIL
+                    reply = {};
+                    reply.error = error.what();
+                }
+                return reply;
+            };
+        }
+        edi::online::RangeTransport range_transport;
+        if (!ranges.is_none()) {
+            // Kept by the block reader, so it takes the GIL itself.
+            const std::shared_ptr<nb::object> held = keep(ranges);
             range_transport = [held](const std::string& url, std::uint64_t first, std::uint64_t last) {
                 const nb::gil_scoped_acquire gil;
                 edi::online::RangeReply reply;
@@ -2882,11 +2908,11 @@ NB_MODULE(_edi, m) {
         // A series read in blocks stays served for this project until its next fill or until the project goes (the
         // project holds the serving), so the fit that follows reads its points and a closed project serves nothing.
         edi::online::PreparedData prepared =
-            edi::online::fill_linked_data(project, sources, python_transport(transport), range_transport);
+            edi::online::fill_linked_data(project, sources, python_transport(transport), range_transport, file_transport);
         project.linked_series_hold = std::move(prepared.serving);
         for (const std::string& warning : prepared.warnings)
             nb::module_::import_("warnings").attr("warn")(warning, nb::module_::import_("builtins").attr("UserWarning"));
-    }, "project"_a, "sources"_a, "transport"_a, "ranges"_a = nb::none());
+    }, "project"_a, "sources"_a, "transport"_a, "ranges"_a = nb::none(), "to_file"_a = nb::none());
     m.def("_sha256_hex", [](const nb::bytes& bytes) { return edi::online::sha256_hex(std::string_view(bytes.c_str(), bytes.size())); },
           "bytes"_a);
     m.def("_descent_ids", [] { return edi::descent_ids(); },

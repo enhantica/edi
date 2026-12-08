@@ -459,6 +459,32 @@ std::vector<std::string> sources_for(const std::string& source, const char* vari
     return defaults;
 }
 
+FileTransport file_transport_of(Transport transport) {
+    return [transport = std::move(transport)](const std::string& url, const std::string& path, std::uint64_t limit) {
+        FileReply answer;
+        Reply reply = transport(url);
+        if (!reply.ok) {
+            answer.error = std::move(reply.error);
+            answer.outage = reply.outage;
+            return answer;
+        }
+        if (reply.bytes.size() > limit) {
+            answer.error = url + " is longer than the " + std::to_string(limit) + " bytes its link records";
+            return answer;
+        }
+        std::ofstream out(std::filesystem::path(path), std::ios::binary | std::ios::trunc);
+        out.write(reply.bytes.data(), static_cast<std::streamsize>(reply.bytes.size()));
+        out.close();
+        if (!out) {
+            answer.error = path + " could not be written";
+            return answer;
+        }
+        answer.ok = true;
+        answer.bytes = reply.bytes.size();
+        return answer;
+    };
+}
+
 Reply read_local(const std::string& url) {
     const std::string path = url.rfind("file://", 0) == 0 ? url.substr(7) : url;
     std::error_code ec;

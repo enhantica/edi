@@ -5,6 +5,7 @@
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
+#include <QEventLoop>
 #include <QFile>
 #include <QLoggingCategory>
 #include <QNetworkAccessManager>
@@ -38,6 +39,76 @@ bool unreachable_error(QNetworkReply::NetworkError error, int status) {
 }
 
 }  // namespace
+
+#ifndef Q_OS_WASM
+edi::online::FileReply download_to_file(const std::string& url, const std::string& path, std::uint64_t limit) {
+    edi::online::FileReply answer;
+    QFile out(QString::fromStdString(path));
+    if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        answer.error = path + " could not be written";
+        return answer;
+    }
+    const QUrl address(QString::fromStdString(url));
+    bool too_long = false;
+    bool unwritten = false;
+    // Appends what arrived, as long as it stays within the limit.
+    const auto take = [&](const QByteArray& piece) {
+        if (static_cast<std::uint64_t>(piece.size()) > limit - answer.bytes) {
+            too_long = true;
+            return false;
+        }
+        if (out.write(piece) != piece.size()) {
+            unwritten = true;
+            return false;
+        }
+        answer.bytes += static_cast<std::uint64_t>(piece.size());
+        return true;
+    };
+    if (!address.isValid() || !address.scheme().startsWith(QLatin1String("http"))) {
+        QFile source(address.isLocalFile() ? address.toLocalFile() : QString::fromStdString(url));
+        if (!source.open(QIODevice::ReadOnly)) {
+            answer.error = url + ": " + source.errorString().toStdString();
+            answer.outage = !source.exists();
+            return answer;
+        }
+        while (!source.atEnd())
+            if (!take(source.read(1 << 20))) break;
+    } else {
+        // This worker thread's own manager and loop: the GUI thread is never involved, and nothing is held in memory.
+        QNetworkProxyFactory::setUseSystemConfiguration(true);
+        QNetworkAccessManager manager;
+        QNetworkRequest request(address);
+        request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+        request.setTransferTimeout(60000);  // only a transfer that stalls for a minute fails
+        const std::unique_ptr<QNetworkReply> reply(manager.get(request));
+        const auto drain = [&] {
+            const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            if (status < 200 || status >= 300) return;  // an error page: its status decides the answer
+            if (!take(reply->readAll())) reply->abort();
+        };
+        QEventLoop loop;
+        QObject::connect(reply.get(), &QNetworkReply::readyRead, &loop, drain);
+        QObject::connect(reply.get(), &QNetworkReply::finished, &loop, &QEventLoop::quit);
+        if (!reply->isFinished()) loop.exec();
+        if (!too_long && !unwritten) drain();
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (!too_long && !unwritten && (reply->error() != QNetworkReply::NoError || status < 200 || status >= 300)) {
+            answer.error = url + ": " + reply->errorString().toStdString();
+            answer.outage = unreachable_error(reply->error(), status);
+            return answer;
+        }
+    }
+    out.close();
+    if (too_long) {
+        answer.error = url + " is longer than the " + std::to_string(limit) + " bytes its link records";
+    } else if (unwritten || out.error() != QFileDevice::NoError) {
+        answer.error = path + " could not be written";
+    } else {
+        answer.ok = true;
+    }
+    return answer;
+}
+#endif
 
 // The check is the core's (ADR-0075); the app keeps its translated wording for each kind of mismatch.
 QString content_problem(const QByteArray& bytes, long long expected_bytes, const QString& sha256, const QString& name) {

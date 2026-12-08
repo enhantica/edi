@@ -27,10 +27,11 @@ namespace edi::online {
 /// without such links. Throws Unreachable naming the files no location could serve, std::invalid_argument for a
 /// file that does not match its link. A web-linked HDF5 series with a block table (`blocks_digest`) is read block by
 /// block through `ranges` when the host serves ranges, each block checked against the table, and otherwise
-/// downloaded whole (I7).
+/// downloaded whole (I7). A web-linked file read whole is written to the cache as it arrives through `to_file`, or
+/// through `transport` in memory when none is given.
 struct PreparedData;
 PreparedData fill_linked_data(Project& project, const std::vector<std::string>& sources, const Transport& transport,
-                              const RangeTransport& ranges = {});
+                              const RangeTransport& ranges = {}, const FileTransport& to_file = {});
 
 /// Where a collection entry's bytes come from: each interface reads collections its own way (the app also from its
 /// bundled examples), and everything after the bytes arrive is prepare_linked_data's. `file` gives the one file of
@@ -70,9 +71,10 @@ struct PreparedData {
 /// checks what the cache holds against the project's links, whether or not the experiment already holds its data,
 /// fetches what is missing or no longer matches (by range for a series with a block table), keeps it in the cache,
 /// and prepares it (each experiment's data, the scan's folder, the series' template). `files` reads the collections,
-/// `transport` web addresses, `ranges` byte ranges. Throws as fill_linked_data does.
+/// `transport` web addresses, `ranges` byte ranges, `to_file` a web address's whole file straight to the cache (by
+/// default `transport`, in memory). Throws as fill_linked_data does.
 PreparedData prepare_linked_data(Project& project, const CollectionReader& files, const Transport& transport,
-                                 const RangeTransport& ranges = {});
+                                 const RangeTransport& ranges = {}, const FileTransport& to_file = {});
 
 /// A web-linked HDF5 series served block by block from its sparse copy in the cache (I7): `path` to read it at, and
 /// `no_ranges`, set once the host answers a range request with anything but that range, after which the caller reads
@@ -87,12 +89,12 @@ struct ServedSeries {
 /// `name`, given the text of its block table: each block a read needs comes from the copy while it matches the table,
 /// else through `ranges` from `url` (its web address, or its collection file's), checked against the table before
 /// HDF5 sees it and written back into the copy. Once the host answers a range request with anything but that range,
-/// the file is read whole through `transport` instead, checked against the link's size and digest and written into
-/// the copy, which then serves every block: a fit that has started goes on. Nothing when the table does not belong
+/// the file is read whole through `to_file` instead, written to a staging file, checked against the link's size and
+/// digest and copied into the copy, which then serves every block: a fit that has started goes on. Nothing when the table does not belong
 /// to the link. The serving lasts while the answer's `serving` lives.
 std::optional<ServedSeries> serve_series_blocks(const BraggPdExperiment& experiment, const std::string& name,
                                                 const std::string& url, const std::string& text,
-                                                const RangeTransport& ranges, const Transport& transport);
+                                                const RangeTransport& ranges, const FileTransport& to_file);
 
 /// Download of a series read in blocks: fetches every block of `path` it does not hold yet through `serving` (its
 /// registration, from the experiment's link), from block `*next` on, keeping `*next` at the block it got to so a

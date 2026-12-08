@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -52,7 +53,7 @@ std::string whole_file(const std::string& path) {
 
 std::optional<ServedSeries> serve_series_blocks(const BraggPdExperiment& experiment, const std::string& name,
                                                 const std::string& url, const std::string& text,
-                                                const RangeTransport& ranges, const Transport& transport) {
+                                                const RangeTransport& ranges, const FileTransport& to_file) {
     if (!block_table_problem(text, data_link(experiment)).empty()) return std::nullopt;
     const std::string& digest = experiment.data_digest;
     auto table = std::make_shared<const BlockTable>(parse_block_table(text));
@@ -60,31 +61,55 @@ std::optional<ServedSeries> serve_series_blocks(const BraggPdExperiment& experim
     // Set when the host answers a range request with anything but that range: the file is then read whole.
     auto no_ranges = std::make_shared<bool>(false);
     nexus::Serving serving = nexus::serve_blocks(copy, table->bytes, table->block,
-                        [copy, table, no_ranges, ranges, transport, url,
+                        [copy, table, no_ranges, ranges, to_file, url, digest, name,
                          who = experiment.name](std::uint64_t index) -> std::string {
         if (index >= table->blocks.size()) throw std::invalid_argument(url + ": block " + std::to_string(index) + " is past the file");
         const BlockRange asked{index, index * table->block, std::min(index * table->block + table->block, table->bytes) - 1};
         const std::uint64_t count = asked.last - asked.first + 1;
         std::string bytes = file_bytes(copy, asked.first, count);
         if (bytes.size() == count && sha256_hex(bytes) == table->blocks[index]) return bytes;
-        // No ranges from this host (now, or at any block later than the first): the file whole, once, checked
-        // against the link before any of it is used, fills the copy, which serves every block after it.
+        // No ranges from this host (now, or at any block later than the first): the file whole, once, written to a
+        // staging file as it arrives (never more than the link's size) and checked against the link before any of it
+        // is used, fills the copy, which serves every block after it.
         const auto whole = [&](const std::string& why) -> std::string {
             *no_ranges = true;
-            if (!transport) throw std::invalid_argument(url + " " + why + ", and it cannot be read whole here");
-            const Reply reply = transport(url);
+            if (!to_file) throw std::invalid_argument(url + " " + why + ", and it cannot be read whole here");
+            const std::string staged = staging_file(digest, name);
+            const auto drop = [&staged] {
+                std::error_code ignored;
+                std::filesystem::remove(staged, ignored);
+            };
+            const FileReply reply = to_file(url, staged, table->bytes);
             if (!reply.ok) {
+                drop();
                 if (reply.outage) throw Unreachable(reply.error);
                 throw std::invalid_argument(url + ": " + reply.error);
             }
-            if (reply.bytes.size() != table->bytes || sha256_hex(reply.bytes) != table->digest)
+            if (reply.bytes != table->bytes || file_sha256(staged) != table->digest) {
+                drop();
                 throw std::invalid_argument("experiment '" + who + "': " + url +
                                             " does not match the SHA-256 checksum the project saved");
-            std::fstream out(copy, std::ios::binary | std::ios::in | std::ios::out);
-            out.write(reply.bytes.data(), static_cast<std::streamsize>(reply.bytes.size()));
-            out.flush();
-            if (!out) throw std::invalid_argument(copy + " could not be written");
-            return reply.bytes.substr(asked.first, count);
+            }
+            // Into the copy itself, a block at a time, so the file the reader has open is the one that fills.
+            {
+                std::ifstream in(staged, std::ios::binary);
+                std::fstream out(copy, std::ios::binary | std::ios::in | std::ios::out);
+                std::string piece(static_cast<std::size_t>(table->block), '\0');
+                while (in && out) {
+                    in.read(piece.data(), static_cast<std::streamsize>(piece.size()));
+                    out.write(piece.data(), in.gcount());
+                }
+                out.flush();
+                const bool written = static_cast<bool>(out) && in.eof();
+                if (!written) {
+                    drop();
+                    throw std::invalid_argument(copy + " could not be written");
+                }
+            }
+            drop();
+            std::string block = file_bytes(copy, asked.first, count);
+            if (block.size() != count) throw std::invalid_argument(copy + " could not be read");
+            return block;
         };
         if (!ranges) return whole("is read whole: no range reader was given");
         const RangeReply answer = ranges(url, asked.first, asked.last);
@@ -123,7 +148,7 @@ namespace {
 // Nothing, so the caller reads the file whole, when no table matches or the host does not serve the first range asked.
 std::optional<ServedSeries> read_blocks(const BraggPdExperiment& experiment, const std::string& name,
                                         const std::string& url, const Transport& transport,
-                                        const RangeTransport& ranges) {
+                                        const RangeTransport& ranges, const FileTransport& to_file) {
     const std::string& digest = experiment.data_digest;
     const std::string table_name = name + ".blocks";
     std::string text;
@@ -147,7 +172,7 @@ std::optional<ServedSeries> read_blocks(const BraggPdExperiment& experiment, con
     }
     if (!block_table_problem(text, data_link(experiment)).empty()) return std::nullopt;
     if (!saved && !cached) publish_file(digest, table_name, experiment.data_blocks_digest, text);
-    std::optional<ServedSeries> served = serve_series_blocks(experiment, name, url, text, ranges, transport);
+    std::optional<ServedSeries> served = serve_series_blocks(experiment, name, url, text, ranges, to_file);
     if (!served) return std::nullopt;
     try {
         const nexus::ServingScope pin(served->path, served->id);
@@ -334,12 +359,13 @@ CollectionReader collection_reader(const std::vector<std::string>& sources, cons
 }
 
 PreparedData fill_linked_data(Project& project, const std::vector<std::string>& sources, const Transport& transport,
-                              const RangeTransport& ranges) {
-    return prepare_linked_data(project, collection_reader(sources, transport), transport, ranges);
+                              const RangeTransport& ranges, const FileTransport& to_file) {
+    return prepare_linked_data(project, collection_reader(sources, transport), transport, ranges, to_file);
 }
 
 PreparedData prepare_linked_data(Project& project, const CollectionReader& files, const Transport& transport,
-                                 const RangeTransport& ranges) {
+                                 const RangeTransport& ranges, const FileTransport& streamed) {
+    const FileTransport to_file = streamed ? streamed : file_transport_of(transport);
     // Once this read is done, however it ends, the cache is held to its limit; this project's entries stay.
     struct HoldCache {
         const Project& project;
@@ -406,7 +432,7 @@ PreparedData prepare_linked_data(Project& project, const CollectionReader& files
         }
         if (!range_url.empty()) {
             try {
-                if (std::optional<ServedSeries> served = read_blocks(experiment, name, range_url, transport, ranges)) {
+                if (std::optional<ServedSeries> served = read_blocks(experiment, name, range_url, transport, ranges, to_file)) {
                     path = served->path;
                     prepared.served = true;
                     prepared.serving = served->serving;
@@ -417,12 +443,38 @@ PreparedData prepare_linked_data(Project& project, const CollectionReader& files
                 continue;
             }
         }
+        if (!path && web) {
+            // Written to a staging file as it arrives, never more than the link's size, and published only once its
+            // digest matches.
+            const std::string staged = staging_file(experiment.data_digest, name);
+            const std::uint64_t limit = experiment.data_bytes.value_or(std::numeric_limits<std::uint64_t>::max());
+            const FileReply got = to_file(experiment.data_url, staged, limit);
+            const auto drop = [&staged] {
+                std::error_code ignored;
+                std::filesystem::remove(staged, ignored);
+            };
+            if (!got.ok) {
+                drop();
+                if (!got.outage) throw std::invalid_argument("experiment '" + experiment.name + "': " + what + ": " + got.error);
+                note(what + ": " + (held_before ? std::string(kDamaged) : std::string()) + got.error);
+                continue;
+            }
+            const std::string mismatch = "experiment '" + experiment.name + "': the data at " + what +
+                                         " no longer matches the SHA-256 checksum the project saved";
+            if (experiment.data_bytes && got.bytes != *experiment.data_bytes) {
+                drop();
+                throw std::invalid_argument(mismatch);
+            }
+            try {
+                path = publish_staged(experiment.data_digest, name, experiment.data_digest, staged);
+            } catch (const std::invalid_argument&) {
+                throw std::invalid_argument(mismatch);  // publish_staged has deleted it
+            }
+        }
         if (!path) {
             Reply reply;
             std::string keep = name;
-            if (web) {
-                reply = transport(experiment.data_url);
-            } else {
+            {
                 CollectionFile file;
                 try {
                     file = files.file(experiment.collection_id, experiment.data_file);

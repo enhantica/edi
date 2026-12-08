@@ -2898,7 +2898,12 @@ void ProjectViewModel::prepareLinkedData(const std::function<void(const QString&
                 if (gui && fetcher) fetcher->setWaitable(false);
             });
             try {
-                prepared = edi::online::prepare_linked_data(*copy, reader, transport, ranges);
+#ifdef Q_OS_WASM
+                const edi::online::FileTransport to_file;  // in memory, within the browser's bound
+#else
+                const edi::online::FileTransport to_file = &edi_app::download_to_file;  // on this worker thread
+#endif
+                prepared = edi::online::prepare_linked_data(*copy, reader, transport, ranges, to_file);
             } catch (const RangePending&) {
                 pending = true;
             } catch (const edi::online::Unreachable& problem) {

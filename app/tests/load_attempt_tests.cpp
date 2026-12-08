@@ -55,6 +55,11 @@ class RangeServer : public QObject {
     }
     QString url(const QString& name) const { return QStringLiteral("http://127.0.0.1:%1/%2").arg(server_.serverPort()).arg(name); }
     QStringList requests;
+    // How many range requests are answered with the range; after that (0 at once) they get the whole file with 200, a
+    // host that stops serving ranges. Negative: every one.
+    int ranges_left = -1;
+    // Whether a plain GET gets the whole file (else 404).
+    bool serves_whole = false;
 
    private:
     void answer(QTcpSocket* socket) {
@@ -67,7 +72,12 @@ class RangeServer : public QObject {
             if (line.toLower().startsWith("range:")) range = line.mid(6).trimmed();
         requests.append(QString::fromLatin1(lines.value(0).trimmed() + (range.isEmpty() ? "" : " " + range)));
         QByteArray reply;
-        if (range.startsWith("bytes=")) {
+        const bool ranged = range.startsWith("bytes=") && ranges_left != 0;
+        if (ranged && ranges_left > 0) --ranges_left;
+        if (!ranged && (serves_whole || range.startsWith("bytes="))) {
+            reply = "HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(data_.size()) +
+                    "\r\nConnection: close\r\n\r\n" + data_;
+        } else if (ranged) {
             const QList<QByteArray> ends = range.mid(6).split('-');
             const qsizetype first = ends.value(0).toLongLong();
             const qsizetype last = qMin(ends.value(1).toLongLong(), data_.size() - 1);
@@ -579,6 +589,54 @@ private slots:
                             QDirIterator::Subdirectories);
         QVERIFY2(copies.hasNext(), "the series is not in the saved project");
         QCOMPARE(bytes(copies.next()), bytes(series));
+    }
+
+    // A host that answers range requests with the whole file (ADR-0130 §5): on a machine whose cache holds nothing of
+    // the series, the read goes on through one plain download, written to the cache as it arrives on the worker and
+    // checked against the link. (The fixture is one block, so the refusal comes at the first.)
+    void webSeriesReadsWholeWhenRangesAreRefused() {
+        QTemporaryDir cache;
+        QTemporaryDir root;
+        QVERIFY(cache.isValid() && root.isValid());
+        edi::online::set_cache_root(cache.path().toStdString());
+        const auto reset = qScopeGuard([] { edi::online::set_cache_root({}); });
+        const QString series = QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/series.h5");
+        RangeServer host(bytes(series));
+
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+        const QString linked = root.filePath(QStringLiteral("linked"));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(linked), false, false), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        CollectionOrigin origin;
+        origin.url = host.url(QStringLiteral("series.h5"));
+        QVERIFY2(wait_for_load(*project, project->loadDatasets(project->experimentModels().constFirst(),
+                                                               {QUrl::fromLocalFile(series)}, true, false, {origin})),
+                 qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        session.closeProject();
+        QVERIFY(QDir(cache.path()).removeRecursively());
+
+        host.ranges_left = 0;
+        host.serves_whole = true;
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(linked)), qPrintable(session.lastError()));
+        project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        bool fetched = false;
+        QString fetch_error;
+        project->fetchCollectionData([&](const QString& error) {
+            fetch_error = error;
+            fetched = true;
+        });
+        QTRY_VERIFY_WITH_TIMEOUT(fetched, 30000);
+        QVERIFY2(fetch_error.isEmpty(), qPrintable(fetch_error));
+        const edi::BraggPdExperiment* read = edi::hdf5_series_experiment(project->project());
+        QVERIFY(read && edi::holds_measured_data(*read));
+        QVERIFY2(host.requests.contains(QStringLiteral("GET /series.h5 HTTP/1.1")), qPrintable(host.requests.join(u'\n')));
     }
 
     // A NeXus pattern in Q with no wavelength in the file or the experiment: the load asks for it, then turns Q into

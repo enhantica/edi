@@ -82,6 +82,11 @@ they are needed.
    Save as, `.zip`, `.h5` and browser path; a separate file would need copying in each of them. A link enrolled before
    this amendment carries no table until a load enrols it again; until then it reads as before.
 
+   A file read whole, a web address without a usable table or a host that stops serving ranges at any block, is written
+   to a staging file in the cache as it arrives, never more than the link's `bytes`, and published only once its digest
+   matches (amended 2026-12-08). The desktop app, the command line and Python stream it; the browser reads it in memory,
+   within its full-read bound.
+
 6. **One cache for every interface.** The cache root is the folder the app's `QStandardPaths::CacheLocation` names,
    or `EDI_CACHE_DIR`; the command line and Python use the same folder. An entry is `data/<digest>/`, published only
    after its check, by rename, and checked again on every read: a file that no longer matches is deleted and fetched

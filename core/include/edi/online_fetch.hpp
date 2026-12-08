@@ -108,6 +108,21 @@ struct Reply {
 };
 using Transport = std::function<Reply(const std::string& url)>;
 
+/// What a transport that writes a body to a file answers: whether it did, why not and whether that was an outage, and
+/// how many bytes it wrote.
+struct FileReply {
+    bool ok = false;
+    std::string error;
+    bool outage = false;
+    std::uint64_t bytes = 0;
+};
+/// Writes the body at `url` to the file `path` as it arrives, so a large file never sits in memory; a body longer than
+/// `limit` bytes stops the transfer and fails. The caller checks what was written.
+using FileTransport = std::function<FileReply(const std::string& url, const std::string& path, std::uint64_t limit)>;
+/// A FileTransport over `transport`, for an interface that cannot stream (the browser): the body is read in memory,
+/// then written, with the same limit.
+FileTransport file_transport_of(Transport transport);
+
 /// One HTTP range request's answer: the reply, its status and its `Content-Range`, which decide whether the host
 /// served the range asked.
 struct RangeReply {
