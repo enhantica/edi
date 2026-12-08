@@ -446,7 +446,7 @@ SideBarGroup {
                         onClicked: group.openInstrumentMenu(row.experiment, loadInstrumentButton)
                     }
                 }
-                // A new experiment can load data; a measured experiment shows the current file.
+                // Load data for a new experiment or replace the data in a measured row.
                 Item {
                     id: fileCell
 
@@ -462,7 +462,7 @@ SideBarGroup {
 
                         EaComponents.ListViewLabel {
                             objectName: `experiments.file.${row.index}`
-                            width: Math.min(implicitWidth, fileCell.width - 2 * AppSizes.tableCellMargin - (templateTag.visible ? templateTag.width + parent.spacing : 0))
+                            width: Math.min(implicitWidth, fileCell.width - 2 * AppSizes.tableCellMargin - (templateTag.visible ? templateTag.width + parent.spacing : 0) - (moreButton.visible ? moreButton.width + parent.spacing : 0))
                             height: parent.height
                             horizontalAlignment: Text.AlignLeft
                             // A long file name keeps its distinguishing end, its number and extension (the owner, 2026-11-17).
@@ -480,6 +480,15 @@ SideBarGroup {
                             // In the accent, as the run selectors show it (the owner, 2026-11-17).
                             color: EaStyle.Colors.themeAccent
                             text: qsTr("Start")
+                        }
+                        // ⋯: replace the data with another file, folder or collection entry.
+                        EaComponents.ListViewButton {
+                            id: moreButton
+                            objectName: `experiments.dataMore.${row.index}`
+                            visible: !group.scan && row.experiment !== null && row.experiment.canLoadData
+                            fontIcon: "ed:more-actions"
+                            ToolTip.text: qsTr("Replace the measured data")
+                            onClicked: group.openDataMenu(row.experiment, moreButton, true)
                         }
                     }
                     // Load data… ▾ in an empty experiment's cell (the owner, 2026-11-16).
@@ -507,7 +516,7 @@ SideBarGroup {
                             text: resolvedIcon.text
                         }
                         ToolTip.text: qsTr("Load measured data into %1 from a file, a folder of a series or the web").arg(row.name)
-                        onClicked: group.openDataMenu(row.experiment, loadDataButton)
+                        onClicked: group.openDataMenu(row.experiment, loadDataButton, false)
                     }
                 }
                 // What the scan's extract rules take from the dataset, with their units.
@@ -815,14 +824,16 @@ SideBarGroup {
     }
 
     // One Load data menu for every row (the owner, 2026-11-16): the same choices as before, into the row's experiment.
-    function openDataMenu(experiment, anchor) {
+    function openDataMenu(experiment, anchor, replacing) {
         dataMenu.target = experiment;
+        dataMenu.replacing = replacing;
         dataMenu.popup(anchor, 0, anchor.height);
     }
     EaElements.Menu {
         id: dataMenu
         objectName: "experiments.load.dataMenu"
         property ExperimentViewModel target: null
+        property bool replacing: false
         bottomPadding: 0
         // As wide as its widest item, never the row's cell: every label and hint shows whole (LoadMenuItem's
         // implicitWidth; a Menu's own does not follow its items').
@@ -845,7 +856,7 @@ SideBarGroup {
 
         LoadMenuHeader {
             first: true
-            text: Session.categoryTitle("data")
+            text: dataMenu.replacing ? qsTr("Replace measured data") : Session.categoryTitle("data")
         }
         LoadMenuItem {
             objectName: "experiments.load.dataFile"
