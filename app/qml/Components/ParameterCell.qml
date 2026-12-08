@@ -66,6 +66,8 @@ EaComponents.ListViewParameter {
     property bool fitDigits: false
     // Without the badge's space, so a badged value keeps the size of every other value.
     readonly property real room: width - padding - rightPadding
+    // The room the value's badge takes before it, 0 without one: a table can widen the column by it.
+    readonly property real badgeSpace: valueBadge.space
     // The value as its rule writes it, and as the cell shows it: in scientific notation when that text would not fit
     // (NumberText.fitted; the owner, 2026-10-22), unless the cell makes its text smaller instead (fitDigits).
     // The value as the project file and the Text tab spell it (edi ADR-0051); a parameter the dictionary does not know
