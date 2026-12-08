@@ -417,6 +417,7 @@ crysta::Structure to_crysta_structure(const Structure& s,
                                  // How its intensities are calculated (edi ADR-0114), so crysta's
                                  // writer saves a method that is not Rietveld and no other.
                                  built.calc_method = s.calc_method.value();
+                                 built.preserve_crystal_identity = s.preserve_crystal_identity;
                                  // The symmetry the host states (its saved site symmetry, else its
                                  // letters, else its coordinates as they stand) kept on the copy, for
                                  // every expansion, fit and save of it.

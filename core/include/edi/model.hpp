@@ -3197,6 +3197,7 @@ struct Structure : std::enable_shared_from_this<Structure> {
     // token, empty for Rietveld. Le Bail and Pawley take them from the measured pattern; the atoms are kept and
     // saved under every method. Changed through select_calc_method.
     detail::WrittenText calc_method;
+    bool preserve_crystal_identity = false;
     // ADR-0018: the row of the structure's own non-loop category (`_structure`).
     detail::CategoryRow table_row;
 
@@ -3250,6 +3251,7 @@ inline Structure::Structure(const Structure& other)
       scattering_lengths_fm(other.scattering_lengths_fm),
       view(other.view),
       calc_method(other.calc_method),
+      preserve_crystal_identity(other.preserve_crystal_identity),
       epoch(other.epoch),
       geom(other.geom),
       geometry(other.geometry),

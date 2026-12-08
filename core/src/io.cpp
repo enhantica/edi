@@ -890,7 +890,7 @@ const std::set<std::string>& known_covered_tags() {
         // built-in table applies by element lookup)
         "_scattering_length.length_fm", "_scattering_length.type_symbol",
         // _structure (how the structure's intensities are calculated, edi ADR-0114)
-        "_structure.calc_method",
+        "_structure.calc_method", "_edi_crystal_identity.preserve",
         // _extracted_intensity (the intensities a Le Bail or Pawley fit holds)
         "_extracted_intensity.structure_id", "_extracted_intensity.index_h", "_extracted_intensity.index_k",
         "_extracted_intensity.index_l", "_extracted_intensity.f_squared",
@@ -1370,6 +1370,13 @@ Structure structure_from_block(const Block& block, const std::string& where) {
         } catch (const std::exception& error) {
             fail_domain(where, "unknown-calc-method", "_structure.calc_method '" + *method + "': " + error.what());
         }
+    }
+
+    if (const std::string* identity = block.find("_edi_crystal_identity.preserve")) {
+        if (*identity != "yes") {
+            fail_domain(where, "invalid-crystal-identity", "_edi_crystal_identity.preserve must be yes");
+        }
+        structure.preserve_crystal_identity = true;
     }
 
     // A Le Bail or Pawley structure needs no atoms (edi ADR-0114); a Rietveld one does.
