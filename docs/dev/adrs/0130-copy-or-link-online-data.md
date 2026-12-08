@@ -46,6 +46,7 @@ they are needed.
    - `digest` is the lowercase SHA-256 of the file, or of the file list for a source of several files, and `bytes` the
      total size;
    - `blocks_digest` binds a block table (point 5) and is present only when the link may be read in pieces;
+   - `blocks` is that table itself, as a text field, saved beside its digest (point 5);
    - `member` names a dataset inside an HDF5 file;
    - `file_count` is the number of files of a source of several files.
 
@@ -72,6 +73,14 @@ they are needed.
    used, and the file is then read whole and checked against `digest`. A host that does not answer a range request
    with `206` and the range asked serves no ranges. A direct URL without a manifest is enrolled by one full download,
    hashed as it arrives, which also writes its table.
+
+   The table travels with the project (amended 2026-12-08): the link saves it as `_data_source.blocks`, so a machine
+   that never downloaded the file reads it in blocks too. A read takes the project's table first, then the cache's,
+   then `<address>.blocks` from the host, and uses each only when it hashes to `blocks_digest` and its header matches
+   the link. It costs about 65 bytes of the experiment file per 4 MiB block, some 16 KB per GB. The table is kept in
+   the experiment file rather than as a separate project file because that file already goes through every save,
+   Save as, `.zip`, `.h5` and browser path; a separate file would need copying in each of them. A link enrolled before
+   this amendment carries no table until a load enrols it again; until then it reads as before.
 
 6. **One cache for every interface.** The cache root is the folder the app's `QStandardPaths::CacheLocation` names,
    or `EDI_CACHE_DIR`; the command line and Python use the same folder. An entry is `data/<digest>/`, published only
@@ -127,6 +136,8 @@ they are needed.
 ## Consequences
 
 - A project can stay small while its data lives on the web, and still opens offline once its data is cached.
+- A project carries its series' block tables, so it reads them by range on any machine; its experiment file grows by
+  about 16 KB per GB of linked series.
 - Every byte read through a link is checked against what the project saved, so a changed source or a damaged cache is
   reported, never fitted.
 - The command line and Python read linked collection data themselves; before, only the app could.
