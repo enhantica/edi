@@ -3314,7 +3314,7 @@ void DemoDriver::trace_content(const QJsonObject& state) {
     update(QStringLiteral("page"), home, home ? trace_item_kind(home, home_kind) : QString());
 }
 
-void DemoDriver::trace_content_selection(const Pending& pending, const QJsonObject& state) {
+std::optional<QJsonArray> DemoDriver::trace_content_selection(const Pending& pending, const QJsonObject& state) const {
     QQuickItem* page = nullptr;
     for (const auto& button : page_tabs_) {
         if (button && button->objectName() == QStringLiteral("appBar.tab.") + state.value("page").toString()) {
@@ -3322,10 +3322,11 @@ void DemoDriver::trace_content_selection(const Pending& pending, const QJsonObje
             break;
         }
     }
-    const auto record = [this, &pending, page](const QString& area, const QString& key,
-                                               const QList<QPointer<QQuickItem>>& tabs) {
+    QJsonArray witnesses;
+    const auto record = [this, &pending, page, &witnesses](const QString& area, const QString& key,
+                                                          const QList<QPointer<QQuickItem>>& tabs) {
         const auto visit = content_visits_.constFind(area);
-        if (visit == content_visits_.constEnd() || !visit->root) return;
+        if (visit == content_visits_.constEnd() || !visit->root) return false;
         QQuickItem* button = nullptr;
         for (const auto& tab : tabs) {
             if (page && tab && page->isAncestorOf(tab) && tab->property("checked").toBool() &&
@@ -3334,22 +3335,25 @@ void DemoDriver::trace_content_selection(const Pending& pending, const QJsonObje
                 break;
             }
         }
+        if (!button && !tabs.isEmpty()) return false;
         QJsonObject selected{{"request", pending.request}, {"area", area}, {"key", key}, {"root", visit->id},
             {"visit", visit->visit}, {"kind", visit->kind}, {"tab_object", button ? button->objectName() : QString()},
             {"tab_enabled", button ? button->isEnabled() : pending.page == QLatin1String("home")},
             {"tab_visible", button ? isItemShown(button) : pending.page == QLatin1String("home")},
             {"witness", "native-selected-content"}};
         if (!visit->root->objectName().isEmpty()) selected.insert("object", visit->root->objectName());
-        EDI_UI_TRACE("content-selected", selected);
+        witnesses.append(selected);
+        return true;
     };
     if (pending.page == QLatin1String("home")) {
-        record(QStringLiteral("page"), pending.page, {});
-        return;
+        if (!record(QStringLiteral("page"), pending.page, {})) return std::nullopt;
+        return witnesses;
     }
-    if (!pending.page.isEmpty() || pending.object.startsWith(QLatin1String("mainArea.")))
-        record(QStringLiteral("main"), state.value("tab").toString(), view_tabs_);
-    if (!pending.page.isEmpty() || pending.object.startsWith(QLatin1String("sideBar.")))
-        record(QStringLiteral("sidebar"), state.value("sidebar_tab").toString(), side_tabs_);
+    if ((!pending.page.isEmpty() || pending.object.startsWith(QLatin1String("mainArea."))) &&
+        !record(QStringLiteral("main"), state.value("tab").toString(), view_tabs_)) return std::nullopt;
+    if ((!pending.page.isEmpty() || pending.object.startsWith(QLatin1String("sideBar."))) &&
+        !record(QStringLiteral("sidebar"), state.value("sidebar_tab").toString(), side_tabs_)) return std::nullopt;
+    return witnesses;
 }
 
 void DemoDriver::trace_collect_tabs(QQuickItem* root) {
@@ -4001,6 +4005,13 @@ void DemoDriver::trace_frame() {
             reached = !fit_running_;
         }
         if (!reached) break;
+        QJsonArray content_witnesses;
+        if (trace_scenario_ == QLatin1String("e58-tabs")) {
+            // A checked button can precede the selected Loader's native item by a frame.
+            const auto selected = trace_content_selection(pending, state);
+            if (!selected) break;
+            content_witnesses = *selected;
+        }
         const QString transition = QStringLiteral("t%1").arg(pending.request);
         QJsonObject reached_state = state;
         reached_state.insert(QStringLiteral("request"), pending.request);
@@ -4034,7 +4045,7 @@ void DemoDriver::trace_frame() {
             publication.insert(QStringLiteral("run"), fit_runs_);
         }
         EDI_UI_TRACE("state", reached_state);
-        if (trace_scenario_ == QLatin1String("e58-tabs")) trace_content_selection(pending, reached_state);
+        for (const auto& witness : content_witnesses) EDI_UI_TRACE("content-selected", witness.toObject());
         {
             const std::lock_guard lock(trace_mutex_);
             published_transitions_.append(transition);

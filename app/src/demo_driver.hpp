@@ -245,7 +245,7 @@ class DemoDriver : public QObject {
     QString trace_item_id(QQuickItem* item);
     void trace_hierarchy(const QJsonObject& state);
     void trace_content(const QJsonObject& state);
-    void trace_content_selection(const Pending& pending, const QJsonObject& state);
+    std::optional<QJsonArray> trace_content_selection(const Pending& pending, const QJsonObject& state) const;
     QJsonObject trace_fit_frame() const;
     QJsonObject trace_series_views() const;
     void trace_wait_series_view(const QString& view, int waited_ms, const std::function<void()>& next);

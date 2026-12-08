@@ -12,7 +12,7 @@ jobs:
   replay:
     name: Tab content and hidden views · Linux
     runs-on: ubuntu-24.04
-    timeout-minutes: 65
+    timeout-minutes: 75
     env:
       CRYSTA_SDK_ARCHIVES: ${{ github.workspace }}/crysta-sdk-archives
     steps:
@@ -26,12 +26,16 @@ jobs:
           run-id: '47917083556'
           name: edi-crysta-sdk-linux-64
           path: crysta-sdk-archives
-      - name: Build App and command line
+      - name: Build App, command line and Python extension
         env:
           CMAKE_BUILD_PARALLEL_LEVEL: '4'
-          EDI_APP_TARGETS: edi_app easydiffraction
+          EDI_APP_CONFIGURE_ONLY: '1'
           EDI_WERROR: 'ON'
-        run: pixi run -e app --skip-deps app-build
+        run: |
+          pixi run -e app --skip-deps app-build
+          pixi run -e app --skip-deps cmake -S . -B build/app -DEDI_BUILD_BINDINGS=ON
+          pixi run -e app --skip-deps cmake --build build/app --target edi_app easydiffraction -j 4
+          pixi run -e app --skip-deps cmake --build build/app --target _edi -j 4
       - name: Prepare current App traces
         run: pixi run -e app --skip-deps app-watchdog --prepare-only
       - name: Count native witness records
@@ -47,6 +51,10 @@ jobs:
                   rows = [json.loads(line) for line in trace]
               count = Counter(row['event'] for row in rows)
               print(scenario, {key: count[key] for key in ('action', 'content-selected', 'content-shown', 'content-hidden', 'hierarchy')})
+              if scenario.startswith('e58-tabs'):
+                  requests = {row['request'] for row in rows if row['event'] == 'action'}
+                  selections = {row['request'] for row in rows if row['event'] == 'content-selected'}
+                  print('Tab requests with native selection', len(requests & selections), '/', len(requests))
               for row in rows:
                   if row['event'] == 'hierarchy':
                       print('Views', Counter(item['type'] for item in row['objects']))
@@ -54,8 +62,9 @@ jobs:
       - name: Run both responsiveness cases unmasked
         env:
           EDI_UI_EVIDENCE: ${{ github.workspace }}/build/app/watchdog/runs
+          EDI_EXTENSION_DIR: ${{ github.workspace }}/build/app/python/edi
         run: |
-          PYTHONPATH="$PWD" pixi run -e app --skip-deps python -m pytest -o addopts= \
+          PYTHONPATH="$PWD/lib:$PWD" pixi run -e app --skip-deps python -m pytest -o addopts= \
             -p no:tools.ci.known_reds -vv --tb=line --show-capture=no \
             --basetemp "$RUNNER_TEMP/pytest-witnesses" \
             'tests/system/app/test_ui_responsiveness.py::test_actual_watchdog_and_blocking_control[e58-tabs]' \
