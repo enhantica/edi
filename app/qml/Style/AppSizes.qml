@@ -134,10 +134,10 @@ QtObject {
         return 1;
     }
     // The badge after a shared or constrained value (ValueBadge), and the room it takes with its gap, one pixel as between
-    // two digits: the Value column holds it besides the value (the owner, 2026-12-08).
+    // two digits: the Value column holds it besides the value, never the Start column (the owner, 2026-12-08).
     readonly property real valueBadgeSize: Math.round(EaStyle.Sizes.fontPixelSize * 1.1)
     readonly property real valueBadgeSpace: valueBadgeSize + 1
-    readonly property real autoValueColumn: Math.ceil(autoBold.advanceWidth("-0.00000")) + 2 * tableCellMargin + valueBadgeSpace
+    readonly property real autoValueColumn: Math.ceil(autoBold.advanceWidth("-0.00000")) + 2 * tableCellMargin
     readonly property real autoUncertaintyColumn: Math.ceil(autoPlain.advanceWidth("0.00000")) + 2 * tableCellMargin
     readonly property real autoChangeColumn: Math.ceil(autoPlain.advanceWidth("\u2212100.0%")) + 2 * tableCellMargin
     // As the parameter table sizes them: the bounds at their title or an infinite bound, the unit at deg² less the pull
@@ -159,8 +159,8 @@ QtObject {
     // the e58-names check, 2026-11-23), with the cell's margins (T1).
     readonly property real nameBudget: Math.ceil(unit * 11.15) + 2 * tableCellMargin
     // Every column; and the base the narrowest window keeps (the row number, Name, Value, its unit, s.u. and Free).
-    readonly property real sideBarFullWidth: Math.ceil(autoIndexColumn + nameBudget + 2 * autoValueColumn + autoUncertaintyColumn + autoUnitColumn + autoChangeColumn + 2 * autoBoundColumn + autoFreeColumn + 9 * EaStyle.Sizes.tableColumnSpacing + autoChrome + sharedColumnRoom)
-    readonly property real sideBarBaseWidth: Math.ceil(autoIndexColumn + nameBudget + autoValueColumn + autoUncertaintyColumn + autoUnitColumn + autoFreeColumn + 5 * EaStyle.Sizes.tableColumnSpacing + autoChrome)
+    readonly property real sideBarFullWidth: Math.ceil(autoIndexColumn + nameBudget + 2 * autoValueColumn + valueBadgeSpace + autoUncertaintyColumn + autoUnitColumn + autoChangeColumn + 2 * autoBoundColumn + autoFreeColumn + 9 * EaStyle.Sizes.tableColumnSpacing + autoChrome + sharedColumnRoom)
+    readonly property real sideBarBaseWidth: Math.ceil(autoIndexColumn + nameBudget + autoValueColumn + valueBadgeSpace + autoUncertaintyColumn + autoUnitColumn + autoFreeColumn + 5 * EaStyle.Sizes.tableColumnSpacing + autoChrome)
     // The narrower widths the sidebar's width button names (SideBarWidthButton), each the full width less the columns
     // it leaves out of the Parameters table (noteSideBarSteps): {bounds, values, compact}.
     // When a sidebar group last began to fold or unfold, and how long that takes (the base's 500 ms and a margin):

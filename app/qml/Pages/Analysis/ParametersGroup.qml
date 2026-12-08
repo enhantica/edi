@@ -460,8 +460,9 @@ SideBarGroup {
             // Each column's width by its kind alone, the reserve the Auto width is made of (AppSizes), never the values
             // shown: a longer value or a fit moves no column (T5, T6); a value wider than its column shows fewer digits.
             function contentOf(column: int): real {
+                // Value holds the badge after a shared or constrained value; Start shows none.
                 if (column === 2 || column === 3)
-                    return AppSizes.autoValueColumn;
+                    return AppSizes.autoValueColumn + (column === 3 ? AppSizes.valueBadgeSpace : 0);
                 if (column === 5)
                     return Math.max(AppSizes.autoUncertaintyColumn, group.project !== null && group.project.fit.anyUndefinedSu ? undefinedSuWidth : 0);
                 if (column === 6)
@@ -533,7 +534,7 @@ SideBarGroup {
             readonly property real unitGap: Math.ceil(unitMetrics.advanceWidth(" "))
             // How far the unit is drawn left of its column: the value's right padding and the column spacing, less one
             // space.
-            // The value cells' right padding, as they report it (one value for every row).
+            // The value cells' padding before any badge, as they report it (one value for every row).
             property real valuePadding: 0
             readonly property real unitPull: Math.max(0, valuePadding + EaStyle.Sizes.tableColumnSpacing - unitGap)
             // The widest unit among the shown rows, measured as the rows change (a short, known set; never in a width
@@ -912,8 +913,10 @@ SideBarGroup {
                     objectName: `parameters.value.${row.index}`
                     // The value and s.u. keep their formatter's notation at every column width.
                     fitDigits: true
-                    onRightPaddingChanged: table.valuePadding = rightPadding
-                    Component.onCompleted: table.valuePadding = rightPadding
+                    // The unit follows the value, or its badge, at the cell's own padding: a badge's room is the
+                    // badged row's alone.
+                    onPaddingChanged: table.valuePadding = padding
+                    Component.onCompleted: table.valuePadding = padding
                     item: row.parameter
                     // An auto-mode background's values are the estimate's, as in the Experiment page's table.
                     locked: row.parameter ? row.parameter.estimated : false
