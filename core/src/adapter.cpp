@@ -6881,6 +6881,11 @@ void remember_saved_scan_names(Project& model) {
     }
 }
 
+std::string canonical_scan_csv(const crysta::SavedScanNames& saved, bool by_bank,
+                                const std::string& text) {
+    return crysta::canonical_saved_scan_csv(saved, by_bank, text);
+}
+
 void save_project_via_crysta(const Project& model, const std::string& directory, const std::string* source,
                              std::vector<std::string>* migrated_results) {
     // crysta::save_project does the write: staging, atomic publish and fail-closed validation are its own.

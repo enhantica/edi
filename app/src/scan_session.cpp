@@ -22,7 +22,6 @@
 #include <stdexcept>
 
 #include "background.hpp"
-#include "crysta/analysis.hpp"
 #include "crysta/project_output.hpp"
 #include "crysta/results_publication.hpp"
 #include "edi/io.hpp"
@@ -753,7 +752,7 @@ QString ScanSession::putFiles(const edi::Project& project, const Files& files, b
                 const bool bank = which == 4;
                 const bool written = saved && (point || bank)
                                          ? crysta::output::write_temporary_file(
-                                               path, crysta::canonical_saved_scan_csv(*saved, bank, *text))
+                                               path, edi::canonical_scan_csv(*saved, bank, *text))
                                          : crysta::output::write_temporary_file(path, *text);
                 if (!written) {
                     throw std::runtime_error("cannot write " + path.string());
