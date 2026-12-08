@@ -279,8 +279,6 @@ EaComponents.ListViewParameter {
             opensPopup: false
             // No name line over the value: the menu's first column names it (the owner, 2026-11-22).
             label: ""
-            // A mode amplitude opens at the table's display precision. Copy still uses the stored value.
-            displayEditText: cell.modeAmplitude ? NumberText.editableSpelling(cell.valueText) : null
             Binding {
                 target: popupEditor
                 property: "placeholderTextColor"

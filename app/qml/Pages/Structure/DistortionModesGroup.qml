@@ -94,6 +94,7 @@ Column {
                 objectName: `distortionMode.${group.modeType}.amplitude.${row.index}`
                 shownValue: NumberText.parameter(row.amplitude, row.uncertainty, 5)
                 fullValue: NumberText.plainFull(row.amplitude)
+                editText: NumberText.full(row.amplitude)
                 uncertainty: row.uncertainty > 0 ? NumberText.error(row.uncertainty, 0, row.amplitude) : ""
                 fittable: false
                 uid: group.uid

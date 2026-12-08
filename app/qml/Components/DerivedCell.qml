@@ -34,7 +34,7 @@ EaComponents.ListViewParameter {
     property string derivedUnits: ""
     // Typed into the popup, starting from `editText`, a number.
     property bool editable: false
-    property string editText: NumberText.editableSpelling(shownValue)
+    property string editText: menuValue
     signal committed(real number)
     property int columnAlignment: Text.AlignRight
 
