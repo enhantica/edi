@@ -212,6 +212,7 @@ def test_optional_slots_do_not_cross_the_declared_experiment_family(family):
             name='experiment',
             peak=Record(),  # Explicitly empty profile ownership in this optional-slot unit.
             linked_structures=[],
+            special_reflections=[],
             extinction=None,
             instrument=Record(**entries),
             experiment_type=Record(
@@ -307,6 +308,7 @@ def test_optional_dependent_token_is_from_the_final_adopted_write(tmp_path):
             name='experiment',
             peak=Record(),  # Explicitly empty profile ownership in this optional-slot unit.
             linked_structures=[],
+            special_reflections=[],
             extinction=None,
             instrument=Record(**entries),
             experiment_type=Record(

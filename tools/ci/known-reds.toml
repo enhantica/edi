@@ -9,34 +9,6 @@ reason = "The scan chart fails its axis, interpolation or reload check."
 expires = 2026-12-13
 
 [[test]]
-nodeid = "tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[find_k_table_analyse_add_stays_on_pattern]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The magnetic workflow fails its native case or bounded completion check."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[half_graph]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The magnetic workflow fails its native case or bounded completion check."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[start_mn3o4_has_no_note]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The magnetic workflow fails its native case or bounded completion check."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[third_graph]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The magnetic workflow fails its native case or bounded completion check."
-expires = 2026-12-13
-
-[[test]]
 nodeid = "tests/system/app/test_ui_responsiveness.py::test_actual_watchdog_and_blocking_control[e58-tabs]"
 platforms = ["Linux"]
 owner = "slot B"

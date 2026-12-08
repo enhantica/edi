@@ -94,6 +94,8 @@ without computing any of them itself.
   that older declaration must not select different tensor ties. Resolve the magnetic family before completing
   displacement tensors, including when a tensor row is missing. Without a BNS number, a matching declared family
   identifies the magnetic group before a save drops the declaration.
+  For a Crystal structure, the loader infers an omitted Wyckoff letter or bare missing-value marker once from
+  the cell and coordinates before completing the displacement tensors. It uses each supplied letter as written.
   Bundled magnetic CLI inputs retain an explicit matching family declaration for compatibility with readers that
   do not infer the family from BNS metadata, including the independently loaded engine references. The canonical
   writer still omits it; both input forms must load with the same ties and intensities.
@@ -119,7 +121,9 @@ without computing any of them itself.
   whether to add non-zero starting moments. crysta finds the magnetic groups k allows off the GUI thread; the popup
   draws them as rows of maximal groups and their subgroups with the covering edges, each node with its BNS symbol and
   number, `#n` for a second embedding, its type, FM when a net moment is allowed, and the allowed moment components
-  of each split site. Greyed nodes (groups without moments, unidentified classes) cannot be selected. **Add** makes
+  of each split site. The edges run from the bottom midpoint of the source card to the left midpoint of the child.
+  Where rows wrap, the edge descends through the column gutter to keep the cards clear.
+  Greyed nodes (groups without moments, unidentified classes) cannot be selected. **Add** makes
   one structure per selected group, named `<parent>_<BNS>` (a second embedding `_2`), and, as one undoable change,
   links each to every powder experiment linking the parent at scale S/N² (N parent cells), only the first enabled,
   keeps the parent's link disabled, and carries a March-Dollase texture row with its axis in the child's basis. A
@@ -148,6 +152,10 @@ without computing any of them itself.
   moments derived, grey and read-only, and the 3D view follows them. Fitting by amplitude is a later task. A structure
   built from the magnetic dialog carries crysta's canonical basis; an imported ISODISTORT file keeps its own when
   crysta's checks accept it.
+- **Partial magnetic mode selections.** Edi loads and saves `_edi_k_selection.admits` and the `_irrep` rows with
+  the magnetic structure. Crysta uses those declarations to classify the family and adapt mixed columns
+  (Crysta ADR-0143). Edi publishes the resulting amplitude parameters by mode ID. Held columns stay in the saved
+  family at zero.
 - **Mode-based structures.** The Structures table's Type reads Mode-based for a structure whose file holds a
   displacive, occupancy or strain mode family, whose amplitudes crysta fits; every other structure reads Atom-based.
   The basis stays in the structure's `_iso_` text and each mode's amplitude is a parameter row (`iso_<type>mode`, by
