@@ -943,6 +943,10 @@ double coordinate_at_origin(const std::string& expression) {
 
 }  // namespace
 
+void detail::check_magnetic_parent_record(const crysta::ParentSpaceGroup& reference) {
+    crysta::validate_magnetic_parent_reference(reference);
+}
+
 void check_magnetic_acceptance(const Structure& structure) {
     crysta::check_magnetic_acceptance(to_crysta_structure(structure));
 }
@@ -12968,7 +12972,7 @@ bool parent_metric_matches(const Structure& parent, const Structure& child,
 MagneticParentMatch match_parent(const Structure& child, const Structure& parent) {
     const auto& declared = child.magnetic->parent;
     if (!structure_magnetic(child) || structure_magnetic(parent) || declared.derived == "true" ||
-        declared.name_h_m_alt.empty() || child.magnetic->propagation_vectors.empty()) {
+        child.magnetic->propagation_vectors.empty()) {
         return MagneticParentMatch::None;
     }
     const auto parent_model = to_crysta_structure(parent, StructureModes::None);
@@ -12977,6 +12981,7 @@ MagneticParentMatch match_parent(const Structure& child, const Structure& parent
                    ? MagneticParentMatch::Exact
                    : MagneticParentMatch::None;
     }
+    if (declared.name_h_m_alt.empty()) return MagneticParentMatch::None;
     const auto transform = crysta::parse_setting_transform(
         declared.child_transform_pp_abc.empty() ? "a,b,c;0,0,0" : declared.child_transform_pp_abc);
     if (!transform) return MagneticParentMatch::None;

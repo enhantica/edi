@@ -982,16 +982,11 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
                        text("_parent_space_group.child_transform_Pp_abc"),
                        text("_parent_space_group.reference_setting"),
                        {}};
-    if (const auto* record = block.find("_edi_parent_identity.record");
-        record != nullptr && !block.bare_markers.contains("_edi_parent_identity.record")) {
-        // A semicolon on its own line contributes a leading newline in this reader.
-        magnetic.parent.reference_structure = record->starts_with('\n') ? record->substr(1) : *record;
-    }
     // The retired flag is not kept, but a supplied one is still read whole, as the CIF readers read it: anything but
     // true or false refuses, a quoted empty value included (only a bare ? or . gives no flag).
-    if (const std::string* derived = block.find("_parent_space_group.derived");
-        derived != nullptr && !block.bare_markers.contains("_parent_space_group.derived") && *derived != "true" &&
-        *derived != "false") {
+    const std::string* derived = block.find("_parent_space_group.derived");
+    const bool has_derived = derived != nullptr && !block.bare_markers.contains("_parent_space_group.derived");
+    if (has_derived && *derived != "true" && *derived != "false") {
         fail_domain(where, "malformed-parent-derived", "_parent_space_group.derived '" + *derived + "' is neither true nor false");
     }
     const auto id_text = [&](const char* id_tag, const char* text_tag) {
@@ -1007,6 +1002,27 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
                                   "_space_group_symop_magn_operation.xyz");
     magnetic.centerings = id_text("_space_group_symop_magn_centering.id",
                                   "_space_group_symop_magn_centering.xyz");
+    static constexpr const char* parent_record = "_edi_parent_identity.record";
+    if (block.loop_with(parent_record)) {
+        fail_domain(where, "invalid-parent-record", "_edi_parent_identity.record must be a scalar text field");
+    }
+    if (const auto* record = block.find(parent_record)) {
+        const auto count = std::ranges::count_if(block.items, [](const auto& item) {
+            return item.first == parent_record;
+        });
+        if (count != 1 || magnetic.operations.empty()) {
+            fail_domain(where, "invalid-parent-record", "_edi_parent_identity.record requires one record and signed operations");
+        }
+        // A semicolon on its own line contributes a leading newline in this reader.
+        magnetic.parent.reference_structure = record->starts_with('\n') ? record->substr(1) : *record;
+        if (has_derived) magnetic.parent.derived = *derived;
+        try {
+            detail::check_magnetic_parent_record(magnetic.parent);
+        } catch (const std::invalid_argument& error) {
+            fail_domain(where, "invalid-parent-record", error.what());
+        }
+        magnetic.parent.derived.clear();
+    }
     magnetic.propagation_vectors =
         id_text("_parent_propagation_vector.id", "_parent_propagation_vector.kxkykz");
     // The order parameter Add chose and its restriction, each cell as written, as crysta reads them.

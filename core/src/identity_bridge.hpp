@@ -13,6 +13,7 @@
 
 namespace crysta {
 struct KeptDeclaration;
+struct ParentSpaceGroup;
 }
 
 namespace edi::detail {
@@ -24,6 +25,9 @@ bool is_kept_marker(const std::string& lexeme);
 // The `_iso_` declarations a magnetic text holds, kept as crysta reads them (edi ADR-0078); throws
 // std::invalid_argument for a loop that mixes them with other names.
 std::vector<crysta::KeptDeclaration> kept_iso_declarations_of(const std::string& text);
+
+// Validates the embedded Crystal document and its agreement with the outer parent declaration.
+void check_magnetic_parent_record(const crysta::ParentSpaceGroup& reference);
 
 // The category a loop column's identity names, or nullptr when `tag` is not an identity column.
 const char* identity_category(const std::string& tag);
