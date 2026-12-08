@@ -35,7 +35,6 @@ jobs:
           test "$sdk_sha" = "$(cat build/ci/.crysta-linked-sha)"
       - name: Measure both Save boundaries
         env:
-          OMP_NUM_THREADS: '4'
           EDI_FIXTURE_COST_LOG: ${{ runner.temp }}/wish-fixture-costs.json
         run: |
           set -euo pipefail

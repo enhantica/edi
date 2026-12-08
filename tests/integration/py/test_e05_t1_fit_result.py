@@ -293,19 +293,20 @@ def test_legacy_project_without_fit_result_keeps_model_state(case, tmp_path):
 def check_legacy_save(case, tmp_path):
     source = codec_copy(case, tmp_path / 'source')
     project = edi.Project.load(source)
-    before = [(p.value, p.uncertainty, p.free) for p in project.parameters]
-    expected = saved_parameters(project, declared_rule(tmp_path / 'source'))
+    expected = saved_parameters(project, declared_rule(source))
     target = tmp_path / 'saved'
     project.save_as(target)
     assert not scalars((target / 'analysis/analysis.edi').read_text()), (
         ' gate 8 saving a legacy project invents no fit result'
     )
     after = edi.Project.load(target)
-    actual = [(p.value, p.uncertainty, p.free) for p in after.parameters]
-    assert len(actual) == len(before), ' gate 8 legacy persistence retains every model parameter'
+    after_parameters = after.parameters
+    assert len(after_parameters) == len(expected[0]['loaded']), (
+        ' gate 8 legacy persistence retains every model parameter'
+    )
     if case['id'] == WISH_MODE_FIT:
-        wish_save.project_mode_parameters(expected, after, source, target)
-    require_saved_parameters(after.parameters, expected, model=after, phase='loaded')
+        wish_save.project_mode_parameters(expected, after, source, target, after_parameters)
+    require_saved_parameters(after_parameters, expected, model=after, phase='loaded')
     require_saved_parameters(project.parameters, expected, model=project, phase='completed')
 
 
