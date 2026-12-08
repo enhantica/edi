@@ -209,9 +209,10 @@ AppDialog {
                         objectName: `structures.typeDialog.modes.${family.modelData.type}.field`
                         width: parent.width
                         height: EaStyle.Sizes.comboBoxHeight
-                        color: EaStyle.Colors.themeBackground
+                        // The combo box's background and border, without its selector (the owner, 2026-12-08).
+                        color: EaStyle.Colors.appBarComboBoxBackground
                         border.width: 1
-                        border.color: EaStyle.Colors.appBorder
+                        border.color: family.allowed ? EaStyle.Colors.appBarComboBoxBorder : EaStyle.Colors.themeBackgroundDisabled
                         radius: 2
                         // The check box placed by its indicator, which sits inside the control at its own offset: the
                         // same gap on its left, top and bottom inside the border (the owner, 2026-12-08).
