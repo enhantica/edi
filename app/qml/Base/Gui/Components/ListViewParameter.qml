@@ -70,8 +70,11 @@ EaElements.TextInput {
     // that is fitted as a cell's is, in full on hover.
     readonly property real menuNumberWidth: Math.ceil(Math.max(...[NumberText.ownUncertainty(1.9e-88), "0.00021"].map(text => numberMetrics.advanceWidth(text)))) + 2 * EaStyle.Sizes.fontPixelSize
     readonly property real menuNumberRoom: menuNumberWidth - 2 * (EaStyle.Sizes.fontPixelSize * 0.5 + 1)
-    function menuNumber(text: string): string {
-        return text === "" ? "" : NumberText.fitted(text, menuNumberRoom, numberMetrics);
+    // The value and its s.u. half as wide again as the range, room for the value, its badge and its units (the owner,
+    // 2026-12-08).
+    readonly property real menuWideWidth: Math.ceil(menuNumberWidth * 1.5)
+    function menuNumber(text: string, room: real): string {
+        return text === "" ? "" : NumberText.fitted(text, room ?? menuNumberRoom, numberMetrics);
     }
     FontMetrics {
         id: numberMetrics
@@ -329,7 +332,7 @@ EaElements.TextInput {
                             Loader {
                                 id: editorLoader
                                 active: control.editorComponent !== null
-                                width: 7 * EaStyle.Sizes.fontPixelSize
+                                width: Math.ceil(7 * EaStyle.Sizes.fontPixelSize * 1.5)
                                 sourceComponent: control.editorComponent
                             }
                         }
@@ -345,9 +348,9 @@ EaElements.TextInput {
                                 id: suField
                                 objectName: control.objectName + ".popup.su"
                                 enabled: false
-                                width: control.menuNumberWidth
+                                width: control.menuWideWidth
                                 horizontalAlignment: Text.AlignRight
-                                text: control.menuNumber(control.error)
+                                text: control.menuNumber(control.error, control.menuWideWidth - (control.menuNumberWidth - control.menuNumberRoom))
                                 fullText: control.error
                                 shortened: text !== fullText
                             }
