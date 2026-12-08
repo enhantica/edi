@@ -1490,6 +1490,20 @@
       ]
     },
     {
+      "name": "_edi_crystal_identity",
+      "form": "one row",
+      "columns": [
+        {
+          "member": "Structure::preserve_crystal_identity",
+          "type": "bool",
+          "items": [
+            "preserve"
+          ]
+        }
+      ],
+      "owner": "Structure"
+    },
+    {
       "name": "_experiment_type",
       "form": "one row",
       "columns": [
@@ -4607,6 +4621,11 @@
       "category": "_structure"
     },
     {
+      "member": "Structure::preserve_crystal_identity",
+      "type": "bool",
+      "category": "_edi_crystal_identity"
+    },
+    {
       "member": "Structure::table_row",
       "type": "detail::CategoryRow",
       "part": "the row token of the object's non-loop categories"
@@ -7227,6 +7246,9 @@
     ],
     "_edi": [
       "_edi"
+    ],
+    "_edi_crystal_identity": [
+      "_edi_crystal_identity"
     ],
     "_edi_extracted_intensity": [
       "_extracted_intensity"

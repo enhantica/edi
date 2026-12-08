@@ -3197,6 +3197,7 @@ struct Structure : std::enable_shared_from_this<Structure> {
     // token, empty for Rietveld. Le Bail and Pawley take them from the measured pattern; the atoms are kept and
     // saved under every method. Changed through select_calc_method.
     detail::WrittenText calc_method;
+    // Keep the cell and site values of a Crystal report exact when saving it as native.
     bool preserve_crystal_identity = false;
     // ADR-0018: the row of the structure's own non-loop category (`_structure`).
     detail::CategoryRow table_row;
@@ -6290,6 +6291,14 @@ struct StructureCategory {
     static constexpr std::array legacy{"_edi_structure"};
 };
 static_assert(detail::one_entry_per_column(StructureCategory::columns, StructureCategory::items));
+
+struct CrystalIdentityCategory {
+    using Owner = Structure;
+    static constexpr const char* name = "_edi_crystal_identity";
+    static constexpr auto columns = std::tuple{&Structure::preserve_crystal_identity};
+    static constexpr std::array items{"preserve"};
+};
+static_assert(detail::one_entry_per_column(CrystalIdentityCategory::columns, CrystalIdentityCategory::items));
 
 // The experiment datablock.
 struct ExperimentTypeCategory {

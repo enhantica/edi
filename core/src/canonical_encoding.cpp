@@ -824,6 +824,7 @@ template class OneRow<CellCategory>;
 template class OneRow<SpaceGroupCategory>;
 template class OneRow<GeomCategory>;
 template class OneRow<StructureCategory>;
+template class OneRow<CrystalIdentityCategory>;
 template class OneRow<ExperimentTypeCategory>;
 template class OneRow<ScatteringSourceCategory>;
 template class OneRow<PeakCategory>;
