@@ -198,6 +198,8 @@ class ExperimentGroupListModel : public RowTableModel {
         QString resolution;
         QString fitting_mode;
         int first_dataset = 0;
+        // How many of its datasets the last fit fitted (see dataset_fitted).
+        int fitted_count = 0;
     };
     void setGroups(const QList<Group>& groups);
 };
@@ -1724,6 +1726,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // One dataset's row in the lists (its outcome, extracted values, template tag).
     void syncDataset(int index);
     ExperimentListModel::Dataset datasetRow(int index) const;
+    // How many of the scan's `count` datasets the last fit fitted, each read as its Datasets row reads it.
+    int scanFittedCount(int count) const;
     // The template, or the model when no dataset view holds one apart.
     const edi::Project& scanTemplateOrModel() const { return scan_template_ ? *scan_template_ : *project_; }
     // The results' outdated state, from their provenance against the template.

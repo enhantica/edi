@@ -232,6 +232,14 @@ QList<QVariant> ExperimentListModel::rowValues(int row) const {
 namespace {
 // The Datasets cell's chip: ×N with its fitting mode's icon and colour (tags.json `fittingMode`), outlined unless the
 // mode is the default one.
+// Whether a dataset's outcome is a fit's result: converged or ended at a limit. Not fitted, stopped, skipped,
+// superseded, failed or refused leave it unfitted.
+bool dataset_fitted(const QString& outcome) {
+    static const QStringList unfitted{QString(), QStringLiteral("stopped"), QStringLiteral("skipped"), QStringLiteral("superseded"),
+                                      QStringLiteral("failed"), QStringLiteral("refused")};
+    return !unfitted.contains(outcome);
+}
+
 QVariantMap datasets_tag(const QString& mode, int count) {
     TagChip chip = tagChip(QStringLiteral("fittingMode"), mode, mode);
     chip.label = QStringLiteral("×%1").arg(count);
@@ -241,7 +249,7 @@ QVariantMap datasets_tag(const QString& mode, int count) {
 
 ExperimentGroupListModel::ExperimentGroupListModel(QObject* parent)
     : RowTableModel({"name", "experiment", "fitOutcome", "datasetCount", "typeTags", "colorIndex", "resolution",
-                     "fittingMode", "firstDataset", "datasetsTag"},
+                     "fittingMode", "firstDataset", "datasetsTag", "fittedCount"},
                     parent) {}
 
 QVariantList ExperimentGroupListModel::tagsAt(int row, const QString& role) const {
@@ -256,7 +264,7 @@ void ExperimentGroupListModel::setGroups(const QList<Group>& groups) {
                                                  : reinterpret_cast<const void*>(static_cast<std::uintptr_t>(rows.size() + 1)),
                      {group.name, QVariant::fromValue<QObject*>(group.experiment), group.fit_outcome, group.dataset_count,
                       group.type_tags, group.color_index, group.resolution, group.fitting_mode, group.first_dataset,
-                      datasets_tag(group.fitting_mode, group.dataset_count)}});
+                      datasets_tag(group.fitting_mode, group.dataset_count), group.fitted_count}});
     }
     setTableRows(rows);
 }
@@ -6217,6 +6225,13 @@ int ProjectViewModel::templateIndex() const {
     return scan_ ? scan_session_->place(scanTemplateOrModel().sequential_fit.template_file) : -1;
 }
 
+int ProjectViewModel::scanFittedCount(int count) const {
+    int fitted = 0;
+    for (int index = 0; index < count; ++index)
+        if (dataset_fitted(datasetRow(index).outcome)) ++fitted;
+    return fitted;
+}
+
 ExperimentListModel::Dataset ProjectViewModel::datasetRow(int index) const {
     ExperimentListModel::Dataset dataset;
     const auto& files = scan_session_->datasets().files;
@@ -6315,7 +6330,7 @@ void ProjectViewModel::syncExperimentGroups() {
         const int count = static_cast<int>(scan_session_->datasets().files.size());
         rows.append({series() ? seriesName() : experiment != nullptr ? experiment->name() : QString(), experiment,
                      experiment != nullptr ? experiment->fitOutcome() : QString(), count, type_tags(experiment), 0, {},
-                     QString::fromStdString(edi::effective_fitting_mode(*project_)), 0});
+                     QString::fromStdString(edi::effective_fitting_mode(*project_)), 0, scanFittedCount(count)});
         current_group_ = 0;
         dataset_list_->setColumns(scan_columns_);
         if (!dataset_list_->showsDatasets(experiment, count)) {
@@ -6338,18 +6353,18 @@ void ProjectViewModel::syncExperimentGroups() {
         ExperimentViewModel* experiment = experiment_models_.value(first);
         // The group's fit outcome is its first fitted dataset's.
         QString outcome;
+        int fitted = 0;
         for (const std::size_t dataset : group.datasets) {
-            if (ExperimentViewModel* member = experiment_models_.value(static_cast<int>(dataset)); member != nullptr &&
-                !member->fitOutcome().isEmpty()) {
-                outcome = member->fitOutcome();
-                break;
-            }
+            ExperimentViewModel* member = experiment_models_.value(static_cast<int>(dataset));
+            if (member == nullptr) continue;
+            if (outcome.isEmpty() && !member->fitOutcome().isEmpty()) outcome = member->fitOutcome();
+            if (dataset_fitted(member->fitOutcome())) ++fitted;
         }
         rows.append({QString::fromStdString(group.name), experiment, outcome, static_cast<int>(group.datasets.size()),
                      type_tags(experiment), first, {},
                      group.datasets.size() == 1 ? QStringLiteral("single")
                                                 : QString::fromStdString(edi::effective_fitting_mode(*project_)),
-                     first});
+                     first, fitted});
     }
     if (current_group_ >= 0 && current_group_ < static_cast<int>(groups_.size())) {
         for (const std::size_t dataset : groups_[static_cast<std::size_t>(current_group_)].datasets) {

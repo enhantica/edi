@@ -35,8 +35,8 @@ SideBarGroup {
     // A scan or a series is one experiment; its datasets are listed in the Datasets group.
     readonly property bool scan: project !== null && project.scan
     readonly property bool series: project !== null && project.series
-    // The Fit column: its header or its check box, whichever is wider (the check box replaced the outcome icon, the owner, 2026-11-17).
-    readonly property real fitColumnWidth: Math.ceil(Math.max(fitTitle.advanceWidth, EaStyle.Sizes.fontPixelSize * 1.7)) + AppSizes.tableCellMargin * 2
+    // The Fitted column: its header or its widest mark, a half circle and "fitted/total" for the most datasets.
+    readonly property real fitColumnWidth: Math.ceil(Math.max(fitTitle.advanceWidth, EaStyle.Sizes.mediumIconPixelSize * 1.25 + EaStyle.Sizes.fontPixelSize * 0.25 + progressMetrics.advanceWidth)) + AppSizes.tableCellMargin * 2
 
     objectName: "group.experiments"
     title: qsTr("Experiments (%1)").arg(project ? project.experimentGroups.count : 0)
@@ -49,7 +49,14 @@ SideBarGroup {
         id: fitTitle
         font.family: EaStyle.Fonts.fontFamily
         font.pixelSize: EaStyle.Sizes.fontPixelSize
-        text: qsTr("Fit")
+        text: qsTr("Fitted")
+    }
+    TextMetrics {
+        id: progressMetrics
+        font.family: EaStyle.Fonts.fontFamily
+        font.pixelSize: EaStyle.Sizes.fontPixelSize
+        readonly property int most: group.project ? group.project.experiments.count : 0
+        text: most > 1 ? `${most}/${most}` : ""
     }
 
     Column {
@@ -121,8 +128,8 @@ SideBarGroup {
                 }
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
-                    horizontalAlignment: Text.AlignLeft
-                    text: qsTr("Fit")
+                    horizontalAlignment: Text.AlignHCenter
+                    text: qsTr("Fitted")
                 }
                 EaComponents.ListViewLabel {
                     objectName: "experiments.header.name"
@@ -165,6 +172,7 @@ SideBarGroup {
                 required property string resolution
                 required property var datasetsTag
                 required property int firstDataset
+                required property int fittedCount
                 readonly property bool loadsData: !group.scan && row.experiment !== null && row.experiment.calculationOnly
 
                 objectName: `experiments.row.${index}`
@@ -182,28 +190,41 @@ SideBarGroup {
                     iconColor: row.datasetCount === 1 ? AppColors.experiment(row.colorIndex) : EaStyle.Colors.themeForegroundDisabled
                     toolTip: qsTr("Measured pattern color")
                 }
-                // How the project's last fit ended on this experiment (the Datasets group's check box, the same rule).
+                // Fitted: a status, never a control. One dataset, or all or none of several fitted: the round mark its
+                // datasets show. Some of several: a half circle and "fitted/total" (the owner, 2026-12-08).
                 Item {
-                    property int horizontalAlignment: Text.AlignLeft
+                    id: fittedCell
+                    objectName: `experiments.fit.${row.index}`
+                    property int horizontalAlignment: Text.AlignHCenter
+                    readonly property bool partial: row.datasetCount > 1 && row.fittedCount > 0 && row.fittedCount < row.datasetCount
+                    readonly property string copyText: partial ? `${row.fittedCount}/${row.datasetCount}` : FitOutcomes.word(row.fitOutcome)
                     height: parent ? parent.height : 0
-
-                    EaElements.CheckBox {
-                        id: fitBox
-                        objectName: `experiments.fit.${row.index}`
-                        anchors.left: parent.left
-                        anchors.leftMargin: AppSizes.tableCellMargin
-                        anchors.verticalCenter: parent.verticalCenter
-                        padding: 0
-                        focusPolicy: Qt.NoFocus
-                        hoverEnabled: false
-                        enabled: !row.loadsData
-                        checked: row.fitOutcome !== "" && !FitOutcomes.ring(row.fitOutcome)
-                        color: FitOutcomes.color(row.fitOutcome)
-                        ToolTip.text: enabled ? FitOutcomes.word(row.fitOutcome) : qsTr("Load data to include this experiment in the fit")
+                    IconLine {
+                        anchors.centerIn: parent
+                        segments: fittedCell.partial ? [
+                            {
+                                "icon": "fa-solid:adjust",
+                                "color": String(FitOutcomes.color("success"))
+                            },
+                            {
+                                "text": `${row.fittedCount}/${row.datasetCount}`,
+                                "color": String(FitOutcomes.color("success"))
+                            }
+                        ] : [
+                            {
+                                "icon": FitOutcomes.icon(row.fitOutcome),
+                                "color": String(FitOutcomes.color(row.fitOutcome)),
+                                "ring": FitOutcomes.ring(row.fitOutcome),
+                                "slot": FitOutcomes.ring(row.fitOutcome)
+                            }
+                        ]
                     }
-                    MouseArea {
-                        anchors.fill: fitBox
-                        acceptedButtons: Qt.AllButtons
+                    HoverHandler {
+                        id: fittedHover
+                    }
+                    EaElements.ToolTip {
+                        text: row.loadsData ? qsTr("Load data to include this experiment in the fit") : fittedCell.partial ? qsTr("%1 of %2 datasets fitted").arg(row.fittedCount).arg(row.datasetCount) : FitOutcomes.word(row.fitOutcome)
+                        requested: fittedHover.hovered
                     }
                 }
                 // The experiment's name; one dataset's is its block's, and renaming it renames the block.
