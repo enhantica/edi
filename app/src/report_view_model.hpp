@@ -116,6 +116,7 @@ class ReportViewModel : public QObject {
 #if EDI_UI_INSTRUMENTATION
     const QVariantMap& traceAcceptedModel() const { return model_; }
     qint64 traceAcceptedProjectRevision() const { return trace_project_revision_; }
+    qint64 traceCompletedRefreshes() const { return trace_completed_refreshes_; }
     QJsonObject traceCurrentWork() const;
 #endif
     int modelRevision() const {
@@ -176,6 +177,9 @@ class ReportViewModel : public QObject {
     void refresh();
 
    signals:
+#if EDI_UI_INSTRUMENTATION
+    void traceIndexInvalidated(qint64 index_end, qint64 project_revision);
+#endif
     void modelChanged();
     void modelRevisionChanged();     // with modelChanged
     void hiddenChanged();
@@ -280,6 +284,7 @@ class ReportViewModel : public QObject {
     qint64 adopted_index_end_ = 0;
 #if EDI_UI_INSTRUMENTATION
     mutable qint64 trace_project_revision_ = 0;
+    qint64 trace_completed_refreshes_ = 0;
     std::uint64_t trace_work_generation_ = 0;
 #endif
     std::uint64_t running_generation_ = 0;

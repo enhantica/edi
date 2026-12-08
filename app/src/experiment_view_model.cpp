@@ -26,6 +26,7 @@
 #include "edi/io.hpp"
 #include "edi/selectors.hpp"
 #include "parameter_registry.hpp"
+#include "pattern_chart_controller.hpp"
 #include "project_editor.hpp"
 
 namespace edi_app {
@@ -943,6 +944,9 @@ void ExperimentViewModel::syncCategories() {
 }
 
 void ExperimentViewModel::capturePattern(bool categories) {
+#if EDI_UI_INSTRUMENTATION
+    clearTracePatternWork();
+#endif
     // What the calculation publishes with the pattern: a single crystal's calculated F², a powder's reflections, and
     // the categories its file holds with them, with their counts.
     // A held slider's step (`categories` false) updates the chart's points, not its table (edi ADR-0070).
@@ -963,7 +967,8 @@ void ExperimentViewModel::capturePattern(bool categories) {
     emit patternSourceChanged();
 }
 
-void ExperimentViewModel::showPattern(edi::PatternSource source, std::optional<edi::PatternSource> d_source) {
+void ExperimentViewModel::showPattern(edi::PatternSource source, std::optional<edi::PatternSource> d_source,
+                                      [[maybe_unused]] const QJsonObject& work) {
     if (source.refln_calc) {  // a single crystal's F²calc at a fit's iteration
         single_crystal_reflections_->showFrame(source.refln_calc);
     }
@@ -974,6 +979,10 @@ void ExperimentViewModel::showPattern(edi::PatternSource source, std::optional<e
         d_source_->experiment_place = colourPlace();
         ++d_revision_;
     }
+#if EDI_UI_INSTRUMENTATION
+    trace_pattern_work_ = work;
+    trace_d_pattern_work_ = d_source ? work : QJsonObject{};
+#endif
     ++pattern_generation_;
     emit patternSourceChanged();
 }
@@ -1075,12 +1084,29 @@ void ExperimentViewModel::setChartAxis(const QObject* chart, edi::PatternAxis ax
     if (d_charts_.isEmpty()) {
         d_source_.reset();
     } else if (!wanted) {
+#if EDI_UI_INSTRUMENTATION
+        trace_d_pattern_work_ = {};
+#endif
         d_source_ = edi::capture_pattern(project_, place(), edi::PatternAxis::DSpacing);
         d_source_->experiment_place = colourPlace();
         ++d_revision_;
         emit patternSourceChanged();
     }
 }
+
+#if EDI_UI_INSTRUMENTATION
+QString ExperimentViewModel::traceShownPatternView() const {
+    // A calculation belongs to the shown native controller, not an experiment or a page name.
+    QString result;
+    for (const QObject* chart : shown_charts_) {
+        const auto* controller = qobject_cast<const PatternChartController*>(chart);
+        if (!controller || controller->traceViewId().isEmpty()) continue;
+        if (!result.isEmpty()) return {};  // no single render target
+        result = controller->traceViewId();
+    }
+    return result;
+}
+#endif
 
 void ExperimentViewModel::setChartShown(const QObject* chart, bool shown) {
     const bool was = patternShown();

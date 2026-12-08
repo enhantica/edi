@@ -32,7 +32,8 @@ class SeriesViewObserver final : public QObject {
     void observeScanResults(ProjectViewModel& project);
     void beginHiddenInterval();
     void finishHiddenInterval();
-    void observeVisibleViews();
+    void observeVisibleViews(qint64 last_swapped_frame);
+    QList<QQuickItem*> pendingShownViews() const;
 
    private:
     struct View {
@@ -46,7 +47,17 @@ class SeriesViewObserver final : public QObject {
         QString type;
         QString page;
         QString tab;
+        bool reachable = false;
         QPointer<QQuickItem> item;
+        QString input_hash;
+        qint64 input_generation = 0;
+        qint64 newest_invalidated_input = 0;
+        bool hidden = false;
+        QJsonObject hidden_end;
+        bool before_show = false;
+        qint64 exposure_frame = -1;
+        bool observed_shown = false;
+        bool after_show = false;
     };
     struct EvolutionObservation {
         qint64 last_upload = 0;
@@ -54,13 +65,14 @@ class SeriesViewObserver final : public QObject {
         qint64 consumed_generation = 0;
         qint64 wanted_generation = 0;
         qint64 wanted_index_end = 0;
-        QJsonObject hidden_end;
-        bool before_show = false;
-        bool after_show = false;
     };
 
     View& viewFor(QQuickItem& item);
     QJsonObject snapshotRow(const CensusView& view) const;
+    void sampleInputs(bool before);
+    void observeInputSources(CensusView& view);
+    bool recordInputChange(const QQuickItem* item, bool invalidated, qint64 generation = -1);
+    void recordReportInvalidation(qint64 index_end, qint64 project_revision);
     void writeSnapshot(const char* event) const;
     void observeModel(QAbstractItemModel& model, QQuickItem& item);
     void applyRowDigest(int row, std::optional<quint64> digest);
@@ -81,9 +93,16 @@ class SeriesViewObserver final : public QObject {
     QByteArray index_digest_;
     qint64 results_generation_ = 0;
     qint64 last_changed_index_end_ = 0;
+    QPointer<ProjectViewModel> project_;
     QMetaObject::Connection results_connection_;
     QMetaObject::Connection evolution_connection_;
+    QMetaObject::Connection report_connection_;
     EvolutionObservation evolution_;
+    qint64 report_swaps_ = 0;
+    qint64 observed_report_generation_ = 0;
+    qint64 observed_report_frame_ = -1;
+    qint64 report_wanted_index_end_ = -1;
+    qint64 report_wanted_project_revision_ = -1;
 };
 
 }  // namespace edi_app

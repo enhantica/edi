@@ -101,6 +101,9 @@ class EvolutionViewModel : public QObject {
     QJsonObject traceConsumedPayload() const;
     QJsonObject traceConsumedWork() const;
     qint64 traceCompletedRefreshes() const { return trace_completed_refreshes_; }
+    // Two real selector changes. The first result waits for the replacement worker, with a timed release fallback.
+    bool traceExerciseStaleArrival(int first_parameter, int replacement_parameter);
+    bool traceStaleArrivalPending() const { return trace_stale_arrival_.has_value(); }
     QJsonObject traceViewState() const {
         return {{"view", "evolution"}, {"shown", !layer_.isNull()}, {"dirty", rebuild_owed_ || rebuilding_},
                 {"generation", static_cast<qint64>(rebuild_request_)}, {"index_end", trace_index_end_},
@@ -257,6 +260,16 @@ class EvolutionViewModel : public QObject {
     LayerRevisions traceLayerRevisions() const;
     void traceWithdrawRebuild();
     void traceDeliverRebuild(std::uint64_t request, const LayerRevisions& before);
+    void traceRouteRebuild(std::uint64_t request, bool successful, std::function<void()> arrive);
+    void traceReleaseStaleArrival();
+    struct StaleArrival {
+        std::uint64_t first_request;
+        std::uint64_t replacement_request = 0;
+        int replacement_parameter;
+        std::function<void()> arrive;
+    };
+    std::optional<StaleArrival> trace_stale_arrival_;
+    bool trace_stale_arrival_exercised_ = false;
     std::shared_ptr<TracedRebuild> trace_rebuild_;
     qint64 trace_completed_refreshes_ = 0;
     std::uint64_t trace_consumed_generation_ = 0;

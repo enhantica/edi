@@ -356,6 +356,12 @@ bool holds(const QPointer<QXYSeries>& target, const QList<QPointF>& list) {
 
 PatternChartController::PatternChartController(QObject* parent)
     : QObject(parent), legend_(new ChartLegendModel(this)), excluded_bands_(new ChartBandModel(this)) {
+#if EDI_UI_INSTRUMENTATION
+    if (ui_trace_series_work()) {
+        static qint64 next_view = 0;
+        trace_view_id_ = QStringLiteral("pattern-view-%1").arg(++next_view);
+    }
+#endif
     // A series the QML just handed over is filled at once.
     for (const auto changed :
          {&PatternChartController::measuredSeriesChanged, &PatternChartController::measuredLayerChanged,
@@ -1547,6 +1553,15 @@ void PatternChartController::refresh() {
 }
 
 #if EDI_UI_INSTRUMENTATION
+QJsonObject PatternChartController::traceConsumedWork() const {
+    if (!active_ || report_ || !experiment_ || !current_ ||
+        trace_source_generation_ != static_cast<qint64>(experiment_->patternGeneration())) return {};
+    const QJsonObject& work = experiment_->tracePatternWork(axis_);
+    if (work.isEmpty() || work.value("view").toString() != trace_view_id_ ||
+        trace_upload_identity_.isEmpty() || trace_upload_identity_ != traceBufferIdentity()) return {};
+    return work;
+}
+
 QJsonObject PatternChartController::traceTabBuffer() const {
     QCryptographicHash digest(QCryptographicHash::Sha256);
     qsizetype count = 0;

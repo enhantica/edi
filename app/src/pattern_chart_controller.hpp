@@ -273,6 +273,8 @@ class PatternChartController : public QObject {
     // series holds a finite point (no fill).
     QString traceUploadIdentity() const { return trace_upload_identity_; }
     QString traceBufferIdentity() const;
+    const QString& traceViewId() const { return trace_view_id_; }
+    QJsonObject traceConsumedWork() const;
     QJsonObject traceTabUpload() const { return trace_tab_upload_; }
     QJsonObject traceTabBuffer() const;
     const ExperimentViewModel* traceTabExperiment() const { return trace_tab_experiment_; }
@@ -564,6 +566,7 @@ class PatternChartController : public QObject {
     qint64 trace_generation_ = 0;
     qint64 trace_source_generation_ = 0;
     QString trace_identity_;
+    QString trace_view_id_;
     QList<QPointer<QXYSeries>> trace_series_;  // the series this upload filled, in a fixed order
     QString trace_upload_identity_;
     QJsonObject trace_tab_upload_;

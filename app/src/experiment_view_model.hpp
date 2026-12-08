@@ -3,6 +3,7 @@
 #define EDI_APP_EXPERIMENT_VIEW_MODEL_HPP
 
 #include <QObject>
+#include <QJsonObject>
 #include <QVariantMap>
 #include <QSet>
 #include <QtNumeric>
@@ -378,7 +379,8 @@ class ExperimentViewModel : public QObject {
     // A running fit's pattern at one iteration: shown until the fit ends and the pattern is captured
     // again. A scan dataset's view brings its d-spacing capture too; a fit's frame does not, and the chart on d
     // keeps the last one until the fit's result is captured.
-    void showPattern(edi::PatternSource source, std::optional<edi::PatternSource> d_source = std::nullopt);
+    void showPattern(edi::PatternSource source, std::optional<edi::PatternSource> d_source = std::nullopt,
+                     const QJsonObject& work = {});
     // A chart's x axis: while one chart is on d, the pattern is captured on d as well.
     void setChartAxis(const QObject* chart, edi::PatternAxis axis);
     bool dSpacingWanted() const { return !d_charts_.isEmpty(); }
@@ -412,6 +414,16 @@ class ExperimentViewModel : public QObject {
     // Pattern charts showing this experiment's pattern register here while they are shown (on the page and the tab
     // the window shows): a followed scan file counts as drawn only while one is (edi ADR-0029).
     bool patternShown() const { return !shown_charts_.isEmpty(); }
+#if EDI_UI_INSTRUMENTATION
+    QString traceShownPatternView() const;
+    const QJsonObject& tracePatternWork(edi::PatternAxis axis) const {
+        return axis == edi::PatternAxis::Native || !d_source_ ? trace_pattern_work_ : trace_d_pattern_work_;
+    }
+    void clearTracePatternWork() {
+        trace_pattern_work_ = {};
+        trace_d_pattern_work_ = {};
+    }
+#endif
     void setChartShown(const QObject* chart, bool shown);
     // For a QML chart without a controller (Meas vs calc): a shown chart keeps a running fit publishing patterns.
     Q_INVOKABLE void showChart(QObject* chart, bool shown) { setChartShown(chart, shown); }
@@ -595,6 +607,10 @@ class ExperimentViewModel : public QObject {
     PatternModel* pattern_;
     edi::PatternSource pattern_source_;
     std::optional<edi::PatternSource> d_source_;
+#if EDI_UI_INSTRUMENTATION
+    QJsonObject trace_pattern_work_;
+    QJsonObject trace_d_pattern_work_;
+#endif
     // d_source_ on the Q and sinθ/λ axes, made from the d capture of revision `revision` (patternSource).
     struct DerivedSource {
         std::optional<edi::PatternSource> source;

@@ -902,7 +902,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void publishFit();
     // A fit's or a shown dataset's patterns; a dataset's may bring the first experiment's d-spacing capture.
     // Each experiment's pattern of `frame`, and on d its `d_frames` entry where it has one.
-    void showFitFrame(const edi::FitFrame& frame, std::vector<edi::PatternSource> d_frames = {});
+    void showFitFrame(const edi::FitFrame& frame, std::vector<edi::PatternSource> d_frames = {},
+                      const QJsonObject& work = {});
     void restorePatterns();
     // A scan run's owner-thread steps (FitViewModel): before a fresh run, the previous results set aside, which
     // Undo restores; each file it fits; the file it shows while followed; its end, after which the shown dataset is
@@ -1532,6 +1533,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     std::uint64_t view_request_ = 0, view_applied_ = 0;
 #if EDI_UI_INSTRUMENTATION
     int trace_applied_dataset_ = -1;
+    QJsonObject trace_pattern_capture_;
+    std::uint64_t trace_pattern_capture_started_ = 0;
+    void tracePatternCaptureRequest(int index);
+    QJsonObject tracePatternCaptureStart(std::uint64_t request, bool captures_pattern);
 #endif
     int view_wanted_ = -1;       // the dataset of the newest request
     int projected_dataset_ = -1;  // the dataset the model holds now (a failed read leaves the one before)
@@ -1608,6 +1613,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         edi::Edit::ScanIntensities intensities;
         std::optional<edi::FitFrame> frame;
         std::vector<edi::PatternSource> d_frames;  // each experiment's frame on d, when a chart is on d
+#if EDI_UI_INSTRUMENTATION
+        QJsonObject trace_capture_work;
+#endif
         QString error;
     };
     // Applies a projection read for request `request`, unless a newer one was asked for since.

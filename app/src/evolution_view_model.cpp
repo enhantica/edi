@@ -175,6 +175,53 @@ void EvolutionViewModel::traceDeliverRebuild(std::uint64_t request, const LayerR
     }
     EDI_UI_TRACE("deliver", evolution_work(request));
 }
+
+bool EvolutionViewModel::traceExerciseStaleArrival(int first_parameter, int replacement_parameter) {
+    if (!ui_trace_series_work() || trace_stale_arrival_exercised_ || tracePending() || !layer_ || !session_ ||
+        session_->index().fitted == 0 || first_parameter == current_ || first_parameter == replacement_parameter ||
+        first_parameter < 0 || first_parameter >= names_.size() ||
+        replacement_parameter < 0 || replacement_parameter >= names_.size()) return false;
+
+    const auto first_request = rebuild_request_ + 1;
+    trace_stale_arrival_ = StaleArrival{first_request, 0, replacement_parameter, {}};
+    trace_stale_arrival_exercised_ = true;
+    const QPointer<EvolutionViewModel> self(this);
+    setCurrentParameter(first_parameter);
+    if (!self) return false;
+    if (!trace_rebuild_ || trace_rebuild_->generation != first_request) {
+        traceReleaseStaleArrival();
+        return false;
+    }
+
+    // A withdrawn or refused replacement may never produce a callback. Release the real held arrival in that case.
+    QTimer::singleShot(1000, this, [this, first_request] {
+        if (trace_stale_arrival_ && trace_stale_arrival_->first_request == first_request) traceReleaseStaleArrival();
+    });
+    return true;
+}
+
+void EvolutionViewModel::traceReleaseStaleArrival() {
+    auto held = std::exchange(trace_stale_arrival_, std::nullopt);
+    if (held && held->arrive) held->arrive();
+}
+
+void EvolutionViewModel::traceRouteRebuild(std::uint64_t request, bool successful, std::function<void()> arrive) {
+    if (trace_stale_arrival_ && request == trace_stale_arrival_->first_request && successful &&
+        request == rebuild_request_) {
+        // The worker has really completed. Hold only its owner delivery, then ask for another parameter's points.
+        trace_stale_arrival_->arrive = std::move(arrive);
+        const auto replacement_request = request + 1;
+        trace_stale_arrival_->replacement_request = replacement_request;
+        const QPointer<EvolutionViewModel> self(this);
+        setCurrentParameter(trace_stale_arrival_->replacement_parameter);
+        if (self && (!trace_rebuild_ || trace_rebuild_->generation != replacement_request)) traceReleaseStaleArrival();
+        return;
+    }
+
+    if (trace_stale_arrival_ && (request == trace_stale_arrival_->replacement_request ||
+                                 request == trace_stale_arrival_->first_request)) traceReleaseStaleArrival();
+    arrive();  // the normal handler rejects the stale result against the real newest request
+}
 #endif
 
 EvolutionViewModel::EvolutionViewModel(QObject* parent)
@@ -745,9 +792,7 @@ void EvolutionViewModel::rebuild() {
 #if EDI_UI_INSTRUMENTATION
         if (work) EDI_UI_TRACE("built", evolution_work(request));
 #endif
-        QMetaObject::invokeMethod(
-            QCoreApplication::instance(),
-            [self, request, end, points = std::move(points),
+        auto arrive = [self, request, end, points = std::move(points),
 #if EDI_UI_INSTRUMENTATION
              work,
              source = ui_trace_tab_payloads() ? traceSource(*read.index) : QJsonObject(),
@@ -796,8 +841,18 @@ void EvolutionViewModel::rebuild() {
                 if (work) self->traceDeliverRebuild(request, before);
                 EDI_UI_TRACE("view-publication", self->traceViewState());
 #endif
-            },
-            Qt::QueuedConnection);
+            };
+#if EDI_UI_INSTRUMENTATION
+        if (work) {
+            QMetaObject::invokeMethod(QCoreApplication::instance(),
+                [self, request, successful = error.isEmpty(), arrive = std::move(arrive)]() mutable {
+                    if (self) self->traceRouteRebuild(request, successful, std::move(arrive));
+                    else arrive();
+                }, Qt::QueuedConnection);
+            return;
+        }
+#endif
+        QMetaObject::invokeMethod(QCoreApplication::instance(), std::move(arrive), Qt::QueuedConnection);
     });
 }
 

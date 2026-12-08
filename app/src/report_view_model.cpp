@@ -129,6 +129,13 @@ void ReportViewModel::refresh() {
     // running when the change came is superseded.
     if (!active_) {
         withdrawBuilds();
+#if EDI_UI_INSTRUMENTATION
+        if (ui_trace_series_work()) {
+            if (const auto* session = project_.scanSession()) {
+                emit traceIndexInvalidated(session->index().end, static_cast<qint64>(project_.revision()));
+            }
+        }
+#endif
         return;
     }
     requestBuild();
@@ -417,6 +424,7 @@ void ReportViewModel::startBuild(std::uint64_t generation) {
 #if EDI_UI_INSTRUMENTATION
                     self->trace_project_revision_ = revision;
                     self->trace_work_generation_ = changed ? generation : 0;
+                    ++self->trace_completed_refreshes_;
 #endif
                     EDI_UI_TRACE("deliver", report_request(generation));
                     EDI_UI_TRACE("view-publication", self->traceViewState());

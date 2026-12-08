@@ -322,6 +322,7 @@ class DemoDriver : public QObject {
     QJsonObject synced_views_, swapped_views_;
     QJsonArray synced_series_work_;
     QHash<QString, qint64> swapped_series_work_;
+    qint64 last_swapped_series_frame_ = 0;
     qint64 drawn_fit_attempt_ = 0;
     int fit_runs_ = 0;
     bool fit_running_ = false;

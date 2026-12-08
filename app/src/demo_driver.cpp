@@ -2126,12 +2126,15 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     }
     if (only.startsWith(QLatin1String("e58-series"))) {
         steps_.push_back({"e58-series-0-opened", {"resize:1480x800", "open-project:" + qEnvironmentVariable("EDI_DEMO_SCAN_PROJECT"),
+                                                  structure, "mainArea.tab.structure", "wait-settled",
                                                   experiment, info, "series-lazy-baseline", "expand:group.data",
                                                   analysis, basic, "mainArea.tab.pattern"}});
         steps_.push_back({"e58-series-1-fit-start", {"statusBar.fit.button", "capture-now"}});
         named(QStringLiteral("fit-start"));
         steps_.push_back({"e58-series-2-fit-running", {"wait-files:1", "capture-now"}});
         named(QStringLiteral("fit-running"));
+        steps_.push_back({"e58-series-2b-projection", {"series-fit-projection", "series-resume-follow"}});
+        steps_.back().capture = false;
         steps_.push_back({"e58-series-3-fit-ended", {"wait-fit"}});
         named(QStringLiteral("fit-ended"));
         steps_.push_back({"e58-series-4-end-settled", {"wait-settled"}});
@@ -2140,6 +2143,36 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"e58-series-6-report", {"appBar.tab.report", "wait-series-view:report"}});
         steps_.push_back({"e58-series-7-report-pattern", {"wait:report.pattern.0", "reveal:report.pattern.0",
                                                         "wait-series-view:report-pattern"}});
+        // Revisit retained views through the real workflow controls. The observer determines which native
+        // instances become visible and which inputs and completed jobs they actually use.
+        const QJsonObject pages = QJsonDocument::fromJson(qgetenv("EDI_UI_TAB_INVENTORY")).object();
+        const auto visit = [&](const QString& name, const QString& button) {
+            steps_.push_back({QStringLiteral("e58-series-show-") + name, {button, "wait-settled"}});
+            steps_.back().capture = false;
+            steps_.back().skip_unavailable = true;
+        };
+        for (const QString& page : {QStringLiteral("home"), QStringLiteral("project"), QStringLiteral("structure"),
+                                    QStringLiteral("experiment"), QStringLiteral("analysis"), QStringLiteral("report")}) {
+            if (!pages.contains(page)) continue;
+            visit(page, QStringLiteral("appBar.tab.") + page);
+            for (const char* area : {"main", "sidebar"}) {
+                for (const auto& value : pages.value(page).toObject().value(QLatin1String(area)).toArray()) {
+                    const QJsonObject tab = value.toObject();
+                    const QString key = tab.value("key").toString();
+                    visit(page + QLatin1Char('-') + QLatin1String(area) + QLatin1Char('-') + key, tab.value("object").toString());
+                    if (QLatin1String(area) != QLatin1String("sidebar")) continue;
+                    if (page == QLatin1String("experiment") && key == QLatin1String("basic"))
+                        steps_.back().actions << "series-reveal:group.experiments|experiments.list";
+                    if (page == QLatin1String("experiment") && key == QLatin1String("info"))
+                        steps_.back().actions << "series-reveal:group.data|data.list";
+                    if (page == QLatin1String("analysis") && key == QLatin1String("basic"))
+                        steps_.back().actions << "series-reveal:group.parameters|parameters.list";
+                }
+            }
+        }
+        steps_.push_back({"e58-series-stale-evolution", {analysis, "mainArea.tab.evolution",
+                                                        "wait-series-view:evolution", "series-evolution-replace"}});
+        steps_.back().capture = false;
     }
     if (only.startsWith(QLatin1String("stall-"))) {
         steps_.push_back({"stall-1-opened",
@@ -3706,6 +3739,10 @@ void DemoDriver::trace_watch() {
         synced_fit_ = trace_fit_frame();
         synced_views_ = trace_series_views();
         if (trace_scenario_ == QLatin1String("e58-series")) {
+            if (series_controller_ && isItemShown(series_pattern_)) {
+                const QJsonObject work = series_controller_->traceConsumedWork();
+                if (!work.isEmpty()) synced_series_work_.append(work);
+            }
             if (const auto* project = open_project(window_)) {
                 if (isItemShown(series_evolution_)) {
                     const QJsonObject work = project->evolution()->traceConsumedWork();
@@ -3750,6 +3787,7 @@ void DemoDriver::trace_watch() {
             QJsonObject render{{"frame", synced_frame_},
                                {"transitions", std::exchange(synced_transitions_, {})},
                                {"displayed", synced_displayed_}};
+            if (trace_scenario_ == QLatin1String("e58-series")) last_swapped_series_frame_ = synced_frame_;
             swapped_tab_candidates_ = std::exchange(synced_tab_candidates_, {});
             if (!synced_tab_contents_.isEmpty()) render.insert("contents", std::exchange(synced_tab_contents_, {}));
             for (const auto& transition : render.value(QStringLiteral("transitions")).toArray())
@@ -4023,9 +4061,14 @@ void DemoDriver::trace_wait_series_view(const QString& view, int waited_ms, cons
         const std::lock_guard lock(trace_mutex_);
         drawn = swapped_views_.value(view).toObject();
     }
-    if (drawn.value(QStringLiteral("drawn")).toBool() && !drawn.value(QStringLiteral("dirty")).toBool(true) &&
-        index_end.isDouble() && drawn.value(QStringLiteral("index_end")) == index_end &&
-        (view != QLatin1String("evolution") || drawn.value(QStringLiteral("count")).toInt() > 0)) {
+    const bool evolution = view == QLatin1String("evolution");
+    const bool settled_evolution = !evolution ||
+        (project && !project->evolution()->traceStaleArrivalPending() &&
+         drawn.value("generation") == project->evolution()->traceViewState().value("generation") &&
+         drawn.value("count").toInt() > 0);
+    if (settled_evolution && drawn.value(QStringLiteral("drawn")).toBool() &&
+        !drawn.value(QStringLiteral("dirty")).toBool(true) &&
+        index_end.isDouble() && drawn.value(QStringLiteral("index_end")) == index_end) {
         next();
         return;
     }
@@ -4041,7 +4084,12 @@ void DemoDriver::trace_frame() {
     QJsonObject state = trace_state();
     if (trace_scenario_ == QLatin1String("e58-tabs")) trace_content(state);
     if (trace_scenario_ == QLatin1String("e58-series")) {
-        series_view_observer_.observeVisibleViews();
+        qint64 last_swapped_frame;
+        {
+            const std::lock_guard lock(trace_mutex_);
+            last_swapped_frame = last_swapped_series_frame_;
+        }
+        series_view_observer_.observeVisibleViews(last_swapped_frame);
         if (!series_evolution_ || !series_report_) {
             for (const QPointer<QQuickItem>& tab : page_tabs_) {
                 if (!tab) continue;
@@ -5213,6 +5261,48 @@ void DemoDriver::next_action() {
         if (action == QLatin1String("series-lazy-baseline")) {
 #if EDI_UI_INSTRUMENTATION
             if (ui_trace_on()) series_view_observer_.observeLazyBaseline();
+#endif
+            next_action();
+            return;
+        }
+        if (action == QLatin1String("series-fit-projection") || action == QLatin1String("series-resume-follow")) {
+            const auto* project = open_project(window_);
+            const auto* fit = project ? project->fit() : nullptr;
+            const bool projection = action == QLatin1String("series-fit-projection");
+            if (fit && fit->scanning() && (projection || !fit->following())) {
+                const QString control = projection ? QStringLiteral("mainArea.series.point.down")
+                                                   : QStringLiteral("statusBar.fit.follow");
+                if (auto* button = find(control, true); button && !click_item(button)) return;
+            }
+            // A fit changes the status bar during the projection. Space the two native presses without waiting
+            // for the whole window to stop changing.
+            QTimer::singleShot(kUnsettledCaptureMs, this, [this] { next_action(); });
+            return;
+        }
+        if (action.startsWith(QLatin1String("series-reveal:"))) {
+            const QString names = action.mid(14);
+            const QString group = names.section(u'|', 0, 0);
+            const QString table = names.section(u'|', 1, 1);
+            if (const auto* item = find(group, false); item && item->isVisible() &&
+                !perform(QStringLiteral("expand:") + group)) return;
+            settle_then([this, table] {
+                if (find(table, false) && !perform(QStringLiteral("reveal:") + table)) return;
+                settle_then([this] { next_action(); });
+            });
+            return;
+        }
+        if (action == QLatin1String("series-evolution-replace")) {
+#if EDI_UI_INSTRUMENTATION
+            if (auto* project = open_project(window_); ui_trace_on() && project) {
+                auto* evolution = project->evolution();
+                const int count = evolution->parameters()->rowCount();
+                if (count >= 3) {
+                    const int first = (evolution->currentParameter() + 1) % count;
+                    evolution->traceExerciseStaleArrival(first, (first + 1) % count);
+                    trace_wait_series_view(QStringLiteral("evolution"), 0, [this] { next_action(); });
+                    return;
+                }
+            }
 #endif
             next_action();
             return;
