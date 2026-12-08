@@ -695,7 +695,7 @@ jobs:
         if: ${{ (needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_cli == 'true') && steps.shard.outputs.cli_projects == 'true' && (!cancelled() && steps.build.outcome == 'success' && inputs.core_only != true) }}
         run: pixi run --skip-deps cli-projects
       - name: Run all CLI lessons and their declared result checks
-        if: ${{ (needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_lessons == 'true') && steps.shard.outputs.cli_projects == 'true' && !cancelled() && steps.build.outcome == 'success' && env.APP_PLATFORM == 'Linux' && inputs.core_only != true }}
+        if: ${{ (needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_lessons == 'true') && steps.shard.outputs.cli_lessons == 'true' && !cancelled() && steps.build.outcome == 'success' && env.APP_PLATFORM == 'Linux' && inputs.core_only != true }}
         run: |
           collection=$(mktemp -d "$RUNNER_TEMP/lesson-collection.XXXXXX")
           pixi run python tools/data/build_collection.py populate "$collection"

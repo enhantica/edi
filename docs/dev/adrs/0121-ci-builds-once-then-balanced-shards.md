@@ -71,6 +71,8 @@ unequal time, since a few files hold most of the run time.
   projects measured Python seconds from the committed `tests/per-pr-runtimes.tsv` through the same
   selectors the shard passes to pytest. It spreads module setup over that module's measured nodes.
   `tools/ci/ci_shard.py` balances the remaining steps using the platform timings in `tools/ci/ci-shards.json`.
+  Linux CLI project checks and CLI lessons are separate units. Their timings come from the corresponding steps in
+  [run 48010906403](https://github.com/enhantica/edi/actions/runs/48010906403).
 - `static · <platform> · k/N` starts beside the build. Desktop parts wait for the native artifact
   and a shared per-platform moc artifact. They verify the generated sources against their app configuration
   before analyzing them (ADR-0093). Windows uses the MSVC packaging configuration.
