@@ -94,9 +94,8 @@ TestCase {
     }
     function badgeFindings(value, glyph, ink, surface) {
         verify(value && value.visible && value.text.length > 0, surface + " renders the parameter value");
+        tryCompare(value, "color", ink, 1000, surface + " settles to exactly the required value ink");
         const issues = [];
-        if (String(value.color) !== String(ink))
-            issues.push(surface + " value is " + value.color + ", expected " + ink);
         const icon = badge(value, glyph);
         if (icon === undefined)
             return issues.concat(surface + " has no visible status glyph");

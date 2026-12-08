@@ -520,17 +520,26 @@ TestCase {
         clickItem(optionEntry(field, index));
     }
 
+    function openModesMenu(cell, target) {
+        clickItem(target);
+        const menu = findChild(cell, cell.objectName + ".menu");
+        verify(menu instanceof T.Menu, "The Modes cell owns a drop-down menu");
+        tryCompare(menu, "opened", true, 1500, "Clicking the Modes cell or its caret opens the menu");
+        verify(appDialog(() => true) === undefined, "The Modes menu opens without a separate dialog");
+        return menu;
+    }
+
     function test_structure_conversion_asks_and_one_undo_restores_it() {
         const page = open(project(magnetic), "structure");
         const row = rowAt(exposed(page, "structures.list"), 0);
         const structure = Session.project.currentStructure;
         verify(structure.magnetic, "The committed magnetic example starts with a magnetic structure");
-        clickItem(exposed(row, "structures.modes.0"));
-        const modes = dialog("Symmetry modes");
-        verify(exposed(modes.contentItem, "structures.typeDialog.modes.mag.check").enabled,
+        const modeCell = exposed(row, "structures.modes.0");
+        const modes = openModesMenu(modeCell, modeCell);
+        verify(exposed(modes.contentItem, "structures.modes.0.option.mag").enabled,
                "Magnetic structures can check their magnetic mode family");
-        modes.close();
-        tryCompare(modes, "visible", false, 1500, "The modes popup releases input before structure conversion");
+        keyClick(Qt.Key_Escape);
+        tryCompare(modes, "visible", false, 1500, "Escape dismisses the Modes menu before structure conversion");
         const cell = exposed(row, "structures.structure.0");
         verify(caret(cell) !== undefined, "The Structure cell advertises its dropdown");
         clickItem(cell);
@@ -556,71 +565,62 @@ TestCase {
         tryCompare(Session.project.currentStructure, "magnetic", true, 2000, "One ordinary app Undo restores the previous magnetic structure");
     }
 
-    function test_symmetry_modes_fields_and_family_undo() {
+    function test_modes_menu_checkboxes_and_family_undo() {
         const page = open(project(single), "structure");
         const row = rowAt(exposed(page, "structures.list"), 0);
         const modeCell = exposed(row, "structures.modes.0");
         compare(chips(modeCell).map(tag => tag.label), ["none"], "A new crystal row starts with the none chip");
-        verify(caret(modeCell) !== undefined, "The Modes cell shows its popup caret");
-        clickItem(modeCell);
-        const popup = dialog("Symmetry modes");
-        compare(Render.descendants(popup.contentItem).filter(item => item.visible && item instanceof T.ComboBox).length, 0,
-                "The mode grid has no Model or Parent selectors");
-        const grid = exposed(popup.contentItem, "structures.typeDialog.modes");
-        const families = [["displ", "Displacive"], ["occ", "Occupancy"], ["strain", "Strain"], ["mag", "Magnetic"]];
-        compare(Render.descendants(grid).filter(item => item.visible && item instanceof T.CheckBox).length, families.length,
-                "The mode grid contains one checkbox for each of its four fields");
+        const indicator = caret(modeCell);
+        verify(indicator !== undefined, "The Modes cell shows its dropdown caret");
+        const menu = openModesMenu(modeCell, indicator);
+        verify(menu.contentItem.mapToItem(modeCell, 0, 0).y >= modeCell.height - 1,
+               "The open menu is anchored under the Modes cell");
+        const families = [["displ", "Displacive modes"], ["occ", "Occupancy modes"], ["strain", "Strain modes"], ["mag", "Magnetic modes"]];
+        compare(menu.count, families.length, "The menu contains exactly one option per mode family");
         const checks = [];
-        const points = [];
+        const options = [];
         for (const [family, title] of families) {
-            const name = "structures.typeDialog.modes." + family;
-            const field = exposed(grid, name);
-            points.push(field.mapToItem(grid, 0, 0));
-            const check = exposed(field, name + ".check");
-            verify(check instanceof T.CheckBox && check.indicator, "The " + title + " field contains a real checkbox");
+            const option = exposed(menu.contentItem, modeCell.objectName + ".option." + family);
+            verify(option instanceof T.MenuItem, "The " + title + " option is a menu row");
+            compare(option.enabled, family !== "mag", "Only magnetic modes are unavailable for a crystal");
+            const indicators = Render.descendants(option).filter(item => item.visible && item.control === option && typeof item.checkState === "number");
+            compare(indicators.length, 1, "The " + title + " option draws one checkbox indicator");
+            const check = indicators[0];
             checks.push(check);
-            compare(check.checked, false, "The " + title + " mode family defaults to unchecked");
-            compare(check.enabled, family !== "mag", "Only magnetic modes are unavailable for a crystal");
-            const box = check.parent;
-            const texts = Render.texts(field);
-            const label = texts.find(item => item.text === title);
-            const description = texts.find(item => item.text === title + " modes");
-            const tags = chips(box);
-            compare(tags.map(tag => tag.label), [family], "The field shows the chip for its own family");
-            verify(label && description && !caret(box), "The family field has its title and fixed text with no dropdown caret");
-            fuzzyCompare(label.mapToItem(box, 0, 0).x, 0, 0.01, "The field title starts flush with its box");
-            const indicator = check.indicator;
-            const topLeft = indicator.mapToItem(box, 0, 0);
-            const bottomRight = indicator.mapToItem(box, indicator.width, indicator.height);
-            verify(topLeft.x > 0 && bottomRight.x < box.width, "The checkbox indicator sits inside the field");
-            fuzzyCompare(topLeft.x, topLeft.y, 0.01, "Checkbox left and top insets match");
-            fuzzyCompare(topLeft.x, box.height - bottomRight.y, 0.01, "Checkbox left and bottom insets match");
-            const gap = tags[0].mapToItem(box, 0, 0).x - bottomRight.x;
-            const textGap = description.mapToItem(box, 0, 0).x - tags[0].mapToItem(box, tags[0].width, 0).x;
-            verify(gap > 0 && textGap > 0, "The field draws checkbox, chip and description in that order");
-            fuzzyCompare(gap, textGap, 0.01, "Both gaps between the three field parts match");
+            options.push(option);
+            compare(check.checkState, Qt.Unchecked, "The " + title + " family defaults to unchecked");
+            const tags = chips(option);
+            compare(tags.map(tag => tag.label), [family], "The option shows the chip for its own family");
+            const label = Render.texts(option).find(item => item.text === title);
+            verify(label !== undefined, "The option renders the full family name");
+            verify(check.mapToItem(option, check.width, 0).x < tags[0].mapToItem(option, 0, 0).x &&
+                   tags[0].mapToItem(option, tags[0].width, 0).x < label.mapToItem(option, label.leftPadding, 0).x,
+                   "The menu option draws checkbox, chip and name in that order");
         }
-        verify(points[0].x < points[1].x && points[0].y < points[2].y, "The mode grid has two rows and two columns");
-        for (const [first, second] of [[0, 2], [1, 3]])
-            fuzzyCompare(points[first].x, points[second].x, 0.01, "Mode fields line up in both columns");
-        for (const [first, second] of [[0, 1], [2, 3]])
-            fuzzyCompare(points[first].y, points[second].y, 0.01, "Mode fields line up in both rows");
         const structure = Session.project.currentStructure;
         compare(Array.from(structure.modeFamilies), [], "No mode family is stored initially");
-        clickItem(checks[0]);
-        clickItem(checks[2]);
+        clickItem(options[0]);
+        tryCompare(checks[0], "checkState", Qt.Checked, 1500, "Selecting Displacive modes checks its row");
+        verify(menu.opened, "Checking the first family keeps the menu open for another selection");
+        clickItem(options[2]);
+        tryCompare(checks[2], "checkState", Qt.Checked, 1500, "Selecting Strain modes checks its row");
         compare(Array.from(structure.modeFamilies), ["displ", "strain"], "Each checkbox switches only its own family without confirmation");
-        verify(popup.opened && appDialog(item => item !== popup) === undefined, "Checking modes keeps the same popup open");
+        verify(menu.opened && appDialog(() => true) === undefined, "Checking modes keeps the same menu open without a dialog");
         compare(chips(modeCell).map(tag => tag.label), ["displ", "strain"], "The Modes cell renders only the selected families in order");
-        popup.close();
-        tryCompare(popup, "visible", false, 1500, "The modes popup releases input before Undo");
+        clickItem(options[2]);
+        tryCompare(checks[2], "checkState", Qt.Unchecked, 1500, "Clicking the checked Strain option clears only that family");
+        verify(menu.opened, "Clearing a family also keeps the menu open");
+        mouseClick(app.contentItem, app.contentItem.width - 10, app.contentItem.height / 2);
+        tryCompare(menu, "visible", false, 1500, "A click outside the menu releases input before Undo");
         tryCompare(Session.project, "canUndo", true, 1500, "Changing a mode family registers an ordinary Undo step");
         const structureName = structure.name;
-        Ui.click(test, Probe, app, "appBar.button.undo");
-        tryVerify(() => Session.project.currentStructure?.name === structureName, 1500,
-                  "Undo keeps the edited structure selected");
-        compare(Array.from(Session.project.currentStructure.modeFamilies), ["displ"],
-                "One Undo restores only the last toggled family");
+        for (const restored of [["displ", "strain"], ["displ"], []]) {
+            Ui.click(test, Probe, app, "appBar.button.undo");
+            tryVerify(() => Session.project.currentStructure?.name === structureName, 1500,
+                      "Undo keeps the edited structure selected");
+            compare(Array.from(Session.project.currentStructure.modeFamilies), restored,
+                    "Each Undo restores just the previous selection of mode families");
+        }
     }
 
     function test_legacy_example_opens_in_app() {
