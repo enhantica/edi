@@ -158,7 +158,7 @@ without computing any of them itself.
   (Crysta ADR-0143). Edi publishes the resulting amplitude parameters by mode ID. Held columns stay in the saved
   family at zero.
 - **Mode-based structures.** A structure is Mode-based when at least one family is enabled. An Atom-based structure
-  has editable atom sites and moments and shows no mode groups or amplitude rows. For each enabled family,
+  has editable atom sites and moments and shows no amplitude tables. For each enabled family,
   the parameters driven by its amplitudes are greyed as derived values. Other families keep their usual controls.
   The basis stays in the structure's `_iso_` text and each mode's amplitude is a parameter row (`iso_<type>mode`, by
   mode number). The Analysis page's Parameters table provides the usual slider and Free control for each amplitude.
@@ -169,8 +169,9 @@ without computing any of them itself.
   values aligned at the right of their content-width columns. They show the mode label, the sites it moves where
   applicable, and its amplitude. On Main and in the Analysis category selector, mode groups follow
   the other structure groups in this order: magnetic, displacive, occupancy, strain and rotational.
-  The Structures table's Modes column opens **Symmetry modes**. The popup selects displacive, occupancy, strain
-  and magnetic families for that structure. The structure block stores its selection in
+  Until the Structures table offers the **Symmetry modes** popup, use **Mode types** at the bottom of Main.
+  Each row selects Atom-based or Mode-based for one family in a single undoable edit. The Structures table's
+  Modes column will open the popup for the same displacive, occupancy, strain and magnetic families. The structure block stores its selection in
   `_edi_structure.mode_families` as a space-separated list in the order `displ occ strain mag`.
   An absent item takes the selection from the admitted mode loops in an older file. A bare dot
   selects no families. With any explicit list, unselected loops stay in the file and only the
