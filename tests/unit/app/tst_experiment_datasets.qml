@@ -697,10 +697,11 @@ TestCase {
         return pieces.map(entry => entry.label).join(" ");
     }
 
-    function assertDropOrder(selector, name, tail, afterDrops) {
+    function assertDropOrder(selector, name, tail, states) {
         const line = selectorLine(selector);
+        const [full, ...afterDrops] = states;
         verify(Render.texts(line).every(item => !item.text.includes("·")), "Selector pieces are spaced without separator dots");
-        compare(selectorPieces(line, name, tail), "number icon fit name tail", "The full selector repeats the table's number, colour, Fit, name and tail");
+        compare(selectorPieces(line, name, tail), full, "The full selector draws the pieces of its approved layout");
         const observed = [];
         const start = Math.ceil(selector.width);
         const step = Math.max(1, Math.floor(Style.Sizes.fontPixelSize / 4));
@@ -708,7 +709,7 @@ TestCase {
             selector.width = width;
             wait(0);
             const pieces = selectorPieces(line, name, tail);
-            if (pieces === "number icon fit name tail" || observed[observed.length - 1] === pieces)
+            if (pieces === full || observed[observed.length - 1] === pieces)
                 continue;
             observed.push(pieces);
             if (pieces === "number name")
@@ -728,15 +729,23 @@ TestCase {
         const file = exposed(dataRow, "datasets.file.0").text;
         verify(/\.edi$/i.test(file), "The selected dataset row has a visible EDI file name");
         const closedWidth = boxes[0].width;
-        assertDropOrder(boxes[0], "wish", "×5", ["number icon fit name", "number icon name", "number name"]);
+        assertDropOrder(boxes[0], "wish", "×5", ["number icon fit name tail", "number icon fit name", "number icon name", "number name"]);
         verify(closedWidth > boxes[0].width, "The drop-order witness reached an actually shorter width");
         clickItem(Render.descendants(boxes[0]).find(item => item.objectName === boxes[0].objectName + ".box"));
         tryCompare(boxes[0].popup, "opened", true, 1500, "The experiment selector opens its real list");
         verify(boxes[0].popup.width > boxes[0].width && boxes[0].popup.width <= app.width, "The open selector widens beyond the shortened control while staying in the window");
         verify(chips(boxes[0].popup.contentItem).some(item => item.label === "×5"), "The wider open list restores the row's full dataset chip");
         keyClick(Qt.Key_Escape);
-        assertDropOrder(boxes[1], banks[0], "wish.edi", ["number icon name tail", "number icon name", "number name"]);
-        compare(file, "wish.edi", "The dataset row names the same experiment file as its selector");
+        tryCompare(boxes[0].popup, "visible", false, 1500, "Escape closes the experiment choices before opening the datasets");
+        clickItem(Render.descendants(boxes[1]).find(item => item.objectName === boxes[1].objectName + ".box"));
+        tryCompare(boxes[1].popup, "opened", true, 1500, "The dataset selector opens its real list");
+        const datasetChoices = boxes[1].popup.contentItem;
+        compare(exposed(datasetChoices, "datasets.popup.name.0").text, banks[0], "The open selector labels a dataset by its bank name");
+        verify(!Render.texts(datasetChoices).some(item => item.text === file), "The open dataset selector leaves the file label to the table");
+        keyClick(Qt.Key_Escape);
+        tryCompare(boxes[1].popup, "visible", false, 1500, "Escape closes the dataset choices before changing the selector width");
+        assertDropOrder(boxes[1], banks[0], file, ["number icon fit name", "number icon name", "number name"]);
+        compare(file, "wish.edi", "The Datasets table names the experiment file that contains the selected bank");
     }
 
     function test_open_experiment_selector_aligns_the_dataset_count_column() {
