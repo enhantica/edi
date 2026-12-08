@@ -127,6 +127,8 @@ class ProjectEditor {
     }
     // A structure's calculation method (edi::Edit::calc_method): applied as `apply` does and recorded with the scale
     // starts a switch to Rietveld gives, so one Undo puts back the method, the scales and the extracted intensities.
+    // A structure edit whose whole effect one Undo step puts back (the structures as they were).
+    virtual QString apply_structure_edit(const edi::Edit& change) { return apply(change, true); }
     virtual QString apply_calc_method(edi::Structure& /*structure*/, const std::string& /*token*/) {
         return QStringLiteral("The calculation method cannot be changed here");
     }

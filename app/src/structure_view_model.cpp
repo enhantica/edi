@@ -1513,7 +1513,7 @@ QString StructureViewModel::setModeFamilies(const QStringList& families) {
     std::vector<std::string> wanted;
     for (const QString& family : families) wanted.push_back(family.toStdString());
     if (wanted == structure_.mode_families) return {};
-    const QString refusal = plain_refusal(editor_.apply(edi::Edit::mode_families(structure_, std::move(wanted)), true));
+    const QString refusal = plain_refusal(editor_.apply_structure_edit(edi::Edit::mode_families(structure_, std::move(wanted))));
     emit modeFamiliesChanged();
     return refusal;
 }
@@ -1569,7 +1569,7 @@ QString StructureViewModel::propagationNotDerived() const {
 }
 
 bool StructureViewModel::setMagnetic(bool magnetic) {
-    const QString refusal = plain_refusal(editor_.apply(edi::Edit::structure_magnetic(structure_, magnetic), true));
+    const QString refusal = plain_refusal(editor_.apply_structure_edit(edi::Edit::structure_magnetic(structure_, magnetic)));
     if (refusal != magnetic_group_refusal_) {
         magnetic_group_refusal_ = refusal;
         emit magneticGroupRefusalChanged();
