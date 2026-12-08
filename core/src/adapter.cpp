@@ -407,7 +407,13 @@ crysta::Structure to_crysta_structure(const Structure& s, bool type_mode_family 
                                  // modes shown, an amplitude edit and a save all use the file's basis,
                                  // whatever the moments are now. A refused family stays text.
                                  if (type_mode_family && !s.magnetic->mode_family_refused) {
-                                     (void)crysta::type_kept_symmetry_mode_family(built, false);
+                                     const bool same_cell = std::ranges::equal(
+                                         s.magnetic->mode_family_cell, built.cell.parameters, {},
+                                         std::identity{}, [](const crysta::Parameter& p) { return p.value(); });
+                                     // Realigning the rounded file matrix changes the moments even at its own cell.
+                                     if (!same_cell || crysta::type_kept_symmetry_mode_family(built)) {
+                                         (void)crysta::type_kept_symmetry_mode_family(built, false);
+                                     }
                                  }
                                  if (type_mode_family) type_mode_amplitudes(s, built);
                              });
@@ -943,7 +949,10 @@ std::optional<std::string> check_mode_family(Structure& structure) {
     if (structure.magnetic->kept_iso.empty()) return std::nullopt;
     crysta::Structure built = to_crysta_structure(structure, false);
     std::optional<std::string> why = crysta::type_kept_symmetry_mode_family(built);
-    structure.magnetic.modify([&why](MagneticDescription& magnetic) { magnetic.mode_family_refused = why.has_value(); });
+    structure.magnetic.modify([&](MagneticDescription& magnetic) {
+        magnetic.mode_family_refused = why.has_value();
+        magnetic.mode_family_cell = built.iso_mode_cell.get();
+    });
     return why;
 }
 
@@ -2637,17 +2646,25 @@ bool magnetic_family_declaration(const crysta::KeptDeclaration& declaration) {
 // The host's magnetic family text replaced by the copy's, every other `_iso_` declaration kept.
 void adopt_magnetic_family_text(Structure& s, const crysta::Structure& built) {
     std::vector<crysta::KeptDeclaration> kept;
+    std::vector<double> basis_cell;
     for (const crysta::KeptDeclaration& declaration : s.magnetic->kept_iso) {
         if (!magnetic_family_declaration(declaration)) kept.push_back(declaration);
     }
     if (!built.mode_amplitudes.empty()) {
         const std::string text = crysta::symmetry_mode_family_text(built);
+        for (const crysta::Parameter& parameter : built.cell.parameters) {
+            basis_cell.push_back(parameter.value());
+        }
         for (crysta::KeptDeclaration& declaration : crysta::kept_iso_declarations_of("data_modes\n" + text)) {
             kept.push_back(std::move(declaration));
         }
     }
-    if (kept != s.magnetic->kept_iso) {
-        s.magnetic.modify([&kept](MagneticDescription& magnetic) { magnetic.kept_iso = std::move(kept); });
+    if (kept != s.magnetic->kept_iso || basis_cell != s.magnetic->mode_family_cell) {
+        s.magnetic.modify([&](MagneticDescription& magnetic) {
+            magnetic.kept_iso = std::move(kept);
+            magnetic.mode_family_cell = std::move(basis_cell);
+            magnetic.mode_family_refused = false;
+        });
     }
 }
 

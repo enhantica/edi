@@ -167,6 +167,8 @@ without computing any of them itself.
   one column is the cell). A structure with a parent record also shows Mode types, which turns each type Mode-based
   by decomposing the structure (ISODISTORT's method 4) from that record's undistorted positions and averaged cell or
   from another structure in the parent's cell and group, and back to Atom-based; neither changes the values.
+  The engine adapter keeps the written magnetic basis while the cell is unchanged and the basis still reproduces
+  the moments. Otherwise it realigns the basis using the engine's rule.
 - **Find k from data.** Beside the k list, Find k from data offers each powder experiment linking the parent whose
   kept fit still matches its inputs (recorded when a fit is kept, compared again before a row is chosen; Calculate
   records nothing). It lists the peaks the fit leaves unexplained, ticked by default, and ranks propagation vectors
