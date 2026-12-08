@@ -44,7 +44,25 @@ def test_focused_app_qualification_reuses_linux_replay_only():
     focused = CI['qualify-app-linux']
     assert active(focused, event, **route)
     assert focused['env']['APP_PLATFORM'] == 'Linux'
-    assert focused['steps'] == CI['replay-app']['steps']
+    steps = focused['steps']
+    assert steps == CI['replay-app']['steps'], (
+        'Qualification and replay share the earlier App delivery steps'
+    )
+    ordinary = ci_route(CI, event, bindings={'inputs.replay_app_from': '123/1'})
+    for marker in (
+        './.github/actions/edi-native',
+        './.github/actions/crysta-source',
+        'python -m tools.ci.app_case_qualification',
+    ):
+        matches = [
+            step for step in steps if step.get('uses') == marker or marker in step.get('run', '')
+        ]
+        assert len(matches) == 1 and not matches[0].get('continue-on-error'), (
+            'Each protected qualification step is present once and required'
+        )
+        assert active(matches[0], event, **route) and not active(matches[0], event, **ordinary), (
+            'Ordinary replay never restores native or source inputs for selected qualification'
+        )
     assert not active(CI['replay-app'], event, **route)
     for job in ('crysta-sdk', 'sdk-linux', 'cli-native', 'fast-gate'):
         assert not active(CI[job], event, **route)

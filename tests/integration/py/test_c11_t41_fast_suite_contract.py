@@ -364,11 +364,32 @@ def _partition_transport(groups, omitted, *, core=False, weekly_omitted=True):
     return result
 
 
-def _assert_nightly_inclusion(switch, active):
-    for mode in ('fast', 'full', 'core', 'replay'):
-        assert active(
-            {'if': switch}, 'workflow_dispatch', bindings={'needs.changes.outputs.mode': mode}
-        ) == (mode == 'full'), 'The exclusive nightly cohort is selected only by the full matrix'
+def _assert_nightly_inclusion(core_switch, system_switch, seeded, active):
+    for mode, cadence in (
+        ('fast', 'pr'),
+        ('full', 'pr'),
+        ('full', 'night'),
+        ('core', 'pr'),
+        ('replay', 'pr'),
+    ):
+        bindings = {
+            'needs.changes.outputs.mode': mode,
+            'needs.changes.outputs.test_cadence': cadence,
+        }
+        assert active({'if': core_switch}, 'workflow_dispatch', bindings=bindings) is (
+            cadence == 'night'
+        ), 'Linux core runs the nightly cohort only at night cadence'
+        assert active({'if': system_switch}, 'workflow_dispatch', bindings=bindings) is (
+            mode == 'full'
+        ), 'Both system platforms run the nightly cohort on each full matrix'
+        for part in (1, 2, 3):
+            part_bindings = {**bindings, 'matrix.part': part}
+            assert active(seeded, 'workflow_dispatch', bindings=part_bindings) is (
+                mode == 'full' and part == 1
+            ), 'Each full system matrix runs the required seeded series on shard one'
+            assert not active(
+                seeded, 'workflow_dispatch', bindings=part_bindings, cancelled=True
+            ), 'Cancelled shards cannot run a seeded series'
 
 
 LICENCE_ROUTES = {
@@ -536,10 +557,17 @@ def _assert_platform_nightly_partition(groups, tasks, jobs, active):
         ]
         assert len(parts) == 1, 'Every system part invokes one required partition runner'
         switch = parts[0]['env']['EDI_RUN_NIGHTLY_ONLY']
-        assert core_step['env']['EDI_RUN_NIGHTLY_ONLY'] == switch, (
-            'Core and both system jobs use the same nightly and release switch'
+        seeded = [
+            step
+            for step in jobs[name]['steps']
+            if step.get('run') == 'pixi run slow-seeded-series'
+        ]
+        assert len(seeded) == 1 and not seeded[0].get('continue-on-error'), (
+            'Each system job has one required seeded-series step'
         )
-        _assert_nightly_inclusion(switch, active)
+        _assert_nightly_inclusion(
+            core_step['env']['EDI_RUN_NIGHTLY_ONLY'], switch, seeded[0], active
+        )
     weekly_paths = groups['weekly-only']['paths']
     for omitted in (False, True):
         result = _partition_transport(groups, omitted)

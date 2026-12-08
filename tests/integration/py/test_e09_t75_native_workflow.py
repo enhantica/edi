@@ -1149,6 +1149,70 @@ def native_ancestors(data, name, trail=()):
     return ancestors
 
 
+def require_qualification_native_reuse(data, reusers):
+    job = data['qualify-app-linux']
+    assert job['needs'] == 'changes' and job.get('environment') == 'crysta-sdk', (
+        'Earlier-run qualification follows the changes plan in the protected SDK environment'
+    )
+    env = job['env']
+    assert (
+        env['APP_PLATFORM'] == 'Linux'
+        and env['APP_SDK'] == 'linux-64'
+        and [runner[1] for runner in self_hosted_runners(job)] == ['Linux']
+    ), 'Earlier-run qualification selects only the Linux runner and SDK'
+
+    event = 'workflow_dispatch'
+    ordinary = ci_route(data, event, bindings={'inputs.replay_app_from': '123/1'})
+    focused = ci_route(
+        data,
+        event,
+        bindings={'inputs.replay_app_from': '123/1', 'inputs.qualify_app_cases': True},
+    )
+    assert active(job, event, **focused) and not active(job, event, **ordinary), (
+        'The protected Linux job runs only for targeted qualification'
+    )
+    assert active(data['replay-app'], event, **ordinary) and not active(
+        data['replay-app'], event, **focused
+    ), 'The ordinary replay job is mutually exclusive with targeted qualification'
+
+    for name in ('qualify-app-linux', 'replay-app'):
+        steps = data[name]['steps']
+        selectors = [step for step in steps if step.get('id') == 'producer']
+        transfers = reusers.pop(name, [])
+        assert len(selectors) == len(transfers) == 1, (
+            'Each shared replay route has one producer lookup and one native restore step'
+        )
+        [selector] = selectors
+        [transfer] = transfers
+        assert selector['env'].get('REPLAY_SOURCE') == '${{ inputs.replay_app_from }}', (
+            'Producer lookup uses the earlier-run dispatch input'
+        )
+        assert shlex.split(selector.get('run', '')) == [
+            'python3',
+            'tools/ci/find_native_artifact.py',
+            '--app',
+            '$APP_PLATFORM',
+            '--from-run',
+            '$REPLAY_SOURCE',
+        ], 'Producer lookup resolves the requested run for the active platform'
+        assert (
+            transfer.get('with')
+            == {
+                'platform': 'linux-64',
+                'run-id': '${{ steps.producer.outputs.run-id }}',
+            }
+            and steps.index(selector) < steps.index(transfer)
+            and not selector.get('continue-on-error')
+            and not transfer.get('continue-on-error')
+        ), 'Native qualification requires the Linux artifact from the exact selected earlier run'
+        assert (
+            active(selector, event, **focused)
+            and active(transfer, event, **focused)
+            and not active(transfer, event, **ordinary)
+            and not active(transfer, event, cancelled=True, **focused)
+        ), 'Native restoration runs only for active targeted qualification'
+
+
 def native_reusers_wait_for_producer(data):
     reusers = {
         name: [
@@ -1160,6 +1224,8 @@ def native_reusers_wait_for_producer(data):
         if any(step.get('uses') == './.github/actions/edi-native' for step in job.get('steps', []))
     }
     assert reusers, 'The workflow must expose its real native artifact restoration routes'
+    if 'qualify-app-linux' in data:
+        require_qualification_native_reuse(data, reusers)
     for name, transfers in reusers.items():
         assert len(transfers) == 1 and set(transfers[0].get('with', {})) == {'platform'}, (
             'Every native consumer waits for its own platform in the current run'
@@ -1190,6 +1256,7 @@ def native_reusers_wait_for_producer(data):
 
 def test_every_actual_native_artifact_reuser_waits_for_completed_producer():
     data = jobs()
+    assert 'qualify-app-linux' in data, 'The workflow retains its protected qualification route'
     reusers = native_reusers_wait_for_producer(data)
     for name in reusers:
         changed = copy.deepcopy(data)
@@ -1199,6 +1266,29 @@ def test_every_actual_native_artifact_reuser_waits_for_completed_producer():
         )
         changed[name]['needs'] = [*deps, wrong]
         with pytest.raises(AssertionError, match='own native producer'):
+            native_reusers_wait_for_producer(changed)
+    for name, field, replacement, message in (
+        ('qualify-app-linux', 'run-id', '${{ github.run_id }}', 'exact selected earlier run'),
+        ('qualify-app-linux', 'run-id', '77', 'exact selected earlier run'),
+        ('qualify-app-linux', 'run-id', None, 'exact selected earlier run'),
+        ('qualify-app-linux', 'platform', 'osx-arm64', 'exact selected earlier run'),
+        ('replay-app', 'if', None, 'only for active targeted qualification'),
+        ('qualify-app-linux', 'if', False, 'only for active targeted qualification'),
+        ('qualify-app-linux', 'continue-on-error', True, 'exact selected earlier run'),
+    ):
+        changed = copy.deepcopy(data)
+        changed[name] = copy.deepcopy(data[name])
+        transfer = next(
+            step
+            for step in changed[name]['steps']
+            if step.get('uses') == './.github/actions/edi-native'
+        )
+        target = transfer['with'] if field in {'run-id', 'platform'} else transfer
+        if replacement is None:
+            del target[field]
+        else:
+            target[field] = replacement
+        with pytest.raises(AssertionError, match=message):
             native_reusers_wait_for_producer(changed)
     changed = copy.deepcopy(data)
     changed['future-unordered-consumer'] = {
