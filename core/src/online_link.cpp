@@ -22,7 +22,7 @@
 #include "edi/safe_names.hpp"
 
 #if defined(_WIN32)
-#include <windows.h>
+#include "windows_sdk.hpp"
 #else
 #include <fcntl.h>
 #include <sys/file.h>
