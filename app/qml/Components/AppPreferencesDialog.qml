@@ -54,7 +54,8 @@ AppDialog {
                 readonly property var resolvedIcon: EaStyle.Fonts.icon(groupTitle.icon)
                 font.family: resolvedIcon.family
                 font.styleName: resolvedIcon.style
-                font.pixelSize: EaStyle.Sizes.smallIconPixelSize
+                // A title icon is Medium, as the sidebar groups' (the owner, 2026-12-08)
+                font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
                 text: resolvedIcon.text
             }
             EaElements.Label {
