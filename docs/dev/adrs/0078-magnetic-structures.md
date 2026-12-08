@@ -94,6 +94,8 @@ without computing any of them itself.
   that older declaration must not select different tensor ties. Resolve the magnetic family before completing
   displacement tensors, including when a tensor row is missing. Without a BNS number, a matching declared family
   identifies the magnetic group before a save drops the declaration.
+  For a Crystal structure, the loader infers an omitted Wyckoff letter or bare missing-value marker once from
+  the cell and coordinates before completing the displacement tensors. It uses each supplied letter as written.
   Bundled magnetic CLI inputs retain an explicit matching family declaration for compatibility with readers that
   do not infer the family from BNS metadata, including the independently loaded engine references. The canonical
   writer still omits it; both input forms must load with the same ties and intensities.
