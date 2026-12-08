@@ -1435,6 +1435,10 @@ void after_change(const AtomSitesView& view) { sync_atom_site_aniso(*view.owner)
 void after_change(const AtomSiteAnisoView& view) { sync_atom_site_aniso(*view.owner); }
 // A moment added or replaced takes its symmetry form and tied components as a loaded one does.
 void after_change(const AtomSiteMomentView& view) { complete_atom_site_moments(*view.owner); }
+void after_change(const ExperimentsView& view) {
+    settle_experiment_datasets(*view.owner);
+    require_distinct_experiment_files(*view.owner);
+}
 }  // namespace edi::views
 
 // The text either side of a constraint's first '=' (diffraction-lib Constraint._split_expression).
@@ -1474,6 +1478,13 @@ static void change_collection_membership(View& view, const Change& change) {
             change(candidate, std::true_type{});
             after_change(candidate);
         }
+    }
+    // A dataset change is proven on a copy of the project's rows first: a refused name changes nothing.
+    if constexpr (std::is_same_v<View, edi::views::ExperimentsView>) {
+        edi::Project trial = *view.owner;
+        View candidate{&trial, view.member, view.key};
+        change(candidate, std::true_type{});
+        after_change(candidate);
     }
     change(view, std::false_type{});
     after_change(view);

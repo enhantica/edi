@@ -93,6 +93,8 @@ void after_change(const AliasesView& view);
 void after_change(const AtomSitesView& view);
 void after_change(const AtomSiteAnisoView& view);
 void after_change(const AtomSiteMomentView& view);
+// ADR-0129: a dataset added, removed or replaced leaves the membership rows true and the experiment files distinct.
+void after_change(const ExperimentsView& view);
 void after_change(const ConstraintsView& view);
 
 // A moment row is admitted only when its key names one of the structure's atom sites (the
