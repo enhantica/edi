@@ -1581,7 +1581,7 @@ ParentGroupView StructureViewModel::parentGroup() const {
             const auto group = crysta::magnetic_parent_reference_group(parent);
             const auto standard = edi::space_group_setting_for_number(group.it_number);
             const bool differs = !identity(parent.transform_pp_abc) ||
-                                 group.it_number != edi::space_group_it_number(structure_.space_group) ||
+                                 !edi::same_space_group_name(group.name_h_m, structure_.space_group.name_h_m.value()) ||
                                  group.coord_system_code != structure_.space_group.coord_system_code.value();
             return ParentGroupView{QString::fromStdString(group.name_h_m), QString::number(group.it_number),
                                    QString::fromStdString(parent.transform_pp_abc), differs,
