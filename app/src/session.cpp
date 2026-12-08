@@ -1534,7 +1534,7 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
         return false;
     }
     // Everything that can refuse happens before the save is published: a scan's results and its listing too.
-    if (const QString refusal = project_->stageScan(staged.folder, *staged.project, staged.scan); !refusal.isEmpty()) {
+    if (const QString refusal = project_->stageScan(*staged.project, staged.scan); !refusal.isEmpty()) {
         edi::remove_archive_directory(staged.root.toStdString());
         setLastError(refusal);
         return false;

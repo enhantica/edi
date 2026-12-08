@@ -169,6 +169,8 @@ std::string entity_path(const std::string& directory, const std::string& kind,
 // Every file a save writes, in the loader's read order (project, structures, experiments,
 // analysis), each as its path relative to the project directory and its text.
 std::vector<std::pair<std::string, std::string>> project_edi_files(const Project& project);
+/// Saved template texts in writer order, available for a project with an older experiment schema.
+std::vector<std::pair<std::string, std::string>> legacy_scan_template_files(const Project& project);
 // A Text tab's edit read as opening a project reads it (edi ADR-0017 §7): the project saved to a scratch
 // folder, its file at `relative` replaced by `text`, and the folder loaded, every check of an open run on it.
 // The project is not touched; the copy keeps its path. Throws the loader's refusal.

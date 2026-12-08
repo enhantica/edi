@@ -204,7 +204,54 @@ QString ScanSession::readRun(const edi::Project& project) {
         run_.error = QStringLiteral("analysis/scan-run.json: %1").arg(QString::fromUtf8(refusal.what()));
         return run_.error;
     }
-    return decodeRun(bytes, run_);
+    const QString refusal = decodeRun(bytes, run_);
+    if (migrated_run_ && run_.identity == migrated_run_->before) {
+        run_.identity = migrated_run_->after;
+    }
+    return refusal;
+}
+
+bool ScanSession::outOfDate(const std::function<std::string()>& templateIdentity) const {
+    return run_.invalid || run_.mixed ||
+           (!run_.identity.empty() && run_.identity != templateIdentity());
+}
+
+void ScanSession::migrateRunIdentity(const edi::Project& project, std::string current) {
+    if (migrated_run_ || run_.invalid || run_.identity.empty() || run_.identity == current) {
+        return;
+    }
+    try {
+        const auto original = edi::legacy_scan_template_files(project);
+        if (!original.empty() && templateIdentity(original) == run_.identity) {
+            migrated_run_.emplace(MigratedRunIdentity{run_.identity, std::move(current)});
+            run_.identity = migrated_run_->after;
+        }
+    } catch (const std::exception&) {
+        // An unreadable source cannot prove the run's template. Keep the existing stale status.
+    }
+}
+
+void ScanSession::migrateRunBytes(std::optional<std::string>& bytes) const {
+    if (!migrated_run_ || !bytes) {
+        return;
+    }
+    auto document = QJsonDocument::fromJson(QByteArray::fromStdString(*bytes));
+    auto record = document.object();
+    const auto key = QStringLiteral("template");
+    if (record.value(key).toString().toStdString() == migrated_run_->before) {
+        record.insert(key, QString::fromStdString(migrated_run_->after));
+        document.setObject(record);
+        *bytes = document.toJson().toStdString();
+    }
+}
+
+ScanSession::Run ScanSession::runForSave(const edi::Project& source, const edi::Project& staged) const {
+    Run saved = run_;
+    if (migrated_run_ && saved.identity == migrated_run_->after &&
+        saved.identity == templateIdentity(source)) {
+        saved.identity = templateIdentity(staged);
+    }
+    return saved;
 }
 
 QString ScanSession::decodeRun(const std::optional<std::string>& bytes, Run& run) {
@@ -680,6 +727,7 @@ QString ScanSession::copyFiles(const edi::Project& project, Files& copied) {
         for (int which = 0; which < kResultFileCount; ++which) {
             *slot(copied, which) = read_file(directory / kResultFiles[which]);
         }
+        migrateRunBytes(copied.run);
     } catch (const std::exception& refusal) {
         return QString::fromUtf8(refusal.what());
     }
@@ -695,6 +743,7 @@ QString ScanSession::takeFiles(const edi::Project& project, Files& taken) {
         for (int which = 0; which < kResultFileCount; ++which) {
             *slot(taken, which) = read_file(directory / kResultFiles[which]);
         }
+        migrateRunBytes(taken.run);
     } catch (const std::exception& refusal) {
         return QString::fromUtf8(refusal.what());
     }
@@ -809,6 +858,7 @@ QString ScanSession::putFiles(const edi::Project& project, const Files& files, b
 bool ScanSession::runFile(const edi::Project& project, std::optional<std::string>& bytes) const {
     try {
         bytes = read_file(analysis_dir(project) / kResultFiles[2]);
+        migrateRunBytes(bytes);
         return true;
     } catch (const std::exception&) {
         bytes.reset();

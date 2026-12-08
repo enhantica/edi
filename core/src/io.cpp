@@ -7361,6 +7361,32 @@ std::vector<std::pair<std::string, std::string>> project_edi_files(const Project
     }
     return files;
 }
+
+std::vector<std::pair<std::string, std::string>> legacy_scan_template_files(const Project& project) {
+    const fs::path root(project.path.empty() ? project.scan_data_root : project.path);
+    if (root.empty()) {
+        return {};
+    }
+    bool legacy = false;
+    std::vector<std::pair<std::string, std::string>> files;
+    for (const auto& relative : saved_file_order(project)) {
+        if (relative == "project.edi" || relative == "reports/report.edi") {
+            continue;
+        }
+        const auto path = (root / relative).string();
+        std::string text = read_file(path);
+        if (!legacy && relative.starts_with("experiments/")) {
+            const auto block = parse_block(text, path);
+            const int version = crysta::experiment_schema_version(block.require("_edi.schema_version", path));
+            legacy = version > 0 && version < crysta::current_experiment_schema;
+        }
+        files.emplace_back(relative, std::move(text));
+    }
+    if (!legacy) {
+        return {};
+    }
+    return files;
+}
 }  // namespace edi
 
 edi::EdiTextKind edi::edi_text_kind(const std::string& text) {

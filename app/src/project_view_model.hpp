@@ -377,9 +377,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         bool includedData = false;  // the staged save included linked data
         QString included;           // the linked scan folder whose files it copied in, if it did
     };
-    // A processed scan's results written into a staged save's `directory`, and what the project will read there read
+    // A processed scan's results written into the staged project's directory, and what the project will read there read
     // into `scan`, before the save is published. Why not, or empty.
-    QString stageScan(const QString& directory, const edi::Project& staged, StagedScan& scan);
+    QString stageScan(const edi::Project& staged, StagedScan& scan);
     // The project takes a published staged save: `staged` is the staged copy, which already wrote `directory`. It works
     // there and holds the staged values and results, and a scan the listing `scan` read. Reads and writes no file.
     void takeStaged(const QString& directory, const edi::Project& staged, StagedScan scan);
