@@ -15,9 +15,10 @@ commit are rebuilt. The native producer saves ccache after the build. Dispatchin
 when the requested head is on a fix branch. The cache key includes the platform, Pixi lock, SDK pin and workflow branch.
 
 For Python test and fixture edits, the replay switches to the requested head with the producer binaries and skips the
-build. Pytest runs without conftest on that path. The doctest selector runs an existing named case, and edits to C++
-tests require a native replay. Linux core, CLI and Python checks that use the published SDK fit this route. App,
-WebAssembly and tests that need a separate Crysta source checkout still run through their own jobs.
+build. Use `no_conftest=true` for standalone pytest checks that do not need fixtures from conftest. The doctest selector
+runs an existing named case, and edits to C++ tests require a native replay. Linux core, CLI and Python checks that
+use the published SDK fit this route. App, WebAssembly and tests that need a separate Crysta source checkout still
+run through their own jobs.
 
 Dispatch with the registered dev workflow while the replay workflow is being introduced. Use dev to access the dev
 compiler cache. Select a completed dev run that uploaded both Linux artifacts and whose head is an ancestor of your

@@ -118,7 +118,7 @@ def replay_tests() -> None:
     failed = False
     if pytest_nodes:
         pytest = [sys.executable, '-m', 'pytest', '-o', 'addopts=', '-q']
-        if not native():
+        if os.environ.get('EDI_REPLAY_NO_CONFTEST') == 'true':
             pytest.append('--noconftest')
         failed = subprocess.run([*pytest, '--', *pytest_nodes], check=False).returncode != 0
     for tier, case in doctest_nodes:

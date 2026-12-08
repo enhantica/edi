@@ -19,6 +19,10 @@ on:
         description: Dev Tests run ID carrying the Linux native build and pinned SDK
         type: string
         required: true
+      no_conftest:
+        description: Skip conftest for standalone pytest checks
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       head:
@@ -33,6 +37,9 @@ on:
       dev_run:
         type: string
         required: true
+      no_conftest:
+        type: boolean
+        default: false
       cold:
         type: boolean
         default: false
@@ -107,14 +114,14 @@ jobs:
             ccache2-app-${{ steps.ccache.outputs.key-prefix }}dev-
             ccache2-app-${{ steps.ccache.outputs.key-prefix }}
       - uses: actions/download-artifact@v4
-        if: ${{ !inputs.cold }}
+        if: ${{ !inputs.native || !inputs.cold }}
         with:
           github-token: ${{ github.token }}
           run-id: ${{ inputs.dev_run }}
           name: edi-native-linux-64
           path: build/edi-native-artifact
       - name: Restore the dev build as an incremental baseline
-        if: ${{ !inputs.cold }}
+        if: ${{ !inputs.native || !inputs.cold }}
         env:
           EDI_REPLAY_BASE: ${{ steps.producer.outputs.base }}
           EDI_REPLAY_HEAD: ${{ steps.producer.outputs.head }}
@@ -130,4 +137,5 @@ jobs:
       - name: Run the selected tests
         env:
           EDI_REPLAY_NODES: ${{ inputs.nodes }}
+          EDI_REPLAY_NO_CONFTEST: ${{ inputs.no_conftest }}
         run: pixi run --skip-deps python "$RUNNER_TEMP/focused_replay.py" test

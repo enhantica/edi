@@ -24,6 +24,10 @@ on:
         description: Dev Tests run ID carrying the Linux native build and pinned SDK
         type: string
         required: true
+      no_conftest:
+        description: Skip conftest for standalone pytest checks
+        type: boolean
+        default: false
       cold:
         description: Measure a native build without the compiler cache or dev build tree
         type: boolean
@@ -41,6 +45,7 @@ jobs:
       nodes: ${{ inputs.nodes }}
       native: ${{ inputs.native }}
       dev_run: ${{ inputs.dev_run }}
+      no_conftest: ${{ inputs.no_conftest }}
       cold: ${{ inputs.cold }}
 
   dispatch:
