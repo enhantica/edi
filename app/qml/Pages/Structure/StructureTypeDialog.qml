@@ -183,7 +183,8 @@ AppDialog {
             objectName: "structures.typeDialog.modes"
             columns: 2
             columnSpacing: AppSizes.inputSpacing
-            rowSpacing: AppSizes.inputSpacing
+            // As the Experiment type dialog's rows (ExperimentTypeGroup).
+            rowSpacing: AppSizes.groupContentSpacing
             width: EaStyle.Sizes.sideBarContentWidth
             readonly property real cellWidth: (width - columnSpacing) / 2
 
