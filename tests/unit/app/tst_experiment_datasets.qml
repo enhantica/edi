@@ -25,7 +25,6 @@ TestCase {
     readonly property string magnetic: "pd-neut-cwl_cosio-d20_2k"
     readonly property var banks: ["wish_1_10", "wish_2_9", "wish_3_8", "wish_4_7", "wish_5_6"]
     readonly property var experimentTypes: ["Sample form", "Beam mode", "Probe", "Scattering type", "Dimensionality", "Polarisation"]
-    readonly property var structureTypes: ["Model", "Structure", "Calculation"]
 
     Component {
         id: application
@@ -225,11 +224,15 @@ TestCase {
     }
 
     function fieldLabels(popup) {
-        return fields(popup).map(item => item.label.replace(/^Neutron Polarisation$/i, "Polarisation"));
+        return fields(popup).map(field => {
+            const title = field.children.find(item => item.visible && item.text === field.label && item.width > 0);
+            verify(title && field.background, "The selector has a rendered title and a field box: " + field.label);
+            const left = title.mapToItem(field.background, title.leftPadding || 0, 0).x;
+            fuzzyCompare(left, 0, 0.01, "The selector title starts flush with its field box: " + field.label);
+            return field.label.replace(/^Neutron Polarisation$/i, "Polarisation");
+        });
     }
 
-    // The approved table vocabulary covers the four variable axes. The mockup's Type cell
-    // omits the fixed dimensionality and polarisation, so their selectors only pin the tag style.
     readonly property var typeTagsByField: ({
         "Sample form": {
             "powder": "pd",
@@ -248,37 +251,53 @@ TestCase {
             "total": "total"
         }
     })
+    readonly property var fixedExperimentTags: ({
+        "Dimensionality": "1d",
+        "Polarisation": "unpol"
+    })
     readonly property color experimentTypeInk: "#0168a6"
 
-    function optionTag(root, field, token, optionText) {
+    function optionTag(root, field, token, optionText, index = -1) {
         const context = field.label + " / " + token;
+        const name = field.objectName + (index < 0 ? ".tag" : ".option." + index + ".tag");
         const tags = chips(root);
-        compare(tags.length, 1, "Each displayed type choice has its own visible tag: " + context);
+        compare(tags.length, 1, "Each type choice shows one visible chip with a rendered label: " + context);
         const tag = tags[0];
+        compare(tag.objectName, name, "The shown value or its indexed menu row owns the chip: " + context);
         const spellings = typeTagsByField[field.label];
         if (spellings) {
             compare(tag.label, spellings[token], "The choice uses the approved table tag for its token: " + context);
-        } else {
-            compare(tag.label, tag.label.toLowerCase(), "A fixed experiment type choice uses a lower-case tag: " + context);
-        }
+        } else
+            compare(tag.label, fixedExperimentTags[field.label.replace(/^Neutron Polarisation$/i, "Polarisation")], "A fixed choice uses its approved tag: " + context);
         const tagText = Render.texts(tag).find(item => item.text === tag.label);
+        const defaultLabels = ["pd", "neut", "cwl", "Bragg", "1d", "unpol"];
+        if (defaultLabels.includes(tag.label))
+            verify(tag.border.width === 0 && tag.color.a > 0, "A default option uses a tinted chip: " + context);
+        else
+            verify(tag.border.width > 0 && tag.border.color === tagText.color, "An alternate option uses an outline in its tag colour: " + context);
         const tagItems = Render.descendants(tag);
-        const caption = Render.texts(root).find(item => !tagItems.includes(item) && item.text.replace(/<\/?font\b[^>]*>/g, "") === optionText);
+        const caption = Render.texts(index < 0 ? field.contentItem : root).find(item => !tagItems.includes(item) && item.text.replace(/<\/?font\b[^>]*>/g, "") === optionText);
         verify(caption, "The tag is accompanied by separate visible option text: " + context);
         verify(tag.mapToItem(root, tag.width, 0).x <= caption.mapToItem(root, caption.leftPadding || 0, 0).x,
                "The option tag sits entirely to the left of the option text: " + context);
-        if (field.enabled) {
+        if (root.enabled) {
             compare(tagText.color, experimentTypeInk, "An enabled selector uses the experiment group's light tag colour: " + context);
         } else {
             const disabledInk = Style.Colors.themeForegroundDisabled;
-            tryCompare(caption, "color", disabledInk, 1500, "A disabled selector uses the app's disabled colour for the option text: " + context);
+            const inlineColour = caption.text.match(/<font\s+color="([^"]+)">/);
+            if (inlineColour) {
+                verify(caption.textFormat !== Text.PlainText, "The disabled caption renders its inline colour: " + context);
+                compare(inlineColour[1], String(disabledInk), "A disabled menu choice uses the app's disabled colour for its rendered caption: " + context);
+            } else {
+                tryCompare(caption, "color", disabledInk, 1500, "A disabled selector uses the app's disabled colour for the option text: " + context);
+            }
             tryCompare(tagText, "color", disabledInk, 1500, "A disabled selector uses the same disabled colour for its tag label: " + context);
         }
         return tag;
     }
 
     function shownOptionTag(field) {
-        return optionTag(field.contentItem, field, field.token, field.displayText);
+        return optionTag(field, field, field.token, field.displayText);
     }
 
     function optionEntry(field, index) {
@@ -308,7 +327,7 @@ TestCase {
             for (let index = 0; index < field.options.count; ++index) {
                 const token = field.options.tokenAt(index);
                 const entry = optionEntry(field, index);
-                const option = optionTag(entry, field, token, field.options.labelOf(token));
+                const option = optionTag(entry, field, token, field.options.labelOf(token), index);
                 const column = option.mapToItem(field.popup.contentItem, 0, 0).x;
                 if (index === 0)
                     firstColumn = column;
@@ -397,11 +416,10 @@ TestCase {
             Style.Colors.theme = Style.Colors.LightTheme;
             const page = open(project(data.source), "experiment");
             const row = rowAt(exposed(page, "experiments.list"), 0);
-            const name = exposed(row, "experiments.name.0").text;
             const type = exposed(row, "experiments.type.0");
             clickItem(type);
-            const popup = dialog("Type of " + name);
-            compare(fieldLabels(popup), experimentTypes, "Type of experiment exposes each type selector");
+            const popup = dialog("Experiment type");
+            compare(fieldLabels(popup), experimentTypes, "Experiment type exposes each type selector");
             checkTypeCell(type, checkTypeOptions(popup, data.inspectLists));
             if (data.tag === "measured") {
                 const locked = fields(popup).slice(0, 4);
@@ -441,7 +459,6 @@ TestCase {
     function test_measured_type_cell_opens_locked_selectors() {
         const page = open(project("pd-neut-cwl_cosio-d20"), "experiment");
         const row = rowAt(exposed(page, "experiments.list"), 0);
-        const name = exposed(row, "experiments.name.0").text;
         const type = exposed(row, "experiments.type.0");
         const tags = chips(type);
         compare(tags.map(item => item.label), ["pd", "neut", "cwl", "Bragg"], "The measured neutron row has four ordered Type chips");
@@ -453,8 +470,8 @@ TestCase {
         mouseMove(type, type.width / 2, type.height / 2);
         tryVerify(() => Render.texts(Ui.windowRoot(app)).some(item => item.text === "Change type"), 1500, "Hovering over the Type row shows Change type");
         clickItem(type);
-        const popup = dialog("Type of " + name);
-        compare(fieldLabels(popup), experimentTypes, "Type of experiment repeats the six type selectors");
+        const popup = dialog("Experiment type");
+        compare(fieldLabels(popup), experimentTypes, "Experiment type repeats the six type selectors");
         verify(fields(popup).slice(0, 4).every(item => !item.enabled), "Measured data locks the four selectors whose values it determines");
     }
 
@@ -463,9 +480,13 @@ TestCase {
         compare(exposed(page, "structures.load").text, "Load structure", "The structure group names what it loads");
         Ui.click(test, Probe, app, "structures.create");
         const popup = dialog("Create structure");
-        compare(fieldLabels(popup), structureTypes, "Create structure exposes Model, Structure and Calculation");
+        compare(fieldLabels(popup), ["Structure", "Calculation"], "Create structure exposes the two choices shared with the table");
         verify(fields(popup).every(item => item.enabled), "Each create-structure selector is available before creating the structure");
-        const calculation = fields(popup)[2].options;
+        const structure = fields(popup)[0].options;
+        compare(Array.from({
+            length: structure.count
+        }, (_, i) => structure.tokenAt(i)).sort(), ["crystal", "magnetic"], "Create structure can choose crystal or magnetic");
+        const calculation = fields(popup)[1].options;
         compare(Array.from({
             length: calculation.count
         }, (_, i) => calculation.tokenAt(i)).sort(), ["le_bail", "pawley", "rietveld"], "The popup offers the three approved calculation methods");
@@ -481,46 +502,100 @@ TestCase {
     function test_structure_conversion_asks_and_one_undo_restores_it() {
         const page = open(project(magnetic), "structure");
         const row = rowAt(exposed(page, "structures.list"), 0);
-        const name = exposed(row, "structures.name.0").text;
         const structure = Session.project.currentStructure;
         verify(structure.magnetic, "The committed magnetic example starts with a magnetic structure");
-        clickItem(exposed(row, "structures.type.0"));
-        const type = dialog("Type of " + name);
-        compare(fieldLabels(type), structureTypes, "The Type of structure popup keeps the three selectors");
-        const controls = fields(type);
-        verify(controls.every(item => item.enabled), "Existing structures keep each type selector available");
-        choose(controls[1], "crystal");
+        clickItem(exposed(row, "structures.modes.0"));
+        const modes = dialog("Symmetry modes");
+        verify(exposed(modes.contentItem, "structures.typeDialog.modes.mag.check").enabled,
+               "Magnetic structures can check their magnetic mode family");
+        modes.close();
+        tryCompare(modes, "visible", false, 1500, "The modes popup releases input before structure conversion");
+        const cell = exposed(row, "structures.structure.0");
+        verify(caret(cell) !== undefined, "The Structure cell advertises its dropdown");
+        clickItem(cell);
+        const menu = findChild(cell, "structures.structure.0.menu");
+        verify(menu, "The Structure cell opens a plain dropdown");
+        tryCompare(menu, "opened", true, 1500, "The Structure choices are exposed from the clicked row");
+        compare(Array.from({length: menu.count}, (_, i) => menu.itemAt(i).objectName).sort(),
+                ["structures.structure.0.option.crystal", "structures.structure.0.option.magnetic"],
+                "The row offers exactly crystal and magnetic");
+        const crystal = menu.itemAt(0).objectName.endsWith(".crystal") ? menu.itemAt(0) : menu.itemAt(1);
+        clickItem(crystal);
         let confirm;
-        tryVerify(() => (confirm = appDialog(item => /crystal/i.test(item.title))) !== undefined, 1500, "Changing a magnetic structure to crystal asks for confirmation");
+        tryVerify(() => (confirm = appDialog(item => item.objectName === "structures.typeDialog.confirm")) !== undefined,
+                  1500, "Changing a magnetic structure to crystal asks for confirmation");
+        verify(Render.texts(confirm.contentItem).some(item => /magnetic moments.*removed/i.test(item.text)),
+               "The confirmation explains the magnetic moments removed by the selected conversion");
         verify(structure.magnetic, "Choosing Crystal changes no model state before confirmation");
         const accept = confirm.standardButton(Dialog.Ok) || confirm.standardButton(Dialog.Yes);
         verify(accept && accept.enabled, "The conversion confirmation has an enabled acceptance button");
         clickItem(accept);
         tryCompare(structure, "magnetic", false, 2000, "Accepting the prompt performs the real conversion");
-        if (type.opened)
-            keyClick(Qt.Key_Escape);
         Ui.click(test, Probe, app, "appBar.button.undo");
         tryCompare(Session.project.currentStructure, "magnetic", true, 2000, "One ordinary app Undo restores the previous magnetic structure");
     }
 
-    function test_model_conversion_requests_confirmation() {
+    function test_symmetry_modes_fields_and_family_undo() {
         const page = open(project(single), "structure");
         const row = rowAt(exposed(page, "structures.list"), 0);
-        const name = exposed(row, "structures.name.0").text;
-        clickItem(exposed(row, "structures.type.0"));
-        const type = dialog("Type of " + name);
-        const model = fields(type)[0];
-        const previous = model.token;
-        choose(model, "mode");
-        let question;
-        tryVerify(() => (question = appDialog(item => item !== type && /mode|parent|distortion/i.test(item.title))) !== undefined, 1500, "A change from atoms to a mode model asks before converting");
-        compare(model.token, previous, "The mode-model request leaves the original stored choice intact");
-        const cancel = question.standardButton(Dialog.Cancel) || question.standardButton(Dialog.No);
-        verify(cancel && cancel.enabled, "The proposed conversion can be cancelled");
-        clickItem(cancel);
-        if (!type.opened)
-            clickItem(exposed(row, "structures.type.0"));
-        compare(fields(dialog("Type of " + name))[0].token, previous, "Cancelling the question preserves the original model");
+        const modeCell = exposed(row, "structures.modes.0");
+        compare(chips(modeCell).map(tag => tag.label), ["none"], "A new crystal row starts with the none chip");
+        verify(caret(modeCell) !== undefined, "The Modes cell shows its popup caret");
+        clickItem(modeCell);
+        const popup = dialog("Symmetry modes");
+        compare(Render.descendants(popup.contentItem).filter(item => item.visible && item instanceof T.ComboBox).length, 0,
+                "The mode grid has no Model or Parent selectors");
+        const grid = exposed(popup.contentItem, "structures.typeDialog.modes");
+        const families = [["displ", "Displacive"], ["occ", "Occupancy"], ["strain", "Strain"], ["mag", "Magnetic"]];
+        compare(Render.descendants(grid).filter(item => item.visible && item instanceof T.CheckBox).length, families.length,
+                "The mode grid contains one checkbox for each of its four fields");
+        const checks = [];
+        const points = [];
+        for (const [family, title] of families) {
+            const name = "structures.typeDialog.modes." + family;
+            const field = exposed(grid, name);
+            points.push(field.mapToItem(grid, 0, 0));
+            const check = exposed(field, name + ".check");
+            verify(check instanceof T.CheckBox && check.indicator, "The " + title + " field contains a real checkbox");
+            checks.push(check);
+            compare(check.checked, false, "The " + title + " mode family defaults to unchecked");
+            compare(check.enabled, family !== "mag", "Only magnetic modes are unavailable for a crystal");
+            const box = check.parent;
+            const texts = Render.texts(field);
+            const label = texts.find(item => item.text === title);
+            const description = texts.find(item => item.text === title + " modes");
+            const tags = chips(box);
+            compare(tags.map(tag => tag.label), [family], "The field shows the chip for its own family");
+            verify(label && description && !caret(box), "The family field has its title and fixed text with no dropdown caret");
+            fuzzyCompare(label.mapToItem(box, 0, 0).x, 0, 0.01, "The field title starts flush with its box");
+            const indicator = check.indicator;
+            const topLeft = indicator.mapToItem(box, 0, 0);
+            const bottomRight = indicator.mapToItem(box, indicator.width, indicator.height);
+            verify(topLeft.x > 0 && bottomRight.x < box.width, "The checkbox indicator sits inside the field");
+            fuzzyCompare(topLeft.x, topLeft.y, 0.01, "Checkbox left and top insets match");
+            fuzzyCompare(topLeft.x, box.height - bottomRight.y, 0.01, "Checkbox left and bottom insets match");
+            const gap = tags[0].mapToItem(box, 0, 0).x - bottomRight.x;
+            const textGap = description.mapToItem(box, 0, 0).x - tags[0].mapToItem(box, tags[0].width, 0).x;
+            verify(gap > 0 && textGap > 0, "The field draws checkbox, chip and description in that order");
+            fuzzyCompare(gap, textGap, 0.01, "Both gaps between the three field parts match");
+        }
+        verify(points[0].x < points[1].x && points[0].y < points[2].y, "The mode grid has two rows and two columns");
+        for (const [first, second] of [[0, 2], [1, 3]])
+            fuzzyCompare(points[first].x, points[second].x, 0.01, "Mode fields line up in both columns");
+        for (const [first, second] of [[0, 1], [2, 3]])
+            fuzzyCompare(points[first].y, points[second].y, 0.01, "Mode fields line up in both rows");
+        const structure = Session.project.currentStructure;
+        compare(Array.from(structure.modeFamilies), [], "No mode family is stored initially");
+        clickItem(checks[0]);
+        clickItem(checks[2]);
+        compare(Array.from(structure.modeFamilies), ["displ", "strain"], "Each checkbox switches only its own family without confirmation");
+        verify(popup.opened && appDialog(item => item !== popup) === undefined, "Checking modes keeps the same popup open");
+        compare(chips(modeCell).map(tag => tag.label), ["displ", "strain"], "The Modes cell renders only the selected families in order");
+        popup.close();
+        tryCompare(popup, "visible", false, 1500, "The modes popup releases input before Undo");
+        tryCompare(Session.project, "canUndo", true, 1500, "Changing a mode family registers an ordinary Undo step");
+        Ui.click(test, Probe, app, "appBar.button.undo");
+        compare(Array.from(structure.modeFamilies), ["displ"], "One Undo restores only the last toggled family");
     }
 
     function test_legacy_example_opens_in_app() {
@@ -669,13 +744,13 @@ TestCase {
         const swatch = Render.texts(chip).find(item => item.text === chip.label);
         const colors = {
             "#0168a6": ["pd", "sc", "neut", "xray", "cwl", "tof", "Bragg", "total"],
-            "#ad1457": ["atom", "mode", "crystal", "magnetic", "Rietveld", "Le Bail", "Pawley"],
+            "#ad1457": ["crystal", "magnetic", "Rietveld", "Le Bail", "Pawley", "none", "displ", "occ", "strain", "mag"],
             "#276b2b": ["fitting", "simulation", "single", "joint", "sequential", "independent"]
         };
         const hue = Object.keys(colors).find(key => colors[key].includes(chip.label)) || (/^×\d+$/.test(chip.label) ? "#276b2b" : "");
         if (light && hue) {
             compare(String(swatch.color), hue, "The label uses its page group's approved light colour: " + chip.label);
-            const defaults = ["pd", "neut", "cwl", "Bragg", "atom", "crystal", "Rietveld", "fitting", "single", "×1"];
+            const defaults = ["pd", "neut", "cwl", "Bragg", "crystal", "Rietveld", "none", "fitting", "single", "×1"];
             if (defaults.includes(chip.label))
                 verify(chip.color.a > 0 && chip.border.width === 0, "The default label is a tint: " + chip.label);
             else
@@ -710,9 +785,18 @@ TestCase {
         const original = Style.Colors.theme;
         try {
             Style.Colors.theme = data.theme;
-            for (const [pageName, listName, expected] of [["structure", "structures.list", ["atom", "crystal", "Rietveld"]], ["experiment", "experiments.list", ["pd", "xray", "cwl", "Bragg", "×1"]]]) {
+            for (const [pageName, listName, expected] of [["structure", "structures.list", ["crystal", "Rietveld", "none"]], ["experiment", "experiments.list", ["pd", "xray", "cwl", "Bragg", "×1"]]]) {
                 const page = open(project(single), pageName);
-                const row = rowAt(exposed(page, listName), 0);
+                const table = exposed(page, listName);
+                const row = rowAt(table, 0);
+                if (pageName === "structure") {
+                    compare(headers(table).slice(0, 4), ["Name", "Structure", "Calculation", "Modes"], "The Structures table has the three approved columns after Name");
+                    for (const [column, label] of [["structure", "crystal"], ["calculation", "Rietveld"], ["modes", "none"]]) {
+                        const cell = exposed(row, "structures." + column + ".0");
+                        compare(chips(cell).map(tag => tag.label), [label], "Each new Structure table column owns its own chip");
+                        verify(caret(cell) !== undefined, "Each new Structure table column exposes its own caret: " + column);
+                    }
+                }
                 const tags = chips(row);
                 compare(tags.map(item => item.label), expected, "The actual table uses the approved chips in row order");
                 for (const chip of tags)
