@@ -133,10 +133,9 @@ QtObject {
         }
         return 1;
     }
-    // The badge after a shared or constrained value (ValueBadge), and the room it takes with its gap, one pixel as between
-    // two digits: the Value column holds it besides the value, never the Start column (the owner, 2026-12-08).
-    readonly property real valueBadgeSize: Math.round(EaStyle.Sizes.fontPixelSize * 1.1)
-    readonly property real valueBadgeSpace: valueBadgeSize + 1
+    // The badge glyph after a shared or constrained value (ValueBadge), at its widest weight: the Value column holds it
+    // besides the value, never the Start column (the owner, 2026-12-08).
+    readonly property real valueBadgeSpace: Math.ceil(autoBold.advanceWidth("\uE000"))
     readonly property real autoValueColumn: Math.ceil(autoBold.advanceWidth("-0.00000")) + 2 * tableCellMargin
     readonly property real autoUncertaintyColumn: Math.ceil(autoPlain.advanceWidth("0.00000")) + 2 * tableCellMargin
     readonly property real autoChangeColumn: Math.ceil(autoPlain.advanceWidth("\u2212100.0%")) + 2 * tableCellMargin

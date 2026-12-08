@@ -44,13 +44,13 @@ EaElements.ParamTextField {
     // ADR-0116; the owner, 2026-12-08).
     color: warned ? EaStyle.Colors.red : item && item.fitGroup === 3 ? EaStyle.Colors.themeForegroundMinor : item && item.shared ? AppColors.shared : !enabled || readOnly ? EaStyle.Colors.themeForegroundMinor : item && item.free && canFit ? EaStyle.Colors.green : EaStyle.Colors.themeForeground
 
-    // The badge after a constrained or shared value, inside the box before the unit (ValueBadge places it).
-    badgeSpace: valueBadge.space
-    ValueBadge {
-        id: valueBadge
+    // The badge after a constrained or shared value: a glyph after the idle text, before the units (ValueBadge).
+    readonly property ValueBadge valueBadge: ValueBadge {
         item: field.item
-        host: field
     }
+    readonly property real badgeSpace: valueBadge.glyph === "" ? 0 : Math.ceil(shownMetrics.advanceWidth(valueBadge.glyph))
+    // What the field shows while not edited.
+    readonly property string idleText: shownValue + valueBadge.glyph
 
     enabled: refinable
     // The value and its uncertainty as the project file and the Text tab spell them (edi ADR-0051); a parameter the
@@ -74,7 +74,7 @@ EaElements.ParamTextField {
     // renderer fits its spelling, through the same backend as a table cell.
     readonly property string valueText: value
     readonly property string narrowText: item === null ? "" : written ? NumberText.writtenNarrow(item.fileValue, item.fileSu) : NumberText.narrowParameter(item.value, item.hasUncertainty ? item.uncertainty : 0)
-    readonly property real room: width - leftPadding - rightPadding
+    readonly property real room: width - leftPadding - rightPadding - badgeSpace
     property string shownValue: valueText
     readonly property FontMetrics shownMetrics: FontMetrics {
         font: field.font
@@ -108,7 +108,7 @@ EaElements.ParamTextField {
     readonly property bool popupOpen: (popupCell.item as EaComponents.ListViewParameter)?.contextMenu?.visible ?? false
     ToolTip.text: popupOpen ? "" : hint !== "" ? hint : item !== null ? item.toolTip : ""
     fullText: valueText
-    shortened: !popupOpen && !activeFocus && (shownValue !== valueText || contentWidth > room)
+    shortened: !popupOpen && !activeFocus && (shownValue !== valueText || contentWidth > room + badgeSpace)
     WarningToolTip {
         text: field.warningText
         requested: field.warned && !field.popupOpen && (field.hovered || field.activeFocus)
@@ -169,7 +169,7 @@ EaElements.ParamTextField {
     Binding {
         target: field
         property: "text"
-        value: field.activeFocus ? field.editText : field.shownValue
+        value: field.activeFocus ? field.editText : field.idleText
         when: field.draft === null && !field.assistantEditing && !field.assistantCommitReady && field.commitInProgress === null && !field.inputMethodComposing
         restoreMode: Binding.RestoreNone
     }

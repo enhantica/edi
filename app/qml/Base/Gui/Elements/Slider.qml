@@ -42,23 +42,18 @@ T.Slider {
         EaElements.ToolTip {
             id: toolTip
 
+            // The badge glyph after a shared or constrained value (ValueBadge).
+            readonly property ValueBadge valueBadge: ValueBadge {
+                item: toolTip.reason ? null : control.badgeItem
+            }
+
             readonly property bool reason: !control.enabled && control.T.ToolTip.text !== ""
             requested: control.pressed || toolTipHover.hovered
-            text: reason ? control.T.ToolTip.text : control.toolTipText
+            text: reason ? control.T.ToolTip.text : control.toolTipText + toolTip.valueBadge.glyph
             selfExplanatory: control.toolTipSelfExplanatory
             // The value is data, shown whatever the tooltip level; the reason is help, which follows it.
             data: !reason
-            // The badge after the value (ValueBadge).
-            rightPadding: EaStyle.Sizes.fontPixelSize + valueBadge.space
-            textColor: !valueBadge.shown ? EaStyle.Colors.themeForeground : valueBadge.constrained ? EaStyle.Colors.themeForegroundMinor : AppColors.shared
-
-            ValueBadge {
-                id: valueBadge
-                parent: toolTip.background
-                item: toolTip.reason ? null : control.badgeItem
-                x: toolTip.width - toolTip.rightPadding + valueBadge.gap
-                y: Math.round(toolTip.topPadding + (toolTip.availableHeight - height) / 2)
-            }
+            textColor: !toolTip.valueBadge.shown ? EaStyle.Colors.themeForeground : toolTip.valueBadge.constrained ? EaStyle.Colors.themeForegroundMinor : AppColors.shared
         }
     }
 

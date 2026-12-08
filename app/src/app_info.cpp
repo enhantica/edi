@@ -4133,7 +4133,7 @@ void ApplicationInfo::editorRefreshCleanText() const {
     refreshEditorDisplay(panelUsageEngine(this), "value");
 }
 void ApplicationInfo::parameterFieldRefreshCleanText() const {
-    refreshEditorDisplay(panelUsageEngine(this), "shownValue");
+    refreshEditorDisplay(panelUsageEngine(this), "idleText");
 }
 void ApplicationInfo::editorRememberDraft(EditorKind kind) const {
     const auto f = panelUsageEngine(this);

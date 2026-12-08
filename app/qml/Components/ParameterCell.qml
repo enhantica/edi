@@ -64,10 +64,9 @@ EaComponents.ListViewParameter {
     // (a beta component's small values). Measured at the full size, in the cell's family and weight; only a fitDigits
     // cell measures for this, as every value change runs these bindings again in every cell.
     property bool fitDigits: false
-    // After the badge's space: the columns hold the badge besides the value.
-    readonly property real room: width - leftPadding - rightPadding
-    // The room the value's badge takes after it, 0 without one: a table can widen the column by it.
-    readonly property real badgeSpace: valueBadge.space
+    // The room for the digits: the badge glyph after them takes its own advance (the columns hold it besides).
+    readonly property real badgeSpace: valueBadge.glyph === "" ? 0 : Math.ceil(fullMetrics.advanceWidth(valueBadge.glyph))
+    readonly property real room: width - leftPadding - rightPadding - badgeSpace
     // The value as its rule writes it, and as the cell shows it: in scientific notation when that text would not fit
     // (NumberText.fitted; the owner, 2026-10-22), unless the cell makes its text smaller instead (fitDigits).
     // The value as the project file and the Text tab spell it (edi ADR-0051); a parameter the dictionary does not know
@@ -115,7 +114,7 @@ EaComponents.ListViewParameter {
     // The value as written, at the full size, and its padding: the column fits its content, never the field's
     // background (the owner, 2026-11-23). A width that followed a shortened text would change the room it is
     // shortened for. The badge's room is its fixed space, not the reserve, which follows the cell's own width.
-    implicitWidth: Math.ceil(Math.max(NumberText.renderedWidth(valueText, fullMetrics), NumberText.renderedWidth(narrowText, fullMetrics))) + 2 * padding + valueBadge.space
+    implicitWidth: Math.ceil(Math.max(NumberText.renderedWidth(valueText, fullMetrics), NumberText.renderedWidth(narrowText, fullMetrics))) + 2 * padding + badgeSpace
     font.pixelSize: activeFocus ? EaStyle.Sizes.fontPixelSize : scaledPixelSize > 1 && scaledPixelSize < EaStyle.Sizes.fontPixelSize && NumberText.renderedWidth(fullText, scaledMetrics) > room ? scaledPixelSize - 1 : scaledPixelSize
     readonly property bool overflows: contentWidth > width - leftPadding - rightPadding
     horizontalAlignment: overflows ? Text.AlignLeft : columnAlignment
@@ -139,12 +138,9 @@ EaComponents.ListViewParameter {
     // ADR-0116; the owner, 2026-12-08).
     color: warned ? EaStyle.Colors.red : item && item.fitGroup === 3 ? EaStyle.Colors.themeForegroundMinor : item && item.shared ? AppColors.shared : !enabled || readOnly ? EaStyle.Colors.themeForegroundMinor : item && item.free && canFit ? EaStyle.Colors.green : EaStyle.Colors.themeForeground
 
-    // The badge after a constrained or shared value (ValueBadge places it and says what room it needs).
-    rightPadding: padding + valueBadge.space
-    ValueBadge {
-        id: valueBadge
+    // The badge after a constrained or shared value: a glyph after the idle text (ValueBadge).
+    readonly property ValueBadge valueBadge: ValueBadge {
         item: cell.item
-        host: cell
     }
 
     // The menu opens under the cell, where the tooltips would cover it.
@@ -171,7 +167,7 @@ EaComponents.ListViewParameter {
     enabled: refinable
     // The value and its uncertainty as text, by the app's one rule for numbers in cells (NumberText).
     parameter: item ? {
-        "value": cell.shownValue,
+        "value": cell.shownValue + valueBadge.glyph,
         "error": cell.written ? item.fileSu : item.hasUncertainty ? NumberText.error(item.uncertainty, 0, item.value) : "",
         "enabled": cell.refinable,
         "fittable": cell.canFit || cell.fitBlocked,

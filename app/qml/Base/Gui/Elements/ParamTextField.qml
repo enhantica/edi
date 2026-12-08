@@ -57,9 +57,7 @@ EaElements.TextField {
 
     readOnly: !parameter.enabled ?? false
 
-    // Room a badge after the value takes before the units (edi's ValueBadge).
-    property real badgeSpace: 0
-    rightPadding: unitsPlaceholder.width + badgeSpace
+    rightPadding: unitsPlaceholder.width
     topInset: control.shortPrettyName === '' ? 0 : EaStyle.Sizes.fontPixelSize * 1.5
     topPadding: topInset + padding
 
