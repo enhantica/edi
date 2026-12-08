@@ -1,6 +1,7 @@
 """Structure type and magnetic categories through rendered application controls."""
 
 import os
+import shutil
 from unittest import mock
 
 import pytest
@@ -61,6 +62,12 @@ def actor(request, tmp_path_factory):
     for case in ('mixed', 'magnetic-only'):
         rotational.project(inputs / case, case, sampled)
     mode_parents.prepare(inputs, sampled)
+    # Text Apply needs the independent structure and reference without a powder calculation.
+    shutil.copytree(
+        inputs / 'parent-record',
+        inputs / 'text-parent-record',
+        ignore=shutil.ignore_patterns('d20.edi'),
+    )
     with mock.patch.dict(os.environ, {'EDI_ACCEPTANCE_REFERENCE': str(inputs)}):
         native = NativeActor(
             tmp_path_factory.mktemp('magnetic-type-owner'),

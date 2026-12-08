@@ -296,10 +296,14 @@ TestCase {
         }
     }
 
-    function applyFamilies(expected) {
+    function setFamilyList(expected) {
         const refusal = Session.project.currentStructure.setModeFamilies(expected);
         compare(refusal, "", "The popup model accepts the complete family list. " + refusal);
         tryVerify(() => JSON.stringify(selectedFamilies()) === JSON.stringify([...expected].sort()), 2000, "One family-list edit publishes the whole selection");
+    }
+
+    function applyFamilies(expected) {
+        setFamilyList(expected);
         checkFamilyTables(expected);
     }
 
@@ -654,13 +658,16 @@ TestCase {
     }
 
     function test_w_text_admits_fixed_cell_uncertainty_companions() {
-        openInput("parent-record");
-        applyFamilies(["strain"]);
+        const project = SettingsProof.copyProject(Probe.referenceUrl("text-parent-record"));
+        verify(Session.openProject(project), "The rendered application opens the authored structure-only reference");
+        tryVerify(() => Session.project.currentStructure !== null, 3000, "Text Apply has a selected structure");
+        setFamilyList(["strain"]);
         const coefficient = () => modeRows().find(row => row.path.endsWith("iso_strainmode[1].value")).parameter;
         const signed = -.0125;
         coefficient().value = signed;
         tryCompare(coefficient(), "value", signed, 2000, "The active strain accepts a signed coefficient");
-        applyFamilies([]);
+        setFamilyList([]);
+        compare(modeRows().length, 0, "Suspending strain removes its live analysis rows before the Text edit");
 
         const currentText = () => Session.project.currentStructure.text;
         const before = currentText().text;
@@ -677,7 +684,8 @@ TestCase {
         verify(/unknown_category/.test(refused), "The unrelated undeclared item still receives its own Text refusal");
         compare(currentText().text, before, "Refused Text leaves the suspended structure unchanged");
         compare(Session.project.applyText(file, edited), "", "Production Text Apply admits all registered fixed cell companions");
-        checkFamilyTables([]);
+        compare(selectedFamilies(), [], "Text edits the suspended structure without selecting a mode family");
+        compare(modeRows().length, 0, "Analysis exposes no amplitudes while the Text-edited strain is suspended");
 
         const checkCell = () => {
             const cell = Session.project.currentStructure.cell;
@@ -705,7 +713,7 @@ TestCase {
         compare(Session.project.applyText(file, lines.join("\n")), "", "An unrelated displacement edit keeps the returned fixed cell companions");
         checkCell();
 
-        applyFamilies(["strain"]);
+        setFamilyList(["strain"]);
         fuzzyCompare(coefficient().value, signed, 1e-10, "Reactivation keeps the signed strain in its held basis");
         verify(coefficient().hasUncertainty && coefficient().uncertainty > 0, "Reactivation projects the edited fixed cell uncertainty into the held strain");
     }

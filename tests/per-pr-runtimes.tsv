@@ -10,12 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-08T04:14:57Z
+# measured_utc = 2026-12-08T08:51:28Z
 #
-# Recorded from: GitHub-hosted Linux WISH Save replays 47984635760/1 and 47984357523/1
-# Collected tests: 276150; with a reported duration: 94860
+# Recorded from: edi-runtime-short.log (1 rendered node); edi-runtime-integration-check.log (5 integration nodes)
+# Collected tests: 276159; with a reported duration: 94874
 # Module-scoped fixture costs recorded: 244
-# Recorded from the authored-reference and responsiveness measurements on both parents.
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -30,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 276153
+# inventory_python = 276159
 # inventory_cpp = 32
-# inventory_measured = 197061
+# inventory_measured = 197067
 # inventory_unmeasured = 79124
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94245
+# inventory_pr_python = 94251
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -193180,6 +193179,7 @@ UNMEASURED:not-completed-in-this-run	tests/integration/py/test_survey_timing.py:
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_survey_timing.py::test_survey_offer_requires_useful_work_idle_and_persisted_history[tutorial-in-progress]
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_survey_timing.py::test_survey_rechecks_current_activity_and_likes_priority_before_showing
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_survey_timing.py::test_survey_uses_the_injected_clock_for_first_use_and_deferral
+0.200	tests/integration/py/test_symmetry_mode_parameters.py::test_a_crysta_fitted_spherical_project_opens_with_its_physical_moment
 0.100	tests/integration/py/test_symmetry_mode_parameters.py::test_amplitude_edits_update_the_moments_through_the_imported_basis[-2.5]
 0.100	tests/integration/py/test_symmetry_mode_parameters.py::test_amplitude_edits_update_the_moments_through_the_imported_basis[0.0]
 0.100	tests/integration/py/test_symmetry_mode_parameters.py::test_amplitude_edits_update_the_moments_through_the_imported_basis[3.25]
@@ -193187,6 +193187,10 @@ UNMEASURED:not-completed-in-this-run	tests/integration/py/test_survey_timing.py:
 0.110	tests/integration/py/test_symmetry_mode_parameters.py::test_imported_mode_amplitudes_survive_project_save_and_reopen
 0.000	tests/integration/py/test_symmetry_mode_parameters.py::test_monoclinic_spherical_coordinates_use_the_cartesian_metric
 0.100	tests/integration/py/test_symmetry_mode_parameters.py::test_nonfinite_amplitude_edit_preserves_the_model
+0.020	tests/integration/py/test_symmetry_mode_parameters.py::test_rotations_never_enter_the_generic_free_set[factory-mixed]
+0.050	tests/integration/py/test_symmetry_mode_parameters.py::test_rotations_never_enter_the_generic_free_set[factory-rotational-only]
+0.590	tests/integration/py/test_symmetry_mode_parameters.py::test_rotations_never_enter_the_generic_free_set[project-mixed]
+0.020	tests/integration/py/test_symmetry_mode_parameters.py::test_rotations_never_enter_the_generic_free_set[project-rotational-only]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_table_and_about_contract.py::test_about_has_no_tabbed_or_explanatory_licence_pages
 UNMEASURED:failed-in-this-run	tests/integration/py/test_table_and_about_contract.py::test_dependency_matrix_declares_all_distribution_surfaces
 UNMEASURED:failed-in-this-run	tests/integration/py/test_table_and_about_contract.py::test_every_table_instantiates_the_one_row_type
@@ -194722,6 +194726,7 @@ UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnet
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[r_no_modes_refuses_a_mixed_list_atomically]
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[s_created_general_site_is_its_own_reference]
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[t_structure_text_admits_saved_family_metadata]
+1.195	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[w_text_admits_fixed_cell_uncertainty_companions]
 0.000	tests/system/app/test_monoclinic_sidebar.py::test_candidate_groups_follow_the_info_and_extra_order
 0.000	tests/system/app/test_monoclinic_sidebar.py::test_candidate_has_the_tabulated_and_operator_derived_symbols
 0.004	tests/system/app/test_monoclinic_sidebar.py::test_candidate_settings_are_right_handed_and_monoclinic
@@ -276300,7 +276305,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 0.951	tests/system/app/test_likes_feedback.py
 # module-cost: 1.357	tests/system/app/test_magnetic_k_set.py
 # module-cost: 1.390	tests/system/app/test_magnetic_operator_workflow.py
-# module-cost: 1.325	tests/system/app/test_magnetic_structure_type_native.py
+# module-cost: 2.155	tests/system/app/test_magnetic_structure_type_native.py
 # module-cost: 17.026	tests/system/app/test_monoclinic_sidebar.py
 # module-cost: 12.650	tests/system/app/test_rendered_caption_capitalisation.py
 # module-cost: 84.777	tests/system/app/test_replaced_data_drawn.py
