@@ -163,7 +163,12 @@ Row {
             // length, so the experiment and the dataset selectors drop the same pieces at the same width (the owner,
             // 2026-12-08); the chip and the file are each selector's own and go first.
             const namePiece = line.find(piece => piece.part === 0) ?? line.find(piece => piece.elides === true);
-            const baseFits = () => lineWidth(line.filter(piece => (piece.part ?? 0) === 0).map(piece => piece === namePiece ? {
+            // A line that fits whole keeps every piece; only a line short of room drops by the room.
+            const whole = lineWidth(line.concat(chip ? [{
+                        "chip": chip,
+                        "fixed": row.chipWidth(chip)
+                    }] : [])) <= room;
+            const baseFits = () => whole || lineWidth(line.filter(piece => (piece.part ?? 0) === 0).map(piece => piece === namePiece ? {
                         "fixed": EaStyle.Sizes.fontPixelSize * 6
                     } : piece)) <= room;
             // edi ADR-0129: an experiment's ×N chip after its name; the list pads the names to the longest, so every chip
