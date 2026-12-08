@@ -124,12 +124,12 @@ TestCase {
 
     function checkExperiment(page, experiment, missing) {
         const context = experiment.name;
-        const single = experiment.sampleFormToken === "single crystal";
-        const cwl = experiment.beamModeToken === "constant wavelength";
-        const xray = experiment.radiationProbeToken === "xray";
-        verify(single || experiment.sampleFormToken === "powder", "Each shipped experiment declares a recognized sample form: " + context);
-        verify(cwl || experiment.beamModeToken === "time of flight", "Each shipped experiment declares a recognized beam mode: " + context);
-        verify(xray || experiment.radiationProbeToken === "neutron", "Each shipped experiment declares a recognized radiation probe: " + context);
+        const single = experiment.sampleForm === ExperimentViewModel.SingleCrystal;
+        const cwl = experiment.beamMode === ExperimentViewModel.ConstantWavelength;
+        const xray = experiment.radiationProbe === ExperimentViewModel.Xray;
+        verify(single || experiment.sampleForm === ExperimentViewModel.Powder, "Each shipped experiment declares a recognized sample form: " + context);
+        verify(cwl || experiment.beamMode === ExperimentViewModel.TimeOfFlight, "Each shipped experiment declares a recognized beam mode: " + context);
+        verify(xray || experiment.radiationProbe === ExperimentViewModel.Neutron, "Each shipped experiment declares a recognized radiation probe: " + context);
 
         const basic = Ui.selectSidebarTab(test, page, "basic");
         const instrument = single ? (cwl ? ["setup_wavelength"] : ["wavelengthBand"]) :
