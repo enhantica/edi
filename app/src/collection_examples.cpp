@@ -281,49 +281,48 @@ void CollectionExamples::addressOf(const QString& id, const QString& member,
     QStringList bases;
     for (const QString& each : it->sources)
         if (each.startsWith(QLatin1String("https://")) || each.startsWith(QLatin1String("http://"))) bases.append(each);
-    addressFrom(id, member, bases, 0, {}, done);
+    addressesFrom(id, member, bases, 0, {}, {}, done);
 }
 
-// Location `at`'s index first: when it cannot be read, or does not list the file, the next location's. The first
-// that lists it decides the file's path; the answer is that path at every web location, that one first, one per line
-// (each block read from any of them is checked against the link's table). Empty when none lists it; an error only
-// when no index could be read at all.
-void CollectionExamples::addressFrom(const QString& id, const QString& member, const QStringList& bases, int at,
-                                     const QString& failed,
-                                     const std::function<void(const QString&, const QString&)>& done) {
+// Every web location's own index, in turn: each that lists the file gives its own address for it (its own path at its
+// own origin), so a location is never asked for a path another index gives. The answer is those addresses, one per
+// line, in the order of the locations; empty when none lists it, an error only when no index could be read at all.
+void CollectionExamples::addressesFrom(const QString& id, const QString& member, const QStringList& bases, int at,
+                                       const QString& failed, const QStringList& found,
+                                       const std::function<void(const QString&, const QString&)>& done) {
     if (at >= bases.size()) {
-        done({}, failed);
+        if (!found.isEmpty()) done(found.join(QLatin1Char('\n')), {});
+        else done({}, failed);
         return;
     }
     const QString base = bases.at(at);
     const QUrl index(QString::fromStdString(edi::online::location_url(base.toStdString(), "index.json")));
     const QPointer<CollectionExamples> receiver(this);
     fetch_url(this, network_, index, edi::online::kMetadataBytes,
-              [receiver, id, member, bases, at, failed, done](const QByteArray& bytes, const QString& error, bool) {
+              [receiver, id, member, bases, at, failed, found, done](const QByteArray& bytes, const QString& error, bool) {
         if (!receiver) return;
-        const auto next = [&](const QString& why) { receiver->addressFrom(id, member, bases, at + 1, why, done); };
-        if (!error.isEmpty()) return next(failed.isNull() ? error : failed);
-        const edi::online::File* file = nullptr;
-        edi::online::Index parsed;
-        try {
-            parsed = edi::online::parse_index(bytes.toStdString());
-            const edi::online::Entry* entry = edi::online::find(parsed, id.toStdString());
-            const std::string own = member.toStdString();
-            if (entry != nullptr)
-                for (const edi::online::File& each : entry->files)
-                    if (entry->files.size() == 1 || each.path == own || each.path.ends_with("/" + own)) {
-                        file = &each;
-                        break;
-                    }
-        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): a broken index lists nothing
+        QStringList more = found;
+        // A location whose index could not be read keeps the first such error, unless an index answered.
+        QString why = failed;
+        if (!error.isEmpty()) {
+            if (why.isNull()) why = error;
+        } else {
+            why = QString("");
+            try {
+                const edi::online::Index parsed = edi::online::parse_index(bytes.toStdString());
+                const edi::online::Entry* entry = edi::online::find(parsed, id.toStdString());
+                const std::string own = member.toStdString();
+                if (entry != nullptr)
+                    for (const edi::online::File& each : entry->files)
+                        if (entry->files.size() == 1 || each.path == own || each.path.ends_with("/" + own)) {
+                            more.append(QString::fromStdString(
+                                edi::online::location_url(bases.at(at).toStdString(), each.path)));
+                            break;
+                        }
+            } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): a broken index lists nothing
+            }
         }
-        // An index that answered but does not list it: the next location's, and no error if none does.
-        if (file == nullptr) return next(QString(""));
-        QStringList addresses;
-        for (int i = 0; i < bases.size(); ++i)
-            addresses.append(QString::fromStdString(
-                edi::online::location_url(bases.at((at + i) % bases.size()).toStdString(), file->path)));
-        done(addresses.join(QLatin1Char('\n')), {});
+        receiver->addressesFrom(id, member, bases, at + 1, why, more, done);
     });
 }
 
@@ -518,8 +517,10 @@ void CollectionExamples::fetchPaired(const QString& id, const QStringList& bases
         try {
             const edi::online::Index index = edi::online::parse_index(bytes.toStdString());
             const edi::online::Entry* entry = edi::online::find(index, id.toStdString());
+            // An index that answers without the entry or its file: the next location's, which may list it.
             if (entry == nullptr || entry->files.empty()) {
-                done({}, tr("No online source that answered holds '%1'").arg(id));
+                if (at + 1 < bases.size()) receiver->fetchPaired(id, bases, at + 1, retried, done, progress, omitted, wanted);
+                else done({}, tr("No online source that answered holds '%1'").arg(id));
                 return;
             }
             // An experiment's own file by its name; an example's first file.
@@ -530,7 +531,8 @@ void CollectionExamples::fetchPaired(const QString& id, const QStringList& bases
                                           return f.path == own || f.path.ends_with("/" + own);
                                       });
             if (listed == entry->files.end()) {
-                done({}, tr("'%1' does not list its file '%2'").arg(id, wanted.member));
+                if (at + 1 < bases.size()) receiver->fetchPaired(id, bases, at + 1, retried, done, progress, omitted, wanted);
+                else done({}, tr("'%1' does not list its file '%2'").arg(id, wanted.member));
                 return;
             }
             file = *listed;

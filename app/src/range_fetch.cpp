@@ -74,6 +74,13 @@ struct RangeFetcher::State {
                                              .arg(QString::fromStdString(url), got.error)
                                              .toStdString();
                     answer.reply.outage = true;
+                } else if (got.status >= 500) {
+                    // The host is down, not refusing ranges: the next location is tried, never a whole read here.
+                    answer.reply.error = QCoreApplication::translate("OnlineSearch", "%1 answered %2")
+                                             .arg(QString::fromStdString(url))
+                                             .arg(got.status)
+                                             .toStdString();
+                    answer.reply.outage = true;
                 } else {
                     // An answer; anything but the range asked has the core read the file whole.
                     answer.reply.ok = true;
@@ -118,7 +125,14 @@ struct RangeFetcher::State {
             edi::online::RangeReply answer;
             answer.status = *refused != 0 ? *refused : reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
             answer.content_range = reply->rawHeader("Content-Range").toStdString();
-            if (*refused != 0) {
+            if (*refused >= 500) {
+                // The host is down, not refusing ranges: the next location is tried, never a whole read here.
+                answer.reply.error = QCoreApplication::translate("OnlineSearch", "%1 answered %2")
+                                         .arg(reply->url().toString())
+                                         .arg(*refused)
+                                         .toStdString();
+                answer.reply.outage = true;
+            } else if (*refused != 0) {
                 // An answer, just not the range asked: the core reads the file whole.
                 answer.reply.ok = true;
                 if (*refused == 206) answer.content_range.clear();

@@ -374,64 +374,101 @@ CollectionReader collection_reader(const std::vector<std::string>& sources, cons
         return *entry;
     };
     CollectionReader reader;
-    reader.file = [entry_of, bases_of, transport](const std::string& id, const std::string& own, std::uint64_t limit) {
-        const Entry& entry = entry_of(id);
-        const auto bases = bases_of();
-        // An entry of several files: the experiment's own file, by its name.
-        auto listed = entry.files.begin();
-        if (entry.files.size() > 1) {
-            listed = std::find_if(entry.files.begin(), entry.files.end(), [&](const File& f) {
-                return !own.empty() && (f.path == own || f.path.ends_with("/" + own));
-            });
-            if (listed == entry.files.end())
-                throw std::invalid_argument("which does not list its file '" + own + "'");
+    // Entry `id`'s file `own` as one entry lists it: an entry of one file, or the file of that name.
+    const auto listed_in = [](const Entry* entry, const std::string& own) -> std::optional<File> {
+        if (entry == nullptr || entry->files.empty()) return std::nullopt;
+        if (entry->files.size() == 1) return entry->files.front();
+        const auto found = std::find_if(entry->files.begin(), entry->files.end(), [&](const File& f) {
+            return !own.empty() && (f.path == own || f.path.ends_with("/" + own));
+        });
+        return found == entry->files.end() ? std::nullopt : std::optional<File>(*found);
+    };
+    // Location `at`'s own listing of the file: the shared index for the location that served it, that location's own
+    // index otherwise, so a location is only ever asked for the path its own index gives. Empty when its index does
+    // not list the file; `reached` is false when that index could not be read.
+    const auto own_listing = [entry_of, transport, listed_in](const std::vector<std::string>& bases, std::size_t at,
+                                                              const std::string& id, const std::string& own,
+                                                              bool& reached) -> std::optional<File> {
+        reached = true;
+        if (at == 0) {
+            try {
+                return listed_in(&entry_of(id), own);
+            } catch (const std::invalid_argument&) {
+                return std::nullopt;
+            }
         }
-        CollectionFile out;
-        out.name = file_name(*listed);
-        File file = *listed;
-        file.sha256.clear();  // the link's digest decides, checked by the caller
+        const Reply reply = transport(location_url(bases[at], "index.json"), kMetadataBytes);
+        if (!reply.ok) {
+            reached = false;
+            return std::nullopt;
+        }
         try {
-            // Never more than the link records, whatever the index says.
-            out.reply.bytes = read_through(FileRead(*bases, file).at_most(limit), transport);
-            out.reply.ok = true;
-        } catch (const Unreachable& error) {
-            out.reply.error = error.what();
-            out.reply.outage = true;
+            const Index other = parse_index(reply.bytes);
+            return listed_in(find(other, id), own);
+        } catch (const std::invalid_argument&) {
+            return std::nullopt;  // a broken index lists nothing
         }
+    };
+    reader.file = [entry_of, bases_of, transport, own_listing](const std::string& id, const std::string& own,
+                                                               std::uint64_t limit) {
+        // The first index that answers decides the order (none answering is an outage); one not listing the entry
+        // still lets the other locations be asked.
+        try {
+            entry_of(id);
+        } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch): asked below, location by location
+        }
+        const auto bases = bases_of();
+        CollectionFile out;
+        bool listed = false;
+        // Each location in turn, read at the path its own index gives; the next only when one cannot be reached or
+        // does not list the file. A wrong answer (size or content) stops here: the caller checks the digest.
+        for (std::size_t at = 0; at < bases->size(); ++at) {
+            bool reached = true;
+            const std::optional<File> found = own_listing(*bases, at, id, own, reached);
+            if (!reached) {
+                out.reply.error = (*bases)[at] + " could not be reached";
+                out.reply.outage = true;
+                continue;
+            }
+            if (!found) continue;
+            listed = true;
+            File file = *found;
+            file.sha256.clear();  // the link's digest decides, checked by the caller
+            out.name = file_name(file);
+            try {
+                // Never more than the link records, whatever the index says.
+                out.reply.bytes = read_through(FileRead({(*bases)[at]}, file).at_most(limit), transport);
+                out.reply = {true, std::move(out.reply.bytes), {}, false};
+                return out;
+            } catch (const Unreachable& error) {
+                out.reply.error = error.what();
+                out.reply.outage = true;
+            }
+        }
+        if (!listed && !out.reply.outage) throw std::invalid_argument("which does not list its file '" + own + "'");
         return out;
     };
     reader.members = [entry_of](const std::string& id) { return entry_members(entry_of(id)); };
-    reader.address = [entry_of, bases_of, transport](const std::string& id, const std::string& own) {
-        const auto listed_in = [&own](const Entry* entry) -> const File* {
-            if (entry == nullptr || entry->files.empty()) return nullptr;
-            if (entry->files.size() == 1) return &entry->files.front();
-            const auto found = std::find_if(entry->files.begin(), entry->files.end(), [&](const File& f) {
-                return !own.empty() && (f.path == own || f.path.ends_with("/" + own));
-            });
-            return found == entry->files.end() ? nullptr : &*found;
-        };
-        const auto web = [](const std::string& url) { return url.rfind("http://", 0) == 0 || url.rfind("https://", 0) == 0; };
-        std::string path;
+    reader.address = [entry_of, bases_of, own_listing](const std::string& id, const std::string& own) {
         try {
-            if (const File* file = listed_in(&entry_of(id))) path = file->path;
-        } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch): not in the first index; the others below
+            entry_of(id);
+        } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch): asked below, location by location
         }
         const auto bases = bases_of();
-        // Not in the index that answered first: each other location's own index, in turn, the first listing it decides.
-        for (std::size_t at = 1; path.empty() && at < bases->size(); ++at) {
-            const Reply reply = transport(location_url((*bases)[at], "index.json"), kMetadataBytes);
-            if (!reply.ok) continue;
-            try {
-                const Index other = parse_index(reply.bytes);
-                if (const File* file = listed_in(find(other, id))) path = file->path;
-            } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch): a broken index lists nothing
+        const auto web = [](const std::string& url) { return url.rfind("http://", 0) == 0 || url.rfind("https://", 0) == 0; };
+        // Every web location whose own index lists the file, at the path that index gives, the one that served the
+        // first index first; a folder location has no ranges.
+        std::vector<std::string> addresses;
+        bool listed = false;
+        for (std::size_t at = 0; at < bases->size(); ++at) {
+            if (!web(location_url((*bases)[at], "index.json"))) continue;
+            bool reached = true;
+            if (const std::optional<File> found = own_listing(*bases, at, id, own, reached)) {
+                listed = true;
+                addresses.push_back(location_url((*bases)[at], found->path));
             }
         }
-        if (path.empty()) throw std::invalid_argument("which does not list its file '" + own + "'");
-        // Every web location, the one that served the index first; a folder location has no ranges.
-        std::vector<std::string> addresses;
-        for (const std::string& base : *bases)
-            if (const std::string url = location_url(base, path); web(url)) addresses.push_back(url);
+        if (!listed) throw std::invalid_argument("which does not list its file '" + own + "'");
         return addresses;
     };
     reader.member = [entry_of, bases_of, transport](const std::string& id, const ListedFile& member) {
