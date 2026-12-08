@@ -286,9 +286,7 @@ def test_fitted_standard_cannot_be_overwritten(tmp_path):
     assert fresh.experiment.name == 'standard'
 
 
-@pytest.mark.parametrize(
-    'loader', ['add_from_cif_str', 'add_from_cif_path', 'add_from_edi_path']
-)
+@pytest.mark.parametrize('loader', ['add_from_cif_str', 'add_from_cif_path', 'add_from_edi_path'])
 def test_native_text_import_keeps_the_held_experiments_source(tmp_path, loader):
     project = edi.Project.load(CERIA)
     held = project.experiments['standard']
