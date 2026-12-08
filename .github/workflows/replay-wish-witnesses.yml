@@ -28,6 +28,7 @@ jobs:
           name: edi-crysta-sdk-linux-64
           path: build/replay-sdk
       - name: Authenticate unchanged native inputs and the linked SDK
+        id: authenticate
         run: |
           set -euo pipefail
           source_sha="$(jq -er 'select(.run_id == "47971552627") | .source_sha' build/replay-native/edi-native.json)"
@@ -47,12 +48,11 @@ jobs:
       - name: Replay the scoped Linux witnesses
         env:
           OMP_NUM_THREADS: '4'
-          EDI_FIXTURE_COST_LOG: ${{ runner.temp }}/wish-fixture-costs.json
         run: |
           set -euo pipefail
-          export PYTHONPATH="$PWD/lib:$PWD:$PWD/tools/checks"
+          export PYTHONPATH="$PWD/lib:$PWD"
           export LD_LIBRARY_PATH="$PWD/.pixi/envs/default/lib"
-          pixi run --skip-deps python -m pytest -o addopts= -vv --tb=line --durations=0 -p fixture_costs \
+          pixi run --skip-deps python -m pytest -o addopts= -vv --tb=line --durations=0 \
             tests/integration/py/test_e05_t1_fit_result.py::test_cli_fixture_inventory \
             tests/integration/py/test_e05_t1_fit_result.py::test_registered_fit_inventory_refuses_missing_or_duplicate_witnesses \
             'tests/integration/py/test_e05_t1_fit_result.py::test_persisted_cli_projection_survives_load_and_save[pd-neut-tof_ho2bacuo5-wish]' \
@@ -62,10 +62,17 @@ jobs:
             tests/integration/py/test_magnetic_token_census.py::test_all_declared_magnetic_text_members_have_field_witnesses \
             tests/integration/py/test_magnetic_returned_files.py::test_partial_family_survives_two_edi_reloads_without_held_handles \
             | tee "$RUNNER_TEMP/wish-durations.log"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: wish-evidence
-          path: |
-            ${{ runner.temp }}/wish-durations.log
-            ${{ runner.temp }}/wish-fixture-costs.json
+      - name: Compare a full native WISH fit with the independent slot count
+        if: always() && steps.authenticate.outcome == 'success'
+        env:
+          OMP_NUM_THREADS: '4'
+        run: |
+          set -euo pipefail
+          export PYTHONPATH="$PWD/lib:$PWD"
+          export LD_LIBRARY_PATH="$PWD/.pixi/envs/default/lib"
+          cp -a docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project "$RUNNER_TEMP/wish-project"
+          pixi run --skip-deps python -m edi fit "$RUNNER_TEMP/wish-project" --report machine --verbosity compact
+          expected="$(jq -er '.cases[] | select(.id == "pd-neut-tof_ho2bacuo5-wish") | .n_parameters' tests/fixtures/e05_t1/model_counts.json)"
+          actual="$(awk '$1 == "_fit_result.n_parameters" { print $2 }' "$RUNNER_TEMP/wish-project/analysis/analysis.edi")"
+          printf 'Independent WISH count %s, native saved count %s\n' "$expected" "$actual"
+          test "$actual" = "$expected"

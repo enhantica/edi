@@ -21,7 +21,7 @@ import edi
 import pytest
 import yaml
 
-from tests.fixtures.e05_t1 import declarations, generate_joint_scan
+from tests.fixtures.e05_t1 import declarations, generate_joint_scan, wish_save
 from tests.fixtures.metadata_transition.source_bytes import read_previous
 from tests.fixtures.project_save.agreement import rounded_model_reference
 from tests.fixtures.project_save.reference import (
@@ -277,7 +277,8 @@ def test_persisted_cli_projection_survives_load_and_save(case, tmp_path):
 
 @pytest.mark.parametrize('case', CASES, ids=itemgetter('id'))
 def test_legacy_project_without_fit_result_keeps_model_state(case, tmp_path):
-    project = edi.Project.load(codec_copy(case, tmp_path / 'source'))
+    source = codec_copy(case, tmp_path / 'source')
+    project = edi.Project.load(source)
     before = [(p.value, p.uncertainty, p.free) for p in project.parameters]
     expected = saved_parameters(project, declared_rule(tmp_path / 'source'))
     target = tmp_path / 'saved'
@@ -288,6 +289,8 @@ def test_legacy_project_without_fit_result_keeps_model_state(case, tmp_path):
     after = edi.Project.load(target)
     actual = [(p.value, p.uncertainty, p.free) for p in after.parameters]
     assert len(actual) == len(before), ' gate 8 legacy persistence retains every model parameter'
+    if case['id'] == 'pd-neut-tof_ho2bacuo5-wish':
+        wish_save.project_mode_parameters(expected, after, source, target)
     require_saved_parameters(after.parameters, expected, model=after, phase='loaded')
     require_saved_parameters(project.parameters, expected, model=project, phase='completed')
 
