@@ -309,7 +309,8 @@ struct Pattern {
     double hi = 0.;
     double step = 0.;
     double scale_factor = 1.;
-    std::vector<Row> profile_rows;
+    std::vector<Row> instrument_profile_rows;
+    std::map<std::string, std::vector<Row>> cw_source_profiles;
     // The isotropic size and strain terms of the pattern's profile rows, given to each phase (ADR-0129):
     // gauss size, gauss strain, Lorentz size, Lorentz strain.
     std::array<Coded, 4> isotropic_terms{};
@@ -1773,6 +1774,36 @@ SampleBroadening& broadening_row(Pattern& pattern, const Structure& structure) {
     return *row;
 }
 
+Row fullprof_size_axis(const PCR& pcr, std::size_t begin, std::size_t limit) {
+    // LINE 36, Sz1 Sz2 Sz3: under a "platelet" heading, or a line naming it after its three numbers (FullProf
+    // reads it by position, so both forms occur).
+    std::vector<double> axis;
+    if (const auto line = pcr.header("platelet", begin, limit); line != limit) {
+        axis = pcr.after(line, limit, 3);
+    } else {
+        for (std::size_t i = begin; i < limit && axis.empty(); ++i) {
+            const Words tokens = words(pcr.lines[i].text);
+            if (tokens.size() > 3 && lower(pcr.lines[i].text).find("platelet") != std::string::npos) {
+                axis = numbers(Words(tokens.begin(), tokens.begin() + 3), pcr.path.string());
+            }
+        }
+        if (axis.empty()) pcr.fail("Missing FullProf platelet or needle vector (LINE 36)", begin);
+    }
+    return axis;
+}
+
+CodedRow fullprof_size_harmonic_row(const PCR& pcr, std::size_t begin, std::size_t limit,
+                                  const std::vector<std::string>& names) {
+    // The heading's first word is the line's first harmonic; a line may hold a single one (Size-Model 16's Y66+).
+    std::size_t heading = limit;
+    for (std::size_t i = begin; i < limit && heading == limit; ++i) {
+        const Words heading_words = words(pcr.lines[i].comment);
+        if (!heading_words.empty() && heading_words.front() == lower(names.front())) heading = i;
+    }
+    if (heading == limit) pcr.fail("Missing FullProf " + names.front() + " heading (LINE 36)", begin);
+    return pair_after(pcr, heading, limit, names.size());
+}
+
 // FullProf's anisotropic size of one phase (Size-Model, LINE 36) as crysta's harmonic or axial
 // model (ADR-0129). `lorentz_size` is CW LorSiz or TOF Ani-LSize, the platelet's SZ.
 // Returns whether it took `lorentz_size`, which is then not the phase's isotropic term.
@@ -1783,20 +1814,7 @@ bool anisotropic_size(const PCR& pcr, Pattern& pattern, Refinement& refine, cons
     const bool tof = pattern.tof();
     SampleBroadening& row = broadening_row(pattern, structure);
     if (size_model == 1 || size_model == -1) {
-        // LINE 36, Sz1 Sz2 Sz3: under a "platelet" heading, or a line naming it after its three numbers (FullProf
-        // reads it by position, so both forms occur).
-        std::vector<double> axis;
-        if (const auto line = pcr.header("platelet", begin, limit); line != limit) {
-            axis = pcr.after(line, limit, 3);
-        } else {
-            for (std::size_t i = begin; i < limit && axis.empty(); ++i) {
-                const Words tokens = words(pcr.lines[i].text);
-                if (tokens.size() > 3 && lower(pcr.lines[i].text).find("platelet") != std::string::npos) {
-                    axis = numbers(Words(tokens.begin(), tokens.begin() + 3), pcr.path.string());
-                }
-            }
-            if (axis.empty()) pcr.fail("Missing FullProf platelet or needle vector (LINE 36)", begin);
-        }
+        const auto axis = fullprof_size_axis(pcr, begin, limit);
         row.size_model = "uniaxial";
         row.axial_form = size_model == 1 ? "platelet" : "needle";
         // The axis admission every entry point shares, with the structure's Laue class.
@@ -1835,14 +1853,7 @@ bool anisotropic_size(const PCR& pcr, Pattern& pattern, Refinement& refine, cons
     std::vector<std::pair<std::string, Coded>> read;
     for (std::size_t line = 0; line < lines.size(); ++line) {
         const auto& names = lines[line];
-        // The heading's first word is the line's first harmonic; a line may hold a single one (Size-Model 16's Y66+).
-        std::size_t heading = limit;
-        for (std::size_t i = begin; i < limit && heading == limit; ++i) {
-            const Words heading_words = words(pcr.lines[i].comment);
-            if (!heading_words.empty() && heading_words.front() == lower(names.front())) heading = i;
-        }
-        if (heading == limit) pcr.fail("Missing FullProf " + names.front() + " heading (LINE 36)", begin);
-        const auto values = pair_after(pcr, heading, limit, names.size());
+        const auto values = fullprof_size_harmonic_row(pcr, begin, limit, names);
         for (std::size_t i = 0; i < names.size(); ++i) read.emplace_back(applied[line][i], values.at(i));
     }
     // A monoclinic pair (Ym+, Ym-) in FullProf's frame is the native pair turned by m times the frames' angle.
@@ -2172,6 +2183,28 @@ bool same_profile(const std::vector<Row>& a, const std::vector<Row>& b) {
 std::vector<Row> profile_signature(const CodedRow& width, const CodedRow& shape, const CodedRow& gamma) {
     // Scale, orientation and absorption are handled separately from the bank's common profile.
     return {width.values, width.codes, shape.values, shape.codes, gamma.values, gamma.codes};
+}
+
+std::vector<Row> cw_profile_signature(const CodedRow& width, const CodedRow& shape, const CodedRow& scale) {
+    return {width.values, width.codes, shape.values, shape.codes, {scale.values[1], scale.codes[1]}};
+}
+
+std::vector<Row> classic_cw_source_signature(const PCR& pcr, std::size_t begin, std::size_t end,
+                                             const CodedRow& width, const CodedRow& shape, const CodedRow& scale,
+                                             double strain_model) {
+    auto signature = cw_profile_signature(width, shape, scale);
+    signature.push_back({strain_model});
+    const int size_model = width.values.size() > 7 ? integer(width.values[7], pcr.path.string()) : 0;
+    if (size_model == 1 || size_model == -1) {
+        signature.push_back(fullprof_size_axis(pcr, begin, end));
+    } else {
+        for (const auto& names : fullprof_broadening::harmonic_lines(size_model)) {
+            auto row = fullprof_size_harmonic_row(pcr, begin, end, names);
+            signature.push_back(std::move(row.values));
+            signature.push_back(std::move(row.codes));
+        }
+    }
+    return signature;
 }
 
 struct MagneticType {
@@ -3617,12 +3650,12 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
                 ++special_line;
             }
             std::array<Coded, 4> terms;
-            if (pattern.profile_rows.empty()) {
+            if (pattern.instrument_profile_rows.empty()) {
                 tof_profile(pcr, pattern, refine, sigma, gamma, shape, absorption);
-                pattern.profile_rows = std::move(signature);
+                pattern.instrument_profile_rows = std::move(signature);
                 terms = pattern.isotropic_terms;
             } else {
-                if (!same_profile(pattern.profile_rows, signature)) {
+                if (!same_profile(pattern.instrument_profile_rows, signature)) {
                     // An experiment has one profile and one absorption. FullProf's WISH example gives its impurity
                     // phase its own values; they move that pattern by 0.005 % or less, and absorption shared with
                     // the main phase by 0.2 % or less.
@@ -3672,12 +3705,11 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
                     shared.codes[column] = 0.;
                 }
             }
-            auto signature = profile_signature(shared, shape, {});
-            signature.push_back({scale.values[1], scale.codes[1]});
-            if (pattern.profile_rows.empty()) {
+            auto signature = cw_profile_signature(shared, shape, scale);
+            if (pattern.instrument_profile_rows.empty()) {
                 cw_profile(pcr, pattern, refine, scale, width, shape);
-                pattern.profile_rows = std::move(signature);
-            } else if (pattern.profile_rows != signature) {
+                pattern.instrument_profile_rows = std::move(signature);
+            } else if (pattern.instrument_profile_rows != signature) {
                 // The first contributing phase supplies the shared instrument profile.
                 note("FullProf profile values of phase '" + structure->name.value() + "' in experiment '" +
                      pattern.model->name.value() +
@@ -3743,6 +3775,11 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
                 }
             }
             if (stephens) stephens_strain(pcr, pattern, refine, *structure, begin, limit);
+            if (!multi && !pattern.xray() && !magnetic) {
+                // A classic magnetic overlay must match its nuclear phase's full source profile.
+                pattern.cw_source_profiles.emplace(
+                    structure->name.value(), classic_cw_source_signature(pcr, begin, limit, width, shape, scale, str));
+            }
         }
     }
     if (profile_number != profiles.size()) {
@@ -3775,11 +3812,6 @@ void classic_magnetic_overlay(const PCR& pcr, Project& project, Pattern& pattern
     const auto scale = pair_after(pcr, pcr.require("scale ", profile, end), end, 6, 5);
     const auto width = pair_after(pcr, pcr.require("u ", profile, end), end, 7);
     const auto shape = pair_after(pcr, pcr.require("pref1 ", profile, end), end, 6);
-    auto signature = profile_signature(cw_instrument_part(width), shape, {});
-    signature.push_back({scale.values[1], scale.codes[1]});
-    if (signature != pattern.profile_rows) {
-        pcr.fail("FullProf magnetic and nuclear overlays use different powder profiles", profile);
-    }
     pcr.zero(scale.values, 3, scale.values.size(), "magnetic overlay strain");
     pcr.zero(scale.codes, 3, scale.codes.size(), "magnetic overlay strain code");
     const auto bov = scale.at(2);
@@ -3819,6 +3851,11 @@ void classic_magnetic_overlay(const PCR& pcr, Project& project, Pattern& pattern
         pcr.fail("FullProf magnetic overlay has no nuclear phase with matching scale, cell and overall B", phase);
     }
     auto& structure = *matched;
+    const auto nuclear_profile = pattern.cw_source_profiles.find(structure.name.value());
+    if (nuclear_profile == pattern.cw_source_profiles.end() ||
+        nuclear_profile->second != classic_cw_source_signature(pcr, profile, end, width, shape, scale, options[9])) {
+        pcr.fail("FullProf magnetic and nuclear overlays use different powder profiles", profile);
+    }
     const auto count_line = pcr.require("nsym cen laue magmat", phase + 1, atom_header);
     auto magnetic = classic_magnetic_operators(pcr, count_line, atom_header);
     struct SiteMoment {
