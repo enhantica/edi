@@ -71,6 +71,43 @@ def save_tab_report(app, project, folder):
         raise ValueError('The App did not register the staged Report Info record')
 
 
+def collect_run(app, output, project, name, control, manifest):
+    """Keep a failed run's trace available without issuing a successful manifest entry."""
+    key = name + ('-control' if control else '')
+    folder = output / key
+    settings = folder / 'settings'
+    settings.mkdir(parents=True)
+    env = {
+        **os.environ,
+        'EDI_STALL_PROBE': '1',
+        'EDI_UI_TRACE': '1',
+        'XDG_CONFIG_HOME': str(settings),
+        'XDG_DATA_HOME': str(settings),
+        'OMP_NUM_THREADS': '1',
+        'EDI_DEMO_SCAN_PROJECT': str(project),
+        'EDI_UI_TAB_INVENTORY': json.dumps(manifest['tab_inventory']),
+        'EDI_UI_TAB_CONTENT_EXPECTATIONS': json.dumps(manifest['tab_content_expectations']),
+    }
+    env.pop('EDI_STALL_PROBE_STACKS', None)
+    env.pop('EDI_UI_BLOCK_MS', None)
+    if control:
+        env['EDI_UI_BLOCK_MS'] = '150'
+    with (folder / 'app.log').open('w') as stream:
+        result = subprocess.run(
+            [str(app), '--demo', str(folder / 'images'), '--demo-only', name],
+            env=env,
+            stdout=stream,
+            stderr=subprocess.STDOUT,
+            timeout=1200,
+            check=False,
+        )
+    trace = scenario_trace(folder, key, result.returncode)
+    manifest['runs'][key] = {
+        'path': str(trace.relative_to(output)),
+        'sha256': digest(trace),
+    }
+
+
 def collect(app, output, scan, series, *, archive=None):
     """Run the declared scenarios and their GUI-blocking controls separately."""
     app = app.resolve()
@@ -100,51 +137,27 @@ def collect(app, output, scan, series, *, archive=None):
         'tab_inventory': declared_tabs(ROOT),
     }
     manifest['tab_content_expectations'] = content_expectations(manifest['tab_inventory'], ROOT)
+    failures = []
     for name in scenario_steps(ROOT):
         if name == SCENARIO:
             # Both measured tab runs open the same saved-report records.
-            save_tab_report(app, fitted_scan, output / 'tab-report')
+            try:
+                save_tab_report(app, fitted_scan, output / 'tab-report')
+            except (RuntimeError, ValueError, subprocess.SubprocessError) as error:
+                failures.append(f'{name} setup: {error}')
+                continue
         project = {'e58-series': series, SCENARIO: fitted_scan}.get(name, scan)
         for control in (False, True):
-            key = name + ('-control' if control else '')
-            folder = output / key
-            folder.mkdir()
-            settings = folder / 'settings'
-            settings.mkdir()
-            env = {
-                **os.environ,
-                'EDI_STALL_PROBE': '1',
-                'EDI_UI_TRACE': '1',
-                'XDG_CONFIG_HOME': str(settings),
-                'XDG_DATA_HOME': str(settings),
-                'OMP_NUM_THREADS': '1',
-                'EDI_DEMO_SCAN_PROJECT': str(project),
-                'EDI_UI_TAB_INVENTORY': json.dumps(manifest['tab_inventory']),
-                'EDI_UI_TAB_CONTENT_EXPECTATIONS': json.dumps(
-                    manifest['tab_content_expectations']
-                ),
-            }
-            env.pop('EDI_STALL_PROBE_STACKS', None)
-            env.pop('EDI_UI_BLOCK_MS', None)
-            if control:
-                env['EDI_UI_BLOCK_MS'] = '150'
-            with (folder / 'app.log').open('w') as stream:
-                result = subprocess.run(
-                    [str(app), '--demo', str(folder / 'images'), '--demo-only', name],
-                    env=env,
-                    stdout=stream,
-                    stderr=subprocess.STDOUT,
-                    timeout=1200,
-                    check=False,
-                )
-            trace = scenario_trace(folder, key, result.returncode)
-            manifest['runs'][key] = {
-                'path': str(trace.relative_to(output)),
-                'sha256': digest(trace),
-            }
+            try:
+                collect_run(app, output, project, name, control, manifest)
+            except (RuntimeError, ValueError, subprocess.SubprocessError) as error:
+                key = name + ('-control' if control else '')
+                failures.append(f'{key}: {error}')
     if digest(app) != manifest['binary_sha256']:
         raise RuntimeError('The app changed during observation')
     (output / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
+    if failures:
+        raise RuntimeError('\n'.join(failures))
 
 
 if __name__ == '__main__':

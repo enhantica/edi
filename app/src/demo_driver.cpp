@@ -2133,7 +2133,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         named(QStringLiteral("fit-start"));
         steps_.push_back({"e58-series-2-fit-running", {"wait-files:1", "capture-now"}});
         named(QStringLiteral("fit-running"));
-        steps_.push_back({"e58-series-2b-projection", {"series-fit-projection", "series-resume-follow"}});
+        steps_.push_back({"e58-series-2b-projection", {"series-fit-projection", "series-resume-follow", "capture-now"}});
         steps_.back().capture = false;
         steps_.push_back({"e58-series-3-fit-ended", {"wait-fit"}});
         named(QStringLiteral("fit-ended"));

@@ -27,6 +27,7 @@ jobs:
           name: edi-crysta-sdk-linux-64
           path: crysta-sdk-archives
       - name: Build App, command line and Python extension
+        id: build
         env:
           CMAKE_BUILD_PARALLEL_LEVEL: '4'
           EDI_APP_CONFIGURE_ONLY: '1'
@@ -51,6 +52,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
       - name: Run both responsiveness cases unmasked
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:
           EDI_UI_EVIDENCE: ${{ github.workspace }}/build/app/watchdog/runs
           EDI_EXTENSION_DIR: ${{ github.workspace }}/build/app/python/edi
