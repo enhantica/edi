@@ -1222,6 +1222,8 @@ Popup {
                             horizontalAlignment: Text.AlignLeft
                         }
                         EaComponents.ListViewButton {
+                            // No box in a table row, only the icon or text (the owner, 2026-12-08).
+                            background: Item {}
                             id: archiveSessionButton
                             objectName: "assistant.session.archive." + sessionRow.index
                             fontIcon: "ed:manage-an-archive"

@@ -95,6 +95,8 @@ Column {
                 onCommitted: text => group.constraints.setText(row.index, "expression", text)
             }
             EaComponents.ListViewButton {
+                // No box in a table row, only the icon or text (the owner, 2026-12-08).
+                background: Item {}
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `constraint.enabled.${row.index}`
                 fontIcon: row.model.enabled ? "ed:enable-an-item" : "ed:disable-an-item"

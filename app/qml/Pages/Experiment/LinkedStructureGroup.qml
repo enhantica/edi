@@ -190,6 +190,8 @@ Column {
             }
             // Disabled as a constraint is: kept and saved, but neither calculated nor fitted.
             EaComponents.ListViewButton {
+                // No box in a table row, only the icon or text (the owner, 2026-12-08).
+                background: Item {}
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `linkedStructure.enabled.${row.index}`
                 fontIcon: row.model.enabled ? "ed:enable-an-item" : "ed:disable-an-item"

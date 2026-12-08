@@ -416,6 +416,8 @@ SideBarGroup {
                     }
                     // Load data… ▾ in an empty experiment's cell (the owner, 2026-11-16).
                     EaElements.Button {
+                        // No box in a table row, only the icon or text (the owner, 2026-12-08).
+                        background: Item {}
                         id: loadDataButton
                         objectName: `datasets.loadData.${row.index}`
                         visible: fileCell.empty
