@@ -123,7 +123,7 @@ _atom_site.fract_z
 _atom_site.occupancy
 _atom_site.adp_iso
 _atom_site.adp_type
-)" + (fallback ? "Co1 Co . .13 .23 .31 1 .17 Biso\n" : "Co1 Co u .13 .23 .31 1 .17 Biso\n");
+)" + (fallback ? "Co1 Co d .13 .23 .31 1 .17 Biso\n" : "Co1 Co u .13 .23 .31 1 .17 Biso\n");
     project.structures.replace_at(
         index, std::make_shared<edi::Structure>(edi::structure_from_edi_text(parent_text)));
     const std::vector<std::string> waves = fallback ? std::vector<std::string>{"1/2,0,0"}
