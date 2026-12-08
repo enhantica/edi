@@ -46,10 +46,6 @@ std::string read_text(const std::string& path) {
 // The file's base name without the suffix its format claims, as `_instrument_file.name` records it.
 std::string base_name(const std::string& path) { return std::filesystem::path(path).filename().string(); }
 
-std::string quoted(const std::string& text) {
-    return text.find_first_of(" \t'\"") == std::string::npos && !text.empty() ? text : "'" + text + "'";
-}
-
 // The parameters of an experiment's instrument part: every peak and instrument parameter whose dictionary item is an
 // instrument term.
 std::vector<Parameter*> instrument_parameters(ExperimentBase& experiment) {
@@ -1275,12 +1271,12 @@ void swap_in(ExperimentBase& experiment, const InstrumentProfile& profile) {
     if (experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH &&
         experiment.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY) {
         // Match the native reader's zero pair for an X-ray bank with no second line.
-        const auto single_line_default = [](OptionalParameter& slot, const ParameterSpec& spec) {
-            if (slot) return;
+        const auto single_line_default = [](OptionalParameter& wavelength_term, const ParameterSpec& spec) {
+            if (wavelength_term) return;
             Parameter zero;
             zero.spec = &spec;
             zero.uncertainty = std::nullopt;
-            slot = zero;
+            wavelength_term = zero;
         };
         single_line_default(experiment.instrument.setup_wavelength_2, spec::instrument_wavelength_2);
         single_line_default(experiment.instrument.setup_wavelength_2_to_1_ratio, spec::instrument_wavelength_2_to_1_ratio);

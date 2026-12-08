@@ -8,7 +8,9 @@
 #include <array>
 #include <cctype>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <stdexcept>
@@ -365,21 +367,22 @@ struct MaudAsymmetry {
     }
     // `f` on the increasing grid `x`; `increasing` is the measured data's own direction.
     Row apply(const Row& x, const Row& f, bool increasing) const {
-        const long direction = (increasing ? 1 : -1) * (truncation > 0. ? 1 : -1);
+        const std::ptrdiff_t direction = (increasing ? 1 : -1) * (truncation > 0. ? 1 : -1);
         const double cut = std::abs(truncation);
-        const long n = long(x.size());
+        const auto n = std::ssize(x);
         Row out = f;
-        for (long j = 0; j < n; ++j) {
+        for (std::size_t j = 0; j < x.size(); ++j) {
             const double weight_of = a(x[j]), power = p(x[j]);
             if (weight_of == 0.) continue;
             double sum = f[j], norm = 1.;
-            long ij = j + direction;
+            auto ij = static_cast<std::ptrdiff_t>(j) + direction;
             if (ij >= 0 && ij < n) {
-                double difference = std::abs(x[ij] - x[j]), weight = 1.;
+                double difference = std::abs(x[static_cast<std::size_t>(ij)] - x[j]), weight = 1.;
                 for (; weight > 0.001 && difference < cut && ij >= 0 && ij < n; ij += direction) {
-                    difference = std::abs(x[ij] - x[j]);
+                    const auto neighbour = static_cast<std::size_t>(ij);
+                    difference = std::abs(x[neighbour] - x[j]);
                     weight = std::exp(-std::pow(difference, power) * weight_of);
-                    sum += f[ij] * weight;
+                    sum += f[neighbour] * weight;
                     norm += weight;
                 }
             }
@@ -479,11 +482,11 @@ FcjConversion convert_to_fcj(const MaudAsymmetry& asymmetry, const std::function
         simplex[1][0] += 0.01;
         simplex[2][1] += 0.01;
         std::array<double, 3> value{};
-        for (int i = 0; i < 3; ++i) value[i] = cost(simplex[i]);
+        for (std::size_t i = 0; i < value.size(); ++i) value[i] = cost(simplex[i]);
         for (int iteration = 0; iteration < 300; ++iteration) {
-            std::array<int, 3> order{0, 1, 2};
-            std::sort(order.begin(), order.end(), [&](int a, int b) { return value[a] < value[b]; });
-            const int lo = order[0], mid = order[1], hi = order[2];
+            std::array<std::size_t, 3> order{0, 1, 2};
+            std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return value[a] < value[b]; });
+            const auto [lo, mid, hi] = order;
             if (std::abs(simplex[hi][0] - simplex[lo][0]) + std::abs(simplex[hi][1] - simplex[lo][1]) < 1e-7) break;
             const std::array<double, 2> centroid{(simplex[lo][0] + simplex[mid][0]) / 2, (simplex[lo][1] + simplex[mid][1]) / 2};
             const auto along = [&](double t) {
@@ -507,14 +510,14 @@ FcjConversion convert_to_fcj(const MaudAsymmetry& asymmetry, const std::function
                     simplex[hi] = contracted;
                     value[hi] = contracted_value;
                 } else {
-                    for (const int i : {mid, hi}) {
+                    for (const auto i : {mid, hi}) {
                         simplex[i] = {(simplex[i][0] + simplex[lo][0]) / 2, (simplex[i][1] + simplex[lo][1]) / 2};
                         value[i] = cost(simplex[i]);
                     }
                 }
             }
         }
-        for (int i = 0; i < 3; ++i) {
+        for (std::size_t i = 0; i < value.size(); ++i) {
             if (value[i] < best_cost) {
                 best_cost = value[i];
                 best = {clamp(simplex[i][0]), clamp(simplex[i][1])};
@@ -735,12 +738,12 @@ Span data_span(const Source& file, const MaudBlock& block, const Instrument& ins
         const double first = positions[1] - positions[0];
         const double step = std::abs(first);
         if (step == 0.) file.fail("the first two measured 2θ positions are equal", values[column].second);
-        for (std::size_t n = 1; n < positions.size(); ++n) {
-            const double d = positions[n] - positions[n - 1];
+        for (std::size_t point = 1; point < positions.size(); ++point) {
+            const double d = positions[point] - positions[point - 1];
             if ((d > 0.) != (first > 0.) || std::abs(std::abs(d) - step) > 0.01 * step + 1e-9)
-                file.fail("the measured 2θ positions are not evenly spaced: " + fixed(positions[n - 1], 6) + "° to " +
-                              fixed(positions[n], 6) + "° after a step of " + fixed(step, 6) + "°",
-                          values[column + n * tags.size()].second);
+                file.fail("the measured 2θ positions are not evenly spaced: " + fixed(positions[point - 1], 6) + "° to " +
+                              fixed(positions[point], 6) + "° after a step of " + fixed(step, 6) + "°",
+                          values[column + point * tags.size()].second);
         }
         const double rounded = std::round(step * 1e6) / 1e6;
         out.step = rounded > 0. ? rounded : step;
@@ -911,7 +914,7 @@ Bank maud_bank(const Source& file, const MaudBlock& block, const Instrument& ins
     }
     std::string probe;
     bool tube = false;
-    for (const std::string& tag : {"_diffrn_radiation_type", "_pd_instr_geometry", "_diffrn_measurement_method"}) {
+    for (const std::string tag : {"_diffrn_radiation_type", "_pd_instr_geometry", "_diffrn_measurement_method"}) {
         for (const auto& kind : all(tag)) {
             const std::string text = lower(kind);
             if (text.find("tof") != std::string::npos || text.find("time of flight") != std::string::npos) {

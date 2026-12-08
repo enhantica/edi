@@ -343,10 +343,10 @@ std::pair<int, Row> profile(const Source& file, const Records& records, int bank
                   header->second);
     }
     // A record's last line may pad its row: past the stated count only zeros.
-    for (std::size_t k = terms; k < out.size(); ++k) {
-        if (out[k] != 0.) {
+    for (std::size_t term = terms; term < out.size(); ++term) {
+        if (out[term] != 0.) {
             file.fail("profile " + std::to_string(type) + " of bank " + std::to_string(bank) + " states " +
-                          std::to_string(terms) + " terms and holds a non-zero term " + std::to_string(k + 1),
+                          std::to_string(terms) + " terms and holds a non-zero term " + std::to_string(term + 1),
                       header->second);
         }
     }
@@ -722,7 +722,7 @@ InstrumentFile read_gsas_prm(const std::string& path) {
     }
     std::vector<Bank> banks;
     for (int k = 1; k <= count; ++k) {
-        Bank bank = compose_bank(count, [&] { return prm_bank(file, records, type, k); });
+        Bank bank = compose_bank(static_cast<std::size_t>(count), [&] { return prm_bank(file, records, type, k); });
         // A bank is named by its record number (`INS  1`), a lone one included.
         bank.name = std::to_string(k);
         banks.push_back(std::move(bank));
