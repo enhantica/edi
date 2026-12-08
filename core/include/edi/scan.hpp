@@ -245,18 +245,16 @@ std::vector<std::string> declare_series_of_joint_fits(Project& project, const st
                                                       const std::vector<SeriesGroup>& groups,
                                                       const std::string& set_id);
 
-/// The rule crysta's series driver holds each `analysis/results_experiments.csv` row of a recorded point to before it
-/// resumes (crysta::SeriesRowRule), made from the project as fit_scan hands it over: the full read, a live row and every
-/// read of a point's rows hold the file to this one rule, so the app accepts exactly what Continue accepts. Copies share
-/// it; a default one is no rule (not a series).
+/// Crysta's series layout for the current model and its historical result names. The current header and refusal rule
+/// describe a fit now. Recorded names describe the columns a saved fit actually wrote. Copies share the model layout.
 class SeriesBankRule {
    public:
     SeriesBankRule() = default;
     explicit SeriesBankRule(const Project& project);
     bool empty() const { return rule_ == nullptr; }
     const std::vector<std::string>& header() const;
-    std::function<std::vector<std::string>(const std::vector<std::string>&)> align_columns(
-        const std::vector<std::string>& stored_header) const;
+    std::vector<std::vector<std::string>> recorded_columns(const std::vector<std::string>& stored_header) const;
+    std::vector<std::string> recorded_point_columns(const std::vector<std::string>& stored_header) const;
     /// Why `row` is refused, empty when it is admitted; `point_files`: the point's file of each experiment, project
     /// order; `succeeded`: the point's results.csv row records success.
     std::string refusal(const std::vector<std::string>& row, const std::vector<std::string>& point_files,
@@ -266,9 +264,8 @@ class SeriesBankRule {
     struct Rule;
     std::shared_ptr<const Rule> rule_;
 };
-/// What a reader of a series point's rows knows from the results index: the rule, the point's files, whether
-/// results.csv records the point and whether its fit succeeded. A recorded point's rows must all be there and keep the
-/// rule; an unrecorded point's rows are a torn tail and are not read.
+/// The model's name resolver, the point's files and its result status. A recorded point must have one valid row for
+/// each bank. Rows of a point that results.csv does not record are a torn tail.
 struct SeriesPointCheck {
     SeriesBankRule rule;
     std::vector<std::string> files;
