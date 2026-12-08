@@ -224,7 +224,7 @@ def test_persisted_cli_projection_survives_load_and_save(case, tmp_path):
     codec_case = case
     if case['id'] == WISH_MODE_FIT:
         codec_case = next(
-            row for row in CASES if row['id'] == 'pd-neut-tof_ncaf-wish-2bank_start-3'
+            row for row in CASES if row['id'] == 'pd-neut-tof_ncaf-wish-3bank_start-5'
         )
     codec_copy(codec_case, source)
     analysis = source / 'analysis/analysis.edi'

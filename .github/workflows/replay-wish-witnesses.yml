@@ -33,7 +33,7 @@ jobs:
           printf '%s  %s\n' "$sha" build/replay-native/edi-native.tar | sha256sum -c
           tar xf build/replay-native/edi-native.tar build/ci/.crysta-linked-sha build/ci/python/edi/_edi.cpython-314-x86_64-linux-gnu.so
           test "$sdk_sha" = "$(cat build/ci/.crysta-linked-sha)"
-      - name: Measure both Save boundaries
+      - name: Measure the carried-record Save boundary
         env:
           EDI_FIXTURE_COST_LOG: ${{ runner.temp }}/wish-fixture-costs.json
         run: |
@@ -41,6 +41,5 @@ jobs:
           export PYTHONPATH="$PWD/lib:$PWD:$PWD/tools/checks"
           export LD_LIBRARY_PATH="$PWD/.pixi/envs/default/lib"
           pixi run --skip-deps python -m pytest -o addopts= -vv --tb=line --durations=0 -p fixture_costs \
-            'tests/integration/py/test_e05_t1_fit_result.py::test_persisted_cli_projection_survives_load_and_save[pd-neut-tof_ho2bacuo5-wish]' \
-            'tests/system/py/test_wish_legacy_save.py::test_legacy_project_without_fit_result_keeps_model_state[pd-neut-tof_ho2bacuo5-wish]'
+            'tests/integration/py/test_e05_t1_fit_result.py::test_persisted_cli_projection_survives_load_and_save[pd-neut-tof_ho2bacuo5-wish]'
           printf 'WISH_RUNTIME %s\n' "$(jq -c . "$EDI_FIXTURE_COST_LOG")"
