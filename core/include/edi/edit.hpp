@@ -2211,6 +2211,29 @@ class Edit {
         });
     }
 
+    // ADR-0129: an experiment of several datasets is saved under its name, so a dataset may take that name only as one of
+    // its own datasets (the first after an append keeps it). `self` is the dataset being replaced, if any; `extra` the
+    // rows a batch brings.
+    static void require_free_group_name(const Project& project, const std::string& name, const ExperimentBase* self,
+                                        const std::vector<ExperimentDataset>& extra = {}) {
+        const std::string key = KeyTraits<BraggPdExperiment>::canonical(name);
+        const std::string own = self ? KeyTraits<BraggPdExperiment>::canonical(self->name) : key;
+        bool grouped = false;
+        bool member = false;
+        const auto note = [&](const ExperimentDataset& row) {
+            if (KeyTraits<BraggPdExperiment>::canonical(row.experiment_id.value()) != key) return;
+            grouped = true;
+            const std::string dataset = KeyTraits<BraggPdExperiment>::canonical(row.dataset_id.value());
+            member = member || dataset == own || dataset == key;
+        };
+        for (const auto& row : project.experiment_datasets) note(*row);
+        for (const ExperimentDataset& row : extra) note(row);
+        if (grouped && !member) {
+            throw IoError("an experiment of several datasets named '" + detail::printable_id(name) +
+                          "' is already in the project");
+        }
+    }
+
     // Loaded experiments added, all or none: every name is checked against the project and against
     // the others, and every linked structure against the project's (add_loaded_experiment's rules
     // and messages), then the collection takes them in one mutation.
@@ -2230,6 +2253,7 @@ class Edit {
                                       "' is already in the project");
                     }
                 }
+                require_free_group_name(project, experiment.name, nullptr, members);
                 all.push_back(std::make_shared<BraggPdExperiment>(experiment));
             }
             project.experiments.assign(std::move(all));
@@ -2250,6 +2274,7 @@ class Edit {
                                   "' is already in the project");
                 }
             }
+            require_free_group_name(project, created->name, nullptr);
             auto inserted = std::make_shared<BraggPdExperiment>(*created);
             project.experiments.push_back(inserted);
             return AppliedResult{nullptr, inserted.get()};
@@ -2297,6 +2322,7 @@ class Edit {
                                   "' is already in the project");
                 }
             }
+            require_free_group_name(project, next->name, &experiment);
             auto inserted = std::make_shared<BraggPdExperiment>(*next);
             // The replacement stays in its experiment under its own name (ADR-0129).
             const std::string before = KeyTraits<BraggPdExperiment>::canonical(experiment.name);
