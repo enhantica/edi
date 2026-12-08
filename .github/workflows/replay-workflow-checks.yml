@@ -1,0 +1,41 @@
+name: Replay workflow checks
+on:
+  push:
+    branches: [fix-kr-workflow]
+    paths:
+      - .github/workflows/replay-workflow-checks.yml
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    name: Replay workflow checks on Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: a0132704f2a3798b31c88b745fb8a3f712728019
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - name: Install the workflow-check dependencies
+        run: >-
+          python -m pip install pytest==9.1.1 PyYAML==6.0.3 gemmi==0.7.5 numpy==2.4.6
+          mkdocs==1.6.1 beautifulsoup4==4.14.3 defusedxml==0.7.1
+          jupytext==1.19.5 nbformat==5.10.4
+      - name: Check the replay policy, producer and system cadence
+        env:
+          PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
+        run: >-
+          python -m pytest --noconftest -o addopts= --tb=no --disable-warnings -q -r fE
+          'tests/integration/py/test_c09_t16_verification_notebooks.py::test_ci_runs_notebooks_for_every_result_changing_surface'
+          'tests/integration/py/test_public_workflow_ownership.py::test_reusable_workflow_allowance_refuses_unknown_or_missing_ownership[remote]'
+          'tests/integration/py/test_public_workflow_ownership.py::test_reusable_workflow_allowance_refuses_unknown_or_missing_ownership[other-local]'
+          'tests/integration/py/test_e09_t75_native_workflow.py::test_every_actual_native_artifact_reuser_waits_for_completed_producer'
+          'tests/integration/py/test_public_workflow_ownership.py::test_reusable_workflow_allowance_refuses_unknown_or_missing_ownership[missing-producer]'
+          'tests/integration/py/test_public_workflow_ownership.py::test_reusable_workflow_allowance_refuses_unknown_or_missing_ownership[not-callable]'
+          'tests/integration/py/test_c11_t41_fast_suite_contract.py::test_c11_t41_edi_ci_tiers_name_pr_merge_and_local_surfaces'
