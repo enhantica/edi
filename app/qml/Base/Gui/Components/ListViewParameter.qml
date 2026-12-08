@@ -266,6 +266,7 @@ EaElements.TextInput {
                     height: visible ? implicitHeight : 0
 
                     readonly property real fieldHeight: suField.height
+                    readonly property real checkCellWidth: Math.max(fitBox.implicitWidth, freeTitleMetrics.advanceWidth + FieldTitles.inset) + EaStyle.Sizes.fontPixelSize
 
                     leftPadding: 1.25 * EaStyle.Sizes.fontPixelSize
                     rightPadding: 1.25 * EaStyle.Sizes.fontPixelSize
@@ -273,27 +274,18 @@ EaElements.TextInput {
                     bottomPadding: 0.75 * EaStyle.Sizes.fontPixelSize
                     spacing: AppSizes.groupContentSpacing
 
+                    // Line 1 the short name in colour with its icons; line 2 the full name and the docs link (the owner,
+                    // 2026-12-08).
+                    IconLine {
+                        segments: control.nameSegments
+                    }
                     Row {
                         spacing: 0.5 * EaStyle.Sizes.fontPixelSize
 
-                        IconLine {
-                            anchors.verticalCenter: parent.verticalCenter
-                            segments: control.nameSegments
-                        }
-                        EaElements.Label {
-                            anchors.verticalCenter: parent.verticalCenter
-                            color: EaStyle.Colors.themeForegroundMinor
-                            text: "·"
-                        }
                         EaElements.Label {
                             anchors.verticalCenter: parent.verticalCenter
                             color: EaStyle.Colors.themeForegroundMinor
                             text: control.fullName !== '' ? control.fullName : `${control.category}.${control.name}`
-                        }
-                        EaElements.Label {
-                            anchors.verticalCenter: parent.verticalCenter
-                            color: EaStyle.Colors.themeForegroundMinor
-                            text: "·"
                         }
                         // The parameter's reference (ADR-0061), a link.
                         Row {
@@ -390,6 +382,34 @@ EaElements.TextInput {
                                 shortened: text !== fullText
                             }
                         }
+                        // Shared, then Free, as the parameter table orders them, in cells of one narrow size.
+                        Column {
+                            visible: control.sharedShown
+                            EaElements.Label {
+                                leftPadding: FieldTitles.inset
+                                color: EaStyle.Colors.themeForegroundMinor
+                                text: qsTr("Shared")
+                            }
+                            Rectangle {
+                                width: editLayout.checkCellWidth
+                                height: editLayout.fieldHeight
+                                color: EaStyle.Colors.appBarComboBoxBackground
+                                border.color: EaStyle.Colors.appBarComboBoxBorder
+                                EaElements.CheckBox {
+                                    id: sharedBox
+                                    objectName: control.objectName + ".popup.shared"
+                                    anchors.centerIn: parent
+                                    padding: 0
+                                    enabled: control.shareReason === "" || control.sharedChecked
+                                    checked: control.sharedChecked
+                                    onToggled: {
+                                        control.sharedToggled(checked);
+                                        checked = Qt.binding(() => control.sharedChecked);
+                                    }
+                                    ToolTip.text: control.shareReason !== "" ? qsTr("Cannot be shared: %1").arg(control.shareReason) : ""
+                                }
+                            }
+                        }
                         Column {
                             visible: control.fittable
                             EaElements.Label {
@@ -398,7 +418,7 @@ EaElements.TextInput {
                                 text: control.fitTitle
                             }
                             Rectangle {
-                                width: Math.max(fitBox.implicitWidth, freeTitleMetrics.advanceWidth + FieldTitles.inset) + EaStyle.Sizes.fontPixelSize
+                                width: editLayout.checkCellWidth
                                 height: editLayout.fieldHeight
                                 color: EaStyle.Colors.appBarComboBoxBackground
                                 border.color: EaStyle.Colors.appBarComboBoxBorder
@@ -417,39 +437,6 @@ EaElements.TextInput {
                                     onToggled: control.fitToggled(checked)
                                     Component.onCompleted: if (control.editorComponent !== null)
                                         control.fitCheckBox = fitBox
-                                }
-                            }
-                        }
-                        Column {
-                            visible: control.sharedShown
-                            EaElements.Label {
-                                leftPadding: FieldTitles.inset
-                                color: EaStyle.Colors.themeForegroundMinor
-                                text: qsTr("Shared")
-                            }
-                            Rectangle {
-                                width: Math.max(sharedBox.implicitWidth, sharedTitleMetrics.advanceWidth + FieldTitles.inset) + EaStyle.Sizes.fontPixelSize
-                                height: editLayout.fieldHeight
-                                color: EaStyle.Colors.appBarComboBoxBackground
-                                border.color: EaStyle.Colors.appBarComboBoxBorder
-                                TextMetrics {
-                                    id: sharedTitleMetrics
-                                    font.family: EaStyle.Fonts.fontFamily
-                                    font.pixelSize: EaStyle.Sizes.fontPixelSize
-                                    text: qsTr("Shared")
-                                }
-                                EaElements.CheckBox {
-                                    id: sharedBox
-                                    objectName: control.objectName + ".popup.shared"
-                                    anchors.centerIn: parent
-                                    padding: 0
-                                    enabled: control.shareReason === "" || control.sharedChecked
-                                    checked: control.sharedChecked
-                                    onToggled: {
-                                        control.sharedToggled(checked);
-                                        checked = Qt.binding(() => control.sharedChecked);
-                                    }
-                                    ToolTip.text: control.shareReason !== "" ? qsTr("Cannot be shared: %1").arg(control.shareReason) : ""
                                 }
                             }
                         }
