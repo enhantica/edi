@@ -3225,6 +3225,18 @@ const QStringList kMainContentKinds{QStringLiteral("DescriptionTab"), QStringLit
     QStringLiteral("StructureView"), QStringLiteral("PatternChart"), QStringLiteral("MeasCalcChart"),
     QStringLiteral("CorrelationChart"), QStringLiteral("ScanViewChart"), QStringLiteral("EvolutionChart")};
 const QStringList kSidebarContentKinds{QStringLiteral("TextTab"), QStringLiteral("SideBarColumn"), QStringLiteral("TabNote")};
+
+bool same_tab_payload(const QJsonObject& first, const QJsonObject& second) {
+    for (const char* field : {"source", "digest", "count", "loaded", "covered", "failed"}) {
+        if (first.value(field) != second.value(field)) return false;
+    }
+    return true;
+}
+
+bool settled_tab_render(const QJsonObject& rendered) {
+    return rendered.value("visible").toBool() && rendered.value("visual_count").toInt() > 0 &&
+           rendered.value("loading").toInt(-1) == 0 && rendered.value("pending").toInt(-1) == 0;
+}
 }  // namespace
 
 QQuickItem* DemoDriver::trace_page_item(const QQuickItem* button) const {
@@ -3303,10 +3315,31 @@ std::optional<DemoDriver::ContentSelection> DemoDriver::trace_content_selection(
         const bool available = !sample.payload.isEmpty() && sample.payload.value("digest").isString() &&
                                (sample.payload.value("count").toInteger() > 0 ||
                                 sample.payload.value("mode") == QLatin1String("empty"));
-        // The view may still be preparing its first content. Keep the native action open while a useful frame can
-        // arrive, and leave evidence of incompleteness when a view cannot supply such a frame.
-        if ((!available || sample.payload.value("pending").toInt() != 0) &&
-            ui_trace_ms() - pending.issued_ms < 2000.0) return false;
+        QJsonObject accepted = sample.payload;
+        accepted.insert("root", visit->id);
+        accepted.insert("source", sample.source);
+        ContentFrame frame{visit->root, page, page_name, visit->kind, visit->id, {}, accepted, visit->visit};
+        pending_tab_contents_.append(frame);
+        // A selected Loader or view model can be ready before its visible subtree has consumed the payload.
+        // Keep the action open until a real frame for this visit shows the matching settled content.
+        QJsonObject observation;
+        {
+            const std::lock_guard lock(trace_mutex_);
+            for (const auto& candidate : swapped_tab_candidates_) {
+                const QJsonObject native = candidate.toObject();
+                if (native.value("visit").toInt() == visit->visit) {
+                    observation = native;
+                    break;
+                }
+            }
+        }
+        if (!available || sample.source.isEmpty() || !settled_tab_render(observation) ||
+            !same_tab_payload(observation, accepted)) {
+            if (ui_trace_ms() - pending.issued_ms < kFrameWaitMs) return false;
+            // Leave the actual observation in the trace and allow the replay to diagnose this incomplete view.
+            EDI_UI_TRACE("content-not-settled", {{"request", pending.request}, {"area", area}, {"kind", visit->kind},
+                                                 {"observation", observation}});
+        }
         if (!sample.source.isEmpty()) selection.sources.insert(area, sample.source);
         if (!sample.binding.isEmpty()) selection.bindings.insert(sample.role, sample.binding);
         QJsonObject selected{{"request", pending.request}, {"area", area}, {"key", key}, {"root", visit->id},
@@ -3318,17 +3351,14 @@ std::optional<DemoDriver::ContentSelection> DemoDriver::trace_content_selection(
         if (!visit->root->objectName().isEmpty()) selected.insert("object", visit->root->objectName());
         selection.witnesses.append(selected);
         if (available && !sample.source.isEmpty()) {
-            QJsonObject publication = sample.payload;
-            publication.insert("root", visit->id);
-            publication.insert("source", sample.source);
-            if (publication != visit->accepted) {
-                visit->accepted = publication;
+            if (accepted != visit->accepted) {
+                visit->accepted = accepted;
                 visit->publication = QStringLiteral("content-%1").arg(++next_content_publication_);
-                publication.insert("id", visit->publication);
-                EDI_UI_TRACE("content-publication", publication);
+                accepted.insert("id", visit->publication);
+                EDI_UI_TRACE("content-publication", accepted);
             }
-            selection.frames.append(ContentFrame{visit->root, page, page_name, visit->kind, visit->id,
-                                                 visit->publication, visit->accepted, visit->visit});
+            frame.publication = visit->publication;
+            selection.frames.append(frame);
         }
         return true;
     };
@@ -3343,9 +3373,9 @@ std::optional<DemoDriver::ContentSelection> DemoDriver::trace_content_selection(
     return selection;
 }
 
-QJsonArray DemoDriver::trace_render_contents(const ProjectViewModel& project) const {
+QJsonArray DemoDriver::trace_render_contents(const ProjectViewModel& project, const QList<ContentFrame>& frames) const {
     QJsonArray contents;
-    for (const ContentFrame& frame : published_tab_contents_) {
+    for (const ContentFrame& frame : frames) {
         if (!frame.root) continue;
         const TabContentSample sample = sample_tab_content(*frame.root, frame.page_item, project, input_identity_,
                                                           frame.page, frame.kind, true);
@@ -3354,9 +3384,8 @@ QJsonArray DemoDriver::trace_render_contents(const ProjectViewModel& project) co
         rendered.insert("source", sample.source);
         rendered.insert("root", frame.root_id);
         rendered.insert("visit", frame.visit);
-        const auto agrees = [&](const char* field) { return rendered.value(field) == frame.accepted.value(field); };
-        if (agrees("source") && agrees("digest") && agrees("count") && agrees("loaded") &&
-            agrees("covered") && agrees("failed")) rendered.insert("publication", frame.publication);
+        if (!frame.publication.isEmpty() && same_tab_payload(rendered, frame.accepted))
+            rendered.insert("publication", frame.publication);
         rendered.insert("witness", "native-render-consumer");
         contents.append(rendered);
     }
@@ -3435,6 +3464,7 @@ void DemoDriver::trace_step_begin(const Step& step) {
         if (trace_scenario_ == QLatin1String("e58-series")) {
             series_view_observer_.writeHierarchy(page_tabs_, trace_state());
             if (auto* project = open_project(window_)) series_view_observer_.observeScanResults(*project);
+            series_view_observer_.writeSnapshot("hidden-before");
         }
     }
     // A step that only waits (a fit's progress) issues its wait as its action.
@@ -3585,8 +3615,11 @@ void DemoDriver::trace_watch() {
         if (FitViewModel* fit = project->fit(); fit != nullptr) {
             fit_running_ = fit->running();
             connect(fit, &FitViewModel::runningChanged, this, [this, fit] {
+                const bool was_running = fit_running_;
                 fit_running_ = fit->running();
                 if (fit_running_) ++fit_runs_;
+                if (was_running && !fit_running_ && trace_scenario_ == QLatin1String("e58-series"))
+                    series_view_observer_.writeSnapshot("hidden-after");
             });
         }
     }
@@ -3654,9 +3687,14 @@ void DemoDriver::trace_watch() {
         synced_displayed_ = displayed;
         synced_fit_ = trace_fit_frame();
         synced_views_ = trace_series_views();
-        if (const auto* project = open_project(window_); project && !published_tab_contents_.isEmpty())
-            synced_tab_contents_ = trace_render_contents(*project);
+        if (!published_tab_contents_.isEmpty() || !pending_tab_contents_.isEmpty()) {
+            if (const auto* project = open_project(window_)) {
+                synced_tab_contents_ = trace_render_contents(*project, published_tab_contents_);
+                synced_tab_candidates_ = trace_render_contents(*project, pending_tab_contents_);
+            }
+        }
         published_tab_contents_.clear();
+        pending_tab_contents_.clear();
         synced_transitions_ = std::exchange(published_transitions_, {});
         synced_frames_ = frames;
         synced_presented_ = presented;
@@ -3676,6 +3714,7 @@ void DemoDriver::trace_watch() {
             QJsonObject render{{"frame", synced_frame_},
                                {"transitions", std::exchange(synced_transitions_, {})},
                                {"displayed", synced_displayed_}};
+            swapped_tab_candidates_ = std::exchange(synced_tab_candidates_, {});
             if (!synced_tab_contents_.isEmpty()) render.insert("contents", std::exchange(synced_tab_contents_, {}));
             for (const auto& transition : render.value(QStringLiteral("transitions")).toArray())
                 swapped_transition_ = std::max(swapped_transition_, transition.toString().mid(1).toInt());
@@ -5286,7 +5325,7 @@ void DemoDriver::next_action() {
     };
 #if EDI_UI_INSTRUMENTATION
     if (unsettled && ui_trace_on() && trace_scenario_ == QLatin1String("e58-tabs")) {
-        trace_wait_tab(request_id_, 180, [this, save] {
+        trace_wait_tab(request_id_, (kFrameWaitMs + 1000) / 16, [this, save] {
             previous_frame_ = grab();
             save();
         });

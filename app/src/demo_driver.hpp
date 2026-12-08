@@ -264,7 +264,7 @@ class DemoDriver : public QObject {
         QList<ContentFrame> frames;
     };
     std::optional<ContentSelection> trace_content_selection(const Pending& pending, const QJsonObject& state);
-    QJsonArray trace_render_contents(const ProjectViewModel& project) const;
+    QJsonArray trace_render_contents(const ProjectViewModel& project, const QList<ContentFrame>& frames) const;
     QJsonObject trace_fit_frame() const;
     QJsonObject trace_series_views() const;
     void trace_wait_series_view(const QString& view, int waited_ms, const std::function<void()>& next);
@@ -281,6 +281,8 @@ class DemoDriver : public QObject {
     QJsonArray synced_presented_;       // the presentations the last synchronised frame shows for the first time
     QList<ContentFrame> published_tab_contents_;
     QJsonArray synced_tab_contents_;
+    QList<ContentFrame> pending_tab_contents_;
+    QJsonArray synced_tab_candidates_, swapped_tab_candidates_;
     qint64 synced_frame_ = 0;
     int swapped_transition_ = 0;
     QMetaObject::Connection trace_sync_, trace_swap_;

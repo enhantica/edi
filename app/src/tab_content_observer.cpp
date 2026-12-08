@@ -12,6 +12,7 @@
 
 #include "block_text.hpp"
 #include "experiment_view_model.hpp"
+#include "item_locator.hpp"
 #include "measured_layer.hpp"
 #include "pattern_chart_controller.hpp"
 #include "project_view_model.hpp"
@@ -177,16 +178,16 @@ QJsonObject meas_calc_payload(const QQuickItem& root, bool consumed) {
 }
 
 void add_geometry(QJsonObject& payload, const QQuickItem& root) {
-    const QRectF rect = root.mapRectToScene(QRectF(0, 0, root.width(), root.height()));
+    const QRectF rect = visibleSceneRect(&root);
     payload.insert("geometry", QJsonArray{rect.x(), rect.y(), rect.width(), rect.height()});
-    payload.insert("visible", shown(root) && root.window() && !rect.isEmpty());
+    payload.insert("visible", !rect.isEmpty());
     int loading = 0;
-    int visual_count = int(root.flags().testFlag(QQuickItem::ItemHasContents) && shown(root));
+    int visual_count = int(root.flags().testFlag(QQuickItem::ItemHasContents) && !rect.isEmpty());
     const auto walk = [&](const auto& self, const QQuickItem& item) -> void {
         for (const auto* child : item.childItems()) {
             const QString type = QString::fromLatin1(child->metaObject()->className());
             if (type.startsWith(QLatin1String("QQuickLoader")) && child->property("status").toInt() == 2) ++loading;
-            if (child->flags().testFlag(QQuickItem::ItemHasContents) && shown(*child)) ++visual_count;
+            if (child->flags().testFlag(QQuickItem::ItemHasContents) && isItemShown(child)) ++visual_count;
             self(self, *child);
         }
     };

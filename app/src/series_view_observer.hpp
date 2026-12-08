@@ -27,6 +27,7 @@ class SeriesViewObserver final : public QObject {
     explicit SeriesViewObserver(QQuickWindow& window, QObject* parent = nullptr);
 
     void writeHierarchy(const QList<QPointer<QQuickItem>>& page_buttons, const QJsonObject& active_state);
+    void writeSnapshot(const char* event) const;
     void observeScanResults(ProjectViewModel& project);
 
    private:
@@ -35,6 +36,11 @@ class SeriesViewObserver final : public QObject {
         QPointer<QAbstractItemModel> model;
         QList<QMetaObject::Connection> connections;
     };
+    struct CensusView {
+        QString id;
+        QString kind;
+        QPointer<QQuickItem> item;
+    };
 
     View& viewFor(QQuickItem& item);
     void observeModel(QAbstractItemModel& model, QQuickItem& item);
@@ -42,6 +48,7 @@ class SeriesViewObserver final : public QObject {
 
     QQuickWindow& window_;
     QHash<QQuickItem*, View> views_;
+    QList<CensusView> census_;
     quint64 next_view_ = 0;
     std::vector<std::optional<quint64>> row_digests_;
     QByteArray index_digest_;

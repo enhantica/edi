@@ -1,0 +1,110 @@
+name: Replay App responsiveness witnesses
+
+on:
+  push:
+    branches: [fix-kr-app]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  replay:
+    name: Tab content and hidden views · Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      CRYSTA_SDK_ARCHIVES: ${{ github.workspace }}/crysta-sdk-archives
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup-pixi
+        with:
+          environments: app
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: '47917083556'
+          name: edi-crysta-sdk-linux-64
+          path: crysta-sdk-archives
+      - name: Build App, command line and Python extension
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: '4'
+          EDI_APP_CONFIGURE_ONLY: '1'
+          EDI_WERROR: 'ON'
+        run: |
+          pixi run -e app --skip-deps app-build
+          pixi run -e app --skip-deps cmake -S . -B build/app -DEDI_BUILD_BINDINGS=ON
+          pixi run -e app --skip-deps cmake --build build/app --target edi_app easydiffraction -j 4
+          pixi run -e app --skip-deps cmake --build build/app --target _edi -j 4
+      - name: Prepare current App traces
+        run: pixi run -e app --skip-deps app-watchdog --prepare-only
+      - name: Summarize native content and series evidence
+        run: |
+          pixi run -e app --skip-deps python - <<'PY'
+          import json
+          from collections import Counter
+          from pathlib import Path
+
+          base = Path('build/app/watchdog/runs')
+          for scenario in ('e58-pattern', 'e58-pattern-control'):
+              with (base / scenario / 'trace.jsonl').open() as trace:
+                  rows = [json.loads(line) for line in trace]
+              waits = [(row['name'], row['present'], row['enabled'], row['shown'])
+                       for row in rows if row['event'] == 'navigation-wait']
+              print(scenario, 'navigation waits (step, present, enabled, exposed)', waits)
+          names = {'content-selected', 'content-publication', 'content-not-settled',
+                   'hierarchy', 'census', 'hidden-before', 'hidden-after',
+                   'data-change', 'model-change', 'request', 'build', 'built', 'deliver',
+                   'discard', 'cancel', 'supersede', 'result-arrival'}
+          for scenario in ('e58-tabs', 'e58-tabs-control', 'e58-series', 'e58-series-control'):
+              with (base / scenario / 'trace.jsonl').open() as trace:
+                  rows = [json.loads(line) for line in trace]
+              print(scenario, Counter(row['event'] for row in rows if row['event'] in names))
+              if scenario.startswith('e58-tabs'):
+                  requests = {row['request'] for row in rows if row['event'] == 'action'}
+                  selected = [row for row in rows if row['event'] == 'content-selected']
+                  print('Requests with native selection', len(requests & {row['request'] for row in selected}),
+                        'of', len(requests))
+                  print('Selections with a source', sum(bool(row.get('source')) for row in selected),
+                        'of', len(selected))
+                  consumers = [item for row in rows if row['event'] == 'render' for item in row.get('contents', ())]
+                  print('Render consumers joined to a publication', sum(bool(item.get('publication')) for item in consumers),
+                        'of', len(consumers))
+                  selections = {row['visit']: row for row in selected}
+                  for item in consumers:
+                      if (not item.get('visible') or item.get('visual_count', 0) <= 0 or
+                              item.get('loading') != 0 or item.get('pending') != 0):
+                          target = selections.get(item['visit'], {})
+                          print('Unsettled rendered consumer', item.get('kind'), target.get('area'), target.get('key'),
+                                {key: item.get(key) for key in ('geometry', 'visible', 'visual_count', 'loading', 'pending')})
+                  patterns = next((row.get('patterns') for row in rows if row['event'] == 'input'), None)
+                  scans = [row for row in consumers if row.get('kind') == 'ScanViewChart']
+                  print('Requested input patterns and scan viewport demand, loaded, covered', patterns,
+                        sorted({(row.get('demanded'), row.get('loaded'), row.get('covered')) for row in scans}))
+              for event in ('hierarchy', 'census'):
+                  for row in rows:
+                      if row['event'] == event:
+                          print(event, Counter(item.get('type', item.get('kind'))
+                                               for item in row.get('objects', row.get('views', ()))))
+              if scenario.startswith('e58-series'):
+                  hierarchy = {item['view'] for row in rows if row['event'] == 'hierarchy'
+                               for item in row['objects'] if item['initialized']}
+                  census = {item['view'] for row in rows if row['event'] == 'census' for item in row['views']}
+                  print('Initialized view IDs shared by hierarchy and census',
+                        len(hierarchy & census), 'of', len(hierarchy), 'and', len(census))
+                  for row in rows:
+                      if row['event'] in {'hidden-before', 'hidden-after'}:
+                          fields = ('refreshes', 'uploads', 'generation')
+                          counts = Counter(field for view in row['views'] for field in fields if field in view)
+                          print(row['event'], len(row['views']), 'views with native counters', counts)
+          PY
+      - name: Run both responsiveness cases unmasked
+        env:
+          EDI_UI_EVIDENCE: ${{ github.workspace }}/build/app/watchdog/runs
+          EDI_EXTENSION_DIR: ${{ github.workspace }}/build/app/python/edi
+        run: |
+          PYTHONPATH="$PWD/lib:$PWD" pixi run -e app --skip-deps python -m pytest -o addopts= \
+            -p no:tools.ci.known_reds -vv --tb=line --show-capture=no \
+            --basetemp "$RUNNER_TEMP/pytest-witnesses" \
+            'tests/system/app/test_ui_responsiveness.py::test_actual_watchdog_and_blocking_control[e58-tabs]' \
+            'tests/system/app/test_ui_responsiveness.py::test_hidden_views_catch_up_once_and_deliver_newest_snapshots'
