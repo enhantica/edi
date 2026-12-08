@@ -27,6 +27,9 @@ on:
       seed:
         type: boolean
         default: false
+      probe:
+        type: boolean
+        default: false
 
 permissions:
   actions: read
@@ -142,10 +145,48 @@ jobs:
             --folder build/earlier-app-replay --run "$APP_RUN" --attempt "$APP_ATTEMPT"
           git switch --detach "$EDI_REPLAY_HEAD"
       - name: Build the App at the requested head
-        if: inputs.native
+        if: inputs.native && !inputs.probe
         run: |
           time pixi run -e app --skip-deps app-build
           pixi run -e app --skip-deps python "$RUNNER_TEMP/app_replay_artifact.py" prove
+      - name: Inspect the restored App build
+        if: inputs.probe
+        run: |
+          original=$(cat build/app/.edi-app-build-key)
+          pixi run -e app --skip-deps app-configure
+          if [[ "$original" == "$(cat build/app/.edi-app-build-key)" ]]; then
+            echo 'App build key: preserved'
+          else
+            echo 'App build key: changed'
+          fi
+          pixi run -e app --skip-deps ninja -C build/app -n -d explain \
+            edi_app edi_app_tests edi_assistant_ui_tests >"$RUNNER_TEMP/app-plan.log" 2>&1
+          python3 - "$RUNNER_TEMP/app-plan.log" <<'PY'
+          import collections, re, sys
+          stats = collections.Counter()
+          for line in open(sys.argv[1]):
+              if re.search(r'Building (CXX|C) object', line):
+                  stats['compiler action'] += 1
+              if 'ninja explain:' not in line:
+                  continue
+              if 'stored deps info out of date' in line:
+                  stats['deps time'] += 1
+              elif 'command line changed' in line:
+                  stats['command change'] += 1
+              elif 'does not exist' in line or "doesn't exist" in line:
+                  stats['missing output'] += 1
+              elif 'deps for ' in line and ' are missing' in line:
+                  stats['missing deps'] += 1
+              elif match := re.search(r'older than most recent input (\S+)', line):
+                  path = match[1]
+                  if '/.pixi/' in path or '/build/crysta' in path:
+                      stats[path.rsplit('/', 1)[-1]] += 1
+                  elif 'build/app' in path:
+                      stats['generated input'] += 1
+                  else:
+                      stats['other input'] += 1
+          print('Ninja plan:', dict(stats.most_common(24)))
+          PY
       - name: Pack the App build for another replay
         if: inputs.seed
         run: |
@@ -159,6 +200,7 @@ jobs:
           retention-days: 7
           if-no-files-found: error
       - name: Run the selected App tests
+        if: ${{ !inputs.probe }}
         env:
           EDI_REPLAY_NODES: ${{ inputs.nodes }}
           EDI_REPLAY_NO_CONFTEST: ${{ inputs.no_conftest }}
