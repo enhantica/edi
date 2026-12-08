@@ -352,8 +352,8 @@ SideBarGroup {
                     onActiveFocusChanged: ApplicationInfo.finishUiEvent(12, undefined)
                     onCommitted: text => row.experiment.name = text
                 }
-                // The data's file: the experiment's own `.edi`, which holds its data, or a scan dataset's file with
-                // "template" after the template's; Load data… ▾ without data, the file and ▾ to replace it with data
+                // The data's file: the experiment's own `.edi`, which holds its data, or a scan dataset's file;
+                // Load data… ▾ without data, the file and ▾ to replace it with data
                 // (the owner, 2026-11-16). A series' row: its summary.
                 Item {
                     id: fileCell
@@ -370,7 +370,7 @@ SideBarGroup {
 
                         EaComponents.ListViewLabel {
                             objectName: `datasets.file.${row.index}`
-                            width: Math.min(implicitWidth, fileCell.width - 2 * AppSizes.tableCellMargin - (templateTag.visible ? templateTag.width + parent.spacing : 0) - (moreButton.visible ? moreButton.width + parent.spacing : 0))
+                            width: Math.min(implicitWidth, fileCell.width - 2 * AppSizes.tableCellMargin - (moreButton.visible ? moreButton.width + parent.spacing : 0))
                             height: parent.height
                             horizontalAlignment: Text.AlignLeft
                             // A long file name keeps its distinguishing end, its number and extension (the owner, 2026-11-17).
@@ -383,17 +383,6 @@ SideBarGroup {
                                 return group.scan && dot > 0 && base.slice(0, dot) === row.name ? base.slice(dot) : row.file;
                             }
                             ToolTip.text: row.file
-                        }
-                        EaComponents.ListViewLabel {
-                            id: templateTag
-                            objectName: `datasets.template.${row.index}`
-                            visible: group.scan && !group.series && row.isTemplate
-                            width: implicitWidth
-                            height: parent.height
-                            elide: Text.ElideRight
-                            // In the accent, as the run selectors show it (the owner, 2026-11-17).
-                            color: EaStyle.Colors.themeAccent
-                            text: qsTr("Start")
                         }
                         // ▾: replace the data with another file, folder or collection entry (the owner, 2026-12-07). A scan's
                         // row opens the scan's own Load menu and never touches the files it has (the owner, 2026-12-08).

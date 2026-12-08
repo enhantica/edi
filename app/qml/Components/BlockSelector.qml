@@ -128,7 +128,9 @@ Row {
         function segments(index, name, nameColor, outcome, isTemplate, room, inList) {
             if (row.lineFor)
                 return row.lineFor(index, name);
-            const line = ApplicationInfo.blockSegments(index, name, nameColor, outcome, isTemplate);
+            // No "Start" after the start dataset's name: the Datasets table's Start ring is the one place that says it (the
+            // owner, 2026-12-08).
+            const line = ApplicationInfo.blockSegments(index, name, nameColor, outcome, false);
             const chip = row.chipFor !== null && index >= 0 ? row.chipFor(index) : null;
             const gap = EaStyle.Sizes.fontPixelSize * 0.5;
             const advance = text => lineMetrics.advanceWidth(text);
@@ -207,12 +209,6 @@ Row {
                             line.splice(n, 1);
                     }
                 }
-            }
-            // The scan's starting dataset reads "Start" in the accent, as the Experiments table's file cell
-            // names it (the owner, 2026-11-16).
-            if (isTemplate && line.length > 0) {
-                line[line.length - 1].text = qsTr("Start");
-                line[line.length - 1].color = String(EaStyle.Colors.themeAccent);
             }
             if (row.numberPrefix === "" || line.length < 2)
                 return line;
