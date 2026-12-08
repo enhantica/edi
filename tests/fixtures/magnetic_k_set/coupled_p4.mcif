@@ -1,9 +1,9 @@
 # A z moment on the P4 origin has pattern ((-1)^n_a + (-1)^n_b)/2.
 # The fourfold swaps the two terms, and translation by a+b reverses both.
 data_coupled
-_cell_length_a 8
-_cell_length_b 8
-_cell_length_c 5
+_cell_length_a 2
+_cell_length_b 2
+_cell_length_c 1.25
 _cell_angle_alpha 90
 _cell_angle_beta 90
 _cell_angle_gamma 90
@@ -52,9 +52,9 @@ data_parent_identity
 _edi.schema_version 3
 _space_group.name_h_m 'P 4'
 _space_group.it_number 75
-_cell.length_a 4
-_cell.length_b 4
-_cell.length_c 5
+_cell.length_a 1
+_cell.length_b 1
+_cell.length_c 1.25
 _cell.angle_alpha 90
 _cell.angle_beta 90
 _cell.angle_gamma 90

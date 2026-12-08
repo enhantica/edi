@@ -9,12 +9,17 @@ __all__ = ['streamed_actor']
 NATIVE_FILE = 'tst_magnetic_mode_support.qml'
 ROUTES = ('tools', 'structure_kind')
 NATIVE_SELECTORS = {
+    'test_coupled_add': 'MagneticModeSupport::test_coupled_add',
     'test_coupled_support': 'MagneticModeSupport::test_coupled_support',
     **{
         f'test_magnetic_mode_round_trip[{route}]': f'MagneticModeSupport::test_round_trip:{route}'
         for route in ROUTES
     },
 }
+
+
+def test_coupled_add(streamed_actor):
+    streamed_actor.run(NATIVE_SELECTORS['test_coupled_add'])
 
 
 def test_coupled_support(streamed_actor):
