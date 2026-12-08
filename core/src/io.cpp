@@ -6973,8 +6973,9 @@ UnappliedItems unapplied_items(const Project& read, const std::string& relative,
         // An output the file holds now is kept as it is, though a read nobody calculated writes none; any other item
         // must be one the read writes back.
         const bool output = category_is_output(name.substr(1, name.find('.') - 1));
-        const bool consumed = (mode_families.consumed_reference && name == detail::kModeReferenceKey) ||
-                              among(mode_families.consumed_uncertainties, name);
+        const bool consumed = relative.starts_with("structures/") &&
+                              ((mode_families.consumed_reference && name == detail::kModeReferenceKey) ||
+                               among(mode_families.consumed_uncertainties, name));
         if (!consumed && !among(kept, name) && !(output && among(held, name))) {
             refused.unknown.push_back(name);
         }
