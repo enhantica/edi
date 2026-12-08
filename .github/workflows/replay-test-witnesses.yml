@@ -19,7 +19,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.14'
-      - run: python -m pip install pytest==9.1.1 PyYAML==6.0.3 gemmi==0.7.5 numpy==2.4.6
+      - run: >-
+          python -m pip install pytest==9.1.1 PyYAML==6.0.3 gemmi==0.7.5 numpy==2.4.6
+          mkdocs==1.6.1 beautifulsoup4==4.14.3 defusedxml==0.7.1
       - run: >-
           python -m pytest --noconftest -o addopts= -q
           tests/integration/py/test_report_pdf_image_identity.py
@@ -37,3 +39,14 @@ jobs:
           tests/integration/py/test_e09_t75_native_workflow.py::test_d6_explicit_restore_runs_between_exact_download_and_first_native_use[system-linux-64]
           tests/integration/py/test_e09_t75_native_workflow.py::test_d6_explicit_restore_runs_between_exact_download_and_first_native_use[system-osx-arm64]
           tests/integration/py/test_c34_t25_fullprof_layout.py::test_no_unaccounted_project_homes_or_invented_instruments
+      - run: >-
+          python -m pytest --noconftest -o addopts= -q
+          tests/unit/py/test_operation_entry_census.py
+          tests/integration/py/test_example_catalogue.py::test_selected_cases_and_order_match_the_independent_owner_selection
+          tests/integration/py/test_example_catalogue.py::test_exclusions_name_every_selected_notebook_and_its_runner
+          tests/integration/py/test_example_catalogue.py::test_magnetic_structure_membership_and_filter_counts_have_independent_expectations
+          tests/integration/py/test_tutorial_case_records.py::test_owner_inventory_has_exactly_twenty_four_unique_case_records
+          tests/integration/py/test_tutorial_notebook_contract.py::test_notebook_source_inventory_covers_its_declared_python_cases
+          tests/integration/py/test_tutorial_exclusion_workflows.py::test_c34_t1a_exclusion_declaration_is_exact_and_each_notebook_names_its_unblocker
+          tests/unit/py/test_constraint_app_structure.py::test_preview_projects_cannot_be_bundled_as_application_resources
+          tests/integration/py/test_catalogue_consumers.py::test_live_actors_request_only_bundled_example_ids
