@@ -71,7 +71,8 @@ TEST_CASE("Magnetic FullProf output names the resolved parent setting") {
     auto child = [&] {
         if (!expected.empty()) return edi::load_structure_file(source.string());
         std::ifstream input(source);
-        REQUIRE(input.good());
+        REQUIRE_MESSAGE(input.good(),
+                        "The parentless legacy editor case uses the committed magnetic CIF");
         std::istringstream original(std::string(std::istreambuf_iterator<char>(input), {}));
         std::ostringstream phase;
         for (std::string line; std::getline(original, line);) {
