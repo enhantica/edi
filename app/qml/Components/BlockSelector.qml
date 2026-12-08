@@ -176,8 +176,12 @@ Row {
                 line[1].color = AppColors.dataset(Number(row.blocks.text(index, "block")), row.project);
                 line[2] = FitOutcomes.datasetMark(row.blocks.text(index, "fitted") === "true");
                 if (row.datasetStartShown && isTemplate)
-                    line.push({"text": row.startText, "color": EaStyle.Colors.themeAccent});
+                    line.push({
+                        "text": row.startText,
+                        "color": EaStyle.Colors.themeAccent
+                    });
             } else if (row.experimentList) {
+                line[1].color = AppColors.experimentFlask(Number(row.blocks.text(index, "datasetCount")), Number(row.blocks.text(index, "firstDataset")), row.project);
                 line.splice(2, 1, ...FitOutcomes.experimentMark(Number(row.blocks.text(index, "fittedCount")), Number(row.blocks.text(index, "datasetCount"))));
             }
             const chip = row.chipFor !== null && index >= 0 ? row.chipFor(index) : null;
