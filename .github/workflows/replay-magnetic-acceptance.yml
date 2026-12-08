@@ -1,0 +1,74 @@
+name: Replay magnetic acceptance on Linux
+on:
+  push:
+    branches: [fix-tests-mag-replay-3]
+    paths: [.github/workflows/replay-magnetic-acceptance.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    name: Magnetic acceptance on Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      QT_QPA_PLATFORM: xcb
+      QT_XCB_GL_INTEGRATION: xcb_egl
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      CRYSTA_SDK_ARCHIVES: ${{ github.workspace }}/crysta-sdk-archives
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: f3adef79a6819cfc110362b31e5fdefd358fb55c
+          fetch-depth: 2
+      - name: Confirm the source commit
+        run: |
+          test "$(git rev-parse HEAD)" = 'f3adef79a6819cfc110362b31e5fdefd358fb55c'
+          test "$(git rev-parse HEAD^)" = '08ae60b4541fc6a9073182e9e7cc0a0781df7db2'
+          git log -1 --format='%H %s'
+      - uses: ./.github/actions/setup-pixi
+        with:
+          environments: app
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: '47953136648'
+          name: edi-crysta-sdk-linux-64
+          path: crysta-sdk-archives
+      - name: Build the native test host
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: '4'
+          EDI_APP_TARGETS: edi_app_tests
+          EDI_WERROR: 'ON'
+        run: pixi run -e app --skip-deps app-build
+      - name: Install Xvfb when absent
+        run: |
+          if ! command -v xvfb-run >/dev/null || ! command -v xauth >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y xvfb xauth
+          fi
+      - name: Run all four cases with known reds disabled
+        run: |
+          suite='tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application'
+          report="$RUNNER_TEMP/magnetic-acceptance.xml"
+          xvfb-run -a -s '-screen 0 1920x1080x24' pixi run -e app --skip-deps python -m pytest --noconftest -o addopts= \
+            -p no:tools.ci.known_reds -vv --tb=no --junitxml="$report" --basetemp "$RUNNER_TEMP/magnetic-cases" \
+            "${suite}[find_k_table_analyse_add_stays_on_pattern]" \
+            "${suite}[half_graph]" "${suite}[third_graph]" "${suite}[start_mn3o4_has_no_note]"
+          python3 - "$report" <<'PY'
+          import sys
+          from xml.etree import ElementTree
+
+          rows = ElementTree.parse(sys.argv[1]).findall('.//testcase')
+          if len(rows) != 4 or any(row.find(mark) is not None for row in rows for mark in ('failure', 'error', 'skipped')):
+              raise SystemExit('All four selected cases must report a native pass')
+          PY
+      - name: Report native console output on failure
+        if: ${{ failure() }}
+        run: |
+          for log in "$RUNNER_TEMP"/magnetic-cases/*/native-console.txt; do
+            if [ -f "$log" ]; then
+              printf '\n%s\n' "$log"
+              tail -n 40 "$log"
+            fi
+          done
