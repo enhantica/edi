@@ -1518,10 +1518,12 @@ Structure structure_from_block(const Block& block, const std::string& where,
                 if (edit->mode_families) {
                     *edit->mode_families = {result.consumed_reference, std::move(result.rebased)};
                 }
-            } else if (on_warning) {
+            } else {
                 for (const auto& family : result.rebased) {
-                    on_warning("The structure changed while " + family +
-                               " modes were off. The edited structure is now their reference.");
+                    const std::string message = "The structure changed while " + family +
+                        " modes were off. The edited structure is now their reference.";
+                    if (on_warning) on_warning(message);
+                    else std::cerr << "Warning: " << message << '\n';
                 }
             }
         } else {
