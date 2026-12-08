@@ -77,10 +77,10 @@ Item {
                         "Instrument loading is offered only for initial setup");
                 const data = findChild(group, "experiments.loadData.0");
                 compare(data !== null && data.visible && data.enabled, fresh,
-                        "Observation loading is offered only for initial setup");
-                const swap = findChild(group, "experiments.dataMore.0");
-                verify(swap === null || !swap.visible || !swap.enabled,
-                       "A measured row has no observation swap action");
+                        "The initial observation button is offered only for an empty row");
+                const replacement = findChild(group, "experiments.dataMore.0");
+                compare(replacement !== null && replacement.visible && replacement.enabled, !fresh,
+                        "A measured row offers ordinary observation replacement");
                 menu.close();
                 group.destroy();
                 Session.closeProject();
@@ -156,7 +156,7 @@ def test_app_export_names_or_preserves_the_thermal_offset(tmp_path):
         proof.assert_values(proof.native_block(after, 'bank'), fields)
 
 
-def test_app_only_offers_initial_instrument_and_observation_load(tmp_path):
+def test_app_distinguishes_first_instrument_load_from_observation_replacement(tmp_path):
     for name in ('fresh', 'measured'):
         text = native.cif_text(native.CW_LAW, {})
         project = native.make_project(text, tof=False, grid=native.default_grid(tof=False))

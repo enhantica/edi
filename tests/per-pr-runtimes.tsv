@@ -10,9 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-08T21:59:17Z
+# measured_utc = 2026-12-08T22:09:31Z
 #
-# Recorded from: measured test run (11 node(s) measured once, 198115 banked, 3 stale row(s) dropped)
+# Recorded from: measured test run (1 node(s) measured once, 198125 banked, 1 stale row(s) dropped)
 # Collected tests: 277481; with a reported duration: 95838
 # Module-scoped fixture costs recorded: 1
 #
@@ -195351,8 +195351,8 @@ UNMEASURED:not-completed-in-this-run	tests/system/app/test_assistant_voice_input
 4.166	tests/system/app/test_c18_t5_magnetic_isotropy.py::test_real_isotropy_dialog[isotropy_gamma_toggle_preserves_subgroups]
 1.780	tests/system/app/test_c18_t5_magnetic_isotropy.py::test_real_isotropy_dialog[isotropy_p1_fifth_has_two_parameter_line]
 2.100	tests/system/app/test_c18_t5_magnetic_isotropy.py::test_real_isotropy_dialog[isotropy_refusal_preserves_subgroup_choice]
+4.850	tests/system/app/test_calibration_transitions_app.py::test_app_distinguishes_first_instrument_load_from_observation_replacement
 4.740	tests/system/app/test_calibration_transitions_app.py::test_app_export_names_or_preserves_the_thermal_offset
-1.750	tests/system/app/test_calibration_transitions_app.py::test_app_only_offers_initial_instrument_and_observation_load
 2.830	tests/system/app/test_claude_account_journey.py::test_claude_discloses_inherited_credential_before_input
 0.170	tests/system/app/test_claude_account_journey.py::test_claude_interactive_login_stays_owned_until_callback_or_cancel[cancel]
 0.210	tests/system/app/test_claude_account_journey.py::test_claude_interactive_login_stays_owned_until_callback_or_cancel[delayed-callback]
