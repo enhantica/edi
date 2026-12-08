@@ -3075,6 +3075,26 @@
       "why": "held as written in the structure's magnetic description; crysta checks it"
     },
     {
+      "name": "_edi_k_selection",
+      "form": "derived",
+      "why": "held as written in the structure's magnetic description; crysta checks it"
+    },
+    {
+      "name": "_irrep",
+      "form": "derived",
+      "why": "held as written in the structure's magnetic description; crysta checks it",
+      "cif": [
+        "_irrep_id",
+        "_irrep_dimension",
+        "_irrep_small_dimension",
+        "_irrep_direction_type",
+        "_irrep_action",
+        "_irrep_modes_number",
+        "_irrep_presence",
+        "_irrep_direction"
+      ]
+    },
+    {
       "name": "_atom_type_scat",
       "form": "derived",
       "why": "held as written in the structure's magnetic description; crysta checks it"
@@ -4199,8 +4219,18 @@
       "not_storage": "a structure's magnetic description held as written, one value crysta reads and writes"
     },
     {
+      "member": "MagneticDescription::k_selection",
+      "type": "crysta::KSelectionRestriction",
+      "not_storage": "a structure's magnetic description held as written, one value crysta reads and writes"
+    },
+    {
       "member": "MagneticDescription::propagation_vectors",
       "type": "std::vector<std::pair<std::string, std::string>>",
+      "not_storage": "a structure's magnetic description held as written, one value crysta reads and writes"
+    },
+    {
+      "member": "MagneticDescription::irrep_rows",
+      "type": "std::vector<std::pair<std::string, crysta::IrrepRow>>",
       "not_storage": "a structure's magnetic description held as written, one value crysta reads and writes"
     },
     {
@@ -7192,6 +7222,9 @@
     "_edi_extracted_intensity": [
       "_extracted_intensity"
     ],
+    "_edi_k_selection": [
+      "_edi_k_selection"
+    ],
     "_edi_magnetic_form_factor": [
       "_magnetic_form_factor"
     ],
@@ -7248,6 +7281,9 @@
     ],
     "_instrument": [
       "_instrument"
+    ],
+    "_irrep": [
+      "_irrep"
     ],
     "_iso_deltamoment": [
       "_iso_deltamoment"

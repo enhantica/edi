@@ -387,6 +387,21 @@ void put_magnetic(Output& out, const MagneticDescription& magnetic) {
     put_text(out, magnetic.parent.it_number);
     put_text(out, magnetic.parent.transform_pp_abc);
     put_text(out, magnetic.parent.child_transform_pp_abc);
+    if (!magnetic.k_selection.empty() || !magnetic.irrep_rows.empty()) {
+        put_text(out, "k_selection");
+        put_text(out, magnetic.k_selection.admits);
+        put_u64(out, magnetic.irrep_rows.size());
+        for (const auto& [id, row] : magnetic.irrep_rows) {
+            put_text(out, id);
+            put_text(out, row.dimension);
+            put_text(out, row.small_dimension);
+            put_text(out, row.direction_type);
+            put_text(out, row.action);
+            put_text(out, row.modes_number);
+            put_text(out, row.presence);
+            put_text(out, row.direction);
+        }
+    }
     // Given form-factor coefficients are calculation inputs; a structure without them keeps its bytes.
     if (!magnetic.radial_coefficients.empty()) {
         put_text(out, "atom_type_scat");

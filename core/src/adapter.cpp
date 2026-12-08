@@ -605,7 +605,9 @@ bool same_mode_inputs(const Structure& before, const Structure& after) {
         before_magnetic.operations != after_magnetic.operations ||
         before_magnetic.centerings != after_magnetic.centerings || before_magnetic.parent != after_magnetic.parent ||
         before_magnetic.transforms != after_magnetic.transforms ||
+        before_magnetic.k_selection != after_magnetic.k_selection ||
         before_magnetic.propagation_vectors != after_magnetic.propagation_vectors ||
+        before_magnetic.irrep_rows != after_magnetic.irrep_rows ||
         before_magnetic.space_group_declared != after_magnetic.space_group_declared ||
         before.space_group.name_h_m.value() != after.space_group.name_h_m.value() ||
         before.space_group.coord_system_code.value() != after.space_group.coord_system_code.value() ||
@@ -3003,7 +3005,9 @@ std::vector<std::string> detail::changed_mode_bases(const Structure& before, con
         }
     }
     if ((!old.mode_amplitudes.empty() || !next.mode_amplitudes.empty()) &&
-        (frame_changed || old.iso_magnetic_modes.get() != next.iso_magnetic_modes.get() ||
+        (frame_changed || old.k_selection.get() != next.k_selection.get() ||
+         !std::ranges::is_permutation(old.irrep_rows.get(), next.irrep_rows.get()) ||
+         old.iso_magnetic_modes.get() != next.iso_magnetic_modes.get() ||
          old.iso_magnetic_mode_matrix.get() != next.iso_magnetic_mode_matrix.get() ||
          old.iso_magnetic_mode_norms.get() != next.iso_magnetic_mode_norms.get() ||
          !std::ranges::is_permutation(old.iso_delta_moments.get(), next.iso_delta_moments.get()) ||
@@ -7201,7 +7205,9 @@ void to_crysta_magnetic(const Structure& s, crysta::Structure& built) {
         built.magnetic_transforms = magnetic.transforms;
         built.magnetic_operations = magnetic.operations;
         built.magnetic_centerings = magnetic.centerings;
+        built.k_selection = magnetic.k_selection;
         built.propagation_vectors = magnetic.propagation_vectors;
+        built.irrep_rows = magnetic.irrep_rows;
         built.magnetic_radial_coefficients = magnetic.radial_coefficients;
         if (!magnetic.kept_iso.empty()) {
             built.kept_iso = magnetic.kept_iso;
