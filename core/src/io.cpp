@@ -3300,26 +3300,34 @@ static void refuse_ikeda_carpenter_rate_times(const BraggPdExperiment& experimen
     }
     const auto& peak = experiment.peak;
     const auto& instrument = experiment.instrument;
-    // Each special reflection is calculated with its own additions to the bank's terms.
-    // `phase` keeps only one structure's rows; empty keeps every row.
-    const auto specials_of = [&experiment](const std::string& phase) {
+    // Each special reflection is calculated with its own phase's coefficients plus its own
+    // additions; a phase holding fixed coefficients (a later FullProf phase) uses them.
+    const auto own_profile = [&experiment](const std::string& structure_id) {
+        return std::any_of(experiment.linked_structures.begin(),
+                           experiment.linked_structures.end(), [&structure_id](const auto& link) {
+                               return !link->fixed_peak_profile.get().empty() &&
+                                      link->structure_id.value() == structure_id;
+                           });
+    };
+    // `phase` keeps one structure's rows; empty keeps the rows calculated with the shared profile,
+    // and `all` every row (the calibration does not depend on the profile).
+    const auto specials_of = [&](const std::string& phase, bool all = false) {
         std::vector<detail::TofSpecialTerms> specials;
         for (const auto& row : experiment.special_reflections) {
-            if (!phase.empty() && row->structure_id.value() != phase) continue;
+            const std::string& id = row->structure_id.value();
+            if (!all && (phase.empty() ? own_profile(id) : id != phase)) continue;
             specials.push_back({row->broad_gauss_sigma_0.value, row->broad_lorentz_gamma_0.value,
                                 row->calib_d_to_tof_offset.value, "[" + row->id.value() + "]"});
         }
         return specials;
     };
-    if (peak.type.value_or("") != kPeakTofIkedaCarpenter) {
-        if (const std::string calibration = detail::tof_calibration_load_message(
-                instrument.calib_d_to_tof_offset.value, instrument.calib_d_to_tof_linear.value,
-                instrument.calib_d_to_tof_quadratic.value, grid_known, tof_min, tof_max,
-                specials_of({}));
-            !calibration.empty())
-            throw IoError(where + ": experiment '" + experiment.name + "': " + calibration);
-        return;
-    }
+    if (const std::string calibration = detail::tof_calibration_load_message(
+            instrument.calib_d_to_tof_offset.value, instrument.calib_d_to_tof_linear.value,
+            instrument.calib_d_to_tof_quadratic.value, grid_known, tof_min, tof_max,
+            specials_of({}, true));
+        !calibration.empty())
+        throw IoError(where + ": experiment '" + experiment.name + "': " + calibration);
+    if (peak.type.value_or("") != kPeakTofIkedaCarpenter) return;
     // crysta's 14 profile slots, kappa in the fourth (0 when unset, as crysta reads it). A phase
     // with its own fixed coefficients (a later FullProf phase) is calculated with them, so it is
     // checked with them too.
@@ -4291,8 +4299,7 @@ static BraggPdExperiment load_experiment_file_unrecorded(const std::string& path
         }
         // The declared experiment, its instrument and facility included, with the file's data: reading what it
         // declares is not choosing new data.
-        read_linked_file(experiment, linked);
-        refuse_ikeda_carpenter_rate_times(experiment, path);
+        read_linked_file(experiment, linked, path);
         experiment.data_path = linked;
     }
     return experiment;
@@ -4760,8 +4767,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             const std::string linked = linked_data_file(directory, experiment.data_path);
             if (std::filesystem::is_regular_file(linked)) {
                 // The declared experiment, its instrument and facility included, with the file's data.
-                read_linked_file(experiment, linked);
-                refuse_ikeda_carpenter_rate_times(experiment, file.string());
+                read_linked_file(experiment, linked, file.string());
             }
         }
         if (!experiment.data.has_value() && !experiment.reflections.has_value() && experiment.data_path.empty() &&

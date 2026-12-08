@@ -4082,17 +4082,28 @@ std::vector<ProjectRecordItem> project_record_items(const std::string& text) {
 }
 
 bool holds_measured_data(const BraggPdExperiment& experiment) {
-    return experiment.data.has_value() || (experiment.reflections.has_value() && experiment.reflections->size() > 0);
+    return experiment.data.has_value() ||
+           (experiment.reflections.has_value() && experiment.reflections->size() > 0);
 }
 
-void read_linked_file(BraggPdExperiment& experiment, const std::string& path) {
-    PlainDataLoad read = reading_file(path, [&] { return experiment_with_plain_data(experiment, path, false); });
+void read_linked_file(BraggPdExperiment& experiment, const std::string& path,
+                      const std::string& where) {
+    PlainDataLoad read =
+        reading_file(path, [&] { return experiment_with_plain_data(experiment, path, false); });
     if (!read.more.empty())
-        throw IoError(path + " holds several datasets: copy it into the project, one experiment per dataset");
+        throw IoError(
+            path +
+            " holds several datasets: copy it into the project, one experiment per dataset");
     if (experiment.reflections.has_value()) {
         experiment.reflections = std::move(read.experiment.reflections);
         experiment.calculation_only = !holds_measured_data(experiment);
     } else {
+        // Every way a grid arrives after the parse (a project's file, the app's cache, a download,
+        // a relocated file) passes here, so the profile is held to its domain over it once, before
+        // the experiment takes it.
+        BraggPdExperiment checked(experiment);
+        checked.data = read.experiment.data;
+        refuse_ikeda_carpenter_domain(checked, where.empty() ? path : where);
         experiment.data = std::move(read.experiment.data);
         experiment.calculation_only = false;
     }

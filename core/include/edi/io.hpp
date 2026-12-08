@@ -232,8 +232,9 @@ std::string linked_data_file(const std::string& project_root, const std::string&
 bool holds_measured_data(const BraggPdExperiment& experiment);
 /// Reads the linked file at `path` into `experiment` as its measured data, its declarations kept: a powder's pattern
 /// or a single crystal's reflections. Throws IoError when it cannot be read, or holds several datasets (a FullProf
-/// file's codes), which are copied into the project as separate experiments instead.
-void read_linked_file(BraggPdExperiment& experiment, const std::string& path);
+/// file's codes), which are copied into the project as separate experiments instead. A powder grid is held to the
+/// Ikeda-Carpenter domain (refuse_ikeda_carpenter_domain, naming `where`, else `path`) before the experiment takes it.
+void read_linked_file(BraggPdExperiment& experiment, const std::string& path, const std::string& where = {});
 /// Refuses an Ikeda-Carpenter experiment outside crysta's profile domain over its own time-of-flight grid, as every
 /// load does: throws IoError naming `where`. Nothing for any other profile.
 void refuse_ikeda_carpenter_domain(const BraggPdExperiment& experiment, const std::string& where);
