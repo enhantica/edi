@@ -1,0 +1,56 @@
+name: Replay magnetic acceptance on Linux
+on:
+  push:
+    branches: [fix-tests-mag-replay]
+    paths: [.github/workflows/replay-magnetic-acceptance.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    name: Magnetic acceptance on Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CRYSTA_SDK_ARCHIVES: ${{ github.workspace }}/crysta-sdk-archives
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: e8ddd72337ca6e93e756850c803187ed36db9e74
+          fetch-depth: 2
+      - name: Confirm the source commit
+        run: |
+          test "$(git rev-parse HEAD)" = 'e8ddd72337ca6e93e756850c803187ed36db9e74'
+          test "$(git rev-parse HEAD^)" = '08ae60b4541fc6a9073182e9e7cc0a0781df7db2'
+          git log -1 --format='%H %s'
+      - uses: ./.github/actions/setup-pixi
+        with:
+          environments: app
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: '47953136648'
+          name: edi-crysta-sdk-linux-64
+          path: crysta-sdk-archives
+      - name: Build the native test host
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: '4'
+          EDI_APP_TARGETS: edi_app_tests
+          EDI_WERROR: 'ON'
+        run: pixi run -e app --skip-deps app-build
+      - name: Run all four cases with known reds disabled
+        run: |
+          suite='tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application'
+          report="$RUNNER_TEMP/magnetic-acceptance.xml"
+          pixi run -e app --skip-deps python -m pytest --noconftest -o addopts= \
+            -p no:tools.ci.known_reds -vv --tb=no --junitxml="$report" \
+            "${suite}[find_k_table_analyse_add_stays_on_pattern]" \
+            "${suite}[half_graph]" "${suite}[third_graph]" "${suite}[start_mn3o4_has_no_note]"
+          python3 - "$report" <<'PY'
+          import sys
+          from xml.etree import ElementTree
+
+          rows = ElementTree.parse(sys.argv[1]).findall('.//testcase')
+          if len(rows) != 4 or any(len(row) for row in rows):
+              raise SystemExit('All four selected cases must report a native pass')
+          PY
