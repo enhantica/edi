@@ -19,7 +19,9 @@ TestCase {
     property var app
     property string selector: ""
     property url inputUrl
-    FontMetrics { id: toolbarFont }
+    FontMetrics {
+        id: toolbarFont
+    }
     Component {
         id: application
         Main {}
@@ -369,7 +371,14 @@ TestCase {
         verify(source.exists, "The exact cross-consumer k table is available to the real app tests");
         return source.text.trim().split(/\r?\n/).filter(line => !line.startsWith("#")).map(line => {
             const [tag, written, exact, period, admission, routes] = line.split("\t");
-            return {tag, written, exact, period: Number(period), admission, routes};
+            return {
+                tag,
+                written,
+                exact,
+                period: Number(period),
+                admission,
+                routes
+            };
         });
     }
     function test_shared_k_popup_data() {
@@ -423,19 +432,17 @@ _atom_site.adp_iso
 _atom_site.adp_type
 Co1 Co a .13 .23 .31 1 .17 Biso
 `;
-            verify(SettingsProof.write(root, "structures/parent.edi", text),
-                   "The editor opens an independently compatible cell for this wave");
+
+            verify(SettingsProof.write(root, "structures/parent.edi", text), "The editor opens an independently compatible cell for this wave");
         });
         const rows = Session.project.currentStructure.propagationVectors;
         const applied = rows.setVector(0, data.written);
         const actual = Probe.rows(rows)[0].vector;
         if (data.admission === "refuse") {
-            verify(!applied && rows.refusal.includes("needs a magnetic cell too large to count"),
-                   "The editor refuses with the same denominator diagnostic");
+            verify(!applied && rows.refusal.includes("needs a magnetic cell too large to count"), "The editor refuses with the same denominator diagnostic");
             compare(actual, "0,0,0", "A rejected editor change keeps the specified prior row");
         } else {
-            verify(applied && (actual === data.written || actual === data.exact),
-                   "The actual editor keeps the independently reduced exact value");
+            verify(applied && (actual === data.written || actual === data.exact), "The actual editor keeps the independently reduced exact value");
         }
     }
 
@@ -467,10 +474,8 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         compare(renderedEdges().length, 0, "Maximal-only cards render without subgroup edges");
         const greyParentBns = "62.442";
         const greyParent = findChild(popup().contentItem, "magnetic.parentGroup");
-        verify(greyParent && greyParent.visible && greyParent.width > 0 && greyParent.height > 0,
-            "The Pnma fixture renders its separate Parent grey group card");
-        verify(/\b62\.442\b.*\btype II\b/.test(Ui.text(greyParent)),
-            "The Parent grey group displays the independent Pnma grey group identity");
+        verify(greyParent && greyParent.visible && greyParent.width > 0 && greyParent.height > 0, "The Pnma fixture renders its separate Parent grey group card");
+        verify(/\b62\.442\b.*\btype II\b/.test(Ui.text(greyParent)), "The Parent grey group displays the independent Pnma grey group identity");
         const footer = pcontrol("magnetic.add");
         const footerOffset = () => Math.round(footer.mapToItem(popup().contentItem, 0, 0).y - popup().contentItem.height);
         const initialFooterOffset = footerOffset();
@@ -516,8 +521,7 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         const cardDetails = () => Probe.objectsWithProperty(app, "opened").find(item => item.opened && item.objectName === "magnetic.details");
         tryVerify(() => eye && eye.visible && eye.opacity > 0 && Ui.exposed(eye), 2000, "Hover reveals the actual card-details eye");
         verify(pin && pin.visible && eye.x + eye.width <= pin.x, "The eye is to the left of the visible card pin");
-        verify(labels[0].mapToItem(card, labels[0].paintedWidth, 0).x <= eye.mapToItem(card, 0, 0).x,
-            "The rendered magnetic symbol ends before the visible eye and pin");
+        verify(labels[0].mapToItem(card, labels[0].paintedWidth, 0).x <= eye.mapToItem(card, 0, 0).x, "The rendered magnetic symbol ends before the visible eye and pin");
         verify(!cardDetails() && !findChild(card, card.objectName + ".tooltip"), "Hover opens no card details and the former card tooltip is absent");
         press(eye);
         tryVerify(() => !!cardDetails(), 3000, "Clicking the eye opens the actual card details popup");
@@ -561,13 +565,13 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         }
         const sources = [...nodes, greyParent];
         const edges = () => renderedEdges().map(edge => {
-            const first = edge.corners[0], last = edge.corners[edge.corners.length - 1];
-            const source = sources.find(node => Math.round(node.x + node.width / 2) === first.x && node.y + node.height === first.y);
-            const target = nodes.find(node => node.x === last.x && Math.round(node.y + node.height / 2) === last.y);
-            verify(source && target, "Every visible lineage edge joins the whole-pixel midpoint of two actual card edges");
-            const sourceBns = source === greyParent ? greyParentBns : source.data_.bns;
-            return sourceBns + ">" + target.data_.bns;
-        }).sort();
+                const first = edge.corners[0], last = edge.corners[edge.corners.length - 1];
+                const source = sources.find(node => Math.round(node.x + node.width / 2) === first.x && node.y + node.height === first.y);
+                const target = nodes.find(node => node.x === last.x && Math.round(node.y + node.height / 2) === last.y);
+                verify(source && target, "Every visible lineage edge joins the whole-pixel midpoint of two actual card edges");
+                const sourceBns = source === greyParent ? greyParentBns : source.data_.bns;
+                return sourceBns + ">" + target.data_.bns;
+            }).sort();
         compare(edges(), lineage.sort(), "The hovered interior card shows exactly the independent ancestor and descendant edges");
         verify(pin.visible, "A hovered card exposes its pin");
         press(pin);
@@ -584,17 +588,14 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         mouseMove(levels, levels.width / 2, levels.height / 2);
         let selectedLook;
         tryVerify(() => {
-            selectedLook = card.children.find(item => item.visible && item.opacity === 1 &&
-                item.width === card.width && item.height === card.height &&
-                String(item.color) === String(Style.Colors.themeAccent));
+            selectedLook = card.children.find(item => item.visible && item.opacity === 1 && item.width === card.width && item.height === card.height && String(item.color) === String(Style.Colors.themeAccent));
             return !!selectedLook;
         }, 2000, "The card finishes its transition to the full accent look");
         const selectedLabels = Render.texts(selectedLook);
         compare(selectedLabels.map(item => item.text), labels.map(item => item.text), "The selected accent fill retains all three card labels");
         const explainsIrrep = /^(needs|inside) /.test(labels[2].text);
         const whiteLabels = selectedLabels.slice(0, explainsIrrep ? 2 : 3);
-        verify(whiteLabels.every(item => [item.color.r, item.color.g, item.color.b, item.color.a].every(channel => channel === 1)),
-            "The selected look draws the symbol, identity and any admitted irrep in opaque white");
+        verify(whiteLabels.every(item => [item.color.r, item.color.g, item.color.b, item.color.a].every(channel => channel === 1)), "The selected look draws the symbol, identity and any admitted irrep in opaque white");
         if (explainsIrrep)
             compare(String(selectedLabels[2].color), String(Style.Colors.themeForegroundDisabled), "The reason a group is outside an irrep stays grey on selection");
         verify(footer.enabled && footer.text === "Add", "A single selected card enables the unnumbered Add button");
@@ -638,8 +639,7 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         const initialDialog = popup().width;
         try {
             app.width = 920;
-            tryVerify(() => popup().width < initialDialog, 2000,
-                "The actual magnetic dialog narrows with the window");
+            tryVerify(() => popup().width < initialDialog, 2000, "The actual magnetic dialog narrows with the window");
             verify(waitForPolish(app), "The narrower graph completes its layout");
             fuzzyCompare(card.width, wideCard, 1, "Narrowing the magnetic dialog retains the group card width");
         } finally {
@@ -1333,6 +1333,51 @@ O1 O a ${oxygen} 1 .2 Biso
         compare([refusedDirectly, retained, invalidPublished], [true, true, false], "Both app file readers refuse the malformed record before publishing any child");
     }
 
+    function test_recorded_origin_open_data() {
+        return [
+            {
+                tag: "native",
+                extension: "edi"
+            },
+            {
+                tag: "magcif",
+                extension: "mcif"
+            }
+        ];
+    }
+
+    function test_recorded_origin_open(data) {
+        const fixture = SettingsProof.repoText("tests/fixtures/magnetic_pnma/recorded_alternate_origin." + data.extension);
+        const claim = '_parent_space_group.transform_Pp_abc "a,b,c;1/4,1/4,1/4"';
+        verify(fixture.includes(claim), "The alternate-origin input explicitly declares the correct quarter origin shift");
+        const wrong = fixture.replace(claim, '_parent_space_group.transform_Pp_abc "a,b,c;0,0,0"');
+        const goodFile = "good." + data.extension;
+        const badFile = "bad." + data.extension;
+        openInput("unlinked", false, directory => {
+            verify(SettingsProof.write(directory, goodFile, fixture), "The actual app loader receives the correct setting");
+            verify(SettingsProof.write(directory, badFile, wrong), "The conflicting file differs only in the explicit setting item");
+        });
+        const folder = Session.projectDirectoryUrl(Session.projectLocation);
+        const initial = Session.project.currentStructure.name;
+        const refusedDirectly = !Session.project.loadStructure(Qt.resolvedUrl(folder + "/" + badFile));
+        const retained = Session.project.currentStructure.name === initial;
+        Session.closeProject();
+        verify(Session.openProject(folder), "The correct sibling is loaded in a fresh project");
+        loadMagneticChild(Qt.resolvedUrl(folder + "/" + goodFile), ["1/2,0,0"]);
+        Session.closeProject();
+
+        const template = Qt.resolvedUrl("../../fixtures/magnetic_type_iv/gui/unlinked");
+        const invalid = SettingsProof.copyProject(template);
+        const valid = SettingsProof.copyProject(template);
+        verify(SettingsProof.write(invalid, "structures/recorded_origin.edi", wrong), "The false setting enters Construction Open");
+        verify(SettingsProof.write(valid, "structures/recorded_origin.edi", fixture), "The correct quarter shift enters Construction Open");
+        const invalidOpened = Session.openProject(invalid);
+        const invalidPublished = invalidOpened && Session.project.structureIndex("recorded_origin") >= 0;
+        Session.closeProject();
+        verify(Session.openProject(valid) && Session.project.structureIndex("recorded_origin") >= 0, "The project reader admits the correct recorded setting");
+        compare([refusedDirectly, retained, invalidPublished], [true, true, false], "Both app file readers refuse an explicit identity that contradicts the recorded origin");
+    }
+
     readonly property string measuredParentProject: "docs/user/cli/pd-neut-cwl_ho2banio5-d1b/project/"
     readonly property string measuredParent: "Ho2BaNiO5"
     readonly property string measuredChild: "Ho2BaNiO5_14_80"
@@ -1695,8 +1740,14 @@ O1 O a ${oxygen} 1 .2 Biso
     }
     function test_symmetry_toolbar_keeps_controls_and_full_labels_accessible_data() {
         return [
-            {tag: "one-wide-site", names: ["Co" + "W".repeat(22)]},
-            {tag: "all-compact-sites", names: ["CoWWWWW", "CoMMMMM", "CoWWWW"]}
+            {
+                tag: "one-wide-site",
+                names: ["Co" + "W".repeat(22)]
+            },
+            {
+                tag: "all-compact-sites",
+                names: ["CoWWWWW", "CoMMMMM", "CoWWWW"]
+            }
         ];
     }
 
@@ -1719,9 +1770,7 @@ O1 O a ${oxygen} 1 .2 Biso
         };
         const fits = (item, owner) => {
             const rect = item.mapToItem(owner, 0, 0, item.width, item.height);
-            return rect.x >= -0.5 && rect.y >= -0.5 &&
-                rect.x + rect.width <= owner.width + 0.5 &&
-                rect.y + rect.height <= owner.height + 0.5;
+            return rect.x >= -0.5 && rect.y >= -0.5 && rect.x + rect.width <= owner.width + 0.5 && rect.y + rect.height <= owner.height + 0.5;
         };
         try {
             Preferences.toolTipLevel = "All";
@@ -1731,10 +1780,8 @@ O1 O a ${oxygen} 1 .2 Biso
                 const input = SettingsProof.fileObservation(root, path);
                 const original = "Co1 Co c .13 .25 .31 1 .17 Biso";
                 verify(input.exists && input.text.includes(original), "The scratch crystal has the independent cobalt row");
-                const lines = data.names.map((name, i) => name + " Co c " +
-                    [".13", ".28", ".41"][i] + " .25 " + [".31", ".08", ".42"][i] + " 1 .17 Biso");
-                verify(SettingsProof.write(root, path, input.text.replace(original, lines.join("\n"))),
-                       "The real project reader receives valid wide site names");
+                const lines = data.names.map((name, i) => name + " Co c " + [".13", ".28", ".41"][i] + " .25 " + [".31", ".08", ".42"][i] + " 1 .17 Biso");
+                verify(SettingsProof.write(root, path, input.text.replace(original, lines.join("\n"))), "The real project reader receives valid wide site names");
             });
             compare(Array.from(popup().chosenSites), data.names, "All real magnetic sites are selected before measuring the toolbar");
             wave(vector);
@@ -1748,8 +1795,7 @@ O1 O a ${oxygen} 1 .2 Biso
                 const width = app.minimumWidth + offset;
                 app.width = width;
                 tryCompare(app, "width", width, 3000, "The actual window reaches the requested width");
-                verify(waitForPolish(dialog.contentItem) && waitForPolish(toolbar),
-                       "The dialog and toolbar settle at the actual window width");
+                verify(waitForPolish(dialog.contentItem) && waitForPolish(toolbar), "The dialog and toolbar settle at the actual window width");
                 app.update();
                 verify(waitForRendering(toolbar), "Each measured toolbar layout is drawn by the app");
 
@@ -1757,8 +1803,7 @@ O1 O a ${oxygen} 1 .2 Biso
                 const fields = findChild(toolbar, "magnetic.kFields");
                 const inputs = Render.descendants(fields).filter(item => item.visible && /^k[₁₂₃]$/.test(item.placeholderText));
                 compare(inputs.length, 3, "The long exact vector reaches all three real Other fields");
-                verify(Object.keys(fullText).every(name => controls.includes(pcontrol("magnetic." + name))),
-                       "The real toolbar inventory includes every requested control");
+                verify(Object.keys(fullText).every(name => controls.includes(pcontrol("magnetic." + name))), "The real toolbar inventory includes every requested control");
                 for (const item of controls.concat(inputs)) {
                     const name = item.objectName || item.placeholderText || "unnamed toolbar control";
                     if (!fits(item, toolbar) || !fits(item, frame))
@@ -1782,15 +1827,11 @@ O1 O a ${oxygen} 1 .2 Biso
                     }
                     let tip;
                     tryVerify(() => {
-                        tip = SettingsProof.tooltipObjects(control).find(item =>
-                            TooltipClock.isTooltip(item) && item.requested && item.visible &&
-                            item.contentItem && Render.texts(item.contentItem).length > 0);
+                        tip = SettingsProof.tooltipObjects(control).find(item => TooltipClock.isTooltip(item) && item.requested && item.visible && item.contentItem && Render.texts(item.contentItem).length > 0);
                         return !!tip;
                     }, 2000, "Hover exposes the rendered tooltip for " + name);
-                    const visible = Render.texts(tip.contentItem).find(item =>
-                        compact(item.text).includes(compact(labelText)));
-                    if (!visible || visible.truncated || visible.paintedWidth > visible.width + 0.5 ||
-                        !fits(visible, app.contentItem))
+                    const visible = Render.texts(tip.contentItem).find(item => compact(item.text).includes(compact(labelText)));
+                    if (!visible || visible.truncated || visible.paintedWidth > visible.width + 0.5 || !fits(visible, app.contentItem))
                         failures.push(width + " " + name + " tooltip does not show the full label");
                 }
             }
@@ -1817,8 +1858,7 @@ O1 O a ${oxygen} 1 .2 Biso
             const input = SettingsProof.fileObservation(root, path);
             const written = '_parent_space_group.transform_Pp_abc "a,b,c;0,0,0"\n';
             verify(input.exists && input.text.includes(written), "The independent P n m a fixture supplies a standard reference transform");
-            verify(SettingsProof.write(root, path, input.text.replace(written, "")),
-                "The private fixture can omit the explicit transform while retaining the standard parent setting");
+            verify(SettingsProof.write(root, path, input.text.replace(written, "")), "The private fixture can omit the explicit transform while retaining the standard parent setting");
         });
         keyboardWindow();
         const owner = group("atom_site");
@@ -1849,9 +1889,7 @@ O1 O a ${oxygen} 1 .2 Biso
         Ui.scrollIntoView(toStandard);
         tryVerify(() => Ui.rendered(toStandard), 2000, "The parent transform is visible in Extra");
         const shown = String(toStandard.text || toStandard.placeholderText || toStandard.fieldValue).replace(/\s/g, "");
-        compare(shown, "a,b,c;0,0,0",
-            "A parent in the standard P n m a setting shows the identity to standard");
-
+        compare(shown, "a,b,c;0,0,0", "A parent in the standard P n m a setting shows the identity to standard");
     }
     function test_monoclinic_candidate_sidebar() {
         openPopup();
@@ -1881,19 +1919,14 @@ O1 O a ${oxygen} 1 .2 Biso
             row = table.itemAtIndex(index);
             return row && row.name === candidate.name;
         }, 2000, "The actual Structures list renders the added candidate's row");
-        const marker = Render.descendants(row).find(item => item.marksCurrentRow === true &&
-            String(item.text) === String(index + 1));
+        const marker = Render.descendants(row).find(item => item.marksCurrentRow === true && String(item.text) === String(index + 1));
         verify(marker, "The candidate row has its own pointer-selectable index cell");
         press(marker);
-        tryVerify(() => page.item?.structure?.name === candidate.name &&
-            Session.project.currentStructure?.name === candidate.name, 3000,
-            "The real row selection makes the added magnetic child current in both the project and the Structure page");
-        compare(Session.project.currentStructure.magneticGroup.number_bns, "14.82",
-            "The selected child has the independently known BNS identity");
+        tryVerify(() => page.item?.structure?.name === candidate.name && Session.project.currentStructure?.name === candidate.name, 3000, "The real row selection makes the added magnetic child current in both the project and the Structure page");
+        compare(Session.project.currentStructure.magneticGroup.number_bns, "14.82", "The selected child has the independently known BNS identity");
         let settingsGroup;
         tryVerify(() => {
-            settingsGroup = Render.descendants(main).find(item =>
-                item.categoryId === "space_group_magn" && item.shown && Ui.inPane(Ui.target(item)));
+            settingsGroup = Render.descendants(main).find(item => item.categoryId === "space_group_magn" && item.shown && Ui.inPane(Ui.target(item)));
             return !!settingsGroup;
         }, 3000, "The selected magnetic child's settings group reaches the Main pane");
         settingsGroup.collapsed = false;
@@ -1902,7 +1935,9 @@ O1 O a ${oxygen} 1 .2 Biso
             setting = findChild(settingsGroup, "magneticSpaceGroup.setting");
             return setting && setting.visible && setting.count > 0;
         }, 3000, "The unfolded monoclinic settings pane renders the real selector choices");
-        const transforms = Array.from({length: setting.count}, (_, i) => setting.textAt(i).replace(/\s/g, ""));
+        const transforms = Array.from({
+            length: setting.count
+        }, (_, i) => setting.textAt(i).replace(/\s/g, ""));
         verify(transforms.includes("a,b,c;0,0,0"), "The monoclinic selector retains its BNS standard setting");
         // No. 14 has one unique axis. Its tabulated settings keep b as a pure signed axis,
         // possibly in another position, with linear combinations only in the companion plane.
@@ -1911,12 +1946,11 @@ O1 O a ${oxygen} 1 .2 Biso
             const pureB = axes.filter(axis => /^[+-]?b$/.test(axis));
             if (axes.length !== 3 || pureB.length !== 1 || axes.filter(axis => axis.includes("b")).length !== 1)
                 settingsFailures.push("Non-monoclinic axes: " + transform);
-            const matrix = axes.map(axis => ["a", "b", "c"].map(letter =>
-                axis.includes("-" + letter) ? -1 : axis.includes(letter) ? 1 : 0));
-            if (matrix.length !== 3) continue;
+            const matrix = axes.map(axis => ["a", "b", "c"].map(letter => axis.includes("-" + letter) ? -1 : axis.includes(letter) ? 1 : 0));
+            if (matrix.length !== 3)
+                continue;
             const [a, b, c] = matrix;
-            const determinant = a[0] * (b[1] * c[2] - b[2] * c[1]) -
-                a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+            const determinant = a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
             if (determinant !== 1)
                 settingsFailures.push("Non-right-handed basis: " + transform);
         }
@@ -1926,12 +1960,10 @@ O1 O a ${oxygen} 1 .2 Biso
             const pane = Ui.selectSidebarTab(test, page, tier);
             let visible = [];
             tryVerify(() => {
-                visible = Render.descendants(pane)
-                    .filter(item => item.categoryId !== undefined && item.shown && Ui.inPane(Ui.target(item)));
+                visible = Render.descendants(pane).filter(item => item.categoryId !== undefined && item.shown && Ui.inPane(Ui.target(item)));
                 return visible.length > 0;
             }, 2000, "The settled " + tier + " pane displays its own real sidebar categories");
-            return visible.sort((left, right) => left.mapToItem(app.contentItem, 0, 0).y -
-                right.mapToItem(app.contentItem, 0, 0).y);
+            return visible.sort((left, right) => left.mapToItem(app.contentItem, 0, 0).y - right.mapToItem(app.contentItem, 0, 0).y);
         };
         const infoTab = Ui.control(Probe, app, "sideBar.tab.info");
         if (!infoTab) {
@@ -1941,8 +1973,7 @@ O1 O a ${oxygen} 1 .2 Biso
             const info = paneCategories("info");
             const actual = info.map(item => item.categoryId);
             const bonds = actual.includes("geom_bond") ? ["geom_bond"] : [];
-            const order = ["space_group_symop", "expanded_atom_site", ...bonds, "space_group_symop_magn_operation",
-                "space_group_symop_magn_centering", "expanded_atom_site_moment", "space_group_magn_symbols"];
+            const order = ["space_group_symop", "expanded_atom_site", ...bonds, "space_group_symop_magn_operation", "space_group_symop_magn_centering", "expanded_atom_site_moment", "space_group_magn_symbols"];
             if (actual.join(",") !== order.join(","))
                 placementFailures.push("Structure Info group order: " + actual.join(", "));
             const symbolGroup = info.find(item => item.categoryId === "space_group_magn_symbols");
@@ -1979,12 +2010,13 @@ O1 O a ${oxygen} 1 .2 Biso
             const extraOrder = ["scattering_length", "geom", "magnetic_form_factor", "parent_space_group", "space_group_magn_transforms"];
             const current = extras.map(item => item.categoryId).filter(id => extraOrder.includes(id));
             const present = extraOrder.filter(id => current.includes(id));
-            if (!current.includes("parent_space_group") || !current.includes("magnetic_form_factor") ||
-                current.join(",") !== present.join(","))
+            if (!current.includes("parent_space_group") || !current.includes("magnetic_form_factor") || current.join(",") !== present.join(","))
                 placementFailures.push("Structure Extra crystal/magnetic order: " + current.join(", "));
         }
         console.log("MONOCLINIC_SIDEBAR " + JSON.stringify({
-            settings: settingsFailures, placement: placementFailures, symbols: symbolFailures
+            settings: settingsFailures,
+            placement: placementFailures,
+            symbols: symbolFailures
         }));
     }
     function test_unverified_letter_is_retracted() {
@@ -1993,7 +2025,6 @@ O1 O a ${oxygen} 1 .2 Biso
         const row = Probe.rows(Session.project.currentStructure.atomSites)[0];
         compare(row.wyckoffLetter, ".", "A wrong BNS identity retracts the stale magnetic letter");
         visibleWyckoffText(owner, ".");
-
     }
     function checkA10Refusal(message) {
         verify(/Crystal structure it came from/i.test(message) && /Structure page.*Tools.*Magnetic symmetry analysis/i.test(message) && /Experiment page.*Tools.*k-vector search.*Mark peaks/i.test(message), "The refusal identifies the original Crystal role and both current analysis routes: " + message);
@@ -2208,8 +2239,7 @@ O1 O a ${oxygen} 1 .2 Biso
         tryVerify(() => !!openedVectors() && !openedVectors().searching, 8000, "Find k opens and completes a bounded ranked table");
         const results = openedVectors();
         verify(results.rows.length > 0 && results.rows.length <= 10, "The table offers a short list of matching vectors");
-        verify(results.rows.every(row => row.parentCells >= 1 && row.parentCells <= 48),
-            "Every offered vector has a buildable cell of at most 48 parent cells: " + results.rows.map(row => `${row.k}: ${row.parentCells}`).join(", "));
+        verify(results.rows.every(row => row.parentCells >= 1 && row.parentCells <= 48), "Every offered vector has a buildable cell of at most 48 parent cells: " + results.rows.map(row => `${row.k}: ${row.parentCells}`).join(", "));
         const firstOther = results.rows.findIndex(row => row.stage !== 1);
         verify(firstOther < 0 || results.rows.slice(firstOther).every(row => row.stage !== 1), "Special points precede general k rows");
         return results;
@@ -2229,8 +2259,7 @@ O1 O a ${oxygen} 1 .2 Biso
         const headings = Render.texts(table.headerItem).filter(Ui.rendered);
         compare(headings.slice(0, 3).map(label => label.text), ["2θ (deg)", "d (Å)", "Role"], "The table shows angle in degrees, spacing in angstroms, and role");
         const clear = sidebarControl("clear");
-        verify(headings.length === 4 && (headings[3] === clear || Render.descendants(clear).includes(headings[3])),
-            "The remove-all icon is drawn in the final table heading");
+        verify(headings.length === 4 && (headings[3] === clear || Render.descendants(clear).includes(headings[3])), "The remove-all icon is drawn in the final table heading");
         checkMarkingNavigation(chart);
         const x = peaks[index].x;
         const peakLayer = chartControl("chart.peaks");
@@ -2283,7 +2312,6 @@ O1 O a ${oxygen} 1 .2 Biso
         verify(removeAgain, "The fresh table exposes the satellite removal control");
         press(removeAgain);
 
-
         const layer = chartControl("chart.peaks");
         const axis = chartAxis(chart);
         // The invented Gaussian is centred at the Bragg angle. The measured grid
@@ -2309,7 +2337,6 @@ O1 O a ${oxygen} 1 .2 Biso
         verify(!markedPeaks(chart).some(peak => Math.abs(peak.x - measuredMaximum) < 1e-8), "The click drops only the snapped maximum");
         clickPeak(chart, clicked);
         tryCompare(table, "count", peaks.length - 1, 2000, "Clicking the new free mark removes it");
-
     }
     function test_find_k_mask_excludes_observed_peak() {
         const chart = openPattern();
@@ -2597,13 +2624,18 @@ O1 O a ${oxygen} 1 .2 Biso
         if (start === "Zero")
             choose(startingMoments, start);
         compare(startingMoments.currentText, start, "The popup has the requested starting moments before Add");
-        const recalculated = markingSpy.createObject(test, {target: project, signalName: "recalculated"});
-        const published = markingSpy.createObject(test, {target: bank, signalName: "patternSourceChanged"});
+        const recalculated = markingSpy.createObject(test, {
+            target: project,
+            signalName: "recalculated"
+        });
+        const published = markingSpy.createObject(test, {
+            target: bank,
+            signalName: "patternSourceChanged"
+        });
         try {
             press(pcontrol("magnetic.add"));
             tryVerify(() => !popup(), 1000, "The published candidate is added through the live popup");
-            tryVerify(() => recalculated.count > 0 && published.count > 0 && !project.calculating, 5000,
-                "Add completes a new calculation and publishes the linked Mn3O4 powder curve");
+            tryVerify(() => recalculated.count > 0 && published.count > 0 && !project.calculating, 5000, "Add completes a new calculation and publishes the linked Mn3O4 powder curve");
         } finally {
             recalculated.destroy();
             published.destroy();
@@ -2613,21 +2645,17 @@ O1 O a ${oxygen} 1 .2 Biso
         const child = children[0].structure;
         compare(child.magneticGroup.number_bns, "62.452", "Both starting choices add the same published signed group");
         const links = Probe.rows(bank.linkedStructures);
-        verify(links.some(link => link.structureId === "parent" && !link.enabled),
-            "Add leaves the original Crystal link disabled");
-        compare(links.filter(link => link.enabled).map(link => link.structureId), [children[0].name],
-            "The new powder curve uses only the added child");
+        verify(links.some(link => link.structureId === "parent" && !link.enabled), "Add leaves the original Crystal link disabled");
+        compare(links.filter(link => link.enabled).map(link => link.structureId), [children[0].name], "The new powder curve uses only the added child");
         const moments = Probe.rows(child.atomSiteMoments).filter(row => row.ion !== "none");
-        verify(moments.length > 0 && moments.every(row => ["mx", "my", "mz"].every(axis => row[axis])),
-            "The added Mn3O4 child exposes the real magnetic rows and their three components");
+        verify(moments.length > 0 && moments.every(row => ["mx", "my", "mz"].every(axis => row[axis])), "The added Mn3O4 child exposes the real magnetic rows and their three components");
         const components = [];
         for (const row of moments)
             components.push(row.mx.value, row.my.value, row.mz.value);
         verify(components.every(Number.isFinite), "The added magnetic moment components are finite");
         const points = bank.measCalcPoints();
         const grid = Probe.rows(bank.pattern).map(row => row.x);
-        verify(points.calc.length > 0 && points.calc.every(Number.isFinite),
-            "The linked Mn3O4 starting state has a calculable powder pattern");
+        verify(points.calc.length > 0 && points.calc.every(Number.isFinite), "The linked Mn3O4 starting state has a calculable powder pattern");
         compare(points.calc.length, grid.length, "The compared curve includes the entire observed powder grid");
         return {
             components,
@@ -2639,14 +2667,12 @@ O1 O a ${oxygen} 1 .2 Biso
     function test_start_mn3o4_has_no_note() {
         const seeded = mn3o4Add("Non-zero");
         verify(seeded.components.some(moment => Math.abs(moment) > 0), "Mn3O4 retains a nonzero seeded magnetic moment");
-        verify(!/no magnetic intensity/i.test(seeded.warnings),
-            "The linked Mn3O4 positive-signal witness does not show the zero-intensity note");
+        verify(!/no magnetic intensity/i.test(seeded.warnings), "The linked Mn3O4 positive-signal witness does not show the zero-intensity note");
         Session.closeProject();
         const zero = mn3o4Add("Zero");
         verify(zero.components.every(moment => moment === 0), "The fresh Zero Add has only zero magnetic moment components");
         compare(zero.grid, seeded.grid, "The positive-intensity control compares the identical observed powder grid");
-        verify(seeded.calculated.some((value, i) => value - zero.calculated[i] > 1e-8),
-            "The starting Mn3O4 moments produce an observed magnetic contribution above the zero-moment control");
+        verify(seeded.calculated.some((value, i) => value - zero.calculated[i] > 1e-8), "The starting Mn3O4 moments produce an observed magnetic contribution above the zero-moment control");
     }
     function test_start_unlinked_has_no_note() {
         const text = noteNodes("note-unlinked", [/[Mm]x,[Mm]y,[Mm]z/]);

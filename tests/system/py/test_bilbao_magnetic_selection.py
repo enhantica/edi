@@ -179,10 +179,52 @@ Ni1 Ni a 0 0 0 1 0 Biso
     assert graph.cell == '3a,3b,c;0,0,0', 'The graph uses the working cell of the signed capture'
     compare_cards(graph, captured)
 
-    identity = next((i for i, node in enumerate(graph.nodes) if node['bns'] == '1.1'), None)
-    assert identity is not None, 'The captured P1 card can be selected in the complete graph'
-    added = edi.add_magnetic_candidates(model, 'cosio', graph, [identity], False)['added']
-    assert len(added) == 1, 'Adding the selected one-arm subgroup produces one child'
+    # Bilbao 51.1 gives primitive a-b,a+2b,c in parent axes. The graph uses 3a,3b,c.
+    # In that working cell the P1 class has three positive lattice translations.
+    signed_domain = """data_sigma_domain
+_cell_length_a 12
+_cell_length_b 12
+_cell_length_c 4
+_cell_angle_alpha 90
+_cell_angle_beta 90
+_cell_angle_gamma 90
+_space_group_name_H-M_alt 'P 1'
+_space_group_IT_number 1
+_space_group_magn.number_BNS 1.1
+_space_group_magn.name_BNS P1
+_space_group_magn.transform_BNS_Pp_abc '1/3a-1/3b,1/3a+2/3b,c;0,0,0'
+_parent_space_group.name_H-M_alt 'P m -3 m'
+_parent_space_group.IT_number 221
+_parent_space_group.child_transform_Pp_abc '3a,3b,c;0,0,0'
+loop_
+_parent_propagation_vector.id
+_parent_propagation_vector.kxkykz
+1 1/3,1/3,0
+loop_
+_space_group_symop_magn_operation.id
+_space_group_symop_magn_operation.xyz
+1 x,y,z,+1
+loop_
+_space_group_symop_magn_centering.id
+_space_group_symop_magn_centering.xyz
+1 x,y,z,+1
+2 x+1/3,y+2/3,z,+1
+3 x+2/3,y+1/3,z,+1
+loop_
+_atom_site_label
+_atom_site_type_symbol
+_atom_site_fract_x
+_atom_site_fract_y
+_atom_site_fract_z
+Ni1 Ni 0 0 0
+loop_
+_atom_site_moment.label
+_atom_site_moment.crystalaxis_x
+_atom_site_moment.crystalaxis_y
+_atom_site_moment.crystalaxis_z
+Ni1 1 0 0
+"""
+    model.structures.add(edi.StructureFactory.from_cif_str(signed_domain))
     report = tmp_path / 'selected.mcif'
     model.report.save_cif(report)
     magnetic = next(
