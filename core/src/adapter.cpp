@@ -2688,12 +2688,14 @@ std::vector<DistortionModeRow> distortion_mode_rows(const Structure& s) {
 
 namespace {
 bool magnetic_family_declaration(const crysta::KeptDeclaration& declaration) {
-    for (const std::string& name : declaration.names) {
-        for (const char* prefix : {"_iso_magneticmode", "_iso_deltamoment", "_iso_moment"}) {
-            if (name.starts_with(prefix)) return true;
-        }
-    }
-    return false;
+    return std::ranges::any_of(declaration.names, [](std::string name) {
+        std::ranges::transform(name, name.begin(), [](unsigned char ch) {
+            return static_cast<char>(std::tolower(ch));
+        });
+        return name.starts_with("_iso_magneticmode_") || name.starts_with("_iso_magneticmodenorm_") ||
+               name.starts_with("_iso_magneticmodematrix_") || name.starts_with("_iso_deltamoment_") ||
+               name.starts_with("_iso_moment_");
+    });
 }
 
 // The host's magnetic family text replaced by the copy's, every other `_iso_` declaration kept.
