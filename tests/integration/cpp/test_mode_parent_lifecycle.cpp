@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "crysta/cif_import.hpp"
+#include "crysta/model.hpp"
 #include "edi/edit.hpp"
 #include "edi/io.hpp"
 #include "edi/project_import.hpp"
@@ -277,24 +278,23 @@ TEST_CASE("Clearing and restoring strain keeps sibling fit history in the parent
     const auto history = edi::capture_structure_edit(project);
     const auto fitted_state = state(child);
     const double dependent = project.experiment().background[3]->intensity.value.get();
+    const double signed_fitted_strain = affected.value.get();
     select_family(child, "strain", false);
-    const auto physical = geometry(child);
     child.cell.length_a.uncertainty = 0.065;
-    const double parent_length = std::sqrt(
-        (physical[0] * physical[0] + physical[1] * physical[1] + physical[2] * physical[2]) / 3);
+    // The parent record projects the original 4.1, 4.0, 3.9 Å cell onto a cube.
+    const double parent_length = std::sqrt((4.1 * 4.1 + 4.0 * 4.0 + 3.9 * 3.9) / 3);
     const double predicted_su = cubic_traceless_su(child, parent_length);
     select_family(child, "strain", true);
     auto& moved = amplitude(child, "strain.1");
     const auto held = moved.value.get();
-    CHECK_MESSAGE(std::abs(held - (2 * physical[0] - physical[1] - physical[2]) /
-                                      (std::sqrt(6.0) * parent_length)) < 1e-10,
-                  "The newly generated signed strain follows the fitted physical cell");
+    CHECK_MESSAGE(std::abs(held - signed_fitted_strain) < 1e-10,
+                  "An uncertainty-only edit retains the signed coefficient in the fitted basis");
     const auto propagated = moved.uncertainty.get();
     REQUIRE_MESSAGE(propagated.has_value(), "The new strain amplitude receives the current cell s.u.");
     CHECK_MESSAGE(std::abs(*propagated - predicted_su) < 1e-10,
-                  "The fresh strain s.u. follows the independent diagonal derivative");
+                  "The edited strain s.u. follows the independent derivative in the retained cubic basis");
     CHECK_MESSAGE((!starts(moved).first && !starts(moved).second),
-                  "The new basis drops both old strain fit starts");
+                  "The reactivated strain drops both old fit starts");
     CHECK_MESSAGE((starts(sibling) == old_sibling && values(sibling) == sibling_state),
                   "The live sibling retains its identity, values, Free, s.u. and fit history");
     CHECK_MESSAGE(std::ranges::none_of(project.aliases, [](const auto& row) {
@@ -1741,4 +1741,278 @@ TEST_CASE("Selected magnetic files distinguish unchanged and edited dormant refe
             })(),
             "Raw CIF activation handles the old basis before comparing either magnetic reference");
     }
+}
+
+TEST_CASE("Edited physical uncertainties reach every suspended family without changing its sign") {
+    const Scratch scratch;
+    constexpr std::array family_names{"displacive", "occupancy", "strain", "magnetic"};
+    const std::array<std::optional<double>, 3> edits{0.0, 0.031, std::nullopt};
+    for (const std::string family : family_names) {
+        CAPTURE(family);
+        auto source =
+            edi::load_project((fixtures / "symmetry_mode_fitting/crysta-spherical-fit").string());
+        auto& child = source.structure();
+        child.cell.length_a.value = 4.0;
+        child.cell.length_b.value = 4.0;
+        child.cell.length_c.value = 4.0;
+        child.cell.angle_beta.value = 90.0;
+        child.atom_site_moment.front()->spherical_form = false;
+        const auto sibling_family = family == "occupancy" ? "strain" : "occupancy";
+        set_families(child, {mode_token(family), mode_token(sibling_family)});
+        auto physical = [&](edi::Structure& structure) -> edi::Parameter& {
+            if (family == "strain") return structure.cell.length_a;
+            if (family == "magnetic") return structure.atom_site_moment.front()->crystalaxis_y;
+            auto& target = *structure.atom_sites.front();
+            return family == "displacive" ? target.fract_x : target.occupancy;
+        };
+        source.calculate();
+        const auto origin = physical(child).value.get();
+        std::string id;
+        double strongest = 0;
+        for (const auto& row : child.mode_amplitudes) {
+            if (row->type() != family) continue;
+            const double held = row->value.value.get();
+            row->value.value = held + 0.006;
+            source.calculate();
+            const double response = std::abs(physical(child).value.get() - origin);
+            row->value.value = held;
+            source.calculate();
+            if (response > strongest) {
+                strongest = response;
+                id = row->id.value();
+            }
+        }
+        REQUIRE_MESSAGE(strongest > 1e-5,
+                        "The selected mode drives its independent P1 physical target");
+        auto& changed_mode = amplitude(child, id);
+        changed_mode.value = changed_mode.value.get() - 0.012345;
+        source.calculate();
+        const double signed_value = changed_mode.value.get();
+        const auto sibling_id = std::string(sibling_family) + ".1";
+        for (const auto& edit : edits) {
+            CAPTURE(edit.has_value());
+            CAPTURE(edit.value_or(-1.0));
+            auto dormant = source;
+            auto& off = dormant.structure();
+            amplitude(off, id).uncertainty = edit ? std::nullopt : std::optional<double>{0.022};
+            auto& sibling = amplitude(off, sibling_id);
+            sibling.start_value = 0.001;
+            sibling.start_uncertainty = 0.0002;
+            const auto held_sibling = values(sibling);
+            const auto sibling_start = starts(sibling);
+            select_family(off, family, false);
+            physical(off).uncertainty = edit;
+            physical(off).free = true;
+            const auto witness = [&](edi::Structure& restored) {
+                select_family(restored, family, true);
+                const auto& parameter = amplitude(restored, id);
+                CHECK_MESSAGE(std::abs(parameter.value.get() - signed_value) < 1e-10,
+                              "Editing only an uncertainty retains the exact signed coefficient");
+                const auto sigma = parameter.uncertainty.get();
+                CHECK_MESSAGE(sigma.has_value() == edit.has_value(),
+                              "The active amplitude distinguishes cleared from explicit physical "
+                              "uncertainty");
+                if (edit && sigma) {
+                    CHECK_MESSAGE((*edit == 0.0 ? *sigma == 0.0 : *sigma > 0.0),
+                                  "Explicit zero and positive physical s.u. project distinctly "
+                                  "onto the same basis");
+                }
+                const auto& unaffected = amplitude(restored, sibling_id);
+                CHECK_MESSAGE(
+                    (values(unaffected) == held_sibling && starts(unaffected) == sibling_start),
+                    "Uncertainty-only reactivation preserves the active sibling and its fit "
+                    "start");
+            };
+            const auto saved =
+                scratch.root / (family + "-uncertainty-" + std::to_string(edit.value_or(-1.0)));
+            auto serialized = dormant;
+            edi::save_project(serialized, saved.string());
+            auto reopened = edi::load_project(saved.string());
+            witness(off);
+            witness(reopened.structure());
+        }
+    }
+}
+
+namespace {
+
+std::string edit_admission(std::string text, std::string_view edit) {
+    if (edit == "all") {
+        constexpr std::string_view listed = "_edi_k_selection.admits listed";
+        const auto item = text.find(listed);
+        REQUIRE_MESSAGE(item != std::string::npos,
+                        "The stored partial fixture declares listed admission");
+        text.replace(item, listed.size(), "_edi_k_selection.admits all");
+        return text;
+    }
+    const auto row = [&](std::string_view id) {
+        const auto label = text.find(id);
+        REQUIRE_MESSAGE(label != std::string::npos,
+                        "The reference supplies each independently labelled irrep");
+        const auto first = text.rfind('\n', label) + 1;
+        return std::pair{first, text.find('\n', label) + 1 - first};
+    };
+    const auto [gamma, gamma_width] = row("mGM~1(g)");
+    if (edit == "subset") {
+        text.erase(gamma, gamma_width);
+    } else {
+        const auto declaration = text.substr(gamma, gamma_width);
+        text.erase(gamma, gamma_width);
+        const auto [next, width] = row("m[0,1/2,0]~1(y)");
+        text.insert(next + width, declaration);
+    }
+    return text;
+}
+
+auto contains_rebase_note(const std::vector<std::string>& notes) {
+    return std::ranges::any_of(notes, [](const auto& note) {
+        return note.find("mag") != std::string::npos &&
+               (note.find("reference") != std::string::npos ||
+                note.find("rebas") != std::string::npos);
+    });
+}
+
+}  // namespace
+
+TEST_CASE("Dormant magnetic admission distinguishes reordered irreps from changed membership") {
+    const Scratch scratch;
+    auto project = measured_child(scratch, "../magnetic_k_set/partial/pure.edi", "partial");
+    auto& active = project.structure();
+    check_selection(active, {"mag"});
+    for (const auto* id : {"magnetic.4", "magnetic.5", "magnetic.6"}) {
+        CHECK_MESSAGE(std::abs(amplitude(active, id).value.get()) < 1e-12,
+                      "The independent partial basis has a physically empty gamma direction");
+    }
+    const auto initial = moment_components(active);
+    const auto check_field = [&](const edi::Structure& structure, std::size_t directions) {
+        CHECK_MESSAGE(count_family(structure, "magnetic") == directions,
+                      "The active basis spans the directions admitted by the edited declaration");
+        const auto actual = moment_components(structure);
+        REQUIRE_MESSAGE(actual.size() == initial.size(),
+                        "The partial magnetic fixture retains every labelled site");
+        for (const auto& [label, expected] : initial) {
+            CAPTURE(label);
+            REQUIRE_MESSAGE(actual.contains(label),
+                            "An admission edit preserves the independently named site");
+            for (std::size_t axis = 0; axis < expected.size(); ++axis) {
+                CHECK_MESSAGE(std::abs(actual.at(label)[axis] - expected[axis]) < 1e-10,
+                              "An admission-only edit preserves every physical moment component");
+            }
+        }
+    };
+    set_families(active, {});
+    const auto dormant = edi::block_edi_text(project, edi::BlockKind::STRUCTURE, "partial");
+    const auto file = edi::entity_path("", "structure", "partial");
+    for (const std::string edit : {"reorder", "subset", "all"}) {
+        CAPTURE(edit);
+        const bool reorder = edit == "reorder";
+        // The fixture's analytic Fourier carriers each have three Cartesian columns.
+        const std::size_t directions = reorder ? 9 : (edit == "subset" ? 6 : 12);
+        const auto edited = edit_admission(dormant, edit);
+        auto text = edi::project_with_file_text(project, file, edited);
+        std::vector<std::string> changed;
+        edi::Edit::mode_families(text.structure(), {"mag"}, &changed)();
+        CHECK_MESSAGE(
+            changed == (reorder ? std::vector<std::string>{} : std::vector<std::string>{"mag"}),
+            "Live reactivation reports admission membership changes independently of row order");
+        check_field(text.structure(), directions);
+        const auto selected = with_mode_list(edited, "mag");
+        const auto chosen = scratch.root / edit;
+        std::filesystem::create_directories(chosen / "structures");
+        std::ofstream(chosen / file) << selected;
+        std::vector<std::string> native_notes;
+        const auto native = edi::load_structure_file(
+            (chosen / file).string(), [&](const auto& note) { native_notes.push_back(note); });
+        CHECK_MESSAGE(
+            contains_rebase_note(native_notes) == !reorder,
+            "Native selected-file activation reports only the changed admitted reference");
+        check_field(native, directions);
+        std::vector<std::string> raw_notes;
+        const auto converted = crysta::cif_to_edi(selected, crysta::DocumentKind::Structure,
+                                                  "partial-selected.cif", &raw_notes);
+        CHECK_MESSAGE(
+            contains_rebase_note(raw_notes) == !reorder,
+            "Raw CIF activation distinguishes membership changes from reordered declarations");
+        const auto output = chosen / "translated.edi";
+        std::ofstream(output) << converted;
+        const auto raw = edi::load_structure_file(output.string());
+        check_field(raw, directions);
+    }
+}
+
+TEST_CASE("A selected reference without its last basis is diagnosed on every text route") {
+    const Scratch scratch;
+    auto project = parent_record_project(scratch);
+    const auto base = edi::block_edi_text(project, edi::BlockKind::STRUCTURE, cubic_child);
+    set_families(project.structure(), {"occ"});
+    set_families(project.structure(), {});
+    const auto stored = edi::block_edi_text(project, edi::BlockKind::STRUCTURE, cubic_child);
+    constexpr std::string_view key = "_edi_structure.mode_reference";
+    const auto first = stored.find(key);
+    REQUIRE_MESSAGE(first != std::string::npos,
+                    "A normally suspended family writes a valid reference marker");
+    const auto reference = stored.substr(first, stored.find('\n', first) - first);
+    const auto selected = base + "\n_edi_structure.mode_families occ\n";
+    const auto rel = edi::entity_path("", "structure", cubic_child);
+    const auto input = scratch.root / "marker-only.edi";
+    const auto malformed = std::string(key) + " malformed\n";
+    const std::array inputs{selected, selected + reference + "\n", selected + malformed,
+                            base + "\n" + malformed};
+    for (std::size_t test = 0; test < inputs.size(); ++test) {
+        CAPTURE(test);
+        const auto& text = inputs[test];
+        std::ofstream(input) << text;
+        const auto admitted = [&](std::string_view route, const auto& load) {
+            CAPTURE(route);
+            std::string refusal;
+            try {
+                load();
+            } catch (const std::exception& error) {
+                refusal = error.what();
+            }
+            CAPTURE(refusal);
+            if (test == 0) {
+                CHECK_MESSAGE(
+                    refusal.empty(),
+                    "The ordinary selected-family key generates a basis without a dormant marker");
+            } else {
+                CHECK_MESSAGE((refusal.find("reference") != std::string::npos ||
+                               refusal.find("basis") != std::string::npos),
+                              "A basis-free dormant reference is diagnosed, including malformed "
+                              "marker-only input");
+            }
+        };
+        admitted("Edi native", [&] {
+            const auto native = edi::load_structure_file(input.string());
+            if (test == 0) check_selection(native, {"occ"});
+        });
+        admitted("Crysta native", [&] {
+            const auto native = crysta::structure_from_edi_text(text);
+            if (test == 0) {
+                CHECK_MESSAGE(!native.distortion_amplitudes.empty(),
+                              "Native Crysta activates the ordinary occupancy-list control");
+            }
+        });
+        admitted("raw CIF", [&] {
+            std::vector<std::string> notes;
+            const auto raw = crysta::cif_to_edi(text, crysta::DocumentKind::Structure,
+                                                "marker-only.cif", &notes);
+            if (test == 0) {
+                CHECK_MESSAGE(raw.find("_iso_occupancymode") != std::string::npos,
+                              "Raw CIF emits the independently selected occupancy basis");
+            }
+        });
+        admitted("Text Apply", [&] {
+            const auto applied = edi::project_with_file_text(project, rel, text);
+            if (test == 0) check_selection(applied.structure(), {"occ"});
+        });
+    }
+    const auto experiment = scratch.root / "reference-experiment.edi";
+    const auto experiment_text = read(fixtures / "magnetic_pnma/experiment.edi");
+    std::ofstream(experiment) << experiment_text;
+    CHECK_NOTHROW_MESSAGE(edi::load_experiment_file(experiment.string()),
+                          "The unedited experiment fixture is readable");
+    std::ofstream(experiment) << experiment_text << '\n' << reference << '\n';
+    CHECK_THROWS_MESSAGE(edi::load_experiment_file(experiment.string()),
+                         "A dormant reference declaration is refused in an experiment file");
 }
