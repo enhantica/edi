@@ -1176,8 +1176,20 @@ void check_fixed_companions_without_modes() {
     const auto input = [&](const std::string& name, bool raw, bool reported) {
         const auto directory = scratch.root / name;
         std::filesystem::create_directories(directory / "structures");
+        std::filesystem::create_directories(directory / "experiments");
         std::ofstream(directory / "project.edi")
             << "_edi.schema_version 3\n_metadata.name Companions\n";
+        auto bank = read(fixtures / "magnetic_pnma/experiment.edi");
+        const auto phase = bank.find("\ncosio ");
+        const auto grid = bank.find("\nloop_\n_data.two_theta");
+        REQUIRE_MESSAGE((phase != std::string::npos && grid != std::string::npos),
+                        "The D20 control contains a measured bank and its declared phase");
+        bank.resize(grid);
+        bank.replace(phase + 1, 5, "companions");
+        bank +=
+            "\nloop_\n_data.two_theta\n_data.intensity_meas\n_data.intensity_meas_su\n"
+            "20 100 10\n30 100 10\n40 100 10\n50 100 10\n60 100 10\n";
+        std::ofstream(directory / "experiments/d20.edi") << bank;
         std::ofstream structure(directory / structure_file);
         structure << "data_companions\n";
         if (raw) {
