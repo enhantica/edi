@@ -45,8 +45,11 @@ AppDialog {
     standardButtons: creating ? Dialog.Ok | Dialog.Cancel : Dialog.Ok
     onAboutToShow: {
         const ok = standardButton(Dialog.Ok);
-        if (ok)
+        if (ok) {
             ok.text = creating ? qsTr("Create") : qsTr("OK");
+            // Named so a lesson step can point at it.
+            ok.objectName = creating ? "experiments.createDialog.create" : "experiments.typeDialog.ok";
+        }
     }
     onAccepted: if (creating && project)
         project.createExperiment()

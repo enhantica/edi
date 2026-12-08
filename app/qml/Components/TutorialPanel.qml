@@ -412,6 +412,7 @@ Popup {
             "excludedRegions.append": "excludedRegions.list",
             "structures.create": "structures.list",
             "experiments.create": "experiments.list",
+            "experiments.createDialog.create": "experiments.list",
             "linkedStructure.append": "linkedStructure.list"
         })
     function rowCount(button) {
@@ -602,8 +603,14 @@ Popup {
             return;
         case "experiment":
             // "hrpt": a new experiment, given that name as the user types it.
-            if (project !== null && project.experiments.rowCount() === 0)
-                project.createExperiment();
+            if (project !== null && project.experiments.rowCount() === 0) {
+                // Through the Create experiment dialog when a step opened it, so it closes as a click on Create closes it.
+                const create = panel.locate("experiments.createDialog.create") as T.AbstractButton;
+                if (create !== null && create.enabled && ItemLocator.shown(create))
+                    create.click();
+                else
+                    project.createExperiment();
+            }
             if (argument !== "" && project !== null && project.currentExperiment !== null)
                 project.currentExperiment.name = argument;
             return;
