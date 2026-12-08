@@ -215,6 +215,9 @@ std::optional<std::string> cached_files(const DataLink& link);
 /// Earlier views of the same entry older than a day are removed. Throws std::invalid_argument when a member does not
 /// match its list.
 std::string verified_view(const DataLink& link, const std::string& folder);
+/// The same for one verified cache file `path` of content `digest` (a linked series read whole): a private hard link
+/// to it, or a copy checked against `digest` where a link cannot be made.
+std::string verified_file_view(const std::string& digest, const std::string& path);
 
 /// For `file` in a folder of the data cache, the SHA-256 the folder's verified list records for it: what a read of
 /// that member must find. Nothing for a folder outside the cache. Refuses a cache folder whose list is missing or

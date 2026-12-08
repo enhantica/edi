@@ -541,9 +541,11 @@ PreparedData prepare_linked_data(Project& project, const CollectionReader& files
         }
         prepared.files[at] = *path;
         if (series) {
-            project.linked_series_file = *path;
+            // A file read whole is read through a private link to the verified file, never the shared cache entry.
+            const std::string reads = prepared.series_serving != 0 ? *path : verified_file_view(experiment.data_digest, *path);
+            project.linked_series_file = reads;
             project.linked_series_serving = prepared.series_serving;  // 0 for a file read whole
-            prepared.series_file = *path;
+            prepared.series_file = reads;
         } else {
             read_linked_file(experiment, *path);
         }

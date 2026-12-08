@@ -257,15 +257,16 @@ std::string download_source(const edi::ExperimentBase& experiment) {
 }
 
 // Everything a preparation or download checked an experiment's data against, and the project it ran for: the whole
-// saved link (source, digest, size, block table, member and file count) and the scan template's file. A result is
-// applied only to an experiment whose identity is still this, so nothing is read through a link other than the one
-// checked.
+// saved link (source, digest, size, block table, member and file count), the file it names in its entry, and the
+// scan's selection (template file, pattern and folder). A result is applied only to an experiment whose identity is
+// still this, so nothing is read through a link or a selection other than the one checked.
 std::string prepared_identity(const edi::Project& target, const edi::ExperimentBase& experiment) {
     const edi::online::DataLink link = edi::online::data_link(experiment);
     std::ostringstream out;
     out << static_cast<const void*>(&target) << '\x1f' << link.url << '\x1f' << link.collection_id << '\x1f'
         << link.digest << '\x1f' << link.bytes << '\x1f' << link.blocks_digest << '\x1f' << link.member << '\x1f'
-        << link.file_count << '\x1f' << target.sequential_fit.template_file;
+        << link.file_count << '\x1f' << experiment.data_file << '\x1f' << target.sequential_fit.template_file
+        << '\x1f' << target.sequential_fit.file_pattern << '\x1f' << target.sequential_fit.data_dir;
     return out.str();
 }
 
@@ -2641,8 +2642,14 @@ QString ProjectViewModel::collectionCacheFile(const edi::ExperimentBase& experim
 bool ProjectViewModel::fillCollectionData(std::size_t index, const QString& file) {
     if (index >= project_->experiments.size()) return false;
     if (project_->experiments[index]->data_member.empty()) return fill_from_file(*project_->experiments[index], file);
-    // An HDF5 series: the file is the series', and its template takes the template point.
-    project_->linked_series_file = file.toStdString();
+    // An HDF5 series: the file is the series' (read through a private link to the checked file), and its template takes
+    // the template point.
+    try {
+        project_->linked_series_file =
+            edi::online::verified_file_view(project_->experiments[index]->data_digest, file.toStdString());
+    } catch (const std::exception&) {
+        return false;
+    }
     project_->linked_series_serving = 0;  // read whole
     try {
         edi::prepare_hdf5_series(*project_);

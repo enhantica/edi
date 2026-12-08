@@ -811,6 +811,37 @@ std::string verified_view(const DataLink& link, const std::string& folder) {
     return view.string();
 }
 
+std::string verified_file_view(const std::string& digest, const std::string& path) {
+    const std::string wanted = lower(digest);
+    const fs::path views = fs::path(cache_root()) / "views";
+    std::error_code ec;
+    fs::create_directories(views, ec);
+    const auto stale = fs::file_time_type::clock::now() - std::chrono::hours(24);
+    for (fs::directory_iterator it(views, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code ignored;
+        if (it->path().filename().string().rfind(wanted + "-", 0) == 0 && fs::last_write_time(it->path(), ignored) < stale)
+            fs::remove_all(it->path(), ignored);
+    }
+    static std::atomic<std::uint64_t> made{0};
+    fs::path view;
+    do {
+        view = views / (wanted + "-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "-" +
+                        std::to_string(++made));
+    } while (fs::exists(view, ec));
+    fs::create_directories(view);
+    const fs::path to = view / fs::path(path).filename();
+    fs::create_hard_link(path, to, ec);
+    // A link is the verified file itself; a copy is checked as it would be on download.
+    if (ec) {
+        fs::copy_file(path, to);
+        if (file_sha256(to.string()) != wanted) {
+            fs::remove_all(view, ec);
+            throw std::invalid_argument(path + " does not match the SHA-256 checksum the project saved");
+        }
+    }
+    return to.string();
+}
+
 std::optional<std::string> listed_member_digest(const std::string& directory, const std::string& file) {
     const std::string root = cache_root();
     if (root.empty()) return std::nullopt;

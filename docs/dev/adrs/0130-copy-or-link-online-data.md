@@ -95,6 +95,12 @@ they are needed.
    the collection gives it; that address is looked up only when a block or the table must come from the host, so a
    series whose table and read blocks are kept reads offline.
 
+   What reads linked data reads a private view of what was checked, never the shared cache entry (amended
+   2026-12-08): a linked folder through a new folder of hard links to exactly the members its checked list names, each
+   checked as it is linked, and a series read whole through a hard link to its checked file (a copy, checked, where a
+   link cannot be made). An entry the cache later replaces or removes cannot reach a reader holding a view. Views of an
+   entry older than a day are removed when the next is made.
+
 6. **One cache for every interface.** The cache root is the folder the app's `QStandardPaths::CacheLocation` names,
    or `EDI_CACHE_DIR`; the command line and Python use the same folder. An entry is `data/<digest>/`, published only
    after its check, by rename, and checked again on every read: a file that no longer matches is deleted and fetched
