@@ -22,7 +22,7 @@ import pytest
 import yaml
 
 from tests.fixtures.e05_t1 import declarations, generate_joint_scan, wish_save
-from tests.fixtures.example_catalogue.current_selection import WISH_MODE_FIT
+from tests.fixtures.example_catalogue.current_selection import NEW_PROJECTS, WISH_MODE_FIT
 from tests.fixtures.metadata_transition.source_bytes import read_previous
 from tests.fixtures.project_save.agreement import rounded_model_reference
 from tests.fixtures.project_save.reference import (
@@ -36,7 +36,7 @@ from tests.fixtures.project_save.rounded_input import materialize as rounded_inp
 ROOT = Path(__file__).resolve().parents[3]
 CASES = json.loads((ROOT / 'tests/fixtures/e05_t1/cli.json').read_text())['cases']
 WISH_LEGACY_CASES = [case for case in CASES if case['id'] == WISH_MODE_FIT]
-OTHER_LEGACY_CASES = [case for case in CASES if case['id'] != WISH_MODE_FIT]
+OTHER_LEGACY_CASES = [case for case in CASES if case['id'] not in {WISH_MODE_FIT, *NEW_PROJECTS}]
 # Independent diffraction-lib selection, including fixed parameters and active profiles.
 MODEL_COUNTS = {
     row['id']: row['n_parameters']
@@ -219,13 +219,13 @@ def carried_codec_reference(source, control_path, case, reference):
 @pytest.mark.parametrize('case', CASES, ids=itemgetter('id'))
 def test_persisted_cli_projection_survives_load_and_save(case, tmp_path):
     source = tmp_path / 'source'
-    # The carried record describes the historical fit, independent of the current grid.
-    # A small joint model exercises both writes of the WISH record without the mode solve.
-    codec_case = case
-    if case['id'] == WISH_MODE_FIT:
-        codec_case = next(
-            row for row in CASES if row['id'] == 'pd-neut-tof_ncaf-wish-3bank_start-5'
-        )
+    # A small model keeps the scalar record roundtrip independent of the mode solve.
+    codec_inputs = {
+        WISH_MODE_FIT: 'pd-neut-tof_ncaf-wish-3bank_start-5',
+        **dict.fromkeys(NEW_PROJECTS, 'pd-neut-cwl_cosio-d20_start-1'),
+    }
+    codec_id = codec_inputs.get(case['id'], case['id'])
+    codec_case = next(row for row in CASES if row['id'] == codec_id)
     codec_copy(codec_case, source)
     analysis = source / 'analysis/analysis.edi'
     reference = projection(case)

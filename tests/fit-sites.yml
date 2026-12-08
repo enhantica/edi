@@ -36,6 +36,10 @@ sites:
     why: Owner 4cf15ae54 requires successive visible file edits and actual CLI fits of the declared tutorial catalogue.
     assertion_feed: Labelled regression pins and Python stage order; admission freezes canonical input bytes and the actual measured arrays.
     audit: 2026-11-09; exact registered file only, canonical .edi path set, unchanged measured coordinates, intensities and uncertainties after loading.
+  - file: tests/system/py/test_magnetic_iso_count_persistence.py
+    case: cosio-d20-s1
+    why: A measured window from the pinned CoSiO case exercises result publication with the independent ISO structure.
+    assertion_feed: The four explicit zero mode counts survive an actual fit and subsequent edits and saves.
   - file: tests/system/py/test_catalogue_descent.py
     case: lam7o3-p021
   - file: tests/system/py/test_c11_t43_sequential_surfaces.py

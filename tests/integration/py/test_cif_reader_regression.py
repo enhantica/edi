@@ -61,6 +61,12 @@ def test_main_reader_model_regression_pin_changes_only_published_parameter_state
     expected = shared_taurine.reader_values(
         original.relative_to(case.ROOT).as_posix(), expected, original.read_bytes()
     )
+    if row['path'] == 'tests/fixtures/e02_t2_ncaf_5bank/published_cod_1000236.cif':
+        symbol = '_atom_site_type_symbol'
+        assert expected[symbol] == ['Ca', 'Al', 'Na', 'F', 'F', 'F'], (
+            'COD 1000236 transition starts from the frozen neutral-element reader pin'
+        )
+        expected[symbol] = case.columns(original.read_text())[symbol]
     published = Path(row['path']).suffix.lower() == '.cif'
     assert set(actual) == set(expected), (
         'The regression pin retains exactly the declared saved model fields'
