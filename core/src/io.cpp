@@ -3610,6 +3610,36 @@ bool check_saved_parameter_name(Project& project, const std::string& name) {
     return false;
 }
 
+void refuse_held_mode_alias(const Project& project, const std::string& name, const std::string& alias,
+                            const std::string& where) {
+    constexpr std::string_view category = ".iso_magneticmode.";
+    constexpr std::string_view field = ".value";
+    const std::size_t at = name.find(category);
+    if (at == std::string::npos || !name.ends_with(field) || name.size() <= at + category.size() + field.size()) {
+        return;
+    }
+    const std::string_view prefix = std::string_view(name).substr(0, at);
+    const std::string id = name.substr(at + category.size(), name.size() - at - category.size() - field.size());
+    for (const auto& structure : project.structures) {
+        if (structure->magnetic->k_selection.admits != "listed") {
+            continue;
+        }
+        const std::string block = datablock_key(structure->name, "structure");
+        const std::string fit_prefix = project.structures.size() > 1 ? "structure." + block : "structure";
+        if (prefix != block && prefix != fit_prefix) {
+            continue;
+        }
+        const auto held = detail::held_magnetic_mode_ids(*structure);
+        if (std::ranges::find(held, id) != held.end()) {
+            throw DomainValidationError({Diagnostic{
+                "crysta.domain.selection_held_binding", Severity::Error, where,
+                "alias '" + alias + "' names mode " + id + " of structure '" + structure->name.value() +
+                    "', which its listed order parameters hold at 0 (selection_held_binding)",
+                {}, "crysta"}});
+        }
+    }
+}
+
 // A fit correlation's endpoint may name a parameter the project no longer has: the coefficient is history. Only the
 // spellings no current version writes are refused, as a numeric row or structure id is current.
 void refuse_older_correlation_name(const std::string& name) {
@@ -4905,14 +4935,8 @@ static Project load_project_folder(const std::string& directory, const WarningSi
                 ParameterAlias alias;
                 alias.id = loop_cell(*aliases, row, "_alias.id", analysis_file.string());
                 const std::string name = loop_cell(*aliases, row, "_alias.parameter_unique_name", analysis_file.string());
-                const bool resolved = check_saved_parameter_name(project, name);
-                // Held magnetic columns have no parameter slot.
-                if (!resolved && name.find(".iso_magneticmode.") != std::string::npos && name.ends_with(".value")) {
-                    throw DomainValidationError({Diagnostic{
-                        "crysta.domain.constraint_reference", Severity::Error, analysis_file.string(),
-                        "alias '" + alias.id.value() + "': '" + name +
-                            "' is not a refinable parameter of this project",
-                        {}, "crysta"}});
+                if (!check_saved_parameter_name(project, name)) {
+                    refuse_held_mode_alias(project, name, alias.id.value(), analysis_file.string());
                 }
                 alias.parameter_unique_name = name;
                 project.aliases.push_back(alias);

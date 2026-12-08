@@ -6610,6 +6610,10 @@ std::vector<crysta::KeptDeclaration> kept_iso_declarations_of(const std::string&
     return crysta::kept_iso_declarations_of(text);
 }
 
+std::vector<std::string> held_magnetic_mode_ids(const Structure& structure) {
+    return crysta::held_mode_ids(to_crysta_structure(structure));
+}
+
 // ADR-0016: crysta's identity table and representable-id domain, for the
 // loader (identity_bridge.hpp) — one decision for both products.
 const char* identity_category(const std::string& tag) {
