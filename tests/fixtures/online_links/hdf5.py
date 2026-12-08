@@ -9,6 +9,17 @@ ROOT = Path(__file__).resolve().parents[3]
 PROJECT_GROUP = '/entry/edi_project/'
 
 
+def committed_project_source(case):
+    folder = case / 'project'
+    archive = case / 'project.h5'
+    if archive.is_file():
+        assert not folder.exists(), f'{case.name} must keep its NeXus project as one file'
+        return archive
+    assert folder.is_dir(), f'{case.name} must retain its project folder or NeXus file'
+    assert not archive.exists(), f'{case.name} cannot have an invalid competing NeXus project'
+    return folder
+
+
 def h5dump(archive, *options):
     env = ROOT / '.pixi/envs/h5tools'
     tool = env / ('Library/bin/h5dump.exe' if os.name == 'nt' else 'bin/h5dump')
