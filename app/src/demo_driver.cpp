@@ -4419,6 +4419,24 @@ void DemoDriver::next_action() {
     const bool unsettled = unsettled_ms >= 0;
     if (action_ < step.actions.size()) {
         const QString& action = step.actions.at(action_);
+        // A dataset publication can temporarily cover or disable the next real button. Keep this delay
+        // inside the measured interval and issue the action only when the button can receive the press.
+        if (step.navigation != 0 && !navigation_item(action, true)) {
+            if (!navigation_wait_.isValid()) {
+                navigation_wait_.start();
+                if (ui_trace_on()) {
+                    const auto* button = navigation_item(action, false);
+                    EDI_UI_TRACE("navigation-wait", {{"name", step.trace}, {"present", button != nullptr},
+                                                     {"enabled", button && button->isEnabled()},
+                                                     {"shown", isItemShown(button)}});
+                }
+            }
+            if (navigation_wait_.elapsed() < kFrameWaitMs) {
+                QTimer::singleShot(20, this, &DemoDriver::next_action);
+                return;
+            }
+        }
+        if (step.navigation != 0) navigation_wait_.invalidate();
         ++action_;
         if (replay_) replay_begin_action(action);
         if (documentation_) documentation_actions_.append(QJsonObject{{"scene", step.image}, {"action", action}});
@@ -7321,12 +7339,13 @@ QQuickItem* DemoDriver::navigation_item(const QString& object_name, bool must_be
     if (!view) return nullptr;
     QPointer<QQuickItem>& item = held_items_[object_name];
     if (!item || !view->isAncestorOf(item)) item = findNamedItemUnder(view, object_name);
-    return item && isItemShown(item) && (!must_be_usable || item->isEnabled()) ? item.data() : nullptr;
+    if (!item || (must_be_usable && (!isItemShown(item) || !item->isEnabled()))) return nullptr;
+    return item.data();
 }
 
 bool DemoDriver::click(const QString& object_name) {
     const bool navigation = current_ < steps_.size() && steps_[current_].navigation != 0;
-    QQuickItem* item = navigation ? navigation_item(object_name, true) : find(object_name, true);
+    QQuickItem* item = navigation ? navigation_item(object_name, false) : find(object_name, true);
     const QRectF navigation_bounds = navigation ? visibleSceneRect(item) : QRectF();
     // A partly clipped navigation button can take a press inside the exposed part of its bounds.
     if (item == nullptr || !item->isVisible() || !item->isEnabled() ||
