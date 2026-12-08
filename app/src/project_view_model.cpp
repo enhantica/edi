@@ -2642,15 +2642,20 @@ QString ProjectViewModel::collectionCacheFile(const edi::ExperimentBase& experim
 bool ProjectViewModel::fillCollectionData(std::size_t index, const QString& file) {
     if (index >= project_->experiments.size()) return false;
     if (project_->experiments[index]->data_member.empty()) return fill_from_file(*project_->experiments[index], file);
-    // An HDF5 series: the file is the series' (read through a private link to the checked file), and its template takes
-    // the template point.
-    try {
-        project_->linked_series_file =
-            edi::online::verified_file_view(project_->experiments[index]->data_digest, file.toStdString());
-    } catch (const std::exception&) {
-        return false;
+    // An HDF5 series, and its template takes the template point. One served block by block keeps reading its sparse
+    // copy through this project's registration; one read whole reads a private link to the checked file.
+    if (!served_series_.empty() && file.toStdString() == served_series_) {
+        project_->linked_series_file = served_series_;
+        project_->linked_series_serving = edi::nexus::serving_id(serving_);
+    } else {
+        try {
+            project_->linked_series_file =
+                edi::online::verified_file_view(project_->experiments[index]->data_digest, file.toStdString());
+        } catch (const std::exception&) {
+            return false;
+        }
+        project_->linked_series_serving = 0;  // read whole
     }
-    project_->linked_series_serving = 0;  // read whole
     try {
         edi::prepare_hdf5_series(*project_);
     } catch (const std::exception&) {
