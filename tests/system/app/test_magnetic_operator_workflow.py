@@ -6,6 +6,36 @@ from tests.integration.app.native_actor import NativeActor
 
 CASES = sorted([
     'f_cubic_presets',
+    'fitted_parent_handoff:unchanged_native',
+    'fitted_parent_handoff:fitted_native',
+    'fitted_parent_handoff:fitted_magcif',
+    'first_arm_draft:find_k',
+    'first_arm_draft:structure_kind',
+    'first_arm_draft:tools',
+    'stored_parent_geometry:structure_kind_native',
+    'stored_parent_geometry:tools_native',
+    'stored_parent_geometry:structure_kind_magcif',
+    'stored_parent_geometry:tools_magcif',
+    'positional_parent_handoff:positional_start_edi_structure_kind',
+    'positional_parent_handoff:positional_start_edi_tools',
+    'positional_parent_handoff:positional_fitted_edi_structure_kind',
+    'positional_parent_handoff:positional_fitted_edi_tools',
+    'positional_parent_handoff:positional_fitted_mcif_structure_kind',
+    'positional_parent_handoff:positional_fitted_mcif_tools',
+    'custom_label_survives_graph:admitted',
+    'custom_label_survives_graph:refused',
+    'magcif_child_analysis:tools',
+    'magcif_child_analysis:structure_kind',
+    'magcif_child_analysis:honio3_tools',
+    'magcif_child_analysis:honio3_structure_kind',
+    'magnetic_parent_identity:false_only_tools',
+    'magnetic_parent_identity:false_only_structure_kind',
+    'magnetic_parent_identity:with_decoy_tools',
+    'magnetic_parent_identity:with_decoy_structure_kind',
+    'magnetic_parent_identity:different_orders_tools',
+    'magnetic_parent_identity:different_orders_structure_kind',
+    'magnetic_mode_support_round_trip:tools',
+    'magnetic_mode_support_round_trip:structure_kind',
     'rendered_bns_number_refusal',
     'rendered_bns_name_refusal',
     'equivalent_signed_rows_retain_derived_identity',
@@ -59,7 +89,20 @@ def test_magnetic_workflow_in_the_real_qt_application(case, tmp_path):
     # A native hang must not prevent the remaining workflows from running.
     selected = 'MagneticOperatorWorkflow::test_' + case
     # The third graph visits all filters, and Mn3O4 calculates two fresh projects.
-    timeout = 40 if case in {'third_graph', 'start_mn3o4_has_no_note'} else 20
+    timeout = {
+        # Two graph searches, a measured edit and a full project reopen.
+        'magnetic_mode_support_round_trip': 210,
+        'fitted_parent_handoff': 210,
+        'first_arm_draft': 150,
+        'positional_parent_handoff': 85,
+        'stored_parent_geometry': 130,
+        'find_k_table_analyse_add_stays_on_pattern': 75,
+        'custom_label_survives_graph': 55,
+        'magnetic_parent_identity': 55,
+        'magcif_child_analysis': 30,
+        'third_graph': 40,
+        'start_mn3o4_has_no_note': 40,
+    }.get(case.partition(':')[0], 20)
     actor = NativeActor(tmp_path, NATIVE_FILE, [selected], timeout=timeout)
     try:
         actor.run(selected)

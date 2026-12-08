@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-08T04:20:53Z
+# measured_utc = 2026-12-08T06:09:45Z
 #
-# Records joined from isolated magnetic desktop and native replay, and GitHub-hosted
-# Linux WISH Save replays 47984635760/1 and 47984357523/1.
+# Recorded from: existing bank and r110 isolated Python and desktop replay
+# Collected tests: 276206; with a reported duration: 94870
 # Module-scoped fixture costs recorded: 244
 #
 # Breaches are decided PER TIER against the table
@@ -189458,11 +189458,11 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_pnma.py::test_p
 UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_pnma.py::test_pnma_magnetic_squared_factors_match_independent_sum[0]
 0.000	tests/integration/py/test_magnetic_pnma.py::test_reference_files_have_committed_hashes
 0.020	tests/integration/py/test_magnetic_pnma.py::test_zero_moments_preserve_the_nuclear_pattern_bitwise
-0.290	tests/integration/py/test_magnetic_returned_files.py::test_edi_reads_published_gsas_moment_units_once[SrCo2Fe16O27.mcif-expected0]
-0.240	tests/integration/py/test_magnetic_returned_files.py::test_edi_reads_published_gsas_moment_units_once[SrCo2Fe16O27_Magnetic_0.cif-expected1]
-UNMEASURED:expected-product-red-at-r107	tests/integration/py/test_magnetic_returned_files.py::test_edi_relation_cannot_address_a_held_column
-UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_returned_files.py::test_partial_family_survives_two_edi_reloads_without_held_handles[mixed]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_returned_files.py::test_partial_family_survives_two_edi_reloads_without_held_handles[pure]
+0.030	tests/integration/py/test_magnetic_returned_files.py::test_edi_reads_published_gsas_moment_units_once[SrCo2Fe16O27.mcif-expected0]
+0.030	tests/integration/py/test_magnetic_returned_files.py::test_edi_reads_published_gsas_moment_units_once[SrCo2Fe16O27_Magnetic_0.cif-expected1]
+UNMEASURED:over-tier-bound-in-r110-python-replay	tests/integration/py/test_magnetic_returned_files.py::test_edi_relation_cannot_address_a_held_column
+UNMEASURED:over-tier-bound-in-r110-python-replay	tests/integration/py/test_magnetic_returned_files.py::test_partial_family_survives_two_edi_reloads_without_held_handles[mixed]
+UNMEASURED:over-tier-bound-in-r110-python-replay	tests/integration/py/test_magnetic_returned_files.py::test_partial_family_survives_two_edi_reloads_without_held_handles[pure]
 0.000	tests/integration/py/test_magnetic_returned_files.py::test_returned_inputs_keep_the_independent_capture_bytes
 0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_complete_operator_grammar_refuses[x+0junk-centering-factory]
 0.000	tests/integration/py/test_magnetic_review_boundaries.py::test_complete_operator_grammar_refuses[x+0junk-centering-project]
@@ -194682,7 +194682,7 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.p
 UNMEASURED:expected-product-red-at-r104	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[first_arm_draft:find_k]
 UNMEASURED:expected-product-red-at-r104	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[first_arm_draft:structure_kind]
 UNMEASURED:expected-product-red-at-r104	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[first_arm_draft:tools]
-UNMEASURED:written-magnetic-report-refused-at-r104	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[fitted_parent_handoff:fitted_magcif]
+UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[fitted_parent_handoff:fitted_magcif]
 UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[fitted_parent_handoff:fitted_native]
 UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[fitted_parent_handoff:unchanged_native]
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[half_graph]
@@ -194700,10 +194700,10 @@ UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_oper
 UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[magnetic_parent_identity:false_only_tools]
 UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[magnetic_parent_identity:with_decoy_structure_kind]
 UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[magnetic_parent_identity:with_decoy_tools]
-UNMEASURED:expected-product-red-at-r104	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[positional_parent_handoff:positional_fitted_edi_structure_kind]
-UNMEASURED:expected-product-red-at-r104	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[positional_parent_handoff:positional_fitted_edi_tools]
-UNMEASURED:expected-product-red-at-r104	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[positional_parent_handoff:positional_fitted_mcif_structure_kind]
-UNMEASURED:expected-product-red-at-r104	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[positional_parent_handoff:positional_fitted_mcif_tools]
+UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[positional_parent_handoff:positional_fitted_edi_structure_kind]
+UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[positional_parent_handoff:positional_fitted_edi_tools]
+UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[positional_parent_handoff:positional_fitted_mcif_structure_kind]
+UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[positional_parent_handoff:positional_fitted_mcif_tools]
 UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[positional_parent_handoff:positional_start_edi_structure_kind]
 UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[positional_parent_handoff:positional_start_edi_tools]
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[rendered_bns_name_refusal]
@@ -194717,10 +194717,10 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.p
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[start_mn3o4_has_no_note]
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[start_uniform_dilution_has_no_note]
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[start_unlinked_has_no_note]
-UNMEASURED:expected-product-red-at-r107	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[stored_parent_geometry:structure_kind_magcif]
-UNMEASURED:expected-product-red-at-r107	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[stored_parent_geometry:structure_kind_native]
-UNMEASURED:expected-product-red-at-r107	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[stored_parent_geometry:tools_magcif]
-UNMEASURED:expected-product-red-at-r107	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[stored_parent_geometry:tools_native]
+UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[stored_parent_geometry:structure_kind_magcif]
+UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[stored_parent_geometry:structure_kind_native]
+UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[stored_parent_geometry:tools_magcif]
+UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[stored_parent_geometry:tools_native]
 UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[structure_analysis_entry_keeps_k_in_popup]
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[texture_overflow_is_atomic]
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[third_graph]
