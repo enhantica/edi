@@ -229,9 +229,9 @@ QtObject {
 
     // Workflow pages (easydiffractionbeta Pages/*)
     readonly property real fieldSpacing: unit * 0.5           // a tag's padding
-    // A table cell's margin on each side: with the column spacing, two neighbouring columns' contents are one em apart
-    // whatever their alignment (T1).
-    readonly property real tableCellMargin: (EaStyle.Sizes.fontPixelSize - EaStyle.Sizes.tableColumnSpacing) / 2
+    // A table cell's margin on each side: with the column spacing, two neighbouring columns' contents are two thirds of
+    // an em apart whatever their alignment (T1; one em until the owner asked for narrower columns, 2026-12-08).
+    readonly property real tableCellMargin: (EaStyle.Sizes.fontPixelSize * 2 / 3 - EaStyle.Sizes.tableColumnSpacing) / 2
     readonly property real groupContentSpacing: unit          // between rows inside a group
     readonly property real indexColumnWidth: unit * 2.5       // a table's row-number column
     // A table's trailing row button: its glyph with a cell margin on both sides (T1, T3).
