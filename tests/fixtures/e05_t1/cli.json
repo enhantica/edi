@@ -51142,6 +51142,1003 @@
       "edi_sha": "a46cd50cd0e359b281eeb83266d6815d097a2ace",
       "crysta_build_commit": "27c5f51814764a6ab1371661bbe560abf578799e",
       "classification": "CLI wiring regression pin, not an independent physics oracle"
+    },
+    {
+      "id": "pd-xray-cwl_ceo2-round-robin",
+      "path": "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project",
+      "mode": "joint",
+      "minimizer": "crysta (auto)",
+      "inputs_sha256": {
+        "analysis/analysis.edi": "cdea477be41ba6b5e4ebf49dd7ef0f17601d2abd7290c0f070ed0b5bbb73f8f4",
+        "experiments/sample.edi": "90f9b715d33fd7acdd18de104f54bfeb790e05c0cb62c6a16b99ef5c9374d088",
+        "experiments/standard.edi": "796919e8bb0a801a486f83373f5d691ecb02639fc052ad2ccf6f77da9eb17634",
+        "project.edi": "79516b3e102c8c1c8b2714937b30069c0b4bd9eb5c65cfaea93a9c10d9761b56",
+        "structures/annealed.edi": "c64f5178ce0aa9c97aba60828805af53cf0b9df267d9c1588d0379f6d310880a",
+        "structures/broadened.edi": "75bd37e43bc9b7128ee564feb53a56aa9ea5e46770700f55d8a52523a704ec7c"
+      },
+      "record": {
+        "schema": "9",
+        "record": "fit",
+        "status": "done",
+        "mode": "joint",
+        "converged": "true",
+        "n_points_loaded": "26002",
+        "n_points_fitted": "26002",
+        "n_free": "14",
+        "iterations": "3",
+        "reduced_chi_square": "16.79263271",
+        "rwp": "0.1743117428",
+        "stopping_rule": "chi_square_change",
+        "stopping_value": "2.996225388e-08",
+        "last_shift_su": "0.01117429829",
+        "descent": "auto",
+        "fast_descent": "true",
+        "linear_snap": "false",
+        "guarded_linear_snap": "false",
+        "linear_snap_attempts": "0",
+        "linear_snap_rejections": "0",
+        "linear_snap_guard_residual_evaluations": "0",
+        "multistart_prune": "true",
+        "multistart_probes_started": "2",
+        "multistart_probes_pruned": "1",
+        "multistart_probe_iterations": "6",
+        "multistart_survivor": "fast_descent",
+        "unevaluable_trials": "0",
+        "terminal_unevaluable_trials": "0",
+        "nonfinite_trials": "0",
+        "terminal_nonfinite_trials": "0",
+        "bound_active_columns": "none",
+        "zero_jacobian_columns": "none",
+        "elapsed_ms": "395.277",
+        "bank.sample.n_points": "13001",
+        "bank.sample.rwp": "0.2034043805",
+        "bank.sample.chi_square": "300835.3339",
+        "bank.standard.n_points": "13001",
+        "bank.standard.rwp": "0.1382655931",
+        "bank.standard.chi_square": "135571.6049",
+        "iter.1.rwp": "0.1743121522",
+        "iter.1.reduced_chi_square": "16.79271158",
+        "iter.1.unevaluable_trials": "0",
+        "iter.1.elapsed_ms": "261.105",
+        "iter.2.rwp": "0.1743117454",
+        "iter.2.reduced_chi_square": "16.79263321",
+        "iter.2.unevaluable_trials": "0",
+        "iter.2.elapsed_ms": "291.757",
+        "iter.3.rwp": "0.1743117428",
+        "iter.3.reduced_chi_square": "16.79263271",
+        "iter.3.unevaluable_trials": "0",
+        "iter.3.elapsed_ms": "363.436",
+        "param.annealed.cell_length_a.value": "5.412527522",
+        "param.annealed.cell_length_a.uncertainty": "8.405343082e-06",
+        "param.standard.annealed.scale.value": "0.005161619905",
+        "param.standard.annealed.scale.uncertainty": "8.978445027e-06",
+        "param.standard.background[0].value": "91.86317712",
+        "param.standard.background[0].uncertainty": "0.4869714434",
+        "param.standard.background[1].value": "-3.719926583",
+        "param.standard.background[1].uncertainty": "0.8573621126",
+        "param.standard.background[2].value": "25.62351385",
+        "param.standard.background[2].uncertainty": "0.7509067201",
+        "param.standard.background[3].value": "-9.33594487",
+        "param.standard.background[3].uncertainty": "0.7167073136",
+        "param.standard.background[4].value": "0.4650261718",
+        "param.standard.background[4].uncertainty": "0.6022954072",
+        "param.standard.background[5].value": "-5.996097009",
+        "param.standard.background[5].uncertainty": "0.592217679",
+        "param.standard.broad_gauss_u.value": "0.0002212224106",
+        "param.standard.broad_gauss_u.uncertainty": "8.584970717e-05",
+        "param.standard.broad_gauss_v.value": "-0.001057337728",
+        "param.standard.broad_gauss_v.uncertainty": "0.0001579351266",
+        "param.standard.broad_gauss_w.value": "0.002107600493",
+        "param.standard.broad_gauss_w.uncertainty": "5.643766283e-05",
+        "param.standard.broad_lorentz_x.value": "0.03546913182",
+        "param.standard.broad_lorentz_x.uncertainty": "0.0007893154775",
+        "param.standard.broad_lorentz_y.value": "0.01332896557",
+        "param.standard.broad_lorentz_y.uncertainty": "0.0003822877681",
+        "param.standard.calib_twotheta_offset.value": "0.007749183805",
+        "param.standard.calib_twotheta_offset.uncertainty": "0.0001181587084",
+        "x-edi.correlations": "91"
+      },
+      "stderr": "",
+      "parameters": [
+        {
+          "value": 5.412527521911432,
+          "uncertainty": 8.405343081582071e-06,
+          "free": true
+        },
+        {
+          "value": 5.412527521911432,
+          "uncertainty": 8.405343081582071e-06,
+          "free": false
+        },
+        {
+          "value": 5.412527521911432,
+          "uncertainty": 8.405343081582071e-06,
+          "free": false
+        },
+        {
+          "value": 90.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 90.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 90.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 1.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.3,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.25,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.25,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.25,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 1.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.6,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 5.41293,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 5.41293,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 5.41293,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 90.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 90.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 90.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 1.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.3,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.25,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.25,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.25,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 1.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.6,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.03,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.1,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.004,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": -0.002,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.002,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.01,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.02,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 152.827,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 1.54056,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0166924,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.5,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 26.57,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 1.5444,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.5,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.00504711,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 121.867,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": -6.73583,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 37.4438,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": -13.1574,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 5.02916,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": -8.65123,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.00022122241063513018,
+          "uncertainty": 8.584970717289565e-05,
+          "free": true
+        },
+        {
+          "value": -0.0010573377282285417,
+          "uncertainty": 0.0001579351266094854,
+          "free": true
+        },
+        {
+          "value": 0.002107600492876374,
+          "uncertainty": 5.643766283356225e-05,
+          "free": true
+        },
+        {
+          "value": 0.03546913181946186,
+          "uncertainty": 0.0007893154775371155,
+          "free": true
+        },
+        {
+          "value": 0.013328965574992347,
+          "uncertainty": 0.0003822877680681285,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 152.827,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 1.54056,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0077491838050558134,
+          "uncertainty": 0.00011815870843916824,
+          "free": true
+        },
+        {
+          "value": 0.5,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 26.57,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 1.5444,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.5,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.005161619904696065,
+          "uncertainty": 8.978445026865712e-06,
+          "free": true
+        },
+        {
+          "value": 91.8631771215319,
+          "uncertainty": 0.4869714433553444,
+          "free": true
+        },
+        {
+          "value": -3.719926582959341,
+          "uncertainty": 0.8573621125759401,
+          "free": true
+        },
+        {
+          "value": 25.62351384674842,
+          "uncertainty": 0.7509067200617286,
+          "free": true
+        },
+        {
+          "value": -9.335944869627012,
+          "uncertainty": 0.7167073136370122,
+          "free": true
+        },
+        {
+          "value": 0.46502617178428807,
+          "uncertainty": 0.6022954071846379,
+          "free": true
+        },
+        {
+          "value": -5.996097009273209,
+          "uncertainty": 0.5922176789525924,
+          "free": true
+        }
+      ],
+      "edi_sha": "960efac7db06aad6c2d244afa868c1e464d4e549",
+      "crysta_build_commit": "562af67805078d0aa02e2b00c65747af9a002a80",
+      "classification": "CLI wiring regression pin, not an independent physics oracle"
+    },
+    {
+      "id": "pd-xray-cwl_ceo2-round-robin_sample",
+      "path": "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project",
+      "mode": "single",
+      "minimizer": "crysta (auto)",
+      "inputs_sha256": {
+        "analysis/analysis.edi": "9a95bbed9e75c1a9984f6b36631d74ae300c348bcaf418b9e1e5c806f68877e9",
+        "analysis/results.csv": "752942975729d4123c9a1fe8e1daa4ac15b892c7ba18f31c2614b4f2fdf7d6ea",
+        "analysis/results_experiments.csv": "9d7495eddb8bb8cc3b7d3f98d46b4a373f69685811e239ae68b33f8bbaf7c430",
+        "experiments/sample.edi": "3aeb97a9048ea2d3bad6b03aaf6de9f4c77d89b017265f9e5583b2f3aa7ce589",
+        "project.edi": "03433efd7dbadc83ac517270a41da8ea33181501460812699847766b26471647",
+        "structures/broadened.edi": "a44addf0bfa1efab8ac816288db55102dde8349c03a833c0dd27635517a58132"
+      },
+      "record": {
+        "schema": "9",
+        "record": "fit",
+        "status": "done",
+        "mode": "single",
+        "converged": "true",
+        "n_points_loaded": "13001",
+        "n_points_fitted": "13001",
+        "n_free": "11",
+        "iterations": "3",
+        "reduced_chi_square": "8.338345265",
+        "rwp": "0.1220507331",
+        "stopping_rule": "chi_square_change",
+        "stopping_value": "1.210726633e-07",
+        "last_shift_su": "0.03589803341",
+        "descent": "auto",
+        "fast_descent": "true",
+        "linear_snap": "false",
+        "guarded_linear_snap": "false",
+        "linear_snap_attempts": "0",
+        "linear_snap_rejections": "0",
+        "linear_snap_guard_residual_evaluations": "0",
+        "multistart_prune": "true",
+        "multistart_probes_started": "2",
+        "multistart_probes_pruned": "1",
+        "multistart_probe_iterations": "6",
+        "multistart_survivor": "fast_descent",
+        "unevaluable_trials": "0",
+        "terminal_unevaluable_trials": "0",
+        "nonfinite_trials": "0",
+        "terminal_nonfinite_trials": "0",
+        "bound_active_columns": "none",
+        "zero_jacobian_columns": "none",
+        "elapsed_ms": "203.783",
+        "iter.1.rwp": "0.1220516588",
+        "iter.1.reduced_chi_square": "8.338471761",
+        "iter.1.unevaluable_trials": "0",
+        "iter.1.elapsed_ms": "131.756",
+        "iter.2.rwp": "0.1220507404",
+        "iter.2.reduced_chi_square": "8.338346274",
+        "iter.2.unevaluable_trials": "0",
+        "iter.2.elapsed_ms": "151.986",
+        "iter.3.rwp": "0.1220507331",
+        "iter.3.reduced_chi_square": "8.338345265",
+        "iter.3.unevaluable_trials": "0",
+        "iter.3.elapsed_ms": "183.239",
+        "param.background[0].value": "121.867338",
+        "param.background[0].uncertainty": "0.4704967904",
+        "param.background[1].value": "-6.735834904",
+        "param.background[1].uncertainty": "0.7587310322",
+        "param.background[2].value": "37.44377025",
+        "param.background[2].uncertainty": "0.6631668092",
+        "param.background[3].value": "-13.15738456",
+        "param.background[3].uncertainty": "0.624026887",
+        "param.background[4].value": "5.029163371",
+        "param.background[4].uncertainty": "0.5365750177",
+        "param.background[5].value": "-8.651232051",
+        "param.background[5].uncertainty": "0.5264905421",
+        "param.broad_gauss_size.value": "0.04178070951",
+        "param.broad_gauss_size.uncertainty": "0.0006004186104",
+        "param.broad_lorentz_size.value": "0.1502228519",
+        "param.broad_lorentz_size.uncertainty": "0.0009029234727",
+        "param.calib_twotheta_offset.value": "0.01669241834",
+        "param.calib_twotheta_offset.uncertainty": "0.0004968317493",
+        "param.cell_length_a.value": "5.412927614",
+        "param.cell_length_a.uncertainty": "4.40428758e-05",
+        "param.scale.value": "0.005047109875",
+        "param.scale.uncertainty": "6.886113408e-06",
+        "x-edi.correlations": "55"
+      },
+      "stderr": "",
+      "parameters": [
+        {
+          "value": 5.4129276143889635,
+          "uncertainty": 4.404287579583382e-05,
+          "free": true
+        },
+        {
+          "value": 5.4129276143889635,
+          "uncertainty": 4.404287579583382e-05,
+          "free": false
+        },
+        {
+          "value": 5.4129276143889635,
+          "uncertainty": 4.404287579583382e-05,
+          "free": false
+        },
+        {
+          "value": 90.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 90.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 90.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 1.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.3,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.25,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.25,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.25,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 1.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.6,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.04178070951471498,
+          "uncertainty": 0.0006004186103878288,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.15022285188720735,
+          "uncertainty": 0.0009029234726824802,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.000221222,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": -0.00105734,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0021076,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0354691,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.013329,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 152.827,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 1.54056,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0166924183369564,
+          "uncertainty": 0.0004968317493355783,
+          "free": true
+        },
+        {
+          "value": 0.5,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 26.57,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 1.5444,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.5,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0050471098751906475,
+          "uncertainty": 6.886113407625658e-06,
+          "free": true
+        },
+        {
+          "value": 121.86733801479336,
+          "uncertainty": 0.4704967904207835,
+          "free": true
+        },
+        {
+          "value": -6.7358349041773575,
+          "uncertainty": 0.7587310322340534,
+          "free": true
+        },
+        {
+          "value": 37.44377025344834,
+          "uncertainty": 0.6631668092483518,
+          "free": true
+        },
+        {
+          "value": -13.157384558553229,
+          "uncertainty": 0.6240268869647871,
+          "free": true
+        },
+        {
+          "value": 5.029163370759733,
+          "uncertainty": 0.5365750177275375,
+          "free": true
+        },
+        {
+          "value": -8.651232050866811,
+          "uncertainty": 0.5264905421109408,
+          "free": true
+        }
+      ],
+      "edi_sha": "960efac7db06aad6c2d244afa868c1e464d4e549",
+      "crysta_build_commit": "562af67805078d0aa02e2b00c65747af9a002a80",
+      "classification": "CLI wiring regression pin, not an independent physics oracle"
     }
   ],
   "catalogue_identity_aliases": {
