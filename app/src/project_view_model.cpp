@@ -652,6 +652,7 @@ ProjectViewModel::~ProjectViewModel() {
     pending_load_.reset();
     serving_.reset();
     edi::online::hold_cache_entries(this, {});
+    edi_app::web_data_cache::hold(edi::online::held_cache_digests());  // other tabs may clear what this one held
     // No delivery after this: the fit and the preview first, then the worker, which waits for the job in flight.
     if (fit_ != nullptr) {
         fit_->close();
@@ -2839,17 +2840,7 @@ void ProjectViewModel::prepareLinkedData(const std::function<void(const QString&
     // (each whole and checked again by the core as any cached file is), and what the preparation leaves in the cache
     // is kept for the next load.
     holdCacheEntries();
-    const edi::Project& target = scan_template_ ? *scan_template_ : *project_;
-    std::vector<edi_app::web_data_cache::Wanted> wanted;
-    for (const auto& experiment : target.experiments) {
-        // A linked file or folder (a scan's), from a collection or a web address.
-        if (experiment->data_digest.empty() || (experiment->collection_id.empty() && experiment->data_url.empty())) continue;
-        edi_app::web_data_cache::Wanted each{edi::online::data_link(*experiment).digest, {}};
-        const bool folder = experiment->data_file_count && *experiment->data_file_count > 1;
-        if (const auto* bragg = dynamic_cast<const edi::BraggPdExperiment*>(experiment.get()); bragg && !folder)
-            each.names.push_back(edi::online::linked_cache_name(*bragg));
-        wanted.push_back(std::move(each));
-    }
+    const std::vector<edi_app::web_data_cache::Wanted> wanted = linkedCacheEntries();
     const QPointer<ProjectViewModel> self(this);
     const auto kept = [self, done](const QString& error, bool filled) {
         if (self && !self->retired_ && error.isEmpty()) self->keepCacheEntries();
@@ -2866,9 +2857,24 @@ void ProjectViewModel::prepareLinkedData(const std::function<void(const QString&
 #endif
 }
 
+std::vector<edi_app::web_data_cache::Wanted> ProjectViewModel::linkedCacheEntries() const {
+    const edi::Project& target = scan_template_ ? *scan_template_ : *project_;
+    std::vector<edi_app::web_data_cache::Wanted> wanted;
+    for (const auto& experiment : target.experiments) {
+        // A linked file or folder (a scan's), from a collection or a web address, as its link names it.
+        if (experiment->data_digest.empty() || (experiment->collection_id.empty() && experiment->data_url.empty())) continue;
+        const edi::online::DataLink link = edi::online::data_link(*experiment);
+        edi_app::web_data_cache::Wanted each{link.digest, {}, link.several(), link.blocks_digest};
+        if (const auto* bragg = dynamic_cast<const edi::BraggPdExperiment*>(experiment.get()); bragg && !each.folder)
+            each.names.push_back(edi::online::linked_cache_name(*bragg));
+        wanted.push_back(std::move(each));
+    }
+    return wanted;
+}
+
 void ProjectViewModel::keepCacheEntries() {
     const QPointer<ProjectViewModel> self(this);
-    edi_app::web_data_cache::publish(edi::online::held_cache_digests(), [self](const QStringList& messages) {
+    edi_app::web_data_cache::publish(linkedCacheEntries(), [self](const QStringList& messages) {
         if (!self || self->retired_) return;
         for (const QString& text : messages) emit self->message(text);
     });
