@@ -27,6 +27,7 @@
 #include "edi/project_import.hpp"
 #include "edi/project_archive.hpp"
 #include "edi/selectors.hpp"
+#include "edi/structure_scene.hpp"
 #include "edi/symmetry.hpp"
 #include "identity_bridge.hpp"
 #include "import_symmetry.hpp"
@@ -3451,7 +3452,7 @@ void classic_magnetic_overlay(const PCR& pcr, Project& project, Pattern& pattern
         const auto& values = item.values;
         const auto& codes = item.codes;
         const auto match = [&](const auto& site) {
-            return site->type_symbol.value() == item.type.element &&
+            return element_of(site->type_symbol.value()) == item.type.element &&
                 std::abs(std::remainder(site->fract_x.value.get() - values[2], 1.)) < 1.e-5 &&
                 std::abs(std::remainder(site->fract_y.value.get() - values[3], 1.)) < 1.e-5 &&
                 std::abs(std::remainder(site->fract_z.value.get() - values[4], 1.)) < 1.e-5;
