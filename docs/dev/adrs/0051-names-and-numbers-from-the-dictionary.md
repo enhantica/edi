@@ -46,7 +46,8 @@ value as the file and the Text tab spell it (2026-10-24).
    1. An input field, an editable cell, the slider and the Analysis table show the value exactly as a project save
       writes it under the project's s.u. rule, the s.u. in its own column, so they read as the Text tab does, exactly
       where the save writes a value exactly (crysta's save spelling), and a cell too narrow for the token shows the
-      token's own digits in scientific notation. A field left as it was writes nothing.
+      token's own digits in scientific notation. When editing a mode amplitude, the field starts with the stored
+      coefficient at round-trip precision. A field left as it was writes nothing.
    2. A read-only table, a readout, the report and the CLI show a value the space group fixes as its exact fraction, a
       value with an s.u. as `value(su)` by the project's rule, and any other value in its item's display format. The
       report and its CIF always use the IUCr rule. The report's labels and units, the CLI's Rwp and χ², the chart's

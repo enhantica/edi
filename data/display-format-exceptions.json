@@ -776,11 +776,6 @@
    "file": "app/qml/Pages/Structure/MagneticSubgroupGraph.qml",
    "literal": "type",
    "reason": "the word before a magnetic group's type (I to IV) on its card, not an item label"
-  },
-  {
-   "file": "app/qml/Pages/Structure/SymmetryModesGroup.qml",
-   "literal": "magnetic",
-   "reason": "the mode's type column, ISODISTORT's kind of mode, not the structure-type option"
   }
  ]
 }

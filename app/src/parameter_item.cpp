@@ -170,8 +170,7 @@ void ParameterItem::refreshFileText() {
         const bool mode_amplitude = category_.startsWith(QLatin1String("iso_")) &&
                                     category_.endsWith(QLatin1String("mode"));
         // A mode editor starts at the stored coefficient, even when its file spelling rounds to fewer digits.
-        edit = mode_amplitude ? QString::number(number, 'g', std::numeric_limits<double>::max_digits10)
-                              : QString::fromStdString(text.value);
+        edit = QString::fromStdString(mode_amplitude ? edi::edit_text(number) : text.value);
         if (uncertainty.has_value() && *uncertainty != 0.0 && std::isfinite(*uncertainty)) {
             const auto [shown, shown_su] = edi::table_value_su(number, text.value, text.su, true);
             value = QString::fromStdString(shown);

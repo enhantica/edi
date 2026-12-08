@@ -485,6 +485,11 @@ std::string display_text(std::string_view uid, double value, std::string_view va
     return crysta::format_display(value, format_of(found, variant));
 }
 
+std::string edit_text(double value) {
+    return crysta::format_display(value, {crysta::DisplayFormat::Kind::Significant,
+                                         std::numeric_limits<double>::max_digits10});
+}
+
 std::string shown_text(std::string_view uid, double value, std::string_view variant, bool display) {
     const crysta::DisplayFormat format = format_of(item(uid), variant);
     const std::string text = crysta::format_display(value, format);
