@@ -1,0 +1,47 @@
+name: Measure WISH Save witnesses
+on:
+  push:
+    branches: [fix-wish-hosted]
+    paths: [.github/workflows/replay-wish-witnesses.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  witnesses:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-pixi
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47971552627
+          name: edi-native-linux-64
+          path: build/replay-native
+      - name: Authenticate unchanged native inputs and the linked SDK
+        run: |
+          set -euo pipefail
+          source_sha="$(jq -er 'select(.run_id == "47971552627") | .source_sha' build/replay-native/edi-native.json)"
+          test "$source_sha" = 13d3d1bf032a0b797ec8090a93a8070c482bc2b7
+          git diff --exit-code "$source_sha" HEAD -- CMakeLists.txt cmake core cli lib data pixi.toml pixi.lock pyproject.toml docs/user/cli
+          sdk_sha="$(jq -er '.crysta_linked_sha' build/replay-native/edi-native.json)"
+          test "$sdk_sha" = "$(pixi run --skip-deps python -c 'import os; print(os.environ["CRYSTA_COMMIT"])')"
+          sha="$(jq -er '.sha256' build/replay-native/edi-native.json)"
+          printf '%s  %s\n' "$sha" build/replay-native/edi-native.tar | sha256sum -c
+          tar xf build/replay-native/edi-native.tar build/ci/.crysta-linked-sha build/ci/python/edi/_edi.cpython-314-x86_64-linux-gnu.so
+          test "$sdk_sha" = "$(cat build/ci/.crysta-linked-sha)"
+      - name: Measure both Save boundaries
+        env:
+          OMP_NUM_THREADS: '4'
+          EDI_FIXTURE_COST_LOG: ${{ runner.temp }}/wish-fixture-costs.json
+        run: |
+          set -euo pipefail
+          export PYTHONPATH="$PWD/lib:$PWD:$PWD/tools/checks"
+          export LD_LIBRARY_PATH="$PWD/.pixi/envs/default/lib"
+          pixi run --skip-deps python -m pytest -o addopts= -vv --tb=line --durations=0 -p fixture_costs \
+            'tests/integration/py/test_e05_t1_fit_result.py::test_persisted_cli_projection_survives_load_and_save[pd-neut-tof_ho2bacuo5-wish]' \
+            'tests/system/py/test_wish_legacy_save.py::test_legacy_project_without_fit_result_keeps_model_state[pd-neut-tof_ho2bacuo5-wish]'
+          printf 'WISH_RUNTIME %s\n' "$(jq -c . "$EDI_FIXTURE_COST_LOG")"
