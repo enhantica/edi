@@ -1254,8 +1254,6 @@ void validate_known_tags(const Block& block, const std::string& where) {
     }
 }
 
-constexpr char kModeFamiliesKey[] = "_edi_structure.mode_families";
-
 // ---- structure / experiment / analysis loaders ----------------------------------------------------
 
 // A superspace name belongs to an incommensurate structure, which neither edi nor crysta reads: refused by name, by
@@ -1303,7 +1301,7 @@ Structure structure_from_block(const Block& block, const std::string& where,
     for (const Loop& loop : block.loops) {
         for (const std::string& tag : loop.tags) {
             const std::string category = detail::one_row_category(tag);
-            if (tag == kModeFamiliesKey || tag == detail::kModeReferenceKey || category == "_cell" || category == "_space_group" ||
+            if (tag == detail::kModeFamiliesKey || tag == detail::kModeReferenceKey || category == "_cell" || category == "_space_group" ||
                 category == "_geom" || category == "_structure" || tag.starts_with("_edi_cell.")) {
                 fail_schema(where, "scalar-item-in-loop", tag + " is a scalar item, not a loop column");
             }
@@ -1356,7 +1354,7 @@ Structure structure_from_block(const Block& block, const std::string& where,
     read_into(structure.cell.angle_gamma,
               parse_parameter(cell_value(block, spec::cell_angle_gamma.edi_names[0], where), where),
               where);
-    const auto* families = block.find(kModeFamiliesKey);
+    const auto* families = block.find(detail::kModeFamiliesKey);
     for (const char* tag : kCellTargetUncertainties) {
         if (block.find(tag)) structure.fixed_target_uncertainty_companions.emplace(tag);
     }
@@ -1365,7 +1363,7 @@ Structure structure_from_block(const Block& block, const std::string& where,
     }
     const bool optional_target_uncertainties =
         block.find(detail::kModeReferenceKey) ||
-        (families && !block.bare_markers.contains(kModeFamiliesKey)) ||
+        (families && !block.bare_markers.contains(detail::kModeFamiliesKey)) ||
         !structure.fixed_target_uncertainty_companions.empty();
     const auto axes = structure.cell.parameters();
     for (std::size_t k = 0; k < axes.size(); ++k) {
@@ -1573,12 +1571,12 @@ Structure structure_from_block(const Block& block, const std::string& where,
     }
     // A displacive, occupancy or strain family in the `_iso_` text gives the structure its amplitude rows.
     try {
-        const auto* selection = block.find(kModeFamiliesKey);
+        const auto* selection = block.find(detail::kModeFamiliesKey);
         if (selection || block.find(detail::kModeReferenceKey)) {
             std::vector<std::string> listed;
             if (!selection) {
                 listed = detail::infer_mode_families(structure);
-            } else if (!(*selection == "." && block.bare_markers.contains(kModeFamiliesKey))) {
+            } else if (!(*selection == "." && block.bare_markers.contains(detail::kModeFamiliesKey))) {
                 std::istringstream input(*selection);
                 for (std::string token; input >> token;) listed.push_back(std::move(token));
             }
@@ -1621,7 +1619,7 @@ Structure structure_from_block(const Block& block, const std::string& where,
             if (edit) detail::suspend_text_mode_families(structure, edit->live, edit->saved, structure.mode_families);
         }
     } catch (const std::invalid_argument& error) {
-        fail_schema(where, "mode-family-refused", std::string(kModeFamiliesKey) + ": " + error.what());
+        fail_schema(where, "mode-family-refused", std::string(detail::kModeFamiliesKey) + ": " + error.what());
     }
 
     // The optional declared scattering-length map (`Structure.scattering_lengths_fm`). Absent
@@ -3373,8 +3371,8 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
 // files and the Python factories all parse through this one boundary, so an experiment naming more than one source
 // for its data is refused whichever way it arrives (crysta's linked-data ADR).
 BraggPdExperiment experiment_from_block(const Block& block, const std::string& where, bool embedded_only = false) {
-    if (block.find(kModeFamiliesKey) || block.loop_with(kModeFamiliesKey)) {
-        fail_schema(where, "structure-metadata-in-experiment", std::string(kModeFamiliesKey) + " belongs to a structure");
+    if (block.find(detail::kModeFamiliesKey) || block.loop_with(detail::kModeFamiliesKey)) {
+        fail_schema(where, "structure-metadata-in-experiment", std::string(detail::kModeFamiliesKey) + " belongs to a structure");
     }
     BraggPdExperiment experiment = parse_experiment_block(block, where, embedded_only);
     if (const std::string ambiguous = ambiguous_data_source(experiment); !ambiguous.empty())
@@ -3790,18 +3788,6 @@ void refuse_older_correlation_name(const std::string& name) {
 }
 
 }  // namespace
-
-crysta::KeptDeclaration detail::saved_mode_families(const Structure& structure) {
-    if (structure.mode_families.empty()) return {{kModeFamiliesKey}, {{"."}}, false};
-    std::string text = structure.mode_families.front();
-    for (std::size_t n = 1; n < structure.mode_families.size(); ++n) {
-        text += ' ';
-        text += structure.mode_families[n];
-    }
-    if (structure.mode_families.size() > 1) text = "'" + text + "'";
-    return {{kModeFamiliesKey}, {{std::move(text)}}, false};
-}
-
 
 detail::ParameterRenames detail::parameter_renames(const Project& project, const char* kind, const ItemKey& key,
                                                    const std::string& to) {

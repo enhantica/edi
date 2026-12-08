@@ -353,6 +353,17 @@ crysta::CellFreedom structure_freedom(const Structure& s, const crysta::SpaceGro
                : crysta::cell_freedom(space_group);
 }
 
+crysta::KeptDeclaration saved_mode_families(const Structure& structure) {
+    if (structure.mode_families.empty()) return {{detail::kModeFamiliesKey}, {{"."}}, false};
+    std::string text = structure.mode_families.front();
+    for (std::size_t n = 1; n < structure.mode_families.size(); ++n) {
+        text += ' ';
+        text += structure.mode_families[n];
+    }
+    if (structure.mode_families.size() > 1) text = "'" + text + "'";
+    return {{detail::kModeFamiliesKey}, {{std::move(text)}}, false};
+}
+
 bool distortion_declaration(const crysta::KeptDeclaration& declaration, std::string_view family);
 bool magnetic_family_declaration(const crysta::KeptDeclaration& declaration);
 
@@ -419,7 +430,7 @@ crysta::Structure to_crysta_structure(const Structure& s, bool type_mode_family 
                                  };
                                  if (!infer_families &&
                                      (!s.mode_families.empty() || std::ranges::any_of(built.kept_iso.get(), kept_mode))) {
-                                     built.kept_iso.modify([&s](auto& kept) { kept.push_back(detail::saved_mode_families(s)); });
+                                     built.kept_iso.modify([&s](auto& kept) { kept.push_back(saved_mode_families(s)); });
                                  }
                                  // How its intensities are calculated (edi ADR-0114), so crysta's
                                  // writer saves a method that is not Rietveld and no other.
@@ -2899,7 +2910,7 @@ void set_structure_mode_families(Structure& s, const std::vector<std::string>& f
         const auto reference_change = reference == references.end() ? crysta::ModeReferenceChange::Basis
             : crysta::compare_mode_reference(built, family.native, reference->second);
         if (reference != references.end()) {
-            const auto selection = detail::saved_mode_families(trial);
+            const auto selection = saved_mode_families(trial);
             built.kept_iso.modify([&](auto& kept) {
                 std::erase_if(kept, [&](const auto& item) { return item.names == selection.names; });
                 kept.push_back(selection);

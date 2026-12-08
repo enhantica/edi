@@ -21,6 +21,7 @@ struct Structure;
 
 namespace edi::detail {
 
+inline constexpr char kModeFamiliesKey[] = "_edi_structure.mode_families";
 inline constexpr char kModeReferenceKey[] = "_edi_structure.mode_reference";
 
 // Remove fit relations that name coordinates replaced by a mode conversion.
@@ -37,7 +38,6 @@ std::vector<std::string> infer_mode_families(const Structure& structure);
 void suspend_text_mode_families(Structure& incoming, const Structure& live, const Structure& saved,
                                const std::vector<std::string>& listed);
 ModeFamilyRead restore_mode_families(Structure& structure, const std::vector<std::string>& listed);
-crysta::KeptDeclaration saved_mode_families(const Structure& structure);
 
 
 // Whether a lone token is crysta's unknown or inapplicable marker (`?`, `.`) and not a literal; throws
