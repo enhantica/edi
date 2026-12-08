@@ -618,7 +618,7 @@ TestCase {
         compare(Session.project.currentStructure.text.text, original, "Refused Text leaves the archival structure and family metadata intact");
     }
 
-    function test_u_text_family_inverse_retains_signed_amplitude() {
+    function textInverseFixture() {
         openInput("parent-record");
         applyFamilies(["occ", "strain"]);
         const item = /^(_edi_structure\.mode_families)[ \t]+.*$/mi;
@@ -627,12 +627,20 @@ TestCase {
         verify(occurrence(), "The independent parent supplies the named occupancy coefficient");
         occurrence().parameter.value = signed;
         tryCompare(occurrence().parameter, "value", signed, 2000, "The active occupancy coefficient accepts the signed edit");
+        return {item, occurrence, signed};
+    }
+
+    function test_u_text_family_inverse_retains_signed_amplitude() {
+        const {item, occurrence, signed} = textInverseFixture();
         const edited = Session.project.currentStructure.text;
         compare(Session.project.applyText(edited.file, edited.text.replace(item, "$1 strain")), "", "Text suspends only occupancy on the unchanged authored reference");
         checkFamilyTables(["strain"]);
         applyFamilies(["occ", "strain"]);
         fuzzyCompare(occurrence().parameter.value, signed, 1e-10, "The live selector resumes the signed coefficient after Text suspension");
+    }
 
+    function test_v_text_resumes_held_reference_with_one_undo() {
+        const {item, occurrence, signed} = textInverseFixture();
         applyFamilies(["strain"]);
         const held = Session.project.currentStructure.text;
         verify(held.text.includes("_edi_structure.mode_reference"), "The suspended file carries its authored reference signature");
