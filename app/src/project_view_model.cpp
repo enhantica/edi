@@ -155,17 +155,18 @@ void ExperimentListModel::setExperiments(const QList<ExperimentViewModel*>& expe
         // Its last fit's reliability follows its name and file on the selector's line (Rwp and χ²).
         const std::string reliability = fitted ? edi::reliability_text(project, static_cast<std::size_t>(i)) : std::string();
         const auto saved = file_of.find(static_cast<std::size_t>(i));
+        // Data held in the project are in the experiment's own file, which the selector line names too.
+        const QString file = saved == file_of.end() ? experiment->name() + QStringLiteral(".edi")
+                                                    : QString::fromStdString(saved->second) + QStringLiteral(".edi");
         QString label = saved == file_of.end() ? block_label(experiment->name(), QStringLiteral("experiment"))
-                                               : experiment->name() + QStringLiteral(" · ") +
-                                                     QString::fromStdString(saved->second) + QStringLiteral(".edi");
+                                               : experiment->name() + QStringLiteral(" · ") + file;
         if (!reliability.empty()) {
             label += QStringLiteral(" · ") + QString::fromStdString(reliability);
         }
         rows.append({experiment,
                      {experiment->name(), label,
                       QVariant::fromValue<QObject*>(experiment), experiment->fitOutcome(),
-                      experiment->dataFile().isEmpty() ? experiment->name() + QStringLiteral(".edi")
-                                                       : experiment->dataFile(),
+                      experiment->dataFile().isEmpty() ? file : experiment->dataFile(),
                       QStringList(), false, i}});
     }
     setTableRows(rows);
