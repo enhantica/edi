@@ -506,9 +506,18 @@ Reply read_local(const std::string& url, std::uint64_t limit) {
         return {false, {}, path + " is larger than the " + std::to_string(limit) + " bytes expected", false};
     std::ifstream in(path, std::ios::binary);
     if (!in) return {false, {}, path + " cannot be read", false};
-    std::ostringstream text;
-    text << in.rdbuf();
-    return {true, std::move(text).str(), {}, false};
+    // Read to the limit and one byte past it, never to the end: the file can grow after its size was taken.
+    std::string bytes;
+    char chunk[1 << 16];
+    while (in && bytes.size() <= limit) {
+        const std::uint64_t room = limit + 1 - bytes.size();
+        in.read(chunk, static_cast<std::streamsize>(std::min<std::uint64_t>(sizeof chunk, room)));
+        bytes.append(chunk, static_cast<std::size_t>(in.gcount()));
+    }
+    if (in.bad()) return {false, {}, path + " cannot be read", false};
+    if (bytes.size() > limit)
+        return {false, {}, path + " is larger than the " + std::to_string(limit) + " bytes expected", false};
+    return {true, std::move(bytes), {}, false};
 }
 
 std::string read_through(FileRead read, const Transport& transport, std::string* served) {

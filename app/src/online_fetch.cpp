@@ -41,6 +41,7 @@ bool unreachable_error(QNetworkReply::NetworkError error, int status) {
 
 // An error page is kept only this far: its status decides the answer.
 constexpr qint64 kErrorBytes = 64 * 1024;
+constexpr qint64 kChunkBytes = 1 << 20;  // what one read takes from a reply, and what Qt may hold before it
 
 // The caller's bound as Qt counts bytes, and in the browser never past its full-read bound (edi ADR-0110).
 qint64 bounded(std::uint64_t limit) {
@@ -95,20 +96,25 @@ edi::online::FileReply download_to_file(const std::string& url, const std::strin
         request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
         request.setTransferTimeout(60000);  // only a transfer that stalls for a minute fails
         const std::unique_ptr<QNetworkReply> reply(manager.get(request));
+        reply->setReadBufferSize(kChunkBytes);  // Qt holds at most this much before it is drained
         qint64 error_page = 0;
         bool cut = false;
         const auto drain = [&] {
             const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
             if (!success(status)) {
                 // An error page is read and dropped, never past its first part: its status decides the answer.
-                error_page += reply->readAll().size();
+                error_page += reply->read(kErrorBytes + 1 - std::min(error_page, kErrorBytes)).size();
                 if (error_page > kErrorBytes && !cut) {
                     cut = true;
                     reply->abort();
                 }
                 return;
             }
-            if (!take(reply->readAll())) reply->abort();
+            while (reply->bytesAvailable() > 0)
+                if (!take(reply->read(kChunkBytes))) {
+                    reply->abort();
+                    return;
+                }
         };
         QEventLoop loop;
         QObject::connect(reply.get(), &QNetworkReply::readyRead, &loop, drain);
@@ -237,6 +243,7 @@ void fetch_url(QObject* owner, QNetworkAccessManager*& manager, const QUrl& url,
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
     request.setTransferTimeout(30000);
     QNetworkReply* reply = manager->get(request);
+    reply->setReadBufferSize(kChunkBytes);  // on the desktop Qt holds at most this much before it is drained
     if (progress) QObject::connect(reply, &QNetworkReply::downloadProgress, owner, progress);
     // The body is drained as it arrives, so Qt's buffer never holds it whole, and refused once it passes the limit (a
     // declared length past it refuses at once); an error page is kept only to its start.
@@ -257,7 +264,8 @@ void fetch_url(QObject* owner, QNetworkAccessManager*& manager, const QUrl& url,
             reply->abort();
             return;
         }
-        const QByteArray piece = reply->readAll();
+        // At most one byte past what is kept, so nothing larger than the limit is ever held.
+        const QByteArray piece = reply->read(keep + 1 - body->bytes.size());
         if (body->bytes.size() + piece.size() > keep) {
             body->bytes.append(piece.left(keep - body->bytes.size()));
             (ok ? body->over : body->cut) = true;
