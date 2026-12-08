@@ -144,6 +144,7 @@ without computing any of them itself.
   selected vectors, and the arms selector and vector fields together with Remove and Add at the end. A single
   vector uses `k`. A set names its fields `k1`, `k2`, and so on. Every special-point field includes its star
   letter. The first field shows a committed custom vector while the graph is calculated and after a refusal.
+  If the first field is being edited, all toolbar actions that search require Enter before submitting that vector.
   The second line holds the levels, net moment, isotropy and starting-moment controls, followed by the
   graph/list toggle. The parent grey group card shows two lines.
   The Symmetry modes table shows each mode's Fourier support in its k column, beside the site and amplitude.

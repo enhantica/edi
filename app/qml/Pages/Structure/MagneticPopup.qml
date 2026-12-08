@@ -375,6 +375,10 @@ AppDialog {
     function find() {
         retireRequest();
         refusal = "";
+        if (kIndex === presets.length && !customKCommitted) {
+            refusal = qsTr("Enter k and press Enter to find its magnetic groups.");
+            return;
+        }
         if (extraArms.some(arm => arm === "") || extraEditIndex >= 0) {
             refusal = qsTr("Choose a propagation vector or enter its components and press Enter.");
             return;
