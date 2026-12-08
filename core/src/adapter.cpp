@@ -2692,9 +2692,10 @@ bool magnetic_family_declaration(const crysta::KeptDeclaration& declaration) {
         std::ranges::transform(name, name.begin(), [](unsigned char ch) {
             return static_cast<char>(std::tolower(ch));
         });
-        return name.starts_with("_iso_magneticmode_") || name.starts_with("_iso_magneticmodenorm_") ||
-               name.starts_with("_iso_magneticmodematrix_") || name.starts_with("_iso_deltamoment_") ||
-               name.starts_with("_iso_moment_");
+        for (const std::string_view prefix : {"_iso_magneticmode", "_iso_deltamoment", "_iso_moment"}) {
+            if (name.starts_with(prefix)) return true;
+        }
+        return false;
     });
 }
 
