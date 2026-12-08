@@ -3556,8 +3556,16 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
     const std::optional<edi::nexus::Layout> series = [&]() -> std::optional<edi::nexus::Layout> {
         if (files.size() != 1 || origins.size() > 1 || !edi::nexus::has_hdf5_extension(files.front().toLocalFile().toStdString()))
             return std::nullopt;
+        const std::string path = files.front().toLocalFile().toStdString();
+        if (second_phase_) {
+            // The job read the layout with the first point; a load whose read the job did not make refuses below.
+            const auto found = preread_.find(path);
+            if (found == preread_.end() || !found->second.layout || found->second.layout->shape.size() != 2)
+                return std::nullopt;
+            return found->second.layout;
+        }
         try {
-            edi::nexus::Layout layout = edi::nexus::layout(files.front().toLocalFile().toStdString());
+            edi::nexus::Layout layout = edi::nexus::layout(path);
             if (layout.shape.size() == 2) return layout;
         } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the pattern route reads it and says why
         }
@@ -4931,6 +4939,12 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
             if (!copy_error.isEmpty() || cancelled->load()) break;
             ReadOutcome outcome;
             try {
+                if (edi::nexus::has_hdf5_extension(wanted.source)) {
+                    try {
+                        outcome.layout = edi::nexus::layout(wanted.reader);
+                    } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the read below says why
+                    }
+                }
                 outcome.read = edi::read_data_file(wanted.kind, wanted.reader, wanted.source);
             } catch (const std::exception& refusal) {
                 outcome.error = QString::fromUtf8(refusal.what());

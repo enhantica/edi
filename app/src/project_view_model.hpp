@@ -45,6 +45,7 @@
 #include "edi/live_preview.hpp"
 #include "edi/background_estimate.hpp"
 #include "edi/model.hpp"
+#include "edi/nexus.hpp"
 #include "edi/assistant_files.hpp"
 #include "edi/scan.hpp"
 #include "edi/worker.hpp"
@@ -1730,6 +1731,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::optional<edi::DataFileRead> read;
         QString error;
         std::vector<ReadPreview> previews;  // the load as the job previewed it on the read's base; none when it failed
+        // An HDF5 file's layout, read by the job just before its first point, so the second phase takes the series'
+        // shape and member from the read it publishes instead of opening the file again on this thread.
+        std::optional<edi::nexus::Layout> layout;
     };
     struct DataLoadOrder {
         QPointer<ExperimentViewModel> target;  // null for a new experiment
