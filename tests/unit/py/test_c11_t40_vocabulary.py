@@ -86,20 +86,27 @@ def test_c11_t40_structure_objects_match_the_upstream_vocabulary() -> None:
     assert not hasattr(structure, 'space_group_code')
 
 
-def test_c11_t40_experiment_is_categorised_and_flat_names_are_retired() -> None:
-    experiment = edi.BraggPdExperiment()
+def test_c11_t40_experiment_is_categorised_and_flat_names_are_retired(tmp_path) -> None:
+    source = make_schema_2_case(tmp_path, 'tof_valid')
+    path = source / 'experiments/wish_5_6.edi'
+    text = path.read_text(encoding='utf-8')
+    for name, value in (('size', '2.5(3)'), ('strain', '0.14(2)')):
+        original = f'_peak.broad_gauss_{name} 0\n'
+        assert text.count(original) == 1, f'The phase-width input must contain one {name} cell'
+        text = text.replace(original, f'_peak.broad_gauss_{name} {value}\n')
+    path.write_text(text, encoding='utf-8')
+    project = edi.Project.load(source)
+    experiment = project.experiment
     expected = {
-        'peak': (
+        'peak_profile': ('function', 'cutoff_widths'),
+        'instrument_profile': (
             'broad_gauss_sigma_0',
             'broad_gauss_sigma_1',
             'broad_gauss_sigma_2',
-            'broad_gauss_size',
-            'broad_gauss_strain',
             'rise_alpha_0',
             'rise_alpha_1',
             'decay_beta_0',
             'decay_beta_1',
-            'type',
         ),
         'instrument': (
             'setup_twotheta_bank',
@@ -121,13 +128,32 @@ def test_c11_t40_experiment_is_categorised_and_flat_names_are_retired() -> None:
         for leaf in leaves:
             assert hasattr(category, leaf), f'{category_name}.{leaf}'
 
+    phase = experiment.microstructure[experiment.linked_structure.structure_id]
+    assert experiment.peak_profile.function == edi.PeakProfileTypeEnum.TOF_JORGENSEN, (
+        'The split selector retains the specified Jorgensen family'
+    )
+    assert experiment.peak_profile.cutoff_widths == 20.0, (
+        'The cutoff retains its sourced value on the peak selector'
+    )
+    assert experiment.instrument_profile.broad_gauss_sigma_2.value == 15.7, (
+        'The original bank Gaussian width remains on the instrument'
+    )
+    for name, expected_value in (('size_gauss', (2.5, 0.3)), ('strain_gauss', (0.14, 0.02))):
+        parameter = getattr(phase, name)
+        assert (parameter.value, parameter.uncertainty) == pytest.approx(expected_value), (
+            f'The legacy {name} cell must reach the linked phase with its value and uncertainty'
+        )
+        assert parameter.free, f'The legacy {name} cell must remain free on the linked phase'
+        assert not hasattr(experiment.instrument_profile, name), (
+            f'The phase-owned {name} must be absent on the instrument'
+        )
+    assert not hasattr(experiment, 'peak'), 'The split profiles replace the old combined attribute'
+
     illegal_union_members = {
-        'peak': (
+        'instrument_profile': (
             'broad_lorentz_gamma_0',
             'broad_lorentz_gamma_1',
             'broad_lorentz_gamma_2',
-            'broad_lorentz_size',
-            'broad_lorentz_strain',
             'broad_gauss_u',
             'broad_gauss_v',
             'broad_gauss_w',

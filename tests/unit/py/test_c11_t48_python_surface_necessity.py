@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import copy
 import enum
 import hashlib
 import importlib.util
@@ -73,6 +72,77 @@ POST_BASE_REMOVED_PATHS = REQUIRED_POST_BASE_REMOVED_PATHS | {
     'LineSegment.free_parameters',
     'Reflection',
 }
+PROFILE_VOCABULARY_RETIREMENTS = (
+    {
+        f'{owner}.{member}'
+        for owner in (
+            'PeakBase',
+            'CwlGaussian',
+            'CwlLorentzian',
+            'CwlPseudoVoigt',
+            'CwlPseudoVoigtBerarBaldinozzi',
+            'CwlTchPseudoVoigt',
+            'CwlTchPseudoVoigtFcj',
+            'TofJorgensen',
+            'TofJorgensenVonDreele',
+            'TofPseudoVoigt',
+        )
+        for member in ('cutoff_fwhm', 'show_supported', 'type')
+    }
+    | {
+        'BraggPdExperiment.peak',
+        'PdExperimentBase.peak',
+        'CwlTchPseudoVoigtFcj.asym_fcj_1',
+        'CwlTchPseudoVoigtFcj.asym_fcj_2',
+        'SizeCoefficient.label',
+        'StrainCoefficient.label',
+    }
+    | {
+        f'{owner}.{member}'
+        for owner in ('CwlPseudoVoigt', 'CwlPseudoVoigtBerarBaldinozzi')
+        for member in ('mixing_eta_0', 'mixing_eta_1')
+    }
+    | {
+        f'CwlPseudoVoigtBerarBaldinozzi.asym_beba_{member}'
+        for member in ('a0', 'a1', 'b0', 'b1', 'limit')
+    }
+    | {
+        f'Microstructure.{member}'
+        for member in (
+            'axial_form',
+            'axis_h',
+            'axis_k',
+            'axis_l',
+            'ellipsoid_basis',
+            'broad_gauss_size',
+            'broad_gauss_strain',
+            'broad_lorentz_size',
+            'broad_lorentz_strain',
+        )
+    }
+)
+PHASE_WIDTH_RETIREMENTS = (
+    {
+        'BraggPdExperiment.sample_broadening',
+        'BraggPdExperiment.size_coefficients',
+        'BraggPdExperiment.strain_coefficients',
+        'SampleBroadening',
+        'SampleBroadeningCollection',
+    }
+    | {
+        f'{owner}.broad_gauss_{broadening}'
+        for owner in ('TofJorgensen', 'TofJorgensenVonDreele', 'TofPseudoVoigt')
+        for broadening in ('size', 'strain')
+    }
+    | {
+        f'{owner}.broad_lorentz_{broadening}'
+        for owner in ('TofJorgensenVonDreele', 'TofPseudoVoigt')
+        for broadening in ('size', 'strain')
+    }
+)
+PROFILE_REMOVAL_BOUNDARIES = dict.fromkeys(
+    PROFILE_VOCABULARY_RETIREMENTS, 'profile vocabulary and older project loading'
+) | dict.fromkeys(PHASE_WIDTH_RETIREMENTS, 'per-phase size and strain (ADR-0129)')
 TASK_ID = re.compile(r'[A-Z][0-9]{2}-T[0-9]+')
 
 CELL_FIELDS = (
@@ -510,6 +580,7 @@ def _partition_findings(
     if not isinstance(removed, dict):
         return ['removed: schema 4 requires an object']
     removed_paths = set(removed)
+    required_removed = POST_BASE_REMOVED_PATHS | PROFILE_REMOVAL_BOUNDARIES.keys()
     baseline_removed = {
         path
         for path in baseline_paths
@@ -525,29 +596,27 @@ def _partition_findings(
     )
     findings.extend(
         f'{path}: post-base path required removed by the owner ruling has no removal record'
-        for path in sorted(POST_BASE_REMOVED_PATHS - removed_paths)
+        for path in sorted(required_removed - removed_paths)
     )
     findings.extend(
         f'{path}: post-base removed path is still classified'
-        for path in sorted(POST_BASE_REMOVED_PATHS & classified_paths)
+        for path in sorted(required_removed & classified_paths)
     )
     findings.extend(
         f'{path}: removed path is absent from the protected removal universe'
-        for path in sorted(removed_paths - baseline_paths - POST_BASE_REMOVED_PATHS)
+        for path in sorted(removed_paths - baseline_paths - required_removed)
     )
     for path, row in removed.items():
         if not isinstance(row, dict):
             findings.append(f'{path}: removal metadata is not an object')
-        elif (
-            not isinstance(row.get('removed_in'), str)
-            or row['removed_in']
-            not in (
-                {'2026-11-10'}
-                if path == 'CylinderHewatAbsorption.abscor2'
-                else {'necessity review (ADR-0011)', 'refine-to-fit rename'}
-            )
-            or not str(row.get('reason', '')).strip()
-        ):
+            continue
+        boundary = PROFILE_REMOVAL_BOUNDARIES.get(path)
+        if path == 'CylinderHewatAbsorption.abscor2':
+            boundary = '2026-11-10'
+        allowed = (
+            (boundary,) if boundary else ('necessity review (ADR-0011)', 'refine-to-fit rename')
+        )
+        if row.get('removed_in') not in allowed or not str(row.get('reason', '')).strip():
             findings.append(
                 f'{path}: removal metadata must name a documented removal boundary '
                 'and a non-empty reason'
@@ -660,47 +729,6 @@ def test_c11_t48_necessity_manifest_is_total_and_refusal_controls_can_fail(
         ' I12: the committed edi necessity manifest must be total and resolved'
     )
 
-    monkeypatch.setattr(edi, 'c11_t48_unclassified', object(), raising=False)
-    assert any(
-        'c11_t48_unclassified: live name is unclassified' in finding
-        for finding in _surface_findings(manifest, edi)
-    ), ' I12: an unclassified live module name must fail closed'
-    monkeypatch.delattr(edi, 'c11_t48_unclassified')
-
-    mutated = copy.deepcopy(manifest)
-    module_rows = mutated['classification']['module']
-    name = next(name for name in sorted(module_rows) if not name.startswith('_'))
-    module_rows[name].pop('need')
-    assert any(
-        finding == f'{name}: missing need' for finding in _surface_findings(mutated, edi)
-    ), ' I12: a classification without necessity evidence must fail closed'
-
-    mutated = copy.deepcopy(manifest)
-    module_rows = mutated['classification']['module']
-    module_rows[name]['need'] = {'verdict': 'keep', 'by': 'counterpart', 'ref': ''}
-    assert any(
-        finding == f'{name}: keep by counterpart has no ref'
-        for finding in _surface_findings(mutated, edi)
-    ), ' I12: counterpart necessity without a reference must fail closed'
-
-    mutated = copy.deepcopy(manifest)
-    module_rows = mutated['classification']['module']
-    module_rows[name]['need'] = {'verdict': 'undecided', 'question': 'owner decision required'}
-    assert any(finding == f'{name}: undecided' for finding in _surface_findings(mutated, edi)), (
-        ' I12: an undecided necessity verdict must fail closed'
-    )
-    module_rows[name]['need'] = {'verdict': 'remove'}
-    assert any(
-        finding == f'{name}: remove is still live' for finding in _surface_findings(mutated, edi)
-    ), ' I6: a remove verdict must fail while its subject remains live'
-
-    mutated = copy.deepcopy(manifest)
-    mutated['removed'][name] = {'removed_in': 'control', 'reason': 'must be detected'}
-    assert any(
-        finding == f'{name}: removed name remains reachable'
-        for finding in _surface_findings(mutated, edi)
-    ), ' I6: a removed manifest path must be unreachable'
-
     owner_rows = [
         (class_name, member)
         for class_name, rows in manifest['classification']['members'].items()
@@ -709,82 +737,114 @@ def test_c11_t48_necessity_manifest_is_total_and_refusal_controls_can_fail(
     ]
     assert owner_rows, 'the derived enum/inherited population must be represented'
     class_name, member = owner_rows[0]
-    mutated = copy.deepcopy(manifest)
-    mutated['classification']['module'][class_name]['need'] = {'verdict': 'remove'}
-    assert any(
-        finding == f'{class_name}.{member}: owner {class_name} is not keep'
-        for finding in _surface_findings(mutated, edi)
-    ), ' I12: derived member necessity requires a kept owner class'
+    module_rows = manifest['classification']['module']
+    with monkeypatch.context() as patch:
+        patch.delitem(module_rows['AtomSite'], 'need')
+        patch.setitem(
+            module_rows['Cell'], 'need', {'verdict': 'keep', 'by': 'counterpart', 'ref': ''}
+        )
+        patch.setitem(module_rows['Structure'], 'need', {'verdict': 'undecided'})
+        patch.setitem(module_rows['Project'], 'need', {'verdict': 'remove'})
+        patch.setitem(module_rows[class_name], 'need', {'verdict': 'remove'})
+        patch.setitem(
+            manifest['removed'], 'Project', {'removed_in': 'control', 'reason': 'must be detected'}
+        )
+        patch.setattr(edi, 'c11_t48_unclassified', object(), raising=False)
+        findings = _surface_findings(manifest, edi)
+    assert 'c11_t48_unclassified: live name is unclassified' in findings, (
+        ' I12: an unclassified live module name must fail closed'
+    )
+    assert 'AtomSite: missing need' in findings, (
+        ' I12: a classification without necessity evidence must fail closed'
+    )
+    assert 'Cell: keep by counterpart has no ref' in findings, (
+        ' I12: counterpart necessity without a reference must fail closed'
+    )
+    assert 'Structure: undecided' in findings, ' I12: an undecided verdict must fail closed'
+    assert 'Project: remove is still live' in findings, (
+        ' I6: a remove verdict must fail while live'
+    )
+    assert 'Project: removed name remains reachable' in findings, (
+        ' I6: a removed manifest path must be unreachable'
+    )
+    assert f'{class_name}.{member}: owner {class_name} is not keep' in findings, (
+        ' I12: derived member necessity requires a kept owner class'
+    )
 
     live_paths = _surface_paths(edi)
+    required_paths = _required_end_state()
     baseline_path = 'Cell.length_a'
     assert baseline_path in _baseline_paths() & live_paths, (
         ' I1: the deletion control requires a frozen live baseline path'
     )
-    mutated = copy.deepcopy(manifest)
-    _drop_classification(mutated, baseline_path)
+    _drop_classification(manifest, baseline_path)
     simulated_deleted = live_paths - {baseline_path}
     assert any(
         finding
         == f'{baseline_path}: pre-task path has no live classification or justified removal'
-        for finding in _partition_findings(mutated, simulated_deleted, _required_end_state())
+        for finding in _partition_findings(manifest, simulated_deleted, required_paths)
     ), ' I12: a deleted baseline path without a removal verdict must fail closed'
-    mutated['removed'][baseline_path] = {
+    manifest['removed'][baseline_path] = {
         'removed_in': 'refine-to-fit rename',
         'reason': 'synthetic deletion-path control',
     }
     assert not any(
         finding.startswith(f'{baseline_path}: pre-task path has no')
-        for finding in _partition_findings(mutated, simulated_deleted, _required_end_state())
+        for finding in _partition_findings(manifest, simulated_deleted, required_paths)
     ), ' I6: a justified removal must close the frozen baseline partition'
-    mutated['removed'][baseline_path]['reason'] = ''
+    manifest['removed'][baseline_path]['reason'] = ''
     assert any(
         finding
         == (
             f'{baseline_path}: removal metadata must name a documented removal boundary '
             'and a non-empty reason'
         )
-        for finding in _partition_findings(mutated, simulated_deleted, _required_end_state())
+        for finding in _partition_findings(manifest, simulated_deleted, required_paths)
     ), ' I6: incomplete removal metadata must fail closed'
-    mutated['removed'][baseline_path]['reason'] = 'synthetic deletion-path control'
-    mutated['removed'][baseline_path]['removed_in'] = 'control'
+    manifest['removed'][baseline_path]['reason'] = 'synthetic deletion-path control'
+    manifest['removed'][baseline_path]['removed_in'] = 'control'
     assert any(
         finding
         == (
             f'{baseline_path}: removal metadata must name a documented removal boundary '
             'and a non-empty reason'
         )
-        for finding in _partition_findings(mutated, simulated_deleted, _required_end_state())
+        for finding in _partition_findings(manifest, simulated_deleted, required_paths)
     ), ' I6: removal provenance must remain a documented boundary'
 
     required_path = 'Diagnostic.code'
-    assert required_path in _required_end_state(), (
+    assert required_path in required_paths, (
         ' I3: the missing-path control requires a named end-state path'
     )
-    mutated = copy.deepcopy(manifest)
-    _drop_classification(mutated, required_path)
+    _drop_classification(manifest, required_path)
     simulated_missing = live_paths - {required_path}
     assert any(
         finding == f'{required_path}: required end-state path is absent'
-        for finding in _partition_findings(mutated, simulated_missing, _required_end_state())
+        for finding in _partition_findings(manifest, simulated_missing, required_paths)
     ), ' I3: a missing required end-state path must fail closed'
 
 
 def test_c11_t48_post_base_removal_records_are_protected_against_deletion() -> None:
     manifest = _manifest()
-    post_base_path = 'Cell.free_parameters'
-    assert post_base_path in POST_BASE_REMOVED_PATHS & set(manifest['removed']), (
-        ': the post-base deletion control requires its settled removal record'
-    )
-    mutated = copy.deepcopy(manifest)
-    del mutated['removed'][post_base_path]
-    expected = (
-        f'{post_base_path}: post-base path required removed by the owner ruling '
-        'has no removal record'
-    )
-    assert expected in _partition_findings(mutated, _surface_paths(edi), _required_end_state()), (
-        ' I6: a post-base removed path must remain protected against record deletion'
-    )
+    live_paths = _surface_paths(edi)
+    required_paths = _required_end_state()
+    removed = manifest['removed']
+    for path in (
+        'Cell.free_parameters',
+        'BraggPdExperiment.peak',
+        'TofJorgensen.broad_gauss_size',
+    ):
+        assert path in removed, 'The deletion control requires its settled removal record'
+        mutated = {
+            **manifest,
+            'removed': {key: value for key, value in removed.items() if key != path},
+        }
+        expected = (
+            f'{path}: post-base path required removed by the owner ruling has no removal record'
+        )
+        assert expected in _partition_findings(mutated, live_paths, required_paths), (
+            ' I6: a post-base removal must remain protected against record deletion'
+        )
 
 
 def test_c11_t48_removed_manifest_paths_and_cell_cubic_are_unreachable() -> None:

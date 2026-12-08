@@ -10,9 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-08T04:14:57Z
+# measured_utc = 2026-12-08T11:24:52Z
 #
-# Recorded from: banked task and dev rows, including WISH Save replays 47984635760/1 and 47984357523/1
+# Recorded from: E04-T76 current-owner and retirement unit replay (4 measured, other rows carried)
+# Collected tests: 277950; with a reported duration: 95834
+# Module-scoped fixture costs recorded: 245
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -275637,7 +275639,7 @@ UNMEASURED:failed-in-this-run	tests/unit/py/test_c09_t17_seeded_scale_no_fit.py:
 0.000	tests/unit/py/test_c11_t40_parameter_spec.py::test_c11_t40_bare_parameter_metadata_access_fails_closed
 0.000	tests/unit/py/test_c11_t40_parameter_spec.py::test_c11_t40_cw_load_boundary_enforces_the_declared_range
 0.000	tests/unit/py/test_c11_t40_vocabulary.py::test_c11_t40_diffraction_lib_oracle_is_the_reviewed_source_pin
-0.000	tests/unit/py/test_c11_t40_vocabulary.py::test_c11_t40_experiment_is_categorised_and_flat_names_are_retired
+0.020	tests/unit/py/test_c11_t40_vocabulary.py::test_c11_t40_experiment_is_categorised_and_flat_names_are_retired
 0.000	tests/unit/py/test_c11_t40_vocabulary.py::test_c11_t40_measured_pattern_names_axis_and_refuses_ambiguous_modes
 0.000	tests/unit/py/test_c11_t40_vocabulary.py::test_c11_t40_structure_objects_match_the_upstream_vocabulary
 0.000	tests/unit/py/test_c11_t40_vocabulary.py::test_c11_t40_typed_axis_tokens_and_edi_defaults_are_presence_safe
@@ -275676,7 +275678,7 @@ UNMEASURED:failed-in-this-run	tests/unit/py/test_c11_t43_fit_status_contract.py:
 0.000	tests/unit/py/test_c11_t48_data_path_factory.py::test_data_path_factory_refuses_empty_result_after_filtering[nonpositive-bragg-tof]
 0.070	tests/unit/py/test_c11_t48_python_surface_necessity.py::test_c11_t48_adp_type_and_it_number_round_trip_from_the_edi_text
 0.000	tests/unit/py/test_c11_t48_python_surface_necessity.py::test_c11_t48_missing_declared_corpus_fails_instead_of_skipping
-0.050	tests/unit/py/test_c11_t48_python_surface_necessity.py::test_c11_t48_necessity_manifest_is_total_and_refusal_controls_can_fail
+0.090	tests/unit/py/test_c11_t48_python_surface_necessity.py::test_c11_t48_necessity_manifest_is_total_and_refusal_controls_can_fail
 0.010	tests/unit/py/test_c11_t48_python_surface_necessity.py::test_c11_t48_post_base_removal_records_are_protected_against_deletion
 0.000	tests/unit/py/test_c11_t48_python_surface_necessity.py::test_c11_t48_removed_manifest_paths_and_cell_cubic_are_unreachable
 0.000	tests/unit/py/test_c11_t48_python_surface_necessity.py::test_c11_t48_retained_baseline_cannot_shrink_or_gain_paths[drop-member]
