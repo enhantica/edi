@@ -13062,8 +13062,7 @@ std::optional<SpaceGroupSettingName> magnetic_parent_setting(const Structure& st
     if (!crysta::declares_magnetic_parent(structure.magnetic->parent)) {
         return std::nullopt;
     }
-    crysta::Structure child;
-    child.cell = completed_cell(structure);
+    crysta::Structure child(completed_cell(structure), resolve_group(structure), {});
     child.parent_space_group = structure.magnetic->parent;
     child.magnetic_operations = structure.magnetic->operations;
     child.magnetic_centerings = structure.magnetic->centerings;
