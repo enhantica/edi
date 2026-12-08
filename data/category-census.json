@@ -7077,6 +7077,16 @@
       "category": "project"
     },
     {
+      "member": "Project::linked_series_serving",
+      "type": "std::uint64_t",
+      "not_storage": "the registration its series read in blocks is served by, in memory only: never saved"
+    },
+    {
+      "member": "Project::linked_series_hold",
+      "type": "std::shared_ptr<const void>",
+      "not_storage": "what keeps that registration serving while the project lives: never saved"
+    },
+    {
       "member": "Project::archive",
       "type": "std::string",
       "category": "project"
