@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-08T11:24:52Z
+# measured_utc = 2026-12-08T12:49:22Z
 #
-# Recorded from: E04-T76 current-owner and retirement unit replay (4 measured, other rows carried)
-# Collected tests: 277950; with a reported duration: 95834
+# Recorded from: measured test run (2 node(s) measured once, 198395 banked, 2 stale row(s) dropped)
+# Collected tests: 277933; with a reported duration: 95834
 # Module-scoped fixture costs recorded: 245
 #
 # Breaches are decided PER TIER against the table
@@ -2105,8 +2105,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_background_term_ids.py::
 0.020	tests/integration/py/test_c09_t16_verification_notebooks.py::test_pixi_notebook_tasks_form_the_local_execution_gate
 0.510	tests/integration/py/test_c09_t16_verification_notebooks.py::test_verification_sources_generate_stripped_notebooks_on_demand
 0.000	tests/integration/py/test_c11_t26_graded_start_corpus.py::test_c11_t26_hidden_consumer_contains_no_live_fit_or_calculation
-0.020	tests/integration/py/test_c11_t40_epoch_and_substrate_integration.py::test_c11_t40_loader_refuses_unsupported_schema_epoch[1]
-0.010	tests/integration/py/test_c11_t40_epoch_and_substrate_integration.py::test_c11_t40_loader_refuses_unsupported_schema_epoch[6]
+0.060	tests/integration/py/test_c11_t40_epoch_and_substrate_integration.py::test_c11_t40_loader_refuses_unsupported_schema_epoch[0]
+0.030	tests/integration/py/test_c11_t40_epoch_and_substrate_integration.py::test_c11_t40_loader_refuses_unsupported_schema_epoch[7]
 0.630	tests/integration/py/test_c11_t40_epoch_and_substrate_integration.py::test_c11_t40_schema_two_is_a_byte_fixed_point_except_last_modified
 0.180	tests/integration/py/test_c11_t40_epoch_and_substrate_integration.py::test_c11_t40_schema_two_refuses_a_retired_peak_tag
 0.020	tests/integration/py/test_c11_t40_epoch_and_substrate_integration.py::test_c34_t26_loader_accepts_computed_column_schema_epoch[4]
