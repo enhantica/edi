@@ -5831,6 +5831,9 @@ class Project : public detail::ProjectAnchor {
     // of it for this project keeps to, so another project serving the same cache path never answers it. 0 for a
     // file read whole. Never persisted.
     std::uint64_t linked_series_serving = 0;
+    // What keeps that registration serving while this project lives, for an interface that holds nothing else for
+    // it (Python): it goes with the project, so a closed project serves nothing. Never persisted.
+    std::shared_ptr<const void> linked_series_hold;
     // The .zip a project opened from an archive works for (edi ADR-0052): Python's `save()` writes `path` (the
     // unpacked folder) and then rewrites this archive from it; empty for a project in a folder. Never persisted.
     std::string archive;

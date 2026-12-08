@@ -2879,23 +2879,10 @@ NB_MODULE(_edi, m) {
                 return reply;
             };
         }
-        // A series read in blocks stays served for this project until its next fill or until the project goes, so
-        // the fit that follows reads its points and a closed project serves nothing; the GIL guards the map.
-        struct Held {
-            nb::object watch;  // a weak reference to the Python project, whose callback drops this entry
-            std::shared_ptr<const void> serving;
-        };
-        static std::map<const edi::Project*, Held> serving;
-        std::shared_ptr<const void> served =
+        // A series read in blocks stays served for this project until its next fill or until the project goes (the
+        // project holds the serving), so the fit that follows reads its points and a closed project serves nothing.
+        project.linked_series_hold =
             edi::online::fill_linked_data(project, sources, python_transport(transport), range_transport).serving;
-        Held& held = serving[&project];
-        held.serving = std::move(served);
-        if (!held.watch.is_valid()) {
-            if (const nb::handle owner = nb::find(project); owner.is_valid()) {
-                const edi::Project* key = &project;
-                held.watch = nb::weakref(owner, nb::cpp_function([key](nb::handle) { serving.erase(key); }));
-            }
-        }
     }, "project"_a, "sources"_a, "transport"_a, "ranges"_a = nb::none());
     m.def("_sha256_hex", [](const nb::bytes& bytes) { return edi::online::sha256_hex(std::string_view(bytes.c_str(), bytes.size())); },
           "bytes"_a);
@@ -5521,7 +5508,7 @@ NB_MODULE(_edi, m) {
         "project"_a, "directory"_a,
         "Save an imported project into directory, open it again and compare every parameter; raises edi.IoError at "
         "the first difference.");
-    nb::class_<edi::Project> project(m, "Project", nb::is_weak_referenceable());
+    nb::class_<edi::Project> project(m, "Project");
     def_magnetic_analysis(m);
     def_parameter_walks(project);
     def_free_parameters(project);
