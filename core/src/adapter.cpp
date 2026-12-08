@@ -12780,43 +12780,87 @@ struct OccupiedPosition {
     FractionalPoint position;
 };
 
-constexpr double kOrbitTolerance = 1e-7;
+constexpr double kLatticeTolerance = 1e-9;
 constexpr double kParentPositionTolerance = 1e-4;
 constexpr double kParentOccupancyTolerance = 1e-6;
 
-bool same_occupied_position(const OccupiedPosition& left, const OccupiedPosition& right,
-                            double position_tolerance) {
-    return left.species == right.species &&
-           std::abs(left.occupancy - right.occupancy) <= kParentOccupancyTolerance &&
-           same_fractional_point(left.position, right.position, position_tolerance);
-}
-
-std::vector<OccupiedPosition> occupied_positions(const crysta::Structure& structure) {
-    const auto operations = crysta::symmetry_operations(crysta::symmetry_group(structure));
-    std::vector<OccupiedPosition> positions;
-    for (const crysta::AtomSite& site : structure.atom_sites) {
-        if (site.occupancy.value() <= 0) continue;
-        const FractionalPoint point{site.fract[0].value(), site.fract[1].value(), site.fract[2].value()};
-        std::vector<FractionalPoint> orbit;
-        for (const auto& operation : operations) {
-            const auto image = affine_point(operation.rotation, operation.translation, point);
-            if (std::none_of(orbit.begin(), orbit.end(), [&](const auto& previous) {
-                    return same_fractional_point(image, previous, kOrbitTolerance);
+std::vector<FractionalPoint> lattice_offsets(const std::array<double, 9>& basis,
+                                              std::size_t limit) {
+    std::vector<FractionalPoint> offsets(1);
+    for (std::size_t i = 0; i < offsets.size(); ++i) {
+        for (std::size_t generator = 0; generator < 3; ++generator) {
+            FractionalPoint offset = offsets[i];
+            for (std::size_t axis = 0; axis < 3; ++axis) {
+                offset[axis] = std::remainder(offset[axis] + basis[3 * axis + generator], 1.0);
+            }
+            if (std::none_of(offsets.begin(), offsets.end(), [&](const auto& previous) {
+                    return same_fractional_point(offset, previous, kLatticeTolerance);
                 })) {
-                orbit.push_back(image);
-                positions.push_back({site.type_symbol.get(), site.occupancy.value(), image});
+                if (offsets.size() == limit) return {};
+                offsets.push_back(offset);
             }
         }
     }
-    return positions;
+    return offsets;
+}
+
+bool same_occupied_images(const std::vector<OccupiedPosition>& parent,
+                          const std::vector<OccupiedPosition>& child) {
+    if (parent.size() != child.size()) return false;
+    const auto unmatched = parent.size();
+    std::vector<std::vector<std::size_t>> candidates(parent.size());
+    for (std::size_t i = 0; i < parent.size(); ++i) {
+        const auto& image = parent[i];
+        for (std::size_t j = 0; j < child.size(); ++j) {
+            const auto& other = child[j];
+            if (image.species == other.species &&
+                std::abs(image.occupancy - other.occupancy) <= kParentOccupancyTolerance &&
+                same_fractional_point(image.position, other.position, kParentPositionTolerance)) {
+                candidates[i].push_back(j);
+            }
+        }
+        if (candidates[i].empty()) return false;
+    }
+
+    // Distinct admitted images can coincide. Find a one-to-one assignment even
+    // when an image has several possible counterparts within the tolerance.
+    std::vector<std::size_t> owners(child.size(), unmatched);
+    const auto assign = [&](auto& visit, std::size_t i, std::vector<bool>& seen) -> bool {
+        for (const std::size_t j : candidates[i]) {
+            if (seen[j]) continue;
+            seen[j] = true;
+            if (owners[j] == unmatched || visit(visit, owners[j], seen)) {
+                owners[j] = i;
+                return true;
+            }
+        }
+        return false;
+    };
+    for (std::size_t i = 0; i < parent.size(); ++i) {
+        std::vector<bool> seen(child.size());
+        if (!assign(assign, i, seen)) return false;
+    }
+    return true;
 }
 
 bool parent_atoms_match(const crysta::Structure& parent, const crysta::Structure& child,
                         const crysta::MagneticSettingTransform& transform) {
-    const auto parent_atoms = occupied_positions(parent);
-    const auto child_atoms = occupied_positions(child);
-    if (parent_atoms.empty() || child_atoms.empty()) return false;
+    const auto parent_images = crysta::site_image_positions(parent);
+    const auto child_images = crysta::site_image_positions(child);
+    std::vector<OccupiedPosition> child_atoms;
+    for (std::size_t i = 0; i < child_images.size(); ++i) {
+        const auto& site = child.atom_sites[i];
+        if (site.occupancy.value() <= 0) continue;
+        for (const auto& image : child_images[i]) {
+            child_atoms.push_back({site.type_symbol.get(), site.occupancy.value(), image});
+        }
+    }
+    if (child_atoms.empty()) return false;
 
+    std::size_t parent_count = 0;
+    for (std::size_t i = 0; i < parent_images.size(); ++i) {
+        if (parent.atom_sites[i].occupancy.value() > 0) parent_count += parent_images[i].size();
+    }
     const auto& p = transform.basis;
     std::array<double, 9> inverse{};
     for (std::size_t row = 0; row < 3; ++row) {
@@ -12827,58 +12871,46 @@ bool parent_atoms_match(const crysta::Structure& parent, const crysta::Structure
         }
     }
     const double determinant = p[0] * inverse[0] + p[1] * inverse[3] + p[2] * inverse[6];
-    const double count = std::abs(determinant) * static_cast<double>(parent_atoms.size());
+    const double count = std::abs(determinant) * static_cast<double>(parent_count);
     if (!std::isfinite(count) || std::abs(count - static_cast<double>(child_atoms.size())) > 1e-5) return false;
     for (double& value : inverse) value /= determinant;
 
-    // Enumerate the parent translations modulo the child cell. Each distinct shift
-    // must supply an image of any occupied parent position.
-    std::vector<FractionalPoint> shifts(1);
-    for (std::size_t i = 0; i < shifts.size(); ++i) {
-        for (std::size_t generator = 0; generator < 3; ++generator) {
-            FractionalPoint shift = shifts[i];
-            for (std::size_t axis = 0; axis < 3; ++axis) {
-                shift[axis] = std::remainder(shift[axis] + inverse[3 * axis + generator], 1.0);
-            }
-            if (std::none_of(shifts.begin(), shifts.end(), [&](const auto& previous) {
-                    return same_fractional_point(shift, previous, kOrbitTolerance);
-                })) {
-                if (shifts.size() == child_atoms.size()) return false;
-                shifts.push_back(shift);
-            }
-        }
-    }
+    // Integer parent translations in child coordinates, and child translations
+    // modulo the conventional parent cell. The latter identify centring aliases
+    // within the same parent site when the child is in a primitive basis.
+    const auto shifts = lattice_offsets(inverse, child_atoms.size());
+    const auto folds = lattice_offsets(p, parent_count);
+    if (shifts.empty() || folds.empty()) return false;
 
-    // Child coordinates are P⁻¹(x_parent − origin). A centred parent can contribute
-    // the same image through more than one conventional-cell translation.
     FractionalPoint origin = transform.origin;
     for (double& component : origin) component = -component;
     const auto offset = affine_point(inverse, {}, origin);
-    std::vector<bool> matched(child_atoms.size());
     std::vector<OccupiedPosition> carried;
-    for (const auto& atom : parent_atoms) {
-        const auto base = affine_point(inverse, offset, atom.position);
-        for (const auto& shift : shifts) {
-            OccupiedPosition image{atom.species, atom.occupancy, base};
-            for (std::size_t axis = 0; axis < 3; ++axis) image.position[axis] += shift[axis];
-            if (std::any_of(carried.begin(), carried.end(), [&](const auto& previous) {
-                    return same_occupied_position(image, previous, kOrbitTolerance);
-                })) {
-                continue;
+    for (std::size_t i = 0; i < parent_images.size(); ++i) {
+        const auto& site = parent.atom_sites[i];
+        if (site.occupancy.value() <= 0) continue;
+        std::vector<FractionalPoint> representatives;
+        for (const auto& position : parent_images[i]) {
+            const bool alias = std::ranges::any_of(representatives, [&](const auto& previous) {
+                const FractionalPoint difference{position[0] - previous[0],
+                                                 position[1] - previous[1],
+                                                 position[2] - previous[2]};
+                // The zero fold does not identify distinct image representatives.
+                return std::any_of(folds.begin() + 1, folds.end(), [&](const auto& fold) {
+                    return same_fractional_point(difference, fold, kLatticeTolerance);
+                });
+            });
+            if (alias) continue;
+            representatives.push_back(position);
+            const auto base = affine_point(inverse, offset, position);
+            for (const auto& shift : shifts) {
+                const FractionalPoint image{base[0] + shift[0], base[1] + shift[1], base[2] + shift[2]};
+                carried.push_back({site.type_symbol.get(), site.occupancy.value(), image});
+                if (carried.size() > child_atoms.size()) return false;
             }
-
-            std::size_t match = child_atoms.size();
-            for (std::size_t i = 0; i < child_atoms.size(); ++i) {
-                if (!same_occupied_position(image, child_atoms[i], kParentPositionTolerance)) continue;
-                if (match != child_atoms.size() || matched[i]) return false;
-                match = i;
-            }
-            if (match == child_atoms.size()) return false;
-            matched[match] = true;
-            carried.push_back(std::move(image));
         }
     }
-    return carried.size() == child_atoms.size();
+    return same_occupied_images(carried, child_atoms);
 }
 
 }  // namespace

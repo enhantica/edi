@@ -131,8 +131,10 @@ without computing any of them itself.
 - **Analysis from a loaded magnetic file.** The Structure Tools action finds the Crystal row with the matching
   parent group, setting and transformed cell. It matches the symmetry-expanded atoms one to one in the child cell
   using the declared basis and origin, by species, occupancy and fractional position. The match accounts for
-  crystallographic multiplicity and translations into a supercell. If several Crystal rows match, the user can launch
-  Magnetic from the intended row. Opening that chooser keeps the selected magnetic child's vector order. With no
+  crystallographic multiplicity and translations into a supercell. It uses Crysta's admitted site images, including
+  separate type IV cosets at coincident positions. A primitive basis folds only aliases of a parent site related
+  by a child lattice translation. If several Crystal rows match, the user can launch Magnetic from the intended
+  row. Opening that chooser keeps the selected magnetic child's vector order. With no
   matching child selected, the chooser takes the matching files' vectors when they agree and the crystal has none of
   its own.
 - **Magnetic analysis toolbar.** The first line holds the structure and sites, a read-only cell field for the
