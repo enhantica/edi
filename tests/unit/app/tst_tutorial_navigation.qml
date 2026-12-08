@@ -889,7 +889,7 @@ TestCase {
             // model choice needed to instantiate each authored control.
             const experiment = Session.project.currentExperiment;
             const strain = step.target.includes("strain_lorentz") ? "isotropic" : "stephens";
-            const size = step.target.includes("length_") ? "shape" : "isotropic";
+            const size = step.target.includes("length_") || step.target === "reflections.list" ? "shape" : "isotropic";
             compare(experiment.selectMicrostructure("LaMnO3", "strain_model", strain), "",
                 "The isolated target uses the lesson's strain model on the linked phase");
             compare(experiment.selectMicrostructure("LaMnO3", "size_model", size), "",
@@ -994,7 +994,11 @@ TestCase {
             }, 2000, "The field census resolves exactly one declared semantic cell after the actual table reveal and delegate incubation");
             return {item: cells[0], tab: ""};
         }
-        tryVerify(() => !Ui.moving(app.contentItem), 2000, "The script page finishes entering the viewport before target discovery");
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(100);
+            OnboardingProbe.incubate(app);
+            return !Ui.moving(app.contentItem);
+        }, 2000, "The script page finishes entering the viewport before target discovery");
         const page = Ui.page(app);
         const outside = /^(appBar|workflow|mainArea|statusBar|home)\./.test(step.target);
         if (outside) {
