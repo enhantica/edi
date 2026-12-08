@@ -27,28 +27,51 @@ Rectangle {
     width: content.implicitWidth + 2 * AppSizes.fieldSpacing
     height: EaStyle.Sizes.fontPixelSize * 1.65
 
-    Row {
+    // The icon and the label side by side, each centred on the chip's middle by what it draws, not by its text box:
+    // the icon by its glyph, the label by its x-height, which sat it lower than the icon (the owner, 2026-12-08).
+    Item {
         id: content
 
-        anchors.centerIn: parent
-        spacing: AppSizes.fieldSpacing / 2
+        anchors.horizontalCenter: parent.horizontalCenter
+        height: parent.height
+        implicitWidth: (glyph.visible ? glyph.implicitWidth + AppSizes.fieldSpacing / 2 : 0) + word.implicitWidth
 
         EaElements.Label {
+            id: glyph
             readonly property var resolvedIcon: EaStyle.Fonts.icon(chip.icon)
             visible: text !== ""
-            anchors.verticalCenter: parent.verticalCenter
+            y: Math.round(content.height / 2 - (glyphMetrics.ascent + glyphShape.tightBoundingRect.y + glyphShape.tightBoundingRect.height / 2))
+            topPadding: 0
+            bottomPadding: 0
             font.family: resolvedIcon.family
             font.styleName: resolvedIcon.style
             font.pixelSize: EaStyle.Sizes.smallIconPixelSize
             color: chip.ink
             text: resolvedIcon.text
+            FontMetrics {
+                id: glyphMetrics
+                font: glyph.font
+            }
+            TextMetrics {
+                id: glyphShape
+                font: glyph.font
+                text: glyph.text
+            }
         }
         EaElements.Label {
-            anchors.verticalCenter: parent.verticalCenter
+            id: word
+            x: glyph.visible ? glyph.implicitWidth + AppSizes.fieldSpacing / 2 : 0
+            y: Math.round(content.height / 2 - (textMetrics.ascent - textMetrics.xHeight / 2))
+            topPadding: 0
+            bottomPadding: 0
             horizontalAlignment: Text.AlignHCenter
             font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.9
             color: chip.ink
             text: chip.label
+            FontMetrics {
+                id: textMetrics
+                font: word.font
+            }
         }
     }
 }
