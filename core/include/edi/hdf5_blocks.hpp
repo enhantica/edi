@@ -30,16 +30,26 @@ bool is_served(const std::string& path);
 /// The registration that answers reads of `path` now, by an id no other registration has had, or 0 when it is not
 /// served. What was read under one registration is not what another one serves. No HDF5 call.
 std::uint64_t serving_of(const std::string& path);
-/// The driver's id (an `hid_t`) for a served `path`, else -1. Registers the driver with libhdf5 the first time, so it
+/// The driver's id (an `hid_t`) for `path` when this thread's pin names a registration still serving it, else -1. Registers the driver with libhdf5 the first time, so it
 /// is asked only on the HDF5 worker.
 std::int64_t block_driver_for(const std::string& path);
+
+/// What one read keeps to: the path, its registration, and the read's own record of the first block it needed and
+/// did not hold. The record belongs to that read alone, so two reads of one registration never share it.
+struct ReadPin {
+    std::string path;
+    std::uint64_t serving = 0;
+    std::shared_ptr<std::optional<std::uint64_t>> missing;
+};
 
 /// One read and its retries keep to the registration of `path` that answered when the read began (`serving`, from
 /// serving_of): while this lives on a thread, libhdf5 opens `path` there through that registration only, and refuses
 /// once it has gone, even when a newer one serves the path. Worker::run carries it to the HDF5 worker with its job.
+/// The first form gives the read a record of its own for its missing block.
 class ServingScope {
    public:
     ServingScope(std::string path, std::uint64_t serving);
+    explicit ServingScope(ReadPin pin);
     ~ServingScope();
     ServingScope(const ServingScope&) = delete;
     ServingScope& operator=(const ServingScope&) = delete;
@@ -47,18 +57,19 @@ class ServingScope {
     ServingScope& operator=(ServingScope&&) = delete;
 
    private:
-    std::pair<std::string, std::uint64_t> previous_;
+    ReadPin previous_;
 };
-/// The path and registration a ServingScope set on this thread, or an empty path.
-std::pair<std::string, std::uint64_t> pinned_serving();
+/// The pin a ServingScope set on this thread, or an empty path.
+ReadPin pinned_serving();
 
 /// Whether registration `serving` of `path` still serves it.
 bool is_serving(const std::string& path, std::uint64_t serving);
 /// Before a read of a served `path` under registration `serving`: drops held blocks past the memory bound (never
-/// during a read, so one read's blocks stay together) and forgets that registration's last missing block.
+/// during a read, so one read's blocks stay together) and clears this thread's pinned read's missing block.
 void begin_block_read(const std::string& path, std::uint64_t serving);
-/// The first block the last read of `path` under `serving` needed and did not hold, if any. A read libhdf5 reported
-/// as a success (an existence probe answering "absent") may still have missed one.
+/// The first block this thread's pinned read of `path` under `serving` needed and did not hold, if any; nothing when no
+/// such read is pinned here. A read libhdf5 reported as a success (an existence probe answering "absent") may still
+/// have missed one.
 std::optional<std::uint64_t> missing_block(const std::string& path, std::uint64_t serving);
 /// Fetch block `index` of `path` through registration `serving`'s `fetch` on this thread and hold it there. Throws
 /// what `fetch` throws, or std::invalid_argument for a block of the wrong size or a registration that has gone.
@@ -69,8 +80,8 @@ void fetch_block(const std::string& path, std::uint64_t serving, std::uint64_t i
 std::uint64_t fetch_remaining(const std::string& path, std::uint64_t serving, std::uint64_t from,
                               std::uint64_t* progress);
 
-/// The same, for the registration a read of `path` on this thread keeps to: the one a ServingScope pinned, else the
-/// newest.
+/// The same, for the registration a read of `path` on this thread keeps to: the one a ServingScope pinned, else 0. A
+/// read never adopts whichever registration is newest: a served copy read without its own is refused.
 std::uint64_t serving_for_read(const std::string& path);
 void begin_block_read(const std::string& path);
 std::optional<std::uint64_t> missing_block(const std::string& path);

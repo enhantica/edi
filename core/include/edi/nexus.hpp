@@ -36,8 +36,8 @@ class Worker {
         auto task = std::make_shared<std::packaged_task<decltype(job())()>>(std::move(job));
         auto result = task->get_future();
         // A read pinned to one registration of a served file stays pinned on the worker.
-        post([task, pin = pinned_serving()] {
-            const ServingScope scope(pin.first, pin.second);
+        post([task, pin = pinned_serving()]() mutable {
+            const ServingScope scope(std::move(pin));
             (*task)();
         });
         return result.get();

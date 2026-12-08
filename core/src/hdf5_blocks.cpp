@@ -35,7 +35,6 @@ struct Served {
     std::map<std::uint64_t, std::string> held;  // verified bytes by block
     std::list<std::uint64_t> recent;             // most recently used first
     std::uint64_t held_bytes = 0;
-    std::optional<std::uint64_t> missing;
 };
 
 std::mutex& lock() {
@@ -65,7 +64,7 @@ std::shared_ptr<Served> served_by(const std::string& path, std::uint64_t id) {
     return nullptr;
 }
 
-thread_local std::pair<std::string, std::uint64_t> pinned;  // set by ServingScope for one read
+thread_local ReadPin pinned;  // set by ServingScope for one read
 
 // What a serve_blocks handle owns: the registration it removes when it goes.
 struct Registration {
@@ -109,12 +108,14 @@ std::uint64_t serving_id(const Serving& serving) {
 }
 
 ServingScope::ServingScope(std::string path, std::uint64_t serving) : previous_(std::move(pinned)) {
-    pinned = {std::move(path), serving};
+    pinned = {std::move(path), serving, std::make_shared<std::optional<std::uint64_t>>()};
 }
+
+ServingScope::ServingScope(ReadPin pin) : previous_(std::move(pinned)) { pinned = std::move(pin); }
 
 ServingScope::~ServingScope() { pinned = std::move(previous_); }
 
-std::pair<std::string, std::uint64_t> pinned_serving() { return pinned; }
+ReadPin pinned_serving() { return pinned; }
 
 bool is_serving(const std::string& path, std::uint64_t serving) { return served_by(path, serving) != nullptr; }
 
@@ -128,7 +129,7 @@ void begin_block_read(const std::string& path, std::uint64_t serving) {
     const auto one = served_by(path, serving);
     if (one == nullptr) return;
     const std::lock_guard guard(lock());
-    one->missing.reset();
+    if (pinned.missing && pinned.serving == serving && pinned.path == path) pinned.missing->reset();
     while (!one->recent.empty() && one->held_bytes > kHeldBytes) {
         const auto oldest = one->held.find(one->recent.back());
         one->held_bytes -= oldest->second.size();
@@ -138,10 +139,9 @@ void begin_block_read(const std::string& path, std::uint64_t serving) {
 }
 
 std::optional<std::uint64_t> missing_block(const std::string& path, std::uint64_t serving) {
-    const auto one = served_by(path, serving);
-    if (one == nullptr) return std::nullopt;
+    if (!pinned.missing || pinned.serving != serving || pinned.path != path) return std::nullopt;
     const std::lock_guard guard(lock());
-    return one->missing;
+    return *pinned.missing;
 }
 
 void fetch_block(const std::string& path, std::uint64_t serving, std::uint64_t index) {
@@ -178,8 +178,7 @@ std::uint64_t fetch_remaining(const std::string& path, std::uint64_t serving, st
 }
 
 std::uint64_t serving_for_read(const std::string& path) {
-    const auto& [pinned_path, pinned_id] = pinned;
-    return pinned_id != 0 && pinned_path == path ? pinned_id : serving_of(path);
+    return pinned.serving != 0 && pinned.path == path ? pinned.serving : 0;
 }
 
 void begin_block_read(const std::string& path) { begin_block_read(path, serving_for_read(path)); }
@@ -207,9 +206,8 @@ struct BlockFile {
 
 H5FD_t* open_file(const char* name, unsigned flags, hid_t, haddr_t) {
     if ((flags & H5F_ACC_RDWR) != 0) return nullptr;  // read only
-    // A pinned read opens its own registration, never a newer one; an unpinned open gets the newest.
-    const auto& [pinned_path, pinned_id] = pinned;
-    std::shared_ptr<Served> one = pinned_id != 0 && pinned_path == name ? served_by(name, pinned_id) : served_for(name);
+    // A read opens the registration it pinned, never another one serving the same path.
+    std::shared_ptr<Served> one = pinned.serving != 0 && pinned.path == name ? served_by(name, pinned.serving) : nullptr;
     if (one == nullptr) return nullptr;
     auto* file = new (std::nothrow) BlockFile;  // NOLINT(cppcoreguidelines-owning-memory): libhdf5 owns it until close
     if (file == nullptr) return nullptr;
@@ -225,9 +223,15 @@ herr_t close_file(H5FD_t* handle) {
     return 0;
 }
 
+// Two opens are the same file only under the same registration: libhdf5 shares an open file it compares equal, and
+// two projects can serve one path.
 int compare(const H5FD_t* a, const H5FD_t* b) {
-    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
-    return reinterpret_cast<const BlockFile*>(a)->path.compare(reinterpret_cast<const BlockFile*>(b)->path);
+    const auto* left = reinterpret_cast<const BlockFile*>(a);   // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
+    const auto* right = reinterpret_cast<const BlockFile*>(b);  // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
+    if (const int by_path = left->path.compare(right->path); by_path != 0) return by_path;
+    return std::less<const Served*>{}(left->served.get(), right->served.get())   ? -1
+           : std::less<const Served*>{}(right->served.get(), left->served.get()) ? 1
+                                                                                 : 0;
 }
 
 herr_t query(const H5FD_t*, unsigned long* flags) {
@@ -261,7 +265,8 @@ herr_t read_file(H5FD_t* handle, H5FD_mem_t, hid_t, haddr_t address, size_t size
         const std::uint64_t index = at / one.block;
         const auto found = one.held.find(index);
         if (found == one.held.end()) {
-            if (!one.missing) one.missing = index;
+            // Recorded for the read that asked (its pin, carried here by Worker::run), never on the registration.
+            if (pinned.missing && !*pinned.missing) *pinned.missing = index;
             return -1;
         }
         const std::uint64_t offset = at - index * one.block;
@@ -303,7 +308,7 @@ hid_t driver() {
 }  // namespace
 
 std::int64_t block_driver_for(const std::string& path) {
-    if (served_for(path) == nullptr) return -1;
+    if (pinned.serving == 0 || pinned.path != path || served_by(path, pinned.serving) == nullptr) return -1;
     return driver();
 }
 

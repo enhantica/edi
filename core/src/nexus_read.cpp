@@ -687,9 +687,11 @@ namespace {
 
 // A sparse copy holds only the blocks fetched so far, the rest zeros: it is read only while served, rows kept from
 // an earlier read included.
-void refuse_unserved_sparse(const std::string& path) {
+// A sparse copy is read only through the registration its read pinned; without one (none pinned, or one that has
+// gone) its unfetched blocks would read as zeros.
+void refuse_unserved_sparse(const std::string& path, std::uint64_t serving) {
     const std::string leaf = path.substr(path.find_last_of("/\\") + 1);
-    if (leaf.rfind(".blocks-", 0) == 0 && !is_served(path))
+    if (leaf.rfind(".blocks-", 0) == 0 && (serving == 0 || !is_serving(path, serving)))
         throw std::invalid_argument(path + " is a series read in blocks that is no longer served: prepare its data again");
 }
 
@@ -703,10 +705,10 @@ template <class Read>
 auto with_blocks(const std::string& path, std::uint64_t serving, Read&& read) {
     // Asked without libhdf5, which registers its driver on the HDF5 worker only.
     if (serving == 0) {
-        refuse_unserved_sparse(path);
+        refuse_unserved_sparse(path, serving);
         return read();
     }
-    const ServingScope pin(path, serving);
+    const ServingScope pin(path, serving);  // with this read's own missing-block record
     for (;;) {
         if (!is_serving(path, serving))
             throw std::invalid_argument(path + " is no longer served by the project that read it");
@@ -802,8 +804,8 @@ Rows read_rows(const std::string& path, const Layout& layout, std::size_t point)
     if (point >= layout.points())
         throw std::invalid_argument("point " + std::to_string(point) + " is past the last of " +
                                     std::to_string(layout.points()) + " points");
-    refuse_unserved_sparse(path);
     const std::uint64_t serving = serving_for_read(path);
+    refuse_unserved_sparse(path, serving);
     const auto stamp = stamp_of(path);
     std::shared_ptr<const RowBlock> block;
     if (stamp) {
