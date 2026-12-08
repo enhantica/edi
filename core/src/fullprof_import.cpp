@@ -2382,13 +2382,6 @@ std::vector<FullProfMode> fullprof_modes(const PCR& pcr, std::string_view vector
     return modes;
 }
 
-std::string number_17(double value) {
-    std::ostringstream out;
-    out.imbue(std::locale::classic());
-    out << std::setprecision(17) << value;
-    return out.str();
-}
-
 // A FullProf mode phase's families as ISODISTORT writes them, so crysta reads them as it does an ISODISTORT file. A
 // mode's amplitude is FullProf's times the Cartesian length its vectors give over every site of the cell, ISODISTORT's
 // normalisation; its norm and matrix give the same coordinate or moment shift per FullProf amplitude. A magnetic mode's
@@ -2547,12 +2540,12 @@ ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::s
              << "mode_label\n_iso_" << kind << "mode_value\n";
         for (std::size_t i = 0; i < modes.size(); ++i) {
             const double value = modes[i].amplitude.value * columns[i].amplitude;
-            text << i + 1 << " " << label_of(modes[i], moments ? "mag" : "dsp", i + 1) << " " << number_17(value) << "\n";
+            text << i + 1 << " " << label_of(modes[i], moments ? "mag" : "dsp", i + 1) << " " << number_text(value) << "\n";
             out.amplitudes.emplace_back(kind + "." + std::to_string(i + 1),
                                         Coded{value, modes[i].amplitude.code, columns[i].amplitude});
         }
         text << "loop_\n_iso_" << kind << "modenorm_ID\n_iso_" << kind << "modenorm_value\n";
-        for (std::size_t i = 0; i < modes.size(); ++i) text << i + 1 << " " << number_17(columns[i].norm) << "\n";
+        for (std::size_t i = 0; i < modes.size(); ++i) text << i + 1 << " " << number_text(columns[i].norm) << "\n";
         const std::string delta_kind = moments ? "deltamoment" : "deltacoordinate";
         text << "loop_\n_iso_" << delta_kind << "_ID\n_iso_" << delta_kind << "_label\n_iso_" << delta_kind
              << "_value\n";
@@ -2560,7 +2553,7 @@ ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::s
             const auto& delta = deltas[row];
             const auto axis = static_cast<std::size_t>(delta.back() - 'x');
             const std::string id = delta.substr(0, delta.rfind('_'));
-            text << row + 1 << " " << delta << " " << number_17(shifts.at(id)[axis]) << "\n";
+            text << row + 1 << " " << delta << " " << number_text(shifts.at(id)[axis]) << "\n";
         }
         text << "loop_\n_iso_" << (moments ? "moment" : "coordinate") << "_label\n_iso_"
              << (moments ? "moment" : "coordinate") << "_formula\n";
@@ -2569,7 +2562,7 @@ ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::s
             for (std::size_t axis = 0; axis < 3; ++axis) {
                 const std::string delta = site->id.value() + "_" + (moments ? "dm" : "d") + "xyz"[axis];
                 const bool moved = std::find(deltas.begin(), deltas.end(), delta) != deltas.end();
-                const std::string start_value = moments ? "0" : number_17(coordinates[axis]->value.get());
+                const std::string start_value = moments ? "0" : number_text(coordinates[axis]->value.get());
                 text << site->id.value() << "_" << (moments ? "m" : "") << "xyz"[axis] << " \"" << start_value
                      << (moved ? " + " + delta : "") << "\"\n";
             }
@@ -2578,7 +2571,7 @@ ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::s
              << "modematrix_value\n";
         for (std::size_t i = 0; i < columns.size(); ++i) {
             for (const auto& [row, value] : columns[i].entries) {
-                text << row + 1 << " " << i + 1 << " " << number_17(value) << "\n";
+                text << row + 1 << " " << i + 1 << " " << number_text(value) << "\n";
             }
         }
         // The structure shows what the amplitudes give: the reference coordinates shifted, the moments set.
