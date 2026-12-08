@@ -594,8 +594,12 @@ TestCase {
         popup.close();
         tryCompare(popup, "visible", false, 1500, "The modes popup releases input before Undo");
         tryCompare(Session.project, "canUndo", true, 1500, "Changing a mode family registers an ordinary Undo step");
+        const structureName = structure.name;
         Ui.click(test, Probe, app, "appBar.button.undo");
-        compare(Array.from(structure.modeFamilies), ["displ"], "One Undo restores only the last toggled family");
+        tryVerify(() => Session.project.currentStructure?.name === structureName, 1500,
+                  "Undo keeps the edited structure selected");
+        compare(Array.from(Session.project.currentStructure.modeFamilies), ["displ"],
+                "One Undo restores only the last toggled family");
     }
 
     function test_legacy_example_opens_in_app() {
