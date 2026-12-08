@@ -39,34 +39,51 @@ void ParameterRegistry::rebuild(edi::Project& project) {
     std::unordered_map<const edi::Parameter*, QString> names;
     for (const edi::NamedSlot& slot : edi::named_slots(project)) names.emplace(slot.parameter, QString::fromStdString(slot.unique_name));
     const edi::ActiveView view(project);  // the one view of what a disabled link hides
-    // Mode names match the Structure tables. The tooltip keeps the full label, and the number
-    // still keys the row even if the short name appears more than once.
+    // A mode number still keys the parameter. Qualify repeated names with the site as the CIF writes it.
     struct ModeName {
-        QString irrep, short_name, tip;
+        QString irrep, short_name, label, tip;
     };
-    std::map<std::tuple<std::string, std::string, std::string>, ModeName> mode_names;
+    using ModeId = std::tuple<std::string, std::string, std::string>;
+    std::map<ModeId, ModeName> mode_names;
     for (const auto& structure : project.structures) {
         if (structure->mode_amplitudes.empty()) continue;
         try {
             for (const edi::MagneticModeLabel& mode : edi::magnetic_mode_labels(*structure)) {
-                const QString group =
-                    mode.irrep.empty()
-                        ? QString()
-                        : irrep_label(QString::fromStdString(mode.irrep + " " + mode.direction));
+                const QString group = irrep_label(QString::fromStdString(mode.irrep + " " + mode.direction).trimmed());
+                const QString label = QString::fromStdString(mode.label);
                 mode_names[{structure->name.value(), "iso_magneticmode", mode.number}] = {
-                    group, QString::fromStdString(mode.short_name),
-                    tr("Magnetic mode amplitude: %1").arg(QString::fromStdString(mode.label))};
+                    group, QString::fromStdString(mode.short_name), label, tr("Magnetic mode amplitude: %1").arg(label)};
             }
             for (const edi::DistortionModeRow& mode : edi::distortion_mode_rows(*structure)) {
                 const QString type = mode.type == "displacive"  ? tr("Displacive mode amplitude")
                                      : mode.type == "occupancy" ? tr("Occupancy mode amplitude")
                                                                 : tr("Strain mode amplitude");
+                const QString label = QString::fromStdString(mode.label);
                 mode_names[{structure->name.value(), "iso_" + mode.type + "mode", mode.number}] = {
-                    irrep_label(QString::fromStdString(mode.irrep)),
-                    label_case(QString::fromStdString(mode.short_name)),
-                    QStringLiteral("%1: %2").arg(type, QString::fromStdString(mode.label))};
+                    irrep_label(QString::fromStdString(mode.irrep + " " + mode.direction).trimmed()),
+                    label_case(QString::fromStdString(mode.short_name)), label, QStringLiteral("%1: %2").arg(type, label)};
             }
         } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) the Structure page reports the refusal
+        }
+    }
+    std::map<std::tuple<std::string, std::string, QString, QString>, std::vector<ModeName*>> same_short_name;
+    for (auto& [id, name] : mode_names) {
+        same_short_name[{std::get<0>(id), std::get<1>(id), name.irrep, name.short_name}].push_back(&name);
+    }
+    for (const auto& [key, modes] : same_short_name) {
+        if (modes.size() < 2) continue;
+        // The site is the last bracketed part before the short name.
+        std::map<QString, std::vector<ModeName*>> qualified;
+        for (ModeName* mode : modes) {
+            const qsizetype site_end = mode->label.size() - mode->short_name.size() - 1;
+            const qsizetype site_start = site_end > 0 && mode->label.at(site_end) == u']'
+                                            ? mode->label.lastIndexOf(u'[', site_end)
+                                            : -1;
+            const QString name = site_start >= 0 ? mode->label.mid(site_start) : mode->label;
+            qualified[name].push_back(mode);
+        }
+        for (const auto& [name, matches] : qualified) {
+            for (ModeName* mode : matches) mode->short_name = matches.size() == 1 ? name : mode->label;
         }
     }
     for (const edi::ParameterEntry& entry : edi::parameter_entries(project)) {

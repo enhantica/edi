@@ -161,7 +161,9 @@ without computing any of them itself.
   has editable atom sites and moments and shows no amplitude tables. For each enabled family,
   the parameters driven by its amplitudes are greyed as derived values. Other families keep their usual controls.
   The basis stays in the structure's `_iso_` text and each mode's amplitude is a parameter row (`iso_<type>mode`, by
-  mode number). The Analysis page's Parameters table provides the usual slider and Free control for each amplitude.
+  mode number). Structure and Analysis use the same parameter and popup, so both show and edit its Free state.
+  In Analysis, repeated short names within an irrep and direction include the site qualifier from the ISODISTORT
+  label. The full label distinguishes modes when they also share a site qualifier.
   Every calculation, fit and save takes the values the amplitudes give. The structure's coordinates,
   occupancies and cell follow them after an
   edit in the mode group and after a fit, with the family text rewritten to match, so the two never disagree when

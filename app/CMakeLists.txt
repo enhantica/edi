@@ -252,6 +252,7 @@ qt_add_qml_module(edi_app_module
         qml/Components/MeasCalcChart.qml
         qml/Components/NumberLabel.qml
         qml/Components/DerivedCell.qml
+        qml/Components/ModeAmplitudeCell.qml
         qml/Components/ParameterCell.qml
         qml/Components/ParameterField.qml
         qml/Components/ParameterGrid.qml

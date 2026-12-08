@@ -360,12 +360,7 @@ class PropagationVectorListModel : public RowTableModel {
     QString refusal_;
 };
 
-// The structure's custom neutron scattering lengths.
-// The structure's magnetic symmetry modes (edi ADR-0078, 2026-11-30): one row per mode of its group, the amplitude
-// derived from the current moments by crysta on every publish. Read-only; crysta's reason when it computes none.
-// The symmetry modes grouped by irrep (the owner, 2026-11-30): an irrep row (kind "irrep") with the direction and
-// the total amplitude of its modes, then its modes (kind "mode") with the short name, type, site and amplitude. An
-// amplitude edit writes the moments the new amplitudes give through the basis; the moments own the value.
+// Magnetic modes grouped by irrep and direction, with the total above its amplitude parameters (ADR-0078).
 class SymmetryModeListModel : public RowTableModel {
     Q_OBJECT
     QML_ELEMENT
@@ -374,13 +369,10 @@ class SymmetryModeListModel : public RowTableModel {
     Q_PROPERTY(int modeCount READ modeCount NOTIFY modeCountChanged)
 
    public:
-    SymmetryModeListModel(edi::Structure& structure, ProjectEditor& editor, QObject* parent);
+    SymmetryModeListModel(edi::Structure& structure, ParameterRegistry& registry, QObject* parent);
     void sync();
     QString refusal() const { return refusal_; }
     int modeCount() const { return static_cast<int>(modes_.size()); }
-    // Set one mode's amplitude (a "mode" row): the moments of every site follow through the basis, in one edit.
-    // Returns why it was refused, or an empty text.
-    Q_INVOKABLE QString setAmplitude(int row, double value);
 
    signals:
     void refusalChanged();
@@ -388,39 +380,27 @@ class SymmetryModeListModel : public RowTableModel {
 
    private:
     edi::Structure& structure_;
-    ProjectEditor& editor_;
+    ParameterRegistry& registry_;
     std::vector<edi::SymmetryModeRow> modes_;
     QString refusal_;
 };
 
-// One mode type of a Mode-based structure (edi ADR-0078): a row per mode with its ISODISTORT
-// label, the sites it moves and its amplitude. The Analysis page controls whether an amplitude is
-// free or fixed.
+// Displacive, occupancy or strain modes with their ISODISTORT labels and amplitude parameters (ADR-0078).
 class DistortionModeListModel : public RowTableModel {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("Belongs to a structure")
     Q_PROPERTY(QString modeType READ modeType CONSTANT)
-    Q_PROPERTY(QString refusal READ refusal NOTIFY refusalChanged)
 
    public:
-    DistortionModeListModel(edi::Structure& structure, ProjectEditor& editor, QString type, QObject* parent);
+    DistortionModeListModel(edi::Structure& structure, ParameterRegistry& registry, QString type, QObject* parent);
     void sync();
     QString modeType() const { return type_; }
-    QString refusal() const { return refusal_; }
-    // By the mode's index (the row's modeIndex), as the irrep rows put the modes out of their order.
-    Q_INVOKABLE QString setAmplitude(int mode, double value);
-
-   signals:
-    void refusalChanged();
 
    private:
-    QString report(QString refusal);
     edi::Structure& structure_;
-    ProjectEditor& editor_;
+    ParameterRegistry& registry_;
     QString type_;
-    std::vector<edi::DistortionModeRow> modes_;
-    QString refusal_;
 };
 
 class RotationalModeListModel : public RowTableModel {

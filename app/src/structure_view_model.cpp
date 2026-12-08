@@ -879,13 +879,13 @@ QString AtomSiteMomentListModel::setComponent(int row, const QString& form, int 
 
 // ---- PropagationVectorListModel -----------------------------------------------------------------
 
-SymmetryModeListModel::SymmetryModeListModel(edi::Structure& structure, ProjectEditor& editor,
+SymmetryModeListModel::SymmetryModeListModel(edi::Structure& structure, ParameterRegistry& registry,
                                              QObject* parent)
     : RowTableModel({"kind", "mode", "fullName", "irrep", "direction", "k", "site", "primary",
-                     "amplitude", "uncertainty", "modeIndex", "displayLabel", "typeLabel"},
+                     "amplitude", "uncertainty", "modeIndex", "displayLabel", "typeLabel", "amplitudeItem"},
                     parent),
       structure_(structure),
-      editor_(editor) {
+      registry_(registry) {
     sync();
 }
 
@@ -925,19 +925,21 @@ void SymmetryModeListModel::sync() {
                      {QStringLiteral("irrep"), QString::fromStdString(irrep), QString(),
                       QString::fromStdString(irrep), QString::fromStdString(direction), QString(),
                       QString(), false, total, total_su, -1,
-                      irrep_label(QString::fromStdString(irrep + " " + direction).trimmed()), QString()}});
+                      irrep_label(QString::fromStdString(irrep + " " + direction).trimmed()), QString(),
+                      parameter_role(registry_, nullptr)}});
         for (std::size_t p = 0; p < modes.size(); ++p) {
             const edi::SymmetryModeRow& mode = modes[p];
             if (mode.irrep != irrep || mode.direction != direction) {
                 continue;
             }
+            const edi::ModeAmplitude* amplitude = magnetic_amplitude(structure_, p);
             rows.append({reinterpret_cast<const void*>(key++),
                          {QStringLiteral("mode"), QString::fromStdString(mode.short_name),
                           QString::fromStdString(mode.name), QString::fromStdString(mode.irrep),
                           QString::fromStdString(mode.direction), QString::fromStdString(mode.k),
                           QString::fromStdString(mode.orbit), mode.primary, mode.amplitude_as,
                           mode.uncertainty_as, static_cast<int>(p), QString::fromStdString(mode.short_name),
-                          tr("magnetic")}});
+                          tr("magnetic"), parameter_role(registry_, amplitude ? &amplitude->value : nullptr)}});
         }
     }
     const bool count_changed = modes.size() != modes_.size();
@@ -952,37 +954,13 @@ void SymmetryModeListModel::sync() {
     }
 }
 
-QString SymmetryModeListModel::setAmplitude(int row, double value) {
-    QString refusal;
-    const QVariant index = get(row, QStringLiteral("modeIndex"));
-    const int p = index.isValid() ? index.toInt() : -1;
-    edi::ModeAmplitude* amplitude =
-        p >= 0 && static_cast<std::size_t>(p) < modes_.size()
-            ? magnetic_amplitude(structure_, static_cast<std::size_t>(p))
-            : nullptr;
-    if (amplitude == nullptr) {
-        refusal = tr("This row has no amplitude to edit");
-    } else if (!std::isfinite(value)) {
-        refusal = tr("Not a number");
-    } else {
-        // The amplitude is a parameter: the moments follow it, as after a fit.
-        refusal = editor_.apply(edi::Edit::mode_amplitude(structure_, *amplitude, value), false);
-    }
-    refusal = plain_refusal(refusal);
-    if (refusal != refusal_) {
-        refusal_ = refusal;
-        emit refusalChanged();
-    }
-    return refusal;
-}
-
-DistortionModeListModel::DistortionModeListModel(edi::Structure& structure, ProjectEditor& editor,
+DistortionModeListModel::DistortionModeListModel(edi::Structure& structure, ParameterRegistry& registry,
                                                  QString type, QObject* parent)
     : RowTableModel({"kind", "mode", "fullName", "irrep", "direction", "sites", "amplitude",
-                     "uncertainty", "modeIndex", "displayLabel"},
+                     "uncertainty", "modeIndex", "displayLabel", "amplitudeItem"},
                     parent),
       structure_(structure),
-      editor_(editor),
+      registry_(registry),
       type_(std::move(type)) {
     sync();
 }
@@ -1021,7 +999,8 @@ void DistortionModeListModel::sync() {
                          {QStringLiteral("irrep"), QString(), QString(),
                           QString::fromStdString(irrep), QString::fromStdString(direction),
                           QString(), total, total > 0.0 ? std::sqrt(variance) / total : 0.0, -1,
-                          irrep_label(QString::fromStdString(irrep + " " + direction).trimmed())}});
+                          irrep_label(QString::fromStdString(irrep + " " + direction).trimmed()),
+                          parameter_role(registry_, nullptr)}});
         }
         for (std::size_t p = 0; p < modes.size(); ++p) {
             const edi::DistortionModeRow& mode = modes[p];
@@ -1036,31 +1015,11 @@ void DistortionModeListModel::sync() {
                           QString::fromStdString(mode.label), QString::fromStdString(mode.irrep),
                           QString::fromStdString(mode.direction), sites.join(QStringLiteral(", ")),
                           amplitude.value.get(), amplitude.uncertainty.get().value_or(0.0),
-                          static_cast<int>(p), QString::fromStdString(mode.short_name)}});
+                          static_cast<int>(p), QString::fromStdString(mode.short_name),
+                          parameter_role(registry_, &amplitude)}});
         }
     }
-    modes_ = std::move(modes);
     setTableRows(rows);
-}
-
-QString DistortionModeListModel::report(QString refusal) {
-    refusal = plain_refusal(refusal);
-    if (refusal != refusal_) {
-        refusal_ = refusal;
-        emit refusalChanged();
-    }
-    return refusal;
-}
-
-QString DistortionModeListModel::setAmplitude(int mode, double value) {
-    if (mode < 0 || static_cast<std::size_t>(mode) >= modes_.size()) return report(tr("This row has no amplitude to edit"));
-    if (!std::isfinite(value)) return report(tr("Not a number"));
-    for (const auto& item : structure_.mode_amplitudes) {
-        if (item->id.value() == modes_[static_cast<std::size_t>(mode)].id) {
-            return report(editor_.apply(edi::Edit::mode_amplitude(structure_, *item, value), false));
-        }
-    }
-    return report(tr("This row has no amplitude to edit"));
 }
 
 PropagationVectorListModel::PropagationVectorListModel(edi::Structure& structure, ProjectEditor& editor, QObject* parent)
@@ -1210,10 +1169,10 @@ StructureViewModel::StructureViewModel(const SavedFile& saved, edi::Structure& s
       atom_site_moments_(new AtomSiteMomentListModel(structure, editor, registry, this)),
       magnetic_form_factors_(new MagneticFormFactorListModel(structure, editor, registry, this)),
       propagation_vectors_(new PropagationVectorListModel(structure, editor, this)),
-      symmetry_modes_(new SymmetryModeListModel(structure, editor, this)),
-      displacive_modes_(new DistortionModeListModel(structure, editor, QStringLiteral("displacive"), this)),
-      occupancy_modes_(new DistortionModeListModel(structure, editor, QStringLiteral("occupancy"), this)),
-      strain_modes_(new DistortionModeListModel(structure, editor, QStringLiteral("strain"), this)),
+      symmetry_modes_(new SymmetryModeListModel(structure, registry, this)),
+      displacive_modes_(new DistortionModeListModel(structure, registry, QStringLiteral("displacive"), this)),
+      occupancy_modes_(new DistortionModeListModel(structure, registry, QStringLiteral("occupancy"), this)),
+      strain_modes_(new DistortionModeListModel(structure, registry, QStringLiteral("strain"), this)),
       rotational_modes_(new RotationalModeListModel(structure, this)),
       scattering_lengths_(new ScatteringLengthListModel(structure, editor, this)),
       categories_(new CategoryListModel(this)),

@@ -56,7 +56,7 @@ Column {
             id: row
 
             required property string kind
-            required property string mode
+            required property ParameterItem amplitudeItem
             required property string fullName
             required property string displayLabel
             required property string typeLabel
@@ -91,22 +91,13 @@ Column {
                 horizontalAlignment: Text.AlignLeft
                 text: row.irrepRow ? "" : row.site
             }
-            // The amplitude by its item's display format with the s.u. the moments carry; a mode's is edited here,
-            // an irrep's total is read-only.
-            DerivedCell {
-                objectName: `symmetryMode.amplitude.${row.index}`
-                shownValue: NumberText.parameter(row.amplitude, row.uncertainty, 5)
-                fullValue: NumberText.plainFull(row.amplitude)
-                editText: NumberText.full(row.amplitude)
-                uncertainty: row.uncertainty > 0 ? NumberText.error(row.uncertainty, 0, row.amplitude) : ""
-                fittable: false
+            ModeAmplitudeCell {
+                cellName: `symmetryMode.amplitude.${row.index}`
+                itemParameter: row.amplitudeItem
+                total: row.amplitude
+                totalUncertainty: row.uncertainty
                 uid: "iso_magneticmode.value"
-                shortName: row.irrepRow ? "" : row.mode
-                derivedName: row.irrepRow ? qsTr("total amplitude") : Session.label("iso_magneticmode.value")
-                derivedUnits: "μB"
-                editable: !row.irrepRow
-                ToolTip.text: row.irrepRow ? qsTr("The root of the sum of the squared amplitudes of this irrep's modes") : qsTr("ISODISTORT's As, in Bohr magnetons: editing it sets the moments through the mode basis")
-                onCommitted: number => group.modes.setAmplitude(row.index, number)
+                units: "μB"
             }
         }
     }
