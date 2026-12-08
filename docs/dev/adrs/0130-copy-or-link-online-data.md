@@ -170,8 +170,8 @@ they are needed.
       more (replaced, cleared, evicted or damaged) is marked in the transaction that stops naming it, and the mark
       goes only once the folder is removed, so a removal that fails is retried at every sweep. Files are compared by
       name, size and SHA-256, so a link naming another block table for the same bytes is another entry; a table under
-      the name that is not the one the link names is left out, and the verified file is kept without it. Each file
-      is read only at the size it was admitted with. An entry a
+      the name that is not the one the link names, then or by the time it is copied, is left out, and the verified
+      file is kept without it. Each file, list and table is read only at the size it was admitted with. An entry a
       reload could not bring back within the full-read bound is not kept, and the app says so.
     - **Liveness is a Web Lock.** Each page holds `edi-tab:<tab>.<epoch>` while it lives and records its holds (store
       `holds`) under it. A record counts while its lock is held; when the browser cannot list locks, every record
@@ -179,7 +179,8 @@ they are needed.
       holds as they are when that write ends (they are rewritten while they change under it); a page back from the
       back/forward cache starts a new epoch, letting older locks go only after a newer epoch's holds are written, and
       every change checks the epoch in its own transaction, after its reads and right before its writes. A page that cannot take its lock, open the database or write its
-      holds keeps its cache in memory, lets its lock go, and every call waiting on it answers so. Closing a project
+      holds keeps its cache in memory, lets its lock go (and any lock granted later), and every call waiting on it
+      answers so. Closing a project
       writes the tab's new holds at once.
     - **Restore reserves before it reads.** Under the shared lock a restore reads one record, reserves its exact size
       plus its largest file once more (the bytes in flight) against the tab's full-read bound (edi ADR-0110, less
