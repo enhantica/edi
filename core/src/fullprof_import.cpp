@@ -3750,7 +3750,9 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
                     shared.codes[column] = 0.;
                 }
             }
-            import_phase_peak(pcr, pattern, *link, refine, cw_profile_signature(shared, shape, scale), begin,
+            auto signature = profile_signature(shared, shape, {});
+            signature.push_back({scale.values[1], scale.codes[1]});
+            import_phase_peak(pcr, pattern, *link, refine, std::move(signature), begin,
                               [&](BraggPdExperiment& experiment, Refinement& profile_refine) {
                                   cw_profile(pcr, pattern, experiment, profile_refine, scale, width, shape);
                               });
