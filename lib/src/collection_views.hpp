@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "edi/model.hpp"
@@ -137,7 +138,7 @@ inline void validate_insert(const PrefOrientsView& view, const PrefOrient& row) 
 
 // A size and strain row, or a coefficient, is admitted only when its structure is one the experiment links (the
 // loader's rule, ADR-0129).
-inline void require_broadening_link(const ExperimentBase& experiment, const std::string& id, const char* tag) {
+inline void require_broadening_link(const ExperimentBase& experiment, const std::string& id, std::string_view category) {
     const bool named = std::any_of(experiment.linked_structures.begin(), experiment.linked_structures.end(),
                                    [&](const auto& link) {
                                        return datablock_key(link->structure_id.value(), "structure") ==
@@ -145,20 +146,20 @@ inline void require_broadening_link(const ExperimentBase& experiment, const std:
                                    });
     if (!named) {
         fail_domain("experiment '" + experiment.name + "'", "sample-broadening-structure",
-                    std::string(tag) + " '" + id + "' is not a structure the experiment links");
+                    "_" + std::string(category) + ".structure_id '" + id + "' is not a structure the experiment links");
     }
 }
 inline void validate_insert(const SampleBroadeningView& view, const SampleBroadening& row) {
-    require_broadening_link(*view.owner, row.structure_id.value(), crysta::microstructure::kStructureIdTag);
+    require_broadening_link(*view.owner, row.structure_id.value(), microstructure::kCategory);
 }
 inline void validate_insert(const MicrostructureShapeView& view, const MicrostructureShape& row) {
-    require_broadening_link(*view.owner, row.structure_id.value(), crysta::microstructure::kShapeStructureIdTag);
+    require_broadening_link(*view.owner, row.structure_id.value(), microstructure::kShapeCategory);
 }
 inline void validate_insert(const SizeCoefficientsView& view, const SizeCoefficient& row) {
-    require_broadening_link(*view.owner, row.structure_id.value(), (std::string(crysta::microstructure::kSizeCoefficientLoop) + ".structure_id").c_str());
+    require_broadening_link(*view.owner, row.structure_id.value(), microstructure::kSizeCoefficientCategory);
 }
 inline void validate_insert(const StrainCoefficientsView& view, const StrainCoefficient& row) {
-    require_broadening_link(*view.owner, row.structure_id.value(), (std::string(crysta::microstructure::kStrainCoefficientLoop) + ".structure_id").c_str());
+    require_broadening_link(*view.owner, row.structure_id.value(), microstructure::kStrainCoefficientCategory);
 }
 
 // Lazy query iterator over the live storage (plan seam row 5): index-based and bounds-checked at

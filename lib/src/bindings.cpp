@@ -3367,7 +3367,7 @@ NB_MODULE(_edi, m) {
     };
     const auto check_token = [](const std::string& item, const std::string& value) {
         if (!edi::sample_broadening_tokens(item)->contains(value)) {
-            throw std::invalid_argument(crysta::microstructure::tag(item) + " '" + value + "' is not one of its tokens");
+            throw std::invalid_argument("_" + edi::microstructure::label(item) + " '" + value + "' is not one of its tokens");
         }
     };
     nb::class_<edi::SampleBroadening> sample_broadening(m, "Microstructure");
