@@ -31,7 +31,7 @@ EM_JS(void, edi_data_cache_run, (int job, const char* op_utf8, const char* args_
     const args = JSON.parse(UTF8ToString(args_utf8));
     if (!globalThis.ediDataCache) {
         const C = {tab : "", lock : "", epoch : 0, owning : -1, waiters : [], reserved : 0, restored : new Map(),
-                   pending : new Map(), held : [], holding : Promise.resolve(), root : ""};
+                   pending : new Map(), held : [], heldVersion : 0, holding : Promise.resolve(), root : ""};
         globalThis.ediDataCache = C;
         C.enabled = !!(globalThis.navigator && navigator.locks && navigator.locks.request && navigator.storage &&
                        navigator.storage.getDirectory && globalThis.indexedDB && globalThis.crypto &&
@@ -49,6 +49,7 @@ EM_JS(void, edi_data_cache_run, (int job, const char* op_utf8, const char* args_
         };
         C.fail = () => {
             C.enabled = false;
+            if (C.release) C.release();  // its holds stop counting for other tabs
             const waiting = C.waiters;
             C.waiters = [];
             for (const w of waiting) w.reject(new Error("session only"));
@@ -63,7 +64,15 @@ EM_JS(void, edi_data_cache_run, (int job, const char* op_utf8, const char* args_
                 for (const [name, key] of [ [ "entries", "digest" ], [ "holds", "tab" ], [ "meta", "key" ], [ "garbage", "folder" ] ])
                     if (!r.result.objectStoreNames.contains(name)) r.result.createObjectStore(name, {keyPath : key});
             };
-            r.onsuccess = () => resolve(r.result);
+            // An upgrade another tab's open connection blocks is a database this page cannot use now.
+            r.onblocked = () => reject(new Error("the cache database is in use by an older page"));
+            r.onsuccess = () => {
+                r.result.onversionchange = () => {
+                    r.result.close();
+                    C.opened = null;
+                };
+                resolve(r.result);
+            };
             r.onerror = () => reject(r.error);
         }));
         // One transaction whose body's value is the answer once it has committed; a body that throws aborts it.
@@ -163,116 +172,160 @@ EM_JS(void, edi_data_cache_run, (int job, const char* op_utf8, const char* args_
                     for (const digest of record.digests) live.add(digest);
             return live;
         };
-        C.writeHolds = epoch => C.locked("exclusive", () => {
-            if (epoch !== C.epoch) return;
-            return C.tx([ "holds" ], "readwrite", t => {
-                t.objectStore("holds").put({tab : C.tab, lock : C.lock, digests : C.held.slice()});
-            });
-        });
-        // A page owns an epoch once it holds its tab lock and has written its holds in it. A page restored from the
-        // back/forward cache starts a new epoch under a new tab lock, so nothing begun before acts after. A lock or a
-        // hold that cannot be had leaves the page with its memory cache only.
+        // In a transaction body: the epoch must still be this page's when the change is decided, else nothing changes.
+        C.guard = epoch => {
+            if (!C.mine(epoch)) throw new Error("stale epoch");
+        };
+        // Writes the holds as they are now, and again while they change under the write; answers once the written set
+        // is the current one.
+        C.writeHolds = async epoch => {
+            for (;;) {
+                const version = C.heldVersion;
+                await C.locked("exclusive", () => {
+                    if (epoch !== C.epoch) return;
+                    return C.tx([ "holds" ], "readwrite", t => {
+                        t.objectStore("holds").put({tab : C.tab, lock : C.lock, digests : C.held.slice()});
+                    });
+                });
+                if (version === C.heldVersion || epoch !== C.epoch) return;
+            }
+        };
+        // A page owns an epoch once it holds its tab lock and its current holds are written in it. A page restored
+        // from the back/forward cache starts a new epoch under a new tab lock, so nothing begun before acts after. A
+        // lock or a hold that cannot be had leaves the page with its memory cache only.
         C.acquire = async () => {
             const epoch = ++C.epoch;
             C.owning = -1;
+            // The previous epoch's lock is let go once this epoch's holds are written, so other tabs always see one.
+            const previous = C.release;
+            C.release = null;
             const name = "edi-tab:" + C.tab + "." + epoch;
             const granted = await new Promise(resolve => {
                 navigator.locks.request(name, {mode : "exclusive"}, () => {
                     resolve(true);
-                    return new Promise(() => {});
+                    return new Promise(done => { C.release = done; });
                 }).catch(() => resolve(false));
             });
-            if (!granted) return C.fail();
+            if (!granted) {
+                if (previous) previous();
+                return C.fail();
+            }
             if (C.epoch !== epoch) return;
             C.lock = name;
             try {
                 await C.writeHolds(epoch);
             } catch (error) {
+                if (previous) previous();
                 return C.fail();
             }
+            if (previous) previous();
             if (C.epoch !== epoch || !C.enabled) return;
             C.owning = epoch;
             const waiting = C.waiters;
             C.waiters = [];
             for (const w of waiting) w.resolve(epoch);
-            C.locked("exclusive", () => C.mine(epoch) ? C.sweep() : undefined).catch(() => {});
+            C.locked("exclusive", () => C.mine(epoch) ? C.sweep(epoch) : undefined).catch(() => {});
         };
-        // Called under the exclusive lock: folders a replacement superseded (listed in "garbage" when it committed),
-        // and stages no record names whose writer's tab lock is free (the writer is gone).
-        C.sweep = async () => {
+        // A folder leaves in two steps: a marker in "garbage", written in the transaction that stops naming it, then
+        // the removal, after which the marker goes. A removal that fails keeps its marker for the next sweep.
+        C.mark = (t, folders) => { for (const folder of folders) t.objectStore("garbage").put({folder : folder}); };
+        C.drop = async folders => {
+            for (const folder of folders) {
+                try {
+                    await C.removeFolder(folder);
+                } catch (error) {
+                    continue;
+                }
+                await C.tx([ "garbage" ], "readwrite", t => { t.objectStore("garbage").delete(folder); }).catch(() => {});
+            }
+        };
+        C.discard = async folder => {
+            await C.tx([ "garbage" ], "readwrite", t => C.mark(t, [ folder ])).catch(() => {});
+            await C.drop([ folder ]);
+        };
+        // Called under the exclusive lock: every marked folder no record names, stages no record names whose
+        // writer's tab lock is free (the writer is gone), and the holds of tabs that are gone.
+        C.sweep = async epoch => {
             const held = await C.heldLocks();
             const [records, garbage] = await C.tx([ "entries", "garbage" ], "readonly", t => Promise.all([
                 C.request(t.objectStore("entries").getAll()), C.request(t.objectStore("garbage").getAll()) ]));
+            if (!C.mine(epoch)) return;
             const named = new Set(records.map(r => r.folder));
-            const superseded = new Set(garbage.map(g => g.folder));
-            const folders = await C.folders(true);
+            await C.drop(garbage.map(g => g.folder).filter(folder => !named.has(folder)));
+            const stray = garbage.filter(g => named.has(g.folder)).map(g => g.folder);
+            if (stray.length)
+                await C.tx([ "garbage" ], "readwrite", t => { for (const folder of stray) t.objectStore("garbage").delete(folder); });
+            if (held === null) return;
             const gone = [];
-            for await (const [name, handle] of folders.entries()) {
+            for await (const [name, handle] of (await C.folders(true)).entries()) {
                 if (handle.kind !== "directory" || named.has(name)) continue;
-                const writer = name.slice(0, name.lastIndexOf("-"));
-                if (superseded.has(name) || (held !== null && !held.has(writer))) gone.push(name);
+                if (!held.has(name.slice(0, name.lastIndexOf("-")))) gone.push(name);
             }
-            for (const name of gone) await C.removeFolder(name).catch(() => {});
-            const removed = garbage.filter(g => !named.has(g.folder)).map(g => g.folder);
-            if (removed.length)
-                await C.tx([ "garbage" ], "readwrite", t => { for (const folder of removed) t.objectStore("garbage").delete(folder); });
-            // And the holds of tabs that are gone, one record per page load otherwise.
-            if (held !== null)
-                await C.tx([ "holds" ], "readwrite", async t => {
-                    for (const record of await C.request(t.objectStore("holds").getAll()))
-                        if (record.tab !== C.tab && !held.has(record.lock)) t.objectStore("holds").delete(record.tab);
-                });
+            if (!C.mine(epoch)) return;
+            if (gone.length) {
+                await C.tx([ "garbage" ], "readwrite", t => C.mark(t, gone));
+                await C.drop(gone);
+            }
+            await C.tx([ "holds" ], "readwrite", async t => {
+                C.guard(epoch);
+                for (const record of await C.request(t.objectStore("holds").getAll()))
+                    if (record.tab !== C.tab && !held.has(record.lock)) t.objectStore("holds").delete(record.tab);
+            });
         };
-        // The entry the core checked for one link, read now and checked again against that link: a file under its
-        // name hashing to the link's digest and its block table hashing to the table's digest, or a folder's list
-        // hashing to the digest and every member it names hashing to its line. Nothing else in the folder is taken;
-        // an entry whose list is not there yet (a folder still downloading) is not complete and is not kept. Answers
-        // the checked files with their bytes, or null.
-        C.checkedEntry = async (root, wanted) => {
+        C.safeName = name => !!name && !name.includes("/") && !name.startsWith(".");
+        // The files one link names, with the SHA-256 each must have, from the link alone: a file under its name and
+        // its block table, or a folder's list and every member it names. Nothing else is taken; a folder whose list is
+        // not there yet (still downloading) and a file not yet whole are not complete. Only the list is read here.
+        C.plan = async (root, wanted) => {
             const folder = root + "/data/" + wanted.digest;
-            const files = [];
-            const take = async (name, path, sha, ledger) => {
-                if (C.kind(path) !== "file") return false;
-                const bytes = C.readMemory(path);
-                if (await C.sha(bytes) !== sha) return false;
-                files.push({name : name, ledger : ledger, bytes : bytes});
-                return true;
-            };
             if (wanted.folder) {
-                if (!await take("", folder + ".files", wanted.digest, true)) return null;
-                const lines = new TextDecoder().decode(files[0].bytes).split("\n").filter(line => line.length);
-                for (const line of lines) {
+                const path = folder + ".files";
+                if (C.kind(path) !== "file") return null;
+                const text = C.readMemory(path);
+                if (await C.sha(text) !== wanted.digest) return null;
+                const files = [ {name : "", ledger : true, path : path, sha : wanted.digest, size : text.length} ];
+                for (const line of new TextDecoder().decode(text).split("\n").filter(line => line.length)) {
                     const tab = line.indexOf("\t");
                     const name = line.slice(0, tab);
-                    if (tab <= 0 || name.includes("/") || name.startsWith(".")) return null;
-                    if (!await take(name, folder + "/" + name, line.slice(tab + 1), false)) return null;
+                    const member = folder + "/" + name;
+                    if (tab <= 0 || !C.safeName(name) || C.kind(member) !== "file") return null;
+                    files.push({name : name, ledger : false, path : member, sha : line.slice(tab + 1).toLowerCase(), size : C.size(member)});
                 }
                 return {files : files, whole : true};
             }
             const name = wanted.names[0];
-            if (!name || name.includes("/") || name.startsWith(".")) return null;
-            const whole = await take(name, folder + "/" + name, wanted.digest, false);
-            if (wanted.blocks) await take(name + ".blocks", folder + "/" + name + ".blocks", wanted.blocks, false);
-            return files.length ? {files : files, whole : whole} : null;
+            if (!C.safeName(name)) return null;
+            const files = [];
+            const body = folder + "/" + name, table = body + ".blocks";
+            if (C.kind(body) === "file") files.push({name : name, ledger : false, path : body, sha : wanted.digest, size : C.size(body)});
+            if (wanted.blocks && C.kind(table) === "file")
+                files.push({name : name + ".blocks", ledger : false, path : table, sha : wanted.blocks, size : C.size(table)});
+            return files.length ? {files : files, whole : files[0].sha === wanted.digest && !files[0].name.endsWith(".blocks")} : null;
         };
+        // The same files under the same names and the same SHA-256 (a table is the one its link names).
         C.sameFiles = (record, files) => record.files.length === files.length &&
-            files.every(f => record.files.some(r => r.name === f.name && !!r.ledger === !!f.ledger && r.size === f.bytes.length));
-        C.publish = async ({root, entries}) => {
+            files.every(f => record.files.some(r => r.name === f.name && !!r.ledger === !!f.ledger && r.size === f.size && r.sha === f.sha));
+        C.publish = async ({root, entries, bound}) => {
             const epoch = await C.own();
             C.root = root;
-            const sessionOnly = [];
+            const sessionOnly = [], tooLarge = [];
             if (navigator.storage.persist && !C.persisted) {
                 C.persisted = true;
                 navigator.storage.persist().catch(() => {});
             }
             for (const wanted of entries) {
                 const digest = wanted.digest;
-                const entry = await C.checkedEntry(root, wanted);
-                if (!entry || !C.mine(epoch)) continue;
-                const size = entry.files.reduce((sum, f) => sum + f.bytes.length, 0);
+                const plan = await C.plan(root, wanted);
+                if (!plan || !C.mine(epoch)) continue;
+                const size = plan.files.reduce((sum, f) => sum + f.size, 0);
+                // What a reload could not bring back within the tab's full-read bound is not kept.
+                if (size + Math.max(...plan.files.map(f => f.size)) > bound) {
+                    tooLarge.push(digest);
+                    continue;
+                }
                 const [old, generation] = await C.tx([ "entries", "meta" ], "readonly", t => Promise.all([
                     C.request(t.objectStore("entries").get(digest)), C.generation(t) ]));
-                if (old && (C.sameFiles(old, entry.files) || (old.whole && !entry.whole))) continue;
+                if (old && (C.sameFiles(old, plan.files) || (old.whole && !plan.whole))) continue;
                 // A replacement keeps the old folder until the new record has committed: both must fit.
                 const estimate = navigator.storage.estimate ? await navigator.storage.estimate().catch(() => null) : null;
                 if (estimate && estimate.quota - estimate.usage < (old ? 2 * size : size)) {
@@ -280,173 +333,164 @@ EM_JS(void, edi_data_cache_run, (int job, const char* op_utf8, const char* args_
                     continue;
                 }
                 const folder = C.lock + "-" + String(Math.random()).slice(2, 12);
-                const record = {digest : digest, folder : folder, generation : generation, whole : entry.whole, files : [],
+                const record = {digest : digest, folder : folder, generation : generation, whole : plan.whole, files : [],
                                 used : Date.now()};
+                // One file at a time: read, checked against the link, written, and its bytes dropped.
+                let staged = true;
                 try {
                     const stage = await (await C.folders(true)).getDirectoryHandle(folder, {create : true});
-                    for (let i = 0; i < entry.files.length; ++i) {
-                        const f = entry.files[i];
+                    for (let i = 0; i < plan.files.length && staged; ++i) {
+                        const f = plan.files[i];
+                        let bytes = C.readMemory(f.path);
+                        if (bytes.length !== f.size || await C.sha(bytes) !== f.sha) {
+                            staged = false;
+                            break;
+                        }
                         const handle = await stage.getFileHandle("f" + i, {create : true});
                         const writer = await handle.createWritable();
-                        await writer.write(f.bytes);
+                        await writer.write(bytes);
                         await writer.close();
-                        if ((await handle.getFile()).size !== f.bytes.length) throw new Error("short stage");
-                        record.files.push({name : f.name, ledger : f.ledger, size : f.bytes.length, sha : await C.sha(f.bytes),
-                                           file : "f" + i});
+                        bytes = null;
+                        if ((await handle.getFile()).size !== f.size) throw new Error("short stage");
+                        record.files.push({name : f.name, ledger : f.ledger, size : f.size, sha : f.sha, file : "f" + i});
                     }
                 } catch (error) {
-                    await C.removeFolder(folder).catch(() => {});
+                    staged = false;
                     sessionOnly.push(digest);
+                }
+                if (!staged) {
+                    await C.discard(folder);
                     continue;
                 }
+                let committed = false, replaced = null;
                 await C.locked("exclusive", async () => {
-                    let committed = false;
-                    if (C.mine(epoch)) {
-                        try {
-                            // Under the commit lock, against the record as it is now: the generation it was staged
-                            // under (a Clear since refuses), and the record it saw (one committed meanwhile is kept,
-                            // unless this entry is whole and that one only a table). The record it replaces is listed
-                            // for removal in the same transaction, so the sweep removes it if deleting it now fails.
-                            committed = await C.tx([ "entries", "meta", "garbage" ], "readwrite", async t => {
-                                if (await C.generation(t) !== generation) return false;
-                                const now = await C.request(t.objectStore("entries").get(digest));
-                                const seen = old ? old.folder : null;
-                                if (now && now.folder !== seen && !(entry.whole && !now.whole)) return false;
-                                if (now) t.objectStore("garbage").put({folder : now.folder});
-                                t.objectStore("entries").put(record);
-                                return now ? now.folder : true;
-                            });
-                        } catch (error) {
-                            committed = false;
-                            sessionOnly.push(digest);
-                        }
+                    try {
+                        // Under the commit lock and in its transaction: the epoch is still this page's, the generation
+                        // is the one staged under (a Clear since refuses), and the record is the one seen (one
+                        // committed meanwhile stays, unless this entry is whole and that one only a table). The record
+                        // replaced is marked for removal in the same transaction.
+                        replaced = await C.tx([ "entries", "meta", "garbage" ], "readwrite", async t => {
+                            C.guard(epoch);
+                            if (await C.generation(t) !== generation) return false;
+                            const now = await C.request(t.objectStore("entries").get(digest));
+                            const seen = old ? old.folder : null;
+                            if (now && now.folder !== seen && !(plan.whole && !now.whole)) return false;
+                            if (now) C.mark(t, [ now.folder ]);
+                            t.objectStore("entries").put(record);
+                            return now ? now.folder : true;
+                        });
+                        committed = replaced !== false;
+                    } catch (error) {
+                        if (C.mine(epoch)) sessionOnly.push(digest);
                     }
-                    if (!committed) {
-                        await C.removeFolder(folder).catch(() => {});
-                        return;
-                    }
-                    if (committed !== true) {
-                        try {
-                            await C.removeFolder(committed);
-                            await C.tx([ "garbage" ], "readwrite", t => { t.objectStore("garbage").delete(committed); });
-                        } catch (error) {}
-                    }
+                    if (committed && replaced !== true) await C.drop([ replaced ]);
                 });
+                if (!committed) await C.discard(folder);
             }
             await C.evictIn(epoch).catch(() => {});
-            return {sessionOnly : sessionOnly};
+            return {sessionOnly : sessionOnly, tooLarge : tooLarge};
         };
-        // A restored entry stays charged while its files are in the memory cache, whoever holds it.
+        // A restored file stays charged while it is in the memory cache, whoever holds it.
         C.retire = () => {
-            if (!C.root) return;
-            for (const [digest, size] of C.restored)
-                if (C.kind(C.root + "/data/" + digest) !== "dir") {
+            for (const [path, size] of C.restored)
+                if (C.kind(path) !== "file") {
                     C.reserved -= size;
-                    C.restored.delete(digest);
+                    C.restored.delete(path);
                 }
         };
         C.restoreOne = async (root, wanted, epoch, bound) => {
             const digest = wanted.digest;
             const target = root + "/data/" + digest;
-            // Another restore of the same digest goes first; this one adds only its own names after it.
-            const joined = C.pending.get(digest);
-            if (joined) await joined.catch(() => null);
             const result = await C.locked("shared", async () => {
                 if (!C.mine(epoch)) return {stale : true};
                 // The one record this restore reads, reserves and checks against: a publisher replacing it waits for
                 // this shared lock, and one that committed first is simply the record read here.
                 const record = await C.get("entries", digest);
                 if (!record) return {miss : true};
-                const have = C.kind(target) === "dir" ? new Set(C.names(target)) : null;
+                // Where each recorded file goes: a folder's list and members as they are, or the file under every
+                // name the link reads it by, with its block table only where that is the table the link names.
                 const writes = [];
-                for (const file of record.files) {
-                    if (have && (file.ledger || have.has(file.name))) continue;
-                    writes.push({from : file, name : file.name});
+                if (wanted.folder) {
+                    for (const file of record.files)
+                        writes.push({from : file, path : file.ledger ? target + ".files" : target + "/" + file.name});
+                } else {
+                    const body = record.whole ? record.files.find(f => !f.ledger && !f.name.endsWith(".blocks")) : null;
+                    const table = record.files.find(f => f.name.endsWith(".blocks") && f.sha === wanted.blocks);
+                    for (const name of wanted.names) {
+                        if (!C.safeName(name)) continue;
+                        if (body) writes.push({from : body, path : target + "/" + name});
+                        if (table && wanted.blocks) writes.push({from : table, path : target + "/" + name + ".blocks"});
+                    }
                 }
-                // A link reading the same bytes under another name gets its own copy (and its block table), as the
-                // memory cache keeps a regular file per name.
-                const source = record.whole ? record.files.find(f => !f.ledger && !f.name.endsWith(".blocks")) : null;
-                for (const name of wanted.names) {
-                    if (!source || record.files.some(f => f.name === name) || (have && have.has(name))) continue;
-                    writes.push({from : source, name : name});
-                    const table = record.files.find(f => f.name === source.name + ".blocks");
-                    if (table) writes.push({from : table, name : name + ".blocks"});
-                }
-                if (!writes.length) return {present : true};
+                const adding = writes.filter(w => !C.kind(w.path));
+                if (!adding.length) return {present : true};
                 // What stays (the files) and, while it runs, one file's bytes in this page before they are written.
-                const kept = writes.reduce((sum, w) => sum + w.from.size, 0);
-                const working = Math.max(...writes.map(w => w.from.size));
+                const kept = adding.reduce((sum, w) => sum + w.from.size, 0);
+                const working = Math.max(...adding.map(w => w.from.size));
                 if (C.reserved + kept + working > bound) return {tooLarge : true};
                 C.reserved += kept + working;
-                const staged = root + "/.restore-" + String(Math.random()).slice(2, 12);
-                const ledger = staged + ".files";
-                const moved = [];
                 let release = kept + working;
+                const staged = root + "/.restore-" + String(Math.random()).slice(2, 12);
+                const installed = [];
                 try {
                     const folder = await (await C.folders(true)).getDirectoryHandle(record.folder);
                     FS.mkdirTree(root + "/data");
                     FS.mkdir(staged);
                     // One file at a time, its size proven before it is read and its bytes before they are written.
-                    for (const w of writes) {
+                    for (let i = 0; i < adding.length; ++i) {
+                        const w = adding[i];
                         const file = await (await folder.getFileHandle(w.from.file)).getFile();
                         if (file.size !== w.from.size) return {damaged : true, release : release, record : record};
                         let bytes = new Uint8Array(await file.arrayBuffer());
                         if (bytes.length !== w.from.size || await C.sha(bytes) !== w.from.sha)
                             return {damaged : true, release : release, record : record};
-                        C.writeMemory(w.from.ledger ? ledger : staged + "/" + w.name, bytes);
+                        C.writeMemory(staged + "/" + i, bytes);
                         bytes = null;
                     }
                     if (!C.mine(epoch)) return {stale : true, release : release};
-                    // Published together: the folder, then its list; a list that cannot follow takes the folder back.
-                    if (!have) {
-                        if (C.kind(target)) return {present : true, release : release};
-                        FS.rename(staged, target);
-                        if (C.kind(ledger) === "file") {
-                            try {
-                                FS.rename(ledger, target + ".files");
-                            } catch (error) {
-                                C.removeMemory(target);
-                                throw error;
-                            }
+                    // Installed in place file by file, a folder's list last; only files still absent are installed and
+                    // charged, and a failure takes back exactly the files this restore installed.
+                    FS.mkdirTree(target);
+                    const order = adding.map((w, i) => i).sort((a, b) => !!adding[a].from.ledger - !!adding[b].from.ledger);
+                    try {
+                        for (const i of order) {
+                            const w = adding[i];
+                            if (C.kind(w.path)) continue;
+                            FS.rename(staged + "/" + i, w.path);
+                            installed.push(w);
                         }
-                    } else {
-                        try {
-                            for (const w of writes) {
-                                if (w.from.ledger) continue;
-                                FS.rename(staged + "/" + w.name, target + "/" + w.name);
-                                moved.push(target + "/" + w.name);
-                            }
-                        } catch (error) {
-                            for (const path of moved) C.removeMemory(path);
-                            throw error;
-                        }
+                    } catch (error) {
+                        for (const w of installed) C.removeMemory(w.path);
+                        installed.length = 0;
+                        throw error;
                     }
-                    C.restored.set(digest, (C.restored.get(digest) || 0) + kept);
-                    release = working;
+                    for (const w of installed) C.restored.set(w.path, w.from.size);
+                    release = kept + working - installed.reduce((sum, w) => sum + w.from.size, 0);
                     C.tx([ "entries" ], "readwrite", async t => {
                         const now = await C.request(t.objectStore("entries").get(digest));
                         if (now && now.folder === record.folder) { now.used = Date.now(); t.objectStore("entries").put(now); }
                     }).catch(() => {});
-                    return {restored : true, release : release};
+                    return {restored : installed.length > 0, present : installed.length === 0, release : release};
                 } catch (error) {
                     return {failed : String(error && error.message ? error.message : error), release : release};
                 } finally {
                     try { C.removeMemory(staged); } catch (e) {}
-                    try { C.removeMemory(ledger); } catch (e) {}
+                    try { if (C.kind(target) === "dir" && !C.names(target).length && !C.kind(target + ".files")) FS.rmdir(target); } catch (e) {}
                 }
             });
             if (result.release) C.reserved -= result.release;
             // A kept entry whose bytes no longer match goes, so the core fetches it again and publishes it anew.
             if (result.damaged) {
                 await C.locked("exclusive", async () => {
-                    if (!C.mine(epoch)) return;
-                    const gone = await C.tx([ "entries" ], "readwrite", async t => {
+                    const gone = await C.tx([ "entries", "garbage" ], "readwrite", async t => {
+                        C.guard(epoch);
                         const now = await C.request(t.objectStore("entries").get(digest));
                         if (!now || now.folder !== result.record.folder) return false;
                         t.objectStore("entries").delete(digest);
+                        C.mark(t, [ now.folder ]);
                         return true;
                     }).catch(() => false);
-                    if (gone) await C.removeFolder(result.record.folder).catch(() => {});
+                    if (gone) await C.drop([ result.record.folder ]);
                 }).catch(() => {});
             }
             return result;
@@ -457,23 +501,22 @@ EM_JS(void, edi_data_cache_run, (int job, const char* op_utf8, const char* args_
             const epoch = await C.own();
             C.root = root;
             C.retire();
+            // Restores of one digest run one after another, each installing only what the ones before left absent.
             const answers = await Promise.all(wanted.map(w => {
-                const run = C.restoreOne(root, w, epoch, bound);
-                if (!C.pending.has(w.digest)) {
-                    C.pending.set(w.digest, run);
-                    run.finally(() => { if (C.pending.get(w.digest) === run) C.pending.delete(w.digest); }).catch(() => {});
-                }
+                const before = C.pending.get(w.digest) || Promise.resolve();
+                const run = before.catch(() => {}).then(() => C.restoreOne(root, w, epoch, bound));
+                C.pending.set(w.digest, run);
+                run.finally(() => { if (C.pending.get(w.digest) === run) C.pending.delete(w.digest); }).catch(() => {});
                 return run.catch(error => ({failed : String(error)}));
             }));
-            return {
-                restored : wanted.filter((w, i) => answers[i].restored).map(w => w.digest),
-                damaged : wanted.filter((w, i) => answers[i].damaged).map(w => w.digest),
-                tooLarge : wanted.filter((w, i) => answers[i].tooLarge).map(w => w.digest),
-            };
+            const pick = key => [...new Set(wanted.filter((w, i) => answers[i][key]).map(w => w.digest))];
+            return {restored : pick("restored"), damaged : pick("damaged"), tooLarge : pick("tooLarge")};
         };
-        // The digests this tab holds, written for other tabs to see; a failure leaves this page session only.
+        // The digests this tab holds, written for other tabs to see; a failure leaves this page session only. Before
+        // the page owns its epoch, the acquisition writes them (and rewrites them while they change).
         C.hold = async ({digests}) => {
             C.held = digests.slice();
+            ++C.heldVersion;
             C.retire();
             const epoch = C.epoch;
             C.holding = C.holding.then(() => C.owning === epoch ? C.writeHolds(epoch) : undefined).catch(error => {
@@ -488,7 +531,8 @@ EM_JS(void, edi_data_cache_run, (int job, const char* op_utf8, const char* args_
             await C.locked("exclusive", async () => {
                 if (!C.mine(epoch)) return;
                 const held = await C.heldLocks();
-                const gone = await C.tx([ "entries", "holds", "meta" ], "readwrite", async t => {
+                const gone = await C.tx([ "entries", "holds", "meta", "garbage" ], "readwrite", async t => {
+                    C.guard(epoch);
                     const live = await C.liveHolds(t, held);
                     for (const digest of keep) live.add(digest);
                     // Raised with the removals: a stage begun before cannot commit after.
@@ -496,10 +540,11 @@ EM_JS(void, edi_data_cache_run, (int job, const char* op_utf8, const char* args_
                     const records = await C.request(t.objectStore("entries").getAll());
                     const removed = records.filter(r => !live.has(r.digest));
                     for (const r of removed) t.objectStore("entries").delete(r.digest);
+                    C.mark(t, removed.map(r => r.folder));
                     return removed.map(r => r.folder);
                 });
-                for (const folder of gone) await C.removeFolder(folder).catch(() => {});
-                await C.sweep();
+                await C.drop(gone);
+                await C.sweep(epoch);
             });
             return {};
         };
@@ -509,7 +554,8 @@ EM_JS(void, edi_data_cache_run, (int job, const char* op_utf8, const char* args_
             if (held === null) return;  // nothing is provably unheld
             const estimate = navigator.storage.estimate ? await navigator.storage.estimate().catch(() => null) : null;
             const limit = estimate && estimate.quota ? Math.min(C.limit, estimate.quota) : C.limit;
-            const gone = await C.tx([ "entries", "holds" ], "readwrite", async t => {
+            const gone = await C.tx([ "entries", "holds", "garbage" ], "readwrite", async t => {
+                C.guard(epoch);
                 const live = await C.liveHolds(t, held);
                 const records = (await C.request(t.objectStore("entries").getAll())).sort((a, b) => a.used - b.used);
                 let total = records.reduce((sum, r) => sum + r.files.reduce((s, f) => s + f.size, 0), 0);
@@ -521,9 +567,10 @@ EM_JS(void, edi_data_cache_run, (int job, const char* op_utf8, const char* args_
                     total -= r.files.reduce((s, f) => s + f.size, 0);
                     removed.push(r.folder);
                 }
+                C.mark(t, removed);
                 return removed;
             });
-            for (const folder of gone) await C.removeFolder(folder).catch(() => {});
+            await C.drop(gone);
         });
         C.evict = async () => {
             await C.evictIn(await C.own());
@@ -541,6 +588,7 @@ EM_JS(void, edi_data_cache_run, (int job, const char* op_utf8, const char* args_
     const run = !C.enabled ? Promise.resolve({disabled : true}) : Promise.resolve().then(() => C[op](args));
     run.then(value => answer(value || {}), error => answer({disabled : !C.enabled, error : String(error && error.message ? error.message : error)}));
 });
+
 // clang-format on
 
 namespace {
@@ -596,16 +644,22 @@ void restore(const std::vector<Wanted>& wanted, const Done& done) {
             for (const auto& digest : answer.value("damaged").toArray())
                 messages.append(QCoreApplication::translate("OnlineSearch", "The kept copy of %1 in this browser was damaged; it is downloaded again")
                                     .arg(digest.toString().left(12)));
+            for (const auto& digest : answer.value("tooLarge").toArray())
+                messages.append(QCoreApplication::translate("OnlineSearch", "%1 is too large to bring back from this browser's storage now; it is downloaded again")
+                                    .arg(digest.toString().left(12)));
             if (done) done(messages);
         });
 }
 
 void publish(const std::vector<Wanted>& wanted, const Done& done) {
-    run("publish", {{"root", QString::fromStdString(edi::online::cache_root())}, {"entries", entries(wanted)}},
+    run("publish", {{"root", QString::fromStdString(edi::online::cache_root())}, {"entries", entries(wanted)}, {"bound", static_cast<double>(web_read_bytes)}},
         [done](const QJsonObject& answer) {
             QStringList messages;
             for (const auto& digest : answer.value("sessionOnly").toArray())
                 messages.append(QCoreApplication::translate("OnlineSearch", "The browser's storage is full: %1 is kept for this session only and is downloaded again next time")
+                                    .arg(digest.toString().left(12)));
+            for (const auto& digest : answer.value("tooLarge").toArray())
+                messages.append(QCoreApplication::translate("OnlineSearch", "%1 is too large to keep in this browser: it is kept for this session only and is downloaded again next time")
                                     .arg(digest.toString().left(12)));
             if (done) done(messages);
         });
