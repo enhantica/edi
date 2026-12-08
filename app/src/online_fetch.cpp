@@ -45,6 +45,22 @@ bool unreachable_error(QNetworkReply::NetworkError error, int status) {
 constexpr qint64 kErrorBytes = 64 * 1024;
 constexpr qint64 kChunkBytes = 1 << 20;  // what one read takes from a reply, and what Qt may hold before it
 
+// Appends at most `most` bytes from `device` to `out`, a chunk at a time, so the buffer grows with what arrives and
+// never with what was asked. False when the device reports a read error (not at its end).
+bool read_some(QIODevice& device, qint64 most, QByteArray& out) {
+    while (most > 0) {
+        const qint64 chunk = std::min(most, kChunkBytes);
+        const qsizetype at = out.size();
+        out.resize(at + chunk);
+        const qint64 got = device.read(out.data() + at, chunk);
+        out.resize(at + std::max<qint64>(got, 0));
+        if (got < 0) return false;
+        if (got == 0) return true;  // nothing more now (a file at its end, a reply waiting for more)
+        most -= got;
+    }
+    return true;
+}
+
 // The caller's bound as Qt counts bytes, and in the browser never past its full-read bound (edi ADR-0110).
 qint64 bounded(std::uint64_t limit) {
 #ifdef Q_OS_WASM
@@ -89,10 +105,15 @@ edi::online::FileReply download_to_file(const std::string& url, const std::strin
             return answer;
         }
         // At most one byte past what is left, so a file that grew since is refused without reading on.
-        while (!source.atEnd()) {
+        for (;;) {
             const std::uint64_t left = limit - answer.bytes;
             const qint64 next = left >= static_cast<std::uint64_t>(kChunkBytes) ? kChunkBytes : static_cast<qint64>(left) + 1;
-            if (!take(source.read(next))) break;
+            QByteArray piece;
+            if (!read_some(source, next, piece)) {
+                answer.error = url + ": " + source.errorString().toStdString();
+                return answer;
+            }
+            if (piece.isEmpty() || !take(piece)) break;
         }
     } else {
         // This worker thread's own manager and loop: the GUI thread is never involved, and nothing is held in memory.
@@ -233,7 +254,11 @@ void fetch_url(QObject* owner, QNetworkAccessManager*& manager, const QUrl& url,
                 return;
             }
             // To the limit and one byte past it, never to the end: the file can grow after its size was taken.
-            const auto bytes = file.read(limit < std::numeric_limits<qint64>::max() ? limit + 1 : limit);
+            QByteArray bytes;
+            if (!read_some(file, limit < std::numeric_limits<qint64>::max() ? limit + 1 : limit, bytes)) {
+                done({}, QCoreApplication::translate("OnlineSearch", "%1 cannot be read").arg(path), false);
+                return;
+            }
             if (bytes.size() > limit) {
                 done({}, longer(path), false);
                 return;
@@ -299,7 +324,8 @@ void fetch_url(QObject* owner, QNetworkAccessManager*& manager, const QUrl& url,
             return;
         }
         // At most one byte past what is kept, so nothing larger than the limit is ever held.
-        const QByteArray piece = reply->read(keep + 1 - body->bytes.size());
+        QByteArray piece;
+        read_some(*reply, keep + 1 - body->bytes.size(), piece);  // an error ends the reply, reported in finished
         if (body->bytes.size() + piece.size() > keep) {
             body->bytes.append(piece.left(keep - body->bytes.size()));
             (ok ? body->over : body->cut) = true;
