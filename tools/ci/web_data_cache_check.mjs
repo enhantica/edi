@@ -792,6 +792,76 @@ try {
     await close(c);
   });
 
+  await check('a tab lock granted after the page fell back to its memory cache is let go and writes no hold', async () => {
+    const t = await open();
+    const got = await ev(t, `await owned(); await call('hold', { digests: ['${D4}'] });
+      const C = ediDataCache, request = navigator.locks.request.bind(navigator.locks); globalThis.g = gate();
+      navigator.locks.request = (name, ...rest) => name.startsWith('edi-tab:') ? g.p.then(() => request(name, ...rest)) : request(name, ...rest);
+      dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+      const name = 'edi-tab:' + C.tab + '.' + C.epoch;
+      C.fail(); g.open();
+      for (let i = 0; i < 50; ++i) await new Promise(r => setTimeout(r, 20));
+      const holds = await store('holds', 'readonly', s => new Promise(r => { const q = s.get(C.tab); q.onsuccess = () => r(q.result); }));
+      return { held: (await navigator.locks.query()).held.map(l => l.name).filter(n => n.startsWith('edi-tab:' + C.tab)), lock: holds && holds.lock, name };`);
+    assert.deepEqual(got.held, []);
+    assert.notEqual(got.lock, got.name);
+    await close(t);
+  });
+
+  await check('a block table replaced by another link’s after planning is left out, and the file is still kept', async () => {
+    const a = await open();
+    const got = await ev(a, `await owned(); await call('hold', { digests: ['${D1}'] });
+      await store('entries', 'readwrite', s => s.delete('${D1}'));
+      ediDataCache.removeMemory('/c/data/${D1}');
+      put('/c/data/${D1}/a.h5', ${JSON.stringify(X)}); put('/c/data/${D1}/a.h5.blocks', 'table BBBB');
+      const C = ediDataCache, plan = C.plan;
+      C.plan = async (...args) => { const p = await plan(...args); C.plan = plan; put('/c/data/${D1}/a.h5.blocks', 'table AAAA'); return p; };
+      const r = await call('publish', { root: '/c', bound: ${bound}, entries: [{ digest: '${D1}', names: ['a.h5'], blocks: '${digestOf('table BBBB')}' }] });
+      const rec = await record('${D1}');
+      return { r, whole: rec && rec.whole, files: rec ? rec.files.map(f => f.name) : null };`);
+    assert.deepEqual(got.r.sessionOnly, []);
+    assert.equal(got.whole, true);
+    assert.deepEqual(got.files, ['a.h5']);
+    await close(a);
+  });
+
+  await check('a block table that grows between its size check and its read is refused before allocation; the file is kept', async () => {
+    const a = await open();
+    const got = await ev(a, `await owned(); await call('hold', { digests: ['${D1}'] });
+      await store('entries', 'readwrite', s => s.delete('${D1}'));
+      ediDataCache.removeMemory('/c/data/${D1}');
+      put('/c/data/${D1}/a.h5', ${JSON.stringify(X)}); put('/c/data/${D1}/a.h5.blocks', ${JSON.stringify(T)});
+      const C = ediDataCache, size = C.size;
+      C.size = path => { if (path.endsWith('.blocks')) { C.size = size; const s = size(path); put(path, 'x'.repeat(1000000)); return s; } return size(path); };
+      const r = await call('publish', { root: '/c', bound: ${bound}, entries: [${E1}] });
+      C.size = size;
+      const rec = await record('${D1}');
+      return { r, files: rec ? rec.files.map(f => f.name) : null };`);
+    assert.deepEqual(got.files, ['a.h5']);
+    await close(a);
+  });
+
+  await check('a stage whose removal and existence cannot be confirmed is still retried by this page', async () => {
+    const a = await open();
+    const got = await ev(a, `await owned(); await call('hold', { digests: ['${D4}'] });
+      await store('entries', 'readwrite', s => s.delete('${D4}'));
+      ediDataCache.removeMemory('/c/data/${D4}'); put('/c/data/${D4}/d.h5', 'fore');
+      const C = ediDataCache, tx = C.tx, remove = C.removeFolder, folders = C.folders; let staged = false;
+      C.tx = (stores, mode, body) => stores.length === 1 && stores[0] === 'garbage' && mode === 'readwrite' ? Promise.reject(new Error('full')) : tx(stores, mode, body);
+      C.removeFolder = name => { staged = true; return Promise.reject(new Error('busy')); };
+      C.folders = create => staged ? Promise.reject(new DOMException('no access', 'InvalidStateError')) : folders(create);
+      await call('publish', { root: '/c', bound: ${bound}, entries: [${E4}] });
+      C.tx = tx; C.removeFolder = remove; C.folders = folders;
+      const left = (await folderNames()).filter(n => n.startsWith(C.lock + '-'));
+      const kept = C.leftovers.size;
+      await C.locked('exclusive', () => C.sweep(C.epoch));
+      return { left, kept, after: (await folderNames()).filter(n => n.startsWith(C.lock + '-')) };`);
+    assert.equal(got.left.length, 1);
+    assert.equal(got.kept, 1);
+    assert.deepEqual(got.after, []);
+    await close(a);
+  });
+
   await check('a browser without Web Locks keeps its cache in memory only', async () => {
     const w = await open();
     const got = await ev(w, `Object.defineProperty(navigator, 'locks', { value: undefined }); return call('publish', { root: '/c', bound: ${bound}, entries: [${E1}] });`);
