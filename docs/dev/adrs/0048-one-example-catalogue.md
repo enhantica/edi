@@ -78,6 +78,11 @@ for its start; it never becomes a case. One case may serve several lessons, and 
 state (a case's inputs with stated edits) rather than a whole case. The catalogue's check accepts both: a case several
 lesson records name, and a lesson start that names a case and its edits.
 
+A lesson may also start from a prepared archive that readers extract themselves. The lesson record
+names its case and the folder to open. The Python source and notebook must each open that folder
+once. This case has no bundled example entry. The W-type hexaferrite uses this route.
+
+
 ## Consequences
 
 - A new example is one registry row, one project, one tutorial and one page, and the check refuses a partial one.
