@@ -1575,7 +1575,8 @@ ParentGroupView StructureViewModel::parentGroup() const {
         const auto parent = edi::magnetic_parent_setting(structure_);
         if (!parent) return {};
         const auto& transform = structure_.magnetic->parent.transform_pp_abc;
-        const bool differs = !crysta::is_identity_child_transform(transform) ||
+        const bool has_transform = !transform.empty() && transform != "." && transform != "?";
+        const bool differs = (has_transform && !crysta::is_identity_child_transform(transform)) ||
                              !edi::same_space_group_name(parent->name_h_m, structure_.space_group.name_h_m.value()) ||
                              parent->coord_system_code != structure_.space_group.coord_system_code.value();
         return ParentGroupView{QString::fromStdString(parent->name_h_m), QString::number(parent->it_number),
