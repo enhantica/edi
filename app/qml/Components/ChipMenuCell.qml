@@ -33,6 +33,10 @@ TypeTagsCell {
                 readonly property var tag: Session.tag(cell.family, value)
                 objectName: cell.objectName !== "" ? `${cell.objectName}.option.${value}` : ""
                 enabled: cell.options !== null && cell.options.isEnabled(value)
+                // A combo box list's row, evenly spaced (the owner, 2026-12-08).
+                height: EaStyle.Sizes.comboBoxHeight
+                topPadding: 0
+                bottomPadding: 0
                 leftPadding: chip.x + chip.width + EaStyle.Sizes.fontPixelSize * 0.5
                 text: cell.options ? cell.options.labelOf(value) : ""
                 TagChip {
