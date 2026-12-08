@@ -1148,10 +1148,16 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
         const ParameterSpec* const specs[3] = {&spec::atom_site_moment_crystalaxis_x,
                                                &spec::atom_site_moment_crystalaxis_y,
                                                &spec::atom_site_moment_crystalaxis_z};
-        constexpr std::array<const char*, 3> reported_su{
-            "_atom_site_moment.crystalaxis_x_uncertainty",
-            "_atom_site_moment.crystalaxis_y_uncertainty",
-            "_atom_site_moment.crystalaxis_z_uncertainty"};
+        const auto& reported_su = detail::kMomentTargetUncertainties;
+        bool optional_moment_uncertainties = !structure.magnetic->kept_iso.empty() ||
+            (block.find(detail::kModeFamiliesKey) &&
+             !block.bare_markers.contains(detail::kModeFamiliesKey));
+        for (const char* tag : reported_su) {
+            if (loop->column(tag) >= 0) {
+                structure.fixed_target_uncertainty_companions.emplace(tag);
+                optional_moment_uncertainties = true;
+            }
+        }
         for (const auto& row : loop->rows) {
             AtomSiteMoment moment;
             moment.id = key(*loop, row, "_atom_site_moment.label");
@@ -1203,7 +1209,7 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
                         fail_schema(at, "invalid-fixed-moment-uncertainty", "reported s.u. requires a fixed moment and a nonnegative value");
                     }
                     components[k]->uncertainty = su;
-                } else if (!components[k]->free.get()) {
+                } else if (optional_moment_uncertainties && !components[k]->free.get()) {
                     components[k]->uncertainty = std::nullopt;
                 }
             }

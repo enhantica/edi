@@ -7310,6 +7310,11 @@ void to_crysta_magnetic(const Structure& s, crysta::Structure& built) {
     built.magnetic_form_factors = form_factors;
     std::vector<crysta::AtomSiteMoment> rows;
     rows.reserve(s.atom_site_moment.size());
+    const bool optional_uncertainties =
+        !s.mode_families.empty() || !magnetic.kept_iso.empty() ||
+        std::ranges::any_of(detail::kMomentTargetUncertainties, [&](const char* tag) {
+            return s.fixed_target_uncertainty_companions.contains(tag);
+        });
     for (const auto& item : s.atom_site_moment) {
         const AtomSiteMoment& m = *item;
         crysta::AtomSiteMoment& row = rows.emplace_back(
@@ -7318,6 +7323,15 @@ void to_crysta_magnetic(const Structure& s, crysta::Structure& built) {
                               param(m.crystalaxis_y, crysta::MAGNETIC_MOMENT, "crystalaxis_y"),
                               param(m.crystalaxis_z, crysta::MAGNETIC_MOMENT, "crystalaxis_z")});
         row.symmform = m.symmform;
+        // A bare fixed value in a legacy edi project reads as zero uncertainty.
+        // Leave those implicit zeros in the original file spelling.
+        if (!optional_uncertainties) {
+            for (crysta::Parameter& component : row.moment) {
+                if (!component.free() && component.uncertainty() == 0.0) {
+                    component.set_uncertainty(std::nullopt);
+                }
+            }
+        }
         if (m.spherical_form.get()) {  // the modulus and angles are the parameters, the components follow them
             row.spherical = {param(m.spherical_modulus, crysta::MAGNETIC_MOMENT, "spherical_modulus"),
                              param(m.spherical_polar, crysta::MOMENT_ANGLE, "spherical_polar"),

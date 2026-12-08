@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #pragma once
 
+#include <array>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -23,6 +24,10 @@ namespace edi::detail {
 
 inline constexpr char kModeFamiliesKey[] = "_edi_structure.mode_families";
 inline constexpr char kModeReferenceKey[] = "_edi_structure.mode_reference";
+inline constexpr std::array kMomentTargetUncertainties{
+    "_atom_site_moment.crystalaxis_x_uncertainty",
+    "_atom_site_moment.crystalaxis_y_uncertainty",
+    "_atom_site_moment.crystalaxis_z_uncertainty"};
 
 // Remove fit relations that name coordinates replaced by a mode conversion.
 void discard_mode_relations(Structure& structure, const std::string& family,
