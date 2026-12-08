@@ -18,4 +18,4 @@ _atom_site_fract_z
 _atom_site_occupancy
 _atom_site_U_iso_or_equiv
 C1 C 0 0 0 0.95 0.01
-O1 O 0.50 0.50 0.51 0.9 0.01
+O1 O 0.50 0.50 0.50 0.9 0.01
