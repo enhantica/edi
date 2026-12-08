@@ -746,6 +746,7 @@ AppDialog {
                         objectName: "preferences.online.source.remove." + onlineRow.model.id
                         height: EaStyle.Sizes.tableRowHeight
                         fontIcon: "ed:fit-skipped-or-superseded"
+                        background: Item {}
                         enabled: !onlineRow.builtin
                         ToolTip.text: onlineRow.builtin ? qsTr("A built-in source cannot be removed, only disabled") : qsTr("Remove this source")
                         onClicked: Session.onlineSources.remove(onlineRow.model.id)
@@ -973,6 +974,7 @@ AppDialog {
                             id: sourceRemove
                             objectName: "preferences.ai.source.remove." + sourceRow.sourceId
                             fontIcon: "ed:fit-skipped-or-superseded"
+                            background: Item {}
                             enabled: ApplicationInfo.assistantAvailable && !sourceRow.builtin && sourceRow.original && !sourceRow.original.canCancel
                             ToolTip.text: sourceRow.builtin ? qsTr("The built-in source cannot be removed") : qsTr("Remove this skill source")
                             Accessible.name: ToolTip.text

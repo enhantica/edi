@@ -229,6 +229,7 @@ Column {
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `atomSite.remove.${row.index}`
                 fontIcon: "ed:fit-skipped-or-superseded"
+                background: Item {}
                 ToolTip.text: qsTr("Remove this atom site")
                 onClicked: group.sites.remove(row.index)
             }

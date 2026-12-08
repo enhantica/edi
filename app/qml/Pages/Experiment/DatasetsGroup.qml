@@ -396,6 +396,7 @@ SideBarGroup {
                             visible: row.experiment !== null && (group.scan || row.experiment.canLoadData)
                             enabled: !group.scan || loadData.enabled
                             fontIcon: "fa-solid:caret-down"
+                            background: Item {}
                             ToolTip.text: group.scan ? qsTr("Load more datasets") : qsTr("Replace the measured data")
                             onClicked: group.scan ? group.openDataMenu(group.project.currentExperiment, moreButton, false) : group.openDataMenu(row.experiment, moreButton, true)
                         }
@@ -486,6 +487,7 @@ SideBarGroup {
                     objectName: `datasets.remove.${row.index}`
                     visible: !group.scan
                     fontIcon: "ed:fit-skipped-or-superseded"
+                    background: Item {}
                     ToolTip.text: qsTr("Remove this dataset")
                     onClicked: group.project.removeExperiment(row.block)
                 }

@@ -121,6 +121,7 @@ Column {
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `sequentialExtract.remove.${row.index}`
                 fontIcon: "ed:fit-skipped-or-superseded"
+                background: Item {}
                 ToolTip.text: qsTr("Remove this rule")
                 onClicked: group.rules.remove(row.index)
             }

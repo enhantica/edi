@@ -201,6 +201,7 @@ Column {
                 objectName: `linkedStructure.remove.${row.index}`
                 enabled: group.rows !== null && group.rows.canRemove
                 fontIcon: "ed:fit-skipped-or-superseded"
+                background: Item {}
                 ToolTip.text: qsTr("Remove this linked structure")
                 onClicked: group.rows.remove(row.index)
             }
