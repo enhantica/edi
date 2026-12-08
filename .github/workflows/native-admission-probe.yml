@@ -42,7 +42,8 @@ jobs:
           #include "edi/magnetic_cell.hpp"
 
           int main() {
-              const auto parent = edi::structure_from_edi_text(R"(data_parent
+              const auto read_parent = [] {
+                  return std::shared_ptr<edi::Structure>(new edi::Structure(edi::structure_from_edi_text(R"(data_parent
           _cell_length_a 1.5
           _cell_length_b 2
           _cell_length_c 2.5
@@ -57,16 +58,17 @@ jobs:
           _atom_site_fract_y
           _atom_site_fract_z
           Fe1 Fe 0.1 0.2 0.3
-          )");
-              std::cout << "Read parent setting " << parent.space_group.name_h_m.value() << '\n';
+          )")));
+              };
               int failures = 0;
               for (const int denominator : {2, 24, 26, 48, 49}) {
                   edi::Project project;
+                  auto parent = read_parent();
                   project.structures.push_back(parent);
                   const std::string k = "1/" + std::to_string(denominator) + ",0,0";
                   try {
                       std::cout << k << " live parent setting " << project.structures[0]->space_group.name_h_m.value() << '\n';
-                      const auto graph = edi::magnetic_candidate_graph(parent, k, {"Fe1"}, false);
+                      const auto graph = edi::magnetic_candidate_graph(*parent, k, {"Fe1"}, false);
                       const auto found = std::find_if(graph.nodes.begin(), graph.nodes.end(), [](const auto& node) {
                           return node.moment_allowed && !node.bns.empty();
                       });
