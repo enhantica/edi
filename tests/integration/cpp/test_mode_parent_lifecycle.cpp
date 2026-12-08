@@ -497,7 +497,7 @@ TEST_CASE("WISH reactivates all distortion families from its authored reference 
     // of the captured 18-site child are 54, 18 and 4 respectively.
     constexpr std::array<std::size_t, 3> sizes{54, 18, 4};
     for (std::size_t i = 0; i < families.size(); ++i) {
-        CAPTURE(families[i]);
+        CAPTURE(std::string_view(families[i]));
         REQUIRE_NOTHROW_MESSAGE(select_family(saved, families[i], true),
                                 "The reopened WISH structure reactivates this family from its authored reference");
         CHECK_MESSAGE(count_family(saved, families[i]) == sizes[i],
@@ -1221,35 +1221,37 @@ TEST_CASE("Explicit family metadata overrides legacy loops through native Edi an
         {"'occ strain'", {"occ", "strain"}},
         {"occ", {"occ"}},
     }};
-    for (std::size_t n = 0; n < choices.size(); ++n) {
-        const auto& [spelling, expected] = choices[n];
-        const auto scenario = spelling.empty() ? std::string("absent") : spelling;
-        SUBCASE(scenario.c_str()) {
+    for (const auto& [spelling, expected] : choices) {
+        CAPTURE(spelling);
+        const std::string key = spelling.empty() ? "" : "\n_edi_structure.mode_families " + spelling + "\n";
+        CHECK_NOTHROW_MESSAGE(([&] {
             const Scratch scratch;
-            CAPTURE(spelling);
-            const std::string key = spelling.empty() ? "" : "\n_edi_structure.mode_families " + spelling + "\n";
             auto project = measured_child(scratch, "cosio-isodistort-child.cif", "isodistort-output", key);
             check_selection(project.structure(), expected);
             const auto output = scratch.root / "selection";
             edi::save_project(project, output.string());
             auto reopened = edi::load_project(output.string());
             check_selection(reopened.structure(), expected);
-
+        })(), "The valid native selection survives reopening independently of the ISO declarations");
+        CHECK_NOTHROW_MESSAGE(([&] {
+            const Scratch scratch;
             const auto raw = scratch.root / "input.cif";
             std::ofstream(raw) << captured << key;
             auto raw_structure = edi::load_structure_file(raw.string());
             check_selection(raw_structure, expected);
-
+        })(), "Raw CIF admits the same explicit selection and legacy fallback as native Edi");
+        CHECK_NOTHROW_MESSAGE(([&] {
+            const Scratch scratch;
             auto legacy = measured_child(scratch);
-            auto structure_text = edi::block_edi_text(legacy, edi::BlockKind::STRUCTURE, "isodistort-output");
-            const auto declared = structure_text.find("_edi_structure.mode_families");
-            REQUIRE_MESSAGE(declared != std::string::npos, "A saved legacy import writes its inferred family selection");
-            structure_text.erase(declared, structure_text.find('\n', declared) - declared + 1);
+            auto text = edi::block_edi_text(legacy, edi::BlockKind::STRUCTURE, "isodistort-output");
+            const auto declared = text.find("_edi_structure.mode_families");
+            REQUIRE_MESSAGE(declared != std::string::npos, "A saved legacy import writes its inferred selection");
+            text.erase(declared, text.find('\n', declared) - declared + 1);
             auto applied = edi::project_with_file_text(
-                legacy, "structures/isodistort-output.edi", structure_text + key);
+                legacy, "structures/isodistort-output.edi", text + key);
             edi::Edit::replace_project(legacy, std::move(applied))();
             check_selection(legacy.structure(), expected);
-        }
+        })(), "Text Apply preserves the same exact selection through the real file reader");
     }
     const Scratch scratch;
     auto no_basis = parent_record_project(scratch, "\n_edi_structure.mode_families occ\n");
@@ -1258,11 +1260,22 @@ TEST_CASE("Explicit family metadata overrides legacy loops through native Edi an
     edi::save_project(no_basis, output.string());
     auto reopened = edi::load_project(output.string());
     check_selection(reopened.structure(), {"occ"});
+
+    auto disjoint = parent_record_project(scratch);
+    set_families(disjoint.structure(), {"displ"});
+    auto text = edi::block_edi_text(disjoint, edi::BlockKind::STRUCTURE, cubic_child);
+    constexpr std::string_view old_key = "_edi_structure.mode_families displ";
+    const auto old_list = text.find(old_key);
+    REQUIRE_MESSAGE(old_list != std::string::npos, "Only a displacement basis exists in the stored input");
+    text.replace(old_list, old_key.size(), "_edi_structure.mode_families occ");
+    auto replaced = edi::project_with_file_text(
+        disjoint, edi::entity_path("", "structure", cubic_child), text);
+    check_selection(replaced.structure(), {"occ"});
 }
 
 TEST_CASE("Mixed-case structure mode metadata survives raw CIF without an unread warning") {
     for (const auto* tag : {"_edi_structure.mode_families", "_EdI_Structure.Mode_Families"}) {
-        CAPTURE(tag);
+        CAPTURE(std::string_view(tag));
         const Scratch scratch;
         const auto path = scratch.root / "raw.cif";
         std::ofstream(path)
