@@ -147,8 +147,8 @@ NOT_MODEL = {
 NOT_STORAGE = {
     'ParametricFitStart::serial': "a pending scan edit's own number, in memory only: never saved",
     'Structure::fixed_target_uncertainty_companions': (
-        "the cell and site uncertainty items declared by the file, including blank entries; "
-        "presence metadata kept with those categories (ADR-0078)"
+        'the cell and site uncertainty items declared by the file, including blank entries; '
+        'presence metadata kept with those categories (ADR-0078)'
     ),
     'Structure::geometry_source': 'what the stored geometry was computed from',
     'ExperimentBase::computed_source': 'what the computed categories were computed from',
