@@ -376,9 +376,7 @@ Flickable {
         }
         return Qt.point(0, 0);
     }
-    // An edge's corners from parent i to child j, through the gaps only: down into the band above the child's level,
-    // across to the gap left of the child's column, down that gap to the child's middle and onto its left side (owner,
-    // 2026-11-27: shorter lines), so no edge crosses a card.
+    // Covering edges use the gaps between cards and the band above the child's level (ADR-0078).
     function route(i, j) {
         return routeFrom(positionOf(i), nodeHeight, j);
     }
@@ -395,8 +393,20 @@ Flickable {
         const band = Math.round(top - levelGap / 2);
         const lane = Math.round(to.x - gap / 2);
         const middle = Math.round(to.y + nodeHeight / 2);
-        const down = Math.round(from.x + nodeWidth / 2);
-        return [Qt.point(down, from.y + fromHeight), Qt.point(down, band), Qt.point(lane, band), Qt.point(lane, middle), Qt.point(to.x, middle)];
+        const bottom = from.y + fromHeight;
+        const start = Math.round(from.x + nodeWidth / 2);
+        const corners = [Qt.point(start, bottom)];
+        if (band > bottom + gap) {
+            // Go around the rows below the source before descending through the column gutter.
+            const turn = Math.round(bottom + gap / 2);
+            const gutter = Math.round(from.x - gap / 2);
+            corners.push(Qt.point(start, turn), Qt.point(gutter, turn));
+            if (gutter !== lane)
+                corners.push(Qt.point(gutter, band));
+        } else {
+            corners.push(Qt.point(start, band));
+        }
+        return corners.concat([Qt.point(lane, band), Qt.point(lane, middle), Qt.point(to.x, middle)]);
     }
     // The shown card's whole lineage (owner, 2026-11-27): every ancestor up to the maximal level and every descendant
     // down to the last, each as a set of node indices, the card itself in both.
