@@ -242,18 +242,24 @@ TEST_CASE("E09-T55 adapter conversion preserves the complete TOF experiment layo
     source.peak.broad_gauss_sigma_0 = {5.0, 0.05, true};
     source.peak.broad_gauss_sigma_1 = {6.0, 0.06, false};
     source.peak.broad_gauss_sigma_2 = {7.0, 0.07, true};
-    source.peak.broad_gauss_size = {8.0, 0.08, false};
-    source.peak.broad_gauss_strain = {9.0, 0.09, true};
     source.peak.broad_lorentz_gamma_0 = {10.0, 0.10, false};
     source.peak.broad_lorentz_gamma_1 = {11.0, 0.11, true};
     source.peak.broad_lorentz_gamma_2 = {12.0, 0.12, false};
-    source.peak.broad_lorentz_size = {13.0, 0.13, true};
-    source.peak.broad_lorentz_strain = {14.0, 0.14, false};
     source.instrument.calib_d_to_tof_offset = {-1.0, 0.15, true};
     source.instrument.calib_d_to_tof_linear = {20000.0, 0.16, false};
     source.instrument.calib_d_to_tof_quadratic = {-2.0, 0.17, true};
     source.instrument.calib_d_to_tof_reciprocal = {0.5, 0.18, false};
+    source.linked_structure().structure_id = "probe";
     source.linked_structure().scale = {1.7, 0.19, true};
+    edi::SampleBroadening phase;
+    phase.structure_id = "probe";
+    phase.size_model = "isotropic";
+    phase.strain_model = "isotropic";
+    phase.broad_gauss_size = {8.0, 0.08, false};
+    phase.broad_gauss_strain = {9.0, 0.09, true};
+    phase.broad_lorentz_size = {13.0, 0.13, true};
+    phase.broad_lorentz_strain = {14.0, 0.14, false};
+    source.sample_broadening.push_back(std::move(phase));
     source.instrument.setup_twotheta_bank.value = 137.2;
     source.peak.cutoff_fwhm = 17.5;
     source.absorption.type = "cylinder";
@@ -268,10 +274,28 @@ TEST_CASE("E09-T55 adapter conversion preserves the complete TOF experiment layo
     CHECK_MESSAGE(
         (converted.name == "bank-a" && converted.peak_type.get() == "tof_jorgensen_von_dreele"),
         "the adapter must retain bank identity and the exact profile selector");
-    REQUIRE_MESSAGE(converted.peak.size() == 14,
-                    "the TOF adapter must preserve all fourteen profile coefficients");
-    CHECK_MESSAGE((converted.peak[0].value() == 1.0 && converted.peak[13].value() == 14.0),
-                  "the TOF adapter must preserve the independently specified profile order");
+    REQUIRE_MESSAGE(converted.peak.size() == 10,
+                    "the TOF adapter must preserve all ten instrument-profile coefficients");
+    constexpr std::array instrument_profile{1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 10.0, 11.0, 12.0};
+    for (std::size_t i = 0; i < instrument_profile.size(); ++i) {
+        CHECK_MESSAGE(converted.peak[i].value() == instrument_profile[i],
+                      "the TOF adapter must preserve the independently specified instrument order");
+    }
+    REQUIRE_MESSAGE(converted.sample_broadening.size() == 1,
+                    "the TOF widths must move together to one linked phase row");
+    const auto& sample = converted.sample_broadening[0];
+    CHECK_MESSAGE(sample.structure_id == "probe", "phase widths retain the linked owner");
+    constexpr std::array names{"size_gauss", "strain_gauss", "size_lorentz", "strain_lorentz"};
+    constexpr std::array values{8.0, 9.0, 13.0, 14.0};
+    constexpr std::array uncertainties{0.08, 0.09, 0.13, 0.14};
+    constexpr std::array free{false, true, true, false};
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        const auto& term = sample.isotropic[i];
+        CHECK_MESSAGE(term.name() == names[i], "each phase width retains its declared label");
+        CHECK_MESSAGE(term.value() == values[i], "each phase width retains its stated value");
+        CHECK_MESSAGE(term.uncertainty() == uncertainties[i], "each phase width retains its s.u.");
+        CHECK_MESSAGE(term.free() == free[i], "each phase width retains its free flag");
+    }
     REQUIRE_MESSAGE(converted.instrument.size() == 4,
                     "the TOF adapter must preserve all four calibration terms");
     CHECK_MESSAGE(

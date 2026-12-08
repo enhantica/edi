@@ -115,20 +115,34 @@ TestCase {
             const sourceText = SettingsProof.text(copy, file);
             const selector = /^_peak_profile\.function tof_jorgensen$/gm;
             compare((sourceText.match(selector) || []).length, 1, "The TOF inventory source has one Jorgensen selector");
-            const text = sourceText.replace(selector, "_peak_profile.function " + profile);
-            verify(SettingsProof.write(copy, file, text), "The TOF inventory witness changes only its declared profile");
+            let text = sourceText.replace(selector, "_peak_profile.function " + profile);
+            const sampleWidths = profile === "tof_jorgensen" ? {
+                size_lorentz: 0.12,
+                strain_lorentz: 0.17
+            } : {};
+            if (profile === "tof_jorgensen") {
+                const phase = /^"diamond" none none 1 0 0 0 0 0$/gm;
+                compare((text.match(phase) || []).length, 1, "The TOF input has one dormant diamond microstructure row");
+                text = text.replace(phase, '"diamond" isotropic isotropic 1 0 0 0 ' + sampleWidths.size_lorentz + ' ' + sampleWidths.strain_lorentz);
+            }
+            verify(SettingsProof.write(copy, file, text), "The TOF inventory witness sets the selector and carried phase widths");
             group.destroy();
             const table = open(copy);
-            const fields = profile === "tof_jorgensen" ? ["broad_lorentz_gamma_0", "broad_lorentz_gamma_1", "broad_lorentz_gamma_2", "size_lorentz", "strain_lorentz"] : ["rise_alpha_0", "rise_alpha_1", "decay_beta_0", "decay_beta_1"];
+            const instrumentWidths = profile === "tof_jorgensen" ? ["broad_lorentz_gamma_0", "broad_lorentz_gamma_1", "broad_lorentz_gamma_2"] : ["rise_alpha_0", "rise_alpha_1", "decay_beta_0", "decay_beta_1"];
+            const fields = instrumentWidths.concat(Object.keys(sampleWidths));
             const filter = table.sourceModel;
             for (let i = 1; i <= 4; ++i)
                 filter.setShownGroup(i, i === 1);
             for (const name of fields) {
-                const row = rows().find(item => item.blockName === "dream" && item.category === "peak" && item.name === name);
+                const sampleOwned = name in sampleWidths;
+                const category = sampleOwned ? "microstructure" : "instrument_profile";
+                const row = rows().find(item => item.blockName === "dream" && item.category === category && item.name === name && (!sampleOwned || item.rowLabel === "diamond"));
                 if (!row) {
                     errors.push(profile + ": missing carried fixed input " + name);
                     continue;
                 }
+                if (sampleOwned)
+                    compare(row.value, sampleWidths[name], "The blocked width retains its declared value on diamond");
                 if (row.free || row.fittable || row.fitReason !== "this fit's data cannot determine it")
                     errors.push(profile + ": incorrect fixed/blocked reason for " + name);
                 if (!Probe.rows(filter).some(item => item.parameter === row.parameter))

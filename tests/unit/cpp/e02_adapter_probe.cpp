@@ -162,6 +162,7 @@ int main(int argc, char** argv) {
     require_parameter(sites[0].adp_iso, 1.27, 0.02, true, "Biso mapping");
 
     edi::BraggPdExperiment experiment;
+    experiment.peak.type = "tof_jorgensen_von_dreele";
     experiment.peak.rise_alpha_0 = {1.0, 0.01, true};
     experiment.peak.rise_alpha_1 = {2.0, 0.02, false};
     experiment.peak.decay_beta_0 = {3.0, 0.03, true};
@@ -169,13 +170,9 @@ int main(int argc, char** argv) {
     experiment.peak.broad_gauss_sigma_0 = {5.0, 0.05, true};
     experiment.peak.broad_gauss_sigma_1 = {6.0, 0.06, false};
     experiment.peak.broad_gauss_sigma_2 = {14.2, 0.31, true};
-    experiment.peak.broad_gauss_size = {8.0, 0.08, false};
-    experiment.peak.broad_gauss_strain = {9.0, 0.09, true};
     experiment.peak.broad_lorentz_gamma_0 = {10.0, 0.10, false};
     experiment.peak.broad_lorentz_gamma_1 = {11.0, 0.11, true};
     experiment.peak.broad_lorentz_gamma_2 = {12.0, 0.12, false};
-    experiment.peak.broad_lorentz_size = {13.0, 0.13, true};
-    experiment.peak.broad_lorentz_strain = {14.0, 0.14, false};
     experiment.instrument.calib_d_to_tof_offset = {-11.3, 0.15, true};
     experiment.instrument.calib_d_to_tof_linear = {20123.4, 0.16, false};
     experiment.instrument.calib_d_to_tof_quadratic = {-1.375, 0.17, true};
@@ -184,6 +181,15 @@ int main(int argc, char** argv) {
     linked->scale = {1.7, 0.18, false};
     experiment.linked_structures.clear();
     experiment.linked_structures.push_back(std::move(linked));
+    edi::SampleBroadening phase;
+    phase.structure_id = "probe";
+    phase.size_model = "isotropic";
+    phase.strain_model = "isotropic";
+    phase.broad_gauss_size = {8.0, 0.08, false};
+    phase.broad_gauss_strain = {9.0, 0.09, true};
+    phase.broad_lorentz_size = {13.0, 0.13, true};
+    phase.broad_lorentz_strain = {14.0, 0.14, false};
+    experiment.sample_broadening.push_back(std::move(phase));
     experiment.instrument.setup_twotheta_bank.value = 137.2;
     experiment.peak.cutoff_fwhm = 17.5;
     edi::LineSegment background;
@@ -192,7 +198,18 @@ int main(int argc, char** argv) {
     experiment.background.push_back(std::move(background));
 
     const crysta::BraggPdExperiment converted = edi::detail::to_crysta_experiment(experiment);
-    require(converted.peak.size() == 14, "peak parameter count");
+    require(converted.peak.size() == 10, "TOF instrument-profile parameter count");
+    require(converted.sample_broadening.size() == 1, "one converted phase width row");
+    const auto& sample = converted.sample_broadening[0];
+    require(sample.structure_id == "probe", "phase widths retain their linked owner");
+    const auto& widths = sample.isotropic;
+    require(widths[0].name() == "size_gauss" && widths[1].name() == "strain_gauss" &&
+                widths[2].name() == "size_lorentz" && widths[3].name() == "strain_lorentz",
+            "phase width labels and order");
+    require_parameter(widths[0], 8.0, 0.08, false, "size_gauss phase mapping");
+    require_parameter(widths[1], 9.0, 0.09, true, "strain_gauss phase mapping");
+    require_parameter(widths[2], 13.0, 0.13, true, "size_lorentz phase mapping");
+    require_parameter(widths[3], 14.0, 0.14, false, "strain_lorentz phase mapping");
     require(converted.instrument.size() == 3 || converted.instrument.size() == 4,
             "instrument parameter count across pinned/current crysta");
     require_parameter(converted.peak[6], 14.2, 0.31, true, "sigma2 mapping");

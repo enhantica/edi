@@ -83,7 +83,7 @@ TEST_CASE("E09-T55 parameter paths resolve the documented engine label grammar")
     experiment.background[1]->position = 20.0;
     experiment.background[1]->intensity = edi::Parameter{5.0};
 
-    const std::array<std::pair<const char*, const char*>, 18> required{{
+    const std::array<std::pair<const char*, const char*>, 14> required{{
         {"calib_d_to_tof_offset", "experiment.instrument.calib_d_to_tof_offset"},
         {"calib_d_to_tof_linear", "experiment.instrument.calib_d_to_tof_linear"},
         {"calib_d_to_tof_quadratic", "experiment.instrument.calib_d_to_tof_quadratic"},
@@ -95,13 +95,9 @@ TEST_CASE("E09-T55 parameter paths resolve the documented engine label grammar")
         {"broad_gauss_sigma_0", "experiment.instrument_profile.broad_gauss_sigma_0"},
         {"broad_gauss_sigma_1", "experiment.instrument_profile.broad_gauss_sigma_1"},
         {"broad_gauss_sigma_2", "experiment.instrument_profile.broad_gauss_sigma_2"},
-        {"size_gauss", "experiment.peak.size_gauss"},
-        {"strain_gauss", "experiment.peak.strain_gauss"},
         {"broad_lorentz_gamma_0", "experiment.instrument_profile.broad_lorentz_gamma_0"},
         {"broad_lorentz_gamma_1", "experiment.instrument_profile.broad_lorentz_gamma_1"},
         {"broad_lorentz_gamma_2", "experiment.instrument_profile.broad_lorentz_gamma_2"},
-        {"size_lorentz", "experiment.peak.size_lorentz"},
-        {"strain_lorentz", "experiment.peak.strain_lorentz"},
     }};
     for (const auto& [label, path] : required) {
         const auto resolved = edi::detail::resolve_label(structure, experiment, label);
@@ -109,6 +105,30 @@ TEST_CASE("E09-T55 parameter paths resolve the documented engine label grammar")
                         "every documented required engine label must resolve");
         CHECK_MESSAGE(resolved->path == path,
                       "a required engine label must retain its public identity path");
+    }
+
+    experiment.linked_structure().structure_id = "silicon";
+    edi::SampleBroadening phase;
+    phase.structure_id = "silicon";
+    phase.size_model = "isotropic";
+    phase.strain_model = "isotropic";
+    experiment.sample_broadening.push_back(std::move(phase));
+    const auto& widths = *experiment.sample_broadening[0];
+    const std::array phase_widths{
+        std::pair{"size_gauss", &widths.broad_gauss_size},
+        std::pair{"strain_gauss", &widths.broad_gauss_strain},
+        std::pair{"size_lorentz", &widths.broad_lorentz_size},
+        std::pair{"strain_lorentz", &widths.broad_lorentz_strain},
+    };
+    for (const auto& [name, field] : phase_widths) {
+        CHECK_MESSAGE(!edi::detail::resolve_label(structure, experiment, name),
+                      "a phase width must have a qualified engine label");
+        const auto resolved =
+            edi::detail::resolve_label(structure, experiment, std::string("microstructure.") + name);
+        REQUIRE_MESSAGE(resolved.has_value(), "each phase width engine label must resolve");
+        CHECK_MESSAGE(resolved->target == field, "a phase width must resolve to its own cell");
+        CHECK_MESSAGE(resolved->path == std::string("experiment.microstructure[silicon].") + name,
+                      "the public identity must name the linked phase and width");
     }
 
     const auto background = edi::detail::resolve_label(structure, experiment, "background[1]");

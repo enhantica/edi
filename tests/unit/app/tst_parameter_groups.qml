@@ -68,12 +68,14 @@ TestCase {
             {
                 tag: "CW",
                 broad: ["broad_gauss_u", "broad_gauss_v", "broad_gauss_w", "broad_lorentz_x", "broad_lorentz_y"],
+                sample: [],
                 mix: ["mixing_eta_0", "mixing_eta_1"],
                 asym: ["asym_fcj_sl", "asym_fcj_dl", "asym_bb_a0", "asym_bb_b0", "asym_bb_a1", "asym_bb_b1"]
             },
             {
                 tag: "TOF",
-                broad: ["broad_gauss_sigma_0", "broad_gauss_sigma_1", "broad_gauss_sigma_2", "size_gauss", "strain_gauss", "broad_lorentz_gamma_0", "broad_lorentz_gamma_1", "broad_lorentz_gamma_2", "size_lorentz", "strain_lorentz"],
+                broad: ["broad_gauss_sigma_0", "broad_gauss_sigma_1", "broad_gauss_sigma_2", "broad_lorentz_gamma_0", "broad_lorentz_gamma_1", "broad_lorentz_gamma_2"],
+                sample: ["size_gauss", "strain_gauss", "size_lorentz", "strain_lorentz"],
                 mix: [],
                 asym: ["rise_alpha_0", "rise_alpha_1", "decay_beta_0", "decay_beta_1"]
             }
@@ -82,6 +84,7 @@ TestCase {
     function test_peak_subsets(data) {
         append("experiment", "peak", data.broad.concat(data.mix, data.asym));
         append("experiment", "instrument", ["offset"]);
+        append("experiment", "microstructure", data.sample);
         expect("@peakBroadening", "experiment", "peak", data.broad);
         expect("@peakAsymmetry", "experiment", "peak", data.asym);
         if (data.mix.length)
@@ -89,6 +92,8 @@ TestCase {
         else
             verify(!filter.categories.includes("@peakMixing"));
         expect("peak", "experiment", "peak", data.broad.concat(data.mix, data.asym));
+        if (data.sample.length)
+            expect("microstructure", "experiment", "microstructure", data.sample);
         verify(!filter.categories.includes("@peakShape"));
     }
     function test_every_group_count_and_combined_filters() {

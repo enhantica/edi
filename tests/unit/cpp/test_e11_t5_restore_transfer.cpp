@@ -29,14 +29,15 @@ constexpr std::array fixed{
     &edi::PeakBase::rise_alpha_0, &edi::PeakBase::rise_alpha_1,
     &edi::PeakBase::decay_beta_0, &edi::PeakBase::decay_beta_1,
     &edi::PeakBase::broad_gauss_sigma_0, &edi::PeakBase::broad_gauss_sigma_1,
-    &edi::PeakBase::broad_gauss_sigma_2, &edi::PeakBase::broad_gauss_size,
-    &edi::PeakBase::broad_gauss_strain, &edi::PeakBase::broad_lorentz_gamma_0,
-    &edi::PeakBase::broad_lorentz_gamma_1, &edi::PeakBase::broad_lorentz_gamma_2,
-    &edi::PeakBase::broad_lorentz_size, &edi::PeakBase::broad_lorentz_strain};
+    &edi::PeakBase::broad_gauss_sigma_2, &edi::PeakBase::broad_lorentz_gamma_0,
+    &edi::PeakBase::broad_lorentz_gamma_1, &edi::PeakBase::broad_lorentz_gamma_2};
+constexpr std::array phase_widths{
+    &edi::SampleBroadening::broad_gauss_size, &edi::SampleBroadening::broad_gauss_strain,
+    &edi::SampleBroadening::broad_lorentz_size, &edi::SampleBroadening::broad_lorentz_strain};
 constexpr std::array optional{
     &edi::PeakBase::broad_gauss_u, &edi::PeakBase::broad_gauss_v,
     &edi::PeakBase::broad_gauss_w, &edi::PeakBase::broad_lorentz_x,
-    &edi::PeakBase::broad_lorentz_y, &edi::PeakBase::mixing_eta_0,
+    &edi::PeakBase::broad_lorentz_y, &edi::PeakBase::broad_lorentz_z, &edi::PeakBase::mixing_eta_0,
     &edi::PeakBase::mixing_eta_1, &edi::PeakBase::asym_fcj_1,
     &edi::PeakBase::asym_fcj_2, &edi::PeakBase::asym_beba_a0,
     &edi::PeakBase::asym_beba_b0, &edi::PeakBase::asym_beba_a1,
@@ -111,6 +112,14 @@ TEST_CASE("E11 restore peak fixed and optional payloads transfer without allocat
     auto bank=std::make_shared<edi::BraggPdExperiment>();bank->name="test";
     project.experiments.push_back(bank);
     auto& live=bank->peak;
+    bank->linked_structure().structure_id = "phase";
+    edi::SampleBroadening sample;
+    sample.structure_id = "phase";
+    sample.size_model = "isotropic";
+    sample.strain_model = "isotropic";
+    double sample_value = 8.25;
+    for (auto member : phase_widths) seed(sample.*member, sample_value++);
+    bank->sample_broadening.push_back(sample);
     edi::PeakBase wanted;wanted.type=std::string(512,'p');wanted.cutoff_fwhm=37.25;
     double v=3.25;
     for(auto member:fixed)seed(wanted.*member,v++);
@@ -134,6 +143,9 @@ TEST_CASE("E11 restore peak fixed and optional payloads transfer without allocat
         CHECK_MESSAGE((&*(live.*member)==identities[index++] && (live.*member)->is_attached() && (live.*member)->bound()),
             " E11 F1 engaged optional retains its live handle identity");}
     optional_lifetime<edi::PeakBase,edi::detail::PreparedPeakRestore>(live,optional);
+    REQUIRE_MESSAGE(bank->sample_broadening.size() == 1,
+                    "Peak restoration preserves the linked phase width row");
+    for (auto member : phase_widths) same((*bank->sample_broadening[0]).*member, sample.*member);
 }
 TEST_CASE("E11 restore absorption transfers metadata even when scientific values compare equal") {
     edi::Project project;
