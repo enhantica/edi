@@ -672,7 +672,8 @@ TestCase {
             edited = line.test(edited) ? edited.replace(line, tag + " " + sigma) : edited + "\n" + tag + " " + sigma + "\n";
         }
         const file = currentText().file;
-        const refused = Session.project.applyText(file, before + "\n_unknown_category.value 17\n");
+        const control = before.replace(/^_edi_cell\.[a-z_]+_uncertainty[ \t]+.*\n?/gmi, "");
+        const refused = Session.project.applyText(file, control + "\n_unknown_category.value 17\n");
         verify(/unknown_category/.test(refused), "The unrelated undeclared item still receives its own Text refusal");
         compare(currentText().text, before, "Refused Text leaves the suspended structure unchanged");
         compare(Session.project.applyText(file, edited), "", "Production Text Apply admits all registered fixed cell companions");
