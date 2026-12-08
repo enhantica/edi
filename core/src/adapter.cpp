@@ -2838,8 +2838,8 @@ void set_structure_mode_families(Structure& s, const std::vector<std::string>& f
         if (!contains(selected, family.token)) continue;
         trial.mode_families.emplace_back(family.token);
         const auto reference = references.find(std::string(family.token));
-        const bool restored = reference != references.end() &&
-            crysta::mode_reference_matches(built, family.native, reference->second);
+        const auto reference_change = reference == references.end() ? crysta::ModeReferenceChange::Basis
+            : crysta::compare_mode_reference(built, family.native, reference->second);
         if (reference != references.end()) {
             const auto selection = detail::saved_mode_families(trial);
             built.kept_iso.modify([&](auto& kept) {
@@ -2847,13 +2847,16 @@ void set_structure_mode_families(Structure& s, const std::vector<std::string>& f
                 kept.push_back(selection);
             });
         }
-        if (restored) {
+        if (reference_change != crysta::ModeReferenceChange::Basis) {
             if (family.native == crysta::ModeType::Magnetic) {
                 if (const auto refusal = crysta::type_kept_symmetry_mode_family(built, true)) {
                     throw std::invalid_argument(*refusal);
                 }
             } else {
                 crysta::type_kept_distortion_families(built);
+            }
+            if (reference_change == crysta::ModeReferenceChange::Uncertainty) {
+                crysta::refresh_mode_uncertainties(built, family.native);
             }
         } else {
             if (family.native == crysta::ModeType::Magnetic && reference != references.end()) {

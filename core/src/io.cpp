@@ -674,6 +674,15 @@ void read_into(Parameter& field, const Parameter& parsed, const std::string& whe
     field.spec = spec;
 }
 
+void read_fixed_target_uncertainty(Parameter& parameter, const std::string& value,
+                                   const std::string& tag, const std::string& where) {
+    const double su = to_double(value, where + ": " + tag);
+    if (parameter.free.get() || su < 0.0) {
+        fail_schema(where, "invalid-fixed-target-uncertainty", tag + " needs a fixed value and a nonnegative uncertainty");
+    }
+    parameter.uncertainty = su;
+}
+
 // Spec-driven in-place read for the `.edi` reader: the field's own attached spec names the tag,
 // so the spec table is the single source of the serialized spelling. A spec-less field fails
 // closed: its tag would be underivable, and plan I6 makes a Project-reachable spec-less
@@ -848,6 +857,16 @@ const std::set<std::string>& known_covered_tags() {
         // _cell
         "_cell.angle_alpha", "_cell.angle_beta", "_cell.angle_gamma", "_cell.length_a",
         "_cell.length_b", "_cell.length_c",
+        "_cell.length_a_uncertainty",
+        "_cell.length_b_uncertainty",
+        "_cell.length_c_uncertainty",
+        "_cell.angle_alpha_uncertainty",
+        "_cell.angle_beta_uncertainty",
+        "_cell.angle_gamma_uncertainty",
+        "_atom_site.fract_x_uncertainty",
+        "_atom_site.fract_y_uncertainty",
+        "_atom_site.fract_z_uncertainty",
+        "_atom_site.occupancy_uncertainty",
         // _data_range (the declared calculation grid, crysta's
         // `_min/_max/_step` spelling — now a modelled category, so a typo fails closed)
         "_data_range.time_of_flight_max", "_data_range.time_of_flight_min",
@@ -1338,6 +1357,12 @@ Structure structure_from_block(const Block& block, const std::string& where,
     read_into(structure.cell.angle_gamma,
               parse_parameter(cell_value(block, spec::cell_angle_gamma.edi_names[0], where), where),
               where);
+    for (Parameter* axis : structure.cell.parameters()) {
+        const std::string tag = std::string(axis->spec->edi_names[0]) + "_uncertainty";
+        if (const auto* value = block.find(tag); value && !block.bare_markers.contains(tag)) {
+            read_fixed_target_uncertainty(*axis, *value, tag, where);
+        }
+    }
     require_realizable_cell(structure.cell, where);
 
     // The bond-generation cutoffs, presence-tracked — an absent tag stays unset and takes crysta's
@@ -1409,6 +1434,16 @@ Structure structure_from_block(const Block& block, const std::string& where,
                   parse_parameter(
                       loop_cell(*loop, row, spec::atom_site_occupancy.edi_names[0], where), where),
                   where);
+        for (Parameter* target : {&site.fract_x, &site.fract_y, &site.fract_z, &site.occupancy}) {
+            const std::string tag = std::string(target->spec->edi_names[0]) + "_uncertainty";
+            if (const int column = loop->column(tag); column >= 0) {
+                const auto row_index = static_cast<std::size_t>(&row - loop->rows.data());
+                const auto index = static_cast<std::size_t>(column);
+                if (!loop->bare_markers.contains({row_index, index})) {
+                    read_fixed_target_uncertainty(*target, row[index], tag, where);
+                }
+            }
+        }
         Parameter adp = parse_parameter(
             loop_cell(*loop, row, spec::atom_site_adp_iso.edi_names[0], where), where);
         if (adp_type_column >= 0) {
