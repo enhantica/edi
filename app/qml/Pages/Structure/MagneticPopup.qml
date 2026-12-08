@@ -115,6 +115,7 @@ AppDialog {
     // The chosen k's place in the list (a preset, or presets.length for Other): the one owner of the choice, which the
     // box shows, the fields follow and every search reads.
     property int kIndex: 0
+    property bool customKCommitted: false
     // The propagation vectors after the first, in toolbar order.
     property var extraArms: []
     property int extraEditIndex: -1
@@ -197,6 +198,7 @@ AppDialog {
     }
     function setK(text) {
         extraArms = [];
+        customKCommitted = false;
         const preset = presets.findIndex(p => p.k === text);
         if (preset >= 0) {
             kIndex = preset;
@@ -206,6 +208,7 @@ AppDialog {
         const parts = text.split(",");
         for (let i = 0; i < 3; ++i)
             (kFields.itemAt(i) as EaElements.TextField).text = parts[i];
+        customKCommitted = true;
     }
     function vectorKey(text) {
         const parts = text.replace(/\s/g, "").split(",");
@@ -305,6 +308,10 @@ AppDialog {
         refusal = qsTr("Enter k and press Enter to find its magnetic groups.");
         leaveEditedSearch();
     }
+    function editCustomK() {
+        customKCommitted = false;
+        invalidateGraph();
+    }
     // The project's Crystal structures, in the project's order, for the structure box: the analysis runs on one.
     readonly property var crystals: {
         const out = [];
@@ -334,6 +341,7 @@ AppDialog {
         kSnapshotId = 0;
         kRow = -1;
         kIndex = 0;
+        customKCommitted = false;
         extraArms = [];
         extraEditIndex = -1;
         const stored = project.magneticStoredMembers(index);
@@ -475,7 +483,7 @@ AppDialog {
                     // whole pixels.
                     readonly property real groupGap: Math.round(EaStyle.Sizes.fontPixelSize * 0.5 + 2 * AppSizes.toolbarSpacing - 2 * spacing)
                     readonly property var kEntries: popup.presets.map(p => popup.vectorLabel(p.k, [])).concat([qsTr("Other…")])
-                    readonly property string otherShown: popup.found !== null ? popup.vectorLabel(popup.k, popup.starArms) : qsTr("Other…")
+                    readonly property string otherShown: popup.customKCommitted ? popup.vectorLabel(popup.k, popup.starArms) : qsTr("Other…")
 
                     // Every box of this toolbar is a BoundedToolbarComboBox given at most the dialog's content width, the
                     // toolbar's own, so none is ever wider than the toolbar; a longer label (a typed k) is cut in the middle and the tooltip gives it
@@ -619,7 +627,7 @@ AppDialog {
                                 popup.cleanPrimaryDuplicate();
                                 popup.find();
                             } else {
-                                popup.invalidateGraph();
+                                popup.editCustomK();
                             }
                         }
                     }
@@ -638,8 +646,9 @@ AppDialog {
                                 height: AppSizes.toolbarControlSize
                                 placeholderText: ["k₁", "k₂", "k₃"][index]
                                 text: "0"
-                                onTextEdited: popup.invalidateGraph()
+                                onTextEdited: popup.editCustomK()
                                 onAccepted: {
+                                    popup.customKCommitted = true;
                                     popup.cleanPrimaryDuplicate();
                                     popup.find();
                                 }
