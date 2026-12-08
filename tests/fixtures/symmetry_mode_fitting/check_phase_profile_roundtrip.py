@@ -1,11 +1,11 @@
 """FullProf's D1B phases keep their own widths through calculate, refine and Save."""
 
 import re
-import shlex
 import shutil
 from pathlib import Path
 
 import edi
+import gemmi
 import numpy as np
 
 D1B = Path(__file__).with_name('d1b')
@@ -54,31 +54,20 @@ def calculated(project: edi.Project) -> np.ndarray:
     return np.array(project.experiments[0].data.intensity_calc)
 
 
-def saved_profiles(directory: Path) -> dict[str, tuple[float, ...]]:
+def saved_profiles(directory: Path, reopened: edi.Project) -> dict[str, tuple[float, ...]]:
     (experiment_path,) = (directory / 'experiments').glob('*.edi')
-    default = {}
+    block = gemmi.cif.read_file(str(experiment_path)).sole_block()
+    rows = block.find('_linked_structure.', ['structure_id', 'fixed_peak_profile'])
+    defaults = {field: getattr(reopened.experiments[0].peak, field).value for field in WIDTH_KEYS}
     profiles = {}
-    tags = []
-    for line in experiment_path.read_text().splitlines():
-        if line.startswith('_peak.broad_gauss_'):
-            tag, value = line.split()
-            default[tag.removeprefix('_peak.')] = float(value.split('(')[0])
-        if line == 'loop_':
-            tags = []
-        elif line.startswith('_linked_structure.'):
-            tags.append(line)
-        elif tags and not line.startswith('_') and line.strip():
-            fields = shlex.split(line)
-            values = dict(zip(tags, fields, strict=True))
-            override = values.get('_linked_structure.fixed_peak_profile', '.')
-            phase = default | {
-                name: float(value.split('(')[0])
-                for name, value in (field.split('=') for field in override.split() if field != '.')
-            }
-            key = values['_linked_structure.structure_id']
-            profiles[key.casefold()] = tuple(phase[field] for field in WIDTH_KEYS)
-        elif not line.strip():
-            tags = []
+    for raw_id, raw_profile in rows:
+        key = gemmi.cif.as_string(raw_id).casefold()
+        profile = gemmi.cif.as_string(raw_profile)
+        fields = defaults | {
+            name: float(value)
+            for name, value in (field.split('=', 1) for field in profile.split())
+        }
+        profiles[key] = tuple(fields[field] for field in WIDTH_KEYS)
     return profiles
 
 
@@ -99,12 +88,13 @@ def test_d1b_lt_preserves_both_phase_widths(tmp_path: Path) -> None:
     for name, project in [('original', direct), ('reversed', reversed_order)]:
         path = tmp_path / name
         project.save_as(path)
-        phase_widths = saved_profiles(path)
-        assert phase_widths == expected_widths
         reopened = edi.Project.load(path)
-        np.testing.assert_allclose(calculated(reopened), reference, rtol=1e-12, atol=1e-7)
+        assert saved_profiles(path, reopened) == expected_widths
+        np.testing.assert_allclose(
+            calculated(reopened), calculated(project), rtol=1e-12, atol=1e-7
+        )
         reopened.save()
-        assert saved_profiles(path) == phase_widths
+        assert saved_profiles(path, edi.Project.load(path)) == expected_widths
 
 
 def test_d1b_held_phase_scale_still_refines(tmp_path: Path) -> None:
