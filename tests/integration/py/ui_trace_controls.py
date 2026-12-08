@@ -26,19 +26,26 @@ def enrich_frames(trace):
             'input': 'scan-fixture',
             'data_identity': 'pattern-' + str(step['dataset']),
             'generation': request,
+            'upload_identity': f'upload-{request}',
         })
         for r in trace:
             if r['event'] == 'render' and r['frame'] in {request * 2, request * 2 + 1}:
                 r['request'] = request
                 r['generation'] = request
+                r['upload_identity'] = r['buffer_identity'] = f'upload-{request}'
                 r['dataset'] = step['dataset']
-                r['displayed'] = {'selection': step['dataset']}
+                r['displayed'] = {
+                    'page': step['name'].split('-', 1)[0],
+                    'tab': 'pattern',
+                    'selection': step['dataset'],
+                }
                 r['input'] = 'scan-fixture'
                 r['data_identity'] = 'pattern-' + str(step['dataset'])
             if r['event'] == 'frame' and r['request'] == request:
                 r['dataset'] = step['dataset']
                 r['visible'] = dict.fromkeys(r['geometry'], True)
                 r['generation'] = request
+                r['upload_identity'] = r['buffer_identity'] = f'upload-{request}'
     return sorted(trace, key=operator.itemgetter('t_ms'))
 
 

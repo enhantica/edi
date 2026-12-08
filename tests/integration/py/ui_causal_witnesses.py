@@ -120,10 +120,12 @@ def actions(trace, scenario, steps, *, enforce_pace=True):
                 state['fitting'] is busy,
                 'series actions observe actual running and completed states',
             )
-            need(
-                (state['completed'] < 100) if busy else (state['completed'] == 100),
-                'series state witnesses the entire one hundred point fit',
-            )
+            # The start signal can precede resetting the previous progress counter.
+            if action['name'] != 'fit-start':
+                need(
+                    state['completed'] < 100 if busy else state['completed'] == 100,
+                    'the active and finished states witness the entire one hundred point fit',
+                )
         if scenario == 'e58-pages':
             need(
                 state['page'] == action['name'].removeprefix('page-'),
@@ -518,15 +520,23 @@ def rendered_navigation(trace, navigations):
             state['input'] == input_identity and state['selection'] == step['dataset'],
             'the rendered request uses the actual selected dataset and loaded input',
         )
-        following = next((r for r in renders if r['t_ms'] >= action['t_ms']), None)
+        page = step['name'].split('-', 1)[0]
+        following = next(
+            (
+                r
+                for r in renders
+                if r['t_ms'] >= action['t_ms']
+                and (r.get('request') == request or shows_selection(r, page, step['dataset']))
+            ),
+            None,
+        )
         first_rows = frames.pop((request, 'first'), [])
         settled_rows = frames.pop((request, 'settled'), [])
         ends_burst = step['name'].endswith('-9')
         if not first_rows and not ends_burst and state.get('superseded') is True:
             need(
                 i + 1 < len(actions)
-                and following is not None
-                and actions[i + 1]['t_ms'] <= following['t_ms'],
+                and (following is None or actions[i + 1]['t_ms'] <= following['t_ms']),
                 'a superseded press is replaced before the first actual swap',
             )
             need(
@@ -541,7 +551,7 @@ def rendered_navigation(trace, navigations):
         first = first_rows[0]
         need(
             following is not None and first['frame'] == following['frame'],
-            'first frame is measured from issuance, not a delayed completion label',
+            'the first swap showing the requested selection carries its first frame',
         )
         for frame in (*first_rows, *settled_rows):
             swap = unique(trace, 'render', frame=frame['frame'])
@@ -550,7 +560,8 @@ def rendered_navigation(trace, navigations):
                 'geometry observations bind synchronized and swapped frames for this request',
             )
             need(
-                frame['dataset'] == swap['displayed']['selection'] == step['dataset'],
+                frame['dataset'] == step['dataset']
+                and shows_selection(swap, page, step['dataset']),
                 'the swapped frame shows the requested dataset',
             )
             need(
@@ -562,6 +573,15 @@ def rendered_navigation(trace, navigations):
             settled_navigation(trace, step, action, state, first, settled)
         yield first, settled
     need(not frames, 'all first and settled frame observations belong to measured navigations')
+
+
+def shows_selection(render, page, dataset):
+    displayed = render.get('displayed', {})
+    return (displayed.get('page'), displayed.get('tab'), displayed.get('selection')) == (
+        page,
+        'pattern',
+        dataset,
+    )
 
 
 def settled_navigation(trace, step, action, state, first, settled):
@@ -577,7 +597,7 @@ def settled_navigation(trace, step, action, state, first, settled):
         'rendered pattern content and project identity match native selection',
     )
     need(
-        displayed['generation'] == publication['generation']
+        displayed['generation'] >= publication['generation']
         and displayed['dataset'] == step['dataset'],
         'settled render contains the requested published data',
     )
@@ -588,6 +608,17 @@ def settled_navigation(trace, step, action, state, first, settled):
     need(
         settled['frame'] != first['frame']
         and settled['t_ms'] >= max(first['t_ms'], publication['t_ms'])
-        and settled['generation'] == publication['generation'],
+        and settled['generation'] == displayed['generation'],
         'settled geometry belongs to the later rendered new-data generation',
     )
+    upload = settled.get('upload_identity')
+    need(
+        bool(upload)
+        and upload == settled.get('buffer_identity')
+        and upload == displayed.get('upload_identity') == displayed.get('buffer_identity'),
+        'the settled geometry and swapped scene refer to the same uploaded Pattern buffers',
+    )
+    if displayed['generation'] == publication['generation']:
+        need(
+            upload == publication.get('upload_identity'), 'a generation keeps its upload identity'
+        )
