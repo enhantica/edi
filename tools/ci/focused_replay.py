@@ -58,9 +58,9 @@ def paths(raw: bytes) -> list[Path]:
 
 def age_inputs() -> None:
     # The runner checked these files out after the producer built them. Git writes
-    # changed files again when it switches to the requested head.
+    # changed files again when it switches to the requested head. Ninja treats zero as missing.
     for path in paths(git('ls-files', '-z')):
-        os.utime(path, ns=(0, 0), follow_symlinks=False)
+        os.utime(path, times=(1, 1), follow_symlinks=False)
 
 
 def restore_ninja_times() -> None:
