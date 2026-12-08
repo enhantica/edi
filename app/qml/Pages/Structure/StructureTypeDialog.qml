@@ -185,8 +185,10 @@ AppDialog {
             columnSpacing: AppSizes.inputSpacing
             // As the Experiment type dialog's rows (ExperimentTypeGroup).
             rowSpacing: AppSizes.groupContentSpacing
-            width: EaStyle.Sizes.sideBarContentWidth
-            readonly property real cellWidth: (width - columnSpacing) / 2
+            // A field as wide as one of the Experiment type dialog's three columns, and the dialog only as wide as two
+            // (the owner, 2026-12-08).
+            readonly property real cellWidth: (EaStyle.Sizes.sideBarContentWidth - 2 * columnSpacing) / 3
+            width: 2 * cellWidth + columnSpacing
 
             Repeater {
                 model: dialog.families
