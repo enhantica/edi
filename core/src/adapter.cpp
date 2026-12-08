@@ -2700,13 +2700,14 @@ bool magnetic_family_declaration(const crysta::KeptDeclaration& declaration) {
 }
 
 // The host's magnetic family text replaced by the copy's, every other `_iso_` declaration kept.
-void adopt_magnetic_family_text(Structure& s, const crysta::Structure& built) {
+void adopt_magnetic_family_text(Structure& s, const crysta::Structure& built, bool suspend = false) {
     std::vector<crysta::KeptDeclaration> kept;
     for (const crysta::KeptDeclaration& declaration : s.magnetic->kept_iso) {
         if (!magnetic_family_declaration(declaration)) kept.push_back(declaration);
     }
     if (!built.mode_amplitudes.empty()) {
-        const std::string text = crysta::symmetry_mode_family_text(built);
+        const std::string text = suspend ? crysta::suspended_symmetry_mode_family_text(built)
+                                         : crysta::symmetry_mode_family_text(built);
         for (crysta::KeptDeclaration& declaration : crysta::kept_iso_declarations_of("data_modes\n" + text)) {
             kept.push_back(std::move(declaration));
         }
@@ -2882,7 +2883,7 @@ void set_structure_mode_families(Structure& s, const std::vector<std::string>& f
     auto references = saved_mode_references(s);
     for (const auto& family : changed) {
         if (contains(selected, family.token)) continue;
-        if (family.native == crysta::ModeType::Magnetic) adopt_magnetic_family_text(trial, built);
+        if (family.native == crysta::ModeType::Magnetic) adopt_magnetic_family_text(trial, built, true);
         else adopt_family_text(trial, built, family.type);
         // The serialized basis and its signed coefficients stay held while its targets are editable.
         built.kept_iso.modify([&](auto& kept) {
