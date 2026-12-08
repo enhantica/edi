@@ -433,7 +433,7 @@ AppDialog {
                     IconCell {
                         horizontalAlignment: Text.AlignHCenter
                         icon: datasetRow.place >= 0 ? "ed:experiment" : ""
-                        iconColor: datasetRow.place >= 0 ? AppColors.experiment(datasetRow.place) : ""
+                        iconColor: datasetRow.place >= 0 ? AppColors.block("dataset", datasetRow.place) : ""
                     }
                     EaComponents.ListViewLabel {
                         id: datasetName

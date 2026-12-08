@@ -304,8 +304,10 @@ SideBarGroup {
                     horizontalAlignment: Text.AlignHCenter
                     objectName: `datasets.color.${row.index}`
                     // A scan's or a series' rows too, each in its colour as the selectors show it (the owner, 2026-11-17).
+                    // By the dataset's place, as the selector colours it: the experiments' colours stopped at the
+                    // first of a scan's datasets and drew the rest grey (the owner, 2026-12-08).
                     icon: "ed:experiment"
-                    iconColor: AppColors.experiment(row.index)
+                    iconColor: AppColors.block("dataset", row.index)
                     toolTip: qsTr("Measured pattern color")
                 }
                 // How the project's last fit ended on this experiment: the app's check box, ticked in the outcome's colour
