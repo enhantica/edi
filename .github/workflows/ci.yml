@@ -1440,7 +1440,7 @@ jobs:
           PYTEST_ADDOPTS: --durations=0 --durations-min=1
           EDI_RUN_NIGHTLY_ONLY: ${{ needs.changes.outputs.test_cadence == 'night' }}
       - name: Seeded series (slow cadence)
-        if: ${{ !cancelled() && matrix.part == 1 && (needs.changes.outputs.mode == 'full') }}
+        if: ${{ !cancelled() && matrix.part == 1 && needs.changes.outputs.test_cadence == 'night' }}
         run: pixi run slow-seeded-series
       - name: Keep the nightly project-opening frame report
         if: ${{ !cancelled() && inputs.scheduled == true }}
