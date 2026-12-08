@@ -178,8 +178,12 @@ Row {
                             "chip": chip,
                             "fixed": row.chipWidth(chip)
                         }])) <= room) {
+                    // The box clips its line to the text's height, which left an outlined chip's two sides as loose bars
+                    // (the owner, 2026-12-08).
                     line.push({
-                        "chip": chip,
+                        "chip": Object.assign({}, chip, {
+                            "outlined": false
+                        }),
                         "fixed": row.chipWidth(chip)
                     });
                 }
