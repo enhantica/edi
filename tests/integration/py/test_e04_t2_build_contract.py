@@ -271,7 +271,7 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
         )
         required |= {'crysta', 'motif · Linux', 'Fast gate', 'Report'}
         replay_names = {f'replay · {platform}' for platform in desktop_platforms}
-        required |= replay_names
+        required |= replay_names | {'Qualify App cases · Linux'}
         replay_rows = [(key, name, job) for key, name, job in rows if name.startswith('replay · ')]
         assert sorted(name for _, name, _ in replay_rows) == sorted(replay_names), (
             'ADR-0121 requires one separately named replay per desktop platform'
@@ -284,6 +284,7 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
         event = 'workflow_dispatch'
         replay_route = ci_route(workflow_jobs, event, bindings={'inputs.replay_app_from': '123/1'})
         assert active(replay, event, **replay_route), 'A dev dispatch can replay a named attempt'
+        assert_linux_qualification(workflow_jobs, replay)
         for route_name in CADENCE_ROUTES:
             event, route, _ = cadence_route(workflow_jobs, route_name)
             assert not active(replay, event, **route), (
@@ -312,6 +313,23 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
     assert cli_keys == {'cli-native'}, 'The native CLI placeholders share their dispatch matrix'
 
 
+def assert_linux_qualification(jobs, replay):
+    event = 'workflow_dispatch'
+    focused = jobs['qualify-app-linux']
+    ordinary = ci_route(jobs, event, bindings={'inputs.replay_app_from': '123/1'})
+    selected = ci_route(
+        jobs,
+        event,
+        bindings={'inputs.replay_app_from': '123/1', 'inputs.qualify_app_cases': True},
+    )
+    assert active(focused, event, **selected) and not active(replay, event, **selected), (
+        'An explicitly focused replay selects Linux qualification alone'
+    )
+    assert not active(focused, event, **ordinary), (
+        'An ordinary replay does not run Linux qualification'
+    )
+
+
 def assert_platform_routes(workflow_jobs):
     for route_name in CADENCE_ROUTES:
         event, route, full = cadence_route(workflow_jobs, route_name)
@@ -338,10 +356,13 @@ def test_native_cli_placeholder_is_dispatch_only_and_honest():
     rows = [(name, job) for _, name, job in expanded_jobs() if name.startswith('cli-native · ')]
     assert rows, 'note 18: disabled native CLI placeholder is declared now'
     for _, job in rows:
-        assert re.fullmatch(
-            r"\s*(?:\$\{\{\s*)?github.event_name\s*==\s*'workflow_dispatch'(?:\s*\}\})?\s*",
-            job.get('if', ''),
-        ), 'note 18: native CLI placeholder executes only on manual dispatch'
+        for event in ('push', 'pull_request', 'schedule', 'workflow_dispatch'):
+            assert active(job, event) is (event == 'workflow_dispatch'), (
+                'note 18: native CLI placeholder executes only on manual dispatch'
+            )
+        assert not active(job, 'workflow_dispatch', bindings={'inputs.qualify_app_cases': True}), (
+            'A focused Linux App qualification omits the native CLI placeholder'
+        )
         scripts = '\n'.join(step.get('run', '') for step in job['steps'])
         assert re.search(r'not yet|placeholder|not.*exercis', scripts, re.IGNORECASE), (
             'note 18: placeholder states that native CLI coverage is not exercised'

@@ -1144,6 +1144,8 @@ def oracle_input_bytes(path):
     # The two magnetic additions were first captured at their contemporary input
     # epoch. Earlier witnesses keep the exact archived metadata/stop-rule bridge.
     relative = path.relative_to(ROOT).parts
+    if relative[:4] == ('docs', 'user', 'cli', 'pd-neut-tof_ferrite-austenite-beer'):
+        return path.read_bytes()
     if relative[:3] == ('docs', 'user', 'cli') and relative[3] in {
         'pd-neut-cwl_cosio-d20_2k',
         'pd-neut-cwl_cosio-d20_scan-213f',

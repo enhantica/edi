@@ -10,6 +10,7 @@ from pathlib import Path
 
 NIO_TYPE_IV = 'pd-neut-cwl_nio-d20_synthetic'
 LAMN_3T2 = 'pd-neut-cwl_lamn-3t2'
+WISH_MODE_FIT = 'pd-neut-tof_ho2bacuo5-wish'
 
 
 def current_cases():
@@ -35,4 +36,5 @@ def public_case_ids():
     insert = result.index('pd-neut-cwl_cosio-d20_2k') + 1
     # ADR-0129 adds the CW LaMnO3 tutorial (d451b7a12, aadb1fe35).
     result[insert:insert] = [NIO_TYPE_IV, LAMN_3T2]
+    result.insert(result.index('pd-neut-tof_ncaf-wish') + 1, WISH_MODE_FIT)
     return result
