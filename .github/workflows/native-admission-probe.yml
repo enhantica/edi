@@ -19,13 +19,13 @@ jobs:
       - uses: ./.github/actions/setup-pixi
       - uses: actions/download-artifact@v4
         with:
-          github-token: \${{ github.token }}
+          github-token: ${{ github.token }}
           run-id: 47971552627
           name: edi-crysta-sdk-linux-64
           path: sdk-archive
       - uses: actions/download-artifact@v4
         with:
-          github-token: \${{ github.token }}
+          github-token: ${{ github.token }}
           run-id: 47971552627
           name: edi-native-linux-64
           path: native-archive
