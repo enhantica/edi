@@ -80,3 +80,10 @@ Linked files are kept in one data cache for the app, the command line and Python
 downloaded again when needed. The cache is held to 5 GB: past that, the entries used least recently go first, never
 those of the project being read. The environment variable `EDI_CACHE_DIR` moves the cache to another folder, and
 `EDI_COLLECTION` makes the command line and Python read another copy of the collection, for example a local folder.
+
+In the web app the cache is kept in the browser's own storage for the site, shared by its tabs, so a project opened
+again after a reload or on another day reads its data from there, checked again, without downloading it. A file is
+brought back into the page only when it fits the web app's 50 MB limit for files read whole; a larger series is read
+in blocks from its host as before. **Clear data cache** clears it too, except what a project open in another tab is
+using. When the browser's storage is full, a download stays in that tab only and the app says it will be downloaded
+again next time. A browser without that storage keeps the cache for the tab's session only.
