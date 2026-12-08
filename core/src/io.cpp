@@ -11,7 +11,6 @@
 #include "crysta/dictionary_items.hpp"
 #include "crysta/project_spelling.hpp"
 #include "edi/data_load.hpp"
-#include "edi/online_fetch.hpp"
 
 #include "edi/project_import.hpp"
 #include "utc_time.hpp"
@@ -33,7 +32,6 @@
 #include "edi/worker.hpp"
 #include "assistant_project_io.hpp"
 #include "identity_bridge.hpp"  // Crysta's identity rules, via the adapter
-#include "json.hpp"
 #include "number_token.hpp"
 
 #include <algorithm>
@@ -6691,10 +6689,6 @@ void clear_fit_result(Project& project) {
     }
 }
 
-namespace {
-ProjectSaveFinalizer scan_run_finalizer(const Project& project);
-}
-
 static void save_project_impl(const Project& project, const std::string& directory,
                               std::vector<std::string>* migrated_results) {
     // Edi's writer body is RETIRED — edi does not write, it asks crysta to: every structure, every
@@ -6719,7 +6713,7 @@ static void save_project_impl(const Project& project, const std::string& directo
     }
     try {
         detail::check_mode_amplitude_save(project);
-        save_project_via_crysta(project, directory, nullptr, migrated_results, scan_run_finalizer(project));
+        save_project_via_crysta(project, directory, nullptr, migrated_results);
     } catch (const IoError&) {  // a coded refusal (a ValidationError) keeps its codes
         throw;
     } catch (const std::exception& error) {
@@ -6762,63 +6756,6 @@ Project read_saved_project(const std::string& directory) {
     // Independent values and every saved uncertainty still come from the file.
     complete_relations(saved);
     return saved;
-}
-
-constexpr const char* kScanRun = "analysis/scan-run.json";
-
-ProjectSaveFinalizer scan_run_finalizer(const Project& project) {
-    const fs::path source(project.path.empty() ? project.scan_data_root : project.path);
-    if (source.empty() || !project.sequential_fit.declared() || !fs::is_regular_file(source / kScanRun)) {
-        return {};
-    }
-    return [&project, source](const fs::path& staged, std::vector<std::string>& written) {
-        const auto record_path = (staged / kScanRun).string();
-        if (!fs::is_regular_file(record_path)) {
-            return;
-        }
-        json::Value record;
-        try {
-            record = json::parse(read_file(record_path));
-        } catch (const std::invalid_argument&) {
-            return;  // A malformed run stays out of date.
-        }
-        auto* members = std::get_if<json::Object>(&record.data);
-        if (members == nullptr ||
-            std::ranges::count_if(*members, [](const auto& member) { return member.first == "template"; }) != 1) {
-            return;
-        }
-        auto& entry = *std::ranges::find_if(*members, [](const auto& member) {
-            return member.first == "template";
-        });
-        auto* identity = std::get_if<std::string>(&entry.second.data);
-        if (identity == nullptr || identity->empty()) {
-            return;
-        }
-
-        const auto current = scan_template_identity(project);
-        std::string previous;
-        if (*identity != current) {
-            try {
-                const auto saved = read_saved_project(source.string());
-                if (*identity != legacy_scan_template_identity(saved)) {
-                    return;
-                }
-                auto baseline = scan_template_identity(saved);
-                if (current != baseline) {
-                    previous = std::move(baseline);
-                }
-            } catch (const std::exception&) {
-                return;  // Without the original template there is no evidence for translating this run.
-            }
-        }
-        auto replacement = previous.empty() ? scan_template_identity(read_saved_project(staged.string()))
-                                            : std::move(previous);
-        if (replacement != *identity) {
-            *identity = std::move(replacement);
-            detail::replace_file(staged.string(), record_path, json::write(record) + "\n");
-            written.emplace_back(kScanRun);
-        }
-    };
 }
 
 }  // namespace
@@ -7425,97 +7362,6 @@ std::vector<std::pair<std::string, std::string>> project_edi_files(const Project
     return files;
 }
 
-std::string scan_template_identity(const Project& project) {
-    // A copy omits calculated output, which does not identify the inputs to a fit.
-    const Project inputs(project);
-    return scan_template_identity(project_edi_files(inputs));
-}
-
-std::string scan_template_identity(const std::vector<std::pair<std::string, std::string>>& files) {
-    std::string input;
-    const auto add = [&input](std::string_view line) {
-        input.append(line);
-        input.push_back('\n');
-    };
-    for (const auto& [path, body] : files) {
-        if (path == "project.edi" || path == "reports/report.edi") {
-            continue;
-        }
-        input.append(path);
-        input.push_back('\0');
-        std::size_t start = 0;
-        bool correlations = false;
-        // Blank lines and a `loop_` line wait for the next line: the correlation loop takes them with it.
-        std::vector<std::string_view> pending;
-        while (start < body.size()) {
-            const std::size_t end = std::min(body.find('\n', start), body.size());
-            const std::string_view line(body.data() + start, end - start);
-            start = end + 1;
-            // A fit's results (its summary, its banks, the start values it began from) are what a run writes, not
-            // the template it ran from: a finished scan leaves its results current.
-            // Nor is the Shared list (ADR-0116 decision 13): sharing changes how the next fit continues, not which
-            // results are current, so it never removes the rows a next fit continues from.
-            if (line.starts_with("_fit_parameter_correlation.") || line.starts_with("_fit_parameter.") ||
-                line.starts_with("_fit_result.") || line.starts_with("_fit_result_bank.") ||
-                line.starts_with("_parametric_fit_shared.")) {
-                correlations = true;
-                pending.clear();
-                continue;
-            }
-            // A chart item takes the blank lines before it along, so a project hashes as it did without one.
-            if (line.starts_with("_correlation_chart.") || line.starts_with("_pattern_chart.") ||
-                line.starts_with("_evolution_chart.")) {
-                pending.clear();
-                continue;
-            }
-            if (correlations && !line.empty()) {
-                continue;
-            }
-            correlations = false;
-            if (line.empty() || line == "loop_") {
-                pending.push_back(line);
-                continue;
-            }
-            for (const std::string_view held : pending) {
-                add(held);
-            }
-            pending.clear();
-            if (!line.starts_with("_fitting_mode.")) {
-                add(line);
-            }
-        }
-        for (const std::string_view held : pending) {
-            add(held);
-        }
-    }
-    return online::sha256_hex(input);
-}
-
-std::string legacy_scan_template_identity(const Project& project) {
-    const fs::path root(project.path.empty() ? project.scan_data_root : project.path);
-    if (root.empty()) {
-        return {};
-    }
-    bool legacy = false;
-    std::vector<std::pair<std::string, std::string>> files;
-    for (const auto& relative : saved_file_order(project)) {
-        if (relative == "project.edi" || relative == "reports/report.edi") {
-            continue;
-        }
-        const auto path = (root / relative).string();
-        std::string text = read_file(path);
-        if (!legacy && relative.starts_with("experiments/")) {
-            const auto block = parse_block(text, path);
-            const int version = crysta::experiment_schema_version(block.require("_edi.schema_version", path));
-            legacy = version > 0 && version < crysta::current_experiment_schema;
-        }
-        files.emplace_back(relative, std::move(text));
-    }
-    if (!legacy) {
-        return {};
-    }
-    return scan_template_identity(files);
-}
 }  // namespace edi
 
 edi::EdiTextKind edi::edi_text_kind(const std::string& text) {

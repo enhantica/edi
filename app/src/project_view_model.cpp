@@ -10203,9 +10203,8 @@ void ProjectViewModel::makeTextsLater() {
         std::string identity;
         try {
             files = SavedFiles{edi::project_edi_files(*copy), {}};
-            // The scan's template identity from the same files, so a fit's start finds it made (edi ADR-0089
-            // point 7: no save of the whole project on the GUI thread as a run starts).
-            identity = ScanSession::templateIdentity(files.files);
+            // Compute the scan identity here so a fit can start without serializing on the GUI thread.
+            identity = ScanSession::templateIdentity(*copy);
         } catch (const std::exception& refusal) {
             files = refused_save(*copy, refusal.what());
         }

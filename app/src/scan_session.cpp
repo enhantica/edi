@@ -220,7 +220,7 @@ void ScanSession::migrateRunIdentity(const edi::Project& project, std::string cu
         return;
     }
     try {
-        if (edi::legacy_scan_template_identity(project) == run_.identity) {
+        if (edi::saved_scan_template_identity(project) == run_.identity) {
             migrated_run_.emplace(MigratedRunIdentity{run_.identity, std::move(current)});
             run_.identity = migrated_run_->after;
         }
@@ -547,10 +547,6 @@ QString ScanSession::writeRun(const edi::Project& project, const Run& run) {
 
 std::string ScanSession::templateIdentity(const edi::Project& project) {
     return edi::scan_template_identity(project);
-}
-
-std::string ScanSession::templateIdentity(const std::vector<std::pair<std::string, std::string>>& files) {
-    return edi::scan_template_identity(files);
 }
 
 namespace {

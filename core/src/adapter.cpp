@@ -111,6 +111,7 @@
 #include "edi/fittability.hpp"
 #include "edi/io.hpp"
 #include "edi/model.hpp"
+#include "edi/online_fetch.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/selectors.hpp"
 #include "edi/sharing.hpp"
@@ -6887,11 +6888,11 @@ std::string canonical_scan_csv(const crysta::SavedScanNames& saved, bool by_bank
 }
 
 void save_project_via_crysta(const Project& model, const std::string& directory, const std::string* source,
-                             std::vector<std::string>* migrated_results, const ProjectSaveFinalizer& finalize) {
+                             std::vector<std::string>* migrated_results) {
     // crysta::save_project does the write: staging, atomic publish and fail-closed validation are its own.
     with_saved_project(
         model,
-        [&directory, migrated_results, &finalize](crysta::Project& project) {
+        [&directory, migrated_results](crysta::Project& project) {
             // A magnetic structure writes no `_space_group`: its magnetic space group stands in its place (edi
             // ADR-0078). Its symmetry was settled before, so only the written file changes.
             // Only a structure whose BNS number names its family drops the declaration: without one the declared
@@ -6912,15 +6913,36 @@ void save_project_via_crysta(const Project& model, const std::string& directory,
                 }
             }
             try {
-                std::vector<std::string> ignored;
-                crysta::save_project(project, directory, migrated_results != nullptr ? *migrated_results : ignored,
-                                     finalize);
+                if (migrated_results != nullptr) {
+                    crysta::save_project(project, directory, *migrated_results);
+                } else {
+                    crysta::save_project(project, directory);
+                }
             } catch (const std::exception& error) {
                 raise_coded(error);
                 throw;
             }
         },
         source);
+}
+
+namespace online {
+std::string sha256_hex(std::string_view bytes) {
+    return crysta::sha256_hex(bytes);
+}
+}  // namespace online
+
+std::string scan_template_identity(const Project& model) {
+    std::string identity;
+    with_saved_project(model, [&identity](const crysta::Project& project) {
+        identity = crysta::scan_template_identity(project);
+    });
+    return identity;
+}
+
+std::string saved_scan_template_identity(const Project& model) {
+    const auto& root = model.path.empty() ? model.scan_data_root : model.path;
+    return root.empty() ? std::string() : crysta::saved_scan_template_identity(root);
 }
 
 SaveSpelling save_spelling(const Project& model) {
