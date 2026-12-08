@@ -1,0 +1,95 @@
+name: Magnetic candidate Linux probe
+on:
+  push:
+    branches: [fix-kr-native-b]
+    paths: [.github/workflows/native-admission-probe.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      OMP_NUM_THREADS: 2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 90ee6950cc31cfb02349dc6dbfa950eefb788657
+      - uses: ./.github/actions/setup-pixi
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47971552627
+          name: edi-crysta-sdk-linux-64
+          path: sdk-archive
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47971552627
+          name: edi-native-linux-64
+          path: native-archive
+      - name: Exercise preparation and publication checks at the cell limit
+        run: |
+          mkdir -p sdk
+          tar -xf sdk-archive/*.tar.gz -C sdk
+          tar -xf native-archive/edi-native.tar build/ci/core/libedi_core.a
+          cat > "$RUNNER_TEMP/probe.cpp" <<'CPP'
+          #include <algorithm>
+          #include <iostream>
+          #include <stdexcept>
+          #include "edi/io.hpp"
+          #include "edi/magnetic_cell.hpp"
+
+          int main() {
+              const auto parent = edi::structure_from_edi_text(R"(data_parent
+          _cell_length_a 1.5
+          _cell_length_b 2
+          _cell_length_c 2.5
+          _cell_angle_alpha 90
+          _cell_angle_beta 90
+          _cell_angle_gamma 90
+          _space_group_name_H-M_alt 'P 1'
+          loop_
+          _atom_site_label
+          _atom_site_type_symbol
+          _atom_site_fract_x
+          _atom_site_fract_y
+          _atom_site_fract_z
+          Fe1 Fe 0.1 0.2 0.3
+          )");
+              std::cout << "Read parent setting " << parent.space_group.name_h_m.value() << '\n';
+              int failures = 0;
+              for (const int denominator : {2, 24, 26, 48, 49}) {
+                  edi::Project project;
+                  project.structures.push_back(parent);
+                  const std::string k = "1/" + std::to_string(denominator) + ",0,0";
+                  try {
+                      std::cout << k << " live parent setting " << project.structures[0]->space_group.name_h_m.value() << '\n';
+                      const auto graph = edi::magnetic_candidate_graph(parent, k, {"Fe1"}, false);
+                      const auto found = std::find_if(graph.nodes.begin(), graph.nodes.end(), [](const auto& node) {
+                          return node.moment_allowed && !node.bns.empty();
+                      });
+                      if (found == graph.nodes.end()) throw std::runtime_error("no candidate");
+                      const auto at = static_cast<std::size_t>(found - graph.nodes.begin());
+                      std::cout << k << " graph gave " << graph.parent_cells << " parent cells\n";
+                      const auto batch = edi::prepare_magnetic_candidates(project, 0, graph, {at}, false);
+                      std::cout << k << " prepared child " << batch->name(0) << '\n';
+                      edi::check_magnetic_candidates(project, *batch);
+                      std::cout << k << " admitted with " << graph.parent_cells << " parent cells\n";
+                      failures += denominator > 48 || graph.parent_cells != denominator;
+                  } catch (const std::exception& error) {
+                      std::cout << k << " refused: " << error.what() << '\n';
+                      failures += denominator <= 48;
+                  }
+              }
+              return failures != 0;
+          }
+          CPP
+          pixi run --skip-deps bash -c '"$CXX" -std=c++20 -O1 -DEDI_WORKER_OWNER_THREAD=0 -DMINIZ_NO_ZLIB_COMPATIBLE_NAMES -Icore/include -Icore/src -Isdk/include -I"$CONDA_PREFIX/include/eigen3" -fopenmp -c core/src/adapter.cpp -o "$RUNNER_TEMP/adapter.o"'
+          pixi run --skip-deps bash -c '"$CXX" -std=c++20 -O1 -Icore/include -Isdk/include -I"$CONDA_PREFIX/include/eigen3" "$RUNNER_TEMP/probe.cpp" "$RUNNER_TEMP/adapter.o" build/ci/core/libedi_core.a sdk/lib/libcrysta_core.a -fopenmp -pthread -L"$CONDA_PREFIX/lib" -Wl,-rpath,"$CONDA_PREFIX/lib" -lsleef -o "$RUNNER_TEMP/probe"'
+          pixi run --skip-deps bash -c '"$CXX" -std=c++20 -O1 -Icore/include -Isdk/include -I"$CONDA_PREFIX/include/eigen3" "$RUNNER_TEMP/probe.cpp" build/ci/core/libedi_core.a sdk/lib/libcrysta_core.a -fopenmp -pthread -L"$CONDA_PREFIX/lib" -Wl,-rpath,"$CONDA_PREFIX/lib" -lsleef -o "$RUNNER_TEMP/baseline"'
+          printf '%s\n' 'Development baseline'
+          pixi run --skip-deps "$RUNNER_TEMP/baseline" || true
+          printf '%s\n' 'Exact candidate validation'
+          pixi run --skip-deps "$RUNNER_TEMP/probe"
