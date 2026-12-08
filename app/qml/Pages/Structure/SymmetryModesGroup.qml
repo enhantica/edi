@@ -22,7 +22,12 @@ Column {
         sourceModel: group.modes
 
         columnKinds: ["index", "name", "short", "short", "value"]
-        columnTexts: ["", "", "", "site", ""]
+        columnTexts: ["",
+            {
+                role: "displayLabel",
+                bold: true
+            },
+            "typeLabel", "site", ""]
 
         header: EaComponents.ListViewHeader {
             EaComponents.ListViewLabel {
@@ -53,8 +58,8 @@ Column {
             required property string kind
             required property string mode
             required property string fullName
-            required property string irrep
-            required property string direction
+            required property string displayLabel
+            required property string typeLabel
             required property string site
             required property double amplitude
             required property double uncertainty
@@ -71,7 +76,7 @@ Column {
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignLeft
                 objectName: `symmetryMode.name.${row.index}`
-                text: row.irrepRow ? `${IrrepLabels.display(row.irrep)} ${row.direction}` : row.mode
+                text: row.displayLabel
                 font.bold: row.irrepRow
                 ToolTip.text: row.irrepRow ? qsTr("The irrep and its order-parameter direction; the amplitude is the total over its modes") : row.fullName
             }
@@ -79,7 +84,7 @@ Column {
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignLeft
                 objectName: `symmetryMode.type.${row.index}`
-                text: row.irrepRow ? "" : qsTr("magnetic")
+                text: row.typeLabel
             }
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight

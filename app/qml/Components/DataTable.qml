@@ -320,7 +320,8 @@ EaComponents.ListView {
     // sets `columns` itself (the parameter table, which drops columns) keeps its own rule.
     property var columnKinds: []
     // Where a text column's texts are, by column: the model role it shows, or {role, edited: true} for a column of
-    // inputs (measured in the bold an edit takes, with room for the caret). When every text column names one, the
+    // inputs (measured in bold with room for the caret), or {role, bold: true} for bold labels. When every text
+    // column names one, the
     // widths come from the kinds, the headers and the model alone: no row is made to measure them, so they are known
     // while the table's group is folded and a first unfold changes nothing (edi ADR-0105). A table
     // whose text is not a plain role (icons, a selector, a derived text) is measured from its rows.

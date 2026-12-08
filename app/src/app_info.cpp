@@ -7763,7 +7763,8 @@ bool tableKindReserved(const QJSValue& kind) {
 // The widest text of one role of the table's model, in the plain font, or as an input draws it while edited: bold, with
 // a character's room for the caret. Read from the model itself, so no row is made. A model over 1000 rows is read
 // for its first `atOnce` rows, as tableTextColumnWidth reads it.
-double tableRoleWidth(const QJSValue& model, const QString& role, bool edited, int atOnce, QObject* metrics, QObject* bold) {
+double tableRoleWidth(const QJSValue& model, const QString& role, bool edited, bool boldText, int atOnce,
+                      QObject* metrics, QObject* bold) {
     QStringList texts;
     if (auto* items = qobject_cast<QAbstractItemModel*>(model.toQObject())) {
         const int roleId = items->roleNames().key(role.toUtf8(), -1);
@@ -7778,7 +7779,7 @@ double tableRoleWidth(const QJSValue& model, const QString& role, bool edited, i
             texts.append(entry.isObject() ? entry.property(role).toString() : entry.toString());
         }
     }
-    QObject* font = edited && bold != nullptr ? bold : metrics;
+    QObject* font = (edited || boldText) && bold != nullptr ? bold : metrics;
     double widest = 0;
     for (const auto& text : texts) {
         qreal width = 0;
@@ -7830,7 +7831,8 @@ std::optional<std::vector<double>> tableDeclaredContent(const PanelUsageFrame& f
         const QString role = tableTextRole(text);
         if (role.isEmpty()) return std::nullopt;
         const bool edited = text.isObject() && text.property(QStringLiteral("edited")).toBool();
-        const double widest = tableRoleWidth(model, role, edited, atOnce, metrics, bold);
+        const bool boldText = text.isObject() && text.property(QStringLiteral("bold")).toBool();
+        const double widest = tableRoleWidth(model, role, edited, boldText, atOnce, metrics, bold);
         widths[static_cast<std::size_t>(index)] = widest > 0 ? std::ceil(widest) + 2 * margin : 0.0;
     }
     return widths;

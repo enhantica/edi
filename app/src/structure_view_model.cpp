@@ -24,6 +24,7 @@
 #include "edi/io.hpp"
 #include "edi/selectors.hpp"
 #include "edi/symmetry.hpp"
+#include "irrep_label.hpp"
 #include "parameter_item.hpp"
 #include "parameter_registry.hpp"
 #include "project_editor.hpp"
@@ -881,7 +882,7 @@ QString AtomSiteMomentListModel::setComponent(int row, const QString& form, int 
 SymmetryModeListModel::SymmetryModeListModel(edi::Structure& structure, ProjectEditor& editor,
                                              QObject* parent)
     : RowTableModel({"kind", "mode", "fullName", "irrep", "direction", "k", "site", "primary",
-                     "amplitude", "uncertainty", "modeIndex"},
+                     "amplitude", "uncertainty", "modeIndex", "displayLabel", "typeLabel"},
                     parent),
       structure_(structure),
       editor_(editor) {
@@ -923,7 +924,8 @@ void SymmetryModeListModel::sync() {
         rows.append({reinterpret_cast<const void*>(key++),
                      {QStringLiteral("irrep"), QString::fromStdString(irrep), QString(),
                       QString::fromStdString(irrep), QString::fromStdString(direction), QString(),
-                      QString(), false, total, total_su, -1}});
+                      QString(), false, total, total_su, -1,
+                      irrep_label(QString::fromStdString(irrep + " " + direction).trimmed()), QString()}});
         for (std::size_t p = 0; p < modes.size(); ++p) {
             const edi::SymmetryModeRow& mode = modes[p];
             if (mode.irrep != irrep || mode.direction != direction) {
@@ -934,7 +936,8 @@ void SymmetryModeListModel::sync() {
                           QString::fromStdString(mode.name), QString::fromStdString(mode.irrep),
                           QString::fromStdString(mode.direction), QString::fromStdString(mode.k),
                           QString::fromStdString(mode.orbit), mode.primary, mode.amplitude_as,
-                          mode.uncertainty_as, static_cast<int>(p)}});
+                          mode.uncertainty_as, static_cast<int>(p), QString::fromStdString(mode.short_name),
+                          tr("magnetic")}});
         }
     }
     const bool count_changed = modes.size() != modes_.size();
@@ -976,7 +979,7 @@ QString SymmetryModeListModel::setAmplitude(int row, double value) {
 DistortionModeListModel::DistortionModeListModel(edi::Structure& structure, ProjectEditor& editor,
                                                  QString type, QObject* parent)
     : RowTableModel({"kind", "mode", "fullName", "irrep", "direction", "sites", "amplitude",
-                     "uncertainty", "modeIndex"},
+                     "uncertainty", "modeIndex", "displayLabel"},
                     parent),
       structure_(structure),
       editor_(editor),
@@ -1017,7 +1020,8 @@ void DistortionModeListModel::sync() {
             rows.append({reinterpret_cast<const void*>(key++),
                          {QStringLiteral("irrep"), QString(), QString(),
                           QString::fromStdString(irrep), QString::fromStdString(direction),
-                          QString(), total, total > 0.0 ? std::sqrt(variance) / total : 0.0, -1}});
+                          QString(), total, total > 0.0 ? std::sqrt(variance) / total : 0.0, -1,
+                          irrep_label(QString::fromStdString(irrep + " " + direction).trimmed())}});
         }
         for (std::size_t p = 0; p < modes.size(); ++p) {
             const edi::DistortionModeRow& mode = modes[p];
@@ -1032,7 +1036,7 @@ void DistortionModeListModel::sync() {
                           QString::fromStdString(mode.label), QString::fromStdString(mode.irrep),
                           QString::fromStdString(mode.direction), sites.join(QStringLiteral(", ")),
                           amplitude.value.get(), amplitude.uncertainty.get().value_or(0.0),
-                          static_cast<int>(p)}});
+                          static_cast<int>(p), QString::fromStdString(mode.short_name)}});
         }
     }
     modes_ = std::move(modes);
