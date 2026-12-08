@@ -3026,8 +3026,6 @@ TestCase {
             const tab = one(Ui.page(app), "sideBar.tab." + step.tab);
             verify(tab.checked, "Lesson 3.12 reaches the stated sidebar tab for " + step.target);
         }
-        if (step.page === "experiment" && step.tab === "basic" && step.target.startsWith("group."))
-            compare(item.objectName, "group.peak_profile", "The opening card points to the Peak profile named in the lesson");
         if (step.target.startsWith("microstructure.") || step.target.startsWith("microstructure_shape.")) {
             let group = item.parent;
             while (group && !group.objectName.startsWith("group."))
@@ -3058,6 +3056,9 @@ TestCase {
         if (step.target === "appBar.tab.experiment" && step.page === "project") {
             compare(Session.project?.name, caseId, "Opening the search result installs the declared project");
             verifyLamnProject();
+            verify(panel.steps.some(card => card.page === "experiment" && card.tab === "basic"
+                && card.target === "group.peak_profile" && card.check === "open:group.peak_profile"),
+                "The written lesson opens Basic Peak profile before teaching its phase controls");
         }
         if (step.check === "fit-done") {
             const strain = "microstructure.LaMnO3.strain_lorentz";
