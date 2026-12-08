@@ -7018,20 +7018,26 @@ UnappliedItems unapplied_items(const Project& read, const std::string& relative,
         return std::ranges::find(names, name) != names.end();
     };
     UnappliedItems refused;
-    std::set<std::string> seen;
-    for (const std::string& name : given_item_names(text, block)) {
-        // The header's version is the one item a text may repeat, as the reader allows.
-        if (!seen.insert(name).second) {
-            if (name != "_edi.schema_version" && !among(refused.repeated, name)) {
-                refused.repeated.push_back(name);
+    // An experiment file of several datasets holds one block per dataset (ADR-0129): an item is repeated only within
+    // its own block, and each bank may state the same tags.
+    std::vector<std::string> sections = block ? data_block_texts(text) : std::vector<std::string>{};
+    if (sections.size() < 2) sections = {text};
+    for (const std::string& section : sections) {
+        std::set<std::string> seen;
+        for (const std::string& name : given_item_names(section, block)) {
+            // The header's version is the one item a text may repeat, as the reader allows.
+            if (!seen.insert(name).second) {
+                if (name != "_edi.schema_version" && !among(refused.repeated, name)) {
+                    refused.repeated.push_back(name);
+                }
+                continue;
             }
-            continue;
-        }
-        // An output the file holds now is kept as it is, though a read nobody calculated writes none; any other item
-        // must be one the read writes back.
-        const bool output = category_is_output(name.substr(1, name.find('.') - 1));
-        if (!among(kept, name) && !(output && among(held, name))) {
-            refused.unknown.push_back(name);
+            // An output the file holds now is kept as it is, though a read nobody calculated writes none; any other
+            // item must be one the read writes back.
+            const bool output = category_is_output(name.substr(1, name.find('.') - 1));
+            if (!among(kept, name) && !(output && among(held, name)) && !among(refused.unknown, name)) {
+                refused.unknown.push_back(name);
+            }
         }
     }
     return refused;
