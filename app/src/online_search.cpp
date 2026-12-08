@@ -11,6 +11,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QPointer>
 #include <QTimer>
 
 #include <algorithm>
@@ -18,7 +19,9 @@
 #include <memory>
 #include <stdexcept>
 
+#include "background.hpp"
 #include "edi/online_fetch.hpp"
+#include "edi/online_link.hpp"
 #include "edi/online_location.hpp"
 #include "online_fetch.hpp"
 #include "online_sources.hpp"
@@ -588,13 +591,18 @@ void OnlineSearch::useAlternative() {
 namespace {
 // One downloaded file in its own folder under `downloads`, so two entries with one file name never overwrite each
 // other; empty with the reason when it could not be written.
-QString write_download(QTemporaryDir& downloads, const QString& name, const QByteArray& bytes, QString& error) {
+// A new file `name` in a folder of its own under `downloads`.
+QString download_path(QTemporaryDir& downloads, const QString& name) {
     QDir folder(downloads.path());
     QString sub = QString::number(QDateTime::currentMSecsSinceEpoch(), 36);
     int n = 0;
     while (folder.exists(sub)) sub += QString::number(++n);
     folder.mkdir(sub);
-    const QString path = folder.filePath(sub + u'/' + name);
+    return folder.filePath(sub + u'/' + name);
+}
+
+QString write_download(QTemporaryDir& downloads, const QString& name, const QByteArray& bytes, QString& error) {
+    const QString path = download_path(downloads, name);
     QFile out(path);
     if (!out.open(QIODevice::WriteOnly) || out.write(bytes) != bytes.size()) {
         error = QCoreApplication::translate("OnlineSearch", "The download could not be written to %1").arg(path);
@@ -775,6 +783,44 @@ void OnlineSearch::downloadFiles(const std::vector<edi::online::File>& chosen, c
             return;
         }
         const Wanted next = wanted->takeFirst();
+#if !defined(__EMSCRIPTEN__)
+        // A web address's file on the desktop is written to the download folder as it arrives, never more than its
+        // recorded size (or the bound for an unknown size), and checked there: it never sits in memory whole.
+        if (bases.size() == 1 && bases.front().isEmpty()) {
+            if (!folder->isValid()) {
+                fail(tr("No temporary folder for the download"), false);
+                return;
+            }
+            const std::string into = download_path(*folder, next.name).toStdString();
+            const QPointer<OnlineSearch> self(this);
+            run_in_background([self, generation, next, into, files, step] {
+                const edi::online::FileReply reply =
+                    download_to_file(next.path.toStdString(), into, edi::online::body_bound(next.bytes));
+                QString problem;
+                bool unreachable = false;
+                if (!reply.ok) {
+                    problem = QString::fromStdString(reply.error);
+                    unreachable = reply.outage;
+                } else if (next.bytes >= 0 && reply.bytes != static_cast<std::uint64_t>(next.bytes)) {
+                    problem = tr("%1 has %2 bytes, not the %3 the index records").arg(next.name).arg(reply.bytes).arg(next.bytes);
+                } else if (!next.digest.isEmpty() &&
+                           QString::fromStdString(edi::online::file_sha256(into)).compare(next.digest, Qt::CaseInsensitive) != 0) {
+                    problem = tr("%1 does not match the digest the index records").arg(next.name);
+                }
+                if (!problem.isEmpty()) QFile::remove(QString::fromStdString(into));
+                QMetaObject::invokeMethod(QCoreApplication::instance(), [self, generation, problem, unreachable, into, files, step] {
+                    if (!self || generation != self->generation_) return;
+                    if (!problem.isEmpty()) {
+                        self->fail(problem, unreachable);
+                        return;
+                    }
+                    files->append(QUrl::fromLocalFile(QString::fromStdString(into)));
+                    (*step)();
+                }, Qt::QueuedConnection);
+            });
+            return;
+        }
+#endif
         fetchChecked(bases, next.path, next.bytes, next.digest, next.name, [this, generation, next, files, step, folder](const QByteArray& bytes, const QString& error, bool unreachable) {
             if (generation != generation_) return;
             QString problem = error;
