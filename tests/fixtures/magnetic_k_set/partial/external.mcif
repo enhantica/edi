@@ -1,0 +1,170 @@
+data_partial
+_space_group_name_H-M_alt "P 1"
+_parent_space_group.name_H-M_alt "P 1"
+_parent_space_group.IT_number 1
+_parent_space_group.transform_Pp_abc "a,b,c;0,0,0"
+_parent_space_group.child_transform_Pp_abc "2a,2b,c;0,0,0"
+_cell_length_a 8.0
+_cell_length_b 10.0
+_cell_length_c 6.0
+_cell_angle_alpha 90
+_cell_angle_beta 90
+_cell_angle_gamma 90
+_edi_k_selection.admits listed
+loop_
+_space_group_symop_magn_operation.id
+_space_group_symop_magn_operation.xyz
+1 x,y,z,+1
+loop_
+_space_group_symop_magn_centering.id
+_space_group_symop_magn_centering.xyz
+1 x,y,z,+1
+loop_
+_parent_propagation_vector.id
+_parent_propagation_vector.kxkykz
+g 0,0,0
+x 1/2,0,0
+y 0,1/2,0
+loop_
+_irrep_id
+_irrep_action
+_irrep_direction
+'mGM~1(g)' primary '(a)'
+'m[1/2,0,0]~1(x)' primary '(a)'
+'m[0,1/2,0]~1(y)' primary '(a)'
+loop_
+_atom_site_label
+_atom_site.type_symbol
+_atom_site.fract_x
+_atom_site.fract_y
+_atom_site.fract_z
+_atom_site.occupancy
+_atom_site_B_iso_or_equiv
+A1 Co 0.0 0.0 0.0 1 0
+A2 Co 0.0 0.5 0.0 1 0
+A3 Co 0.5 0.0 0.0 1 0
+A4 Co 0.5 0.5 0.0 1 0
+loop_
+_atom_site_moment.label
+_atom_site_moment.crystalaxis_x
+_atom_site_moment.crystalaxis_y
+_atom_site_moment.crystalaxis_z
+A1 0 0 2.25
+A2 0 0 -1.05
+A3 0 0 0.14999999999999997
+A4 0 0 -1.3499999999999999
+_iso_magneticmode_number 12
+loop_
+_iso_magneticmode_ID
+_iso_magneticmode_label
+_iso_magneticmode_value
+1 'P1[1/2,0/2,0]m1(a)[A:a:mag]m1(a)' 1.2
+2 'P1[1/2,1/2,0]m1(a)[A:a:mag]m2(a)' 0.90000000000000002
+3 'P1[0/2,1/2,0]m1(a)[A:a:mag]m3(a)' 2.4(7)
+4 'P1[0/2,0/2,0]m1(a)[A:a:mag]m4(a)' 0
+5 'P1[0/2,0/2,0]m1(a)[A:a:mag]m5(a)' 0
+6 'P1[0/2,0/2,0]m1(a)[A:a:mag]m6(a)' 0
+7 'P1[1/2,0/2,0]m1(a)[A:a:mag]m7(a)' 0
+8 'P1[1/2,0/2,0]m1(a)[A:a:mag]m8(a)' 0
+9 'P1[0/2,1/2,0]m1(a)[A:a:mag]m9(a)' 0
+10 'P1[0/2,1/2,0]m1(a)[A:a:mag]m10(a)' 0
+11 'P1[1/2,1/2,0]m1(a)[A:a:mag]m11(a)' 0
+12 'P1[1/2,1/2,0]m1(a)[A:a:mag]m12(a)' 0
+loop_
+_iso_magneticmodenorm_ID
+_iso_magneticmodenorm_value
+1 0.16666666666666666
+2 0.16666666666666666
+3 0.16666666666666666
+4 0.125
+5 0.10000000000000001
+6 0.16666666666666666
+7 0.125
+8 0.10000000000000001
+9 0.125
+10 0.10000000000000001
+11 0.125
+12 0.10000000000000001
+loop_
+_iso_deltamoment_ID
+_iso_deltamoment_label
+_iso_deltamoment_value
+1 A1_dmx 0
+2 A1_dmy 0
+3 A1_dmz 0.375
+4 A2_dmx 0
+5 A2_dmy 0
+6 A2_dmz -0.17500000000000002
+7 A3_dmx 0
+8 A3_dmy 0
+9 A3_dmz 0.024999999999999994
+10 A4_dmx 0
+11 A4_dmy 0
+12 A4_dmz -0.22499999999999998
+loop_
+_iso_moment_label
+_iso_moment_formula
+A1_mx '0 + A1_dmx'
+A1_my '0 + A1_dmy'
+A1_mz '0 + A1_dmz'
+A2_mx '0 + A2_dmx'
+A2_my '0 + A2_dmy'
+A2_mz '0 + A2_dmz'
+A3_mx '0 + A3_dmx'
+A3_my '0 + A3_dmy'
+A3_mz '0 + A3_dmz'
+A4_mx '0 + A4_dmx'
+A4_my '0 + A4_dmy'
+A4_mz '0 + A4_dmz'
+loop_
+_iso_magneticmodematrix_row
+_iso_magneticmodematrix_col
+_iso_magneticmodematrix_value
+1 4 0.5
+1 7 0.5
+1 9 0.5
+1 11 0.5
+2 5 0.5
+2 8 0.5
+2 10 0.5
+2 12 0.5
+3 1 0.5
+3 2 0.5
+3 3 0.5
+3 6 0.5
+4 4 0.5
+4 7 0.5
+4 9 -0.5
+4 11 -0.5
+5 5 0.5
+5 8 0.5
+5 10 -0.5
+5 12 -0.5
+6 1 0.5
+6 2 -0.5
+6 3 -0.5
+6 6 0.5
+7 4 0.5
+7 7 -0.5
+7 9 0.5
+7 11 -0.5
+8 5 0.5
+8 8 -0.5
+8 10 0.5
+8 12 -0.5
+9 1 -0.5
+9 2 -0.5
+9 3 0.5
+9 6 0.5
+10 4 0.5
+10 7 -0.5
+10 9 -0.5
+10 11 0.5
+11 5 0.5
+11 8 -0.5
+11 10 -0.5
+11 12 0.5
+12 1 -0.5
+12 2 0.5
+12 3 -0.5
+12 6 0.5

@@ -1170,54 +1170,40 @@ void check_fixed_amplitude_uncertainties() {
     }
 }
 
-void check_fixed_companions_without_modes() {
-    const Scratch scratch;
+enum class CompanionFields { Absent, Mixed, Blank, BlankCell, BlankSite, OneCell, OneSite };
+
+std::filesystem::path fixed_target_input(const Scratch& scratch, const std::string& name, bool raw,
+                                         CompanionFields fields) {
     const auto structure_file = edi::entity_path("", "structure", "companions");
-    const auto input = [&](const std::string& name, bool raw, bool reported) {
-        const auto directory = scratch.root / name;
-        std::filesystem::create_directories(directory / "structures");
-        std::filesystem::create_directories(directory / "experiments");
-        std::ofstream(directory / "project.edi")
-            << "_edi.schema_version 3\n_metadata.name Companions\n";
-        auto bank = read(fixtures / "magnetic_pnma/experiment.edi");
-        const auto phase = bank.find("\ncosio ");
-        const auto grid = bank.find("\nloop_\n_data.two_theta");
-        REQUIRE_MESSAGE((phase != std::string::npos && grid != std::string::npos),
-                        "The D20 control contains a measured bank and its declared phase");
-        bank.resize(grid);
-        bank.replace(phase + 1, 5, "companions");
-        bank +=
-            "\nloop_\n_data.two_theta\n_data.intensity_meas\n_data.intensity_meas_su\n"
-            "20 100 10\n30 100 10\n40 100 10\n50 100 10\n60 100 10\n";
-        std::ofstream(directory / "experiments/d20.edi") << bank;
-        std::ofstream structure(directory / structure_file);
-        structure << "data_companions\n";
-        if (raw) {
-            structure << R"(_space_group_name_H-M_alt 'P 1'
+    const auto directory = scratch.root / name;
+    std::filesystem::create_directories(directory / "structures");
+    std::filesystem::create_directories(directory / "experiments");
+    std::ofstream(directory / "project.edi")
+        << "_edi.schema_version 3\n_metadata.name Companions\n";
+    auto bank = read(fixtures / "magnetic_pnma/experiment.edi");
+    const auto phase = bank.find("\ncosio ");
+    const auto grid = bank.find("\nloop_\n_data.two_theta");
+    REQUIRE_MESSAGE((phase != std::string::npos && grid != std::string::npos),
+                    "The D20 control contains a measured bank and its declared phase");
+    bank.resize(grid);
+    bank.replace(phase + 1, 5, "companions");
+    bank +=
+        "\nloop_\n_data.two_theta\n_data.intensity_meas\n_data.intensity_meas_su\n"
+        "20 100 10\n30 100 10\n40 100 10\n50 100 10\n60 100 10\n";
+    std::ofstream(directory / "experiments/d20.edi") << bank;
+    std::ofstream structure(directory / structure_file);
+    structure << "data_companions\n";
+    if (raw) {
+        structure << R"(_space_group_name_H-M_alt 'P 1'
 _cell_length_a 4
 _cell_length_b 5
 _cell_length_c 6
 _cell_angle_alpha 90
 _cell_angle_beta 90
 _cell_angle_gamma 90
-_edi_cell.length_a_uncertainty .0125
-_edi_cell.length_b_uncertainty 0
-loop_
-_atom_site_label
-_atom_site_type_symbol
-_atom_site_fract_x
-_atom_site_fract_y
-_atom_site_fract_z
-_atom_site_occupancy
-_atom_site_U_iso_or_equiv
-_edi_atom_site.fract_x_uncertainty
-_edi_atom_site.occupancy_uncertainty
-C1 C .21 .22 .23 .8 .01 .0025 .0625
-O1 O .31 .32 .33 .9 .01 0 0
-O2 O .41 .42 .43 .95 .01 . .
 )";
-        } else {
-            structure << R"(_edi.schema_version 3
+    } else {
+        structure << R"(_edi.schema_version 3
 _space_group.name_h_m 'P 1'
 _cell.length_a 4
 _cell.length_b 5
@@ -1226,11 +1212,28 @@ _cell.angle_alpha 90
 _cell.angle_beta 90
 _cell.angle_gamma 90
 )";
-            if (reported) {
-                structure << "_edi_cell.length_a_uncertainty .0125\n"
-                             "_edi_cell.length_b_uncertainty 0\n";
-            }
-            structure << R"(loop_
+    }
+    const bool declared = fields != CompanionFields::Absent;
+    const bool mixed = fields == CompanionFields::Mixed;
+    const bool site_fields = declared && fields != CompanionFields::BlankCell;
+    if (declared) structure << "_edi_structure.mode_families .\n";
+    if (declared && fields != CompanionFields::BlankSite) {
+        structure << "_edi_cell.length_a_uncertainty "
+                  << (mixed || fields == CompanionFields::OneCell ? ".0125" : ".") << '\n'
+                  << "_edi_cell.length_b_uncertainty " << (mixed ? "0" : ".") << '\n';
+    }
+    if (raw) {
+        structure << R"(loop_
+_atom_site_label
+_atom_site_type_symbol
+_atom_site_fract_x
+_atom_site_fract_y
+_atom_site_fract_z
+_atom_site_occupancy
+_atom_site_U_iso_or_equiv
+)";
+    } else {
+        structure << R"(loop_
 _atom_site.id
 _atom_site.type_symbol
 _atom_site.fract_x
@@ -1240,17 +1243,25 @@ _atom_site.occupancy
 _atom_site.adp_iso
 _atom_site.adp_type
 )";
-            if (reported) {
-                structure << "_edi_atom_site.occupancy_uncertainty\n"
-                             "_edi_atom_site.fract_x_uncertainty\n";
-            }
-            structure << "C1 C .21 .22 .23 .8 .01 Uiso" << (reported ? " .0625 .0025\n" : "\n")
-                      << "O1 O .31 .32 .33 .9 .01 Uiso" << (reported ? " 0 0\n" : "\n")
-                      << "O2 O .41 .42 .43 .95 .01 Uiso" << (reported ? " . .\n" : "\n");
-        }
-        if (reported) structure << "_edi_structure.mode_families .\n";
-        return directory;
-    };
+    }
+    if (site_fields) {
+        structure << "_edi_atom_site.occupancy_uncertainty\n"
+                     "_edi_atom_site.fract_x_uncertainty\n";
+    }
+    const auto* adp_type = raw ? "" : " Uiso";
+    const auto* first_su = mixed                                ? " .0625 .0025"
+                           : fields == CompanionFields::OneSite ? " .0625 ."
+                                                                : " . .";
+    structure << "C1 C .21 .22 .23 .8 .01" << adp_type << (site_fields ? first_su : "") << '\n'
+              << "O1 O .31 .32 .33 .9 .01" << adp_type
+              << (site_fields ? (mixed ? " 0 0" : " . .") : "") << '\n'
+              << "O2 O .41 .42 .43 .95 .01" << adp_type << (site_fields ? " . ." : "") << '\n';
+    return directory;
+}
+
+void check_fixed_companions_without_modes() {
+    const Scratch scratch;
+    const auto structure_file = edi::entity_path("", "structure", "companions");
     const auto check_companions = [](edi::Project& project) {
         const auto& structure = project.structure();
         CHECK_MESSAGE((structure.mode_families.empty() && structure.mode_amplitudes.empty()),
@@ -1283,7 +1294,7 @@ _atom_site.adp_type
     for (const bool raw : {false, true}) {
         const std::string format = raw ? "raw" : "native";
         CAPTURE(format);
-        const auto source = input(format, raw, true);
+        const auto source = fixed_target_input(scratch, format, raw, CompanionFields::Mixed);
         auto opened = edi::load_project(source.string());
         check_companions(opened);
 
@@ -1320,7 +1331,8 @@ _atom_site.adp_type
         check_companions(edited_reopen);
     }
 
-    const auto unreported = input("unreported", false, false);
+    const auto unreported =
+        fixed_target_input(scratch, "unreported", false, CompanionFields::Absent);
     auto control = edi::load_project(unreported.string());
     edi::save_project(control, unreported.string());
     const auto first = read(unreported / structure_file);
@@ -1334,6 +1346,102 @@ _atom_site.adp_type
                   "The no-companion atom-based structure remains byte-stable on resave");
 }
 
+void check_blank_fixed_companions() {
+    const Scratch scratch;
+    const auto structure_file = edi::entity_path("", "structure", "companions");
+    const auto check_absent = [](const edi::Project& project, std::string_view stage,
+                                 CompanionFields fields = CompanionFields::Blank) {
+        CAPTURE(stage);
+        const auto& structure = project.structure();
+        CHECK_MESSAGE((structure.mode_families.empty() && structure.mode_amplitudes.empty()),
+                      "The companion route keeps every mode family off");
+        if (fields != CompanionFields::BlankSite) {
+            CHECK_MESSAGE(
+                (!structure.cell.length_a.uncertainty.get() &&
+                 !structure.cell.length_b.uncertainty.get() &&
+                 !structure.cell.length_a.free.get() && !structure.cell.length_b.free.get()),
+                "Blank scalar companions stay absent and fixed");
+        }
+        REQUIRE_MESSAGE(structure.atom_sites.size() == 3,
+                        "The three authored sites remain present");
+        if (fields != CompanionFields::BlankCell) {
+            for (const auto& site : structure.atom_sites) {
+                CAPTURE(site->id.value());
+                CHECK_MESSAGE(
+                    (!site->occupancy.uncertainty.get() && !site->fract_x.uncertainty.get() &&
+                     !site->occupancy.free.get() && !site->fract_x.free.get()),
+                    "Blank site companions stay absent and fixed at every site");
+            }
+        }
+    };
+    for (const bool raw : {false, true}) {
+        const std::string format = raw ? "raw" : "native";
+        CAPTURE(format);
+        for (const auto& [label, fields] :
+             {std::pair{"-blank", CompanionFields::Blank},
+              std::pair{"-blank-cell", CompanionFields::BlankCell},
+              std::pair{"-blank-site", CompanionFields::BlankSite}}) {
+            CAPTURE(label);
+            const auto input = fixed_target_input(scratch, format + label, raw, fields);
+            auto opened = edi::load_project(input.string());
+            check_absent(opened, "open authored blank declarations", fields);
+            edi::save_project(opened, input.string());
+            check_absent(edi::load_project(input.string()), "reopen ordinary save", fields);
+            const auto copied = scratch.root / (format + label + "-copy");
+            edi::save_project_as(opened, copied.string());
+            check_absent(edi::load_project(copied.string()), "reopen Save As", fields);
+        }
+
+        for (const auto field : {CompanionFields::OneCell, CompanionFields::OneSite}) {
+            const bool scalar = field == CompanionFields::OneCell;
+            CAPTURE(scalar);
+            const auto directory = fixed_target_input(
+                scratch, format + (scalar ? "-last-cell" : "-last-site"), raw, field);
+            auto project = edi::load_project(directory.string());
+            const auto& structure = project.structure();
+            const auto& target =
+                scalar ? structure.cell.length_a : structure.atom_sites[0]->occupancy;
+            const auto expected = scalar ? 0.0125 : 0.0625;
+            REQUIRE_MESSAGE(
+                target.uncertainty.get() == expected,
+                "The editable input starts with the authored last reported uncertainty");
+            auto text = edi::block_edi_text(project, edi::BlockKind::STRUCTURE, "companions");
+            const auto tag =
+                scalar ? "_edi_cell.length_a_uncertainty" : "_edi_atom_site.occupancy_uncertainty";
+            const auto declaration = text.find(tag);
+            REQUIRE_MESSAGE(declaration != std::string::npos,
+                            "The Text source exposes the remaining reported companion");
+            // Fixed site companions occupy separate columns, so the sole positive token identifies
+            // the target.
+            const auto number = scalar ? "0.0125" : "0.0625";
+            const auto value = text.find(number, declaration);
+            REQUIRE_MESSAGE(value != std::string::npos,
+                            "The last reported uncertainty is present in the actual Text source");
+            text.replace(value, std::string_view(number).size(), ".");
+            auto edited = edi::project_with_file_text(project, structure_file, text);
+            edi::Edit::replace_project(project, std::move(edited))();
+            check_absent(project, "Text clears the last reported entry");
+            edi::save_project(project, directory.string());
+            check_absent(edi::load_project(directory.string()),
+                         "fresh open after Text clears the last entry");
+        }
+
+        const auto control =
+            fixed_target_input(scratch, format + "-no-declarations", raw, CompanionFields::Absent);
+        auto plain = edi::load_project(control.string());
+        edi::save_project(plain, control.string());
+        const auto bytes = read(control / structure_file);
+        CHECK_MESSAGE((bytes.find("_edi_cell.length_a_uncertainty") == std::string::npos &&
+                       bytes.find("_edi_atom_site.occupancy_uncertainty") == std::string::npos),
+                      "The no-declarations control writes no optional companion marker");
+        auto reopened = edi::load_project(control.string());
+        edi::save_project_as(reopened, (scratch.root / (format + "-control-copy")).string());
+        CHECK_MESSAGE(
+            read(scratch.root / (format + "-control-copy") / structure_file) == bytes,
+            "A no-declarations structure stays byte-stable through the same save routes");
+    }
+}
+
 }  // namespace
 
 TEST_CASE("Fixed amplitude uncertainties distinguish absent zero and positive across Edi save") {
@@ -1343,6 +1451,7 @@ TEST_CASE("Fixed amplitude uncertainties distinguish absent zero and positive ac
     SUBCASE("Inactive families keep physical companions") {
         check_fixed_companions_without_modes();
     }
+    SUBCASE("Blank physical companions stay absent") { check_blank_fixed_companions(); }
 }
 
 TEST_CASE("The saved family key and external ISO loops select the same families") {
@@ -2057,7 +2166,9 @@ auto contains_rebase_note(const std::vector<std::string>& notes) {
 
 }  // namespace
 
-TEST_CASE("Dormant magnetic admission distinguishes reordered irreps from changed membership") {
+namespace {
+
+void check_dormant_magnetic_admission() {
     const Scratch scratch;
     auto project = measured_child(scratch, "../magnetic_k_set/partial/pure.edi", "partial");
     auto& active = project.structure();
@@ -2120,6 +2231,66 @@ TEST_CASE("Dormant magnetic admission distinguishes reordered irreps from change
         std::ofstream(output) << converted;
         const auto raw = edi::load_structure_file(output.string());
         check_field(raw, directions);
+    }
+}
+
+void check_raw_legacy_magnetic_bridge() {
+    const Scratch scratch;
+    for (const std::string variant : {"listed-no-order", "external", "mixed"}) {
+        CAPTURE(variant);
+        const auto source = fixtures / "magnetic_k_set/partial" / (variant + ".mcif");
+        const auto input = read(source);
+        const auto code = variant == "mixed"      ? "selection_family_adapted"
+                          : variant == "external" ? "selection_outside_file"
+                                                  : "selection_restriction_invalid";
+        std::vector<std::string> notes;
+        const auto translated =
+            crysta::cif_to_edi(input, crysta::DocumentKind::Structure, source.string(), &notes);
+        CHECK_MESSAGE(std::ranges::count_if(notes,
+                                            [&](const auto& note) {
+                                                return note.find(code) != std::string::npos;
+                                            }) == 1,
+                      "The classic CIF bridge reports its scientific admission outcome once");
+        const auto file = scratch.root / (variant + ".edi");
+        std::ofstream(file) << translated;
+        const auto structure = edi::load_structure_file(file.string());
+        const std::array expected_z = variant == "external" ? std::array{2.25, -1.05, 0.15, -1.35}
+                                                            : std::array{1.8, -0.6, 0.6, -1.8};
+        const auto field = moment_components(structure);
+        REQUIRE_MESSAGE(field.size() == expected_z.size(),
+                        "The bridge keeps all four Fourier sites");
+        for (std::size_t i = 0; i < expected_z.size(); ++i) {
+            const auto site = "A" + std::to_string(i + 1);
+            REQUIRE_MESSAGE(field.contains(site), "The bridge retains the authored site identity");
+            const auto& components = field.at(site);
+            CHECK_MESSAGE(
+                (std::abs(components[0]) < 1e-10 && std::abs(components[1]) < 1e-10 &&
+                 std::abs(components[2] - expected_z[i]) < 1e-10),
+                "Raw admission preserves the independently authored Fourier moments through Edi");
+        }
+        const auto expected_ids =
+            variant == "mixed"
+                ? std::vector<std::string>{"magnetic.1", "magnetic.3", "magnetic.4",
+                                           "magnetic.5", "magnetic.6", "magnetic.7",
+                                           "magnetic.8", "magnetic.9", "magnetic.10"}
+                : std::vector<std::string>{};
+        std::vector<std::string> actual_ids;
+        for (const auto& mode : structure.mode_amplitudes) {
+            if (mode->type() == "magnetic") actual_ids.push_back(mode->id.value());
+        }
+        CHECK_MESSAGE(actual_ids == expected_ids,
+                      "Only the independently admitted Fourier slots are available to Edi");
+    }
+}
+
+}  // namespace
+
+TEST_CASE("Dormant magnetic admission distinguishes reordered irreps from changed membership") {
+    SUBCASE("Authored dormant admission compares membership") {
+        check_dormant_magnetic_admission();
+    }
+    SUBCASE("Classic CIF legacy admission through the Edi bridge") {
+        check_raw_legacy_magnetic_bridge();
     }
 }
 
