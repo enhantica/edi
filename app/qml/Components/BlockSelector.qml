@@ -78,7 +78,7 @@ Row {
             widest = Math.max(widest, lineMetrics.advanceWidth(blocks.text(i, blocksTextRole)));
         return Math.ceil(widest);
     }
-    // The widest entry's whole line as the list draws it: number, icon, Fit, name and its chip or file, and their dots.
+    // The widest entry's whole line as the list draws it: number, icon, Fit, name and its chip or file and the spacing between them.
     // The open list widens to it (the owner, 2026-12-07).
     readonly property real widestLine: {
         if (lineFor || blocks === null || selector.count < 0)
@@ -132,13 +132,11 @@ Row {
             const chip = row.chipFor !== null && index >= 0 ? row.chipFor(index) : null;
             const gap = EaStyle.Sizes.fontPixelSize * 0.5;
             const advance = text => lineMetrics.advanceWidth(text);
-            // A run or bank line ("Run 6 · p005") keeps its own dot after the number and no others.
-            const dotted = row.numberPrefix === "";
-            const dotWidth = dotted ? gap + advance("·") : 0;
             // A Fit slot is one icon wide (IconLine); an icon's glyph a little wider.
             const pieceWidth = piece => piece.fixed !== undefined ? piece.fixed : piece.slot === true ? EaStyle.Sizes.mediumIconPixelSize : piece.icon !== undefined ? EaStyle.Sizes.mediumIconPixelSize * 1.25 : advance(piece.text ?? "");
-            // The pieces with the line's spacing between them and, between two, a dot with its own spacing.
-            const lineWidth = pieces => pieces.reduce((sum, piece, n) => sum + pieceWidth(piece) + (n > 0 ? gap + dotWidth : 0), 0);
+            // The pieces with the line's even spacing between them, no dots: number, icon, Fit ring, name and chip are
+            // different enough to stand apart (the owner, 2026-12-08). A run or bank line keeps its dot after the number.
+            const lineWidth = pieces => pieces.reduce((sum, piece, n) => sum + pieceWidth(piece) + (n > 0 ? gap : 0), 0);
             // A name of parts ("d20 · file · Rwp 4.69 % · 497.379 K") is split into its parts: the name, then the file, which
             // is cut in the middle while shown, then the values. A value with no room is left out whole, the last one kept
             // longest, before the file is cut to fewer than ten characters, half a dozen at each end and the ellipsis (T10);
@@ -149,7 +147,7 @@ Row {
                 const piece = line[at];
                 const others = lineWidth(line.filter(each => each !== piece));
                 const file = parts[1].length > 12 ? Math.min(advance(parts[1]), advance(parts[1].slice(0, 6) + "…" + parts[1].slice(-6))) : advance(parts[1]);
-                const need = () => others + parts.reduce((sum, part, n) => sum + gap + dotWidth + (n === 1 ? file : advance(part)), 0);
+                const need = () => others + parts.reduce((sum, part, n) => sum + gap + (n === 1 ? file : advance(part)), 0);
                 while (!inList && parts.length > 2 && need() > room)
                     parts.splice(Math.max(2, parts.length - 2), 1);
                 line.splice(at, 1, ...parts.map((part, n) => Object.assign({}, piece, {
@@ -215,17 +213,6 @@ Row {
             if (isTemplate && line.length > 0) {
                 line[line.length - 1].text = qsTr("Start");
                 line[line.length - 1].color = String(EaStyle.Colors.themeAccent);
-            }
-            // The parts apart by a dot in the disabled colour (the owner, 2026-12-07); none before the list's padding, so the
-            // dot before a chip stands in the chips' column. Every line has them, at every width (the owner, 2026-12-08).
-            if (dotted) {
-                for (let n = line.length - 1; n > 0; --n) {
-                    if (line[n].pad !== true)
-                        line.splice(n, 0, {
-                            "text": "·",
-                            "color": String(EaStyle.Colors.themeForegroundDisabled)
-                        });
-                }
             }
             if (row.numberPrefix === "" || line.length < 2)
                 return line;
