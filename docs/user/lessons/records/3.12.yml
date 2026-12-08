@@ -78,6 +78,12 @@ steps:
     page: home
     target: home.start
     check: page:project
+  - title: Open Examples
+    text: Open **Examples** in the Project sidebar.
+    page: project
+    target: group.examples
+    check: open:group.examples
+    tab: basic
   - title: Search the examples
     text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lamn-3t2**.
     page: project
@@ -133,14 +139,14 @@ steps:
   - title: Open Peak profile
     text: 'Open the **Peak profile** group in the sidebar: its **Microstructure** table holds the size and strain of the phase.'
     page: experiment
-    target: group.microstructure
-    check: open:group.microstructure
+    target: group.peak_profile
+    check: open:group.peak_profile
     tab: basic
   - title: Read the two models
     text: '**Size model** is **Isotropic**, with **Lₛ**, the Lorentzian size FullProf calls Y, at about 0.034°. **Strain model** is
       **Stephens**: one coefficient per term the orthorhombic class keeps, of which FullProf fits S040.'
     page: experiment
-    target: microstructure.strain_model
+    target: microstructure.strain_model.0
     tab: basic
   explain: Each phase linked to an experiment has its own size and strain. Here the size model is Isotropic, its Lorentzian
     size 0.033741° (FullProf's Y), and the strain model is Stephens with S040 free at 1656.
@@ -169,14 +175,20 @@ steps:
   - title: Choose Isotropic strain
     text: 'Choose **Isotropic** in **Strain model**: one strain for every direction. The Stephens coefficients go, and **Gₑ** and **Lₑ**, its Gaussian and Lorentzian strain, appear.'
     page: experiment
-    target: microstructure.strain_model
-    check: pick:microstructure.strain_model=Isotropic
+    target: microstructure.strain_model.0
+    check: pick:microstructure.strain_model.0=Isotropic
     tab: basic
   - title: Open the Analysis page
     text: Open the **Analysis** page.
     page: experiment
     target: appBar.tab.analysis
     check: page:analysis
+  - title: Show the microstructure parameters
+    text: Choose **Microstructure** in the category filter above the **Parameters** table.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Microstructure
+    tab: basic
   - title: Free Lₑ
     text: Tick **Free** for **LaMnO3 Lₑ** in the **Parameters** table.
     page: analysis
@@ -287,21 +299,27 @@ steps:
     text: Enter `0` in **Lₑ** under the **Microstructure** table. Another strain model can be chosen only once both isotropic
       terms are 0 and fixed, so no width is dropped unseen.
     page: experiment
-    target: microstructure.strain_lorentz
-    check: field:microstructure.strain_lorentz=0
+    target: microstructure.LaMnO3.strain.strain_lorentz
+    check: field:microstructure.LaMnO3.strain.strain_lorentz=0
     tab: basic
   - title: Choose Stephens strain
     text: 'Choose **Stephens** in **Strain model**. Its six coefficients appear at 0: S400, S040, S004, S220, S202
       and S022.'
     page: experiment
-    target: microstructure.strain_model
-    check: pick:microstructure.strain_model=Stephens
+    target: microstructure.strain_model.0
+    check: pick:microstructure.strain_model.0=Stephens
     tab: basic
   - title: Open the Analysis page
     text: Open the **Analysis** page.
     page: experiment
     target: appBar.tab.analysis
     check: page:analysis
+  - title: Show the strain coefficients
+    text: Choose **Strain coefficients** in the category filter above the **Parameters** table.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Strain coefficients
+    tab: basic
   - title: Free S040
     text: Tick **Free** for **LaMnO3 S040**, the coefficient FullProf fits.
     page: analysis
@@ -392,6 +410,12 @@ steps:
 
     awk -f sample.awk -v get=''size_model shape length_1 length_2 length_3'' lamn/experiments/pattern.edi'
   callouts:
+  - title: Show the microstructure parameters
+    text: Choose **Microstructure** in the category filter above the **Parameters** table.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Microstructure
+    tab: basic
   - title: Fix Lₛ
     text: Clear **Free** for **LaMnO3 Lₛ**.
     page: analysis
@@ -406,40 +430,46 @@ steps:
   - title: Set Lₛ to 0
     text: Enter `0` in **Lₛ** under the **Microstructure** table.
     page: experiment
-    target: microstructure.size_lorentz
-    check: field:microstructure.size_lorentz=0
+    target: microstructure.LaMnO3.size.size_lorentz
+    check: field:microstructure.LaMnO3.size.size_lorentz=0
     tab: basic
   - title: Choose a crystallite shape
     text: 'Choose **Crystallite shape** in **Size model**. The **Form** column shows **Ellipsoid**, with its three lengths
       along a, b and c at **∞**: with no size to take over, the shape starts too large to broaden, so the pattern stays
       as it was.'
     page: experiment
-    target: microstructure.size_model
-    check: pick:microstructure.size_model=Crystallite shape
+    target: microstructure.size_model.0
+    check: pick:microstructure.size_model.0=Crystallite shape
     tab: basic
   - title: Set L₁ to 50
     text: Enter `50` in **L₁**, the length along a in nm.
     page: experiment
-    target: microstructure_shape.length_1
-    check: field:microstructure_shape.length_1=50
+    target: microstructure.LaMnO3.size.length_1
+    check: field:microstructure.LaMnO3.size.length_1=50
     tab: basic
   - title: Set L₂ to 80
     text: Enter `80` in **L₂**, the length along b.
     page: experiment
-    target: microstructure_shape.length_2
-    check: field:microstructure_shape.length_2=80
+    target: microstructure.LaMnO3.size.length_2
+    check: field:microstructure.LaMnO3.size.length_2=80
     tab: basic
   - title: Set L₃ to 120
     text: Enter `120` in **L₃**, the length along c. Each length now has its own effect.
     page: experiment
-    target: microstructure_shape.length_3
-    check: field:microstructure_shape.length_3=120
+    target: microstructure.LaMnO3.size.length_3
+    check: field:microstructure.LaMnO3.size.length_3=120
     tab: basic
   - title: Open the Analysis page
     text: Open the **Analysis** page.
     page: experiment
     target: appBar.tab.analysis
     check: page:analysis
+  - title: Show the crystallite shapes
+    text: Choose **Crystallite shapes** in the category filter above the **Parameters** table.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Crystallite shapes
+    tab: basic
   - title: Free L₁
     text: Tick **Free** for **LaMnO3 L₁**, the length along a.
     page: analysis
@@ -536,6 +566,12 @@ steps:
     page: experiment
     target: sideBar.tab.settings
     check: open:sideBar.tab.settings
+  - title: Open Reflection columns
+    text: Open **Reflection columns** on the Settings tab.
+    page: experiment
+    target: group.reflectionColumns
+    check: open:group.reflectionColumns
+    tab: settings
   - title: Show the sizes
     text: Make sure **Sizes and strain** is ticked in **Reflection columns**.
     page: experiment
@@ -547,6 +583,12 @@ steps:
     page: experiment
     target: sideBar.tab.info
     check: open:sideBar.tab.info
+  - title: Open Reflections
+    text: Open **Reflections** on the Info tab.
+    page: experiment
+    target: group.refln
+    check: open:group.refln
+    tab: info
   - title: Read the sizes per reflection
     text: 'The **Reflections** table now gives each reflection **LVol** and **LArea**, the volume- and area-weighted sizes
       it sees in nm, and its apparent strain. 2 0 0, along a, sees about 116 nm LVol; 0 2 0, along b, about 60 nm; 0 0 2,
