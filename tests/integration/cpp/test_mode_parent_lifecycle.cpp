@@ -39,53 +39,69 @@ struct Scratch {
 
 std::string read(const std::filesystem::path& path) {
     std::ifstream stream(path);
-    REQUIRE_MESSAGE(stream.good(), "The independent CoSiO input exists");
+    REQUIRE_MESSAGE(stream.good(), "The independent input or saved structure is readable");
     return {std::istreambuf_iterator<char>{stream}, {}};
 }
 
+constexpr auto cubic_child = "parent-record-control";
+constexpr auto magnetic_capture = "../magnetic_modes/cosio-nonzero-algebraic.mcif";
+
 edi::Project measured_child(const Scratch& scratch,
-                            const std::string& capture = "cosio-isodistort-child.cif") {
+                            const std::string& capture = "cosio-isodistort-child.cif",
+                            const std::string& phase = "isodistort-output",
+                            const std::string& extra = {}) {
     const auto source = fixtures / "symmetry_mode_fitting" / capture;
     const auto input = scratch.root / "input";
     std::filesystem::create_directories(input / "structures");
     std::filesystem::create_directories(input / "experiments");
     std::ofstream(input / "project.edi") << "_edi.schema_version 3\n_metadata.name CoSiO\n";
-    std::ofstream(input / "structures/child.edi")
-        << read(source)
-        << "\n_parent_space_group.name_H-M_alt 'Pnma'\n"
-           "_parent_space_group.IT_number 62\n"
-           "_parent_space_group.child_transform_Pp_abc 'a,b,c;0,0,0'\n"
-           "loop_\n_parent_propagation_vector.id\n"
-           "_parent_propagation_vector.kxkykz\n1 0,0,0\n";
+    auto structure = read(source);
+    if (structure.find("_parent_space_group.name_H-M_alt") == std::string::npos) {
+        structure += "\n_parent_space_group.name_H-M_alt 'Pnma'\n"
+                     "_parent_space_group.IT_number 62\n"
+                     "_parent_space_group.child_transform_Pp_abc 'a,b,c;0,0,0'\n"
+                     "loop_\n_parent_propagation_vector.id\n"
+                     "_parent_propagation_vector.kxkykz\n1 0,0,0\n";
+    }
+    if (capture == magnetic_capture && !extra.empty()) {
+        constexpr std::string_view empty_occupancy = "_iso_occupancymode_number    0";
+        const auto token = structure.find(empty_occupancy);
+        REQUIRE_MESSAGE(token != std::string::npos, "The magnetic capture has an empty occupancy declaration");
+        structure.erase(token, empty_occupancy.size());
+    }
+    std::ofstream(input / "structures/child.edi") << structure << extra;
     std::string bank = read(fixtures / "magnetic_pnma/experiment.edi");
     const auto link = bank.find("\ncosio ");
-    REQUIRE_MESSAGE(link != std::string::npos, "The captured D20 experiment links the CoSiO sample");
-    bank.replace(link + 1, 5, "isodistort-output");
+    REQUIRE_MESSAGE(link != std::string::npos, "The captured D20 experiment links the test sample");
+    bank.replace(link + 1, 5, phase);
     std::ofstream(input / "experiments/d20.edi") << bank;
     return edi::load_project(input.string());
 }
 
-edi::Structure parent() {
-    auto result =
-        edi::load_structure_file((fixtures / "magnetic_pnma/nuclear.edi").string());
-    result.name = "reference-parent";
-    return result;
+edi::Project parent_record_project(const Scratch& scratch, const std::string& extra = {}) {
+    return measured_child(scratch, "parent-record.cif", cubic_child, extra);
 }
 
-edi::AtomSite& site(edi::Structure& structure, const std::string& id) {
-    const auto found = std::ranges::find_if(
-        structure.atom_sites, [&](const auto& row) { return row->id.value() == id; });
-    REQUIRE_MESSAGE(found != structure.atom_sites.end(), "The independent site ID is present");
-    return **found;
+void set_families(edi::Structure& structure, std::vector<std::string> tokens) {
+    edi::Edit::mode_families(structure, std::move(tokens))();
 }
 
-edi::Structure alternate() {
-    auto result = parent();
-    result.name = "alternate-parent";
-    result.cell.length_a.value = 10.321064;
-    site(result, "Co2_1").fract_x.value = 0.2819;
-    site(result, "O1_1").occupancy.value = 0.99;
-    return result;
+std::string mode_token(std::string_view family) {
+    if (family == "displacive") return "displ";
+    if (family == "occupancy") return "occ";
+    if (family == "magnetic") return "mag";
+    return std::string(family);
+}
+
+void select_family(edi::Structure& structure, const std::string& family, bool enabled) {
+    std::vector<std::string> tokens;
+    for (const auto& row : structure.mode_amplitudes) {
+        if (row->type() == family) continue;
+        const auto token = mode_token(row->type());
+        if (std::ranges::find(tokens, token) == tokens.end()) tokens.push_back(token);
+    }
+    if (enabled) tokens.push_back(mode_token(family));
+    set_families(structure, std::move(tokens));
 }
 
 edi::Parameter& amplitude(edi::Structure& structure, const std::string& id) {
@@ -110,7 +126,7 @@ auto state(const edi::Structure& structure) {
     for (const auto& row : structure.mode_amplitudes) {
         rows.emplace_back(row->id.value(), values(row->value), starts(row->value));
     }
-    return std::tuple{rows, structure.magnetic->kept_iso, structure.mode_parents};
+    return std::tuple{rows, structure.magnetic->kept_iso, structure.magnetic->parent};
 }
 
 auto geometry(const edi::Structure& structure) {
@@ -128,6 +144,13 @@ auto geometry(const edi::Structure& structure) {
     return coordinates;
 }
 
+double cubic_traceless_su(const edi::Structure& structure, double parent_length) {
+    const double a = structure.cell.length_a.uncertainty.get().value_or(0.0);
+    const double b = structure.cell.length_b.uncertainty.get().value_or(0.0);
+    const double c = structure.cell.length_c.uncertainty.get().value_or(0.0);
+    return std::sqrt((4 * a * a + b * b + c * c) / 6) / parent_length;
+}
+
 void check_geometry(const edi::Structure& structure, const std::vector<double>& expected) {
     const auto actual = geometry(structure);
     REQUIRE_MESSAGE(actual.size() == expected.size(), "Reparenting preserves the physical sites");
@@ -140,21 +163,21 @@ void check_geometry(const edi::Structure& structure, const std::vector<double>& 
     }
 }
 
-void check_refusal(edi::Structure& child, const std::string& family,
-                   const edi::Structure& rejected, const std::string& reason) {
+void check_refusal(edi::Structure& child, std::vector<std::string> requested,
+                   const std::string& reason) {
     const auto before = state(child);
     const auto positions = geometry(child);
     std::string message;
     try {
-        edi::Edit::mode_based(child, family, true, &rejected)();
+        set_families(child, std::move(requested));
     } catch (const std::invalid_argument& error) {
         message = error.what();
     }
     CAPTURE(message);
     CHECK_MESSAGE(message.find(reason) != std::string::npos,
-                  "Replacement refuses the independently incompatible parent");
+                  "The complete family request refuses for the expected reason");
     CHECK_MESSAGE(state(child) == before,
-                  "Refusal preserves the choice, basis, values, Free flags and standard uncertainties");
+                  "Refusal preserves the parent record, basis, values, Free flags and uncertainties");
     check_geometry(child, positions);
 }
 
@@ -180,52 +203,62 @@ void add_relation(edi::Project& project, const edi::Parameter& mode, std::size_t
 
 }  // namespace
 
-TEST_CASE("Mode parent replacement is atomic and one edit Undo restores the previous basis") {
+TEST_CASE("Parent-record family selection converts all nuclear targets atomically") {
     const Scratch scratch;
-    auto project = measured_child(scratch);
-    const auto reference = parent();
-    const auto changed = alternate();
-    auto wrong_group = reference;
-    wrong_group.space_group.name_h_m = "P 1";
-    wrong_group.space_group.coord_system_code = "";
-    auto wrong_sites = reference;
-    site(wrong_sites, "Co1_1").type_symbol = "Ni";
-    site(wrong_sites, "Co2_1").type_symbol = "Ni";
-    const auto physical = geometry(project.structure());
-    for (const std::string family : families) {
-        CAPTURE(family);
-        auto& child = project.structure();
-        edi::Edit::mode_based(child, family, true, &reference)();
-        auto& seeded = amplitude(child, family + ".1");
-        seeded.free = true;
-        seeded.uncertainty = 0.001;
-        check_refusal(child, family, wrong_group, "parent structure's space group");
-        check_refusal(child, family, wrong_sites, "an atom of its species in the parent");
-        const auto before = state(child);
-        const auto history = edi::capture_structure_edit(project);
-        edi::Edit::mode_based(child, family, true, &changed)();
-        CHECK_MESSAGE(child.mode_parents.at(family) != std::get<2>(before).at(family),
-                      "Successful replacement records the new selected reference");
-        CHECK_MESSAGE(child.magnetic->kept_iso != std::get<1>(before),
-                      "The independently changed parent offsets give a different basis");
-        check_geometry(child, physical);
-        edi::Edit::restore_structures(project, history)();
-        CHECK_MESSAGE(state(project.structure()) == before,
-                      "One edit Undo restores the basis, selection, signed values, Free flags and s.u.");
-        check_geometry(project.structure(), physical);
+    auto project = parent_record_project(scratch);
+    auto& child = project.structure();
+    const auto before = state(child);
+    const auto physical = geometry(child);
+    const double cubic_length = std::sqrt((4.1 * 4.1 + 4.0 * 4.0 + 3.9 * 3.9) / 3);
+    const auto atom = edi::capture_structure_edit(project);
+    set_families(child, {"displ", "occ", "strain"});
+    REQUIRE_MESSAGE(child.mode_amplitudes.size() == 14,
+                    "The cubic parent gives six displacement, two occupancy and six strain columns");
+    check_geometry(child, physical);
+    const std::array diagonal{4.1 / cubic_length - 1, 4.0 / cubic_length - 1,
+                              3.9 / cubic_length - 1};
+    // The cubic diagonal basis is the two traceless directions (2,-1,-1)
+    // and (0,1,-1), followed by the trace direction (1,1,1).
+    const std::array expected{(2 * diagonal[0] - diagonal[1] - diagonal[2]) / std::sqrt(6.0),
+                              (diagonal[1] - diagonal[2]) / std::sqrt(2.0),
+                              (diagonal[0] + diagonal[1] + diagonal[2]) / std::sqrt(3.0)};
+    const std::array ids{"strain.1", "strain.2", "strain.6"};
+    for (std::size_t i = 0; i < ids.size(); ++i) {
+        CAPTURE(ids[i]);
+        CHECK_MESSAGE(std::abs(amplitude(child, ids[i]).value.get() - expected[i]) < 1e-10,
+                      "The signed amplitude is the independent cubic strain projection");
     }
+    amplitude(child, "strain.1").free = true;
+    amplitude(child, "strain.1").uncertainty = 0.003;
+    const auto fitted = state(child);
+    const auto active = edi::capture_structure_edit(project);
+    check_refusal(child, {"displ", "strain", "unknown-family"}, "unknown-family");
+    check_refusal(child, {"mag"}, "magnetic structure");
+    set_families(child, {});
+    REQUIRE_MESSAGE(child.mode_amplitudes.empty(), "The empty selection clears every nuclear mode row");
+    check_geometry(child, physical);
+    edi::Edit::restore_structures(project, active)();
+    CHECK_MESSAGE(state(project.structure()) == fitted,
+                  "One Edit Undo restores all active amplitude rows with their signed values, Free and s.u.");
+    edi::Edit::restore_structures(project, atom)();
+    CHECK_MESSAGE(state(project.structure()) == before,
+                  "One Edit Undo restores the original atom-based parameter and parent record state");
+    auto fixed = measured_child(scratch, "fixed-sites.cif", "fixed-sites");
+    auto& no_displacement = fixed.structure();
+    set_families(no_displacement, {"occ"});
+    amplitude(no_displacement, "occupancy.1").free = true;
+    amplitude(no_displacement, "occupancy.1").uncertainty = 0.003;
+    check_refusal(no_displacement, {"displ"}, "no displacive modes");
+
 }
 
-TEST_CASE("Changing a mode reference cannot leave fit Undo or relations in the old basis") {
+TEST_CASE("Clearing and restoring strain keeps sibling fit history in the parent-record basis") {
     const Scratch scratch;
-    auto project = measured_child(scratch);
-    const auto reference = parent();
-    const auto changed = alternate();
+    auto project = parent_record_project(scratch);
     auto& child = project.structure();
-    edi::Edit::mode_based(child, "occupancy", true, &reference)();
-    edi::Edit::mode_based(child, "strain", true, &reference)();
+    set_families(child, {"occ", "strain"});
     auto& affected = amplitude(child, "strain.1");
-    auto& sibling = amplitude(child, "occupancy.4");
+    auto& sibling = amplitude(child, "occupancy.1");
     affected.free = true;
     affected.uncertainty = 0.003;
     sibling.free = true;
@@ -234,137 +267,85 @@ TEST_CASE("Changing a mode reference cannot leave fit Undo or relations in the o
     add_relation(project, sibling, 4, "occ", "740");
     (void)project.fit();
     REQUIRE_MESSAGE(project.fit_result.held(), "The native fit retains a real fit record");
-    const auto old_affected = starts(amplitude(child, "strain.1"));
-    const auto old_sibling = starts(amplitude(child, "occupancy.4"));
+    const auto old_affected = starts(affected);
+    const auto old_sibling = starts(sibling);
     REQUIRE_MESSAGE((old_affected.first && old_affected.second && old_sibling.first &&
                      old_sibling.second), "The fit records both independent starts and their s.u.");
-    const double held = amplitude(child, "strain.1").value.get();
-    const double dependent = project.experiment().background[3]->intensity.value.get();
-    const auto sibling_state = values(amplitude(child, "occupancy.4"));
-    constexpr double physical_cell_su = 0.065;
-    amplitude(child, "strain.1").uncertainty =
-        physical_cell_su / reference.cell.length_a.value.get();
+    const auto sibling_state = values(sibling);
+    const auto history = edi::capture_structure_edit(project);
     const auto fitted_state = state(child);
-    const auto edit_history = edi::capture_structure_edit(project);
-    const auto fitted_output = scratch.root / "fitted";
-    edi::save_project(project, fitted_output.string());
-    const auto original_file = read(fitted_output / "analysis/analysis.edi");
-    constexpr auto sibling_fit_id = "structure.iso_occupancymode.4.value";
-    CHECK_MESSAGE(original_file.find(sibling_fit_id) != std::string::npos,
-                  "Saving before reparenting records the original fitted sibling start");
-
-    edi::Edit::mode_based(child, "strain", true, &changed)();
+    const double dependent = project.experiment().background[3]->intensity.value.get();
+    select_family(child, "strain", false);
+    const auto physical = geometry(child);
+    child.cell.length_a.uncertainty = 0.065;
+    const double parent_length = std::sqrt(
+        (physical[0] * physical[0] + physical[1] * physical[1] + physical[2] * physical[2]) / 3);
+    const double predicted_su = cubic_traceless_su(child, parent_length);
+    select_family(child, "strain", true);
     auto& moved = amplitude(child, "strain.1");
-    // The diagonal Gamma strain is child a / parent a - 1. Its value and any
-    // retained fit start must therefore be transported with the same affine map.
-    constexpr double ratio = 10.308064 / 10.321064;
-    const auto transport = [](double value) { return (1 + value) * ratio - 1; };
-    CHECK_MESSAGE(std::abs(moved.value.get() - transport(held)) < 1e-10,
-                  "The fitted cell is represented in the independently shifted strain basis");
-    const auto moved_start = starts(moved);
-    CHECK_MESSAGE(!moved_start.first, "Reparenting discards the start measured in the old strain basis");
-    CHECK_MESSAGE(!moved_start.second,
-                  "Reparenting discards the old-basis fit start standard uncertainty");
+    const auto held = moved.value.get();
+    CHECK_MESSAGE(std::abs(held - (2 * physical[0] - physical[1] - physical[2]) /
+                                      (std::sqrt(6.0) * parent_length)) < 1e-10,
+                  "The newly generated signed strain follows the fitted physical cell");
     const auto propagated = moved.uncertainty.get();
-    REQUIRE_MESSAGE(propagated.has_value(), "Replacement propagates the current cell s.u.");
-    CHECK_MESSAGE(std::abs(*propagated - physical_cell_su / changed.cell.length_a.value.get()) <
-                      1e-10,
-                  "Diagonal strain scales the current cell s.u. by the inverse new parent length");
-    CHECK_MESSAGE(!std::ranges::any_of(project.aliases,
-                                      [](const auto& alias) { return alias->id.value() == "cell"; }),
-                  "The changed family's old alias is removed before it can bind to its replacement");
-    CHECK_MESSAGE(starts(amplitude(child, "occupancy.4")) == old_sibling,
-                  "An equal-count reparent retains the untouched occupancy fit history");
-    CHECK_MESSAGE(values(amplitude(child, "occupancy.4")) == sibling_state,
-                  "An equal-count reparent preserves the untouched occupancy parameter");
-
+    REQUIRE_MESSAGE(propagated.has_value(), "The new strain amplitude receives the current cell s.u.");
+    CHECK_MESSAGE(std::abs(*propagated - predicted_su) < 1e-10,
+                  "The fresh strain s.u. follows the independent diagonal derivative");
+    CHECK_MESSAGE((!starts(moved).first && !starts(moved).second),
+                  "The new basis drops both old strain fit starts");
+    CHECK_MESSAGE((starts(sibling) == old_sibling && values(sibling) == sibling_state),
+                  "The live sibling retains its identity, values, Free, s.u. and fit history");
+    CHECK_MESSAGE(std::ranges::none_of(project.aliases, [](const auto& row) {
+                      return row->id.value() == "cell";
+                  }), "A retired strain alias cannot bind to the newly built basis");
     project.calculate();
     CHECK_MESSAGE(std::abs(project.experiment().background[3]->intensity.value.get() -
-                           dependent) < 1e-8,
-                  "The old amplitude alias cannot silently drive a different dependent value");
+                           dependent) < 1e-8, "Discarding the old alias preserves the dependent value");
     CHECK_MESSAGE(project.experiment().background[4]->intensity.dependence ==
-                      edi::Dependence::Constrained,
-                  "An unchanged sibling relation remains bound after the reparent");
-    const auto output = scratch.root / "reparented";
+                      edi::Dependence::Constrained, "An unchanged sibling relation remains bound");
+    const auto output = scratch.root / "recreated-strain";
     edi::save_project(project, output.string());
-    const auto persisted = read(output / "analysis/analysis.edi");
-    CHECK_MESSAGE(persisted.find(sibling_fit_id) != std::string::npos,
-                  "The saved analysis retains the fitted sibling's original fit-start identifier");
     auto reopened = edi::load_project(output.string());
-    CHECK_MESSAGE(starts(amplitude(reopened.structure(), "occupancy.4")) == old_sibling,
-                  "The unchanged fit history survives the mixed-family save and reopen");
-    const auto undo = edi::undo_fit(reopened);
-    CHECK_MESSAGE(!undo.was_no_op, "Fit Undo still acts on the untouched fitted sibling");
-    CHECK_MESSAGE(std::abs(amplitude(reopened.structure(), "occupancy.4").value.get() -
+    CHECK_MESSAGE(starts(amplitude(reopened.structure(), "occupancy.1")) == old_sibling,
+                  "The sibling fit history survives reopening the selected families");
+    CHECK_MESSAGE(!edi::undo_fit(reopened).was_no_op, "Fit Undo restores the unaffected occupancy start");
+    CHECK_MESSAGE(std::abs(amplitude(reopened.structure(), "occupancy.1").value.get() -
                            *old_sibling.first) < print_half_step,
-                  "Fit Undo restores the untouched sibling's original value");
-    CHECK_MESSAGE(std::abs(amplitude(reopened.structure(), "strain.1").value.get() -
-                           transport(held)) < print_half_step,
-                  "Fit Undo cannot apply a raw old-basis fit start after reopening");
-    edi::Edit::restore_structures(project, edit_history)();
-    CHECK_MESSAGE(state(project.structure()) == fitted_state,
-                  "Edit Undo restores the previous basis and its matching fit state together");
-    CHECK_MESSAGE(project.constraints.size() == 2,
-                  "Edit Undo restores the relation removed with the previous basis");
+                  "Fit Undo restores the sibling's original value");
+    CHECK_MESSAGE(std::abs(amplitude(reopened.structure(), "strain.1").value.get() - held) <
+                      print_half_step, "Fit Undo cannot apply an old-basis strain start");
+    edi::Edit::restore_structures(project, history)();
+    CHECK_MESSAGE((state(project.structure()) == fitted_state && project.constraints.size() == 2),
+                  "Edit Undo restores the original fitting state and relations together");
 }
 
 TEST_CASE("Clearing and restoring one mode family preserves a fitted sibling history") {
     const Scratch scratch;
-    auto project = measured_child(scratch);
-    const auto reference = parent();
+    auto project = parent_record_project(scratch);
     auto& child = project.structure();
-    edi::Edit::mode_based(child, "strain", true, &reference)();
-    auto& fitted = amplitude(child, "strain.1");
-    fitted.free = true;
-    fitted.uncertainty = 0.005;
+    set_families(child, {"displ", "strain"});
+    auto& strain = amplitude(child, "strain.1");
+    strain.free = true;
+    strain.uncertainty = 0.003;
     (void)project.fit();
-    REQUIRE_MESSAGE(project.fit_result.held(), "The sibling fit is kept through the native route");
-    const auto start = starts(amplitude(child, "strain.1"));
-    REQUIRE_MESSAGE((start.first && start.second), "The unchanged strain fit has a value and s.u. start");
-    const auto current = values(amplitude(child, "strain.1"));
-    edi::Edit::mode_based(child, "displacive", false, nullptr)();
-    CHECK_MESSAGE(starts(amplitude(child, "strain.1")) == start,
-                  "Clearing a family preserves every sibling fit start");
-    edi::Edit::mode_based(child, "displacive", true, &reference)();
-    CHECK_MESSAGE(starts(amplitude(child, "strain.1")) == start,
-                  "Restoring a family preserves every sibling fit start");
-    CHECK_MESSAGE(values(amplitude(child, "strain.1")) == current,
-                  "Changing the number of mode rows preserves an unchanged sibling parameter");
-    const auto output = scratch.root / "mixed";
+    const auto before = starts(strain);
+    REQUIRE_MESSAGE((before.first && before.second), "The measured strain fit retains a value and s.u.");
+    const auto physical = geometry(child);
+    select_family(child, "displacive", false);
+    check_geometry(child, physical);
+    select_family(child, "displacive", true);
+    check_geometry(child, physical);
+    CHECK_MESSAGE(starts(strain) == before,
+                  "Clearing and restoring positions leaves the live strain sibling and its starts intact");
+    const auto output = scratch.root / "restored-displacement";
     edi::save_project(project, output.string());
     auto reopened = edi::load_project(output.string());
-    CHECK_MESSAGE(starts(amplitude(reopened.structure(), "strain.1")) == start,
-                  "The sibling's fit start round trips after the mode count changes");
-    const auto undo = edi::undo_fit(reopened);
-    CHECK_MESSAGE(!undo.was_no_op, "The unchanged sibling supplies a real fit Undo after reload");
+    CHECK_MESSAGE(starts(amplitude(reopened.structure(), "strain.1")) == before,
+                  "The preserved sibling start survives file reopen");
+    CHECK_MESSAGE(!edi::undo_fit(reopened).was_no_op, "Fit Undo restores the sibling after reopen");
     CHECK_MESSAGE(std::abs(amplitude(reopened.structure(), "strain.1").value.get() -
-                           *start.first) < print_half_step,
-                  "Fit Undo restores the unchanged sibling after a different family is rebuilt");
-}
-
-
-TEST_CASE("A parent replacement that expands a mode basis preserves sibling fit history") {
-    const Scratch scratch;
-    auto project = measured_child(scratch, "cosio-reduced-displacive.cif");
-    const auto reference = parent();
-    const auto changed = alternate();
-    auto& child = project.structure();
-    const auto count = [&child] {
-        return std::ranges::count_if(child.mode_amplitudes,
-                                    [](const auto& row) { return row->type() == "displacive"; });
-    };
-    REQUIRE_MESSAGE(count() == 10, "The projected external input has only ten displacive columns");
-    auto& sibling = amplitude(child, "strain.1");
-    sibling.free = true;
-    sibling.uncertainty = 0.005;
-    (void)project.fit();
-    const auto before = starts(amplitude(child, "strain.1"));
-    REQUIRE_MESSAGE((project.fit_result.held() && before.first && before.second),
-                    "The unchanged strain family holds a real fitted start and s.u.");
-    edi::Edit::mode_based(child, "displacive", true, &changed)();
-    REQUIRE_MESSAGE(count() == 11, "The explicit parent restores the missing canonical direction");
-    CHECK_MESSAGE(starts(amplitude(child, "strain.1")) == before,
-                  "Replacing a parent with a different column count preserves the sibling fit start");
+                           *before.first) < print_half_step,
+                  "Fit Undo uses the unchanged strain basis");
 }
 
 TEST_CASE("Clearing a displacive family preserves the fitted magnetic sibling") {
@@ -389,7 +370,7 @@ TEST_CASE("Clearing a displacive family preserves the fitted magnetic sibling") 
     const auto start = starts(amplitude(child, number));
     REQUIRE_MESSAGE((project.fit_result.held() && start.first && start.second),
                     "The one-variable D1B fit retains its magnetic value and s.u. start");
-    edi::Edit::mode_based(child, "displacive", false, nullptr)();
+    select_family(child, "displacive", false);
     CHECK_MESSAGE(starts(amplitude(child, number)) == start,
                   "Clearing a different family retains the magnetic fit history");
     const auto output = scratch.root / "d1b";
@@ -451,15 +432,11 @@ auto moment_components(const edi::Structure& structure) {
 
 }  // namespace
 
-TEST_CASE("WISH restores each distortion family while preserving fitted magnetic moments") {
+TEST_CASE("WISH refuses a parent-record basis outside its placement bound atomically") {
     const Scratch scratch;
     const auto input = fixtures / "symmetry_mode_fitting/wish";
     auto project = edi::import_project((input / "source/Ho2BaCuO5_1p5K_modes.pcr").string());
     auto& child = named_structure(project, "Ho2BaCuO5");
-    auto reference_structure = edi::load_structure_file((input / "reference-parent.cif").string());
-    reference_structure.name = "wish-reference-parent";
-    project.structures.push_back(std::move(reference_structure));
-    auto& reference = named_structure(project, "wish-reference-parent");
     // Retain both indexed magnetic peak windows in the first FullProf bank's
     // fixed-per-bank PLT (about 79,000 and 89,000 microseconds). The separate
     // WISH parity gate fits every archive bank and its full window together.
@@ -498,26 +475,21 @@ TEST_CASE("WISH restores each distortion family while preserving fitted magnetic
         project.aliases.push_back(std::move(alias));
     }
     const auto wish_with_fit = edi::capture_structure_edit(project);
-    // The undoubled Pnma parent has 18 child sites with 54 positional and 18
-    // occupation directions. The monoclinic child has four strain directions.
-    constexpr std::array<std::size_t, 3> counts{54, 18, 4};
-    for (std::size_t i = 0; i < families.size(); ++i) {
-        const auto family = families[i];
-        CAPTURE(family);
-        edi::Edit::mode_based(child, family, false, nullptr)();
-        REQUIRE_MESSAGE(count_family(child, family) == 0, "The cleared family has no mode rows");
-        edi::Edit::mode_parent(child, family, &reference)();
-        for (int repeat = 0; repeat < 2; ++repeat) {
-            REQUIRE_NOTHROW_MESSAGE(edi::Edit::mode_based(child, family, true, &reference)(),
-                                    "The explicit Pnma parent restores and can replace this family");
-            CHECK_MESSAGE(count_family(child, family) == counts[i],
-                          "The restored WISH family spans its expected physical directions");
-            CHECK_MESSAGE(magnetic_amplitudes(child) == fitted,
-                          "Restoring a distortion preserves magnetic values, Free flags, s.u. and starts");
-        }
+    select_family(child, "displacive", false);
+    REQUIRE_MESSAGE(count_family(child, "displacive") == 0,
+                    "The cleared FullProf position family has no amplitude rows");
+    for (const auto* token : {"displ", "occ", "strain"}) {
+        CAPTURE(token);
+        check_refusal(child, {token}, "fixed position in its parent space group");
+        CHECK_MESSAGE(magnetic_amplitudes(child) == fitted,
+                      "A failed list leaves the magnetic basis and fit state intact after staged removal");
     }
+    edi::Edit::restore_structures(project, wish_with_fit)();
+    auto& restored_wish = named_structure(project, "Ho2BaCuO5");
+    CHECK_MESSAGE(count_family(restored_wish, "displacive") == 54,
+                  "Edit Undo restores the independently imported FullProf positional basis");
     project.calculate();
-    const auto restored_moments = moment_components(child);
+    const auto restored_moments = moment_components(restored_wish);
     REQUIRE_MESSAGE(restored_moments.size() == moments.size(),
                     "Restoring nuclear mode families preserves the WISH moment sites");
     for (const auto& [id, components] : moments) {
@@ -533,11 +505,8 @@ TEST_CASE("WISH restores each distortion family while preserving fitted magnetic
     edi::save_project(project, output.string());
     auto reopened = edi::load_project(output.string());
     auto& saved = named_structure(reopened, "Ho2BaCuO5");
-    for (std::size_t i = 0; i < families.size(); ++i) {
-        CAPTURE(families[i]);
-        CHECK_MESSAGE(count_family(saved, families[i]) == counts[i],
-                      "Every restored WISH distortion family survives reopen");
-    }
+    CHECK_MESSAGE(count_family(saved, "displacive") == 54,
+                  "The restored FullProf displacement basis survives reopen");
     CHECK_MESSAGE(starts(amplitude(saved, "magnetic.2")) == magnetic_start,
                   "The WISH magnetic fit history survives reopen with all restored families");
     CHECK_MESSAGE(!edi::undo_fit(reopened).was_no_op, "Fit Undo uses the surviving magnetic start");
@@ -578,7 +547,7 @@ TEST_CASE("WISH restores each distortion family while preserving fitted magnetic
                   "One Edit Undo restores the original mixed basis and its fitted parameter state");
     CHECK_MESSAGE(project.aliases.size() == 2,
                   "One Edit Undo recovers both original mode aliases");
-    edi::Edit::mode_based(restored, "displacive", false, nullptr)();
+    select_family(restored, "displacive", false);
     REQUIRE_MESSAGE(restored.mode_amplitudes.size() == 18,
                     "Removing the distortion leaves only WISH's magnetic modes");
     edi::Edit::structure_magnetic(restored, false)();
@@ -588,13 +557,10 @@ TEST_CASE("WISH restores each distortion family while preserving fitted magnetic
 
 TEST_CASE("Fixed mode uncertainties propagate through conversion and project reopen") {
     const Scratch scratch;
-    const auto reference = parent();
-    const auto replacement = alternate();
     for (const std::string family : {"displacive", "occupancy", "strain", "magnetic"}) {
         CAPTURE(family);
         const bool magnetic = family == "magnetic";
-        auto project = measured_child(scratch, magnetic ? "../magnetic_modes/cosio-nonzero-algebraic.mcif"
-                                                        : "cosio-isodistort-child.cif");
+        auto project = magnetic ? measured_child(scratch, magnetic_capture) : parent_record_project(scratch);
         auto& child = project.structure();
         const auto physical_parameters = [&](edi::Structure& structure) {
             std::vector<edi::Parameter*> physical;
@@ -611,7 +577,7 @@ TEST_CASE("Fixed mode uncertainties propagate through conversion and project reo
             }
             return physical;
         };
-        edi::Edit::mode_based(child, family, false, nullptr)();
+        select_family(child, family, false);
         const auto physical = physical_parameters(child);
         REQUIRE_MESSAGE(!physical.empty(), "The chosen family has independently measured physical targets");
         constexpr double target_su = 0.0065;
@@ -622,7 +588,7 @@ TEST_CASE("Fixed mode uncertainties propagate through conversion and project reo
                 return row->type() == family && row->value.uncertainty.get().value_or(0) > 0.0;
             });
         };
-        edi::Edit::mode_based(child, family, true, magnetic ? nullptr : &reference)();
+        select_family(child, family, true);
         const auto first = informed(child);
         REQUIRE_MESSAGE(first != child.mode_amplitudes.end(),
                         "Decomposing the physical targets gives this family a positive s.u.");
@@ -630,15 +596,18 @@ TEST_CASE("Fixed mode uncertainties propagate through conversion and project reo
         (*first)->value.start_value = stale_value;
         (*first)->value.start_uncertainty = 0.8;
 
-        edi::Edit::mode_based(child, family, true, magnetic ? nullptr : &replacement)();
+        select_family(child, family, false);
+        const double cubic_length = std::sqrt((4.1 * 4.1 + 4.0 * 4.0 + 3.9 * 3.9) / 3);
+        const double predicted_su = cubic_traceless_su(child, cubic_length);
+        select_family(child, family, true);
         const auto moved = informed(child);
         REQUIRE_MESSAGE(moved != child.mode_amplitudes.end(),
                         "Freshly propagated uncertainty is retained on a replacement basis");
         const auto id = (*moved)->id.value();
         const auto sigma = *(*moved)->value.uncertainty.get();
         if (family == "strain") {
-            CHECK_MESSAGE(std::abs(sigma - target_su / replacement.cell.length_a.value.get()) <
-                              1e-10, "The new diagonal strain s.u. follows the parent length");
+            CHECK_MESSAGE(std::abs(sigma - predicted_su) < 1e-10,
+                          "The new strain s.u. follows the independent cubic derivative");
         }
         CHECK_MESSAGE((!(*moved)->value.free.get() && !starts((*moved)->value).first &&
                        !starts((*moved)->value).second && sigma < 0.8),
@@ -652,115 +621,165 @@ TEST_CASE("Fixed mode uncertainties propagate through conversion and project reo
         CHECK_MESSAGE((fixed.uncertainty.get().value_or(0) == sigma && !fixed.free.get() &&
                        !starts(fixed).first && !starts(fixed).second),
                       "The saved fixed amplitude restores the fresh positive s.u. and no fit start");
-        edi::Edit::mode_based(saved, family, false, nullptr)();
+        select_family(saved, family, false);
         CHECK_MESSAGE(std::ranges::any_of(physical_parameters(saved), [](const auto* parameter) {
                           return parameter->uncertainty.get().value_or(0) > 0.0;
                       }), "Clearing the mode family propagates s.u. back to its physical targets");
     }
 }
 
-TEST_CASE("Text Apply preserves session parent choices and reconciles changed mode bases") {
+TEST_CASE("Text Apply keeps the embedded parent and invalidates only an edited basis") {
     const Scratch scratch;
-    auto project = measured_child(scratch);
+    auto project = parent_record_project(scratch);
     auto& child = project.structure();
     const auto phase = child.name.value();
-    project.structures.push_back(parent());
-    project.structures.push_back(alternate());
-    auto& reference = named_structure(project, "reference-parent");
-    auto& replacement = named_structure(project, "alternate-parent");
-    edi::Edit::mode_parent(child, "strain", &replacement)();
-    edi::Edit::remove_structure(project, 2)();
-    REQUIRE_MESSAGE(child.mode_parents.at("strain") == 0,
-                    "Removing the selected parent leaves the session's Choose parent state");
-    project.structures.push_back(alternate());
-    edi::Edit::mode_parent(child, "displacive", &reference)();
-    edi::Edit::mode_parent(child, "occupancy", &reference)();
-    edi::Edit::mode_based(child, "displacive", true, &reference)();
-    edi::Edit::mode_based(child, "occupancy", true, &reference)();
+    set_families(child, {"occ", "strain"});
+    amplitude(child, "strain.6").value = 0.0;
+    project.calculate();
     fix_all(project);
-    for (const auto* id : {"displacive.1", "occupancy.4"}) {
+    for (const auto* id : {"strain.1", "occupancy.1"}) {
         auto& parameter = amplitude(child, id);
         parameter.free = true;
         parameter.uncertainty = 0.003;
     }
     project.fit();
-    const auto changed_start = starts(amplitude(child, "displacive.1"));
-    const auto sibling_start = starts(amplitude(child, "occupancy.4"));
+    const auto changed_start = starts(amplitude(child, "strain.1"));
+    const auto sibling_start = starts(amplitude(child, "occupancy.1"));
     REQUIRE_MESSAGE((changed_start.first && changed_start.second && sibling_start.first &&
-                     sibling_start.second), "Both families have real fit starts before Text Apply");
-    const auto original_identity = child.mode_identity;
-    const auto original_parents = child.mode_parents;
-    const auto sibling = values(amplitude(child, "occupancy.4"));
-    edi::ParameterAlias alias;
-    alias.id = "position_mode";
-    const auto position_name = edi::named_parameter(project, &amplitude(child, "displacive.1"), 256);
-    REQUIRE_MESSAGE(position_name.has_value(), "The active position mode has a persisted name");
-    alias.parameter_unique_name = *position_name;
-    project.aliases.push_back(alias);
-
-    const auto experiment_name = project.experiment().name.value();
-    auto experiment = edi::block_edi_text(project, edi::BlockKind::EXPERIMENT, experiment_name);
+                     sibling_start.second), "Both selected families have real starts before Text Apply");
+    const auto parent_record = child.magnetic->parent;
+    const auto sibling = values(amplitude(child, "occupancy.1"));
+    add_relation(project, amplitude(child, "strain.1"), 3, "cell", "470");
+    auto experiment_edit = edi::block_edi_text(project, edi::BlockKind::EXPERIMENT, "d20");
     constexpr std::string_view old_wavelength = "_instrument.setup_wavelength 1.87";
-    const auto found = experiment.find(old_wavelength);
-    REQUIRE_MESSAGE(found != std::string::npos, "The captured D20 experiment prints wavelength 1.87");
-    experiment.replace(found, old_wavelength.size(), "_instrument.setup_wavelength 1.872");
-    auto parsed = edi::project_with_file_text(
-        project, edi::entity_path("", "experiment", experiment_name), experiment);
+    const auto wavelength = experiment_edit.find(old_wavelength);
+    REQUIRE_MESSAGE(wavelength != std::string::npos, "The D20 bank prints its measured wavelength");
+    experiment_edit.replace(wavelength, old_wavelength.size(), "_instrument.setup_wavelength 1.872");
+    auto parsed = edi::project_with_file_text(project, "experiments/d20.edi", experiment_edit);
     edi::Edit::replace_project(project, std::move(parsed))();
-    auto& retained = named_structure(project, phase);
-    CHECK_MESSAGE((&retained == &child && retained.mode_identity == original_identity &&
-                   retained.mode_parents == original_parents),
-                  "An unrelated Text Apply preserves the live child and both chosen and missing parents");
-    CHECK_MESSAGE(starts(amplitude(retained, "displacive.1")) == changed_start,
-                  "An unrelated Text Apply preserves the existing fit start");
-    const auto& wavelength = project.experiment().instrument.setup_wavelength;
-    CHECK_MESSAGE((wavelength && wavelength->value.get() == 1.872),
-                  "Text Apply installs the edited D20 wavelength");
+    auto& retained = project.structure();
+    CHECK_MESSAGE((&retained == &child && retained.magnetic->parent == parent_record &&
+                   starts(amplitude(retained, "strain.1")) == changed_start),
+                  "An unrelated Text Apply preserves the child, embedded parent and strain start");
+    CHECK_MESSAGE((project.experiment().instrument.setup_wavelength &&
+                   project.experiment().instrument.setup_wavelength->value.get() == 1.872),
+                  "Text Apply installs the actual experiment edit");
 
-    auto alternate_project = project;
-    auto& alternate_child = named_structure(alternate_project, phase);
-    edi::Edit::mode_based(alternate_child, "displacive", true,
-                          &named_structure(alternate_project, "alternate-parent"))();
-    const auto replacement_text =
-        edi::block_edi_text(alternate_project, edi::BlockKind::STRUCTURE, phase);
-    const auto before_replacement = project;
-    const auto same_count = count_family(retained, "displacive");
+    std::string replacement = edi::block_edi_text(project, edi::BlockKind::STRUCTURE, phase);
+    // Flip every coefficient of the first traceless direction, then
+    // reverse its signed amplitude to keep the independent cell unchanged.
+    const auto data_row = [](std::string_view text, const std::string& tag) {
+        const auto header = text.find(tag + "\n");
+        REQUIRE_MESSAGE(header != std::string_view::npos, "The selected strain has a written basis table");
+        auto row = header + tag.size() + 1;
+        while (text[row] == '_') row = text.find('\n', row) + 1;
+        return row;
+    };
+    const auto toggle_sign = [](std::string& text, std::size_t token) {
+        if (text[token] == '-') text.erase(token, 1);
+        else text.insert(token, "-");
+    };
+    std::size_t changed_coefficients = 0;
+    for (auto row = data_row(replacement, "_iso_strainmodematrix_value");
+         replacement[row] != '\n'; row = replacement.find('\n', row) + 1) {
+        const auto end = replacement.find('\n', row);
+        std::istringstream tokens(replacement.substr(row, end - row));
+        int index = 0;
+        int column = 0;
+        tokens >> index >> column;
+        if (column == 1) {
+            toggle_sign(replacement, replacement.find_last_of(" \t", end - 1) + 1);
+            ++changed_coefficients;
+        }
+    }
+    REQUIRE_MESSAGE(changed_coefficients == 3,
+                    "The first cubic traceless column has three diagonal coefficients");
+    const auto amplitude_row = data_row(replacement, "_iso_strainmode_value");
+    const auto end = replacement.find('\n', amplitude_row);
+    auto value_last = replacement.find_last_not_of(" \t", end - 1);
+    const auto value_header = replacement.find("_iso_strainmode_value\n");
+    if (replacement.substr(value_header, amplitude_row - value_header).find("_uncertainty") !=
+        std::string::npos) {
+        const auto su_first = replacement.find_last_of(" \t", value_last);
+        value_last = replacement.find_last_not_of(" \t", su_first);
+    }
+    toggle_sign(replacement, replacement.find_last_of(" \t", value_last) + 1);
+
+    const auto previous = project;
+    const auto physical = geometry(retained);
     std::vector<std::string> changed_modes;
     auto edited = edi::project_with_file_text(project, edi::entity_path("", "structure", phase),
-                                             replacement_text, edi::WarningSink{}, &changed_modes);
-    CHECK_MESSAGE(changed_modes == std::vector<std::string>{"displacive"},
-                  "Text Apply detects the changed basis even though its column count is unchanged");
+                                             replacement, edi::WarningSink{}, &changed_modes);
+    CHECK_MESSAGE(changed_modes == std::vector<std::string>{"strain"},
+                  "The same-count signed basis edit changes strain alone");
     edi::Edit::replace_project(project, std::move(edited))();
-    auto& after = named_structure(project, phase);
-    CHECK_MESSAGE((after.mode_identity == original_identity &&
-                   after.mode_parents.at("displacive") == 0 &&
-                   after.mode_parents.at("occupancy") == original_parents.at("occupancy") &&
-                   after.mode_parents.at("strain") == 0 && count_family(after, "displacive") == same_count),
-                  "Text replacement updates only the changed family's session parent choice");
-    CHECK_MESSAGE((!starts(amplitude(after, "displacive.1")).first &&
-                   !starts(amplitude(after, "displacive.1")).second &&
-                   std::ranges::none_of(project.aliases, [](const auto& row) {
-                       return row->id.value() == "position_mode";
-                   })), "Text replacement removes the old basis fit start and alias");
-    CHECK_MESSAGE((starts(amplitude(after, "occupancy.4")) == sibling_start &&
-                   values(amplitude(after, "occupancy.4")) == sibling),
+    auto& after = project.structure();
+    CHECK_MESSAGE(after.magnetic->parent == parent_record,
+                  "Replacing the basis preserves the structure's own parent record");
+    CHECK_MESSAGE((!starts(amplitude(after, "strain.1")).first &&
+                   !starts(amplitude(after, "strain.1")).second && project.constraints.empty()),
+                  "Text replacement drops the changed family's start and its old relation");
+    CHECK_MESSAGE((starts(amplitude(after, "occupancy.1")) == sibling_start &&
+                   values(amplitude(after, "occupancy.1")) == sibling),
                   "Text replacement preserves the unaffected occupancy state");
-
+    project.calculate();
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+        CAPTURE(axis);
+        CHECK_MESSAGE(std::abs(geometry(after)[axis] - physical[axis]) < 3e-5,
+                      "Compensating the basis sign preserves cell lengths to file precision");
+    }
     const auto output = scratch.root / "text-reopen";
     edi::save_project(project, output.string());
     auto reopened = edi::load_project(output.string());
-    auto& saved = named_structure(reopened, phase);
-    const auto held = amplitude(saved, "displacive.1").value.get();
-    CHECK_MESSAGE(saved.mode_parents.empty(), "Opening a saved project starts a fresh parent session");
+    auto& saved = reopened.structure();
+    const auto held = amplitude(saved, "strain.1").value.get();
+    CHECK_MESSAGE(saved.magnetic->parent == parent_record,
+                  "Reopen uses the unchanged embedded parent record");
     CHECK_MESSAGE(!edi::undo_fit(reopened).was_no_op, "Fit Undo restores an unaffected fitted sibling");
-    CHECK_MESSAGE((amplitude(saved, "displacive.1").value.get() == held &&
-                   std::abs(amplitude(saved, "occupancy.4").value.get() - *sibling_start.first) <
+    CHECK_MESSAGE((amplitude(saved, "strain.1").value.get() == held &&
+                   std::abs(amplitude(saved, "occupancy.1").value.get() - *sibling_start.first) <
                        print_half_step), "Fit Undo restores only amplitudes with starts in the live basis");
-    edi::Edit::replace_project(project, before_replacement)();
-    auto& undone = named_structure(project, phase);
-    CHECK_MESSAGE((undone.mode_parents == original_parents &&
-                   starts(amplitude(undone, "displacive.1")) == changed_start),
-                  "One Edit Undo restores the previous parent choices and matching fit start");
+    edi::Edit::replace_project(project, previous)();
+    CHECK_MESSAGE((project.structure().magnetic->parent == parent_record &&
+                   starts(amplitude(project.structure(), "strain.1")) == changed_start &&
+                   project.constraints.size() == 1),
+                  "Edit Undo restores the previous basis, matching fit start and relation");
+
+    auto reduced = edi::block_edi_text(project, edi::BlockKind::STRUCTURE, phase);
+    const auto count = reduced.find("_iso_strainmode_number 6");
+    REQUIRE_MESSAGE(count != std::string::npos, "The cubic witness prints six strain columns");
+    reduced[count + std::string_view{"_iso_strainmode_number "}.size()] = '5';
+    REQUIRE_MESSAGE(std::abs(amplitude(project.structure(), "strain.6").value.get()) < 1e-10,
+                    "The held trace column is zero and can be dropped without moving the cell");
+    for (const std::string tag : {"_iso_strainmode_value", "_iso_strainmodenorm_value",
+                                  "_iso_strainmodematrix_value"}) {
+        const auto header = reduced.find(tag + "\n");
+        REQUIRE_MESSAGE(header != std::string::npos, "The independent strain loop is written");
+        auto row = header + tag.size() + 1;
+        bool erased = false;
+        while (row < reduced.size() && reduced[row] != '\n') {
+            const auto end = reduced.find('\n', row);
+            std::istringstream tokens(reduced.substr(row, end - row));
+            int number = 0;
+            tokens >> number;
+            if (tag == "_iso_strainmodematrix_value") tokens >> number;
+            if (number == 6) {
+                reduced.erase(row, end - row + 1);
+                erased = true;
+            } else {
+                row = end + 1;
+            }
+        }
+        REQUIRE_MESSAGE(erased, "The written loop contains the independently zero sixth column");
+    }
+    auto shrunk = edi::project_with_file_text(project, edi::entity_path("", "structure", phase),
+                                             reduced);
+    CHECK_MESSAGE(count_family(shrunk.structure(), "strain") == 5,
+                  "Text accepts an independently changed number of basis columns");
+    CHECK_MESSAGE(starts(amplitude(shrunk.structure(), "occupancy.1")) == sibling_start,
+                  "A changed column count keeps an unaffected sibling fit start");
+    CHECK_MESSAGE(!starts(amplitude(shrunk.structure(), "strain.1")).first,
+                  "A changed column count invalidates the old strain start");
 }
 
 TEST_CASE("Spherical-only and component-only moment fits persist their starts for Fit Undo") {
@@ -838,10 +857,9 @@ TEST_CASE("Spherical-only and component-only moment fits persist their starts fo
 
 TEST_CASE("Crystal and Grey preserve a compatible nuclear mode basis") {
     const Scratch scratch;
-    auto project = measured_child(scratch);
+    auto project = parent_record_project(scratch);
     auto& child = project.structure();
-    const auto reference = parent();
-    for (const auto* family : families) edi::Edit::mode_based(child, family, true, &reference)();
+    set_families(child, {"displ", "occ", "strain"});
     const auto expected = state(child);
     const auto positions = geometry(child);
     for (const bool grey : {true, false}) {
@@ -957,29 +975,51 @@ void check_magnetic_targets(edi::Project project, const std::string& phase,
 
 TEST_CASE("Magnetic Text Apply reconciles target swaps and signed matrix edits") {
     const Scratch scratch;
-    auto project = measured_child(scratch, "../magnetic_modes/cosio-nonzero-algebraic.mcif");
+    // An independent one-site occupancy basis on the O1 mirror orbit.
+    // The four equivalent sites give a norm of 1/2 for the unit column.
+    auto project = measured_child(scratch, magnetic_capture, "isodistort-output", R"(
+_iso_occupancymode_number 1
+loop_
+_iso_occupancymode_ID
+_iso_occupancymode_label
+_iso_occupancymode_value
+1 O1-occupancy 0
+loop_
+_iso_occupancymodenorm_ID
+_iso_occupancymodenorm_value
+1 0.5
+loop_
+_iso_deltaoccupancy_ID
+_iso_deltaoccupancy_label
+_iso_deltaoccupancy_value
+1 O1_1_do 0
+loop_
+_iso_occupancy_label
+_iso_occupancy_formula
+O1_1_occ '1 + O1_1_do'
+loop_
+_iso_occupancymodematrix_row
+_iso_occupancymodematrix_col
+_iso_occupancymodematrix_value
+1 1 1
+)");
     auto& child = project.structure();
     const auto phase = child.name.value();
-    project.structures.push_back(parent());
-    auto& reference = named_structure(project, "reference-parent");
-    edi::Edit::mode_parent(child, "occupancy", &reference)();
-    edi::Edit::mode_based(child, "occupancy", true, &reference)();
     fix_all(project);
-    for (const auto* id : {"magnetic.2", "occupancy.4"}) {
+    for (const auto* id : {"magnetic.2", "occupancy.1"}) {
         auto& parameter = amplitude(child, id);
         parameter.free = true;
         parameter.uncertainty = 0.003;
     }
     add_relation(project, amplitude(child, "magnetic.2"), 3, "moment", "470");
-    add_relation(project, amplitude(child, "occupancy.4"), 4, "occ", "740");
+    add_relation(project, amplitude(child, "occupancy.1"), 4, "occ", "740");
     project.fit();
     const auto magnetic = starts(amplitude(child, "magnetic.2"));
-    const auto occupancy = starts(amplitude(child, "occupancy.4"));
+    const auto occupancy = starts(amplitude(child, "occupancy.1"));
     REQUIRE_MESSAGE((magnetic.first && magnetic.second && occupancy.first && occupancy.second),
                     "The D20 fit retains starts for both independent families");
-    const auto parents = child.mode_parents;
-    const auto identity = child.mode_identity;
-    const auto sibling = values(amplitude(child, "occupancy.4"));
+    const auto parent_record = child.magnetic->parent;
+    const auto sibling = values(amplitude(child, "occupancy.1"));
     const auto has_relation = [](const edi::Project& model, const std::string& id) {
         return std::ranges::any_of(model.constraints,
                                    [&](const auto& row) { return row->id.value() == id; });
@@ -998,7 +1038,7 @@ TEST_CASE("Magnetic Text Apply reconciles target swaps and signed matrix edits")
         project, edi::entity_path("", "experiment", experiment), bank);
     edi::Edit::replace_project(project, std::move(unchanged))();
     auto& retained = named_structure(project, phase);
-    CHECK_MESSAGE((retained.mode_parents == parents && retained.mode_identity == identity &&
+    CHECK_MESSAGE((retained.magnetic->parent == parent_record &&
                    starts(amplitude(retained, "magnetic.2")) == magnetic &&
                    has_alias(project, "moment") && has_relation(project, "moment_constraint")),
                   "An unrelated Text edit preserves the magnetic history, relation and parent");
@@ -1018,10 +1058,10 @@ TEST_CASE("Magnetic Text Apply reconciles target swaps and signed matrix edits")
                       "The magnetic family is the only changed basis");
         edi::Edit::replace_project(model, std::move(replacement))();
         auto& after = named_structure(model, phase);
-        CHECK_MESSAGE((after.mode_identity == identity && after.mode_parents == parents),
-                      "Editing the magnetic basis preserves the sibling session parent and child");
-        CHECK_MESSAGE((starts(amplitude(after, "occupancy.4")) == occupancy &&
-                       values(amplitude(after, "occupancy.4")) == sibling &&
+        CHECK_MESSAGE((after.magnetic->parent == parent_record),
+                      "Editing the magnetic basis preserves the sibling embedded parent record");
+        CHECK_MESSAGE((starts(amplitude(after, "occupancy.1")) == occupancy &&
+                       values(amplitude(after, "occupancy.1")) == sibling &&
                        has_alias(model, "occ") && has_relation(model, "occ_constraint")),
                       "The unaffected occupancy family retains values, s.u., history and relations");
         for (const auto& [id, components] : moment_components(after)) {
@@ -1042,11 +1082,11 @@ TEST_CASE("Magnetic Text Apply reconciles target swaps and signed matrix edits")
         const double held = amplitude(saved, "magnetic.2").value.get();
         CHECK_MESSAGE(!edi::undo_fit(reopened).was_no_op, "Fit Undo restores the unaffected occupancy fit");
         CHECK_MESSAGE((amplitude(saved, "magnetic.2").value.get() == held &&
-                       std::abs(amplitude(saved, "occupancy.4").value.get() - *occupancy.first) <
+                       std::abs(amplitude(saved, "occupancy.1").value.get() - *occupancy.first) <
                            print_half_step), "Fit Undo applies only starts in the live basis");
         edi::Edit::replace_project(model, project)();
         auto& undone = named_structure(model, phase);
-        CHECK_MESSAGE((undone.mode_parents == parents && undone.mode_identity == identity &&
+        CHECK_MESSAGE((undone.magnetic->parent == parent_record &&
                        starts(amplitude(undone, "magnetic.2")) == magnetic &&
                        has_alias(model, "moment") && has_relation(model, "moment_constraint")),
                       "One Edit Undo restores the previous fit history, relation and parent");
@@ -1056,52 +1096,85 @@ TEST_CASE("Magnetic Text Apply reconciles target swaps and signed matrix edits")
 
 TEST_CASE("Fixed amplitude uncertainties distinguish absent zero and positive across Edi save") {
     const Scratch scratch;
-    auto project = measured_child(scratch, "../magnetic_modes/cosio-nonzero-algebraic.mcif");
-    auto& child = project.structure();
-    const auto phase = child.name.value();
-    const auto reference = parent();
-    for (const auto* family : families) edi::Edit::mode_based(child, family, true, &reference)();
-    for (const auto& row : child.mode_amplitudes) {
-        row->value.free = false;
-        row->value.uncertainty = std::nullopt;
-    }
-    constexpr std::array all_families{"magnetic", "displacive", "occupancy", "strain"};
-    constexpr double positive_su = 0.03125;
-    const auto structure_file = edi::entity_path("", "structure", phase);
-    for (int stage = 0; stage <= 2; ++stage) {
-        CAPTURE(stage);
-        for (const std::string family : all_families) {
-            if (stage == 1) amplitude(child, family + ".1").uncertainty = 0.0;
-            if (stage == 2) amplitude(child, family + ".2").uncertainty = positive_su;
+    for (bool magnetic : {false, true}) {
+        CAPTURE(magnetic);
+        auto project = magnetic ? measured_child(scratch, magnetic_capture) : parent_record_project(scratch);
+        auto& child = project.structure();
+        const auto phase = child.name.value();
+        if (!magnetic) set_families(child, {"displ", "occ", "strain"});
+        for (const auto& row : child.mode_amplitudes) {
+            row->value.free = false;
+            row->value.uncertainty = std::nullopt;
         }
-        const auto output = scratch.root / ("fixed-state-" + std::to_string(stage));
-        edi::save_project(project, output.string());
-        auto reopened = edi::load_project(output.string());
-        auto& saved = reopened.structure();
-        const auto written = read(output / structure_file);
-        for (const std::string family : all_families) {
-            CAPTURE(family);
-            const auto tag = "_iso_" + family + "mode_uncertainty";
-            CHECK_MESSAGE((written.find(tag) != std::string::npos) == (stage != 0),
-                          "The fixed s.u. column is present when zero or positive s.u. is supplied");
-            for (const auto& row : child.mode_amplitudes) {
-                if (row->type() != family) continue;
-                CAPTURE(row->id.value());
-                const auto& original = row->value;
-                const auto& restored = amplitude(saved, row->id.value());
-                CHECK_MESSAGE(restored.uncertainty.get() == original.uncertainty.get(),
-                              "Edi reopens the exact optional s.u. for each fixed mode");
-                CHECK_MESSAGE((!restored.free.get() && !original.free.get()),
-                              "Edi keeps every fixed amplitude fixed irrespective of its s.u.");
-                CHECK_MESSAGE(std::abs(restored.value.get() - original.value.get()) < print_half_step,
-                              "The saved amplitude value stays at its original file precision");
+        const std::vector<std::string> all_families = magnetic
+            ? std::vector<std::string>{"magnetic"}
+            : std::vector<std::string>{"displacive", "occupancy", "strain"};
+        constexpr double positive_su = 0.03125;
+        const auto structure_file = edi::entity_path("", "structure", phase);
+        for (int stage = 0; stage <= 2; ++stage) {
+            CAPTURE(stage);
+            for (const std::string family : all_families) {
+                if (stage == 1) amplitude(child, family + ".1").uncertainty = 0.0;
+                if (stage == 2) amplitude(child, family + ".2").uncertainty = positive_su;
+            }
+            const auto output = scratch.root / (phase + "-fixed-state-" + std::to_string(stage));
+            edi::save_project(project, output.string());
+            auto reopened = edi::load_project(output.string());
+            auto& saved = reopened.structure();
+            const auto written = read(output / structure_file);
+            for (const std::string family : all_families) {
+                CAPTURE(family);
+                const auto tag = "_iso_" + family + "mode_uncertainty";
+                CHECK_MESSAGE((written.find(tag) != std::string::npos) == (stage != 0),
+                              "The fixed s.u. column is present when zero or positive s.u. is supplied");
+                for (const auto& row : child.mode_amplitudes) {
+                    if (row->type() != family) continue;
+                    CAPTURE(row->id.value());
+                    const auto& original = row->value;
+                    const auto& restored = amplitude(saved, row->id.value());
+                    CHECK_MESSAGE(restored.uncertainty.get() == original.uncertainty.get(),
+                                  "Edi reopens the exact optional s.u. for each fixed mode");
+                    CHECK_MESSAGE((!restored.free.get() && !original.free.get()),
+                                  "Edi keeps every fixed amplitude fixed irrespective of its s.u.");
+                    CHECK_MESSAGE(std::abs(restored.value.get() - original.value.get()) < print_half_step,
+                                  "The saved amplitude value stays at its original file precision");
+                }
+            }
+            if (stage == 0) {
+                const auto repeat = scratch.root / (phase + "-all-absent-repeat");
+                edi::save_project(reopened, repeat.string());
+                CHECK_MESSAGE(read(repeat / structure_file) == written,
+                              "An all-absent fixed mode s.u. structure is byte-stable on resave");
             }
         }
-        if (stage == 0) {
-            const auto repeat = scratch.root / "all-absent-repeat";
-            edi::save_project(reopened, repeat.string());
-            CHECK_MESSAGE(read(repeat / structure_file) == written,
-                          "An all-absent fixed mode s.u. structure is byte-stable on resave");
-        }
     }
+}
+
+TEST_CASE("The saved family key and external ISO loops select the same families") {
+    const Scratch scratch;
+    const auto list = "\n_edi_structure.mode_families 'displ occ strain'\n";
+    auto listed = parent_record_project(scratch, list);
+    auto& selected = listed.structure();
+    REQUIRE_MESSAGE(selected.mode_amplitudes.size() == 14,
+                    "The stored family key alone activates every embedded cubic basis");
+    const auto output = scratch.root / "listed";
+    edi::save_project(listed, output.string());
+    const auto text = read(output / edi::entity_path("", "structure", cubic_child));
+    CHECK_MESSAGE(text.find("_edi_structure.mode_families") != std::string::npos,
+                  "Save publishes the per-structure family key");
+    auto reopened = edi::load_project(output.string());
+    CHECK_MESSAGE(reopened.structure().mode_amplitudes.size() == selected.mode_amplitudes.size(),
+                  "Save and reopen preserve every selected family");
+    auto legacy = measured_child(scratch);
+    constexpr std::array<std::size_t, 3> sizes{11, 6, 3};
+    for (std::size_t i = 0; i < families.size(); ++i) {
+        CAPTURE(families[i]);
+        CHECK_MESSAGE(count_family(legacy.structure(), families[i]) == sizes[i],
+                      "A legacy external ISO loop selects its family without a list key");
+    }
+    auto reduced = measured_child(scratch, "cosio-reduced-displacive.cif");
+    CHECK_MESSAGE(count_family(reduced.structure(), "displacive") == 10,
+                  "A reduced external loop activates only its ten independent columns");
+    CHECK_MESSAGE(count_family(legacy.structure(), "rotational") == 0,
+                  "Held rotations remain outside the list's fittable families");
 }

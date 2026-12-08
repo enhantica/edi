@@ -21,14 +21,14 @@ CASES = [
     'h_derived_symbols_are_read_only_on_extra',
     'i_parent_is_always_on_extra',
     'j_sites_show_the_published_wyckoff_positions_and_fit_freedom',
-    'k_rotational_import_uses_atom_type_and_read_only_rows',
-    'l_mixed_modes_use_per_family_controls',
-    'm_magnetic_modes_use_analysis_and_conversion_controls',
+    'k_rotational_import_holds_signed_file_rows',
+    'l_mixed_file_import_sets_families_and_analysis_controls',
+    'm_magnetic_family_uses_analysis_and_one_undo',
     'n_mixed_modes_reopen_held_rotations',
     'o_parent_record_converts_all_families',
-    'p_pending_parent_rename_and_name_reuse',
-    'q_active_parent_removal_and_name_reuse',
-    'r_active_parent_replacement_is_atomic',
+    'p_each_family_set_and_clear_has_one_undo',
+    'q_invalid_family_selection_preserves_the_previous_edit',
+    'r_no_modes_refuses_a_mixed_list_atomically',
 ]
 NATIVE_FILE = 'tst_magnetic_structure_type.qml'
 NATIVE_SELECTORS = {

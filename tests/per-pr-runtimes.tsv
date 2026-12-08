@@ -10,9 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-07T20:39:03Z
+# measured_utc = 2026-12-08T00:00:42Z
 #
-# Recorded from: existing qualified bank; new native mode routes unmeasured on loaded local host
+# Recorded from: existing qualified bank plus migrated native family-list inventory
 # Collected tests: 276174; with a reported duration: 94866
 #
 # Breaches are decided PER TIER against the table
@@ -1440,18 +1440,18 @@ UNMEASURED:failed-in-this-run	tests/integration/cpp/test_magnetic_candidate_tran
 0.034	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::The candidate transaction accepts three independently valid staged rows
 0.064	tests/integration/cpp/test_magnetic_legacy_editor.cpp::Regression pin preserves type I native and FullProf editor paths
 0.023	tests/integration/cpp/test_magnetic_legacy_editor.cpp::Regression pin preserves type III native and FullProf editor paths
-UNMEASURED:reviewed-baseline-mode-fit-state-failure	tests/integration/cpp/test_mode_parent_lifecycle.cpp::A parent replacement that expands a mode basis preserves sibling fit history
-UNMEASURED:reviewed-baseline-mode-fit-state-failure	tests/integration/cpp/test_mode_parent_lifecycle.cpp::Changing a mode reference cannot leave fit Undo or relations in the old basis
-UNMEASURED:reviewed-baseline-mode-fit-state-failure	tests/integration/cpp/test_mode_parent_lifecycle.cpp::Clearing a displacive family preserves the fitted magnetic sibling
-UNMEASURED:reviewed-baseline-mode-fit-state-failure	tests/integration/cpp/test_mode_parent_lifecycle.cpp::Clearing and restoring one mode family preserves a fitted sibling history
+UNMEASURED:local-host-above-quiet-measurement-limit	tests/integration/cpp/test_mode_parent_lifecycle.cpp::Clearing a displacive family preserves the fitted magnetic sibling
+UNMEASURED:local-host-above-quiet-measurement-limit	tests/integration/cpp/test_mode_parent_lifecycle.cpp::Clearing and restoring one mode family preserves a fitted sibling history
+UNMEASURED:local-host-above-quiet-measurement-limit	tests/integration/cpp/test_mode_parent_lifecycle.cpp::Clearing and restoring strain keeps sibling fit history in the parent-record basis
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/integration/cpp/test_mode_parent_lifecycle.cpp::Crystal and Grey preserve a compatible nuclear mode basis
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/integration/cpp/test_mode_parent_lifecycle.cpp::Fixed amplitude uncertainties distinguish absent zero and positive across Edi save
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/integration/cpp/test_mode_parent_lifecycle.cpp::Fixed mode uncertainties propagate through conversion and project reopen
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/integration/cpp/test_mode_parent_lifecycle.cpp::Magnetic Text Apply reconciles target swaps and signed matrix edits
-UNMEASURED:local-host-above-quiet-measurement-limit	tests/integration/cpp/test_mode_parent_lifecycle.cpp::Mode parent replacement is atomic and one edit Undo restores the previous basis
+UNMEASURED:local-host-above-quiet-measurement-limit	tests/integration/cpp/test_mode_parent_lifecycle.cpp::Parent-record family selection converts all nuclear targets atomically
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/integration/cpp/test_mode_parent_lifecycle.cpp::Spherical-only and component-only moment fits persist their starts for Fit Undo
-UNMEASURED:local-host-above-quiet-measurement-limit	tests/integration/cpp/test_mode_parent_lifecycle.cpp::Text Apply preserves session parent choices and reconciles changed mode bases
-UNMEASURED:local-host-above-quiet-measurement-limit	tests/integration/cpp/test_mode_parent_lifecycle.cpp::WISH restores each distortion family while preserving fitted magnetic moments
+UNMEASURED:local-host-above-quiet-measurement-limit	tests/integration/cpp/test_mode_parent_lifecycle.cpp::Text Apply keeps the embedded parent and invalidates only an edited basis
+UNMEASURED:local-host-above-quiet-measurement-limit	tests/integration/cpp/test_mode_parent_lifecycle.cpp::The saved family key and external ISO loops select the same families
+UNMEASURED:local-host-above-quiet-measurement-limit	tests/integration/cpp/test_mode_parent_lifecycle.cpp::WISH refuses a parent-record basis outside its placement bound atomically
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_type_iv_site_symmetry.cpp::Edi save and reopen preserve a type IV site's written general position
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_type_iv_site_symmetry.cpp::Edi type IV CIF loading detects a mirror only when its letter is absent
 UNMEASURED:expected-red-on-499909374	tests/integration/cpp/test_type_iv_site_symmetry.cpp::Equivalent type IV signed rows retain verified metadata in the native editor
@@ -194702,14 +194702,14 @@ UNMEASURED:not-completed-in-this-run	tests/system/app/test_magnetic_structure_ty
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[h_derived_symbols_are_read_only_on_extra]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[i_parent_is_always_on_extra]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[j_sites_show_the_published_wyckoff_positions_and_fit_freedom]
-UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[k_rotational_import_uses_atom_type_and_read_only_rows]
-UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[l_mixed_modes_use_per_family_controls]
-UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[m_magnetic_modes_use_analysis_and_conversion_controls]
+UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[k_rotational_import_holds_signed_file_rows]
+UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[l_mixed_file_import_sets_families_and_analysis_controls]
+UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[m_magnetic_family_uses_analysis_and_one_undo]
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[n_mixed_modes_reopen_held_rotations]
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[o_parent_record_converts_all_families]
-UNMEASURED:reviewed-baseline-parent-identity-failure	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[p_pending_parent_rename_and_name_reuse]
-UNMEASURED:reviewed-baseline-parent-identity-failure	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[q_active_parent_removal_and_name_reuse]
-UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[r_active_parent_replacement_is_atomic]
+UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[p_each_family_set_and_clear_has_one_undo]
+UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[q_invalid_family_selection_preserves_the_previous_edit]
+UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[r_no_modes_refuses_a_mixed_list_atomically]
 0.000	tests/system/app/test_monoclinic_sidebar.py::test_candidate_groups_follow_the_info_and_extra_order
 0.000	tests/system/app/test_monoclinic_sidebar.py::test_candidate_has_the_tabulated_and_operator_derived_symbols
 0.004	tests/system/app/test_monoclinic_sidebar.py::test_candidate_settings_are_right_handed_and_monoclinic

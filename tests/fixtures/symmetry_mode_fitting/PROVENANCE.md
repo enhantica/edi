@@ -4,12 +4,15 @@ The CoSiO child CIF is the ISODISTORT output for all distortions
 at the Gamma point.
 
 
-The CoSiO parent uses the published coordinates in the nuclear fixture.
-The inverse checks use the captured symmetry directions and site multiplicities
-to derive signed amplitudes for that cell. The alternate parent changes one
-length, a Co coordinate and an O occupancy. The generator also derives the
-ten-column displacive control by dropping the last column and setting its
-coordinate displacement to zero.
+The CoSiO input retains its published mode labels, matrices and signed
+amplitudes. The generator derives the ten-column control by dropping the last
+displacive column and setting its coordinate displacement to zero.
+
+The family-list control has a P1 child, a cubic parent record and an identity
+transform. Its cubic reference length is the root mean square of the three
+child lengths. The independently normalized diagonal strain directions are
+(2, −1, −1), (0, 1, −1) and (1, 1, 1). The no-displacement control puts its
+sites on fixed cubic positions while leaving occupancy available.
 
 ```bash
 python -m tests.fixtures.symmetry_mode_fitting.mode_parents
