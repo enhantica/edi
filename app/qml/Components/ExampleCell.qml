@@ -19,7 +19,7 @@ Item {
     property list<string> tagIcons: []
     property list<string> tagColors: []
     property list<string> tagDarkColors: []
-    // "1" for a chip whose value is not its family's default: outlined, as the tables draw it.
+    // "1" for a chip whose value is not its family's default: drawn plain, as the tables draw it.
     property list<string> tagOutlined: []
     property string detail: ""
     // The description on as many lines as it needs, never cut short: a fixed text is not cut (N1, the owner's contract,
