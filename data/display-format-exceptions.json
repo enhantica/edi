@@ -56,6 +56,11 @@
    "reason": "a fingerprint of the fit settings that tells two fits apart; never shown"
   },
   {
+   "file": "core/src/fullprof_import.cpp",
+   "match": "out << std::setprecision(17) << value;",
+   "reason": "a round-trip decimal in the mode CIF passed to crysta"
+  },
+  {
    "file": "core/src/presentation.cpp",
    "match": "stream << std::setprecision(6) << value;",
    "reason": "the chart axis tick labels, and a value no dictionary item names; point labels and read-outs take their items' formats"
@@ -406,11 +411,6 @@
    "file": "app/qml/Components/PatternChart.qml",
    "literal": "F²",
    "reason": "the single-crystal chart's plotted quantity, the squared structure-factor amplitude, not a Le Bail or Pawley extracted intensity"
-  },
-  {
-   "file": "app/src/demo_driver.cpp",
-   "literal": "F²",
-   "reason": "the demo choosing the single-crystal chart's plotted quantity, not a Le Bail or Pawley extracted intensity"
   },
   {
    "file": "app/qml/Components/AppPreferencesDialog.qml",
