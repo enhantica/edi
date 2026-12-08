@@ -1989,10 +1989,13 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString collectionCacheFile(const edi::ExperimentBase& experiment) const;
     bool fillCollectionData(std::size_t index, const QString& file);
     // Fetches every block of the series read in blocks that is not here yet, checks the whole file against its
-    // digest and keeps it in the cache as the whole file, which the series then reads: what Download, a save that
-    // copies the series and a fit that cannot wait for the network (the single-thread browser build) need. `done`
-    // hears the error, empty on success; nothing to do answers at once.
+    // digest and keeps it in the cache as the whole file, which the series then reads: what Download and a save that
+    // copies the series need. `done` hears the error, empty on success; nothing to do answers at once.
     void completeServedSeries(std::function<void(const QString&)> done);
+    // For a fit that cannot wait for the network (the single-thread browser build): reads each point the scan selects
+    // once, so every block they need is fetched, checked and kept in the series' sparse copy before the fit starts,
+    // and the fit then reads them from there. Only those blocks, never the whole file. Same `done` as above.
+    void prefetchSeriesPoints(std::function<void(const QString&)> done);
     void publishFilledData();  // a release left its calculation running: its publication carries the release
     bool released_registry_ = false;
     bool released_texts_due_ = false;

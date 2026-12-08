@@ -2708,6 +2708,51 @@ void ProjectViewModel::completeServedSeries(std::function<void(const QString&)> 
     (*attempt)();
 }
 
+void ProjectViewModel::prefetchSeriesPoints(std::function<void(const QString&)> done) {
+    if (served_series_.empty() || range_fetcher_ == nullptr) {
+        if (done) done({});
+        return;
+    }
+    const QPointer<ProjectViewModel> self(this);
+    const std::string path = served_series_;
+    // Fixed when it starts, as completeServedSeries fixes them.
+    const std::shared_ptr<const void> handle = serving_;
+    const std::uint64_t registration = edi::nexus::serving_id(serving_);
+    const edi::BraggPdExperiment* const started = edi::hdf5_series_experiment(*project_);
+    const std::string digest = started != nullptr ? started->data_digest : std::string();
+    const std::uint64_t operation = range_fetcher_->beginOperation();
+    auto next = std::make_shared<std::size_t>(0);  // the first point not read yet, so a retry goes on from there
+    auto attempt = std::make_shared<std::function<void()>>();
+    const std::weak_ptr<std::function<void()>> itself = attempt;
+    *attempt = [this, self, path, handle, registration, started, digest, operation, next, itself, done] {
+        if (!self || retired_) return;
+        const auto end = [this, &done, operation](const QString& why) {
+            range_fetcher_->forgetAnswers(operation);
+            if (done) done(why.isEmpty() ? why : tr("The series could not be read: %1").arg(why));
+        };
+        const edi::BraggPdExperiment* series = edi::hdf5_series_experiment(*project_);
+        if (series == nullptr) return end(tr("the project reads no series"));
+        if (served_series_ != path || project_->linked_series_serving != registration || series != started ||
+            series->data_digest != digest)
+            return end(tr("the project changed"));
+        const std::uint64_t seen = range_fetcher_->arrivals();
+        range_fetcher_->setOperation(operation);
+        try {
+            const auto unwait = qScopeGuard([this] { range_fetcher_->setOperation(0); });
+            edi::read_series_points(*project_, next.get());
+        } catch (const RangePending&) {
+            const std::shared_ptr<std::function<void()>> retry = itself.lock();
+            if (!retry) return;
+            range_fetcher_->retryAfterArrival(seen, this, [retry] { (*retry)(); });
+            return;
+        } catch (const std::exception& error) {
+            return end(QString::fromUtf8(error.what()));
+        }
+        end({});
+    };
+    (*attempt)();
+}
+
 void ProjectViewModel::publishFilledData() {
     // Data arriving for what the project already declares is not an edit: nothing to undo, nothing unsaved. The owner
     // stays alive through the whole publication, whatever a listener of it does.
@@ -2766,13 +2811,13 @@ QString ProjectViewModel::collectionTargetsChanged(const std::vector<CollectionT
 
 void ProjectViewModel::fetchCollectionData(std::function<void(const QString&)> done) {
 #if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
-    // The single-thread browser build fits on the page's own thread, which cannot wait for a block mid-fit: a series
-    // read in blocks is fetched whole before the fit starts.
+    // The single-thread browser build fits on the page's own thread, which cannot wait for a block mid-fit: the blocks
+    // of the points the fit reads are fetched before it starts, and only those.
     if (done) {
         done = [self = QPointer<ProjectViewModel>(this), done = std::move(done)](const QString& error) {
             if (!self || self->retired_) return;
             if (!error.isEmpty()) return done(error);
-            self->completeServedSeries(done);
+            self->prefetchSeriesPoints(done);
         };
     }
 #endif
