@@ -6230,11 +6230,22 @@ bool adopt_values(Project& project, const Project& saved) {
     for (const auto& structure : project.structures) {
         if (structure->mode_amplitudes.empty()) continue;
         for (const auto& stored : saved.structures) {
-            if (stored->name.value() != structure->name.value() || stored->magnetic->kept_iso == structure->magnetic->kept_iso) {
+            if (stored->name.value() != structure->name.value()) {
                 continue;
             }
-            const auto kept = stored->magnetic->kept_iso;
-            structure->magnetic.modify([&kept](MagneticDescription& magnetic) { magnetic.kept_iso = kept; });
+            const auto& from = *stored->magnetic;
+            if (from.kept_iso == structure->magnetic->kept_iso &&
+                from.mode_family_refused == structure->magnetic->mode_family_refused &&
+                from.mode_family_matrix == structure->magnetic->mode_family_matrix &&
+                from.mode_family_cell == structure->magnetic->mode_family_cell) {
+                continue;
+            }
+            structure->magnetic.modify([&from](MagneticDescription& magnetic) {
+                magnetic.kept_iso = from.kept_iso;
+                magnetic.mode_family_refused = from.mode_family_refused;
+                magnetic.mode_family_matrix = from.mode_family_matrix;
+                magnetic.mode_family_cell = from.mode_family_cell;
+            });
             changed = true;
         }
     }
