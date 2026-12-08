@@ -161,10 +161,10 @@ NOT_STORAGE = {
         'what keeps that registration serving while the project lives: never saved'
     ),
     'Project::linked_scan_folder_hold': (
-        "what keeps the scan folder's checked view while a copy of the project reads it: never saved"
+        "what keeps the scan folder's checked view while a project copy reads it: never saved"
     ),
     'Project::linked_series_file_hold': (
-        "what keeps the series file's checked view while a copy of the project reads it: never saved"
+        "what keeps the series file's checked view while a project copy reads it: never saved"
     ),
     'FitResultRecord::scan_results': "a scan's results by file, shared, not saved (ADR-0034)",
     'FitResultRecord::start_adjustments': 'the starting values the fit moved off zero, not saved',

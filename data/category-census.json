@@ -7141,12 +7141,12 @@
     {
       "member": "Project::linked_scan_folder_hold",
       "type": "std::shared_ptr<const void>",
-      "not_storage": "what keeps the scan folder's checked view while a copy of the project reads it: never saved"
+      "not_storage": "what keeps the scan folder's checked view while a project copy reads it: never saved"
     },
     {
       "member": "Project::linked_series_file_hold",
       "type": "std::shared_ptr<const void>",
-      "not_storage": "what keeps the series file's checked view while a copy of the project reads it: never saved"
+      "not_storage": "what keeps the series file's checked view while a project copy reads it: never saved"
     },
     {
       "member": "Project::archive",
