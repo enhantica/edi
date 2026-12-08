@@ -194,10 +194,9 @@ struct TextUnits {
 
 // The category id of an item line, `_cell.length_a 5` giving `cell`.
 std::string category_of(const std::string& line) {
-    const std::string_view tag(line.data(), line.find_first_of(" \t") == std::string::npos
-                                                ? line.size() : line.find_first_of(" \t"));
+    const auto tag = std::string_view(line).substr(0, line.find_first_of(" \t"));
     const auto* item = crysta::find_dictionary_item_by_edi_name(tag);
-    if (item != nullptr && item->category == "structure") return item->category;
+    if (item != nullptr) return item->category;
     const std::size_t end = tag.starts_with("_iso_") && tag.find('.') == std::string_view::npos
                                 ? tag.rfind('_') : tag.find('.');
     return std::string(tag.substr(1, end == std::string_view::npos ? end : end - 1));
