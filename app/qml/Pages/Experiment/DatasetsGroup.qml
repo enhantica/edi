@@ -72,6 +72,16 @@ SideBarGroup {
         font.pixelSize: EaStyle.Sizes.fontPixelSize
         text: qsTr("Fitted")
     }
+    // A row's data file as its cell shows it: a scan file named after its dataset by its extension alone (the owner,
+    // 2026-12-08), any other whole.
+    function shownFile(index: int): string {
+        if (!project)
+            return "";
+        const file = project.datasets.text(index, "file");
+        const base = file.split(/[\\/]/).pop();
+        const dot = base.lastIndexOf(".");
+        return scan && dot > 0 && base.slice(0, dot) === project.datasets.text(index, "name") ? base.slice(dot) : file;
+    }
     function openDataMenu(experiment, anchor, replacing) {
         if (menus)
             menus.openDataMenu(experiment, anchor, replacing);
@@ -127,20 +137,21 @@ SideBarGroup {
             function widestText(role: string, title: string, cut: bool): real {
                 let widest = modelRevision >= 0 ? advance(title) : 0;
                 for (let row = 0; row < Math.min(count, measuredAtOnce); ++row) {
-                    const text = group.project ? group.project.datasets.text(row, role) : "";
+                    const text = role === "file" ? group.shownFile(row) : group.project ? group.project.datasets.text(row, role) : "";
                     const whole = advance(text);
                     const shown = cut && text.length > 12 ? Math.min(whole, advance(text.slice(0, 6) + "…" + text.slice(-6))) : whole;
-                    // A file's More button after it, less the gap round its box, or the button that loads one.
-                    const tail = role === "name" || group.scan ? 0 : EaStyle.Sizes.fontPixelSize * 0.5 + EaStyle.Sizes.tableRowHeight - 2;
+                    // A file's ▾ after it, less the gap round its box, or the button that loads one.
+                    const tail = role === "name" ? 0 : EaStyle.Sizes.fontPixelSize * 0.5 + EaStyle.Sizes.tableRowHeight - 2;
                     widest = Math.max(widest, role === "file" && table.empty(row) ? advance(qsTr("Load data…")) + EaStyle.Sizes.fontPixelSize * 1.2 : shown + tail);
                 }
                 return Math.ceil(widest) + 2 * AppSizes.tableCellMargin;
             }
             readonly property real nameLeast: widestText("name", qsTr("Name"), true)
-            // The data file column at its narrowest, and with every file's name whole (T5), a scan's Start word after it too.
-            // A scan's Start column follows the data file: Fit, Name and the file lead, as in every Datasets table.
+            // The data file column at its narrowest, and with every file's name whole (T5), each as its cell shows it (only
+            // ".dat" for a scan file named after its dataset) with its ▾: no room beyond (the owner, 2026-12-08). A scan's
+            // Start column follows the data file: Fit, Name and the file lead, as in every Datasets table.
             readonly property real fileLeast: widestText("file", qsTr("Data file"), true)
-            readonly property real fileNatural: widestText("file", qsTr("Data file"), false) + (group.scan ? Math.ceil(EaStyle.Sizes.fontPixelSize * 0.5 + advance(qsTr("Start"))) : 0)
+            readonly property real fileNatural: widestText("file", qsTr("Data file"), false)
             // The row's room as the names, the data files and the scan values take it, the values one em apart (T1). Where it
             // does not hold them all, the values narrow first, their numbers with fewer digits, then the files and then the
             // names give way down to ten characters (T10). A row narrower than that closes the gaps between the values,
@@ -360,11 +371,7 @@ SideBarGroup {
                             elide: Text.ElideMiddle
                             // A scan row named after its file shows only the extension, not the name again (the owner,
                             // 2026-12-08); the tooltip keeps the whole name.
-                            text: {
-                                const base = row.file.split(/[\\/]/).pop();
-                                const dot = base.lastIndexOf(".");
-                                return group.scan && dot > 0 && base.slice(0, dot) === row.name ? base.slice(dot) : row.file;
-                            }
+                            text: row.file !== undefined && row.name !== undefined ? group.shownFile(row.index) : ""
                             ToolTip.text: row.file
                         }
                         // ▾: replace the data with another file, folder or collection entry (the owner, 2026-12-07). A scan's
