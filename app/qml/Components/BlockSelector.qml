@@ -205,8 +205,11 @@ Row {
                 line[line.length - 1].color = String(EaStyle.Colors.themeAccent);
             }
             // The parts apart by a dot in the disabled colour (the owner, 2026-12-07); none before the list's padding, so the
-            // dot before a chip stands in the chips' column.
-            if (dotted) {
+            // dot before a chip stands in the chips' column. A box that would leave the name under four em leaves the
+            // dots out, so the name keeps a readable part (the owner, 2026-12-08).
+            const namePiece = line.find(piece => piece.part === 0) ?? line.find(piece => piece.elides === true);
+            const nameRoom = room - lineWidth(line.filter(piece => piece !== namePiece)) - gap - dotWidth;
+            if (dotted && (inList || namePiece === undefined || nameRoom >= EaStyle.Sizes.fontPixelSize * 4)) {
                 for (let n = line.length - 1; n > 0; --n) {
                     if (line[n].pad !== true)
                         line.splice(n, 0, {
