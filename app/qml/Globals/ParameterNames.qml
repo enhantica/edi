@@ -139,6 +139,14 @@ QtObject {
     }
 
     // A ParameterItem's name as IconLine pieces (§10).
+    function isModeAmplitude(item): bool {
+        return item !== null && item.category.startsWith("iso_") && item.category.endsWith("mode");
+    }
+
+    function boundText(item, value: real): string {
+        return isModeAmplitude(item) && !isFinite(value) ? "" : ApplicationInfo.parameterBound(value);
+    }
+
     function segments(item) {
         return ApplicationInfo.nameSegments(item);
     }

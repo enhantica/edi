@@ -22,6 +22,7 @@ Column {
         sourceModel: group.structure ? group.structure.rotationalModes : null
 
         columnKinds: ["index", "name", "value"]
+        columnTexts: ["", "modeLabel", ""]
 
         header: EaComponents.ListViewHeader {
             EaComponents.ListViewLabel {

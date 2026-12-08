@@ -22,6 +22,7 @@ Column {
         sourceModel: group.modes
 
         columnKinds: ["index", "name", "short", "short", "value"]
+        columnTexts: ["", "", "", "site", ""]
 
         header: EaComponents.ListViewHeader {
             EaComponents.ListViewLabel {
@@ -94,10 +95,10 @@ Column {
                 uncertainty: row.uncertainty > 0 ? NumberText.error(row.uncertainty, 0, row.amplitude) : ""
                 fittable: false
                 uid: "iso_magneticmode.value"
+                shortName: row.irrepRow ? "" : row.mode
                 derivedName: row.irrepRow ? qsTr("total amplitude") : Session.label("iso_magneticmode.value")
                 derivedUnits: "μB"
                 editable: !row.irrepRow
-                editText: String(row.amplitude)
                 ToolTip.text: row.irrepRow ? qsTr("The root of the sum of the squared amplitudes of this irrep's modes") : qsTr("ISODISTORT's As, in Bohr magnetons: editing it sets the moments through the mode basis")
                 onCommitted: number => group.modes.setAmplitude(row.index, number)
             }

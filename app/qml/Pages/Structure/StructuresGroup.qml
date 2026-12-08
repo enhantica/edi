@@ -130,12 +130,10 @@ SideBarGroup {
                     onActiveFocusChanged: ApplicationInfo.finishUiEvent(10, undefined)
                     onCommitted: text => row.structure.name = text
                 }
-                TextCell {
+                EaComponents.ListViewLabel {
                     horizontalAlignment: Text.AlignLeft
                     objectName: `structures.type.${row.index}`
-                    readOnly: true
-                    enabled: false
-                    value: row.structure && row.structure.modeBased ? table.modeBased : table.atomBased
+                    text: row.structure && row.structure.modeBased ? table.modeBased : table.atomBased
                 }
                 // Magnetic sets the grey group of the space group; Crystal sets the family space group and drops the
                 // moments, after asking.

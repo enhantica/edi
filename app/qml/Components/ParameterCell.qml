@@ -267,8 +267,9 @@ EaComponents.ListViewParameter {
         if (item)
             item.shared = checked;
     }
-    minimumText: item ? ApplicationInfo.parameterBound(item.minimum) : ""
-    maximumText: item ? ApplicationInfo.parameterBound(item.maximum) : ""
+    readonly property bool modeAmplitude: ParameterNames.isModeAmplitude(item)
+    minimumText: item ? ParameterNames.boundText(item, item.minimum) : ""
+    maximumText: item ? ParameterNames.boundText(item, item.maximum) : ""
     editorComponent: Component {
         ParameterField {
             id: popupEditor
@@ -278,6 +279,8 @@ EaComponents.ListViewParameter {
             opensPopup: false
             // No name line over the value: the menu's first column names it (the owner, 2026-11-22).
             label: ""
+            // A mode amplitude opens at the table's display precision. Copy still uses the stored value.
+            displayEditText: cell.modeAmplitude ? cell.valueText : null
             // A locked cell's value (an auto background's) is shown, not typed into, here as in the cell.
             readOnly: cell.locked
             Connections {

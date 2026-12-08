@@ -32,6 +32,7 @@ Column {
         sourceModel: group.modes
 
         columnKinds: ["index", "name", group.showsSites ? "short" : 0.001, "value"]
+        columnTexts: ["", "", group.showsSites ? "sites" : "", ""]
 
         header: EaComponents.ListViewHeader {
             EaComponents.ListViewLabel {
@@ -96,10 +97,10 @@ Column {
                 uncertainty: row.uncertainty > 0 ? NumberText.error(row.uncertainty, 0, row.amplitude) : ""
                 fittable: false
                 uid: group.uid
+                shortName: row.irrepRow ? "" : row.mode
                 derivedName: row.irrepRow ? qsTr("total amplitude") : Session.label(group.uid)
                 derivedUnits: group.units
                 editable: !row.irrepRow
-                editText: String(row.amplitude)
                 ToolTip.text: row.irrepRow ? qsTr("The root of the sum of the squared amplitudes of this irrep's modes") : qsTr("ISODISTORT's As%1: editing it moves the structure through the mode").arg(group.units !== "" ? qsTr(", in %1").arg(group.units) : "")
                 onCommitted: number => group.report(group.modes.setAmplitude(row.modeIndex, number))
             }

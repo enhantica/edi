@@ -558,7 +558,7 @@ iso_displacivemode	Displacive modes		wave-square
 iso_displacivemode.id	ID		
 iso_displacivemode.label	Mode		
 iso_displacivemode.value	Amplitude		
-iso_magneticmode	Symmetry modes		wave-square
+iso_magneticmode	Magnetic modes		wave-square
 iso_magneticmode.id	ID		
 iso_magneticmode.label	Mode		
 iso_magneticmode.value	Amplitude		

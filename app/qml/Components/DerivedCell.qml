@@ -23,12 +23,14 @@ EaComponents.ListViewParameter {
     property string uncertainty: ""
     // The name the popup shows: its `.edi` full name, where it is an item.
     property string derivedName: ""
+    property string shortName: ""
+    nameSegments: shortName === "" ? [] : [{text: shortName}]
     // The item's `.edi` identity, `category.name`, for its documentation link.
     property string uid: ""
     property string derivedUnits: ""
     // Typed into the popup, starting from `editText`, a number.
     property bool editable: false
-    property string editText: ""
+    property string editText: shownValue
     signal committed(real number)
     property int columnAlignment: Text.AlignRight
 
@@ -103,12 +105,18 @@ EaComponents.ListViewParameter {
             shortened: !activeFocus && text !== fullText
             property string refusal: ""
             warned: refusal !== ""
-            onTextEdited: refusal = ""
+            property bool edited: false
+            onTextEdited: {
+                edited = true;
+                refusal = "";
+            }
             onAccepted: focus = false
             // Escape drops the draft before the menu closes, which would otherwise commit it.
             Keys.onShortcutOverride: event => {
-                if (event.key === Qt.Key_Escape && cell.editable)
+                if (event.key === Qt.Key_Escape && cell.editable) {
+                    edited = false;
                     text = cell.editText;
+                }
             }
             Binding {
                 target: field
@@ -116,7 +124,10 @@ EaComponents.ListViewParameter {
                 value: cell.editable ? cell.editText : NumberText.fitted(cell.menuValue, field.room, valueMetrics)
             }
             onEditingFinished: {
-                if (!cell.editable || text === cell.editText)
+                if (!cell.editable || !edited)
+                    return;
+                edited = false;
+                if (text === cell.editText)
                     return;
                 refusal = TypedInput.refusal(text, "number");
                 if (refusal === "")
