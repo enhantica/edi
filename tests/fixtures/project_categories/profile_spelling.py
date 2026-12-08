@@ -3,7 +3,10 @@
 import re
 
 from tests.fixtures.cwl_family.historical import original_tokens
-from tests.fixtures.project_categories.legacy_cw_projection import restore_legacy_cw_widths
+from tests.fixtures.project_categories.legacy_cw_projection import (
+    restore_legacy_cw_fit_start,
+    restore_legacy_cw_widths,
+)
 
 ARCHIVED_INSTRUMENT_FIELDS = {
     'asym_fcj_sl': 'asym_fcj_1',
@@ -103,6 +106,13 @@ def profile_schema_five(data):
     return _EXPERIMENT_SCHEMA.sub(rb'\g<1>5', data)
 
 
+def historical_fit_profile(data):
+    """Retain the archived profile selector and moved width key in saved fit records."""
+    return restore_legacy_cw_fit_start(
+        _FIT_FUNCTION.sub(lambda match: match[1] + match[2].replace(b'_', b'-'), data)
+    )
+
+
 def historical_profile_candidates(data):
     """Keep every payload while projecting to the archive's original experiment epoch."""
     if not _EXPERIMENT_SCHEMA.search(data):
@@ -117,14 +127,13 @@ def historical_profile_candidates(data):
             lambda match, fields=fields: match[0] + fields,
             with_inactive_tof,
         )
-    return tuple(
-        original_tokens(
-            re.sub(
-                rb'(?m)^(_edi\.schema_version[ \t]+)5$',
-                lambda match, epoch=epoch: match[1] + epoch,
-                candidate,
-            )
+    epochs = (
+        re.sub(
+            rb'(?m)^(_edi\.schema_version[ \t]+)5$',
+            lambda match, epoch=epoch: match[1] + epoch,
+            candidate,
         )
         for candidate in dict.fromkeys((restored, with_inactive_tof))
         for epoch in (b'3', b'4')
     )
+    return tuple(dict.fromkeys(view for raw in epochs for view in (raw, original_tokens(raw))))

@@ -8,9 +8,12 @@ import shlex
 import zipfile
 from pathlib import Path
 
+from tests.fixtures.metadata_transition import schema_six_inputs
 from tests.fixtures.metadata_transition.generate_task_inputs import BEER_N2
 from tests.fixtures.path_keys import repository_key
 from tests.fixtures.project_categories.historical_bytes import native_edi_bytes
+from tests.fixtures.project_categories.legacy_cw_projection import restore_legacy_cw_widths
+from tests.fixtures.project_categories.profile_spelling import profile_schema_five
 from tests.fixtures.stop_defaults import example_inputs
 
 HERE = Path(__file__).parent
@@ -111,7 +114,7 @@ def saved_analysis(data, source):
 
 def saved_beer_exclusion(data, source):
     """Verify the new persisted exclusion before comparing with the original saved bytes."""
-    current = source.read_bytes()
+    current = schema_six_inputs.previous_profile_bytes(BEER_N2, source.read_bytes())
     if previous_bytes(BEER_N2, current) == current:
         return data
     original = (
@@ -138,8 +141,15 @@ def saved_experiment(data, source):
     row = rows().get(name)
     if row is None or row['source_commit'] != 'b9bdbf9a2':
         return data
-    previous_bytes(name, source.read_bytes())
+    previous_bytes(name, schema_six_inputs.previous_profile_bytes(name, source.read_bytes()))
     old, new = (archived(row[key]) for key in ('before_sha256', 'after_sha256'))
+    if b'_edi.schema_version 6\n' in data:
+        legacy = restore_legacy_cw_widths(profile_schema_five(data))
+        epochs = re.findall(rb'(?m)^_edi\.schema_version (\d+)$', old)
+        assert epochs == [b'3'] and legacy.count(b'_edi.schema_version 5\n') == 1, (
+            'The fixed scan width is compared in its uniquely archived schema-three syntax'
+        )
+        data = legacy.replace(b'_edi.schema_version 5\n', b'_edi.schema_version 3\n', 1)
     pattern = rb'(?m)^_peak\.broad_lorentz_y[^\r\n]+\r?\n'
     before, after = (re.findall(pattern, text) for text in (old, new))
     assert len(before) == len(after) == 1 and re.findall(pattern, data) == after, (

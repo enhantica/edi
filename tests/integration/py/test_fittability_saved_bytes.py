@@ -286,6 +286,7 @@ def test_main_fitted_descriptor_bytes_regression_pin(tmp_path, case, rule):
         experiment,
         REFERENCE['fit_projects'][case][rule]['experiments/experiment.edi'],
         name='experiments/experiment.edi',
+        historical_profile=True,
     )
     for name, key in (('results.csv', 'point'), ('results_experiments.csv', 'experiment')):
         relative = 'analysis/' + name

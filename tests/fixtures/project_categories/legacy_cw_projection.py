@@ -110,3 +110,17 @@ def restore_legacy_cw_widths(data):
         ),
         data,
     )
+
+
+def restore_legacy_cw_fit_start(data):
+    """Return the archived Cosio fit-start width to its previous coordinate and order."""
+    moved = re.findall(rb'(?m)^d20\.cosio\.size_lorentz ([^\n]+\n)', data)
+    if not moved:
+        return data
+    assert len(moved) == 1, 'The archived Cosio fit start has exactly one relocated size'
+    anchor = rb'(?m)^d20\.calib_twotheta_offset '
+    assert len(re.findall(anchor, data)) == 1, (
+        'The archived Cosio fit start has exactly one offset anchor before the phase cells'
+    )
+    remaining = data.replace(b'd20.cosio.size_lorentz ' + moved[0], b'', 1)
+    return re.sub(anchor, lambda match: b'd20.broad_lorentz_y ' + moved[0] + match[0], remaining)

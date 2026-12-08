@@ -3,7 +3,32 @@
     "e43984822eb2923da4ae759ddaa489266930731e",
     "c295494e55df1a30648ab0fae2d92bcaae397701"
   ],
+  "app_example_commits": [
+    "91d3ed43ac543d14b1ffd9fbf2263a7db12830cc",
+    "b6fbf15feaf7ba21c7b256d0edf7ddc42cb97a84"
+  ],
   "files": {
+    "app/examples/pd-xray-cwl_lif/project/experiments/cu_ka.edi": {
+      "before_sha256": "17788f75813b4cc293b9d5382e65580c2ed397c6ff84b2f9eab2835d30d0e6ba",
+      "after_sha256": "14385ba4525e8b7a6301cc7e218cd3b689842cf05ba484805dddcdc6f1e28d05",
+      "spans": [
+        [
+          2,
+          3,
+          "_edi.schema_version 3\n"
+        ],
+        [
+          19,
+          26,
+          "_peak.type cwl-tch-pseudo-voigt\n_peak.broad_gauss_u 0.048457\n_peak.broad_gauss_v -0.083053\n_peak.broad_gauss_w 0.04\n_peak.broad_lorentz_x 0.\n_peak.broad_lorentz_y 0.049268\n_peak.cutoff_fwhm 48.\n"
+        ],
+        [
+          35,
+          43,
+          ""
+        ]
+      ]
+    },
     "docs/user/cli/pd-neut-cwl_cosio-d20/project/analysis/analysis.edi": {
       "before_sha256": "2b2ad6be99e47e250a53b475c125dfacd5b7f73981a9350f88273511aad48782",
       "after_sha256": "02f788eae86a50fbab3458ec23717d0a732ec7edefea8db935b4bae1007009c5",

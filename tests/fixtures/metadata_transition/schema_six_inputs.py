@@ -47,6 +47,8 @@ _PROFILE_TOKENS = {
     b'tof-pseudo-voigt',
 }
 _COSIO_START = 'pd-neut-cwl_cosio-d20_start-1'
+_APP_LIF = 'app/examples/pd-xray-cwl_lif/project/experiments/cu_ka.edi'
+_APP_LIF_REVISIONS = ('91d3ed43ac543d14b1ffd9fbf2263a7db12830cc', 'b6fbf15fe')
 _DORMANT_CW = {'pd-neut-cwl_y2o3_beta-adp', 'pd-neut-cwl_y2o3-spodi'}
 _BEER = 'pd-neut-tof_ferrite-austenite-beer_joint'
 _ANALYSIS_FINAL_NEWLINE = {
@@ -110,6 +112,22 @@ def experiment_rewrite(before, case):
     )
     for old, new in _PHASE_TERMS.items():
         data = data.replace(b'_microstructure.' + old + b'\n', b'_microstructure.' + new + b'\n')
+    if case == _APP_LIF:
+        assert data.endswith(b'_linked_structure.scale\nlif 0.01\n'), (
+            'The archived app example has one final link for the original LiF phase'
+        )
+        data = replace_once(
+            data,
+            b'_instrument_profile.broad_lorentz_y 0.049268\n',
+            b'_instrument_profile.broad_lorentz_y 0\n',
+        )
+        return (
+            data
+            + b'\nloop_\n'
+            + _PHASE_TAGS
+            + b'_microstructure.size_gauss\n_microstructure.size_lorentz\n'
+            + b'lif isotropic none 0 0.049268\n'
+        )
     if case == _COSIO_START:
         assert _LINK.findall(before)[0].split()[0] == b'cosio', (
             'The migrated free zero belongs to the original Cosio link'
@@ -143,6 +161,8 @@ def experiment_rewrite(before, case):
 
 
 def expected_replacement(name, before):
+    if name == _APP_LIF:
+        return experiment_rewrite(before, _APP_LIF)
     case = name.split('/')[3]
     if '/experiments/' in name:
         return experiment_rewrite(before, case)
@@ -246,6 +266,24 @@ def git(*args):
     return subprocess.check_output(['git', '-C', str(ROOT), *args])
 
 
+def source_pair(name, before_ref, after_ref):
+    previous = git('show', f'{before_ref}:{name}')
+    current = git('show', f'{after_ref}:{name}')
+    assert expected_replacement(name, previous) == current, (
+        f'{name}: the merged file must differ only by a declared schema-six edit'
+    )
+    old = previous.decode().splitlines(keepends=True)
+    new = current.decode().splitlines(keepends=True)
+    spans = [
+        [lo, hi, ''.join(old[old_lo:old_hi])]
+        for kind, lo, hi, old_lo, old_hi in difflib.SequenceMatcher(
+            None, new, old, autojunk=False
+        ).get_opcodes()
+        if kind != 'equal'
+    ]
+    return {'before_sha256': digest(previous), 'after_sha256': digest(current), 'spans': spans}
+
+
 def generate(before_ref, after_ref):
     retained = ROOT / 'tests/fixtures/example_catalogue/retained-projects.json'
     inventory = {
@@ -265,31 +303,17 @@ def generate(before_ref, after_ref):
             for case in ('pd-neut-cwl_lbco-hrpt', 'pd-neut-tof_ncaf-wish')
         ):
             inventory.add(name)
-    files = {}
-    for name in sorted(inventory.intersection(changed.splitlines())):
-        previous = git('show', f'{before_ref}:{name}')
-        current = git('show', f'{after_ref}:{name}')
-        assert expected_replacement(name, previous) == current, (
-            f'{name}: the merged file must differ only by a declared schema-six edit'
-        )
-        old = previous.decode().splitlines(keepends=True)
-        new = current.decode().splitlines(keepends=True)
-        spans = [
-            [lo, hi, ''.join(old[old_lo:old_hi])]
-            for kind, lo, hi, old_lo, old_hi in difflib.SequenceMatcher(
-                None, new, old, autojunk=False
-            ).get_opcodes()
-            if kind != 'equal'
-        ]
-        files[name] = {
-            'before_sha256': digest(previous),
-            'after_sha256': digest(current),
-            'spans': spans,
-        }
+    files = {
+        name: source_pair(name, before_ref, after_ref)
+        for name in sorted(inventory.intersection(changed.splitlines()))
+    }
     assert files, 'The catalogue transition must reach a nonempty retained inventory'
     return {
         'commits': [git('rev-parse', ref).decode().strip() for ref in (before_ref, after_ref)],
-        'files': files,
+        'app_example_commits': [
+            git('rev-parse', ref).decode().strip() for ref in _APP_LIF_REVISIONS
+        ],
+        'files': {_APP_LIF: source_pair(_APP_LIF, *_APP_LIF_REVISIONS), **files},
     }
 
 
