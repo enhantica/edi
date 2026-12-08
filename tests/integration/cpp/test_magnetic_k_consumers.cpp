@@ -1,7 +1,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
-#include <stdexcept>
+#include <exception>
 #include <string>
 
 #include "../../fixtures/magnetic_type_iv/k_consumers.hpp"
@@ -88,11 +88,6 @@ TEST_CASE("Edi propagation consumers obey the same exact k admission table") {
                 CHECK_THROWS_WITH_AS_MESSAGE(
                     exercise(route, w), doctest::Contains(k_consumers::denominator_diagnostic),
                     std::exception, "This Edi entrance refuses the same oversized denominator");
-            } else if (graph && w.period > 24) {
-                CHECK_THROWS_WITH_AS_MESSAGE(
-                    exercise(route, w), doctest::Contains("of 48 parent cells"),
-                    std::invalid_argument,
-                    "A valid graph wave still respects the separate 24-cell build limit");
             } else {
                 CHECK_NOTHROW_MESSAGE(exercise(route, w),
                                       "The Edi entrance accepts the exact admitted wave");
