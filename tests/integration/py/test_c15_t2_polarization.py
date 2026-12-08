@@ -193,7 +193,9 @@ def test_each_parameter_moves_in_public_fit(name):
     _set(reference, 0.37, 41.0)
     observed = _calculate(reference)
     bank.data = engine.PdCwlData(
-        two_theta=axis, intensity_meas=observed, intensity_meas_su=[1.0] * len(axis),
+        two_theta=axis,
+        intensity_meas=observed,
+        intensity_meas_su=[1.0] * len(axis),
     )
     parameter = _term(project, name)
     target = parameter.value

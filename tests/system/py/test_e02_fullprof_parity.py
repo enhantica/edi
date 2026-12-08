@@ -6,6 +6,7 @@ import hashlib
 from pathlib import Path
 
 import edi
+import numpy as np
 import pytest
 from edi import verification
 
@@ -55,7 +56,12 @@ def test_e02_fitted_corpus_project_agrees_with_independent_fullprof_profile() ->
     assert outcome.status == edi.FitStatus.DONE
     assert outcome.converged
 
-    candidate = calculate_on_grid(edi, project, axis)
+    np.testing.assert_array_equal(
+        project.experiment.data.axis(),
+        axis,
+        err_msg='The fitted measured grid must coincide with the frozen FullProf grid',
+    )
+    candidate = calculate_on_grid(edi, project)
     assert verification.assert_patterns_agree([
         ('edi-crysta fitted corpus project vs FullProf 8.40', fullprof, candidate),
     ])

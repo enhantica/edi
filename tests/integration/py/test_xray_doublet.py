@@ -145,9 +145,7 @@ def test_second_wavelength_has_its_own_bragg_position_and_lorentz_factor(tmp_pat
         assert actual[0] > 0, 'The first-wavelength Bragg peak must remain nonzero'
         assert actual[wavelengths.index(wavelength)] / actual[0] == pytest.approx(
             expected, rel=2e-10
-        ), (
-            'Each wavelength must use its own Bragg angle and CW Lorentz factor'
-        )
+        ), 'Each wavelength must use its own Bragg angle and CW Lorentz factor'
 
 
 def check_roundtrip(project, before):
