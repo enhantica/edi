@@ -15,7 +15,7 @@ import edi.app
 // modes are, an irrep row with its direction and total amplitude, then each mode with its short name, the sites it
 // moves and its amplitude, edited here or in the Parameters table. The full ISODISTORT name is the row's tooltip. The
 // atoms follow the amplitudes, so their coordinates, occupancies or cell are not typed while the structure is
-// Mode-based; the Mode types group turns a type back to atom-based.
+// mode-based.
 Column {
     id: group
 

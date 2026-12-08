@@ -157,17 +157,18 @@ without computing any of them itself.
   the magnetic structure. Crysta uses those declarations to classify the family and adapt mixed columns
   (Crysta ADR-0143). Edi publishes the resulting amplitude parameters by mode ID. Held columns stay in the saved
   family at zero.
-- **Mode-based structures.** The Structures table's Type reads Mode-based for a structure whose file holds a
-  displacive, occupancy or strain mode family, whose amplitudes crysta fits; every other structure reads Atom-based.
-  The basis stays in the structure's `_iso_` text and each mode's amplitude is a parameter row (`iso_<type>mode`, by
-  mode number), listed, edited and freed in the Parameters table like any other. Every calculation, fit and save
-  takes the values the amplitudes give; the structure's own coordinates, occupancies and cell follow them after an
-  edit in the mode group and after a fit, with the family text rewritten to match, so the two never disagree when
-  the file is read back. Main shows one group per mode type: a row per mode (label, the sites it moves, amplitude,
-  Free) under a row of species that frees or fixes every mode moving one species (the type x species grid; strain's
-  one column is the cell). A structure with a parent record also shows Mode types, which turns each type Mode-based
-  by decomposing the structure (ISODISTORT's method 4) from that record's undistorted positions and averaged cell or
-  from another structure in the parent's cell and group, and back to Atom-based; neither changes the values.
+- **Mode-based structures.** A structure can hold displacive, occupancy, strain or magnetic mode amplitudes.
+  The basis stays in the structure's `_iso_` text and each amplitude is a parameter row (`iso_<type>mode`, by
+  mode number). The Main tab shows each admitted family in its own group with the amplitude and Free flag for
+  each mode. Calculations, fits and saves use the values given by the amplitudes. The structure's atomic
+  values and saved family text follow them after edits and fits.
+
+  The Structures table's Modes cell opens **Symmetry modes**. Checking a family records it in
+  `_edi_structure.mode_families` in one Undo step. The conversion uses the structure's own atom sites and
+  space group with its declared transform. When the engine provides that conversion, checked families use
+  mode amplitudes and their underlying atomic fields are read-only. Unchecked families use atomic parameters.
+  With the SDK that only stores the selection, the popup saves and restores the list and existing imported
+  bases retain their current behaviour.
   The engine adapter keeps the admitted magnetic basis at its original cell. A cell change carries the basis
   into the new cell using the same rule as the engine.
 - **Find k from data.** Beside the k list, Find k from data offers each powder experiment linking the parent whose

@@ -18,6 +18,7 @@ Control {
     id: control
 
     property string keyIcon: ""
+    property color keyIconColor: EaStyle.Colors.statusBarIconForeground
     property string keyText: ""
     property string valueText: ""
     property bool flashing: false
@@ -75,7 +76,7 @@ Control {
                 font: valueLabel.font
                 text: "H"
             }
-            color: EaStyle.Colors.statusBarIconForeground
+            color: control.keyIconColor
             Behavior on color {
                 EaAnimations.ThemeChange {}
             }

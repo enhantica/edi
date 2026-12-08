@@ -2,9 +2,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 
-import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Components as EaComponents
 
 import edi.app
@@ -80,7 +78,7 @@ WorkflowPage {
             }
             DatasetsGroup {
                 project: page.project
-                menus: experimentsGroup
+                onDataMenuRequested: (experiment, anchor, replacing) => experimentsGroup.openDataMenu(experiment, anchor, replacing)
                 pageShown: page.basicShown
             }
             Repeater {

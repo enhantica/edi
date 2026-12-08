@@ -1339,9 +1339,10 @@ are required; source repair is not final browser or scientific acceptance.
 - **Follow** is on when a scan starts and enabled only while one runs: the pattern tab then shows each file as it is
   fitted, its data with the pattern calculated at its fitted values, drawn by the job after the file's row is
   written. Choosing a dataset turns it off; pressing it turns it on again.
-- **The template dataset** (`_sequential_fit.template_file`): a single fit on a shown dataset makes its result the
-  template and that dataset the template dataset. Its entry in the selector and its row in the Experiments table
-  carry the word *template* in the accent blue. A scan project opens on it, else on the first dataset.
+- **The start dataset** (`_sequential_fit.template_file`) determines where a sequential fit starts. An
+  omitted start means the first file. Choosing Start in the Datasets table changes it explicitly.
+  Selecting or fitting another file leaves the start in place. A single fit can update the seed
+  parameters, and `analysis/scan-run.json` records which file it fitted so the status stays with that file.
 - **Outdated.** A run records which template it fitted from (`analysis/scan-run.json`); results from another
   template than the one held now stay shown, and the Evolution tab marks them out of date. The status bar's outcome
   button reads *Outdated* in amber with the history icon, and its results window shows the previous results under an

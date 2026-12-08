@@ -15,6 +15,9 @@ Item {
     property int horizontalAlignment: Text.AlignLeft
     property string text: qsTr("Load…")
     property string toolTip: ""
+    property string labelObjectName: ""
+    property bool caretVisible: true
+    property int elide: Text.ElideNone
     readonly property real buttonWidth: button.implicitWidth
     signal clicked(Item anchor)
 
@@ -26,14 +29,23 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         height: parent.height * 0.85
         // Whole pixels, so the caret at its right edge is drawn sharp.
-        width: Math.ceil(implicitWidth)
+        width: cell.elide === Text.ElideNone ? Math.ceil(implicitWidth) : Math.max(0, Math.min(Math.ceil(implicitWidth), cell.width - 2 * x))
         enabled: cell.enabled
         text: cell.text
         background: Item {}
         leftPadding: 0
-        rightPadding: caret.width + EaStyle.Sizes.fontPixelSize * 1.25
+        rightPadding: cell.caretVisible ? caret.width + EaStyle.Sizes.fontPixelSize * 1.25 : 0
+        contentItem: EaElements.Label {
+            objectName: cell.labelObjectName
+            font: button.font
+            verticalAlignment: Text.AlignVCenter
+            color: !button.enabled && caret.visible ? EaStyle.Colors.themeForegroundDisabled : button.hovered ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
+            elide: cell.elide
+            text: button.text
+        }
         EaElements.Label {
             id: caret
+            visible: cell.caretVisible
             anchors.right: parent.right
             anchors.rightMargin: EaStyle.Sizes.fontPixelSize * 0.75
             anchors.verticalCenter: parent.verticalCenter

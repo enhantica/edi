@@ -500,15 +500,14 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
         }
     });
     connect(fit_, &FitViewModel::outOfDateChanged, this, [this] { evolution_->setOutOfDate(fit_->outOfDate()); });
-    // A single fit on a scan dataset makes its result the template, and that dataset the template dataset
-    // (`_sequential_fit.template_file`; edi ADR-0017 §19): the shown state is the template from now on. The
-    // designation before it is kept for the fit's Undo.
+    // A single fit updates the seed values without moving the start of the scan (edi ADR-0017 §19).
     connect(fit_, &FitViewModel::runningChanged, this, [this] {
         // A series of joint fits has no template file (crysta refuses one), so a point fit never names one.
         if (scan_ && fit_->running() && !fit_->scanning() && !scan_session_->datasets().joint()) {
             fit_template_before_ = TemplateState{scanTemplateOrModel().sequential_fit.template_file, scan_template_, std::nullopt,
                                                  false, {}, {}, {}};
             fit_template_before_->run_file_known = scan_session_->runFile(*project_, fit_template_before_->run_file);
+            fit_template_before_->run = scan_session_->run();
             if (projected_dataset_ >= 0) {
                 const std::string& file = scan_session_->datasets().files[static_cast<std::size_t>(projected_dataset_)];
                 fit_template_before_->pairs_file = file;
@@ -528,12 +527,18 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
         }
         fit_template_undo_ = std::move(fit_template_before_);
         fit_template_before_.reset();
-        scan_template_.reset();
-        project_->sequential_fit.template_file =
-            scan_session_->datasets().files[static_cast<std::size_t>(projected_dataset_)];
-        // The fit's correlations are this dataset's now, shown and saved as its own; the other datasets keep theirs,
-        // shared from the record as it was, and rows read with one keep their ids (ADR-0034 I7).
-        const std::string& file = project_->sequential_fit.template_file;
+        const std::string& file = scan_session_->datasets().files[static_cast<std::size_t>(projected_dataset_)];
+        project_->sequential_fit.template_file = fit_template_undo_->template_file;
+        // The fit used the shown file. Keep the start file's measured pattern when saving the new seed.
+        if (fit_template_undo_->stash && projected_dataset_ != templateIndex()) {
+            const auto& base = fit_template_undo_->stash->experiment();
+            scan_template_ = *project_;
+            scan_template_->experiment().data = base.data;
+            scan_template_->experiment().calculation_only = base.calculation_only;
+        } else {
+            scan_template_.reset();
+        }
+        // Keep the new correlations under the file the fit actually measured.
         std::vector<edi::FitParameterCorrelation> rows;
         for (const auto& row : project_->fit_result.correlations) {
             if (row->file_path.empty()) {
@@ -544,15 +549,18 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
         project_->fit_result.scan_results = fit_template_undo_->results;
         project_->fit_result.scan_results.erase(file);
         edi::hold_template_rows(project_->fit_result, rows, fit_template_undo_->rows, file);
-        syncCorrelations();
-        // The last run is this fit now: a reopened project shows its record, not the scan's summary.
+        if (scan_template_)
+            scan_template_->fit_result = project_->fit_result;
+        ScanSession::Run run = scan_session_->run();
+        run.last_single = true;
+        run.single_file = file;
         if (scanProcessed()) {
-            ScanSession::Run run = scan_session_->run();
-            run.last_single = true;
-            if (const QString refusal = scan_session_->writeRun(*project_, run); !refusal.isEmpty()) {
+            if (const QString refusal = scan_session_->writeRun(*project_, run); !refusal.isEmpty())
                 setLastError(refusal);
-            }
+        } else {
+            scan_session_->rememberRun(std::move(run));
         }
+        syncCorrelations();
         publishTemplate();
     });
     connect(fit_, &FitViewModel::canUndoChanged, this, [this] { syncUndo(); });
@@ -2362,8 +2370,7 @@ bool ProjectViewModel::useAsTemplate(int dataset) {
     auto before = std::make_shared<const edi::Project>(stashed ? *scan_template_ : *project_);
     edi::Project next(*before);
     if (stashed && projected_dataset_ == dataset && view_applied_ == view_request_) {
-        // The chosen dataset is shown: it becomes the template as shown, its values and its data, as a single fit of a
-        // shown dataset makes it (fit_template_undo_).
+        // The chosen dataset is shown: its values and data become the scan template.
         next = *project_;
         next.sequential_fit.template_file = file;
     } else {
@@ -6260,8 +6267,11 @@ ExperimentListModel::Dataset ProjectViewModel::datasetRow(int index) const {
                               QString::fromStdString(edi::shown_text(
                                   "fit_result.reduced_chi_square", results[static_cast<std::size_t>(index)].reduced_chi_square));
     }
-    // A single fit on the template dataset with no scan row gives it that fit's outcome.
-    if (dataset.outcome.isEmpty() && dataset.is_template && scanTemplateOrModel().fit_result.held()) {
+    // Older projects stored a single fit on their start file without naming it in the run record.
+    const std::string& fitted_file = scan_session_->run().single_file;
+    if (scanTemplateOrModel().fit_result.held() &&
+        (fitted_file.empty() ? dataset.outcome.isEmpty() && dataset.is_template
+                             : files[static_cast<std::size_t>(index)] == fitted_file)) {
         dataset.outcome = recorded_outcome(scanTemplateOrModel().fit_result);
     }
     if (const std::vector<std::string>* values = scan_session_->extracted(index)) {
@@ -6336,9 +6346,17 @@ void ProjectViewModel::syncExperimentGroups() {
         groups_.clear();
         ExperimentViewModel* experiment = experiment_models_.value(0);
         const int count = static_cast<int>(scan_session_->datasets().files.size());
+        QString group_mode = QString::fromStdString(edi::effective_fitting_mode(*project_));
+        // Single fits only the selected dataset. The chip describes how the group fits together.
+        if (group_mode == QStringLiteral("single")) {
+            if (group_list_->count() == 1 && group_list_->text(0, QStringLiteral("datasetCount")).toInt() == count)
+                group_mode = group_list_->text(0, QStringLiteral("fittingMode"));
+            if (group_mode.isEmpty() || group_mode == QStringLiteral("single"))
+                group_mode = series() ? QStringLiteral("joint") : QStringLiteral("sequential");
+        }
         rows.append({series() ? seriesName() : experiment != nullptr ? experiment->name() : QString(), experiment,
                      experiment != nullptr ? experiment->fitOutcome() : QString(), count, type_tags(experiment), 0, {},
-                     QString::fromStdString(edi::effective_fitting_mode(scanTemplateOrModel())), 0, scanFittedCount(count)});
+                     group_mode, 0, scanFittedCount(count)});
         current_group_ = 0;
         dataset_list_->setColumns(scan_columns_);
         if (!dataset_list_->showsDatasets(experiment, count)) {
@@ -9336,6 +9354,7 @@ void ProjectViewModel::undo() {
                 stash->report_files = project_->report_files;
             }
             scan_template_ = std::move(fit_template_undo_->stash);
+            scan_session_->rememberRun(std::move(fit_template_undo_->run));
             syncCorrelations();
             fit_template_undo_.reset();
             publishTemplate();
@@ -9648,14 +9667,16 @@ QString ProjectViewModel::stageScan(const QString& directory, const edi::Project
         return {};
     }
     settleHeld();
-    // A processed scan's results are part of what a save writes: written into a staged save's folder before it is
-    // published, so taking the save afterwards writes nothing.
-    if (scanProcessed() && !scan_session_->run().identity.empty()) {
+    // Save the run record with its result, including a single dataset fit before any scan ran.
+    ScanSession::Run run = scan_session_->run();
+    if (!run.single_file.empty() && run.identity.empty())
+        run.identity = templateIdentityOf(staged);
+    if ((scanProcessed() || !run.single_file.empty()) && !run.identity.empty()) {
         edi::Project shown = *project_;
         shown.path = directory.toStdString();
         shown.metadata.path = shown.path;
         shown.scan_data_root.clear();
-        if (const QString refusal = scan_session_->writeRun(shown, scan_session_->run()); !refusal.isEmpty()) {
+        if (const QString refusal = scan_session_->writeRun(shown, run); !refusal.isEmpty()) {
             return refusal;
         }
         scan.wroteRun = true;
@@ -9705,7 +9726,13 @@ void ProjectViewModel::takeStaged(const QString& directory, const edi::Project& 
     // A shown dataset is the template with that dataset's values over it, as a view builds it: built again over the
     // template the save adopted.
     if (scan_template_ && scan.shown && !project_->experiments.empty()) {
-        if (const auto& shown_data = project_->experiment().data; shown_data) {
+        const bool shown_single_fit = current_dataset_ >= 0 && current_dataset_ == projected_dataset_ && scan.listing &&
+                                      scan.listing->place(scan_session_->run().single_file) == current_dataset_;
+        if (shown_single_fit) {
+            // A single fit's start values belong to the shown fit. A scan-row projection would erase them.
+            edi::adopt_values(*project_, staged);
+            project_->refresh_calculated_pattern(edi::DueEstimates::Defer);
+        } else if (const auto& shown_data = project_->experiment().data; shown_data) {
             edi::Edit::scan_view(*project_, project_->experiment(), std::move(*scan.shown), *shown_data,
                                  std::move(scan.shownIntensities))();
             project_->refresh_calculated_pattern(edi::DueEstimates::Defer);

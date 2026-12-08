@@ -35,8 +35,7 @@ SideBarGroup {
     // A scan or a series is one experiment; its datasets are listed in the Datasets group.
     readonly property bool scan: project !== null && project.scan
     readonly property bool series: project !== null && project.series
-    // The Fitted column: its header or its widest mark, a half circle and "fitted/total" for the most datasets.
-    readonly property real fitColumnWidth: Math.ceil(Math.max(fitTitle.advanceWidth, EaStyle.Sizes.fontPixelSize * 1.15 + EaStyle.Sizes.fontPixelSize * 0.5 + progressMetrics.advanceWidth)) + AppSizes.tableCellMargin * 2
+    readonly property real fitColumnWidth: Math.ceil(fitTitle.advanceWidth) + AppSizes.tableCellMargin * 2
 
     objectName: "group.experiments"
     title: qsTr("Experiments (%1)").arg(project ? project.experimentGroups.count : 0)
@@ -50,13 +49,6 @@ SideBarGroup {
         font.family: EaStyle.Fonts.fontFamily
         font.pixelSize: EaStyle.Sizes.fontPixelSize
         text: qsTr("Fitted")
-    }
-    TextMetrics {
-        id: progressMetrics
-        font.family: EaStyle.Fonts.fontFamily
-        font.pixelSize: EaStyle.Sizes.fontPixelSize
-        readonly property int most: group.project ? Math.max(group.project.experiments.count, group.project.datasets.count) : 0
-        text: most > 1 ? `${most}/${most}` : ""
     }
 
     Column {
@@ -170,7 +162,6 @@ SideBarGroup {
                 required property string fitOutcome
                 required property int datasetCount
                 required property var typeTags
-                required property int colorIndex
                 required property string resolution
                 required property var datasetsTag
                 required property int firstDataset
@@ -184,19 +175,27 @@ SideBarGroup {
                     marksCurrentRow: true
                     text: row.index + 1
                 }
-                // One dataset: its colour; several: grey, each dataset keeping its own in the Datasets group.
                 IconCell {
                     horizontalAlignment: Text.AlignHCenter
                     objectName: `experiments.color.${row.index}`
                     icon: "ed:experiment"
-                    iconColor: row.datasetCount === 1 ? AppColors.experiment(row.colorIndex) : EaStyle.Colors.themeForegroundDisabled
-                    toolTip: qsTr("Measured pattern color")
+                    iconColor: String(AppColors.experimentGroupIcon)
+                    toolTip: qsTr("Experiment")
                 }
                 // Fitted: a status, never a control. One dataset, or all or none of several fitted: the round mark its
                 // datasets show. Some of several: a half circle and "fitted/total" (the owner, 2026-12-08).
                 IconCell {
                     objectName: `experiments.fit.${row.index}`
-                    segments: FitOutcomes.experimentMark(row.fittedCount, row.datasetCount)
+                    segments: {
+                        const marks = FitOutcomes.experimentMark(row.fittedCount, row.datasetCount);
+                        return partial && countMetrics.advanceWidth + EaStyle.Sizes.mediumIconPixelSize + EaStyle.Sizes.fontPixelSize * 0.5 > width - 2 * AppSizes.tableCellMargin ? marks.slice(0, 1) : marks;
+                    }
+                    TextMetrics {
+                        id: countMetrics
+                        font.family: EaStyle.Fonts.fontFamily
+                        font.pixelSize: EaStyle.Sizes.fontPixelSize
+                        text: `${row.fittedCount}/${row.datasetCount}`
+                    }
                     readonly property bool partial: row.fittedCount > 0 && row.fittedCount < row.datasetCount
                     copyText: partial ? `${row.fittedCount}/${row.datasetCount}` : FitOutcomes.word(row.fitOutcome)
                     toolTip: row.loadsData ? qsTr("Load data to include this experiment in the fit") : partial ? qsTr("%1 of %2 datasets fitted").arg(row.fittedCount).arg(row.datasetCount) : FitOutcomes.word(row.fitOutcome)
@@ -385,7 +384,7 @@ SideBarGroup {
             text: qsTr("From file… (resolution files come in a later version)")
         }
     }
-    function openDataMenu(experiment, anchor, replacing) {
+    function openDataMenu(experiment: ExperimentViewModel, anchor: Item, replacing: bool): void {
         dataMenu.target = experiment;
         dataMenu.replacing = replacing;
         dataMenu.popup(anchor, 0, anchor.height);

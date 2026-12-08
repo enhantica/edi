@@ -13,11 +13,14 @@ import EasyApplication.Gui.Style as EaStyle
 // experiment the last fit did not take part in (an empty key) is "Not fitted": a hollow circle in the minor colour,
 // drawn rather than taken from the icon font, whose solid face has no hollow circle (`ring`).
 QtObject {
+    readonly property real markDiameter: Math.round(EaStyle.Sizes.mediumIconPixelSize * 0.8)
+
     function datasetMark(fitted: bool): var {
         return {
             "icon": fitted ? icon("success") : "",
             "color": fitted ? color("success") : EaStyle.Colors.themeForegroundDisabled,
             "ring": !fitted,
+            "fitMark": fitted ? "fitted" : "empty",
             "slot": true
         };
     }
@@ -25,19 +28,14 @@ QtObject {
     function experimentMark(fitted: int, total: int): var {
         if (fitted <= 0 || total <= 0)
             return [datasetMark(false)];
-        const green = color("success");
         if (fitted >= total)
-            return [
-                {
-                    "icon": "fa-solid:check",
-                    "color": green,
-                    "slot": true
-                }
-            ];
+            return [datasetMark(true)];
+        const green = color("success");
         return [
             {
                 "icon": "fa-solid:adjust",
                 "color": green,
+                "fitMark": "partial",
                 "slot": true
             },
             {

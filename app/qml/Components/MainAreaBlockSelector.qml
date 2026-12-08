@@ -29,6 +29,7 @@ Item {
     signal datasetActivated(int index)
     readonly property bool showsDatasets: blockKind === "experiment" && datasets !== null && datasets.count > 1
     readonly property alias popup: selector.popup
+    readonly property alias datasetPopup: datasetSelector.popup
     property alias blockIndex: selector.blockIndex
     property alias outcomeRole: selector.outcomeRole
     property alias currentOutcome: selector.currentOutcome
@@ -104,7 +105,7 @@ Item {
         project: placement.project
         backgroundColor: EaStyle.Colors.chartBackground
         blocks: placement.showsDatasets ? placement.datasets : null
-        blocksTextRole: "label"
+        blocksTextRole: "name"
         blockKind: "dataset"
         outcomeRole: "fitOutcome"
         currentOutcome: Session.project && Session.project.currentExperiment ? Session.project.currentExperiment.fitOutcome : ""
