@@ -2420,6 +2420,12 @@ jobs:
         run: >-
           pixi run --skip-deps wasm-check "$RUNNER_TEMP/edi-webapp-checks/first-click" tests/system/manual/e04_t11_browser.mjs
           --project-open-click-only
+      # The browser's kept data cache: its page code over the pinned WasmFS, the origin private file system,
+      # IndexedDB and Web Locks.
+      - name: Check the browser's kept data cache
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
+        timeout-minutes: 10
+        run: pixi run --skip-deps bash tools/ci/web-data-cache-check.sh
       # Each phase uses the same kit and source pin. The timing step runs only the short NCAF pair.
       - name: Check the parallel engine in the browser
         timeout-minutes: 20

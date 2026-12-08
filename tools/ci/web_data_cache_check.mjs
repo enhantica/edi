@@ -1,75 +1,62 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// The browser's persistent data cache (app/src/web_data_cache.cpp, edi ADR-0130) in a real headless Chrome: its
-// page code, taken from the C++ source, over the origin private file system, IndexedDB and Web Locks, with a small
-// memory file system standing in for Emscripten's. Each tab is a page; a reload is a new page.
+// The browser's persistent data cache (app/src/web_data_cache.cpp, edi ADR-0130) in a real headless Chrome. Its page
+// code, taken from the C++ source, is compiled with the pinned Emscripten and the app's file system flags (WasmFS), so
+// it runs over the real memory file system, the origin private file system, IndexedDB and Web Locks. Each tab is a
+// page; a reload is a new page.
 //
-//   node tools/ci/web_data_cache_check.mjs <chrome-headless-shell>
+//   node tools/ci/web_data_cache_check.mjs <chrome-headless-shell>     (em++ on PATH, or EMXX naming it)
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const chrome = process.argv[2];
 if (!chrome) throw new Error('usage: web_data_cache_check.mjs <chrome-headless-shell>');
 
-// The page code exactly as the app ships it.
+// The page code exactly as the app ships it, with a small C++ host around it.
 const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../app/src/web_data_cache.cpp'), 'utf8');
-const start = source.indexOf('EM_JS(void, edi_data_cache_run,');
-const body = source.slice(source.indexOf('{', start) + 1, source.lastIndexOf('});', source.indexOf('// clang-format on')));
+const from = source.indexOf('EM_JS_DEPS(edi_web_data_cache');
+const to = source.indexOf('// clang-format on');
+if (from < 0 || to < from) throw new Error('the page code was not found in web_data_cache.cpp');
+const build = mkdtempSync(join(tmpdir(), 'edi-cache-build-'));
+writeFileSync(join(build, 'host.cpp'), `#include <emscripten.h>
+#include <cstdlib>
+${source.slice(from, to)}
+// clang-format on
+EM_JS(void, edi_host_answer, (int job, const char* json), { globalThis.ediAnswer(job, UTF8ToString(json)); });
+extern "C" EMSCRIPTEN_KEEPALIVE void edi_data_cache_answered(int job, char* json) { edi_host_answer(job, json); std::free(json); }
+extern "C" EMSCRIPTEN_KEEPALIVE void edi_host_run(int job, const char* op, const char* args) { edi_data_cache_run(job, op, args); }
+int main() { return 0; }
+`);
+// The app's file system flags (app/CMakeLists.txt): WasmFS, with the JavaScript FS kept.
+execFileSync(process.env.EMXX || 'em++', [join(build, 'host.cpp'), '-O1', '-sWASMFS', '-sFORCE_FILESYSTEM', '-sEXIT_RUNTIME=0',
+  '-sALLOW_MEMORY_GROWTH', '-sEXPORTED_RUNTIME_METHODS=ccall', '-o', join(build, 'host.js')], { stdio: 'inherit' });
+const hostJs = readFileSync(join(build, 'host.js'));
+const hostWasm = readFileSync(join(build, 'host.wasm'));
+
 const page = `<!doctype html><script>
-const files = new Map(), dirs = new Set(['/']);
-globalThis.FS = {
-  mkdir(p) { dirs.add(p); },
-  mkdirTree(p) { let at = ''; for (const part of p.split('/').filter(Boolean)) { at += '/' + part; dirs.add(at); } },
-  readdir(p) {
-    if (!dirs.has(p)) throw new Error('ENOENT ' + p);
-    const out = new Set(['.', '..']);
-    for (const k of [...files.keys(), ...dirs]) if (k.startsWith(p + '/') && !k.slice(p.length + 1).includes('/')) out.add(k.slice(p.length + 1));
-    return [...out];
-  },
-  stat(p) {
-    if (files.has(p)) return { mode: 0o100644, size: files.get(p).length };
-    if (dirs.has(p)) return { mode: 0o040755, size: 0 };
-    throw new Error('ENOENT ' + p);
-  },
-  isFile: m => (m & 0o170000) === 0o100000,
-  isDir: m => (m & 0o170000) === 0o040000,
-  readFile(p) { if (!files.has(p)) throw new Error('ENOENT ' + p); return files.get(p).slice(); },
-  writeFile(p, b) { files.set(p, new Uint8Array(b)); },
-  rename(a, b) {
-    if (files.has(a)) { files.set(b, files.get(a)); files.delete(a); return; }
-    if (!dirs.has(a) || dirs.has(b)) throw new Error('rename ' + a + ' ' + b);
-    for (const k of [...files.keys()]) if (k.startsWith(a + '/')) { files.set(b + k.slice(a.length), files.get(k)); files.delete(k); }
-    for (const d of [...dirs]) if (d === a || d.startsWith(a + '/')) { dirs.delete(d); dirs.add(b + d.slice(a.length)); }
-  },
-  unlink(p) { files.delete(p); },
-  rmdir(p) { dirs.delete(p); },
-};
-globalThis.UTF8ToString = s => s;
-globalThis.stringToNewUTF8 = s => s;
 const waiting = new Map();
 let next = 0;
-globalThis.Module = { _edi_data_cache_answered(job, json) { const r = waiting.get(job); waiting.delete(job); r(JSON.parse(json)); } };
-function edi_data_cache_run(job, op_utf8, args_utf8) {${body}}
-globalThis.call = (op, args) => new Promise(resolve => { const job = ++next; waiting.set(job, resolve); edi_data_cache_run(job, op, JSON.stringify(args)); });
-globalThis.put = (p, text) => { FS.mkdirTree(p.slice(0, p.lastIndexOf('/'))); files.set(p, new TextEncoder().encode(text)); };
-globalThis.text = p => files.has(p) ? new TextDecoder().decode(files.get(p)) : null;
-globalThis.has = p => files.has(p) || dirs.has(p);
-globalThis.record = digest => indexedDB.databases().then(() => new Promise((resolve, reject) => {
-  const r = indexedDB.open('edi-cache', 1);
-  r.onupgradeneeded = () => { r.result.createObjectStore('entries', { keyPath: 'digest' }); r.result.createObjectStore('holds', { keyPath: 'tab' }); r.result.createObjectStore('meta', { keyPath: 'key' }); };
-  r.onsuccess = () => { const g = r.result.transaction('entries').objectStore('entries').get(digest); g.onsuccess = () => { resolve(g.result || null); r.result.close(); }; g.onerror = () => reject(g.error); };
-  r.onerror = () => reject(r.error);
-}));
-globalThis.store = (name, mode, act) => new Promise((resolve, reject) => {
-  const r = indexedDB.open('edi-cache', 1);
-  r.onsuccess = () => { const t = r.result.transaction(name, mode); let v; Promise.resolve(act(t.objectStore(name))).then(x => { v = x; }); t.oncomplete = () => { resolve(v); r.result.close(); }; t.onerror = () => reject(t.error); };
-  r.onerror = () => reject(r.error);
+globalThis.ediAnswer = (job, json) => { const r = waiting.get(job); waiting.delete(job); r(JSON.parse(json)); };
+globalThis.ready = new Promise(resolve => { globalThis.Module = { onRuntimeInitialized: resolve }; });
+globalThis.call = (op, args) => new Promise(resolve => { const job = ++next; waiting.set(job, resolve); Module.ccall('edi_host_run', null, ['number', 'string', 'string'], [job, op, JSON.stringify(args)]); });
+globalThis.put = (p, text) => { FS.mkdirTree(p.slice(0, p.lastIndexOf('/'))); FS.writeFile(p, text); };
+globalThis.has = p => { try { FS.stat(p); return true; } catch (e) { return false; } };
+globalThis.text = p => { try { return (FS.stat(p).mode & 0o170000) === 0o100000 ? new TextDecoder().decode(FS.readFile(p)) : null; } catch (e) { return null; } };
+const openDb = () => new Promise((resolve, reject) => {
+  const r = indexedDB.open('edi-cache', 2);
+  r.onupgradeneeded = () => { for (const [n, k] of [['entries', 'digest'], ['holds', 'tab'], ['meta', 'key'], ['garbage', 'folder']]) if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n, { keyPath: k }); };
+  r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error);
 });
+globalThis.store = (name, mode, act) => openDb().then(db => new Promise((resolve, reject) => {
+  const t = db.transaction(name, mode); let v; Promise.resolve(act(t.objectStore(name))).then(x => { v = x; });
+  t.oncomplete = () => { resolve(v); db.close(); }; t.onerror = () => reject(t.error);
+}));
+globalThis.record = digest => store('entries', 'readonly', s => new Promise(r => { const g = s.get(digest); g.onsuccess = () => r(g.result || null); }));
 globalThis.folders = async () => { const root = await navigator.storage.getDirectory(); const c = await root.getDirectoryHandle('edi-cache', { create: true }); return c.getDirectoryHandle('files', { create: true }); };
 globalThis.folderNames = async () => { const out = []; for await (const [name] of (await folders()).entries()) out.push(name); return out.sort(); };
 globalThis.writeOpfs = async (folder, file, text) => {
@@ -78,11 +65,14 @@ globalThis.writeOpfs = async (folder, file, text) => {
 };
 globalThis.sha = async text => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))).map(b => b.toString(16).padStart(2, '0')).join('');
 globalThis.owned = async () => { await call('hold', { digests: [] }); await ediDataCache.own(); return ediDataCache.lock; };
-</script>`;
+globalThis.gate = () => { let open; const p = new Promise(r => { open = r; }); return { p, open }; };
+</script><script src="host.js"></script>`;
 
 const server = createServer((request, response) => {
+  if (request.url.startsWith('/host.js')) { response.writeHead(200, { 'Content-Type': 'text/javascript' }); response.end(hostJs); return; }
+  if (request.url.startsWith('/host.wasm')) { response.writeHead(200, { 'Content-Type': 'application/wasm' }); response.end(hostWasm); return; }
   response.writeHead(200, { 'Content-Type': 'text/html' });
-  response.end(page);
+  response.end(request.url.startsWith('/away') ? '<!doctype html><p>away</p>' : page);
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const url = `http://127.0.0.1:${server.address().port}/`;
@@ -117,20 +107,22 @@ const send = (method, params = {}, sessionId) => new Promise((resolve, reject) =
   socket.send(JSON.stringify({ id: n, method, params, sessionId }));
 });
 
-async function open() {
-  const { targetId } = await send('Target.createTarget', { url });
-  const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
-  const tab = { targetId, sessionId };
-  for (let i = 0; i < 100; ++i) {
-    if (await ev(tab, `return typeof call === 'function'`).catch(() => false)) return tab;
-    await new Promise(r => setTimeout(r, 50));
-  }
-  throw new Error('the page did not load');
-}
 async function ev(tab, code) {
   const result = await send('Runtime.evaluate', { expression: `(async () => { ${code} })()`, awaitPromise: true, returnByValue: true }, tab.sessionId);
   if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
   return result.result.value;
+}
+async function loaded(tab) {
+  for (let i = 0; i < 200; ++i) {
+    if (await ev(tab, `if (typeof ready === 'undefined') return false; await ready; return true;`).catch(() => false)) return tab;
+    await new Promise(r => setTimeout(r, 50));
+  }
+  throw new Error('the page did not load');
+}
+async function open() {
+  const { targetId } = await send('Target.createTarget', { url });
+  const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
+  return loaded({ targetId, sessionId });
 }
 const close = tab => send('Target.closeTarget', { targetId: tab.targetId });
 const digestOf = text => createHash('sha256').update(text).digest('hex');
@@ -140,50 +132,77 @@ async function check(name, run) {
   passed.push(name);
   console.log(`ok - ${name}`);
 }
+// Waits in the page until no tab lock but this page's own is held (a closed tab's locks go shortly after it).
+const othersGone = `for (let i = 0; i < 100; ++i) {
+    if (!(await navigator.locks.query()).held.some(l => l.name.startsWith('edi-tab:') && l.name !== ediDataCache.lock)) break;
+    await new Promise(r => setTimeout(r, 50)); }`;
+const waitStage = lock => `for (let i = 0; i < 200; ++i) { if ((await folderNames()).some(n => n.startsWith(${JSON.stringify(lock)} + '-'))) break; await new Promise(r => setTimeout(r, 25)); }`;
 
+// Expected bytes and digests come from literals here and Node's own SHA-256, never from the code under check.
 const X = 'series bytes '.repeat(100), T = 'block table of X', Y = 'other series '.repeat(90);
-const D1 = digestOf(X), D2 = digestOf(Y), D3 = digestOf('folder ledger'), D4 = digestOf('four');
+const D1 = digestOf(X), TB = digestOf(T), D2 = digestOf(Y), D4 = digestOf('four');
+const LIST = `m1.xye\t${digestOf('one')}\nm2.xye\t${digestOf('two')}\n`, D3 = digestOf(LIST);
+const E1 = `{ digest: '${D1}', names: ['a.h5'], blocks: '${TB}' }`, E2 = `{ digest: '${D2}', names: ['c.h5'] }`;
+const E3 = `{ digest: '${D3}', names: [], folder: true }`, E4 = `{ digest: '${D4}', names: ['d.h5'] }`;
 const bound = 50e6;
 
 try {
+  await check('the page runs on the pinned WasmFS file system, which has no legacy isFile or isDir', async () => {
+    const a = await open();
+    assert.deepEqual(await ev(a, `return [typeof FS.stat, typeof FS.isFile, typeof FS.isDir];`), ['function', 'undefined', 'undefined']);
+    await close(a);
+  });
+
   await check('a reload restores a file and its block table, never a sparse copy', async () => {
     const a = await open();
     const answer = await ev(a, `await owned();
       put('/c/data/${D1}/a.h5', ${JSON.stringify(X)}); put('/c/data/${D1}/a.h5.blocks', ${JSON.stringify(T)});
       put('/c/data/${D1}/.blocks-a.h5', 'sparse'); put('/c/data/${D2}/c.h5', ${JSON.stringify(Y)});
       await call('hold', { digests: ['${D1}', '${D2}'] });
-      return call('publish', { root: '/c', digests: ['${D1}', '${D2}'] });`);
+      return call('publish', { root: '/c', entries: [${E1}, ${E2}] });`);
     assert.deepEqual(answer.sessionOnly, []);
     await close(a);
     const b = await open();
     const got = await ev(b, `await owned(); await call('hold', { digests: ['${D1}'] });
-      const r = await call('restore', { root: '/c', wanted: [{ digest: '${D1}', names: ['a.h5'] }], bound: ${bound} });
-      return { r, file: text('/c/data/${D1}/a.h5'), table: text('/c/data/${D1}/a.h5.blocks'), sparse: has('/c/data/${D1}/.blocks-a.h5') };`);
+      const r = await call('restore', { root: '/c', wanted: [${E1}], bound: ${bound} });
+      return { r, file: text('/c/data/${D1}/a.h5'), table: text('/c/data/${D1}/a.h5.blocks'), sparse: has('/c/data/${D1}/.blocks-a.h5'),
+               files: (await record('${D1}')).files.map(f => f.name).sort() };`);
     assert.deepEqual(got.r.restored, [D1]);
     assert.equal(got.file, X);
     assert.equal(got.table, T);
     assert.equal(got.sparse, false);
+    assert.deepEqual(got.files, ['a.h5', 'a.h5.blocks']);
     await close(b);
   });
 
-  await check('two links to the same bytes under different names each get their own file, both reserved', async () => {
+  await check('a file whose bytes do not hash to its link is not kept', async () => {
+    const a = await open();
+    const got = await ev(a, `await owned(); put('/c/data/${D4}/d.h5', 'fours'); await call('hold', { digests: ['${D4}'] });
+      const r = await call('publish', { root: '/c', entries: [${E4}] }); return { r, rec: await record('${D4}') };`);
+    assert.equal(got.rec, null);
+    await close(a);
+  });
+
+  await check('two links to the same bytes under different names each get their own file, charged while in memory', async () => {
     const c = await open();
     const got = await ev(c, `await owned(); await call('hold', { digests: ['${D1}'] });
-      const r = await call('restore', { root: '/c', wanted: [{ digest: '${D1}', names: ['a.h5'] }, { digest: '${D1}', names: ['b.h5'] }], bound: ${bound} });
+      const r = await call('restore', { root: '/c', wanted: [${E1}, { digest: '${D1}', names: ['b.h5'], blocks: '${TB}' }], bound: ${bound} });
       return { r, a: text('/c/data/${D1}/a.h5'), b: text('/c/data/${D1}/b.h5'), bt: text('/c/data/${D1}/b.h5.blocks'), reserved: ediDataCache.reserved };`);
     assert.equal(got.a, X);
     assert.equal(got.b, X);
     assert.equal(got.bt, T);
     assert.equal(got.reserved, 2 * (X.length + T.length));
-    // Released when no project of the tab holds it any more.
-    assert.equal(await ev(c, `await call('hold', { digests: [] }); return ediDataCache.reserved;`), 0);
+    // Still in memory: still charged, held or not.
+    assert.equal(await ev(c, `await call('hold', { digests: [] }); return ediDataCache.reserved;`), 2 * (X.length + T.length));
+    // Gone from memory (the memory cache's upkeep): no longer charged.
+    assert.equal(await ev(c, `ediDataCache.removeMemory('/c/data/${D1}'); await call('hold', { digests: [] }); return ediDataCache.reserved;`), 0);
     await close(c);
   });
 
   await check('two restores that fit alone but not together: the first to reserve restores, the other is refused', async () => {
     const d = await open();
     const got = await ev(d, `await owned(); await call('hold', { digests: ['${D1}', '${D2}'] });
-      return call('restore', { root: '/c', wanted: [{ digest: '${D1}', names: ['a.h5'] }, { digest: '${D2}', names: ['c.h5'] }], bound: ${X.length + T.length + 10} });`);
+      return call('restore', { root: '/c', wanted: [${E1}, ${E2}], bound: ${2 * X.length + T.length + 10} });`);
     assert.equal(got.restored.length, 1);
     assert.equal(got.tooLarge.length, 1);
     await close(d);
@@ -194,7 +213,7 @@ try {
     const got = await ev(e, `await owned(); await call('hold', { digests: ['${D2}'] });
       const before = await record('${D2}');
       await writeOpfs(before.folder, 'f0', ${JSON.stringify('X' + Y.slice(1))});
-      const r = await call('restore', { root: '/c', wanted: [{ digest: '${D2}', names: ['c.h5'] }], bound: ${bound} });
+      const r = await call('restore', { root: '/c', wanted: [${E2}], bound: ${bound} });
       return { r, present: has('/c/data/${D2}'), after: await record('${D2}'), folders: await folderNames(), folder: before.folder };`);
     assert.deepEqual(got.r.damaged, [D2]);
     assert.equal(got.present, false);
@@ -203,27 +222,76 @@ try {
     await close(e);
   });
 
-  await check('a linked folder comes back with every member and its list, or none of it', async () => {
+  await check('a kept file grown past its recorded size is refused before it is read', async () => {
+    const e = await open();
+    const got = await ev(e, `await owned(); put('/c/data/${D4}/d.h5', 'four'); await call('hold', { digests: ['${D4}'] });
+      await call('publish', { root: '/c', entries: [${E4}] });
+      ediDataCache.removeMemory('/c/data/${D4}');
+      const rec = await record('${D4}');
+      await writeOpfs(rec.folder, 'f0', 'four'.repeat(250000));
+      let reads = 0; const buffer = File.prototype.arrayBuffer; File.prototype.arrayBuffer = function () { ++reads; return buffer.call(this); };
+      const r = await call('restore', { root: '/c', wanted: [${E4}], bound: 100 });
+      File.prototype.arrayBuffer = buffer;
+      return { r, reads, present: has('/c/data/${D4}'), reserved: ediDataCache.reserved };`);
+    assert.deepEqual(got.r.damaged, [D4]);
+    assert.equal(got.reads, 0);
+    assert.equal(got.present, false);
+    assert.equal(got.reserved, 0);
+    await close(e);
+  });
+
+  await check('a linked folder is kept only with its list, and comes back with every member and its list or none of it', async () => {
     const f = await open();
-    await ev(f, `await owned(); put('/c/data/${D3}/m1.xye', 'one'); put('/c/data/${D3}/m2.xye', 'two'); put('/c/data/${D3}.files', 'list');
-      await call('hold', { digests: ['${D3}'] }); return call('publish', { root: '/c', digests: ['${D3}'] });`);
+    const partial = await ev(f, `await owned(); put('/c/data/${D3}/m1.xye', 'one'); put('/c/data/${D3}/m2.xye', 'two'); put('/c/data/${D3}/stray', 'x');
+      await call('hold', { digests: ['${D3}'] }); await call('publish', { root: '/c', entries: [${E3}] }); return record('${D3}');`);
+    assert.equal(partial, null);
+    const rec = await ev(f, `put('/c/data/${D3}.files', ${JSON.stringify(LIST)}); await call('publish', { root: '/c', entries: [${E3}] });
+      return (await record('${D3}')).files.map(f => f.name).sort();`);
+    assert.deepEqual(rec, ['', 'm1.xye', 'm2.xye']);
     await close(f);
     const g = await open();
     const got = await ev(g, `await owned(); await call('hold', { digests: ['${D3}'] });
-      const r = await call('restore', { root: '/c', wanted: [{ digest: '${D3}', names: [] }], bound: ${bound} });
-      return { r, m1: text('/c/data/${D3}/m1.xye'), m2: text('/c/data/${D3}/m2.xye'), list: text('/c/data/${D3}.files') };`);
+      const r = await call('restore', { root: '/c', wanted: [${E3}], bound: ${bound} });
+      return { r, m1: text('/c/data/${D3}/m1.xye'), m2: text('/c/data/${D3}/m2.xye'), list: text('/c/data/${D3}.files'), stray: has('/c/data/${D3}/stray') };`);
     assert.deepEqual(got.r.restored, [D3]);
-    assert.deepEqual([got.m1, got.m2, got.list], ['one', 'two', 'list']);
+    assert.deepEqual([got.m1, got.m2, got.list, got.stray], ['one', 'two', LIST, false]);
     await close(g);
     const h = await open();
     const none = await ev(h, `await owned(); await call('hold', { digests: ['${D3}'] });
       const rec = await record('${D3}'); const m2 = rec.files.find(f => f.name === 'm2.xye');
       await writeOpfs(rec.folder, m2.file, 'tw0');
-      const r = await call('restore', { root: '/c', wanted: [{ digest: '${D3}', names: [] }], bound: ${bound} });
-      return { r, dir: has('/c/data/${D3}'), m1: has('/c/data/${D3}/m1.xye'), list: has('/c/data/${D3}.files') };`);
+      const r = await call('restore', { root: '/c', wanted: [${E3}], bound: ${bound} });
+      return { r, dir: has('/c/data/${D3}'), list: has('/c/data/${D3}.files'), reserved: ediDataCache.reserved };`);
     assert.deepEqual(none.r.damaged, [D3]);
-    assert.deepEqual([none.dir, none.m1, none.list], [false, false, false]);
+    assert.deepEqual([none.dir, none.list, none.reserved], [false, false, 0]);
     await close(h);
+  });
+
+  await check('a list that cannot follow its folder takes the folder back, and nothing stays charged', async () => {
+    const f = await open();
+    await ev(f, `await owned(); put('/c/data/${D3}/m1.xye', 'one'); put('/c/data/${D3}/m2.xye', 'two'); put('/c/data/${D3}.files', ${JSON.stringify(LIST)});
+      await call('hold', { digests: ['${D3}'] }); return call('publish', { root: '/c', entries: [${E3}] });`);
+    await close(f);
+    const g = await open();
+    const got = await ev(g, `await owned(); await call('hold', { digests: ['${D3}'] });
+      const rename = FS.rename; FS.rename = (a, b) => { if (b.endsWith('.files')) throw new Error('no room'); return rename(a, b); };
+      const r = await call('restore', { root: '/c', wanted: [${E3}], bound: ${bound} }); FS.rename = rename;
+      return { r, dir: has('/c/data/${D3}'), list: has('/c/data/${D3}.files'), reserved: ediDataCache.reserved, left: FS.readdir('/c').filter(n => n.startsWith('.restore')) };`);
+    assert.deepEqual(got.r.restored, []);
+    assert.deepEqual([got.dir, got.list, got.reserved, got.left], [false, false, 0, []]);
+    await close(g);
+  });
+
+  await check('a second name that cannot be added takes back the names added before it', async () => {
+    const g = await open();
+    const got = await ev(g, `await owned(); await call('hold', { digests: ['${D1}'] });
+      put('/c/data/${D1}/a.h5', ${JSON.stringify(X)});
+      const rename = FS.rename; FS.rename = (a, b) => { if (b.endsWith('b.h5.blocks')) throw new Error('no room'); return rename(a, b); };
+      const r = await call('restore', { root: '/c', wanted: [{ digest: '${D1}', names: ['b.h5'], blocks: '${TB}' }], bound: ${bound} }); FS.rename = rename;
+      return { r, a: has('/c/data/${D1}/a.h5'), at: has('/c/data/${D1}/a.h5.blocks'), b: has('/c/data/${D1}/b.h5'), reserved: ediDataCache.reserved };`);
+    assert.deepEqual(got.r.restored, []);
+    assert.deepEqual([got.a, got.at, got.b, got.reserved], [true, false, false, 0]);
+    await close(g);
   });
 
   await check('Clear keeps what another live tab holds; closing that tab releases it', async () => {
@@ -233,12 +301,22 @@ try {
     await ev(other, `await owned(); return call('clear', { keep: [] });`);
     assert.notEqual(await ev(other, `return record('${D1}');`), null);
     await close(holder);
-    // The browser releases a closed tab's locks shortly after it goes; until then its holds stand.
-    assert.equal(await ev(other, `for (let i = 0; i < 100; ++i) {
-        if (!(await navigator.locks.query()).held.some(l => l.name.startsWith('edi-tab:') && l.name !== ediDataCache.lock)) break;
-        await new Promise(r => setTimeout(r, 50)); }
-      await call('clear', { keep: [] }); return record('${D1}');`), null);
+    assert.equal(await ev(other, `${othersGone} await call('clear', { keep: [] }); return record('${D1}');`), null);
     await close(other);
+  });
+
+  await check('a project closed in a tab that stays open no longer keeps its entry from Clear in another tab', async () => {
+    const holder = await open();
+    await ev(holder, `await owned(); put('/c/data/${D2}/c.h5', ${JSON.stringify(Y)}); await call('hold', { digests: ['${D2}'] });
+      return call('publish', { root: '/c', entries: [${E2}] });`);
+    const other = await open();
+    await ev(other, `await owned(); return call('clear', { keep: [] });`);
+    assert.notEqual(await ev(other, `return record('${D2}');`), null);
+    // The project's close publishes the tab's new union of holds, here none.
+    await ev(holder, `return call('hold', { digests: [] });`);
+    assert.equal(await ev(other, `await call('clear', { keep: [] }); return record('${D2}');`), null);
+    await close(other);
+    await close(holder);
   });
 
   await check('eviction removes the least recently used unheld entry and never a held one', async () => {
@@ -246,7 +324,7 @@ try {
     const got = await ev(j, `await owned();
       put('/c/data/${D1}/a.h5', ${JSON.stringify(X)}); put('/c/data/${D2}/c.h5', ${JSON.stringify(Y)});
       await call('hold', { digests: ['${D1}', '${D2}'] });
-      await call('publish', { root: '/c', digests: ['${D1}'] }); await call('publish', { root: '/c', digests: ['${D2}'] });
+      await call('publish', { root: '/c', entries: [${E1}] }); await call('publish', { root: '/c', entries: [${E2}] });
       await call('hold', { digests: ['${D2}'] });
       ediDataCache.limit = ${Y.length + 1};
       await call('evict', {});
@@ -261,9 +339,9 @@ try {
     const blocker = await open();
     await ev(k, `await owned(); put('/c/data/${D1}/a.h5', ${JSON.stringify(X)}); await call('hold', { digests: ['${D1}'] });`);
     const lock = await ev(k, `return ediDataCache.lock;`);
-    await ev(blocker, `globalThis.release = await new Promise(granted => navigator.locks.request('edi-cache', { mode: 'exclusive' }, () => new Promise(r => granted(r))));`);
-    await ev(k, `globalThis.publishing = call('publish', { root: '/c', digests: ['${D1}'] });`);
-    await ev(blocker, `for (let i = 0; i < 200; ++i) { if ((await folderNames()).some(n => n.startsWith('${lock}-'))) break; await new Promise(r => setTimeout(r, 25)); }
+    await ev(blocker, `await owned(); globalThis.release = await new Promise(granted => navigator.locks.request('edi-cache', { mode: 'exclusive' }, () => new Promise(r => granted(r))));`);
+    await ev(k, `globalThis.publishing = call('publish', { root: '/c', entries: [${E1}] });`);
+    await ev(blocker, `${waitStage(lock)}
       await store('meta', 'readwrite', s => { const g = s.get('generation'); g.onsuccess = () => s.put({ key: 'generation', value: (g.result ? g.result.value : 0) + 1 }); });
       release();`);
     const got = await ev(k, `await publishing; return { rec: await record('${D1}'), folders: await folderNames() };`);
@@ -271,6 +349,69 @@ try {
     assert.equal(got.folders.some(n => n.startsWith(`${lock}-`)), false);
     await close(blocker);
     await close(k);
+  });
+
+  await check('a table-only copy that waited cannot replace a whole copy committed meanwhile', async () => {
+    const a = await open();
+    const b = await open();
+    const lock = await ev(a, `return owned();`);
+    await ev(a, `put('/c/data/${D1}/a.h5.blocks', ${JSON.stringify(T)}); await call('hold', { digests: ['${D1}'] });
+      globalThis.g = gate(); const locked = ediDataCache.locked;
+      ediDataCache.locked = (mode, body) => mode === 'exclusive' ? g.p.then(() => locked(mode, body)) : locked(mode, body);
+      globalThis.publishing = call('publish', { root: '/c', entries: [${E1}] });
+      ${waitStage(lock)}`);
+    await ev(b, `await owned(); put('/c/data/${D1}/a.h5', ${JSON.stringify(X)}); put('/c/data/${D1}/a.h5.blocks', ${JSON.stringify(T)});
+      await call('hold', { digests: ['${D1}'] }); return call('publish', { root: '/c', entries: [${E1}] });`);
+    const whole = await ev(b, `return record('${D1}');`);
+    assert.equal(whole.whole, true);
+    const got = await ev(a, `g.open(); await publishing; return { rec: await record('${D1}'), stages: (await folderNames()).filter(n => n.startsWith('${lock}-')) };`);
+    assert.equal(got.rec.folder, whole.folder);
+    assert.equal(got.rec.whole, true);
+    assert.deepEqual(got.stages, []);
+    await close(b);
+    await close(a);
+  });
+
+  await check('a whole copy replaces a table-only one; an old folder that cannot be removed then is swept later', async () => {
+    const v = await open();
+    const got = await ev(v, `await owned(); await call('hold', { digests: ['${D4}'] });
+      await store('entries', 'readwrite', s => s.delete('${D4}'));
+      const table = { digest: '${D4}', names: ['d.h5'], blocks: await sha('table of four') };
+      put('/c/data/${D4}/d.h5.blocks', 'table of four');
+      await call('publish', { root: '/c', entries: [table] });
+      const old = await record('${D4}');
+      put('/c/data/${D4}/d.h5', 'four');
+      const remove = ediDataCache.removeFolder;
+      ediDataCache.removeFolder = name => name === old.folder ? Promise.reject(new Error('busy')) : remove(name);
+      await call('publish', { root: '/c', entries: [table] }); ediDataCache.removeFolder = remove;
+      const now = await record('${D4}'); const kept = (await folderNames()).includes(old.folder);
+      await ediDataCache.locked('exclusive', () => ediDataCache.sweep());
+      return { oldWhole: old.whole, old: old.folder, now: now.folder, whole: now.whole, kept, swept: !(await folderNames()).includes(old.folder) };`);
+    assert.equal(got.oldWhole, false);
+    assert.notEqual(got.now, got.old);
+    assert.equal(got.whole, true);
+    assert.equal(got.kept, true);
+    assert.equal(got.swept, true);
+    await close(v);
+  });
+
+  await check('a commit that fails before it completes keeps the old record and removes the stage', async () => {
+    const u = await open();
+    const got = await ev(u, `const lock = await owned(); await call('hold', { digests: ['${D2}'] });
+      await store('entries', 'readwrite', s => s.delete('${D2}'));
+      const table = { digest: '${D2}', names: ['c.h5'], blocks: await sha('table of Y') };
+      put('/c/data/${D2}/c.h5.blocks', 'table of Y'); await call('publish', { root: '/c', entries: [table] });
+      const old = await record('${D2}');
+      put('/c/data/${D2}/c.h5', ${JSON.stringify(Y)});
+      const tx = ediDataCache.tx;
+      ediDataCache.tx = (stores, mode, body) => mode === 'readwrite' && stores.includes('garbage') && stores.includes('meta') ? tx(stores, mode, async t => { await body(t); throw new Error('quota'); }) : tx(stores, mode, body);
+      const r = await call('publish', { root: '/c', entries: [table] }); ediDataCache.tx = tx;
+      return { r, old: old.folder, rec: await record('${D2}'), stages: (await folderNames()).filter(n => n.startsWith(lock + '-') && n !== old.folder) };`);
+    assert.deepEqual(got.r.sessionOnly, [D2]);
+    assert.equal(got.rec.folder, got.old);
+    assert.equal(got.rec.whole, false);
+    assert.deepEqual(got.stages, []);
+    await close(u);
   });
 
   await check('a stage of a closed tab is swept at the next start; one of a live tab is not', async () => {
@@ -288,7 +429,8 @@ try {
     const o = await open();
     const got = await ev(o, `navigator.storage.estimate = async () => ({ quota: 1000, usage: 999 }); await owned();
       put('/c/data/${D4}/d.h5', 'four'); await call('hold', { digests: ['${D4}'] });
-      const r = await call('publish', { root: '/c', digests: ['${D4}'] });
+      await store('entries', 'readwrite', s => s.delete('${D4}'));
+      const r = await call('publish', { root: '/c', entries: [${E4}] });
       return { r, rec: await record('${D4}'), stages: (await folderNames()).filter(n => n.startsWith(ediDataCache.lock + '-')) };`);
     assert.deepEqual(got.r.sessionOnly, [D4]);
     assert.equal(got.rec, null);
@@ -298,15 +440,15 @@ try {
 
   await check('a record replaced while a restore waits for the lock is the one restored and checked', async () => {
     const p = await open();
-    await ev(p, `await owned(); put('/c/data/${D1}/a.h5', ${JSON.stringify(X)}); await call('hold', { digests: ['${D1}'] }); return call('publish', { root: '/c', digests: ['${D1}'] });`);
-    // The restoring tab owns its epoch and has written its holds before the lock is taken from it.
+    await ev(p, `await owned(); put('/c/data/${D1}/a.h5', ${JSON.stringify(X)}); await call('hold', { digests: ['${D1}'] }); return call('publish', { root: '/c', entries: [${E1}] });`);
     const q = await open();
     await ev(q, `await owned(); await call('hold', { digests: ['${D1}'] });`);
     await ev(p, `globalThis.release = await new Promise(granted => navigator.locks.request('edi-cache', { mode: 'exclusive' }, () => new Promise(r => granted(r))));`);
-    await ev(q, `globalThis.restoring = call('restore', { root: '/c', wanted: [{ digest: '${D1}', names: ['a.h5'] }], bound: ${bound} });`);
+    await ev(q, `globalThis.restoring = call('restore', { root: '/c', wanted: [${E1}], bound: ${bound} });`);
+    // A different record under the same digest stands in for a replacement: the restore must take that one.
     await ev(p, `await writeOpfs('edi-tab:replacer.1-55', 'f0', ${JSON.stringify(Y)});
       const old = await record('${D1}'); const digest = await sha(${JSON.stringify(Y)});
-      await store('entries', 'readwrite', s => s.put({ digest: '${D1}', folder: 'edi-tab:replacer.1-55', generation: old.generation, used: Date.now(),
+      await store('entries', 'readwrite', s => s.put({ digest: '${D1}', folder: 'edi-tab:replacer.1-55', generation: old.generation, used: Date.now(), whole: true,
         files: [{ name: 'a.h5', ledger: false, size: ${Y.length}, sha: digest, file: 'f0' }] }));
       release();`);
     const got = await ev(q, `const r = await restoring; return { r, file: text('/c/data/${D1}/a.h5') };`);
@@ -318,7 +460,7 @@ try {
 
   await check('a frozen tab keeps its holds', async () => {
     const r = await open();
-    await ev(r, `await owned(); put('/c/data/${D2}/c.h5', ${JSON.stringify(Y)}); await call('hold', { digests: ['${D2}'] }); return call('publish', { root: '/c', digests: ['${D2}'] });`);
+    await ev(r, `await owned(); put('/c/data/${D2}/c.h5', ${JSON.stringify(Y)}); await call('hold', { digests: ['${D2}'] }); return call('publish', { root: '/c', entries: [${E2}] });`);
     await send('Page.enable', {}, r.sessionId);
     await send('Page.setWebLifecycleState', { state: 'frozen' }, r.sessionId);
     const s = await open();
@@ -329,53 +471,92 @@ try {
     await close(r);
   });
 
-  await check('a page restored from the back/forward cache takes a new tab lock and rewrites its holds before it acts', async () => {
+  await check('a page shown again from the back/forward cache takes a new tab lock, and work queued before does not act', async () => {
     const t = await open();
-    const got = await ev(t, `const first = await owned(); await call('hold', { digests: ['${D2}'] });
+    const blocker = await open();
+    await ev(t, `await owned(); put('/c/data/${D4}/d.h5', 'four'); await call('hold', { digests: ['${D4}'] }); return call('publish', { root: '/c', entries: [${E4}] });`);
+    await ev(blocker, `globalThis.release = await new Promise(granted => navigator.locks.request('edi-cache', { mode: 'exclusive' }, () => new Promise(r => granted(r))));`);
+    const first = await ev(t, `const first = ediDataCache.lock;
+      globalThis.clearing = call('clear', { keep: [] }); globalThis.unholding = call('hold', { digests: [] });
+      await new Promise(r => setTimeout(r, 100));
       dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
-      const epoch = await ediDataCache.own();
+      return first;`);
+    await ev(blocker, `release();`);
+    const after = await ev(t, `await clearing; await unholding; const epoch = await ediDataCache.own();
       const holds = await store('holds', 'readonly', s => new Promise(r => { const g = s.get(ediDataCache.tab); g.onsuccess = () => r(g.result); }));
-      return { first, second: ediDataCache.lock, epoch, holds };`);
-    assert.notEqual(got.second, got.first);
-    assert.equal(got.epoch, 2);
-    assert.equal(got.holds.lock, got.second);
-    assert.deepEqual(got.holds.digests, [D2]);
+      return { second: ediDataCache.lock, epoch, holds, rec: await record('${D4}') };`);
+    assert.notEqual(after.second, first);
+    assert.equal(after.epoch, 2);
+    assert.equal(after.holds.lock, after.second);
+    // The Clear queued in the first epoch did not run in the second, so the unheld entry is still kept.
+    assert.notEqual(after.rec, null);
+    await close(blocker);
     await close(t);
   });
 
-  await check('a commit that fails before it completes keeps the old record and removes the stage', async () => {
-    const u = await open();
-    const got = await ev(u, `const lock = await owned(); put('/c/data/${D4}/d.h5', 'four'); await call('hold', { digests: ['${D4}'] });
-      const tx = ediDataCache.tx;
-      ediDataCache.tx = (stores, mode, body) => mode === 'readwrite' && stores.length === 2 && stores[1] === 'meta' ? Promise.reject(new Error('quota')) : tx(stores, mode, body);
-      const r = await call('publish', { root: '/c', digests: ['${D4}'] }); ediDataCache.tx = tx;
-      return { r, rec: await record('${D4}'), stages: (await folderNames()).filter(n => n.startsWith(lock + '-')) };`);
-    assert.deepEqual(got.r.sessionOnly, [D4]);
-    assert.equal(got.rec, null);
-    assert.deepEqual(got.stages, []);
-    await close(u);
+  await check('a real history round trip leaves no hold of the old page standing', async () => {
+    const t = await open();
+    const other = await open();
+    const first = await ev(t, `await owned(); await call('hold', { digests: ['${D4}'] }); return ediDataCache.lock;`);
+    await send('Page.enable', {}, t.sessionId);
+    await send('Page.navigate', { url: url + 'away' }, t.sessionId);
+    await new Promise(r => setTimeout(r, 500));
+    const { entries, currentIndex } = await send('Page.getNavigationHistory', {}, t.sessionId);
+    await send('Page.navigateToHistoryEntry', { entryId: entries[currentIndex - 1].id }, t.sessionId);
+    await new Promise(r => setTimeout(r, 300));
+    await loaded(t);
+    const state = await ev(t, `return { kept: !!globalThis.ediDataCache, lock: globalThis.ediDataCache ? ediDataCache.lock : null };`);
+    const held = await ev(other, `await owned(); ${othersGone.replace("l.name !== ediDataCache.lock", `l.name === ${JSON.stringify(first)}`)} return (await navigator.locks.query()).held.map(l => l.name);`);
+    if (state.kept) {
+      assert.notEqual(state.lock, first);
+      console.log('  (shown from the back/forward cache under a new lock)');
+    } else {
+      assert.equal(held.includes(first), false);
+      console.log('  (loaded anew: the old page and its lock are gone)');
+    }
+    await close(other);
+    await close(t);
   });
 
-  await check('an old folder that cannot be removed after the commit stays published and is swept later', async () => {
-    const v = await open();
-    const got = await ev(v, `await owned(); put('/c/data/${D2}/c.h5', ${JSON.stringify(Y + 'more')}); await call('hold', { digests: ['${D2}'] });
-      const old = (await record('${D2}')).folder;
-      const remove = ediDataCache.removeFolder;
-      ediDataCache.removeFolder = name => name === old ? Promise.reject(new Error('busy')) : remove(name);
-      await call('publish', { root: '/c', digests: ['${D2}'] }); ediDataCache.removeFolder = remove;
-      const now = await record('${D2}'); const kept = (await folderNames()).includes(old);
-      await ediDataCache.locked('exclusive', () => ediDataCache.sweep());
-      return { old, now: now.folder, size: now.files[0].size, kept, swept: !(await folderNames()).includes(old) };`);
-    assert.notEqual(got.now, got.old);
-    assert.equal(got.size, Y.length + 4);
-    assert.equal(got.kept, true);
-    assert.equal(got.swept, true);
-    await close(v);
+  await check('a tab lock that cannot be had answers every waiting call, and the page keeps its cache in memory', async () => {
+    const w = await open();
+    const got = await ev(w, `const request = navigator.locks.request.bind(navigator.locks);
+      navigator.locks.request = (name, ...rest) => name.startsWith('edi-tab:') ? Promise.reject(new Error('refused')) : request(name, ...rest);
+      const r = await Promise.race([call('restore', { root: '/c', wanted: [${E4}], bound: ${bound} }), new Promise(r => setTimeout(() => r('hung'), 3000))]);
+      const p = await call('publish', { root: '/c', entries: [${E4}] });
+      return { r, p };`);
+    assert.equal(got.r.disabled, true);
+    assert.equal(got.p.disabled, true);
+    await close(w);
+  });
+
+  await check('a first hold that cannot be written answers every waiting call, and the page keeps its cache in memory', async () => {
+    const w = await open();
+    const got = await ev(w, `const put = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (value) { if (this.name === 'holds') throw new DOMException('full', 'QuotaExceededError'); return put.call(this, value); };
+      const r = await Promise.race([call('restore', { root: '/c', wanted: [${E4}], bound: ${bound} }), new Promise(r => setTimeout(() => r('hung'), 3000))]);
+      IDBObjectStore.prototype.put = put;
+      return { r, h: await call('hold', { digests: ['${D4}'] }) };`);
+    assert.equal(got.r.disabled, true);
+    assert.equal(got.h.disabled, true);
+    await close(w);
+  });
+
+  await check('a later hold that cannot be written leaves the page session only, and a restore does not run on the old hold', async () => {
+    const w = await open();
+    const got = await ev(w, `await owned(); const put = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (value) { if (this.name === 'holds') throw new DOMException('full', 'QuotaExceededError'); return put.call(this, value); };
+      const h = await call('hold', { digests: ['${D4}'] });
+      IDBObjectStore.prototype.put = put;
+      return { h, r: await call('restore', { root: '/c', wanted: [${E4}], bound: ${bound} }) };`);
+    assert.equal(got.h.disabled, true);
+    assert.equal(got.r.disabled, true);
+    await close(w);
   });
 
   await check('a browser without Web Locks keeps its cache in memory only', async () => {
     const w = await open();
-    const got = await ev(w, `Object.defineProperty(navigator, 'locks', { value: undefined }); return call('publish', { root: '/c', digests: ['${D1}'] });`);
+    const got = await ev(w, `Object.defineProperty(navigator, 'locks', { value: undefined }); return call('publish', { root: '/c', entries: [${E1}] });`);
     assert.equal(got.disabled, true);
     await close(w);
   });
@@ -391,4 +572,5 @@ try {
   await exited;
   server.close();
   rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+  rmSync(build, { recursive: true, force: true });
 }
