@@ -115,7 +115,7 @@ def test_python_initial_and_replaced_observations_roundtrip(tmp_path):
             f'Reopen the {label} measured axis'
         )
         assert list(reopened.data.intensity_meas) == list(observations.intensity_meas), (
-            f'Reopen the {label} counts'
+            f'Save and reopen preserve the measured counts for the {label} observations'
         )
         assert list(reopened.data.intensity_meas_su) == list(observations.intensity_meas_su), (
             f'Reopen the {label} standard uncertainties'
