@@ -333,7 +333,7 @@ SideBarGroup {
                     ring: FitOutcomes.ring(row.fitOutcome)
                     toolTip: fileCell.empty ? qsTr("Load data to include this experiment in the fit") : FitOutcomes.word(row.fitOutcome)
                 }
-                // The datablock name, editable: a refused rename returns the cell to the stored name and shows why.
+                // The datablock name, editable outside a scan: a refused rename returns the cell to the stored name and shows why.
                 // Editing a name also makes its row current, as a click on the row does.
                 TextCell {
                     editMember: row
@@ -342,7 +342,9 @@ SideBarGroup {
                     objectName: `datasets.name.${row.index}`
                     horizontalAlignment: Text.AlignLeft
                     value: row.name
-                    readOnly: group.series
+                    readOnly: group.series || locked
+                    // A scan's names come from its files and are not renamed (the owner, 2026-12-08).
+                    locked: group.scan
                     onActiveFocusChanged: ApplicationInfo.finishUiEvent(12, undefined)
                     onCommitted: text => row.experiment.name = text
                 }
