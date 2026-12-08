@@ -60,6 +60,12 @@ is fitted.
    beam of a constant-wavelength powder pattern) is added as an ordinary excluded region, editable and removable in
    the Excluded regions group like any other; it stands in place of the experiment's earlier regions when the popup's box is checked.
 
+8. **Structure fills use an image layer (2026-12-08).** Each contribution's upper and lower edges form a polygon
+   rasterized into the plot's image with QPainter. The scene graph composites that image below the Qt Graphs
+   outlines. All graphics backends use the same rasterizer and the palette's alpha. The two edges meet
+   at excluded gaps, so a gap has zero fill width. Qt Graphs' curve renderer produced very sparse fill on a hosted
+   macOS capture even though the same check passed on an Apple M2.
+
 ## Consequences
 
 - Any reader of a project file sees an excluded region as having no calculated pattern, which is true.

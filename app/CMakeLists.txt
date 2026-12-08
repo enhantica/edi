@@ -170,6 +170,7 @@ qt_add_qml_module(edi_app_module
         src/pattern_chart_controller.hpp src/pattern_chart_controller.cpp
         src/chart_models.hpp src/chart_models.cpp
         src/measured_layer.hpp src/measured_layer.cpp
+        src/structure_fill_layer.hpp src/structure_fill_layer.cpp
         src/evolution_view_model.hpp src/evolution_view_model.cpp
         src/scan_view_model.hpp src/scan_view_model.cpp
         src/scan_draw_rows.hpp

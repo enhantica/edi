@@ -1137,7 +1137,6 @@ PatternChartController::Fills PatternChartController::fillsOf(const edi::Pattern
             continue;  // the chart makes its series and hands them over, which draws again
         }
         // A background the log scale cannot show (zero or less) is below the axis: the fill reaches the axis there.
-        const double lift = plot_height_ > 0.0 ? 0.05 * (shown_y_max_ - shown_y_min_) / plot_height_ : 0.0;
         const QList<QPointF> curve = points_of(series);
         const StructureSeries& target = structure_series_[static_cast<qsizetype>(index)];
         if (component_bars) {
@@ -1161,7 +1160,7 @@ PatternChartController::Fills PatternChartController::fillsOf(const edi::Pattern
             put(target.upper, {});
             put(target.lower, {});
         } else if (!held) {
-            const AreaEdges area = area_edges(curve, series.bar_low, shown_y_min_, lift);
+            const AreaEdges area = area_edges(curve, series.bar_low, shown_y_min_, 0.0);
             put(target.upper, area.upper);
             put(target.lower, area.lower);
         }

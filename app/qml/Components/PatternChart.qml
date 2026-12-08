@@ -547,6 +547,17 @@ Item {
         yMax: controller.yMax
     }
 
+    StructureFillLayer {
+        id: structureFills
+
+        visible: chart.shown && controller.structureCurves
+        x: mainView.x + mainView.plotArea.x
+        y: mainView.y + mainView.plotArea.y
+        width: mainView.plotArea.width
+        height: mainView.plotArea.height
+        range: Qt.rect(controller.xMin, controller.yMin, controller.xMax - controller.xMin, controller.yMax - controller.yMin)
+    }
+
     // How far the plot areas' right border is from the chart's edge: the block selector row above ends there too.
     readonly property real toolbarRightInset: width - (mainView.x + mainView.plotArea.x + mainView.plotArea.width)
 
@@ -857,10 +868,8 @@ Item {
         }
     }
 
-    // Each structure's curve (edi ADR-0017 §15): a soft fill from the background up to the curve and an outline, in
-    // its structure's colour, drawn under the other series and not stacked. The chart keeps one area per structure it
-    // has drawn; one not drawn now holds no points and no colour. Qt Graphs kept the last drawing of an area it hid or
-    // removed (the owner's Mac, 2026-10-21), so none is.
+    // Each structure's curve (edi ADR-0017 §15): a soft fill from the background up to the curve, with an outline in
+    // the same colour. The chart keeps its area and outline objects for each structure it has drawn.
     // A chart made while the curves are on has its colours before this handler is connected: it counts them once made.
     property int structureCurveSlots: 0
     onStructureCurveSlotsChanged: {

@@ -10281,7 +10281,7 @@ void ApplicationInfo::patternViewChanged(int event) const {
 void ApplicationInfo::patternStructureReady() const {
     const auto f = panelUsageEngine(this); const auto main = panelUsageContextRead(f, "mainView");
     panelUsageMemberCall(f, main, "insertSeries", {QJSValue(0), assistantContextField(f, "area", "outline")});
-    projectInvoke(f, "mainView", "insertSeries", {QJSValue(0), panelUsageContextRead(f, "area")});
+    projectInvoke(f, "structureFills", "addSeries", {panelUsageContextRead(f, "area")});
     const auto controller = panelUsageContextRead(f, "controller");
     const QJSValueList values{assistantContextField(f, "area", "index"), assistantContextField(f, "area", "upperSeries"), assistantContextField(f, "area", "lowerSeries"), assistantContextField(f, "area", "outline")};
     panelUsageMemberCall(f, controller, "setStructureSeries", values);
