@@ -26,17 +26,26 @@ def enrich_frames(trace):
             'input': 'scan-fixture',
             'data_identity': 'pattern-' + str(step['dataset']),
             'generation': request,
+            'upload_identity': f'upload-{request}',
         })
         for r in trace:
             if r['event'] == 'render' and r['frame'] in {request * 2, request * 2 + 1}:
                 r['request'] = request
                 r['generation'] = request
+                r['upload_identity'] = r['buffer_identity'] = f'upload-{request}'
                 r['dataset'] = step['dataset']
+                r['displayed'] = {
+                    'page': step['name'].split('-', 1)[0],
+                    'tab': 'pattern',
+                    'selection': step['dataset'],
+                }
                 r['input'] = 'scan-fixture'
                 r['data_identity'] = 'pattern-' + str(step['dataset'])
             if r['event'] == 'frame' and r['request'] == request:
+                r['dataset'] = step['dataset']
                 r['visible'] = dict.fromkeys(r['geometry'], True)
                 r['generation'] = request
+                r['upload_identity'] = r['buffer_identity'] = f'upload-{request}'
     return sorted(trace, key=operator.itemgetter('t_ms'))
 
 
@@ -136,48 +145,27 @@ def completed_actions(trace, scenario):
             't_ms': action['t_ms'] + 3,
             'frame': request,
         }
+        fit_render = None
         if scenario == 'e58-series':
             state['run'] = publication['run'] = 'series-run'
             state['fitting'] = action['name'] in {'fit-start', 'fit-running'}
             state['completed'] = 0 if state['fitting'] else 100
             if action['name'] == 'end-settled':
-                work = [
-                    {'view': 'series', 'builder': b, 'generation': 1}
-                    for b in ('results-index', 'pattern-presentation')
-                ]
-                publication['work'] = work
-                trace.append({
-                    'event': 'fit-finished',
-                    'completed': 100,
-                    'run': 'series-run',
-                    'work': work,
-                    't_ms': action['t_ms'] + 1,
-                })
-                trace.append({
-                    'event': 'swap',
-                    'view': 'series',
+                index = {'attempt': 1, 'index_end': 42, 'view_request': 3, 'completed': 100}
+                fit = {**index, 'dataset': 4}
+                fit_render = {
+                    **fit,
+                    'run': state['run'],
                     'frame': request,
-                    'sources': work,
-                    'thread': 'gui',
-                    't_ms': action['t_ms'] + 4,
-                })
-                for source in work:
-                    trace.extend([
-                        {
-                            'event': 'request',
-                            **source,
-                            'run': 'series-run',
-                            't_ms': action['t_ms'],
-                        },
-                        {'event': 'built', **source, 't_ms': action['t_ms'] + 1.5},
-                        {
-                            'event': 'deliver',
-                            **source,
-                            'run': 'series-run',
-                            'thread': 'gui',
-                            't_ms': action['t_ms'] + 2,
-                        },
-                    ])
+                    'input': state['input'],
+                    'data_identity': 'last-fitted-dataset',
+                    'buffer_identity': 'last-fitted-upload',
+                }
+                trace.extend([
+                    {'event': 'results-index-publication', **index, 't_ms': action['t_ms']},
+                    {'event': 'fit-completion', **fit, 't_ms': action['t_ms'] + 1},
+                    {'event': 'fit-completion-render', **fit_render, 't_ms': action['t_ms'] + 4},
+                ])
         trace.extend([
             publication,
             {
@@ -185,6 +173,7 @@ def completed_actions(trace, scenario):
                 'frame': request,
                 'transitions': [token],
                 'displayed': dict(state),
+                **({'fit_completion': fit_render} if fit_render is not None else {}),
                 't_ms': action['t_ms'] + 4,
             },
         ])
