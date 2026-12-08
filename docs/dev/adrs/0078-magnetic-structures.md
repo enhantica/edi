@@ -137,11 +137,11 @@ without computing any of them itself.
   row. Opening that chooser keeps the selected magnetic child's vector order. With no
   matching child selected, the chooser takes the matching files' vectors when they agree and the crystal has none of
   its own.
-  A fit can change the child's cell, occupancies, displacements or fractional coordinates. The user can confirm its
-  Crystal parent from Tools or from the Crystal chooser when the declared setting and transformed image
-  multiplicities still agree. Position changes require retained magnetic site images or a refined position
-  parameter. A moved image must lie on the parent's Wyckoff position in the declared basis. Fixed images must
-  still coincide. Automatic discovery still requires the metric and occupied images to match.
+  A derived child keeps a snapshot of its Crystal parent with the group, setting, cell, site IDs, species,
+  Wyckoff orbits and occupancies. Automatic discovery and confirmation use that snapshot through a fit and
+  reopen. The recorded transform must agree with the declared transform. When several rows match, Tools
+  offers a choice among them. An imported file without a parent snapshot uses the exact affine comparison
+  of the occupied images and the metric.
 - **Magnetic analysis toolbar.** The first line holds the structure and sites, a read-only cell field for the
   selected vectors, and the arms selector and vector fields together with Remove and Add at the end. A single
   vector uses `k`. A set names its fields `k1`, `k2`, and so on. Every special-point field includes its star

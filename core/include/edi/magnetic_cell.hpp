@@ -89,9 +89,8 @@ MagneticCandidateGraph magnetic_candidate_graph(const Structure& parent, const s
 /// Throws std::invalid_argument with crysta's message for a k it does not read.
 std::vector<std::string> magnetic_star_arms(const Structure& parent, const std::string& k);
 
-/// A file-to-parent handoff. Topology keeps the same declared setting and transformed site
-/// image multiplicities. Confirmation allows changes in cell, occupancy and free Wyckoff
-/// coordinates.
+/// A file-to-parent handoff. A recorded parent matches by its own setting and sites.
+/// Topology is the historical comparison result, retained for source compatibility.
 enum class MagneticParentMatch { None, Topology, Exact };
 MagneticParentMatch magnetic_parent_match(const Structure& child, const Structure& parent);
 

@@ -70,7 +70,7 @@ SideBarGroup {
             color: EaStyle.Colors.themeForegroundMinor
             text: {
                 if (group.analysisInput.ambiguousParent)
-                    return qsTr("Several Crystal rows match. Choose Magnetic on the Crystal row you want to analyse.");
+                    return qsTr("Several Crystal rows match. Choose the parent you want to analyse.");
                 if (group.analysisInput.parentChoices.length > 0)
                     return qsTr("Choose the Crystal parent to analyse this structure's propagation vectors.");
                 return group.analysisInput.parent >= 0 ? qsTr("Find magnetic space groups of the crystal for the selected propagation vectors.") : qsTr("Load the matching Crystal parent to analyse this magnetic structure.");
