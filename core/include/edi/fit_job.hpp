@@ -78,6 +78,9 @@ class FitJob {
         std::function<void(std::size_t done, std::size_t total)> joint_round;
         // A scan: once per file it fitted, after the file's results.csv row is on disk, in order.
         std::function<void(const ScanFileRecord&)> file_completed;
+        // The same records, every file fitted since the owner last took them, in order: set, it replaces
+        // `file_completed`. Files fitted faster than the owner takes them wait in one delivery, never one each.
+        std::function<void(const std::vector<ScanFileRecord>&)> files_completed;
         // A scan while it is followed (`follow`): a file just fitted and its pattern as the fit left it, right after
         // its `file_completed`, in place of the frames a single fit draws. Nothing is calculated for it. The job
         // sends the next only after `frame_shown`, with the next file it fits (edi ADR-0029).

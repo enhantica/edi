@@ -14,6 +14,7 @@
 #include <locale>
 #include <sstream>
 #include <utility>
+#include <vector>
 
 #include "edi/calculation.hpp"
 #include "edi/categories.hpp"
@@ -165,6 +166,11 @@ struct FitJob::State {
     std::atomic<bool> every_pattern{false};
     std::mutex shown_mutex;
     std::condition_variable shown;
+    // The files fitted and not yet taken by the owner, and whether a delivery to take them is on its way: at most one
+    // is, however fast the files are fitted.
+    std::mutex records_mutex;
+    std::vector<ScanFileRecord> records;
+    bool records_posted = false;
 
     // Owner thread: the fit has ended. The live project takes its result only if nothing it depends on
     // was written since the snapshot; then the fitted parameters and the fitted pattern, together.
@@ -359,10 +365,30 @@ bool FitJob::start(const Project* scan_template) {
                 if (const auto observe = worker_file_observer.load(std::memory_order_acquire)) {
                     observe(record.file_name);
                 }
+                bool post = false;
+                {
+                    const std::lock_guard lock(self->records_mutex);
+                    self->records.push_back(record);
+                    post = !std::exchange(self->records_posted, true);
+                }
+                // One delivery takes every record queued by the time it runs; a frame sent after a record is
+                // delivered after it, as the delivery that holds the record was queued first.
                 // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
-                emit([self, record] {
-                    if (self->open && self->hooks.file_completed) {
-                        self->hooks.file_completed(record);
+                if (post) emit([self] {
+                    std::vector<ScanFileRecord> taken;
+                    {
+                        const std::lock_guard lock(self->records_mutex);
+                        taken.swap(self->records);
+                        self->records_posted = false;
+                    }
+                    if (!self->open) return;
+                    if (self->hooks.files_completed) {
+                        self->hooks.files_completed(taken);
+                        return;
+                    }
+                    for (const ScanFileRecord& taken_record : taken) {
+                        if (!self->open || !self->hooks.file_completed) return;
+                        self->hooks.file_completed(taken_record);
                     }
                 });
                 if (file_frame && file_frame->first == record.file_name) {
