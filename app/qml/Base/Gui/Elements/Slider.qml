@@ -11,6 +11,8 @@ import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Animations as EaAnimations
 import EasyApplication.Gui.Elements as EaElements
 
+import edi.app
+
 T.Slider {
     id: control
 
@@ -18,6 +20,9 @@ T.Slider {
     // which a disabled slider's reason replaces).
     property string toolTipText: EaLogic.Utils.toDefaultPrecision(control.value)
     property bool toolTipSelfExplanatory: false
+    // The parameter whose value the tooltip shows: a constrained or shared one gets its badge before the value, and its
+    // colour, as in the tables (edi ADR-0116).
+    property ParameterItem badgeItem: null
 
     implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset, implicitHandleWidth + leftPadding + rightPadding)
     implicitHeight: Math.max(implicitBackgroundHeight + topInset + bottomInset, implicitHandleHeight + topPadding + bottomPadding)
@@ -43,6 +48,16 @@ T.Slider {
             selfExplanatory: control.toolTipSelfExplanatory
             // The value is data, shown whatever the tooltip level; the reason is help, which follows it.
             data: !reason
+            leftPadding: EaStyle.Sizes.fontPixelSize + valueBadge.space
+            textColor: !valueBadge.shown ? EaStyle.Colors.themeForeground : valueBadge.constrained ? EaStyle.Colors.themeForegroundMinor : AppColors.shared
+
+            ValueBadge {
+                id: valueBadge
+                parent: toolTip.background
+                item: toolTip.reason ? null : control.badgeItem
+                x: EaStyle.Sizes.fontPixelSize
+                y: Math.round(toolTip.topPadding + (toolTip.availableHeight - height) / 2)
+            }
         }
     }
 

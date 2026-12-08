@@ -1113,6 +1113,7 @@ SideBarGroup {
                 handle.visible: sliderRow.selected !== null
                 stepSize: sliderRow.selected ? sliderRow.selected.sliderStep : 0
                 toolTipText: sliderRow.selected ? sliderRow.selected.fileValue : ""
+                badgeItem: sliderRow.selected
                 onMoved: sliderRow.selected.value = value
                 // Held, the pattern charts keep their y range; let go, they fit it again (ProjectViewModel.adjusting).
                 onPressedChanged: ApplicationInfo.parameterSliderPressed(false)
