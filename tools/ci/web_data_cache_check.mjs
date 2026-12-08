@@ -159,7 +159,7 @@ try {
       put('/c/data/${D1}/a.h5', ${JSON.stringify(X)}); put('/c/data/${D1}/a.h5.blocks', ${JSON.stringify(T)});
       put('/c/data/${D1}/.blocks-a.h5', 'sparse'); put('/c/data/${D2}/c.h5', ${JSON.stringify(Y)});
       await call('hold', { digests: ['${D1}', '${D2}'] });
-      return call('publish', { root: '/c', entries: [${E1}, ${E2}] });`);
+      return call('publish', { root: '/c', bound: ${bound}, entries: [${E1}, ${E2}] });`);
     assert.deepEqual(answer.sessionOnly, []);
     await close(a);
     const b = await open();
@@ -178,7 +178,7 @@ try {
   await check('a file whose bytes do not hash to its link is not kept', async () => {
     const a = await open();
     const got = await ev(a, `await owned(); put('/c/data/${D4}/d.h5', 'fours'); await call('hold', { digests: ['${D4}'] });
-      const r = await call('publish', { root: '/c', entries: [${E4}] }); return { r, rec: await record('${D4}') };`);
+      const r = await call('publish', { root: '/c', bound: ${bound}, entries: [${E4}] }); return { r, rec: await record('${D4}') };`);
     assert.equal(got.rec, null);
     await close(a);
   });
@@ -225,7 +225,7 @@ try {
   await check('a kept file grown past its recorded size is refused before it is read', async () => {
     const e = await open();
     const got = await ev(e, `await owned(); put('/c/data/${D4}/d.h5', 'four'); await call('hold', { digests: ['${D4}'] });
-      await call('publish', { root: '/c', entries: [${E4}] });
+      await call('publish', { root: '/c', bound: ${bound}, entries: [${E4}] });
       ediDataCache.removeMemory('/c/data/${D4}');
       const rec = await record('${D4}');
       await writeOpfs(rec.folder, 'f0', 'four'.repeat(250000));
@@ -243,9 +243,9 @@ try {
   await check('a linked folder is kept only with its list, and comes back with every member and its list or none of it', async () => {
     const f = await open();
     const partial = await ev(f, `await owned(); put('/c/data/${D3}/m1.xye', 'one'); put('/c/data/${D3}/m2.xye', 'two'); put('/c/data/${D3}/stray', 'x');
-      await call('hold', { digests: ['${D3}'] }); await call('publish', { root: '/c', entries: [${E3}] }); return record('${D3}');`);
+      await call('hold', { digests: ['${D3}'] }); await call('publish', { root: '/c', bound: ${bound}, entries: [${E3}] }); return record('${D3}');`);
     assert.equal(partial, null);
-    const rec = await ev(f, `put('/c/data/${D3}.files', ${JSON.stringify(LIST)}); await call('publish', { root: '/c', entries: [${E3}] });
+    const rec = await ev(f, `put('/c/data/${D3}.files', ${JSON.stringify(LIST)}); await call('publish', { root: '/c', bound: ${bound}, entries: [${E3}] });
       return (await record('${D3}')).files.map(f => f.name).sort();`);
     assert.deepEqual(rec, ['', 'm1.xye', 'm2.xye']);
     await close(f);
@@ -270,7 +270,7 @@ try {
   await check('a list that cannot follow its folder takes the folder back, and nothing stays charged', async () => {
     const f = await open();
     await ev(f, `await owned(); put('/c/data/${D3}/m1.xye', 'one'); put('/c/data/${D3}/m2.xye', 'two'); put('/c/data/${D3}.files', ${JSON.stringify(LIST)});
-      await call('hold', { digests: ['${D3}'] }); return call('publish', { root: '/c', entries: [${E3}] });`);
+      await call('hold', { digests: ['${D3}'] }); return call('publish', { root: '/c', bound: ${bound}, entries: [${E3}] });`);
     await close(f);
     const g = await open();
     const got = await ev(g, `await owned(); await call('hold', { digests: ['${D3}'] });
@@ -308,7 +308,7 @@ try {
   await check('a project closed in a tab that stays open no longer keeps its entry from Clear in another tab', async () => {
     const holder = await open();
     await ev(holder, `await owned(); put('/c/data/${D2}/c.h5', ${JSON.stringify(Y)}); await call('hold', { digests: ['${D2}'] });
-      return call('publish', { root: '/c', entries: [${E2}] });`);
+      return call('publish', { root: '/c', bound: ${bound}, entries: [${E2}] });`);
     const other = await open();
     await ev(other, `await owned(); return call('clear', { keep: [] });`);
     assert.notEqual(await ev(other, `return record('${D2}');`), null);
@@ -324,7 +324,7 @@ try {
     const got = await ev(j, `await owned();
       put('/c/data/${D1}/a.h5', ${JSON.stringify(X)}); put('/c/data/${D2}/c.h5', ${JSON.stringify(Y)});
       await call('hold', { digests: ['${D1}', '${D2}'] });
-      await call('publish', { root: '/c', entries: [${E1}] }); await call('publish', { root: '/c', entries: [${E2}] });
+      await call('publish', { root: '/c', bound: ${bound}, entries: [${E1}] }); await call('publish', { root: '/c', bound: ${bound}, entries: [${E2}] });
       await call('hold', { digests: ['${D2}'] });
       ediDataCache.limit = ${Y.length + 1};
       await call('evict', {});
@@ -340,7 +340,7 @@ try {
     await ev(k, `await owned(); put('/c/data/${D1}/a.h5', ${JSON.stringify(X)}); await call('hold', { digests: ['${D1}'] });`);
     const lock = await ev(k, `return ediDataCache.lock;`);
     await ev(blocker, `await owned(); globalThis.release = await new Promise(granted => navigator.locks.request('edi-cache', { mode: 'exclusive' }, () => new Promise(r => granted(r))));`);
-    await ev(k, `globalThis.publishing = call('publish', { root: '/c', entries: [${E1}] });`);
+    await ev(k, `globalThis.publishing = call('publish', { root: '/c', bound: ${bound}, entries: [${E1}] });`);
     await ev(blocker, `${waitStage(lock)}
       await store('meta', 'readwrite', s => { const g = s.get('generation'); g.onsuccess = () => s.put({ key: 'generation', value: (g.result ? g.result.value : 0) + 1 }); });
       release();`);
@@ -358,10 +358,10 @@ try {
     await ev(a, `put('/c/data/${D1}/a.h5.blocks', ${JSON.stringify(T)}); await call('hold', { digests: ['${D1}'] });
       globalThis.g = gate(); const locked = ediDataCache.locked;
       ediDataCache.locked = (mode, body) => mode === 'exclusive' ? g.p.then(() => locked(mode, body)) : locked(mode, body);
-      globalThis.publishing = call('publish', { root: '/c', entries: [${E1}] });
+      globalThis.publishing = call('publish', { root: '/c', bound: ${bound}, entries: [${E1}] });
       ${waitStage(lock)}`);
     await ev(b, `await owned(); put('/c/data/${D1}/a.h5', ${JSON.stringify(X)}); put('/c/data/${D1}/a.h5.blocks', ${JSON.stringify(T)});
-      await call('hold', { digests: ['${D1}'] }); return call('publish', { root: '/c', entries: [${E1}] });`);
+      await call('hold', { digests: ['${D1}'] }); return call('publish', { root: '/c', bound: ${bound}, entries: [${E1}] });`);
     const whole = await ev(b, `return record('${D1}');`);
     assert.equal(whole.whole, true);
     const got = await ev(a, `g.open(); await publishing; return { rec: await record('${D1}'), stages: (await folderNames()).filter(n => n.startsWith('${lock}-')) };`);
@@ -378,14 +378,14 @@ try {
       await store('entries', 'readwrite', s => s.delete('${D4}'));
       const table = { digest: '${D4}', names: ['d.h5'], blocks: await sha('table of four') };
       put('/c/data/${D4}/d.h5.blocks', 'table of four');
-      await call('publish', { root: '/c', entries: [table] });
+      await call('publish', { root: '/c', bound: ${bound}, entries: [table] });
       const old = await record('${D4}');
       put('/c/data/${D4}/d.h5', 'four');
       const remove = ediDataCache.removeFolder;
       ediDataCache.removeFolder = name => name === old.folder ? Promise.reject(new Error('busy')) : remove(name);
-      await call('publish', { root: '/c', entries: [table] }); ediDataCache.removeFolder = remove;
+      await call('publish', { root: '/c', bound: ${bound}, entries: [table] }); ediDataCache.removeFolder = remove;
       const now = await record('${D4}'); const kept = (await folderNames()).includes(old.folder);
-      await ediDataCache.locked('exclusive', () => ediDataCache.sweep());
+      await ediDataCache.locked('exclusive', () => ediDataCache.sweep(ediDataCache.epoch));
       return { oldWhole: old.whole, old: old.folder, now: now.folder, whole: now.whole, kept, swept: !(await folderNames()).includes(old.folder) };`);
     assert.equal(got.oldWhole, false);
     assert.notEqual(got.now, got.old);
@@ -400,12 +400,12 @@ try {
     const got = await ev(u, `const lock = await owned(); await call('hold', { digests: ['${D2}'] });
       await store('entries', 'readwrite', s => s.delete('${D2}'));
       const table = { digest: '${D2}', names: ['c.h5'], blocks: await sha('table of Y') };
-      put('/c/data/${D2}/c.h5.blocks', 'table of Y'); await call('publish', { root: '/c', entries: [table] });
+      put('/c/data/${D2}/c.h5.blocks', 'table of Y'); await call('publish', { root: '/c', bound: ${bound}, entries: [table] });
       const old = await record('${D2}');
       put('/c/data/${D2}/c.h5', ${JSON.stringify(Y)});
       const tx = ediDataCache.tx;
       ediDataCache.tx = (stores, mode, body) => mode === 'readwrite' && stores.includes('garbage') && stores.includes('meta') ? tx(stores, mode, async t => { await body(t); throw new Error('quota'); }) : tx(stores, mode, body);
-      const r = await call('publish', { root: '/c', entries: [table] }); ediDataCache.tx = tx;
+      const r = await call('publish', { root: '/c', bound: ${bound}, entries: [table] }); ediDataCache.tx = tx;
       return { r, old: old.folder, rec: await record('${D2}'), stages: (await folderNames()).filter(n => n.startsWith(lock + '-') && n !== old.folder) };`);
     assert.deepEqual(got.r.sessionOnly, [D2]);
     assert.equal(got.rec.folder, got.old);
@@ -434,7 +434,7 @@ try {
     const got = await ev(o, `navigator.storage.estimate = async () => ({ quota: 1000, usage: 999 }); await owned();
       put('/c/data/${D4}/d.h5', 'four'); await call('hold', { digests: ['${D4}'] });
       await store('entries', 'readwrite', s => s.delete('${D4}'));
-      const r = await call('publish', { root: '/c', entries: [${E4}] });
+      const r = await call('publish', { root: '/c', bound: ${bound}, entries: [${E4}] });
       return { r, rec: await record('${D4}'), stages: (await folderNames()).filter(n => n.startsWith(ediDataCache.lock + '-')) };`);
     assert.deepEqual(got.r.sessionOnly, [D4]);
     assert.equal(got.rec, null);
@@ -444,7 +444,7 @@ try {
 
   await check('a record replaced while a restore waits for the lock is the one restored and checked', async () => {
     const p = await open();
-    await ev(p, `await owned(); put('/c/data/${D1}/a.h5', ${JSON.stringify(X)}); await call('hold', { digests: ['${D1}'] }); return call('publish', { root: '/c', entries: [${E1}] });`);
+    await ev(p, `await owned(); put('/c/data/${D1}/a.h5', ${JSON.stringify(X)}); await call('hold', { digests: ['${D1}'] }); return call('publish', { root: '/c', bound: ${bound}, entries: [${E1}] });`);
     const q = await open();
     await ev(q, `await owned(); await call('hold', { digests: ['${D1}'] });`);
     await ev(p, `globalThis.release = await new Promise(granted => navigator.locks.request('edi-cache', { mode: 'exclusive' }, () => new Promise(r => granted(r))));`);
@@ -464,7 +464,7 @@ try {
 
   await check('a frozen tab keeps its holds', async () => {
     const r = await open();
-    await ev(r, `await owned(); put('/c/data/${D2}/c.h5', ${JSON.stringify(Y)}); await call('hold', { digests: ['${D2}'] }); return call('publish', { root: '/c', entries: [${E2}] });`);
+    await ev(r, `await owned(); put('/c/data/${D2}/c.h5', ${JSON.stringify(Y)}); await call('hold', { digests: ['${D2}'] }); return call('publish', { root: '/c', bound: ${bound}, entries: [${E2}] });`);
     await send('Page.enable', {}, r.sessionId);
     await send('Page.setWebLifecycleState', { state: 'frozen' }, r.sessionId);
     const s = await open();
@@ -478,7 +478,7 @@ try {
   await check('a page shown again from the back/forward cache takes a new tab lock, and work queued before does not act', async () => {
     const t = await open();
     const blocker = await open();
-    await ev(t, `await owned(); put('/c/data/${D4}/d.h5', 'four'); await call('hold', { digests: ['${D4}'] }); return call('publish', { root: '/c', entries: [${E4}] });`);
+    await ev(t, `await owned(); put('/c/data/${D4}/d.h5', 'four'); await call('hold', { digests: ['${D4}'] }); return call('publish', { root: '/c', bound: ${bound}, entries: [${E4}] });`);
     await ev(blocker, `globalThis.release = await new Promise(granted => navigator.locks.request('edi-cache', { mode: 'exclusive' }, () => new Promise(r => granted(r))));`);
     const first = await ev(t, `const first = ediDataCache.lock;
       globalThis.clearing = call('clear', { keep: [] }); globalThis.unholding = call('hold', { digests: [] });
@@ -527,7 +527,7 @@ try {
     const got = await ev(w, `const request = navigator.locks.request.bind(navigator.locks);
       navigator.locks.request = (name, ...rest) => name.startsWith('edi-tab:') ? Promise.reject(new Error('refused')) : request(name, ...rest);
       const r = await Promise.race([call('restore', { root: '/c', wanted: [${E4}], bound: ${bound} }), new Promise(r => setTimeout(() => r('hung'), 3000))]);
-      const p = await call('publish', { root: '/c', entries: [${E4}] });
+      const p = await call('publish', { root: '/c', bound: ${bound}, entries: [${E4}] });
       return { r, p };`);
     assert.equal(got.r.disabled, true);
     assert.equal(got.p.disabled, true);
@@ -552,15 +552,141 @@ try {
       IDBObjectStore.prototype.put = function (value) { if (this.name === 'holds') throw new DOMException('full', 'QuotaExceededError'); return put.call(this, value); };
       const h = await call('hold', { digests: ['${D4}'] });
       IDBObjectStore.prototype.put = put;
-      return { h, r: await call('restore', { root: '/c', wanted: [${E4}], bound: ${bound} }) };`);
+      const lock = ediDataCache.lock;
+      return { h, r: await call('restore', { root: '/c', wanted: [${E4}], bound: ${bound} }), held: (await navigator.locks.query()).held.some(l => l.name === lock) };`);
     assert.equal(got.h.disabled, true);
     assert.equal(got.r.disabled, true);
+    // Its holds no longer count for other tabs.
+    assert.equal(got.held, false);
     await close(w);
+  });
+
+  await check('holds changed while the first holds write runs are written before the page owns its epoch', async () => {
+    const w = await open();
+    const got = await ev(w, `globalThis.first = call('hold', { digests: [] });
+      const C = ediDataCache, tx = C.tx; let once = true;
+      C.tx = (stores, mode, body) => {
+        if (once && stores.length === 1 && stores[0] === 'holds' && mode === 'readwrite') {
+          once = false;
+          return tx(stores, mode, t => { body(t); return call('hold', { digests: ['${D4}'] }); });
+        }
+        return tx(stores, mode, body);
+      };
+      await first; await C.own(); C.tx = tx;
+      return store('holds', 'readonly', s => new Promise(r => { const g = s.get(C.tab); g.onsuccess = () => r(g.result.digests); }));`);
+    assert.deepEqual(got, [D4]);
+    await close(w);
+  });
+
+  await check('a Clear already holding the lock when a back/forward epoch begins changes nothing', async () => {
+    const t = await open();
+    await ev(t, `await owned(); put('/c/data/${D4}/d.h5', 'four'); await call('hold', { digests: ['${D4}'] });
+      await call('publish', { root: '/c', bound: ${bound}, entries: [${E4}] }); await call('hold', { digests: [] });`);
+    const got = await ev(t, `const C = ediDataCache, heldLocks = C.heldLocks; globalThis.g = gate(); let entered;
+      const inside = new Promise(r => { entered = r; });
+      C.heldLocks = async () => { entered(); await g.p; return heldLocks(); };
+      const clearing = call('clear', { keep: [] });
+      await inside; C.heldLocks = heldLocks;
+      dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+      g.open(); const answer = await clearing; await C.own();
+      return { answer, rec: await record('${D4}'), epoch: C.epoch };`);
+    assert.equal(got.epoch, 2);
+    assert.notEqual(got.rec, null);
+    await close(t);
+  });
+
+  await check('a replaced folder whose removal fails twice keeps its marker until a removal succeeds', async () => {
+    const v = await open();
+    const got = await ev(v, `await owned(); await call('hold', { digests: ['${D2}'] });
+      await store('entries', 'readwrite', s => s.delete('${D2}'));
+      ediDataCache.removeMemory('/c/data/${D2}');
+      const table = { digest: '${D2}', names: ['c.h5'], blocks: await sha('table two') };
+      put('/c/data/${D2}/c.h5.blocks', 'table two'); await call('publish', { root: '/c', bound: ${bound}, entries: [table] });
+      const old = (await record('${D2}')).folder;
+      put('/c/data/${D2}/c.h5', ${JSON.stringify(Y)});
+      const remove = ediDataCache.removeFolder;
+      ediDataCache.removeFolder = name => name === old ? Promise.reject(new Error('busy')) : remove(name);
+      await call('publish', { root: '/c', bound: ${bound}, entries: [table] });
+      await ediDataCache.locked('exclusive', () => ediDataCache.sweep(ediDataCache.epoch));
+      const marked = await store('garbage', 'readonly', s => new Promise(r => { const g = s.get(old); g.onsuccess = () => r(!!g.result); }));
+      const still = (await folderNames()).includes(old);
+      ediDataCache.removeFolder = remove;
+      await ediDataCache.locked('exclusive', () => ediDataCache.sweep(ediDataCache.epoch));
+      return { marked, still, gone: !(await folderNames()).includes(old),
+               cleared: await store('garbage', 'readonly', s => new Promise(r => { const g = s.get(old); g.onsuccess = () => r(!g.result); })) };`);
+    assert.deepEqual([got.marked, got.still, got.gone, got.cleared], [true, true, true, true]);
+    await close(v);
+  });
+
+  await check('an evicted folder whose removal fails is marked and removed by a later sweep', async () => {
+    const j = await open();
+    const got = await ev(j, `await owned(); put('/c/data/${D4}/d.h5', 'four'); await call('hold', { digests: ['${D4}'] });
+      await store('entries', 'readwrite', s => s.delete('${D4}'));
+      await call('publish', { root: '/c', bound: ${bound}, entries: [${E4}] }); await call('hold', { digests: [] });
+      const folder = (await record('${D4}')).folder;
+      const remove = ediDataCache.removeFolder, limit = ediDataCache.limit;
+      ediDataCache.removeFolder = name => name === folder ? Promise.reject(new Error('busy')) : remove(name);
+      ediDataCache.limit = 0; await call('evict', {}); ediDataCache.limit = limit;
+      const kept = (await folderNames()).includes(folder);
+      ediDataCache.removeFolder = remove;
+      await ediDataCache.locked('exclusive', () => ediDataCache.sweep(ediDataCache.epoch));
+      return { rec: await record('${D4}'), kept, gone: !(await folderNames()).includes(folder) };`);
+    assert.equal(got.rec, null);
+    assert.equal(got.kept, true);
+    assert.equal(got.gone, true);
+    await close(j);
+  });
+
+  await check('a link naming another block table for the same bytes gets the bytes, never the other table', async () => {
+    const TA = 'table AAAA', TBB = 'table BBBB';
+    const a = await open();
+    const got = await ev(a, `await owned(); await call('hold', { digests: ['${D1}'] });
+      await store('entries', 'readwrite', s => s.delete('${D1}'));
+      ediDataCache.removeMemory('/c/data/${D1}');
+      put('/c/data/${D1}/a.h5', ${JSON.stringify(X)}); put('/c/data/${D1}/a.h5.blocks', '${TA}');
+      await call('publish', { root: '/c', bound: ${bound}, entries: [{ digest: '${D1}', names: ['a.h5'], blocks: '${digestOf(TA)}' }] });
+      ediDataCache.removeMemory('/c/data/${D1}');
+      const r = await call('restore', { root: '/c', bound: ${bound}, wanted: [{ digest: '${D1}', names: ['b.h5'], blocks: '${digestOf(TBB)}' }] });
+      const restored = { r, body: text('/c/data/${D1}/b.h5'), table: has('/c/data/${D1}/b.h5.blocks') };
+      // The same name and size under the other table's digest is another entry, not the one kept.
+      ediDataCache.removeMemory('/c/data/${D1}');
+      put('/c/data/${D1}/a.h5', ${JSON.stringify(X)}); put('/c/data/${D1}/a.h5.blocks', '${TBB}');
+      await call('publish', { root: '/c', bound: ${bound}, entries: [{ digest: '${D1}', names: ['a.h5'], blocks: '${digestOf(TBB)}' }] });
+      return { restored, table: (await record('${D1}')).files.find(f => f.name === 'a.h5.blocks').sha };`);
+    assert.deepEqual(got.restored.r.restored, [D1]);
+    assert.equal(got.restored.body, X);
+    assert.equal(got.restored.table, false);
+    assert.equal(got.table, digestOf(TBB));
+    await close(a);
+  });
+
+  await check('three restores of one digest install each file once, charged once', async () => {
+    const c = await open();
+    const got = await ev(c, `await owned(); await call('hold', { digests: ['${D1}'] });
+      ediDataCache.removeMemory('/c/data/${D1}'); ediDataCache.retire();
+      const r = await call('restore', { root: '/c', bound: ${bound}, wanted: [
+        { digest: '${D1}', names: ['a.h5'] }, { digest: '${D1}', names: ['a.h5'] }, { digest: '${D1}', names: ['e.h5'] }] });
+      return { r, names: FS.readdir('/c/data/${D1}').filter(n => n[0] !== '.').sort(), reserved: ediDataCache.reserved };`);
+    assert.deepEqual(got.r.restored, [D1]);
+    assert.deepEqual(got.names, ['a.h5', 'e.h5']);
+    assert.equal(got.reserved, 2 * X.length);
+    await close(c);
+  });
+
+  await check('an entry a reload could not bring back within the tab bound is not kept, and the page says so', async () => {
+    const o = await open();
+    const got = await ev(o, `await owned(); put('/c/data/${D2}/c.h5', ${JSON.stringify(Y)}); await call('hold', { digests: ['${D2}'] });
+      await store('entries', 'readwrite', s => s.delete('${D2}'));
+      const r = await call('publish', { root: '/c', bound: ${2 * Y.length - 1}, entries: [${E2}] });
+      return { r, rec: await record('${D2}') };`);
+    assert.deepEqual(got.r.tooLarge, [D2]);
+    assert.equal(got.rec, null);
+    await close(o);
   });
 
   await check('a browser without Web Locks keeps its cache in memory only', async () => {
     const w = await open();
-    const got = await ev(w, `Object.defineProperty(navigator, 'locks', { value: undefined }); return call('publish', { root: '/c', entries: [${E1}] });`);
+    const got = await ev(w, `Object.defineProperty(navigator, 'locks', { value: undefined }); return call('publish', { root: '/c', bound: ${bound}, entries: [${E1}] });`);
     assert.equal(got.disabled, true);
     await close(w);
   });
