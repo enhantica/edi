@@ -30,14 +30,14 @@ Item {
             StructuresGroup {
                 id: structures
                 width: parent.width
-                visible: test.selector.endsWith(":structure_kind")
+                visible: test.selector.endsWith("structure_kind")
                 project: Session.project
                 collapsed: false
             }
             MagneticAnalysisGroup {
                 id: tools
                 width: parent.width
-                visible: test.selector.endsWith(":tools") || test.selector.endsWith("::test_coupled_add")
+                visible: test.selector.endsWith("tools") || test.selector.endsWith("::test_coupled_add")
                 project: Session.project
                 structure: project?.currentStructure ?? null
                 popupComponent: magneticPopup
@@ -223,7 +223,7 @@ Item {
             compare(child.setModeFamilies(["mag"]), "", "The child enters magnetic mode editing");
             return signature;
         }
-        function editAndReopen(root, support, count, structureExport = false) {
+        function editAndReopen(root, support, count) {
             host.requestActivate();
             const name = Session.project.currentStructure.name;
             const controls = tableRow(0, support);
@@ -240,21 +240,26 @@ Item {
             tryVerify(() => Math.abs(Probe.rows(modes.modes)[controls.index].amplitude - .75) < 1e-6, 1000, "Return commits the authored amplitude");
             if (editor.opened)
                 keyClick(Qt.Key_Escape);
+            const bank = Probe.rows(Session.project.experiments)[0].experiment;
+            const linked = Probe.rows(bank.linkedStructures).find(row => row.structureId === name);
+            verify(linked?.enabled, "The amplitude belongs to the active linked phase");
+            const scale = linked.scale.value;
             const check = freeControl(name, false, count);
             tap(check);
             tryCompare(check, "checked", true, 1000, "The real Free box is checked");
-            if (structureExport) {
-                const native = Session.project.currentStructure.text.text;
-                verify(SettingsProof.write(root, "structures/" + name + ".edi", native), "The actual Structure text writer saves the edited coupled amplitude and Free state");
-            } else {
-                verify(Session.save(), "The edited mode project saves on its normal path");
-            }
+            verify(Session.save(), "Ordinary Save validates, publishes and adopts the edited linked project");
+            const savedBank = Probe.rows(Session.project.experiments)[0].experiment;
+            const savedLink = Probe.rows(savedBank.linkedStructures).find(row => row.structureId === name);
+            verify(savedLink?.enabled && savedLink.scale.value === scale, "The adopted bank keeps the edited child active at the original scale");
             Session.closeProject();
             verify(Session.openProject(root), "The saved native project reopens");
             Session.project.currentStructureIndex = Session.project.structureIndex(name);
             showFree = false;
             tableRow(.75, support);
             freeControl(name, true, count);
+            const reopenedBank = Probe.rows(Session.project.experiments)[0].experiment;
+            const reopenedLink = Probe.rows(reopenedBank.linkedStructures).find(row => row.structureId === name);
+            verify(reopenedLink?.enabled && reopenedLink.scale.value === scale, "The saved bank reopens with the same active child and scale");
         }
 
         function test_coupled_add() {
@@ -279,8 +284,97 @@ Item {
             compare(child.setModeFamilies(["mag"]), "", "The signed Co domain enters the magnetic family");
             const rows = Probe.rows(modes.modes).filter(row => row.kind === "mode");
             compare(rows.length, 1, "The positive fourfold leaves one coupled axial mode");
-            editAndReopen(root, coupledSupport, 1, true);
+            editAndReopen(root, coupledSupport, 1);
         }
+        function test_recordless_parent_handoff_data() {
+            return [
+                {
+                    tag: "named-tools",
+                    named: true,
+                    route: "tools"
+                },
+                {
+                    tag: "named-structure_kind",
+                    named: true,
+                    route: "structure_kind"
+                },
+                {
+                    tag: "numeric-tools",
+                    named: false,
+                    route: "tools"
+                },
+                {
+                    tag: "numeric-structure_kind",
+                    named: false,
+                    route: "structure_kind"
+                }
+            ];
+        }
+        function test_recordless_parent_handoff(data) {
+            const root = SettingsProof.copyProject(Qt.resolvedUrl("../../fixtures/magnetic_type_iv/gui/note-unlinked"));
+            const files = SettingsProof.emptyDirectory();
+            const parent = `data_parent
+_edi.schema_version 3
+_space_group.name_h_m 'P 1'
+_space_group.it_number 1
+_cell.length_a 4
+_cell.length_b 5
+_cell.length_c 6
+_cell.angle_alpha 90
+_cell.angle_beta 90
+_cell.angle_gamma 90
+loop_
+_atom_site.id
+_atom_site.type_symbol
+_atom_site.wyckoff_letter
+_atom_site.fract_x
+_atom_site.fract_y
+_atom_site.fract_z
+_atom_site.occupancy
+_atom_site.adp_iso
+_atom_site.adp_type
+Co1 Co a .125 .25 .375 1 0 Biso
+`;
+
+            const source = SettingsProof.repoText("tests/fixtures/magnetic_pnma/doubled_c_numeric_parent.mcif");
+            const input = data.named ? source.replace("_parent_space_group.IT_number 1", "_parent_space_group.name_H-M_alt 'P 1'\n_parent_space_group.IT_number 1") : source;
+            verify(SettingsProof.write(root, "structures/parent.edi", parent), "The matching Crystal contains the independently authored parent site");
+            verify(SettingsProof.write(root, "structures/other.edi", parent.replace("data_parent", "data_other").replace(".125 .25 .375", ".125 .25 .4")), "A matching metric alone does not determine the parent");
+            verify(SettingsProof.write(files, "child.mcif", input), "The real Open action receives the recordless Type IV CIF");
+            verify(Session.openProject(root), "The two independent Crystal rows open: " + Session.lastError);
+            verify(Session.project.loadStructure(Qt.resolvedUrl(files + "/child.mcif")), "Edi admits the written magnetic child with an inferred wave");
+            const child = Session.project.currentStructure;
+            const expected = ["0,0,1/2"];
+            const parentIndex = Session.project.structureIndex("parent");
+            compare(Probe.rows(child.propagationVectors).map(row => row.vector), expected, "The half-child c translation gives one negative parent phase");
+            const analysis = Session.project.magneticAnalysisInput(Session.project.currentStructureIndex);
+            compare(analysis.parent, parentIndex, "Handoff resolves the parent by setting, metric and its actual site");
+            compare(analysis.members, expected, "Handoff preserves the inferred ordered selection");
+            host.requestActivate();
+            if (data.route === "tools") {
+                const action = Probe.visualObjectsNamed(tools, "spaceGroup.magneticAnalysis")[0];
+                verify(action?.enabled, "Tools enables analysis for this child and its exact parent");
+                host.update();
+                verify(waitForRendering(host.contentItem), "The focused Tools launcher is rendered before input");
+                tap(action);
+            } else {
+                const table = Probe.visualObjectsNamed(structures, "structures.list")[0];
+                verify(table, "The Structure launcher renders its Crystal rows");
+                table.positionViewAtIndex(parentIndex, ListView.Contain);
+                table.forceLayout();
+                choice(Probe.visualObjectsNamed(table, "structures.kind." + parentIndex)[0], "Magnetic");
+            }
+            const popup = () => Probe.objectsNamed(host, "structures.magneticPopup").concat(Probe.objectsNamed(host.contentItem, "structures.magneticPopup")).find(item => item.opened);
+            tryVerify(() => !!popup(), 1200, "The selected launcher opens real magnetic analysis");
+            compare(popup().structureIndex, parentIndex, "Magnetic analysis uses the same resolved parent");
+            compare(popup().members, expected, "The selected launcher opens on the imported half-c wave");
+            popup().close();
+            compare(child.setModeFamilies(["mag"]), "", "The same parent frame supports magnetic mode construction");
+            const magnetic = Probe.rows(modes.modes).filter(row => row.kind === "mode");
+            compare(magnetic.length, 3, "The one P1 orbit retains all three axial modes");
+            verify(magnetic.every(row => row.k === expected[0]), "Each rendered mode keeps the inferred half-c support");
+        }
+
         function test_round_trip_data() {
             return [
                 {

@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-08T11:49:35Z
+# measured_utc = 2026-12-08T11:56:31Z
 #
 # Recorded from: isolated Linux magnetic CIF and project replay at the reviewed build
-# Collected tests: 276470; with a reported duration: 94998
+# Collected tests: 276474; with a reported duration: 94999
 # Module-scoped fixture costs recorded: 245
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 276443
+# inventory_python = 276447
 # inventory_cpp = 27
-# inventory_measured = 197222
-# inventory_unmeasured = 79248
+# inventory_measured = 197223
+# inventory_unmeasured = 79251
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94535
+# inventory_pr_python = 94539
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -194900,9 +194900,13 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_k_set.py::test_magn
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_k_set.py::test_magnetic_k_selection[two_arms_make_two_chips_and_issue_a_request]
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_k_set.py::test_magnetic_k_selection[view_filter_keeps_the_request]
 3.767	tests/system/app/test_magnetic_mode_support.py::test_coupled_add
-UNMEASURED:measured-over-tier-bound-at-r120	tests/system/app/test_magnetic_mode_support.py::test_coupled_support
-4.620	tests/system/app/test_magnetic_mode_support.py::test_magnetic_mode_round_trip[structure_kind]
-4.593	tests/system/app/test_magnetic_mode_support.py::test_magnetic_mode_round_trip[tools]
+UNMEASURED:measured-over-tier-bound-at-r123	tests/system/app/test_magnetic_mode_support.py::test_coupled_support
+4.750	tests/system/app/test_magnetic_mode_support.py::test_magnetic_mode_round_trip[structure_kind]
+UNMEASURED:measured-over-tier-bound-at-r123	tests/system/app/test_magnetic_mode_support.py::test_magnetic_mode_round_trip[tools]
+1.270	tests/system/app/test_magnetic_mode_support.py::test_recordless_parent_handoff[named-structure_kind]
+3.980	tests/system/app/test_magnetic_mode_support.py::test_recordless_parent_handoff[named-tools]
+UNMEASURED:expected-product-red-at-r123	tests/system/app/test_magnetic_mode_support.py::test_recordless_parent_handoff[numeric-structure_kind]
+UNMEASURED:expected-product-red-at-r123	tests/system/app/test_magnetic_mode_support.py::test_recordless_parent_handoff[numeric-tools]
 0.550	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[a10_refusal_ignores_renamed_and_reused_parent_name]
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[a_setting_presets]
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[add_links_and_undo]
