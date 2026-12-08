@@ -1169,6 +1169,8 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
                         fail_schema(at, "invalid-fixed-moment-uncertainty", "reported s.u. requires a fixed moment and a nonnegative value");
                     }
                     components[k]->uncertainty = su;
+                } else if (!components[k]->free.get()) {
+                    components[k]->uncertainty = std::nullopt;
                 }
             }
             moment.symmform = given(*loop, row, "_atom_site_moment.symmform");
