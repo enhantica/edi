@@ -225,3 +225,37 @@ def test_invalid_cell_edit_is_atomic_and_loading_rederives_moment_ties(tmp_path)
     assert restored.structure.atom_site_moment['A'].crystalaxis_x.value == pytest.approx(-0.25), (
         'Saving and reloading preserve the new metric-derived dependent component'
     )
+
+
+def test_non_regenerated_iso_counts_survive_a_fit_and_edit(tmp_path):
+    source = (ref.ROOT / 'cosio/isodistort.mcif').read_text()
+    text = source.replace('data_isodistort-output', 'data_cosio', 1)
+    original = ref.columns(source)
+    keys = (
+        '_iso_displacivemode_number',
+        '_iso_occupancymode_number',
+        '_iso_strainmode_number',
+        '_iso_rotationalmode_number',
+    )
+    expected = {key: original[key] for key in keys}
+    assert all(value == ['0'] for value in expected.values()), (
+        'The independent CoSiO capture explicitly writes zero for every absent distortion family'
+    )
+    bank = (ref.ROOT / 'experiment.edi').read_text().replace('cosio 1.817226', 'cosio 1.817226()')
+    model = api.Project.load(ref.project(tmp_path / 'input', text, bank))
+    snapshots = {}
+    for step in ('save', 'reopen', 'fit', 'edit'):
+        if step == 'fit':
+            result = model.analysis.fit()
+            assert result.iterations > 0, 'The scaled measured profile completes a real fit'
+        if step == 'edit':
+            cell = model.structure.cell
+            cell.length_a.value += 0.001
+        output = tmp_path / step
+        model.save_as(output)
+        columns = ref.columns((output / 'structures/cosio.edi').read_text())
+        snapshots[step] = {key: columns.get(key) for key in keys}
+        model = api.Project.load(output)
+    assert snapshots == dict.fromkeys(snapshots, expected), (
+        'Every retained zero declaration survives each save, reopen, fit and edit'
+    )

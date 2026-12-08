@@ -961,6 +961,126 @@ Fe1 Fe a 0 0 0 1 .3 Biso
         comparePopupMembers(ordered);
     }
 
+    function recordedParentText(name, iron1, iron2, oxygen) {
+        return `data_${name}
+_edi.schema_version 3
+_cell.length_a 4
+_cell.length_b 5
+_cell.length_c 6
+_cell.angle_alpha 90
+_cell.angle_beta 90
+_cell.angle_gamma 90
+_space_group.name_h_m 'P 1'
+loop_
+_atom_site.id
+_atom_site.type_symbol
+_atom_site.wyckoff_letter
+_atom_site.fract_x
+_atom_site.fract_y
+_atom_site.fract_z
+_atom_site.occupancy
+_atom_site.adp_iso
+_atom_site.adp_type
+Fe1 Fe a ${iron1} 1 .2 Biso
+Fe2 Fe a ${iron2} 1 .2 Biso
+O1 O a ${oxygen} 1 .2 Biso
+`;
+    }
+
+    function test_stored_parent_geometry_data() {
+        const cases = [];
+        for (const route of ["tools", "structure_kind"])
+            for (const cif of [false, true])
+                cases.push({
+                    tag: route + (cif ? "_magcif" : "_native"),
+                    route,
+                    cif
+                });
+        return cases;
+    }
+
+    function test_stored_parent_geometry(data) {
+        const original = recordedParentText("parent", ".11 .23 .31", ".41 .37 .53", ".19 .43 .61");
+        const decoys = {
+            held_axis: recordedParentText("held_axis", ".11 .33 .31", ".41 .37 .53", ".19 .43 .61"),
+            moved_origin: recordedParentText("moved_origin", ".11 .23 .48", ".41 .37 .70", ".19 .43 .78"),
+            crossed_sites: recordedParentText("crossed_sites", ".11 .37 .53", ".41 .23 .31", ".19 .43 .61")
+        };
+        function prepare(directory) {
+            verify(SettingsProof.write(directory, "structures/parent.edi", original), "The P1 parent keeps two distinct general iron sites and one fixed oxygen site");
+        }
+        openPopup("unlinked", prepare);
+        wave("1/2,0,0");
+        const dialog = popup();
+        const graph = dialog.found;
+        const node = graph.nodes.findIndex(row => row.bns === "1.3" && row.momentAllowed);
+        verify(node >= 0, "The half-cell anti-translation gives the independently specified type-IV child");
+        verify(Session.project.addMagneticCandidates(graph.graphId, [node], true, true), "Production Add supplies the generated child and its original parent identity");
+        const generated = Session.project.currentStructure;
+        const generatedName = generated.name;
+        const generatedIndex = Session.project.currentStructureIndex;
+        compare(Session.project.magneticAnalysisInput(generatedIndex).parent, Session.project.structureIndex("parent"), "The original generated child resolves strictly to its parent");
+        const firstIron = Probe.rows(generated.atomSites).find(row => /^Fe1(_1)?$/.test(row.label));
+        verify(firstIron, "The generated child exposes the first parent iron representative");
+        fuzzyCompare(firstIron.fractX.value, .055, 1e-8, "The written two-cell transform halves the parent's x");
+        const firstIronName = firstIron.label;
+        const originalText = generated.text.text;
+        const ironLine = new RegExp("^(" + firstIronName + " Fe )\\S+ ", "m");
+        verify(ironLine.test(originalText), "The generated native child writes that representative");
+        const fittedText = originalText.replace(ironLine, "$1" + ".061(3) ");
+        Session.closeProject();
+        openInput("unlinked", true, directory => {
+            prepare(directory);
+            verify(SettingsProof.write(directory, "fitted-child.edi", fittedText), "The edit moves only the published first iron x and keeps the generated declarations");
+        });
+        let directory = Session.projectDirectoryUrl(Session.projectLocation);
+        const childPath = Qt.resolvedUrl(directory.toString() + "/fitted-child.edi");
+        const ordered = ["1/2,0,0"];
+        let child = loadMagneticChild(childPath, ordered);
+        if (data.cif) {
+            const report = Session.project.report;
+            report.writesHtml = false;
+            report.writesPdf = false;
+            report.writesCif = true;
+            report.prepareSave();
+            report.saveReport("");
+            const saved = report.savedReports.find(row => row.format === "cif");
+            verify(saved, "The edited generated child is exported by the application's CIF writer");
+            const text = SettingsProof.text(directory, "reports/" + saved.name);
+            const match = new RegExp("^data_" + generatedName + "\\b", "m").exec(text);
+            verify(match, "The written report contains the generated magnetic child");
+            const block = text.slice(match.index);
+            const end = block.indexOf("\ndata_", 1);
+            const cif = end < 0 ? block : block.slice(0, end);
+            Session.closeProject();
+            openInput("unlinked", true, root => {
+                prepare(root);
+                verify(SettingsProof.write(root, "fitted-child.mcif", cif), "The report's unchanged child block is the magCIF input");
+            });
+            directory = Session.projectDirectoryUrl(Session.projectLocation);
+            child = loadMagneticChild(Qt.resolvedUrl(directory.toString() + "/fitted-child.mcif"), ordered);
+        }
+        const loaded = Session.project.structureAt(child);
+        const fittedIron = Probe.rows(loaded.atomSites).find(row => row.label === firstIronName);
+        verify(fittedIron, "The reopened child retains the same iron representative");
+        fuzzyCompare(fittedIron.fractX.value, .061, 1e-8, "Reopen retains the fitted free x");
+        fuzzyCompare(fittedIron.fractY.value, .23, 1e-8, "Reopen holds the independently set y");
+        for (const name of Object.keys(decoys)) {
+            const file = "/" + name + ".edi";
+            verify(SettingsProof.write(directory, name + ".edi", decoys[name]), "The decoy keeps the same metric and element set");
+            verify(Session.project.loadStructure(Qt.resolvedUrl(directory.toString() + file)), "The alternate Crystal row loads beside the original");
+        }
+        Session.project.currentStructureIndex = child;
+        const parentIndex = Session.project.structureIndex("parent");
+        const input = Session.project.magneticAnalysisInput(child);
+        compare(input.parent, -1, "The edited child cannot claim an automatic exact match");
+        const falseConfirmations = Object.keys(decoys).filter(name => Session.project.confirmedMagneticAnalysisInput(child, Session.project.structureIndex(name)).parent >= 0);
+        compare(falseConfirmations, [], "A held-axis change, wrong origin or exchange of repeated sites cannot confirm the original child");
+        compare(input.parentChoices, [parentIndex], "Only the original generated parent can be confirmed");
+        launchMagneticAnalysis(data.route, "parent", true, true);
+        comparePopupMembers(ordered);
+    }
+
     readonly property string measuredParentProject: "docs/user/cli/pd-neut-cwl_ho2banio5-d1b/project/"
     readonly property string measuredParent: "Ho2BaNiO5"
     readonly property string measuredChild: "Ho2BaNiO5_14_80"
@@ -1264,14 +1384,13 @@ Fe1 Fe a 0 0 0 1 .3 Biso
         const toolbar = pcontrol("magnetic.toolbar");
         const inputRow = pcontrol("magnetic.inputRow");
         const viewRow = pcontrol("magnetic.viewRow");
-        const names = ["k", "sites", "levels", "netMoment", "startMoments", "graphView", "listView"];
-        const controls = names.map(name => pcontrol("magnetic." + name));
-        const inputs = controls.slice(0, 2);
-        const views = controls.slice(2);
-        verify(inputRow.parent === toolbar && viewRow.parent === toolbar && viewRow.y >= inputRow.y + inputRow.height,
-            "The shared toolbar puts the input row above the view row");
-        verify(inputs.every(item => item.visible && item.parent === inputRow), "The k choice and Sites are visible in the input row");
-        verify(views.every(item => item.visible && item.parent === viewRow), "Levels, net moment, starting moments, Graph and List are visible in the view row");
+        const inputNames = ["structure", "sites", "cell", "arms", "k", "removeK", "addK"];
+        const viewNames = ["levels", "netMoment", "isotropy", "startMoments", "graphView", "listView"];
+        const inputs = inputNames.map(name => pcontrol("magnetic." + name));
+        const views = viewNames.map(name => pcontrol("magnetic." + name));
+        verify(inputRow.parent === toolbar && viewRow.parent === toolbar && viewRow.y >= inputRow.y + inputRow.height, "The shared toolbar puts the input row above the view row");
+        verify(inputs.every(item => item && item.parent === inputRow), "The structure, sites, cell and propagation fields belong to the input row");
+        verify(views.every(item => item.visible && item.parent === viewRow), "The filters, starting moments and graph controls are visible in the view row");
         function rowGaps(row, items) {
             const bounds = items.map(item => item.mapToItem(row, 0, item.height / 2));
             verify(bounds.every(point => Math.abs(point.y - bounds[0].y) < 1), "Each toolbar row aligns its controls at full width");
@@ -1279,12 +1398,15 @@ Fe1 Fe a 0 0 0 1 .3 Biso
             verify(gaps.every(gap => gap > 0), "The controls in each toolbar row keep their order and do not overlap");
             return gaps;
         }
-        rowGaps(inputRow, inputs);
+        const visibleInputs = inputs.filter(item => item.visible);
+        const inputGaps = rowGaps(inputRow, visibleInputs);
+        verify(inputGaps[1] > inputGaps[0] && inputGaps[2] > inputGaps[0], "The cell is separated from the structure and sites group and the propagation group");
         const gaps = rowGaps(viewRow, views);
-        verify([1, 2].every(i => gaps[i] > Math.max(gaps[0], gaps[3])), "The view row separates filters, starting moments, and Graph and List");
-        verify(/^k:.*\(0,0,0\)·a,b,c$/.test(controls[0].displayText.replace(/\s/g, "")), "The closed k choice shows the independent Gamma cell a,b,c: " + controls[0].displayText);
+        verify([2, 3].every(i => gaps[i] > Math.max(gaps[0], gaps[1], gaps[4])), "The view row separates filters, starting moments, and Graph and List");
+        primaryLabelShows("0,0,0");
+        compare(inputs[2].text.replace(/\s/g, ""), "cell:a,b,c", "The separate cell field shows the independent Gamma cell");
         verify(!findChild(toolbar, "magnetic.zeroMoment"), "Zero-only groups have no header toggle");
-        const sites = controls[1];
+        const sites = inputs[1];
         tryCompare(sites, "enabled", true, 5000, "The initial graph completes before opening the sites toolbar control");
         press(sites);
         tryCompare(sites.popup, "opened", true, 2000, "The actual sites toolbar button opens the Atom sites dropdown");
@@ -1313,6 +1435,11 @@ Fe1 Fe a 0 0 0 1 .3 Biso
         compare(locked.length, 4, "The dropdown renders the coordinates and occupancy as read-only Atom sites cells");
         verify(locked.every(cell => x(cell) < x(choice)) && x(label) < x(choice), "The selection checkbox follows the last scientific value column");
         sites.popup.close();
+        popup().setK("1/3,1/4,0");
+        tryVerify(() => inputs[3].visible, 3000, "A generic orthorhombic vector makes the arms control visible");
+        const withArms = [...inputs.slice(0, 5), pcontrol("magnetic.kFields"), ...inputs.slice(5)];
+        rowGaps(inputRow, withArms.filter(item => item.visible));
+
         verify(!/Find k from data/i.test(Ui.text(popup().contentItem)), "Peak search is available from the experiment pattern");
     }
     function test_symmetry_toolbar_keeps_controls_and_full_labels_accessible_data() {

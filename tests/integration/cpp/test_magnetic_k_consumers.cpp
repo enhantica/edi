@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <stdexcept>
 #include <string>
 
@@ -160,4 +162,47 @@ TEST_CASE("Magnetic parent matching folds body centring in a primitive child bas
     const auto child = edi::load_structure_file((files / "primitive_child.edi").string());
     CHECK_MESSAGE(edi::magnetic_child_matches_parent(child, parent),
                   "Two conventional origin images fold to the one primitive image");
+}
+
+TEST_CASE("Edi relation compilation distinguishes held and free magnetic IDs") {
+    const auto path = std::filesystem::path(__FILE__).parent_path() /
+                      "../../fixtures/magnetic_k_set/partial/pure.edi";
+    std::ifstream input(path);
+    REQUIRE_MESSAGE(input.good(), "The closed-form partial magnetic structure is readable");
+    const auto partial = edi::structure_from_edi_text({std::istreambuf_iterator<char>(input), {}});
+    for (const std::string expression : {"candidate = 1.3", "neighbour = candidate"}) {
+        for (const int column : {2, 3, 13}) {
+            CAPTURE(expression);
+            CAPTURE(column);
+            auto model = edi::empty_project("partial_relations", "");
+            model.structures.push_back(std::make_shared<edi::Structure>(partial));
+            auto candidate = std::make_shared<edi::ParameterAlias>();
+            candidate->id = "candidate";
+            candidate->parameter_unique_name =
+                "partial.iso_magneticmode." + std::to_string(column) + ".value";
+            model.aliases.push_back(candidate);
+            auto neighbour = std::make_shared<edi::ParameterAlias>();
+            neighbour->id = "neighbour";
+            neighbour->parameter_unique_name = "partial.cell.length_a";
+            model.aliases.push_back(neighbour);
+            auto relation = std::make_shared<edi::ParameterConstraint>();
+            relation->id = "relation";
+            relation->expression = expression;
+            model.constraints.push_back(relation);
+            const auto problems = edi::relation_problems(model);
+            if (column == 3)
+                CHECK_MESSAGE(problems.empty(),
+                              "The adjacent pure column compiles as source or target");
+            else {
+                const std::string expected =
+                    column == 2 ? "selection_held_binding" : "selection_binding_unknown";
+                CHECK_MESSAGE(
+                    std::ranges::any_of(problems,
+                                        [&](const std::string& problem) {
+                                            return problem.find(expected) != std::string::npos;
+                                        }),
+                    "The rejected source or target reports held or unknown magnetic identity");
+            }
+        }
+    }
 }

@@ -15,9 +15,12 @@
 #include <utility>
 #include <vector>
 
+#include "crysta/magnetic_irreps.hpp"
 #include "crysta/magnetic_modes.hpp"
+#include "crysta/magnetic_subgroups.hpp"
 #include "crysta/model.hpp"
 #include "edi/edit.hpp"
+#include "edi/fittability.hpp"
 #include "edi/io.hpp"
 #include "edi/magnetic_cell.hpp"
 
@@ -103,10 +106,9 @@ MixedBatch mixed_batch(bool fallback = false) {
     REQUIRE_MESSAGE(parent != project.structures.end(),
                     "The measured banks name the batch parent");
     const auto index = static_cast<std::size_t>(parent - project.structures.begin());
-    const std::string group = fallback ? "P 4/m m m" : "P 2 2 2";
+    const std::string group = fallback ? "P n m a" : "P 2 2 2";
     const std::string parent_text = "data_parent\n_edi.schema_version 3\n_space_group.name_h_m '" +
-                                    group + "'\n_cell.length_a 6\n_cell.length_b " +
-                                    (fallback ? "6" : "7") + R"(
+                                    group + "'\n_cell.length_a 6\n_cell.length_b 7" + R"(
 _cell.length_c 8
 _cell.angle_alpha 90
 _cell.angle_beta 90
@@ -121,55 +123,89 @@ _atom_site.fract_z
 _atom_site.occupancy
 _atom_site.adp_iso
 _atom_site.adp_type
-)" + (fallback ? "Co1 Co a 0 0 0 1 .17 Biso\n" : "Co1 Co u .13 .23 .31 1 .17 Biso\n");
+)" + (fallback ? "Co1 Co . .13 .23 .31 1 .17 Biso\n" : "Co1 Co u .13 .23 .31 1 .17 Biso\n");
     project.structures.replace_at(
         index, std::make_shared<edi::Structure>(edi::structure_from_edi_text(parent_text)));
-    const std::vector<std::string> waves = fallback
-                                               ? std::vector<std::string>{"1/2,0,0", "0,1/2,0"}
-                                               : std::vector<std::string>{"0,0,0", "1/2,0,0"};
+    const std::vector<std::string> waves = fallback ? std::vector<std::string>{"1/2,0,0"}
+                                                    : std::vector<std::string>{"0,0,0", "1/2,0,0"};
     auto graph = edi::magnetic_candidate_graph(*project.structures[index], waves, {"Co1"}, false);
-    const auto displayed_rows = [](const std::string& entry) {
-        const auto first_direction = entry.find(" (");
-        REQUIRE_MESSAGE(first_direction != std::string::npos,
-                        "The displayed choice identifies its irrep directions");
-        std::istringstream labels(entry.substr(0, first_direction));
-        std::istringstream directions(entry.substr(first_direction + 1));
+    const auto crystal = crysta::structure_from_edi_text(parent_text);
+    std::vector<std::pair<std::string, std::string>> members;
+    for (const auto& wave : waves)
+        members.emplace_back("k" + std::to_string(members.size() + 1), wave);
+    const auto selection = crysta::select_k(crystal.space_group.get(), members);
+    const auto signed_graph =
+        fallback ? crysta::magnetic_subgroups(crystal, waves.front(), {"Co1"}, false)
+                 : crysta::magnetic_subgroups(crystal, selection, {"Co1"}, false);
+    const auto irreps = crysta::magnetic_irreps(crystal, signed_graph, {"Co1"});
+    REQUIRE_MESSAGE(graph.nodes.size() == signed_graph.classes.size(),
+                    "Edi projects every signed subgroup class in the original order");
+    const auto primary = [&](std::size_t card, std::size_t choice) {
+        const auto& group = signed_graph.classes.at(card);
+        REQUIRE_MESSAGE((graph.nodes.at(card).bns == group.number_bns &&
+                         graph.nodes.at(card).transform_to_bns == group.transform_to_bns),
+                        "The typed alternative belongs to the displayed signed setting");
+        std::vector<const crysta::IsotropyEntry*> alternatives;
+        for (const auto& entry : irreps.isotropy.at(card))
+            if (fallback || entry.member == 0) alternatives.push_back(&entry);
+        REQUIRE_MESSAGE(choice < alternatives.size(),
+                        "The selected index has a typed alternative in this setting");
+        const auto& entry = *alternatives[choice];
+        const auto id_for = [&](const std::string& label,
+                                const std::vector<std::size_t>& support) {
+            if (support.empty() || support.size() == waves.size()) return label;
+            std::string ids;
+            for (const auto index : support) {
+                if (!ids.empty()) ids += ',';
+                ids += members.at(index).first;
+            }
+            return label + '(' + ids + ')';
+        };
+        if (entry.blocks.empty())
+            return PrimaryRows{{id_for(entry.irrep, entry.members), entry.direction}};
         PrimaryRows result;
-        for (std::string label; labels >> label;) {
-            if (label == "+") continue;
+        std::istringstream directions(entry.direction);
+        for (std::size_t block = 0; block < entry.blocks.size(); ++block) {
             std::string direction;
             REQUIRE_MESSAGE(std::getline(directions, direction, '|'),
-                            "Every displayed primary irrep has a direction");
-            result.emplace(std::move(label), std::move(direction));
+                            "Every typed primary block has its own direction");
+            const auto& label = irreps.irreps.at(entry.blocks[block]).label;
+            result.emplace(id_for(label, entry.block_members.at(block)), std::move(direction));
         }
+        REQUIRE_MESSAGE(directions.peek() == std::char_traits<char>::eof(),
+                        "The typed direction has precisely one entry per block");
         return result;
     };
     std::vector<std::size_t> cards;
     std::vector<PrimaryRows> requested;
     std::vector<std::size_t> choices{1, 0};
     if (fallback) {
-        const auto primary = std::ranges::find_if(graph.nodes, [](const auto& node) {
-            return !node.bns.empty() && node.isotropy.size() == 1 &&
+        const auto primary_card = std::ranges::find_if(graph.nodes, [](const auto& node) {
+            return !node.bns.empty() && !node.isotropy.empty() &&
                    !node.isotropy.front().ends_with("inactive");
         });
         const auto full_order = std::ranges::find_if(graph.nodes, [](const auto& node) {
             return node.bns == "1.3" && node.moment_allowed && node.isotropy.empty();
         });
-        REQUIRE_MESSAGE((primary != graph.nodes.end() && full_order != graph.nodes.end()),
-                        "The P4/mmm X pair has one primary card and a translation-only card");
-        cards = {static_cast<std::size_t>(primary - graph.nodes.begin()),
+        REQUIRE_MESSAGE(primary_card != graph.nodes.end(),
+                        "The Pnma boundary wave exposes a card with an active primary");
+        REQUIRE_MESSAGE(full_order != graph.nodes.end(),
+                        "The Pnma wave supplies a moment-allowing BNS 1.3 card without a primary");
+        const auto fallback_index = static_cast<std::size_t>(full_order - graph.nodes.begin());
+        CHECK_MESSAGE(irreps.isotropy.at(fallback_index).empty(),
+                      "The signed translation-only class has no typed primary alternative");
+        cards = {static_cast<std::size_t>(primary_card - graph.nodes.begin()),
                  static_cast<std::size_t>(full_order - graph.nodes.begin())};
         choices = {0, 0};
-        requested = {displayed_rows(primary->isotropy.front()), {}};
+        requested = {primary(cards.front(), 0), {}};
     } else {
         for (std::size_t card = 0; card < graph.nodes.size() && cards.size() < choices.size();
              ++card) {
             const auto& alternatives = graph.nodes[card].isotropy;
             if (alternatives.size() < 2 || alternatives[0].ends_with("inactive") ||
-                alternatives[1].ends_with("inactive") ||
-                displayed_rows(alternatives[0]) == displayed_rows(alternatives[1]))
+                alternatives[1].ends_with("inactive") || primary(card, 0) == primary(card, 1))
                 continue;
-            const auto selected = displayed_rows(alternatives[choices[cards.size()]]);
+            const auto selected = primary(card, choices[cards.size()]);
             if (!requested.empty() && selected == requested.front()) continue;
             cards.push_back(card);
             requested.push_back(selected);
@@ -284,8 +320,7 @@ void batch_with_different_primaries(bool restricted, bool fallback = false) {
             const bool listed = restricted && !input.primaries[i].empty();
             PrimaryRows actual;
             for (const auto& [id, row] : child.irrep_rows.get())
-                if (row.action == "primary")
-                    actual.emplace(id.substr(0, id.find('(')), row.direction);
+                if (row.action == "primary") actual.emplace(id, row.direction);
             CHECK_MESSAGE(actual == input.primaries[i],
                           "Every card keeps precisely its selected primary labels and directions");
             const auto& admits = child.k_selection->admits;
@@ -353,13 +388,13 @@ void batch_with_different_primaries(bool restricted, bool fallback = false) {
 
     reopened.minimizer_max_iterations = 1;
     for (std::size_t i = 0; i < batch->size(); ++i) {
-        if (published[i].free.empty()) continue;
         const auto active = batch->name(i);
         for (auto& bank : reopened.experiments)
             for (auto& link : bank->linked_structures) {
                 link->enabled = link->structure_id.value() == active;
                 link->scale.free = false;
             }
+        edi::refresh_fittability(reopened);
         const std::string prefix = active + ".iso_magneticmode.";
         const auto slots = edi::named_slots(reopened);
         edi::Parameter* chosen = nullptr;
@@ -367,6 +402,7 @@ void batch_with_different_primaries(bool restricted, bool fallback = false) {
         for (const auto& slot : slots) {
             slot.parameter->free = false;
             if (chosen || !slot.unique_name.starts_with(prefix) ||
+                !edi::free_refusal(*slot.parameter).empty() ||
                 std::abs(slot.parameter->value.get()) < 1e-8)
                 continue;
             const auto suffix = slot.unique_name.substr(prefix.size());
@@ -374,16 +410,27 @@ void batch_with_different_primaries(bool restricted, bool fallback = false) {
             if (std::ranges::find(published[i].free, id) != published[i].free.end())
                 chosen = slot.parameter;
         }
-        REQUIRE_MESSAGE(chosen, "The active card supplies a seeded admitted magnetic amplitude");
+        const bool fit_amplitude = chosen != nullptr;
+        if (!fit_amplitude && input.primaries[i].empty()) {
+            for (auto& link : reopened.experiments[0]->linked_structures)
+                if (link->structure_id.value() == active) chosen = &link->scale;
+        }
+        REQUIRE_MESSAGE(
+            chosen, "The active card exposes a seeded amplitude or a full-order fallback scale");
         REQUIRE_MESSAGE(edi::set_free(*chosen, true),
                         "The admitted amplitude can be freed in the reopened project");
         const double seed = chosen->value.get();
         const auto fit = reopened.fit();
-        const std::string key = "structures[" + active + "].iso_magneticmode[" + id + "].value";
-        REQUIRE_MESSAGE(
-            (fit.start.size() == 1 && fit.start.contains(key) && fit.values.contains(key) &&
-             fit.iterations > 0),
-            "The fit varies only the selected magnetic amplitude, with all scales fixed");
+        REQUIRE_MESSAGE((fit.start.size() == 1 && fit.iterations > 0),
+                        "Each active card fits exactly one coordinate against the measured bank");
+        const auto& key = fit.start.begin()->first;
+        if (fit_amplitude)
+            CHECK_MESSAGE(key == "structures[" + active + "].iso_magneticmode[" + id + "].value",
+                          "The fitted coordinate is the chosen admitted amplitude");
+        else
+            CHECK_MESSAGE((key.find(active) != std::string::npos && key.ends_with(".scale")),
+                          "The fallback fits its own scale without another card's parameter");
+        REQUIRE_MESSAGE(fit.values.contains(key), "The fitted coordinate has a published result");
         CHECK_MESSAGE(fit.start.at(key) == doctest::Approx(seed),
                       "The fitted identity names the chosen nonzero amplitude and its start");
         CHECK_MESSAGE(

@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-08T02:55:00Z
+# measured_utc = 2026-12-08T04:20:53Z
 #
 # Recorded from: isolated magnetic desktop and native replay
-# Collected tests: 276198; with a reported duration: 94869
+# Collected tests: 276204; with a reported duration: 94868
 # Module-scoped fixture costs recorded: 244
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 276172
-# inventory_cpp = 26
-# inventory_measured = 197065
-# inventory_unmeasured = 79133
+# inventory_python = 276177
+# inventory_cpp = 27
+# inventory_measured = 197064
+# inventory_unmeasured = 79140
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94264
+# inventory_pr_python = 94269
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -1442,9 +1442,10 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_web_control_geometry.py
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::An invalid disabled second candidate row refuses the whole transaction
 UNMEASURED:over-tier-bound-in-isolated-baseline-replay	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::Cubic Gamma and X Add saves the restricted disjoint primary choice
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::Cubic same-star Add offers a singleton and its disjoint primary choice
-0.034	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::The candidate transaction accepts three independently valid staged rows
+UNMEASURED:over-tier-bound-in-native-replay	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::The candidate transaction accepts three independently valid staged rows
 0.484	tests/integration/cpp/test_magnetic_k_consumers.cpp::An equal metric and chemistry cannot substitute another iron orbit
 0.744	tests/integration/cpp/test_magnetic_k_consumers.cpp::Deposited magnetic children match their complete Crystal parents
+UNMEASURED:expected-product-red-at-r107	tests/integration/cpp/test_magnetic_k_consumers.cpp::Edi relation compilation distinguishes held and free magnetic IDs
 0.030	tests/integration/cpp/test_magnetic_k_consumers.cpp::Magnetic parent matching counts retained images at a special position
 0.038	tests/integration/cpp/test_magnetic_k_consumers.cpp::Magnetic parent matching folds body centring in a primitive child basis
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_magnetic_k_consumers.cpp::The published coupled magnetic mode names both arms
@@ -189347,6 +189348,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_commensurate.py
 UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_commensurate.py::test_invalid_signed_groups_and_characters_refuse[wrong-positive-character-project]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_commensurate.py::test_named_magnetic_cif_imports_preserve_moments_and_iso_loops[cosio1.mcif]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_commensurate.py::test_named_magnetic_cif_imports_preserve_moments_and_iso_loops[isodistort.mcif]
+UNMEASURED:expected-product-red-at-r107	tests/integration/py/test_magnetic_commensurate.py::test_non_regenerated_iso_counts_survive_a_fit_and_edit
 UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_examples.py::test_extended_scan_retains_the_original_files_and_reverses_the_full_sequence
 UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_examples.py::test_low_temperature_fit_record_has_independent_moment_sanity_bounds
 0.020	tests/integration/py/test_magnetic_examples.py::test_magnetic_examples_have_records_and_documentation[pd-neut-cwl_cosio-d20_2k-executing]
@@ -189457,7 +189459,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_pnma.py::test_p
 0.020	tests/integration/py/test_magnetic_pnma.py::test_zero_moments_preserve_the_nuclear_pattern_bitwise
 0.290	tests/integration/py/test_magnetic_returned_files.py::test_edi_reads_published_gsas_moment_units_once[SrCo2Fe16O27.mcif-expected0]
 0.240	tests/integration/py/test_magnetic_returned_files.py::test_edi_reads_published_gsas_moment_units_once[SrCo2Fe16O27_Magnetic_0.cif-expected1]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_returned_files.py::test_edi_relation_cannot_address_a_held_column
+UNMEASURED:expected-product-red-at-r107	tests/integration/py/test_magnetic_returned_files.py::test_edi_relation_cannot_address_a_held_column
 UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_returned_files.py::test_partial_family_survives_two_edi_reloads_without_held_handles[mixed]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_returned_files.py::test_partial_family_survives_two_edi_reloads_without_held_handles[pure]
 0.000	tests/integration/py/test_magnetic_returned_files.py::test_returned_inputs_keep_the_independent_capture_bytes
@@ -194689,8 +194691,8 @@ UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_oper
 UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[magcif_child_analysis:honio3_tools]
 UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[magcif_child_analysis:structure_kind]
 UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[magcif_child_analysis:tools]
-UNMEASURED:add-selection-red-in-joined-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[magnetic_mode_support_round_trip:structure_kind]
-UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[magnetic_mode_support_round_trip:tools]
+UNMEASURED:over-tier-bound-in-joined-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[magnetic_mode_support_round_trip:structure_kind]
+UNMEASURED:over-tier-bound-in-joined-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[magnetic_mode_support_round_trip:tools]
 UNMEASURED:expected-opening-label-red-at-base	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[magnetic_parent_identity:different_orders_structure_kind]
 UNMEASURED:expected-opening-label-red-at-base	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[magnetic_parent_identity:different_orders_tools]
 UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[magnetic_parent_identity:false_only_structure_kind]
@@ -194714,7 +194716,11 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.p
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[start_mn3o4_has_no_note]
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[start_uniform_dilution_has_no_note]
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[start_unlinked_has_no_note]
-UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[structure_analysis_entry_keeps_k_in_popup]
+UNMEASURED:expected-product-red-at-r107	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[stored_parent_geometry:structure_kind_magcif]
+UNMEASURED:expected-product-red-at-r107	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[stored_parent_geometry:structure_kind_native]
+UNMEASURED:expected-product-red-at-r107	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[stored_parent_geometry:tools_magcif]
+UNMEASURED:expected-product-red-at-r107	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[stored_parent_geometry:tools_native]
+UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[structure_analysis_entry_keeps_k_in_popup]
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[texture_overflow_is_atomic]
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[third_graph]
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[three_candidate_texture_failure_is_atomic]
