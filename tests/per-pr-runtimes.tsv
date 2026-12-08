@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-08T08:51:28Z
+# measured_utc = 2026-12-08T17:36:31Z
 #
-# Recorded from: edi-runtime-short.log (1 rendered node); edi-runtime-integration-check.log (5 integration nodes)
-# Collected tests: 276159; with a reported duration: 94874
+# Recorded from: rendered CoSiO case (21.540 s) and separate product actions (activation 4.115 s, Undo 4.907 s)
+# Collected tests: 291875; with a reported duration: 94874
 # Module-scoped fixture costs recorded: 244
 #
 # Breaches are decided PER TIER against the table
@@ -194707,7 +194707,7 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.p
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[type_iv_letters_and_coordinate_edit]
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[unverified_letter_is_retracted]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[a_create_defaults_to_crystal]
-UNMEASURED:not-completed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[b_magnetic_cif_selects_magnetic]
+UNMEASURED:product-mode-activation-and-undo-exceed-system-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[b_magnetic_cif_selects_magnetic]
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[c_switch_to_magnetic_opens_the_parent_popup]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[d_return_to_crystal_requires_confirmation]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[e_bns_fields_are_linked_and_searchable]

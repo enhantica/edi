@@ -40,6 +40,14 @@ struct Scratch {
     ~Scratch() { std::filesystem::remove_all(root); }
 };
 
+edi::Project load_spherical_fit_copy(const Scratch& scratch, const std::string& label) {
+    const auto source = fixtures / "symmetry_mode_fitting/crysta-spherical-fit";
+    const auto input = scratch.root / ("source-" + label);
+    // Calculation and fitting can publish results into the project's own analysis directory.
+    std::filesystem::copy(source, input, std::filesystem::copy_options::recursive);
+    return edi::load_project(input.string());
+}
+
 std::string read(const std::filesystem::path& path) {
     std::ifstream stream(path);
     REQUIRE_MESSAGE(stream.good(), "The independent input or saved structure is readable");
@@ -805,8 +813,7 @@ TEST_CASE("Spherical-only and component-only moment fits persist their starts fo
     for (const bool spherical : {true, false}) {
         CAPTURE(spherical);
         const auto label = std::string(spherical ? "spherical" : "component");
-        auto project =
-            edi::load_project((fixtures / "symmetry_mode_fitting/crysta-spherical-fit").string());
+        auto project = load_spherical_fit_copy(scratch, label);
         auto& moment = *project.structure().atom_site_moment.front();
         moment.spherical_form = spherical;
         fix_all(project);
@@ -2041,8 +2048,7 @@ TEST_CASE("Edited physical uncertainties reach every suspended family without ch
     const std::array<std::optional<double>, 3> edits{0.0, 0.031, std::nullopt};
     for (const std::string family : family_names) {
         CAPTURE(family);
-        auto source =
-            edi::load_project((fixtures / "symmetry_mode_fitting/crysta-spherical-fit").string());
+        auto source = load_spherical_fit_copy(scratch, family);
         auto& child = source.structure();
         child.cell.length_a.value = 4.0;
         child.cell.length_b.value = 4.0;
