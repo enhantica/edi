@@ -6225,6 +6225,8 @@ ExperimentListModel::Dataset ProjectViewModel::datasetRow(int index) const {
         return dataset;
     }
     dataset.file = QString::fromStdString(files[static_cast<std::size_t>(index)]);
+    // A scan's dataset is named by its file's stem (T005 for T005.dat).
+    dataset.name = QFileInfo(dataset.file).completeBaseName();
     dataset.is_template = files[static_cast<std::size_t>(index)] == scanTemplateOrModel().sequential_fit.template_file;
     dataset.outcome = scan_session_->outcome(index);
     // A fitted dataset's χ² from its results row, as a single fit's reliability shows it.
@@ -6278,13 +6280,13 @@ QVariantList type_tags(const ExperimentViewModel* experiment) {
 
 ExperimentListModel::Dataset ProjectViewModel::seriesRow(int index) const {
     ExperimentListModel::Dataset dataset = datasetRow(index);
-    // A series' dataset is named by its matched file's stem (T005 for T005.dat); the series is the experiment
+    // A series' dataset is named by its matched data file's stem, not by its point key; the series is the experiment
     // (edi ADR-0129).
-    dataset.name = QFileInfo(dataset.file).completeBaseName();
     dataset.is_template = false;
     const auto& files = scan_session_->datasets().point_files;
     const auto at = static_cast<std::size_t>(index);
     if (at < files.size()) {
+        if (files[at].size() == 1) dataset.name = QFileInfo(QString::fromStdString(files[at].front())).completeBaseName();
         dataset.file = files[at].size() == 1 ? QString::fromStdString(files[at].front())
                                              : tr("%1 experiments").arg(files[at].size());
     }
