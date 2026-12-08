@@ -6,9 +6,9 @@ import EasyApplication.Gui.Elements as EaElements
 
 import edi.app
 
-// One tag as the Examples and Tutorials lists draw it: its icon, if any, and its label in the tag's colour on a light
-// tint of it, slightly rounded; outlined in that colour instead when it is not its family's default option (the owner,
-// 2026-12-07). The online sources' kinds use it too.
+// One tag as every list and table draws it: its icon, if any, and its label in the tag's colour, slightly rounded, with
+// a soft border in that colour. A family's default option is tinted with it, any other option is plain (the owner,
+// 2026-12-08). The online sources' kinds use it too.
 Rectangle {
     id: chip
 
@@ -21,9 +21,9 @@ Rectangle {
     // Opaque, so a hovered or current row under the chip keeps its text's contrast: white in light, a dark grey in dark,
     // each tone then at least 4.9:1 against its text.
     readonly property color base: EaStyle.Colors.isDarkPalette ? "#262626" : "#ffffff"
-    color: outlined ? base : Qt.tint(base, Qt.rgba(ink.r, ink.g, ink.b, 0.10))
-    border.width: outlined ? 1 : 0
-    border.color: ink
+    color: outlined ? base : Qt.tint(base, Qt.rgba(ink.r, ink.g, ink.b, 0.13))
+    border.width: 1
+    border.color: Qt.rgba(ink.r, ink.g, ink.b, 0.35)
     // Whole pixels, so what follows a chip (a caret, the next chip) is drawn sharp, not between two pixels.
     width: Math.ceil(content.implicitWidth + 2 * AppSizes.fieldSpacing)
     height: EaStyle.Sizes.fontPixelSize * 1.65
