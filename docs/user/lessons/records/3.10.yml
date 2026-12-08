@@ -112,9 +112,9 @@ steps:
     target: appBar.tab.experiment
     check: page:experiment
   - title: Read the probe
-    text: 'At the top of the **Main** tab, **Probe** reads **X-ray**: the pattern was measured with X-rays.'
+    text: 'The experiment''s **Type** cell shows **xray**: the pattern was measured with X-rays.'
     page: experiment
-    target: experimentType.radiationProbe
+    target: experiments.type.0
     tab: basic
   - title: Read the form-factor table
     text: 'On the **Extra** tab, under **Scattering source**, **X-ray form factors** reads **International Tables C (1992)**:

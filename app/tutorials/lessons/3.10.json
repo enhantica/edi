@@ -33,9 +33,9 @@
         },
         {
           "title": "Read the probe",
-          "text": "At the top of the **Main** tab, **Probe** reads **X-ray**: the pattern was measured with X-rays.",
+          "text": "The experiment's **Type** cell shows **xray**: the pattern was measured with X-rays.",
           "page": "experiment",
-          "target": "experimentType.radiationProbe",
+          "target": "experiments.type.0",
           "tab": "basic"
         },
         {
