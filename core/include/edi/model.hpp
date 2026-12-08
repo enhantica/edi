@@ -2989,6 +2989,7 @@ namespace crysta {
 template <>
 struct RowSchema<edi::AtomSite> {
     static constexpr const char* name = "_atom_site";
+    static constexpr std::array legacy{"_edi_atom_site"};
     static constexpr auto fields = std::tuple{&edi::AtomSite::id, &edi::AtomSite::type_symbol, &edi::AtomSite::wyckoff_letter, &edi::AtomSite::signed_site_symmetry, &edi::AtomSite::adp_type, &edi::AtomSite::fract_x, &edi::AtomSite::fract_y, &edi::AtomSite::fract_z, &edi::AtomSite::occupancy, &edi::AtomSite::adp_iso};
     static constexpr std::array items{"id", "type_symbol", "wyckoff_letter", "signed_site_symmetry", "adp_type", "fract_x", "fract_y", "fract_z", "occupancy", "adp_iso"};
 };
@@ -6269,6 +6270,7 @@ inline void rename_structure_links(Project& project, const std::string& from, co
 struct CellCategory {
     using Owner = Cell;
     static constexpr const char* name = "_cell";
+    static constexpr std::array legacy{"_edi_cell"};
     static constexpr auto columns = std::tuple{&Cell::length_a, &Cell::length_b, &Cell::length_c, &Cell::angle_alpha, &Cell::angle_beta, &Cell::angle_gamma};
     static constexpr std::array items{"length_a", "length_b", "length_c", "angle_alpha", "angle_beta", "angle_gamma"};
 };

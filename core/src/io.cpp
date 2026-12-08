@@ -818,7 +818,7 @@ const std::set<std::string>& covered_categories() {
     static const std::set<std::string> categories{"absorption", "atom_site", "atom_site_aniso",
                                                   "atom_site_moment", "background",
                                                   "extinction",
-                                                  "cell",       "data_range",       "experiment_type",
+                                                  "cell", "edi_cell", "edi_atom_site", "data_range", "experiment_type",
                                                   "instrument",  "linked_structure",
                                                   "fit_parameter", "peak", "preferred_orientation",
                                                   "scattering_length", "scattering_source", "structure",
@@ -827,11 +827,11 @@ const std::set<std::string>& covered_categories() {
 }
 
 constexpr std::array kCellTargetUncertainties{
-    "_cell.length_a_uncertainty", "_cell.length_b_uncertainty", "_cell.length_c_uncertainty",
-    "_cell.angle_alpha_uncertainty", "_cell.angle_beta_uncertainty", "_cell.angle_gamma_uncertainty"};
+    "_edi_cell.length_a_uncertainty", "_edi_cell.length_b_uncertainty", "_edi_cell.length_c_uncertainty",
+    "_edi_cell.angle_alpha_uncertainty", "_edi_cell.angle_beta_uncertainty", "_edi_cell.angle_gamma_uncertainty"};
 constexpr std::array kSiteTargetUncertainties{
-    "_atom_site.fract_x_uncertainty", "_atom_site.fract_y_uncertainty", "_atom_site.fract_z_uncertainty",
-    "_atom_site.occupancy_uncertainty"};
+    "_edi_atom_site.fract_x_uncertainty", "_edi_atom_site.fract_y_uncertainty", "_edi_atom_site.fract_z_uncertainty",
+    "_edi_atom_site.occupancy_uncertainty"};
 
 const std::set<std::string>& known_covered_tags() {
     static const std::set<std::string> tags{
@@ -1304,7 +1304,7 @@ Structure structure_from_block(const Block& block, const std::string& where,
         for (const std::string& tag : loop.tags) {
             const std::string category = detail::one_row_category(tag);
             if (tag == kModeFamiliesKey || tag == detail::kModeReferenceKey || category == "_cell" || category == "_space_group" ||
-                category == "_geom" || category == "_structure") {
+                category == "_geom" || category == "_structure" || tag.starts_with("_edi_cell.")) {
                 fail_schema(where, "scalar-item-in-loop", tag + " is a scalar item, not a loop column");
             }
         }
