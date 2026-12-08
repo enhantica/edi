@@ -369,21 +369,34 @@ TestCase {
         // The path's pointer extends beyond the Shape item's body rectangle.
         // Capture scene pixels, then census the actual Qt path bounds including its stroke.
         const pathBounds = surface.boundingRect;
+        const pathBox = Geometry.rect(surface, scene);
+        const pathRect = surface.mapToItem(scene, pathBounds.x, pathBounds.y, pathBounds.width, pathBounds.height);
         const ink = surface.mapToItem(scene, pathBounds.x - 2, pathBounds.y - 2, pathBounds.width + 4, pathBounds.height + 4);
         app.update();
         verify(waitForRendering(scene), "The single callout outline is rendered before silhouette measurement");
         const painted = grabImage(scene), opacity = surface.opacity;
-        surface.opacity = 0;
-        app.update();
-        verify(waitForRendering(scene), "The pointer observer captures the actual underlying scene");
-        const baseline = grabImage(scene);
-        surface.opacity = opacity;
+        let baseline;
+        try {
+            surface.opacity = 0;
+            app.update();
+            verify(waitForRendering(scene), "The pointer observer captures the actual underlying scene");
+            baseline = grabImage(scene);
+        } finally {
+            surface.opacity = opacity;
+        }
         const bounds = Geometry.rect(scene, scene), sx = painted.width / scene.width, sy = painted.height / scene.height;
         const margin = expectAbsent ? 2 : 0;
         const bodyLeft = expectAbsent ? Math.ceil((body.x - margin) * sx) : Math.floor(body.x * sx);
         const bodyTop = expectAbsent ? Math.ceil((body.y - margin) * sy) : Math.floor(body.y * sy);
         const bodyRight = Math.ceil((body.x + body.width + margin) * sx);
         const bodyBottom = Math.ceil((body.y + body.height + margin) * sy);
+        // A fractional body edge can paint one pixel of antialiased stroke
+        // outside its rectangle. Count the full silhouette only on sides
+        // where the actual Shape path extends beyond that ordinary stroke.
+        const extendsLeft = pathRect.x < pathBox.x - 2;
+        const extendsRight = pathRect.x + pathRect.width > pathBox.x + pathBox.width + 2;
+        const extendsTop = pathRect.y < pathBox.y - 2;
+        const extendsBottom = pathRect.y + pathRect.height > pathBox.y + pathBox.height + 2;
         let left = painted.width, right = -1, top = painted.height, bottom = -1;
         for (let y = Math.max(0, Math.floor(ink.y * sy)); y < Math.min(painted.height, Math.ceil((ink.y + ink.height) * sy)); ++y) {
             for (let x = Math.max(0, Math.floor(ink.x * sx)); x < Math.min(painted.width, Math.ceil((ink.x + ink.width) * sx)); ++x) {
@@ -393,6 +406,9 @@ TestCase {
                     x = bodyRight - 1;
                     continue;
                 }
+                if (!expectAbsent && !((x < bodyLeft && extendsLeft) || (x >= bodyRight && extendsRight)
+                    || (y < bodyTop && extendsTop) || (y >= bodyBottom && extendsBottom)))
+                    continue;
                 if (painted.pixel(x, y) === baseline.pixel(x, y))
                     continue;
                 left = Math.min(left, x);
@@ -424,6 +440,7 @@ TestCase {
         verify(Geometry.pointerTapers(crop(painted), crop(baseline), horizontal, positive), "The single outline's painted pointer tapers toward the control");
         return {
             box: box,
+            horizontal: horizontal,
             intersects: target => {
                 for (let y = top; y <= bottom; ++y)
                     for (let x = left; x <= right; ++x) {
@@ -885,19 +902,28 @@ TestCase {
         const steps = scripts().find(entry => entry.id === data.tutorial).steps;
         const step = steps[data.index];
         if (data.tutorial === "lesson-3.12") {
-            // These isolated rows share the shipped project. Recreate only the
-            // model choice needed to instantiate each authored control.
+            // Recreate the model state the learner reaches before this card.
             const experiment = Session.project.currentExperiment;
-            const strain = step.target.includes("strain_lorentz") ? "isotropic" : "stephens";
-            const size = step.target.includes("length_") || step.target === "reflections.list" ? "shape" : "isotropic";
-            compare(experiment.selectMicrostructure("LaMnO3", "strain_model", strain), "",
-                "The isolated target uses the lesson's strain model on the linked phase");
-            compare(experiment.selectMicrostructure("LaMnO3", "size_model", size), "",
-                "The isolated target uses the lesson's size model on the linked phase");
+            const earlierChecks = steps.slice(0, data.index).map(card => card.check || "").reverse();
+            const strainChoice = earlierChecks.find(check => check.startsWith("pick:microstructure.strain_model.0="));
+            const strain = strainChoice?.endsWith("=Isotropic") ? "isotropic" : "stephens";
+            const size = earlierChecks.includes("pick:microstructure.size_model.0=Crystallite shape") ? "shape" : "isotropic";
+            if (experiment.strainModel !== strain)
+                compare(experiment.selectMicrostructure("LaMnO3", "strain_model", strain), "",
+                    "The isolated target uses the lesson's strain model on the linked phase");
+            if (experiment.sizeModel !== size)
+                compare(experiment.selectMicrostructure("LaMnO3", "size_model", size), "",
+                    "The isolated target uses the lesson's size model on the linked phase");
             if (step.target.startsWith("examples.open."))
                 Session.examples.searchText = step.target.slice("examples.open.".length);
         }
         const pageIndex = workflowPages[step.page];
+        if (data.tutorial === "lesson-3.12" && panel.settling && panel.current?.page !== step.page) {
+            // Let the preceding card's queued page change run before this row
+            // selects its own workflow page.
+            OnboardingProbe.advanceClock(1000);
+            OnboardingProbe.incubate(app);
+        }
         if (app.appBarCentralTabs.currentIndex !== pageIndex)
             AppState.open(pageIndex);
         finishPages();
@@ -922,11 +948,13 @@ TestCase {
             group = Ui.find(Ui.page(app), name, true);
             return group !== null;
         }, 2000, "The selected workflow pane exposes the census group: " + name);
-        group.collapsed = false;
-        settleTour(group);
+        if (group.collapsed) {
+            group.collapsed = false;
+            settleTour(group);
+        }
         Ui.scrollIntoView(Ui.target(group));
     }
-    function discoverStepControl(step) {
+    function discoverStepControl(step, findFolded = false) {
         if (step.target.startsWith("parameters.freeHeader.")) {
             openCensusGroup("group.parameters");
             const header = Ui.find(Ui.page(app), "parameters.freeHeader", true);
@@ -950,15 +978,22 @@ TestCase {
             }, 5000, "The real load options dialog exposes exactly one authored control: " + step.target);
             return {item: requiredTargetItems(step.target)[0], tab: ""};
         }
-        if (step.target === "fit.results.ok") {
-            // This is a dialog-button census. The separate complete replay runs
-            // the real fit before opening it; placement has no fit-value claim.
+        if (step.target === "fit.results.ok" || step.target === "fit.results.list") {
+            // Placement uses the actual dialog and the project's results model.
+            // The complete replay starts each fit and checks its numerical result.
             const dialogs = Array.from(Probe.objectsNamed(app, "fit.results"));
-            compare(dialogs.length, 1, "The results-button census uses the actual app dialog rather than a stand-in");
+            compare(dialogs.length, 1, "The placement census uses the original fit results dialog");
             dialogs[0].open();
             OnboardingProbe.advanceClock(1000);
-            tryVerify(() => requiredTargetItems(step.target).length === 1, 2000, "The actual results dialog instantiates its named OK action before the census");
-            return {item: requiredTargetItems(step.target)[0], tab: ""};
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(100);
+                OnboardingProbe.incubate(app);
+                return requiredTargetItems(step.target).length === 1;
+            }, 2000, "The actual results dialog exposes the authored control before the census: " + step.target);
+            const item = requiredTargetItems(step.target)[0];
+            if (step.target === "fit.results.list")
+                compare(item.sourceModel, Session.project.fit.results, "The isolated results table uses the live project's fit results model");
+            return {item: item, tab: ""};
         }
         if (step.target.startsWith("singleCrystal.reflections.fitUse:")) {
             const extras = one(Ui.page(app), "sideBar.tab.extras");
@@ -1015,8 +1050,25 @@ TestCase {
             if (!tab.enabled)
                 continue;
             // Census setup only. Placement assertions never use this to claim reveal.
-            if (!tab.checked)
-                Ui.click(test, Probe, app, tab.objectName, false, () => { OnboardingProbe.advanceClock(1000); OnboardingProbe.incubate(app); });
+            if (!tab.checked) {
+                if (panel.tutorial.id === "lesson-3.12") {
+                    tab.click();
+                    tryVerify(() => {
+                        OnboardingProbe.advanceClock(100);
+                        OnboardingProbe.incubate(page);
+                        return tab.checked && !Ui.moving(page);
+                    }, 2000, "The isolated card starts with its authored sidebar tab visible");
+                } else {
+                    Ui.click(test, Probe, app, tab.objectName, false, () => { OnboardingProbe.advanceClock(1000); OnboardingProbe.incubate(app); });
+                }
+            }
+            if (findFolded) {
+                const controls = Render.descendants(page.displayedSidebarItem).filter(item => item.objectName === step.target);
+                if (controls.length > 0) {
+                    compare(controls.length, 1, "The active sidebar has one instance of the linked phase's strain selector");
+                    return {item: controls[0], tab: tab.objectName};
+                }
+            }
             verify(waitForPolish(app), "The target census instantiates the selected tab's real controls");
             if (panel.tutorial.id === "lesson-3.12" && suffix === "basic" && step.target.startsWith("examples."))
                 openCensusGroup("group.examples");
@@ -1061,8 +1113,10 @@ TestCase {
         return lessonRows();
     }
     function test_field_has_an_explicit_group_and_tab_predecessor(data) {
-        const steps = isolateLessonStep(data), step = steps[data.index];
-        const found = discoverStepControl(step);
+        const lamn = data.tutorial === "lesson-3.12";
+        const steps = isolateLessonStep(data, !lamn), step = steps[data.index];
+        const findFolded = lamn && step.target === "microstructure.strain_model.0";
+        const found = discoverStepControl(step, findFolded);
         let group = found.item.parent;
         while (group && !group.objectName.startsWith("group."))
             group = group.parent;
@@ -1075,16 +1129,52 @@ TestCase {
             verify(earlier.some(item => item.page === step.page && item.target === found.tab), "A field in another sidebar tab has an explicit preceding tab-switch step: " + step.target);
         // Accident: a learner reaches a group that starts closed.
         group.collapsed = true;
+        if (lamn) {
+            OnboardingProbe.advanceClock(1000);
+            Ui.scrollIntoView(group.titleArea);
+        }
         selectAuthoredStep(headerIndex);
         panel.show();
-        settleTour();
-        verify(waitForPolish(app), "The explicit open-group callout is laid out before the learner acts");
+        if (lamn) {
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(100);
+                OnboardingProbe.incubate(app);
+                return !panel.revealing && !panel.settling && panel.shownStep === panel.firstStep + headerIndex && panel.opacity === 1;
+            }, 3000, "The original group-opening card finishes its reveal after the header is positioned");
+        } else {
+            settleTour();
+        }
+        verify(waitForPolish(lamn ? panel.contentItem : app), "The explicit open-group callout is laid out before the learner acts");
         verify(group.collapsed, "The explicit open-group step leaves the opening action to the learner");
         verify(Ui.rendered(group.titleArea), "The opening step exposes the actual group header");
-        verify(Geometry.distance(Geometry.rect(panel.background, app.contentItem), Geometry.rect(group.titleArea, app.contentItem)) <= 2 * one(panel, "tutorial.text").font.pixelSize, "The explicit opening callout points beside the group's header");
-        Ui.click(test, Probe, app, group.objectName, false, () => { OnboardingProbe.advanceClock(1000); OnboardingProbe.incubate(app); });
+        const callout = Geometry.rect(panel.background, app.contentItem), header = Geometry.rect(group.titleArea, app.contentItem);
+        verify(Geometry.distance(callout, header) <= 2 * one(panel, "tutorial.text").font.pixelSize,
+            "The explicit opening callout points beside the group's header: " + JSON.stringify({group: group.objectName, callout: callout, header: header}));
+        if (lamn) {
+            const point = Ui.clickPoint(group.titleArea);
+            verify(point !== null, "The original revealed group header has a visible input point");
+            mouseClick(group.titleArea, point.x, point.y);
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(100);
+                OnboardingProbe.incubate(app);
+                return !group.collapsed;
+            }, 2000, "The learner's click opens the original group after the header is positioned");
+        } else {
+            Ui.click(test, Probe, app, group.objectName, false, () => { OnboardingProbe.advanceClock(1000); OnboardingProbe.incubate(app); });
+        }
         tryCompare(group, "collapsed", false, 2000, "The learner's actual header click completes the open-group state");
-        tryVerify(() => authoredStep > headerIndex, 2000, "An explicit group-opening action advances once the learner opens the group");
+        tryVerify(() => {
+            if (lamn)
+                OnboardingProbe.advanceClock(100);
+            return authoredStep > headerIndex;
+        }, 2000, "An explicit group-opening action advances once the learner opens the group");
+        if (findFolded) {
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(100);
+                OnboardingProbe.incubate(group);
+                return Ui.find(group, step.target, true) === found.item;
+            }, 2000, "The actual header click reveals the same strain selector in the open group");
+        }
     }
     function test_field_pointer_aims_at_the_input_center_data() {
         return lessonRows(true);
@@ -1099,7 +1189,7 @@ TestCase {
         const backgroundPosition = step.target.startsWith("background.position.");
         // The lesson selects the row before its position card. Prepare that
         // viewport before measuring the card's first placement.
-        const steps = isolateLessonStep(data, !backgroundPosition);
+        const steps = isolateLessonStep(data, !backgroundPosition && data.tutorial !== "lesson-3.12");
         const found = discoverStepControl(steps[data.index]);
         const inputs = Render.descendants(found.item).filter(item =>
             (item instanceof TextInput || item instanceof TextEdit || item instanceof ComboBox)
@@ -1109,7 +1199,7 @@ TestCase {
         if (!inputs.length)
             return; // The rule applies to fields and combo boxes, not page descriptions.
         const input = inputs[0], surface = input.background;
-        Ui.scrollIntoView(input);
+        Ui.scrollIntoView(surface);
         selectAuthoredStep(data.index);
         panel.show();
         if (!backgroundPosition)
@@ -1122,9 +1212,14 @@ TestCase {
         verify(waitForPolish(app), "The pointer and the actual input finish layout before geometry is measured");
         verify(Ui.rendered(surface), "The target input surface is actually visible");
         compare(authoredStep, data.index, "A placement census leaves the explicitly selected authored step unchanged");
-        const pointer = paintedPointer(), field = Geometry.rect(input, app.contentItem);
-        verify(Math.abs(pointer.tip.y - Geometry.center(field).y) <= 1, "The single outline's tip aligns with the input's vertical centre, excluding its title: " + JSON.stringify({target: step.target, input: String(input), field: field, tip: pointer.tip}));
-        verify(Geometry.pointDistance(pointer.tip, field) <= 2 * one(panel, "tutorial.text").font.pixelSize, "The centred pointer reaches the actual input rather than a different row");
+        const pointer = paintedPointer(), field = Geometry.rect(surface, app.contentItem);
+        const center = Geometry.center(field);
+        const offset = pointer.horizontal ? pointer.tip.y - center.y : pointer.tip.x - center.x;
+        verify(Math.abs(offset) <= 1, "The single outline's tip aligns with the rendered input centre along the callout edge: " + JSON.stringify({target: step.target, field: field, tip: pointer.tip}));
+        const gap = Geometry.pointDistance(pointer.tip, field);
+        verify(gap <= 2 * one(panel, "tutorial.text").font.pixelSize, "The centred pointer reaches the actual input rather than a different row");
+        if (!pointer.horizontal)
+            verify(gap <= 4, "A pointer from above or below stops by the input surface rather than its title");
     }
 
     function relativeLuminance(c) {

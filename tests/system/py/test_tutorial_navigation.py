@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from tests.integration.app.native_actor import NativeActor
 from tests.fixtures.tutorial_cases.notebook_fit import environment, local_collection
+from tests.integration.app.native_actor import NativeActor
 
 ROOT = Path(__file__).resolve().parents[3]
 TUTORIALS = ROOT / 'app/tutorials'
