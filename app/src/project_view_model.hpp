@@ -1950,6 +1950,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // cache again, whatever the project already holds; `done` hears why not (empty on success) and whether anything
     // was filled.
     void prepareLinkedData(const std::function<void(const QString& error, bool filled)>& done);
+    // In the browser, keeps the held entries of the memory cache in the browser's storage for the next page load.
+    void keepCacheEntries();
     // Why a fit of this project cannot start here, empty when it can: the single-thread browser build refuses a scan of
     // a series still read in blocks (Download first). Download itself is never refused for it.
     QString scanFitNeedsDownload() const;

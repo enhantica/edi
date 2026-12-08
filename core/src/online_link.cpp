@@ -767,6 +767,13 @@ void hold_cache_entries(const void* owner, const std::vector<std::string>& diges
     }
 }
 
+std::vector<std::string> held_cache_digests() {
+    const std::lock_guard guard(held_lock());
+    std::set<std::string> all;
+    for (const auto& [owner, digests] : held_entries()) all.insert(digests.begin(), digests.end());
+    return {all.begin(), all.end()};
+}
+
 std::uint64_t evict(std::uint64_t limit, const std::vector<std::string>& keep) {
     const std::string root = cache_root();
     if (root.empty()) return 0;

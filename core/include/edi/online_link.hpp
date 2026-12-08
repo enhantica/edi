@@ -193,6 +193,9 @@ void clear_cache(const std::vector<std::string>& keep);
 /// The entries an open project reads from, which evict and clear_cache keep whatever they are asked to keep, so upkeep
 /// never removes data a project is using. Each call replaces what `owner` held; an empty list releases it.
 void hold_cache_entries(const void* owner, const std::vector<std::string>& digests);
+/// Every digest some owner holds (hold_cache_entries), sorted: what the browser's persistent cache records as this
+/// tab's holds.
+std::vector<std::string> held_cache_digests();
 
 // ---- A source of several files ------------------------------------------------------------------------------------
 

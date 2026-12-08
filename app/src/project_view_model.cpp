@@ -9,6 +9,7 @@
 
 #include "online_fetch.hpp"
 #include "range_fetch.hpp"
+#include "web_data_cache.hpp"
 #include "run_log.hpp"
 
 #include <QtConcurrent/QtConcurrentRun>
@@ -617,6 +618,8 @@ void ProjectViewModel::holdCacheEntries() {
         if (held != nullptr)
             for (const auto& experiment : held->experiments) digests.push_back(experiment->data_digest);
     edi::online::hold_cache_entries(this, digests);
+    // The browser's kept copies are held too, by every open project of this tab, before anything looks them up.
+    edi_app::web_data_cache::hold(edi::online::held_cache_digests());
 }
 
 void ProjectViewModel::retire() noexcept {
@@ -2831,7 +2834,44 @@ constexpr std::chrono::minutes kWholeWait{30};
 }  // namespace
 
 void ProjectViewModel::prepareLinkedData(const std::function<void(const QString& error, bool filled)>& done) {
+#ifdef Q_OS_WASM
+    // In the browser the memory cache starts empty at each page load: the entries this browser kept come back first
+    // (each whole and checked again by the core as any cached file is), and what the preparation leaves in the cache
+    // is kept for the next load.
+    holdCacheEntries();
+    const edi::Project& target = scan_template_ ? *scan_template_ : *project_;
+    std::vector<edi_app::web_data_cache::Wanted> wanted;
+    for (const auto& experiment : target.experiments) {
+        // A linked file or folder (a scan's), from a collection or a web address.
+        if (experiment->data_digest.empty() || (experiment->collection_id.empty() && experiment->data_url.empty())) continue;
+        edi_app::web_data_cache::Wanted each{edi::online::data_link(*experiment).digest, {}};
+        const bool folder = experiment->data_file_count && *experiment->data_file_count > 1;
+        if (const auto* bragg = dynamic_cast<const edi::BraggPdExperiment*>(experiment.get()); bragg && !folder)
+            each.names.push_back(edi::online::linked_cache_name(*bragg));
+        wanted.push_back(std::move(each));
+    }
+    const QPointer<ProjectViewModel> self(this);
+    const auto kept = [self, done](const QString& error, bool filled) {
+        if (self && !self->retired_ && error.isEmpty()) self->keepCacheEntries();
+        done(error, filled);
+    };
+    edi_app::web_data_cache::restore(wanted, [self, kept](const QStringList& messages) {
+        if (!self || self->retired_) return;
+        for (const QString& text : messages) emit self->message(text);
+        if (!self || self->retired_) return;
+        self->prepareLinkedData(kept, 0);
+    });
+#else
     prepareLinkedData(done, 0);
+#endif
+}
+
+void ProjectViewModel::keepCacheEntries() {
+    const QPointer<ProjectViewModel> self(this);
+    edi_app::web_data_cache::publish(edi::online::held_cache_digests(), [self](const QStringList& messages) {
+        if (!self || self->retired_) return;
+        for (const QString& text : messages) emit self->message(text);
+    });
 }
 
 void ProjectViewModel::prepareLinkedData(const std::function<void(const QString& error, bool filled)>& done,
@@ -3143,7 +3183,11 @@ void ProjectViewModel::downloadCollectionData() {
     fetchCollectionData([self, announce](const QString& error) {
         if (!self || self->retired_) return;
         if (!error.isEmpty()) return announce(error);
-        self->completeServedSeries(announce);
+        self->completeServedSeries([self, announce](const QString& failed) {
+            // The whole series, now in the cache, is kept for the next page load in the browser.
+            if (self && !self->retired_ && failed.isEmpty()) self->keepCacheEntries();
+            announce(failed);
+        });
     });
 }
 

@@ -201,6 +201,7 @@ qt_add_qml_module(edi_app_module
         src/collection_examples.hpp src/collection_examples.cpp
         src/web_files.hpp src/web_files.cpp
         src/web_storage.hpp src/web_storage.cpp
+        src/web_data_cache.hpp src/web_data_cache.cpp
     QML_FILES
         qml/Main.qml
         feedback/Payload.js
