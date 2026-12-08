@@ -3886,12 +3886,12 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
             }
             // ADR-0129: the sample pairs carried by this profile, in crysta's order.
             if (detail::cwl_trailing_slots_held(experiment.peak)) {
-                const CwlProfileSlots slots = cwl_profile_slots(effective_peak_type(experiment));
-                if (slots.gauss_sample) {
+                const CwlProfileSlots profile_slots = cwl_profile_slots(effective_peak_type(experiment));
+                if (profile_slots.gauss_sample) {
                     peak("broad_gauss_size", &experiment.peak.broad_gauss_size);
                     peak("broad_gauss_strain", &experiment.peak.broad_gauss_strain);
                 }
-                if (slots.lorentz_sample) {
+                if (profile_slots.lorentz_sample) {
                     peak("broad_lorentz_size", &experiment.peak.broad_lorentz_size);
                     peak("broad_lorentz_strain", &experiment.peak.broad_lorentz_strain);
                 }
