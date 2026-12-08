@@ -105,8 +105,7 @@ Item {
         project: placement.project
         backgroundColor: EaStyle.Colors.chartBackground
         blocks: placement.showsDatasets ? placement.datasets : null
-        // The closed line shows the name, the data file and the values; the open list draws its own columns.
-        blocksTextRole: "label"
+        blocksTextRole: "name"
         blockKind: "dataset"
         outcomeRole: "fitOutcome"
         currentOutcome: Session.project && Session.project.currentExperiment ? Session.project.currentExperiment.fitOutcome : ""

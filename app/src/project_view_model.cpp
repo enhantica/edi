@@ -194,12 +194,7 @@ namespace {
 
 QList<QVariant> dataset_values(ExperimentViewModel* experiment, const ExperimentListModel::Dataset& dataset, int block) {
     const QString name = !dataset.name.isEmpty() ? dataset.name : experiment != nullptr ? experiment->name() : QString();
-    // A file named after its dataset shows by its extension alone, as the Datasets table shows it.
-    const QFileInfo file(dataset.file);
-    const QString suffix = file.suffix();
-    const QString file_label = !suffix.isEmpty() && file.completeBaseName() == name ? QLatin1Char('.') + suffix
-                                                                                  : dataset.file;
-    QString label = name + QStringLiteral(" · ") + file_label;
+    QString label = name + QStringLiteral(" · ") + dataset.file;
     for (const QString& value : dataset.extracted) {
         if (!value.isEmpty()) {
             label += QStringLiteral(" · ") + value;
@@ -208,6 +203,10 @@ QList<QVariant> dataset_values(ExperimentViewModel* experiment, const Experiment
     if (!dataset.reliability.isEmpty()) {
         label += QStringLiteral(" · ") + dataset.reliability;
     }
+    const QFileInfo file(dataset.file);
+    const QString suffix = file.suffix();
+    const QString file_label = !suffix.isEmpty() && file.completeBaseName() == name ? QLatin1Char('.') + suffix
+                                                                                  : dataset.file;
     return {name, label, QVariant::fromValue<QObject*>(experiment), dataset.outcome, dataset.file, dataset.extracted,
             dataset.is_template, block, file_label, dataset_fitted(dataset.outcome)};
 }
