@@ -1,0 +1,157 @@
+name: Inspect native responsiveness and magnetic observations
+on:
+  push:
+    branches: [fix-witness-inventory-replay]
+    paths: [.github/workflows/replay-witness-inventory.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  responsiveness:
+    name: Responsiveness observations on Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      CRYSTA_SDK_ARCHIVES: ${{ github.workspace }}/crysta-sdk-archives
+      EDI_UI_EVIDENCE: ${{ github.workspace }}/build/app/watchdog/runs
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: a8112351d2e0cb5482174a227ab29653964ed98f
+      - uses: ./.github/actions/setup-pixi
+        with:
+          environments: app
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: '47917083556'
+          name: edi-crysta-sdk-linux-64
+          path: crysta-sdk-archives
+      - name: Build App and collect native records
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: '4'
+          EDI_APP_TARGETS: edi_app
+          EDI_WERROR: 'ON'
+        run: |
+          git rev-parse HEAD
+          pixi run -e app --skip-deps app-build
+          pixi run -e app --skip-deps app-watchdog --prepare-only
+      - name: Retain the native records
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: responsiveness-observations
+          path: |
+            build/app/watchdog/runs/manifest.json
+            build/app/watchdog/runs/e58-tabs*/trace.jsonl
+            build/app/watchdog/runs/e58-series*/trace.jsonl
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Run both cases unmasked
+        run: |
+          pixi run -e app --skip-deps python -m pytest --noconftest -o addopts= \
+            -p no:tools.ci.known_reds -vv --tb=line --show-capture=no \
+            'tests/system/app/test_ui_responsiveness.py::test_actual_watchdog_and_blocking_control[e58-tabs]' \
+            'tests/system/app/test_ui_responsiveness.py::test_hidden_views_catch_up_once_and_deliver_newest_snapshots'
+  magnetic:
+    name: Magnetic observations on Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      CRYSTA_SDK_ARCHIVES: ${{ github.workspace }}/crysta-sdk-archives
+      QT_QPA_PLATFORM: xcb
+      QT_XCB_GL_INTEGRATION: xcb_egl
+      LIBGL_ALWAYS_SOFTWARE: '1'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 08ae60b4541fc6a9073182e9e7cc0a0781df7db2
+      - uses: ./.github/actions/setup-pixi
+        with:
+          environments: app
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: '47953136648'
+          name: edi-crysta-sdk-linux-64
+          path: crysta-sdk-archives
+      - name: Build the native test host
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: '4'
+          EDI_APP_TARGETS: edi_app_tests
+          EDI_WERROR: 'ON'
+        run: |
+          git rev-parse HEAD
+          pixi run -e app --skip-deps app-build
+      - name: Install Xvfb when absent
+        run: |
+          if ! command -v xvfb-run >/dev/null || ! command -v xauth >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y xvfb xauth
+          fi
+      - name: Run all four cases unmasked
+        run: |
+          suite='tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application'
+          xvfb-run -a -s '-screen 0 1920x1080x24' pixi run -e app --skip-deps python -m pytest --noconftest \
+            -o addopts= -p no:tools.ci.known_reds -vv --tb=no \
+            "${suite}[find_k_table_analyse_add_stays_on_pattern]" \
+            "${suite}[half_graph]" "${suite}[third_graph]" "${suite}[start_mn3o4_has_no_note]"
+      - name: Record pointer, graph and curve state from the same host
+        if: ${{ !cancelled() }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path('tests/unit/app/tst_magnetic_operator_workflow.qml')
+          source = path.read_text()
+          lines = source.splitlines(keepends=True)
+
+          def insert(function, variable, position, diagnostic):
+              marker = '    function ' + function + '('
+              start = next(i for i, line in enumerate(lines) if line.startswith(marker))
+              stop = next((i for i in range(start + 1, len(lines)) if lines[i].startswith('    function ')), len(lines))
+              anchors = [i for i in range(start + 1, stop) if lines[i].lstrip().startswith(variable)]
+              if len(anchors) != 1:
+                  raise ValueError(f'Expected one measurement point in {function}: {variable}')
+              lines.insert(anchors[0] + position, diagnostic + '\n')
+
+          insert('press', 'const point ', 1, '''
+                  const auditChain = [];
+                  for (let p = item; p; p = p.parent) {
+                      const r = p.mapToItem(app.contentItem, 0, 0, p.width, p.height);
+                      auditChain.push([p.objectName, String(p), p.visible, p.enabled, p.clip, r.x, r.y, r.width, r.height]);
+                  }
+                  console.log("WITNESS pointer", JSON.stringify({point, chain: auditChain}));''')
+          insert('pressChart', 'const at ', 1, '''
+                  console.log("WITNESS chart pointer", JSON.stringify({name: item?.objectName, point: at, visible: item?.visible, enabled: item?.enabled}));''')
+          insert('indexedTooltip', 'const point ', 1, '''
+                  console.log("WITNESS Indexed", JSON.stringify({name: cell?.objectName, point, visible: cell?.visible, enabled: cell?.enabled}));''')
+          insert('graph', 'const edges ', 0, '''
+                  const auditRoot = findChild(popup().contentItem, "magnetic.parentGroup");
+                  const auditCards = [...nodes, auditRoot].filter(Boolean).map(n => ({name: n.objectName, bns: n.data_?.bns, rectangle: [n.x,n.y,n.width,n.height]}));
+                  const auditEdges = renderedEdges().map(e => ({from: [e.corners[0].x,e.corners[0].y], to: [e.corners.at(-1).x,e.corners.at(-1).y]}));
+                  console.log("WITNESS graph", JSON.stringify({vector, cards: auditCards, edges: auditEdges}));''')
+          insert('test_start_mn3o4_has_no_note', 'const started ', 1, '''
+                  console.log("WITNESS seeded", JSON.stringify({calculating: Session.project.calculating, links: Probe.rows(bank.linkedStructures).map(r => [r.structureId,r.enabled]), moments: moments.map(r => [r.mx.value,r.my.value,r.mz.value]), values: started}));''')
+          insert('test_start_mn3o4_has_no_note', 'const nuclear ', 1, '''
+                  console.log("WITNESS zeroed", JSON.stringify({calculating: Session.project.calculating, links: Probe.rows(bank.linkedStructures).map(r => [r.structureId,r.enabled]), moments: moments.map(r => [r.mx.value,r.my.value,r.mz.value]), values: nuclear}));''')
+          alternate = path.with_name('tst_witness_inventory_probe.qml')
+          alternate.write_text(''.join(lines))
+          PY
+          set +e
+          xvfb-run -a -s '-screen 0 1920x1080x24' pixi run -e app --skip-deps bash tools/ci/app-test.sh \
+            -input tests/unit/app/tst_witness_inventory_probe.qml -o -,txt \
+            MagneticOperatorWorkflow::test_find_k_table_analyse_add_stays_on_pattern \
+            MagneticOperatorWorkflow::test_half_graph MagneticOperatorWorkflow::test_third_graph \
+            MagneticOperatorWorkflow::test_start_mn3o4_has_no_note > "$RUNNER_TEMP/witness-native.log" 2>&1
+          status=$?
+          grep -E 'WITNESS (pointer|chart pointer|Indexed|graph|seeded|zeroed)|FAIL!|Totals:' "$RUNNER_TEMP/witness-native.log" | cut -c 1-600
+          exit "$status"
+      - name: Retain the native measurements
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: magnetic-observations
+          path: ${{ runner.temp }}/witness-native.log
+          if-no-files-found: warn
+          retention-days: 7
