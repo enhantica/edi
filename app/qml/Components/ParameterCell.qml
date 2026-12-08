@@ -64,7 +64,8 @@ EaComponents.ListViewParameter {
     // (a beta component's small values). Measured at the full size, in the cell's family and weight; only a fitDigits
     // cell measures for this, as every value change runs these bindings again in every cell.
     property bool fitDigits: false
-    readonly property real room: width - leftPadding - rightPadding
+    // Without the badge's space, so a badged value keeps the size of every other value.
+    readonly property real room: width - padding - rightPadding
     // The value as its rule writes it, and as the cell shows it: in scientific notation when that text would not fit
     // (NumberText.fitted; the owner, 2026-10-22), unless the cell makes its text smaller instead (fitDigits).
     // The value as the project file and the Text tab spell it (edi ADR-0051); a parameter the dictionary does not know

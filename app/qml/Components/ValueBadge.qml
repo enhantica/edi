@@ -35,8 +35,9 @@ Rectangle {
     readonly property real baseRoom: host ? host.width - basePadding - host.rightPadding : 0
     readonly property real freeBefore: alignment === Text.AlignRight ? baseRoom - textWidth : alignment === Text.AlignHCenter ? (baseRoom - textWidth) / 2 : 0
     readonly property real reserve: shown && basePadding + freeBefore < space ? space : 0
-    readonly property real textLeft: !host ? 0 : host.horizontalAlignment === Text.AlignRight ? host.width - host.rightPadding - host.contentWidth : host.horizontalAlignment === Text.AlignHCenter ? host.leftPadding + (host.width - host.leftPadding - host.rightPadding - host.contentWidth) / 2 : host.leftPadding
-    x: Math.max(0, Math.round(textLeft - space))
+    // The host's first character's box, read again whenever the text moves (positionToRectangle does not track it).
+    readonly property rect first: host ? (host.text, host.width, host.contentWidth, host.horizontalAlignment, host.font.pixelSize, host.leftPadding, host.positionToRectangle(0)) : Qt.rect(0, 0, 0, 0)
+    x: Math.max(0, Math.round(first.x - space))
     y: host ? Math.round(host.topPadding + (host.height - host.topPadding - host.bottomPadding - height) / 2) : 0
 
     objectName: shown ? (constrained ? "valueBadge.constrained" : "valueBadge.shared") : ""
