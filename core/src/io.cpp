@@ -5569,9 +5569,18 @@ static Project load_project_folder(const std::string& directory, const WarningSi
         try {
             refresh_relations(project, warn, true);
         } catch (const std::exception& refusal) {
-            // The app opens such a project as an edit leaves one, saying why at once: the calculation waits until
-            // the relations are fixed. The whole-project load (the CLI, a calculation) still refuses.
-            if (whole) {
+            const auto* validation = dynamic_cast<const ValidationError*>(&refusal);
+            const bool selection_binding =
+                validation != nullptr &&
+                std::ranges::any_of(validation->diagnostics(), [](const Diagnostic& diagnostic) {
+                    return diagnostic.code == "crysta.domain.selection_binding_unknown" ||
+                           diagnostic.code == "crysta.domain.selection_held_binding" ||
+                           diagnostic.code == "crysta.domain.selection_family_binding";
+                });
+            // The app opens such a project as an edit leaves one, saying why at once: the
+            // calculation waits until the relations are fixed. A forbidden magnetic binding
+            // refuses at every project entrance.
+            if (whole || selection_binding) {
                 throw;
             }
             relations_hold = false;
