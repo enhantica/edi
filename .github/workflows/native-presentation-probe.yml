@@ -67,7 +67,7 @@ jobs:
           crysta::Structure inspect_structure(const Structure& structure);
           }
 
-          void compare_structure(const crysta::Structure& a, const crysta::Structure& b) {
+          void compare_structure(crysta::Structure& a, crysta::Structure& b) {
               const auto ap = a.collect_parameters();
               const auto bp = b.collect_parameters();
               std::cout << "Structure " << a.name.value() << ": " << ap.size() << "/" << bp.size() << " parameters\n";
@@ -122,24 +122,7 @@ jobs:
               }
           }
           CPP
-          git apply --unidiff-zero <<'PATCH'
-          diff --git a/core/src/adapter.cpp b/core/src/adapter.cpp
-          index 002f48b4b..00bca6168 100644
-          --- a/core/src/adapter.cpp
-          +++ b/core/src/adapter.cpp
-          @@ -205,0 +206 @@ void type_mode_amplitudes(const Structure& s, crysta::Structure& built) {
-          +        bool edited = false;
-          @@ -211 +212,3 @@ void type_mode_amplitudes(const Structure& s, crysta::Structure& built) {
-          -                    row.value.set_value(item->value.value.get());
-          +                    const double value = item->value.value.get();
-          +                    edited = edited || value != row.value.value();
-          +                    row.value.set_value(value);
-          @@ -218 +221,2 @@ void type_mode_amplitudes(const Structure& s, crysta::Structure& built) {
-          -        crysta::apply_distortion_modes(built);
-          +        // Reapplying an unchanged mode basis can round the loaded coordinates a second time.
-          +        if (edited) crysta::apply_distortion_modes(built);
-          PATCH
-          sed -i 's/if (edited) crysta::apply_distortion_modes(built);/if (edited || std::getenv("REPLAY_BASELINE")) crysta::apply_distortion_modes(built);/' core/src/adapter.cpp
+          sed -i 's/type_kept_symmetry_mode_family(built, false)/type_kept_symmetry_mode_family(built, !std::getenv("REPLAY_BASELINE"))/' core/src/adapter.cpp
           cat >> core/src/adapter.cpp <<'CPP'
           namespace edi {
           crysta::Structure inspect_structure(const Structure& structure) {
@@ -151,5 +134,5 @@ jobs:
           pixi run --skip-deps bash -c '"$CXX" -std=c++20 -O1 -Icore/include -Isdk/include -I"$CONDA_PREFIX/include/eigen3" "$RUNNER_TEMP/wish.cpp" "$RUNNER_TEMP/adapter.o" build/ci/core/libedi_core.a sdk/lib/libcrysta_core.a -fopenmp -pthread -L"$CONDA_PREFIX/lib" -Wl,-rpath,"$CONDA_PREFIX/lib" -lsleef -o "$RUNNER_TEMP/wish"'
           printf '%s\n' 'Existing behavior'
           REPLAY_BASELINE=1 pixi run --skip-deps "$RUNNER_TEMP/wish" docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project
-          printf '%s\n' 'Preserved mode values'
+          printf '%s\n' 'Magnetic basis kept as written'
           pixi run --skip-deps "$RUNNER_TEMP/wish" docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project
