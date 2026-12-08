@@ -12,7 +12,11 @@ import pytest
 from bs4 import BeautifulSoup
 from defusedxml import ElementTree
 
-from tests.fixtures.example_catalogue.current_selection import NIO_TYPE_IV, WISH_MODE_FIT
+from tests.fixtures.example_catalogue.current_selection import (
+    CERIA_ROUND_ROBIN,
+    NIO_TYPE_IV,
+    WISH_MODE_FIT,
+)
 from tests.fixtures.tutorial_cases.contract import CASES as ALL_CASES
 from tests.fixtures.tutorial_cases.contract import ROOT, cases_for, read_records
 from tests.fixtures.tutorial_cases.install_cell import INSTALL_CELL, python_syntax
@@ -50,13 +54,12 @@ def canonical(title):
 
 def test_notebook_source_inventory_covers_its_declared_python_cases():
     folder = ROOT / 'docs/user/tutorials'
+    authored_cases = {NIO_TYPE_IV, WISH_MODE_FIT, CERIA_ROUND_ROBIN}
     for suffix in ['.py', '.ipynb']:
         actual = {path.stem for path in folder.glob('*' + suffix)}
-        assert (
-            {*CASES, NIO_TYPE_IV, WISH_MODE_FIT}
-            <= actual
-            <= {*ALL_CASES, NIO_TYPE_IV, WISH_MODE_FIT}
-        ), 'Gate 3: every case declaring Python has its source and notebook'
+        assert {*CASES, *authored_cases} <= actual <= {*ALL_CASES, *authored_cases}, (
+            'Gate 3: every case declaring Python has its source and notebook'
+        )
 
 
 @pytest.mark.parametrize('case', CASES)

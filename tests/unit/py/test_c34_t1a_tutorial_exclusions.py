@@ -47,6 +47,7 @@ EXPECTED = {
     'pd-neut-tof_ho2bacuo5-wish': 'tutorial-runner',
     'pd-neut-tof_ferrite-austenite-beer': 'tutorial-runner',
     'pd-xray-cwl_pbso4-lab': 'tutorial-runner',
+    'pd-xray-cwl_ceo2-round-robin': 'tutorial-runner',
     'pd-xray-cwl_lam7o3-p021': 'tutorial-runner',
     'pd-neut-xray-cwl_pbso4-d1a-lab': 'tutorial-runner',
     'pd-neut-cwl_cosio-d20_scan-213f': 'sequential-scan-tutorial',
