@@ -1841,6 +1841,25 @@ void classic_combined_magnetic_symmetry(const PCR& pcr, Structure& structure, st
     structure.magnetic = std::move(magnetic);
 }
 
+std::optional<SpaceGroupSettingName> fullprof_space_group(std::string& symbol) {
+    std::string origin;
+    if (const auto suffix = symbol.find(':'); suffix != std::string::npos) {
+        origin = lower(trim(std::string_view(symbol).substr(suffix + 1)));
+        symbol = trim(std::string_view(symbol).substr(0, suffix));
+    }
+    auto setting = fullprof_default_space_group(symbol);
+    if (setting && !origin.empty()) {
+        auto code = setting->coord_system_code;
+        if ((origin == "1" || origin == "2") && (code.starts_with('1') || code.starts_with('2'))) {
+            code.front() = origin.front();
+        } else {
+            code = origin;
+        }
+        setting = space_group_setting_for_code(setting->it_number, code);
+    }
+    return setting;
+}
+
 // The lines naming a magnetic phase's group: its BNS number, the transform to the BNS standard and the parent group.
 struct MagneticGroupLines {
     std::string bns;
@@ -1872,6 +1891,15 @@ MagneticGroupLines magnetic_group_lines(const PCR& pcr, std::size_t start, std::
             if (number_at != std::string::npos) {
                 parent.name_h_m_alt = trim(std::string_view(line).substr(transform + 1, number_at - transform - 1));
                 parent.it_number = trim(std::string_view(line).substr(number_at + 10));
+                const bool qualified = parent.name_h_m_alt.find(':') != std::string::npos;
+                const auto setting = fullprof_space_group(parent.name_h_m_alt);
+                if (qualified && (!setting || std::to_string(setting->it_number) != parent.it_number)) {
+                    pcr.fail("Unsupported FullProf parent space-group setting", i);
+                }
+                if (setting && std::to_string(setting->it_number) == parent.it_number &&
+                    !setting->coord_system_code.empty()) {
+                    parent.reference_setting = parent.it_number + ":" + setting->coord_system_code;
+                }
             }
         }
     }
@@ -2713,21 +2741,7 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
             if (!pcr.lines[group].text.empty()) break;
         }
         auto symbol = pcr.lines[group].text;
-        std::string origin;
-        if (const auto suffix = symbol.find(':'); suffix != std::string::npos) {
-            origin = lower(trim(std::string_view(symbol).substr(suffix + 1)));
-            symbol = trim(std::string_view(symbol).substr(0, suffix));
-        }
-        auto setting = fullprof_default_space_group(symbol);
-        if (setting && !origin.empty()) {
-            auto code = setting->coord_system_code;
-            if ((origin == "1" || origin == "2") && (code.starts_with('1') || code.starts_with('2'))) {
-                code.front() = origin.front();
-            } else {
-                code = origin;
-            }
-            setting = space_group_setting_for_code(setting->it_number, code);
-        }
+        auto setting = fullprof_space_group(symbol);
         if (!setting) {
             pcr.fail("Unsupported FullProf space group " + symbol, group);
         }

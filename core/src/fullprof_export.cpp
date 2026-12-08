@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include "edi/magnetic_cell.hpp"
 #include "edi/fullprof.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
@@ -586,6 +587,26 @@ std::string magnetic_label(const Structure& structure, const AtomSite& site) {
     return "J" + ion;
 }
 
+std::string fullprof_symbol(std::string group, const std::string& code, const std::string& name) {
+    if (group.empty() || group.find_first_of("!#\r\n") != std::string::npos) {
+        unsupported(name + ": missing or invalid Hermann–Mauguin symbol");
+    }
+    if (code == "r") {
+        group += ":R";
+    } else if (code.starts_with('1') || code.starts_with('2')) {
+        const auto standard = detail::fullprof_default_space_group(group);
+        if (!standard || standard->coord_system_code != code) {
+            auto alternate = code;
+            alternate.front() = '2';
+            if (!code.starts_with('1') || !standard || standard->coord_system_code != alternate) {
+                unsupported(name + ": FullProf origin choice " + code + " is unsupported for " + group);
+            }
+            group += ":1";
+        }
+    }
+    return group;
+}
+
 void write_magnetic_group(std::ostream& out, const Structure& structure) {
     const auto& magnetic = structure.magnetic.get();
     const auto setting = held_magnetic_setting(structure);
@@ -602,17 +623,12 @@ void write_magnetic_group(std::ostream& out, const Structure& structure) {
     } else {
         out << group << " number: " << magnetic.group.number_bns << " <--Magnetic Space Group Symbol\n";
     }
-    const auto& parent = magnetic.parent;
-    std::string parent_name = parent.name_h_m_alt;
-    std::string parent_number = parent.it_number;
-    if (!parent.reference_structure.empty()) {
-        const auto recorded = crysta::magnetic_parent_reference_group(parent);
-        parent_name = recorded.name_h_m;
-        parent_number = std::to_string(recorded.it_number);
-    } else {
-        if (parent_name.empty() && parent_number.empty()) parent_name = structure.space_group.name_h_m.value();
-        if (parent_number.empty()) parent_number = std::to_string(space_group_it_number(structure.space_group));
-    }
+    const auto parent = magnetic_parent_setting(structure);
+    // Keep the child's own group on the FullProf record when no parent is declared.
+    const std::string parent_name =
+        parent ? fullprof_symbol(parent->name_h_m, parent->coord_system_code, structure.name.value())
+               : structure.space_group.name_h_m.value();
+    const int parent_number = parent ? parent->it_number : space_group_it_number(structure.space_group);
     out << "Transform to standard: " << setting << '\n'
         << "Parent Space Group: " << parent_name << " IT_number: " << parent_number
         << "\nTransform from Parent: " << (magnetic.parent.child_transform_pp_abc.empty() ? "a,b,c;0,0,0"
@@ -641,26 +657,9 @@ void write_atoms(std::ostream& out, Structure& structure, Codes& codes, bool mag
         write_magnetic_group(out, structure);
         out << "!Atom Typ Mag Vek X Y Z Biso Occ N_type Spc/Fftype\n";
     } else {
-        std::string group = structure.space_group.name_h_m.value();
-        const auto& setting = structure.space_group.coord_system_code.value();
-        if (group.empty() || group.find_first_of("!#\r\n") != std::string::npos) {
-            unsupported(structure.name.value() + ": missing or invalid Hermann–Mauguin symbol");
-        }
-        if (setting == "r") {
-            group += ":R";
-        } else if (setting.starts_with('1') || setting.starts_with('2')) {
-            const auto default_setting = detail::fullprof_default_space_group(group);
-            if (!default_setting || default_setting->coord_system_code != setting) {
-                auto alternate = setting;
-                alternate.front() = '2';
-                if (setting.starts_with('1') && default_setting && default_setting->coord_system_code == alternate) {
-                    group += ":1";
-                } else {
-                    unsupported(structure.name.value() + ": FullProf origin choice " + setting +
-                                " is unsupported for " + group);
-                }
-            }
-        }
+        const std::string group = fullprof_symbol(structure.space_group.name_h_m.value(),
+                                                  structure.space_group.coord_system_code.value(),
+                                                  structure.name.value());
         out << group << " <--Space group symbol\n!Atom Typ X Y Z Biso Occ In Fin N_t Spc /Codes\n";
     }
     if (!atoms) {
