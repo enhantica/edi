@@ -163,9 +163,11 @@ without computing any of them itself.
   and magnetic families for that structure. The structure block stores its selection in
   `_edi_structure.mode_families` as a space-separated list in the order `displ occ strain mag`.
   An absent item or `.` adds no families. Importing an admitted mode basis enables its family.
-  Magnetic modes require a magnetic structure. Checking a family
-  decomposes it against the structure's own parent space group and transform. Magnetic conversion uses the
-  zero-moment reference. Unchecking a family keeps the physical values its amplitudes gave. For magnetic modes,
+  Magnetic modes require a magnetic structure. Checking a distortion family uses the authored sites in
+  the declared parent frame. With no parent record, the structure's group and identity transform give
+  its zone-centre modes. After clearing a family, a later activation uses the sites and cell the user
+  saved. The new basis keeps the same physical structure, with its own signed columns and amplitudes.
+  Magnetic conversion uses the zero-moment reference. Unchecking a family keeps the physical values its amplitudes gave. For magnetic modes,
   the current crystal-axis moment components become the per-atom inputs. Applying the whole selection is one
   edit. If any requested family has no modes or the decomposition is refused, the existing selection, basis
   and fit state stay in place.

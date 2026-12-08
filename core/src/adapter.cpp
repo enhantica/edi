@@ -2778,7 +2778,7 @@ void set_structure_mode_families(Structure& s, const std::vector<std::string>& f
     }
     for (const auto& family : changed) {
         if (!contains(selected, family.token)) continue;
-        crysta::decompose_distortion(built, family.native);
+        crysta::decompose_authored_distortion(built, family.native);
         const std::string prefix = std::string(family.type) + ".";
         const bool has_modes = family.native == crysta::ModeType::Magnetic ? !built.mode_amplitudes.empty()
             : std::ranges::any_of(built.distortion_amplitudes, [&prefix](const auto& row) {
