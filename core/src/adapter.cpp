@@ -355,6 +355,35 @@ crysta::CellFreedom structure_freedom(const Structure& s, const crysta::SpaceGro
     return crysta::cell_freedom(space_group);
 }
 
+void type_magnetic_family(const MagneticDescription& magnetic, crysta::Structure& built) {
+    const bool same_cell =
+        std::ranges::equal(magnetic.mode_family_cell, built.cell.parameters, std::equal_to{},
+                           std::identity{}, &crysta::Parameter::value);
+    if (same_cell && !crysta::type_kept_symmetry_mode_family(built)) {
+        return;
+    }
+    if (crysta::type_kept_symmetry_mode_family(built, false) || !same_cell ||
+        magnetic.mode_family_matrix.empty() ||
+        built.iso_magnetic_mode_matrix.get() == magnetic.mode_family_matrix) {
+        return;
+    }
+    // The import check also compares the file's amplitudes with its moments. An amplitude edit can
+    // change that comparison while leaving the basis valid at the same cell.
+    const auto realigned = built.iso_magnetic_mode_matrix.get();
+    built.iso_magnetic_mode_matrix = magnetic.mode_family_matrix;
+    try {
+        (void)crysta::check_symmetry_mode_basis(built, {}, false);
+    } catch (const std::invalid_argument&) {
+        built.iso_magnetic_mode_matrix = realigned;
+        return;
+    }
+    std::map<std::string, crysta::Parameter> state;
+    for (const crysta::SymmetryModeAmplitude& row : built.mode_amplitudes) {
+        state.emplace(row.id.value(), row.value);
+    }
+    crysta::sync_mode_amplitudes(built, state);
+}
+
 enum class StructureModes { All, Nuclear, None };
 
 crysta::Structure to_crysta_structure(const Structure& s,
@@ -409,8 +438,7 @@ crysta::Structure to_crysta_structure(const Structure& s,
                                  // whatever the moments are now. A refused family stays text.
                                  if (modes == StructureModes::All) {
                                      if (!s.magnetic->mode_family_refused) {
-                                         (void)crysta::type_kept_symmetry_mode_family(built,
-                                                                                      false);
+                                         type_magnetic_family(*s.magnetic, built);
                                      }
                                      type_magnetic_amplitudes(s, built);
                                  }
@@ -955,7 +983,11 @@ std::optional<std::string> check_mode_family(Structure& structure) {
     if (structure.magnetic->kept_iso.empty()) return std::nullopt;
     crysta::Structure built = to_crysta_structure(structure, StructureModes::None);
     std::optional<std::string> why = crysta::type_kept_symmetry_mode_family(built);
-    structure.magnetic.modify([&why](MagneticDescription& magnetic) { magnetic.mode_family_refused = why.has_value(); });
+    structure.magnetic.modify([&](MagneticDescription& magnetic) {
+        magnetic.mode_family_refused = why.has_value();
+        magnetic.mode_family_matrix = built.iso_magnetic_mode_matrix.get();
+        magnetic.mode_family_cell = built.iso_mode_cell.get();
+    });
     return why;
 }
 
@@ -2684,8 +2716,15 @@ void adopt_magnetic_family_text(Structure& s, const crysta::Structure& built,
             kept.push_back(std::move(declaration));
         }
     }
-    if (kept != s.magnetic->kept_iso) {
-        s.magnetic.modify([&kept](MagneticDescription& magnetic) { magnetic.kept_iso = std::move(kept); });
+    if (kept != s.magnetic->kept_iso || s.magnetic->mode_family_refused ||
+        built.iso_magnetic_mode_matrix.get() != s.magnetic->mode_family_matrix ||
+        built.iso_mode_cell.get() != s.magnetic->mode_family_cell) {
+        s.magnetic.modify([&](MagneticDescription& magnetic) {
+            magnetic.kept_iso = std::move(kept);
+            magnetic.mode_family_matrix = built.iso_magnetic_mode_matrix.get();
+            magnetic.mode_family_cell = built.iso_mode_cell.get();
+            magnetic.mode_family_refused = false;
+        });
     }
 }
 
@@ -6890,6 +6929,7 @@ void to_crysta_magnetic(const Structure& s, crysta::Structure& built) {
         if (!magnetic.k_selection.empty()) {
             built.k_selection = magnetic.k_selection;
         }
+        built.iso_mode_cell = magnetic.mode_family_cell;
         built.magnetic_radial_coefficients = magnetic.radial_coefficients;
         if (!magnetic.kept_iso.empty()) {
             built.kept_iso = magnetic.kept_iso;
