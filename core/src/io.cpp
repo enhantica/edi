@@ -1475,7 +1475,6 @@ Structure structure_from_block(const Block& block, const std::string& where) {
             if (!(*selection == "." && block.bare_markers.contains(kModeFamiliesKey))) {
                 std::istringstream input(*selection);
                 for (std::string token; input >> token;) listed.push_back(std::move(token));
-                if (listed.empty()) throw std::invalid_argument("give one or more mode families, or use .");
             }
             detail::restore_mode_families(structure, std::move(listed));
         } else {
