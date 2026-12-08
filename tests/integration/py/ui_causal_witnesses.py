@@ -256,7 +256,7 @@ def view_types():
     return {v: k for k, v in contract['views'].items()}
 
 
-def lifecycle(trace, kinds):
+def lifecycle(trace):
     hierarchy = unique(trace, 'hierarchy')
     population = {
         r['view']: r
@@ -272,24 +272,7 @@ def lifecycle(trace, kinds):
         hierarchy['active_page'] == 'analysis' and hierarchy['active_tab'] == 'pattern',
         'hidden observation runs with Analysis Pattern active',
     )
-    before, after = unique(trace, 'hidden-before'), unique(trace, 'hidden-after')
-    ends = {r['view']: r for r in after['views']}
-    changes = rows(trace, 'data-change')
-    need(
-        len({r['generation'] for r in changes}) == len(changes) >= 3,
-        'real data generations change distinctly',
-    )
-    need(
-        all(r['before_hash'] != r['after_hash'] for r in changes),
-        'data-change witnesses observe changed model bytes',
-    )
-    need(
-        all(
-            a['after_hash'] == b['before_hash'] for a, b in zip(changes, changes[1:], strict=False)
-        ),
-        'observed changes form a continuous model history',
-    )
-    hidden_kinds = set()
+    before = unique(trace, 'hidden-before')
     for snapshot in before['views']:
         view = snapshot['view']
         native = population[view]
@@ -299,41 +282,10 @@ def lifecycle(trace, kinds):
             and all(native['ancestors_shown'])
         )
         need(
-            snapshot['shown'] == effective and view_types()[native['type']] == snapshot['kind'],
+            snapshot['shown'] == effective
+            and view_types()[native['type']] == snapshot['kind'] == registered[view]['kind'],
             'counter visibility follows the actual enclosing page and tab chain',
         )
-        if effective:
-            continue
-        hidden_kinds.add(snapshot['kind'])
-        invalidations = [r for r in rows(trace, 'invalidate') if r['view'] == view]
-        need(
-            [r['generation'] for r in invalidations] == [r['generation'] for r in changes],
-            'every hidden instance is invalidated by each distinct actual change',
-        )
-        need(
-            [r['after_hash'] for r in invalidations] == [r['after_hash'] for r in changes],
-            'invalidations bind the actual changed model content',
-        )
-        show = unique(trace, 'shown-before', view=view)
-        caught = unique(trace, 'shown-after', view=view)
-        need(
-            after['t_ms'] < show['t_ms'] < caught['t_ms'],
-            'show and catch-up follow the entire hidden interval',
-        )
-        need(
-            (show['refreshes'], show['uploads'])
-            == (ends[view]['refreshes'], ends[view]['uploads']),
-            'hidden counters cannot rise before showing',
-        )
-        need(
-            all(before['t_ms'] < r['t_ms'] < after['t_ms'] for r in invalidations),
-            'invalidations belong to this hide/change/show lifecycle',
-        )
-        need(
-            caught['wanted_generation'] == invalidations[-1]['generation'],
-            'show consumes the newest actual invalidation',
-        )
-    need(set(kinds) <= hidden_kinds, 'every claimed data-view kind has a hidden instance')
     created = rows(trace, 'lazy-created')
     need(
         created and all(r['view'] in population and r['t_ms'] < before['t_ms'] for r in created),

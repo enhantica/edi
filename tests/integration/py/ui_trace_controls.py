@@ -68,9 +68,6 @@ def enrich_views(trace):
         ],
     })
     for r in trace:
-        if r['event'] == 'data-change':
-            r['before_hash'] = str(r['generation'] - 1)
-            r['after_hash'] = str(r['generation'])
         if r['event'] == 'shown-before':
             r['t_ms'] = 7
         if r['event'] == 'shown-after':
@@ -82,12 +79,10 @@ def enrich_views(trace):
     trace.extend(
         {
             'event': 'invalidate',
-            'view': 'hidden',
-            't_ms': i + 2,
-            'generation': i + 1,
-            'after_hash': str(i + 1),
+            **{field: r[field] for field in ('view', 't_ms', 'generation', 'after_hash')},
         }
-        for i in range(3)
+        for r in trace
+        if r['event'] == 'data-change'
     )
     trace = [
         r for r in trace if r['event'] not in {'build', 'supersede', 'deliver', 'swap', 'render'}

@@ -1,6 +1,7 @@
 """Independent interval arithmetic and render/refresh invariants for UI traces."""
 
 import math
+from collections import defaultdict
 
 from tests.integration.py import ui_causal_witnesses as causal
 
@@ -95,20 +96,55 @@ def indexed(rows):
     return result
 
 
-def hidden_refreshes(trace, kinds):
-    causal.lifecycle(trace, kinds)
-    census = indexed(one(trace, 'census')['views'])
+def hidden_inputs(trace, starts, ends, hidden, interval):
+    before, after = interval
+    # Input observations are independent of invalidations and completed work.
+    changes = defaultdict(list)
+    for change in events(trace, 'data-change'):
+        view = change.get('view')
+        if view is None:
+            continue  # The series index can change independently of any one consumer.
+        require(view in starts, 'each view input change identifies its initialized consumer')
+        if view in hidden and before < change['t_ms'] < after:
+            changes[view].append(change)
+
+    dirty = {}
+    for view in hidden:
+        initial = starts[view].get('input_hash')
+        final = ends[view].get('input_hash')
+        require(
+            all(isinstance(digest, str) and digest.strip() for digest in (initial, final)),
+            'every hidden view has independent input observations at both boundaries',
+        )
+        history = changes[view]
+        if history:
+            generations = [r['generation'] for r in history]
+            require(
+                generations == sorted(set(generations)),
+                'each view observes distinct ordered input generations',
+            )
+            require(
+                all(r['before_hash'] != r['after_hash'] for r in history)
+                and [initial, *(r['after_hash'] for r in history)]
+                == [*(r['before_hash'] for r in history), final],
+                'each view input history joins changed bytes to both native snapshots',
+            )
+            dirty[view] = history
+        else:
+            require(initial == final, 'a changed hidden view input cannot omit its history')
     require(
-        set(kinds) <= {row['kind'] for row in census.values()},
-        'the census covers every data-view kind in the approved inventory',
+        any(len(history) >= 3 for history in dirty.values()),
+        'repeated actual changes to one hidden input exercise dirty coalescing',
     )
+    return dirty
+
+
+def hidden_refreshes(trace, kinds):
+    causal.lifecycle(trace)
+    census = indexed(one(trace, 'census')['views'])
     before, after = one(trace, 'hidden-before'), one(trace, 'hidden-after')
     starts, ends = indexed(before['views']), indexed(after['views'])
     require(starts.keys() == ends.keys() == census.keys(), 'no initialized instance is omitted')
-    changes = [
-        r for r in events(trace, 'data-change') if before['t_ms'] < r['t_ms'] < after['t_ms']
-    ]
-    require(len(changes) >= 3, 'repeated actual changes exercise dirty coalescing')
     steps = {row['name']: row['t_ms'] for row in events(trace, 'step')}
     require(
         steps['fit-running'] <= before['t_ms'] < after['t_ms'] <= steps['fit-ended'],
@@ -118,6 +154,7 @@ def hidden_refreshes(trace, kinds):
     require(
         bool(hidden) and len(hidden) < len(starts), 'both hidden and visible views are observed'
     )
+    dirty = hidden_inputs(trace, starts, ends, hidden, (before['t_ms'], after['t_ms']))
     require(
         not any(
             row['view'] in hidden and before['t_ms'] < row['t_ms'] < after['t_ms']
@@ -138,30 +175,87 @@ def hidden_refreshes(trace, kinds):
                 end['refreshes'] > start['refreshes'] and end['uploads'] > start['uploads'],
                 'positive visible observations reject disabled counters: ' + key,
             )
-    shown_before, shown_after = (
-        indexed(events(trace, 'shown-before')),
-        indexed(events(trace, 'shown-after')),
+    invalidations = defaultdict(list)
+    for invalidation in events(trace, 'invalidate'):
+        if before['t_ms'] < invalidation['t_ms'] < after['t_ms']:
+            invalidations[invalidation['view']].append(invalidation)
+    require(
+        invalidations.keys() == dirty.keys(),
+        'only hidden views with changed input are invalidated during the interval',
     )
+    shown_before = indexed(events(trace, 'shown-before'))
+    shown_after = indexed(events(trace, 'shown-after'))
     require(
         shown_before.keys() == shown_after.keys() == hidden,
-        'each retained hidden instance is subsequently shown',
+        'each retained hidden view is subsequently shown with a native counter pair',
     )
-    for key in hidden:
-        start, end = shown_before[key], shown_after[key]
+    for view in hidden:
+        start, end = shown_before[view], shown_after[view]
         require(start['shown'] is False and end['shown'] is True, 'the real shown chain changes')
+        require(after['t_ms'] < start['t_ms'] < end['t_ms'], 'show follows the hidden interval')
         require(
-            end['refreshes'] - start['refreshes'] == end['uploads'] - start['uploads'] == 1,
-            'U1 showing a dirty view performs exactly one completed catch-up',
+            (start['refreshes'], start['uploads'])
+            == (ends[view]['refreshes'], ends[view]['uploads']),
+            'hidden counters cannot rise before showing',
         )
         require(
-            end['generation'] == end['wanted_generation']
-            and end['generation'] >= changes[-1]['generation'],
-            'the catch-up uses the newest pending data rather than the first invalidation',
+            start.get('input_hash') == end.get('input_hash') == ends[view]['input_hash'],
+            'show and catch-up observe the final input from the hidden interval',
         )
-    lazy = events(trace, 'lazy-created')
+        if view in dirty:
+            history = dirty[view]
+            observed = invalidations[view]
+            require(
+                len(observed) == len(history)
+                and all(
+                    r['generation'] == change['generation']
+                    and r['after_hash'] == change['after_hash']
+                    and change['t_ms'] <= r['t_ms']
+                    for r, change in zip(observed, history, strict=True)
+                ),
+                'each dirty view is invalidated by its own changed input generations and bytes',
+            )
+            require(
+                end['refreshes'] - start['refreshes'] == end['uploads'] - start['uploads'] == 1,
+                'U1 showing a dirty view performs exactly one completed catch-up',
+            )
+            require(
+                end['generation'] == end['wanted_generation'] == history[-1]['generation'],
+                'catch-up consumes the newest generation of that view input',
+            )
+        else:
+            require(
+                (end['refreshes'], end['uploads']) == (start['refreshes'], start['uploads']),
+                'showing a hidden view with unchanged input performs no refresh or upload',
+            )
+            require(
+                not any(
+                    r['event']
+                    in {
+                        'data-change',
+                        'invalidate',
+                        'request',
+                        'build',
+                        'built',
+                        'deliver',
+                        'swap',
+                        'view-build',
+                        'view-refresh',
+                        'view-publication',
+                    }
+                    and r.get('view') == view
+                    and before['t_ms'] < r['t_ms'] <= end['t_ms']
+                    for r in trace
+                ),
+                'unchanged hidden input triggers no invalidation or snapshot work through show',
+            )
     require(
-        bool(lazy) and any(row['view'] in hidden for row in lazy),
-        'a previously lazy view also exercises observed initialization and catch-up',
+        set(kinds) <= {census[view]['kind'] for view in hidden},
+        'every claimed data-view kind has a hidden instance in the census',
+    )
+    require(
+        any(r['view'] in dirty for r in events(trace, 'lazy-created')),
+        'a previously lazy view exercises changed-input catch-up',
     )
 
 
