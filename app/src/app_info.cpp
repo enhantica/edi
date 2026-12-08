@@ -7091,6 +7091,7 @@ QJSValue ApplicationInfo::tablePadForFiller(const QJSValue& cell, const QJSValue
 QJSValue ApplicationInfo::tableCellKind(const QJSValue& cell) const {
     const auto f = panelUsageEngine(this);
     if (tableHas(f, cell, "ring") || tableHas(f, cell, "fontIcon")) return QJSValue(QStringLiteral("icon"));
+    if (tableHas(f, cell, "tags")) return QJSValue(QStringLiteral("text"));
     if (tableHas(f, cell, "checked") && tableHas(f, cell, "horizontalAlignment")) return QJSValue(QStringLiteral("check"));
     if (tableHas(f, cell, "number") || tableHas(f, cell, "columnAlignment") || tableHas(f, cell, "item") || tableHas(f, cell, "parameter")
         || (tableHas(f, cell, "numeric") && panelUsageTruth(panelUsageRead(f, cell, "numeric")))) return QJSValue(QStringLiteral("number"));
@@ -7125,6 +7126,8 @@ bool tableNativeHas(const QObject* object, const char* name) {
 // DataTable.kindOf, read from the cell's own properties.
 QString tableNativeKind(const QObject* cell) {
     if (tableNativeHas(cell, "ring") || tableNativeHas(cell, "fontIcon")) return QStringLiteral("icon");
+    // A cell of chips is a button, so it has `checked`, but it reads from the left like a text.
+    if (tableNativeHas(cell, "tags")) return QStringLiteral("text");
     if (tableNativeHas(cell, "checked") && tableNativeHas(cell, "horizontalAlignment")) return QStringLiteral("check");
     if (tableNativeHas(cell, "number") || tableNativeHas(cell, "columnAlignment") || tableNativeHas(cell, "item")
         || tableNativeHas(cell, "parameter") || (tableNativeHas(cell, "numeric") && cell->property("numeric").toBool()))
@@ -7138,7 +7141,7 @@ bool tableNativeCappedText(const QQuickItem* cell) {
         const auto accepts = cell->property("accepts").toString();
         if (accepts == QLatin1String("number") || accepts == QLatin1String("integer")) return false;
     }
-    if (tableNativeHas(cell, "fittedWidth")) return false;
+    if (tableNativeHas(cell, "fittedWidth") || tableNativeHas(cell, "tags")) return false;
     const auto children = cell->childItems();
     return std::none_of(children.cbegin(), children.cend(), [](const QQuickItem* child) { return tableNativeHas(child, "fittedWidth"); });
 }
