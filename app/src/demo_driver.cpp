@@ -3195,6 +3195,12 @@ ProjectViewModel* open_project(QQuickWindow& window);  // below
 }  // namespace
 
 #if EDI_UI_INSTRUMENTATION
+namespace {
+QString trace_tab_key(const QString& object_name) {
+    return object_name.section(QLatin1Char('.'), -1).toLower();
+}
+}  // namespace
+
 void DemoDriver::trace_collect_tabs(QQuickItem* root) {
     std::function<void(QQuickItem*)> walk = [&](QQuickItem* item) {
         for (QQuickItem* child : item->childItems()) {
@@ -3228,11 +3234,10 @@ void DemoDriver::trace_tab_inventory() {
                 }
                 for (QQuickItem* child : item->childItems()) {
                     const QString name = child->objectName();
-                    const QString key = name.section(QLatin1Char('.'), -1);
+                    const QString key = trace_tab_key(name);
                     if (name.startsWith(QLatin1String("mainArea.")) && name.contains(QLatin1String(".tab."))) {
-                        const QString spelled = key.toLower();
-                        if (keys == nullptr || keys->contains(spelled))
-                            main.append(QJsonObject{{"key", keys != nullptr ? spelled : key}, {"object", name}});
+                        if (keys == nullptr || keys->contains(key))
+                            main.append(QJsonObject{{"key", key}, {"object", name}});
                     }
                     if (name.startsWith(QLatin1String("sideBar.tab."))) sidebar.append(QJsonObject{{"key", key}, {"object", name}});
                     walk(child, keys);
@@ -3307,7 +3312,11 @@ void DemoDriver::trace_issue(const QString& action) {
             pending.direction = step.navigation > 0 ? QStringLiteral("next") : QStringLiteral("previous");
             FrameWatch watch;
             watch.request = pending.request;
-            watch.chart = navigation_item(QStringLiteral("chart"), false);
+            // The page also owns hidden charts named "chart". The displayed Pattern view owns the chart being swapped.
+            const auto* loader = navigation_tab_ ? navigation_tab_->property("page").value<QQuickItem*>() : nullptr;
+            const auto* page = loader ? loader->property("item").value<QQuickItem*>() : nullptr;
+            const auto* view = page ? page->property("displayedMainItem").value<QQuickItem*>() : nullptr;
+            if (view) watch.chart = view->property("chart").value<QQuickItem*>();
             if (watch.chart) watch.controller = watch.chart->findChild<PatternChartController*>();
             if (watch.controller) watch.base = watch.controller->traceGeneration();
             frame_watches_.append(watch);
@@ -3638,7 +3647,7 @@ QJsonObject DemoDriver::trace_state() {
         for (const QPointer<QQuickItem>& tab : tabs) {
             if (content && tab && content->isAncestorOf(tab) && tab->property("checked").toBool() &&
                 isItemShown(tab)) {
-                return tab->objectName().section(QLatin1Char('.'), -1);
+                return trace_tab_key(tab->objectName());
             }
         }
         return QJsonValue::Null;
@@ -3829,7 +3838,7 @@ void DemoDriver::trace_frame() {
             const auto key = QString::fromLatin1(sidebar ? "sidebar_tab" : "tab");
             const auto item = QString::fromLatin1(sidebar ? "sidebar_content" : "main_content");
             reached = pending.button && pending.button->property("checked").toBool() && isItemShown(pending.button) &&
-                      state.value(key).toString() == pending.object.section(QLatin1Char('.'), -1) &&
+                      state.value(key).toString() == trace_tab_key(pending.object) &&
                       !state.value(item).isNull();
         } else if (pending.dataset >= 0) {
             superseded = pending.request != navigation_request_ || selection != pending.dataset;
