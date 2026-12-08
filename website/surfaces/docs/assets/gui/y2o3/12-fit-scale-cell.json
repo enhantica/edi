@@ -8,7 +8,7 @@
     ],
     "id": "12-fit-scale-cell",
     "image": "12-fit-scale-cell.webp",
-    "image_sha256": "916f30228002af0c6458f798a941b356339e5756adc5a1a6b88e3a87487ee0cd",
+    "image_sha256": "4672110ebf9ca988b3c42e0540870b06316d259f72e353361256efa64737b24a",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -2898,7 +2898,7 @@
                 19
             ],
             "enabled": true,
-            "label": "1 0.13s 8.01→6.20",
+            "label": "1 0.16s 8.01→6.20",
             "visible_bounds": [
                 1177,
                 769,
@@ -3086,7 +3086,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "3367d5332274e71fc82068d9fc6e5338ca9a2c24cc69de4a9d9a5a707209ddf5",
-    "source_revision": "76ef9eb5d52a086675a04feae02425d8ef48d97b",
+    "source_revision": "c2b13fc36e1438fe25d483f62ba6a3e32ad2525a",
     "state": {
         "experiments": 1,
         "fit_outcome": "success",

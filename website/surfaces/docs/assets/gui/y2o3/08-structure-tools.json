@@ -10,7 +10,7 @@
     ],
     "id": "08-structure-tools",
     "image": "08-structure-tools.webp",
-    "image_sha256": "1790245f3ece168f060f502f90b2fa1b23b2f5a411e3b518ed259bff35527b08",
+    "image_sha256": "3fc595e220ae36ee87e4158a409ef6d2ca0da1d92a96f6e5ce0a1bd411fc98fb",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1130,7 +1130,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "3367d5332274e71fc82068d9fc6e5338ca9a2c24cc69de4a9d9a5a707209ddf5",
-    "source_revision": "76ef9eb5d52a086675a04feae02425d8ef48d97b",
+    "source_revision": "c2b13fc36e1438fe25d483f62ba6a3e32ad2525a",
     "state": {
         "experiments": 0,
         "fit_outcome": "",

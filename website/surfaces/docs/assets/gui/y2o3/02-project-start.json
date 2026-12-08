@@ -8,7 +8,7 @@
     ],
     "id": "02-project-start",
     "image": "02-project-start.webp",
-    "image_sha256": "4d5676123dae93ec2bf733ad1ed253b15be9720eb211fb3eeb3d2df556aed379",
+    "image_sha256": "25413c51026b40958d64c97d2e268cc504bc9a48b82da6c3a769e977f82af2ff",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -793,7 +793,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "3367d5332274e71fc82068d9fc6e5338ca9a2c24cc69de4a9d9a5a707209ddf5",
-    "source_revision": "76ef9eb5d52a086675a04feae02425d8ef48d97b",
+    "source_revision": "c2b13fc36e1438fe25d483f62ba6a3e32ad2525a",
     "state": {
         "experiments": 0,
         "fit_outcome": "",

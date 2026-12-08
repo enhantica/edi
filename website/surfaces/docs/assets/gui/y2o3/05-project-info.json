@@ -10,7 +10,7 @@
     ],
     "id": "05-project-info",
     "image": "05-project-info.webp",
-    "image_sha256": "0d7d04d01c7efba422556bc83da1e35cd4c24aedb3a2c89191cdee1b23c3b6e7",
+    "image_sha256": "f1231769b2d2d4d3c79e68dff411b15490cedd39280cb9d3157cf522510b9e30",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -810,7 +810,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "3367d5332274e71fc82068d9fc6e5338ca9a2c24cc69de4a9d9a5a707209ddf5",
-    "source_revision": "76ef9eb5d52a086675a04feae02425d8ef48d97b",
+    "source_revision": "c2b13fc36e1438fe25d483f62ba6a3e32ad2525a",
     "state": {
         "experiments": 0,
         "fit_outcome": "",

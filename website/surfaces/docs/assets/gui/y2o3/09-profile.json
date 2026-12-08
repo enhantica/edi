@@ -8,7 +8,7 @@
     ],
     "id": "09-profile",
     "image": "09-profile.webp",
-    "image_sha256": "3fbb3cd8cb358ff0980f69a1cf2bdd1cab85f45b15015d9f0fde33ff4d13ad89",
+    "image_sha256": "223d535856e42a11a2ffab66f5b94767621f26b69629e03ae563aa7e99c0542d",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1686,7 +1686,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "3367d5332274e71fc82068d9fc6e5338ca9a2c24cc69de4a9d9a5a707209ddf5",
-    "source_revision": "76ef9eb5d52a086675a04feae02425d8ef48d97b",
+    "source_revision": "c2b13fc36e1438fe25d483f62ba6a3e32ad2525a",
     "state": {
         "experiments": 1,
         "fit_outcome": "",

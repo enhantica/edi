@@ -7,7 +7,7 @@
     ],
     "id": "guide-analysis-correlations",
     "image": "guide-analysis-correlations.webp",
-    "image_sha256": "5c9de7b4caa98b3431d704517f993c493bd79dc969cc80748fc0b61189b478c7",
+    "image_sha256": "79f966f5a431aace647d8efc6bf962841f6c09b421ab45ad972633cd22ab1bdc",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -2986,7 +2986,7 @@
                 19
             ],
             "enabled": true,
-            "label": "1 0.13s 2.49→1.34",
+            "label": "1 0.14s 2.49→1.34",
             "visible_bounds": [
                 1177,
                 769,
@@ -3174,7 +3174,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "3367d5332274e71fc82068d9fc6e5338ca9a2c24cc69de4a9d9a5a707209ddf5",
-    "source_revision": "76ef9eb5d52a086675a04feae02425d8ef48d97b",
+    "source_revision": "c2b13fc36e1438fe25d483f62ba6a3e32ad2525a",
     "state": {
         "experiments": 1,
         "fit_outcome": "success",

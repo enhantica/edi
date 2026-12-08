@@ -7,7 +7,7 @@
     ],
     "id": "guide-experiment-absorption",
     "image": "guide-experiment-absorption.webp",
-    "image_sha256": "301ed304a3d9aa0552ba9cc50d5e4f2c7bca6c0824ca606e4620d26accc31ce4",
+    "image_sha256": "ef846d601c278efaaabedf4fd5b05000c14ea0a7df13617195c6500ab8f76724",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -902,7 +902,7 @@
         "group.preferred_orientation": {
             "bounds": [
                 740,
-                279.99999999999756,
+                280,
                 740,
                 42
             ],
@@ -911,7 +911,7 @@
             "label": "Preferred orientations (0)",
             "visible_bounds": [
                 740,
-                279.99999999999756,
+                280,
                 740,
                 42
             ]
@@ -919,7 +919,7 @@
         "group.preferred_orientation.pin": {
             "bounds": [
                 1445,
-                279.99999999999756,
+                280,
                 21,
                 42
             ],
@@ -927,7 +927,7 @@
             "label": "",
             "visible_bounds": [
                 1445,
-                279.99999999999756,
+                280,
                 21,
                 42
             ]
@@ -935,7 +935,7 @@
         "group.scattering_source": {
             "bounds": [
                 740,
-                321.99999999999756,
+                322,
                 740,
                 42
             ],
@@ -944,7 +944,7 @@
             "label": "Scattering source",
             "visible_bounds": [
                 740,
-                321.99999999999756,
+                322,
                 740,
                 42
             ]
@@ -952,7 +952,7 @@
         "group.scattering_source.pin": {
             "bounds": [
                 1445,
-                321.99999999999756,
+                322,
                 21,
                 42
             ],
@@ -960,7 +960,7 @@
             "label": "",
             "visible_bounds": [
                 1445,
-                321.99999999999756,
+                322,
                 21,
                 42
             ]
@@ -1362,7 +1362,7 @@
                 19
             ],
             "enabled": true,
-            "label": "1 0.13s 2.49→1.34",
+            "label": "1 0.14s 2.49→1.34",
             "visible_bounds": [
                 1177,
                 769,
@@ -1550,7 +1550,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "3367d5332274e71fc82068d9fc6e5338ca9a2c24cc69de4a9d9a5a707209ddf5",
-    "source_revision": "76ef9eb5d52a086675a04feae02425d8ef48d97b",
+    "source_revision": "c2b13fc36e1438fe25d483f62ba6a3e32ad2525a",
     "state": {
         "experiments": 1,
         "fit_outcome": "success",

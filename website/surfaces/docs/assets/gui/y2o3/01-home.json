@@ -9,7 +9,7 @@
     ],
     "id": "01-home",
     "image": "01-home.webp",
-    "image_sha256": "bb8d39b911f27d63a239a393c753f6c466f13af80e3ef6b1a5949ab92fcd3b51",
+    "image_sha256": "140e991f749d05a385ed22f70b527698fdf6088db0827fca2c617041a7a5c780",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -592,7 +592,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "3367d5332274e71fc82068d9fc6e5338ca9a2c24cc69de4a9d9a5a707209ddf5",
-    "source_revision": "76ef9eb5d52a086675a04feae02425d8ef48d97b",
+    "source_revision": "c2b13fc36e1438fe25d483f62ba6a3e32ad2525a",
     "state": {
         "experiments": 0,
         "fit_outcome": "",

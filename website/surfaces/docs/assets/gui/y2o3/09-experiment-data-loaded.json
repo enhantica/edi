@@ -8,7 +8,7 @@
     ],
     "id": "09-experiment-data-loaded",
     "image": "09-experiment-data-loaded.webp",
-    "image_sha256": "f5a070fdd59c8ea2a3ff44e2e8240c8f1876b51daaf654bb3ab89cf246d32dfd",
+    "image_sha256": "80d6fe42cb0ff5b75465fc733f337d8ea48148fa17f541fba447958e9d71109d",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -867,7 +867,7 @@
         },
         "experiments.datasets.0": {
             "bounds": [
-                986,
+                1130,
                 207,
                 62,
                 39
@@ -875,7 +875,7 @@
             "enabled": false,
             "label": "",
             "visible_bounds": [
-                986,
+                1130,
                 207,
                 62,
                 39
@@ -916,7 +916,7 @@
         },
         "experiments.header.datasets": {
             "bounds": [
-                986,
+                1130,
                 168,
                 62,
                 39
@@ -924,7 +924,7 @@
             "enabled": true,
             "label": "Datasets",
             "visible_bounds": [
-                986,
+                1130,
                 168,
                 62,
                 39
@@ -948,17 +948,17 @@
         },
         "experiments.header.resolution": {
             "bounds": [
-                1052,
+                1196,
                 168,
-                366,
+                222,
                 39
             ],
             "enabled": true,
             "label": "Resolution",
             "visible_bounds": [
-                1052,
+                1196,
                 168,
-                366,
+                222,
                 39
             ]
         },
@@ -966,7 +966,7 @@
             "bounds": [
                 944,
                 168,
-                38,
+                182,
                 39
             ],
             "enabled": true,
@@ -974,7 +974,7 @@
             "visible_bounds": [
                 944,
                 168,
-                38,
+                182,
                 39
             ]
         },
@@ -1046,17 +1046,17 @@
         },
         "experiments.resolution.0": {
             "bounds": [
-                1052,
+                1196,
                 207,
-                366,
+                222,
                 39
             ],
             "enabled": true,
             "label": "Load…",
             "visible_bounds": [
-                1052,
+                1196,
                 207,
-                366,
+                222,
                 39
             ]
         },
@@ -1080,7 +1080,7 @@
             "bounds": [
                 944,
                 207,
-                38,
+                182,
                 39
             ],
             "enabled": true,
@@ -1088,7 +1088,7 @@
             "visible_bounds": [
                 944,
                 207,
-                38,
+                182,
                 39
             ]
         },
@@ -1855,7 +1855,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "3367d5332274e71fc82068d9fc6e5338ca9a2c24cc69de4a9d9a5a707209ddf5",
-    "source_revision": "76ef9eb5d52a086675a04feae02425d8ef48d97b",
+    "source_revision": "c2b13fc36e1438fe25d483f62ba6a3e32ad2525a",
     "state": {
         "experiments": 1,
         "fit_outcome": "",
