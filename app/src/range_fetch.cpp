@@ -20,6 +20,8 @@
 #include <tuple>
 #include <utility>
 
+#include "web_fetch.hpp"
+
 namespace edi_app {
 
 namespace {
@@ -55,6 +57,34 @@ struct RangeFetcher::State {
 
     // Runs on the owner's thread.
     void request(const Key& key, const Answer& done) {
+#if defined(__EMSCRIPTEN__)
+        // The browser's own fetch: a reply that is not 206 is answered before its body is read, and one longer than
+        // the range is cancelled as it arrives (Qt's reply here would hold the whole body first).
+        {
+            const auto& [url, first, last] = key;
+            const auto count = static_cast<qint64>(last - first) + 1;
+            const QByteArray range = QByteArray("bytes=") + QByteArray::number(static_cast<qulonglong>(first)) + '-' +
+                                     QByteArray::number(static_cast<qulonglong>(last));
+            web_fetch(QString::fromStdString(url), range, count, 0, {}, [done, count, url](const WebAnswer& got) {
+                edi::online::RangeReply answer;
+                answer.status = got.over ? 206 : got.status;
+                answer.content_range = got.over ? std::string() : got.content_range.toStdString();
+                if (!got.error.isEmpty()) {
+                    answer.reply.error = QCoreApplication::translate("OnlineSearch", "%1: %2")
+                                             .arg(QString::fromStdString(url), got.error)
+                                             .toStdString();
+                    answer.reply.outage = true;
+                } else {
+                    // An answer; anything but the range asked has the core read the file whole.
+                    answer.reply.ok = true;
+                    if (got.status == 206 && !got.over && got.bytes.size() == count)
+                        answer.reply.bytes.assign(got.bytes.constData(), static_cast<std::size_t>(got.bytes.size()));
+                }
+                done(answer);
+            });
+            return;
+        }
+#endif
         if (manager == nullptr) {
             QNetworkProxyFactory::setUseSystemConfiguration(true);
             manager = new QNetworkAccessManager(owner);

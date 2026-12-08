@@ -90,8 +90,10 @@ they are needed.
    Every body is bounded while it arrives, never after (amended 2026-12-08): a linked file or a collection member by
    the size its link or file list records, a block table by the size a table for that file can have, an index or a
    folder listing by 64 MiB, and a link saved without a size by 2 GiB. An error page is kept to its first 64 KiB, and a
-   range answer to the bytes asked and one more. In the browser no read passes its full-read bound (edi ADR-0110). A
-   collection file is asked for by its own name and, for a series with a block table, read by range from the address
+   range answer to the bytes asked and one more. In the browser no read passes its full-read bound (edi ADR-0110), and
+   the app reads through the browser's own fetch as a stream, cancelled as soon as a body passes its bound: Qt's
+   WebAssembly reply holds a whole body before the app sees any of it. A range request answered with anything but 206
+   is not read at all. A collection file is asked for by its own name and, for a series with a block table, read by range from the address
    the collection gives it; that address is looked up only when a block or the table must come from the host, so a
    series whose table and read blocks are kept reads offline.
 
