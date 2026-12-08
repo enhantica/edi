@@ -6215,6 +6215,38 @@ bool DemoDriver::perform(const QString& action) {
         send(QEvent::MouseButtonRelease, Qt::NoButton);
         return true;
     }
+    if (action.startsWith(QLatin1String("press:")) || action == QLatin1String("release")) {
+        // press:<name>:<x>,<y> holds the left button down on the item, at fractions of its size, until a later step's
+        // `release`, so a capture shows what a held press shows (a slider's value tooltip). Without fractions a slider
+        // is pressed on its handle, which leaves its value where it is.
+        const bool pressing = action != QLatin1String("release");
+        QPointF at = window_.property("demoHeldPoint").toPointF();
+        if (pressing) {
+            const QStringList parts = action.mid(6).split(QLatin1Char(':'));
+            QQuickItem* item = find(parts.value(0), true);
+            auto* handle = item != nullptr ? item->property("handle").value<QQuickItem*>() : nullptr;
+            const QStringList fractions = parts.value(1).split(QLatin1Char(','), Qt::SkipEmptyParts);
+            if (item == nullptr || (fractions.size() != 2 && !fractions.isEmpty())) {
+                fail(QStringLiteral("step %1: cannot %2").arg(steps_[current_].image, action));
+                return false;
+            }
+            at = fractions.size() == 2 ? item->mapToScene(QPointF(fractions[0].toDouble() * item->width(),
+                                                                   fractions[1].toDouble() * item->height()))
+                 : handle != nullptr  ? handle->mapToScene(QPointF(handle->width() / 2, handle->height() / 2))
+                                      : item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
+            window_.setProperty("demoHeldPoint", at);
+        } else if (!window_.property("demoHeldPoint").isValid()) {
+            fail(QStringLiteral("step %1: release without a press").arg(steps_[current_].image));
+            return false;
+        } else {
+            window_.setProperty("demoHeldPoint", QVariant());
+        }
+        QMouseEvent event(pressing ? QEvent::MouseButtonPress : QEvent::MouseButtonRelease, at,
+                          window_.mapToGlobal(at), Qt::LeftButton, pressing ? Qt::LeftButton : Qt::NoButton,
+                          Qt::NoModifier);
+        QCoreApplication::sendEvent(&window_, &event);
+        return true;
+    }
     if (action.startsWith(QLatin1String("hover:"))) {
         // hover:<name>:<x>,<y> moves the pointer over the item, at fractions of its size, with no button down.
         const QStringList parts = action.mid(6).split(QLatin1Char(':'));
