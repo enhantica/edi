@@ -129,24 +129,48 @@ jobs:
           insert('graph', 'const edges ', 0, '''
                   const auditRoot = findChild(popup().contentItem, "magnetic.parentGroup");
                   const auditCards = [...nodes, auditRoot].filter(Boolean).map(n => ({name: n.objectName, bns: n.data_?.bns, rectangle: [n.x,n.y,n.width,n.height]}));
-                  const auditEdges = renderedEdges().map(e => ({from: [e.corners[0].x,e.corners[0].y], to: [e.corners.at(-1).x,e.corners.at(-1).y]}));
+                  const auditEdges = renderedEdges().map(e => ({from: [e.corners[0].x,e.corners[0].y], to: [e.corners[e.corners.length - 1].x,e.corners[e.corners.length - 1].y]}));
                   console.log("WITNESS graph", JSON.stringify({vector, cards: auditCards, edges: auditEdges}));''')
+          insert('test_start_mn3o4_has_no_note', 'const started ', 0, '''
+                  const auditCalcSpy = markingSpy.createObject(test, {target: Session.project, signalName: "calculatingChanged"});
+                  const auditPatternSpy = markingSpy.createObject(test, {target: bank, signalName: "patternSourceChanged"});''')
           insert('test_start_mn3o4_has_no_note', 'const started ', 1, '''
                   console.log("WITNESS seeded", JSON.stringify({calculating: Session.project.calculating, links: Probe.rows(bank.linkedStructures).map(r => [r.structureId,r.enabled]), moments: moments.map(r => [r.mx.value,r.my.value,r.mz.value]), values: started}));''')
           insert('test_start_mn3o4_has_no_note', 'const nuclear ', 1, '''
-                  console.log("WITNESS zeroed", JSON.stringify({calculating: Session.project.calculating, links: Probe.rows(bank.linkedStructures).map(r => [r.structureId,r.enabled]), moments: moments.map(r => [r.mx.value,r.my.value,r.mz.value]), values: nuclear}));''')
+                  console.log("WITNESS zeroed", JSON.stringify({calculating: Session.project.calculating, links: Probe.rows(bank.linkedStructures).map(r => [r.structureId,r.enabled]), moments: moments.map(r => [r.mx.value,r.my.value,r.mz.value]), values: nuclear, calculatingChanges: auditCalcSpy.count, publications: auditPatternSpy.count}));''')
           alternate = path.with_name('tst_witness_inventory_probe.qml')
           alternate.write_text(''.join(lines))
           PY
-          set +e
-          xvfb-run -a -s '-screen 0 1920x1080x24' pixi run -e app --skip-deps bash tools/ci/app-test.sh \
-            -input tests/unit/app/tst_witness_inventory_probe.qml -o -,txt \
-            MagneticOperatorWorkflow::test_find_k_table_analyse_add_stays_on_pattern \
-            MagneticOperatorWorkflow::test_half_graph MagneticOperatorWorkflow::test_third_graph \
-            MagneticOperatorWorkflow::test_start_mn3o4_has_no_note > "$RUNNER_TEMP/witness-native.log" 2>&1
-          status=$?
+          pixi run -e app --skip-deps python - <<'PY'
+          import os
+          from pathlib import Path
+
+          from tests.integration.app.native_actor import NativeActor
+
+          target = Path(os.environ['RUNNER_TEMP'])
+          cases = ('find_k_table_analyse_add_stays_on_pattern', 'half_graph', 'third_graph',
+                   'start_mn3o4_has_no_note')
+          with (target / 'witness-native.log').open('w') as stream:
+              for name in cases:
+                  folder = target / ('witness-' + name)
+                  folder.mkdir()
+                  selector = 'MagneticOperatorWorkflow::test_' + name
+                  print(f'CASE {name}', file=stream)
+                  actor = None
+                  try:
+                      actor = NativeActor(folder, 'tst_witness_inventory_probe.qml', [selector])
+                      actor.run(selector)
+                  except AssertionError as error:
+                      print(str(error).splitlines()[0][:350], file=stream)
+                  finally:
+                      if actor is not None:
+                          actor.close()
+                      path = folder / 'native-owner-stream.txt'
+                      if path.is_file():
+                          stream.write(path.read_text(encoding='utf-8', errors='backslashreplace'))
+
+          PY
           grep -E 'WITNESS (pointer|chart pointer|Indexed|graph|seeded|zeroed)|FAIL!|Totals:' "$RUNNER_TEMP/witness-native.log" | cut -c 1-600
-          exit "$status"
       - name: Retain the native measurements
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
