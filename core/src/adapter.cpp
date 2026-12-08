@@ -357,6 +357,9 @@ crysta::CellFreedom structure_freedom(const Structure& s, const crysta::SpaceGro
                : crysta::cell_freedom(space_group);
 }
 
+bool distortion_declaration(const crysta::KeptDeclaration& declaration, std::string_view family);
+bool magnetic_family_declaration(const crysta::KeptDeclaration& declaration);
+
 crysta::Structure to_crysta_structure(const Structure& s, bool type_mode_family = true, bool infer_families = false) {
     crysta::SpaceGroup space_group = resolve_group(s);
     const crysta::CellFreedom freedom = structure_freedom(s, space_group);
@@ -384,7 +387,11 @@ crysta::Structure to_crysta_structure(const Structure& s, bool type_mode_family 
                                  built.geom.bond_distance_inc = s.geom.bond_distance_inc.get();
                                  built.atom_site_aniso = detail::to_crysta_atom_site_aniso(s);
                                  detail::to_crysta_magnetic(s, built);
-                                 if (!infer_families && (!s.mode_families.empty() || !built.kept_iso->empty())) {
+                                 const auto kept_mode = [](const crysta::KeptDeclaration& item) {
+                                     return magnetic_family_declaration(item) || distortion_declaration(item, "");
+                                 };
+                                 if (!infer_families &&
+                                     (!s.mode_families.empty() || std::ranges::any_of(built.kept_iso.get(), kept_mode))) {
                                      built.kept_iso.modify([&s](auto& kept) { kept.push_back(detail::saved_mode_families(s)); });
                                  }
                                  // How its intensities are calculated (edi ADR-0114), so crysta's
