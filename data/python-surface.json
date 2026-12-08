@@ -5269,7 +5269,7 @@
     "fit_sequence": {
      "need": {
       "by": "deviation",
-      "ref": "D104",
+      "ref": "D111",
       "verdict": "keep"
      },
      "reason": "C",
