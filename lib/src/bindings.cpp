@@ -312,6 +312,7 @@ static constexpr auto renew_peak = [](edi::views::PeakNode& view) {
 // The Python attribute boundary is one of the three declared validation stages — a value
 // outside its spec's admissible range refuses (ValueError) instead of landing.
 static void check_range(const edi::ParameterSpec* spec, double value, const char* where) {
+    edi::check_finite_mode_amplitude(spec, value);
     if (spec != nullptr && (value < spec->range.min || value > spec->range.max)) {
         throw std::invalid_argument(std::string(where) + " value " + std::to_string(value) +
                                     " is outside the declared admissible range [" +

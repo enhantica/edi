@@ -2621,6 +2621,9 @@ void sync_mode_amplitudes(Structure& s) {
 
 bool follow_mode_amplitudes(Structure& s) {
     if (s.mode_amplitudes.empty()) return false;
+    for (const auto& row : s.mode_amplitudes) {
+        check_finite_mode_amplitude(row->value.spec, row->value.value.get());
+    }
     const crysta::Structure built = to_crysta_structure(s);
     bool changed = false;
     const auto take = [&changed](Parameter& to, const crysta::Parameter& from) {

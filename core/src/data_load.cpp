@@ -205,6 +205,13 @@ std::string value_write_refusal(const Project* project, const ValueWrites& write
     std::vector<std::pair<const ExperimentBase*, CalibrationWrites>> held;
     for (const auto& [parameter, value] : writes) {
         if (parameter == nullptr) continue;
+        if (value && !std::isfinite(*value)) {
+            try {
+                check_finite_mode_amplitude(parameter->spec, *value);
+            } catch (const std::invalid_argument& error) {
+                return error.what();
+            }
+        }
         const ExperimentBase* holder = nullptr;
         std::string item;
         if (project != nullptr) {

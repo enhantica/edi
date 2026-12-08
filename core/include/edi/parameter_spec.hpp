@@ -8,6 +8,7 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
 // The per-parameter-kind metadata substrate — diffraction-lib `Parameter` parity (units /
 // validator / display / tags) as one committed, hand-written table (~40 rows do not pay
@@ -366,10 +367,19 @@ inline const ParameterSpec preferred_orientation_march_random_fract{"preferred_o
 
 }  // namespace spec
 
+// Unbounded amplitudes accept any finite coefficient.
+inline void check_finite_mode_amplitude(const ParameterSpec* spec, double value) {
+    const std::string_view category = spec != nullptr ? spec->category : "";
+    if (!std::isfinite(value) && category.starts_with("iso_") && category.ends_with("mode")) {
+        throw std::invalid_argument("A mode amplitude must be finite");
+    }
+}
+
 // The admissible-range rule of the Python attribute boundary (`lib/src/bindings.cpp`
 // `check_range`), in the core so the app applies the same rule with the same message; the binding
 // keeps its own copy unchanged (owner, 2026-09-27), held equal by a parity test.
 inline void check_admissible(const ParameterSpec* spec, double value, const char* where) {
+    check_finite_mode_amplitude(spec, value);
     if (spec != nullptr && (value < spec->range.min || value > spec->range.max)) {
         throw std::invalid_argument(std::string(where) + " value " + std::to_string(value) +
                                     " is outside the declared admissible range [" +

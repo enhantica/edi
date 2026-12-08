@@ -1063,6 +1063,7 @@ class Edit {
     // A Mode-based structure's amplitude: the values follow it (follow_mode_amplitudes).
     static Edit mode_amplitude(Structure& structure, ModeAmplitude& row, double value) {
         return Edit([&structure, &row, value] {
+            check_finite_mode_amplitude(row.value.spec, value);
             const double before = row.value.value.get();
             row.value.value = value;
             try {
