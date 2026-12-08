@@ -91,12 +91,12 @@ Serving serve_blocks(const std::string& path, std::uint64_t size, std::uint64_t 
     // The handle's end removes its own registration only.
     return {new Registration{path, id}, [](const void* held) {
                 const std::unique_ptr<const Registration> owned(static_cast<const Registration*>(held));
-                const std::uint64_t id = owned->id;
+                const std::uint64_t mine = owned->id;
                 const std::lock_guard guard(lock());
                 const auto found = served().find(owned->path);
                 if (found == served().end()) return;
                 auto& stack = found->second;
-                stack.erase(std::remove_if(stack.begin(), stack.end(), [id](const auto& each) { return each.first == id; }),
+                stack.erase(std::remove_if(stack.begin(), stack.end(), [mine](const auto& each) { return each.first == mine; }),
                             stack.end());
                 if (stack.empty()) served().erase(found);
             }};
