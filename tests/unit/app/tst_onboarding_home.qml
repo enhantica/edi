@@ -45,7 +45,7 @@ TestCase {
     function test_six_links_have_icons_and_two_columns() {
         const labels = ["Tutorials", "Documentation", "What's new", "How to cite", "Help and feedback", "Enjoying EasyDiffraction?", "Take the user survey", "About " + ApplicationInfo.name];
         const controls = labels.map(label => button(label));
-        verify(/^(external-link(?:-alt)?|arrow-up-right-from-square|square-arrow-up-right|up-right-from-square)$/.test(controls[1].fontIcon), "Documentation carries the app's external-resource icon, not a book or internal-action icon");
+        compare(controls[1].fontIcon, "ed:external-link", "Documentation carries the Motif external-resource icon");
         const points = controls.map(control => control.mapToItem(app.contentItem, 0, 0));
         for (const control of controls) {
             verify(typeof control.fontIcon === "string" && control.fontIcon.length > 0, "Each Home link has its own leading icon");
@@ -86,8 +86,8 @@ TestCase {
             const popup = Probe.objectsWithProperty(app, "objectName").find(item => item.objectName === "whatsNew");
             verify(popup !== undefined, "What's new has its own actual changes popup");
             tryCompare(popup, "opened", true, 2000, "The changes popup is open before its documentation link receives input");
-            const link = Probe.objectsWithProperty(popup, "objectName").find(item => item.objectName === "whatsNew.page");
-            verify(link !== undefined, "The changes popup exposes its full documentation page link");
+            const link = findChild(popup.contentItem, "whatsNew.page");
+            verify(link !== null, "The changes popup exposes its full documentation page link");
             Ui.scrollIntoView(link);
             verify(waitForPolish(link), "The changes-page link finishes layout after scrolling into view");
             const point = Ui.clickPoint(link);
@@ -96,9 +96,8 @@ TestCase {
         }
         const urls = OnboardingProbe.urls();
         compare(urls.length, 1, "Each documentation action dispatches exactly one URL");
-        verify(/^https:\/\/enhantica\.github\.io\/edi(?:\/|$)/.test(urls[0]), "Home documentation actions use the public edi documentation origin and path");
-        if (data.tag === "changes")
-            verify(/changelog|whats-new|what.s.new|changes/.test(urls[0]), "The popup's full-page link opens the documentation's changes page");
+        const expected = data.tag === "changes" ? "https://easydiffraction.org/changelog/" : "https://easydiffraction.org/";
+        compare(urls[0], expected, "The observed Home link opens its exact public documentation destination");
     }
     function stubFeedback() {
         const form = Probe.objectsWithProperty(app, "objectName").find(item => item.objectName === "feedback.form");

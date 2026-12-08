@@ -528,6 +528,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void makeSpellingLater();
     bool view_calculation_ = false;
     std::uint64_t texts_request_ = 0;
+    std::uint64_t scan_report_revision_ = 0;
     std::uint64_t spelling_request_ = 0;
     std::string savedFile(const std::string& relative) const;
     // The same file as a save writes it without calculating: what finds the generated groups.
@@ -573,15 +574,18 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // with whether each is ticked by default.
     Q_INVOKABLE QList<edi_app::MagneticPreset> magneticPresets(int index) const;
     Q_INVOKABLE QList<edi_app::MagneticSite> magneticSites(int index) const;
+    // The arms of k's star for structure `index`, k first, one per ±k; empty when k does not read.
+    Q_INVOKABLE QStringList magneticArms(int index, const QString& k) const;
     // Whether a magnetic group or k-vector search is running on its worker (the fast replay waits for it).
     bool magneticSearchRunning() const;
-    // Finds the magnetic groups `k` allows for structure `index` off the GUI thread; magneticGroupsFound or
+    // Finds the magnetic groups the propagation vectors `members` allow for structure `index` (one k, or several arms
+    // of one star) off the GUI thread; magneticGroupsFound or
     // magneticGroupsRefused answers. A newer search supersedes an older one. Returns the request's identity;
     // magneticGroupsFound carries it as the graph's `graphId` and magneticGroupsRefused as its second argument, so each
     // popup settles on its own request. From Find k, `snapshot` and `row` name the ranked row the analysis was opened
     // for: the graph is then searched for that row's k (the `k` text is not read) and carries both, and Add accepts it
     // only while that snapshot is current.
-    Q_INVOKABLE int findMagneticGroups(int index, const QString& k, const QStringList& sites, bool withZeroMomentGroups,
+    Q_INVOKABLE int findMagneticGroups(int index, const QStringList& members, const QStringList& sites, bool withZeroMomentGroups,
                                        qint64 snapshot = 0, int row = -1);
     // The allowed moment components of found group `node`, per magnetic site.
     Q_INVOKABLE QString magneticGroupMoments(int node);
@@ -591,6 +595,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // snapshot if any and the nodes' meaning, comes from that graph, which must still be the one held and, from Find k,
     // still current; otherwise it refuses and nothing changes.
     Q_INVOKABLE bool addMagneticCandidates(int graph, const QList<int>& nodes, bool startMoments, bool select = true);
+    // The same, recording the order parameter: `chosenOrderOnly` restricts each class with a primary to its alternative
+    // `primaryChoice` (start: chosen order only); a class with several alternatives records the chosen one either way.
+    Q_INVOKABLE bool addMagneticCandidates(int graph, const QList<int>& nodes, bool startMoments, bool chosenOrderOnly,
+                                           int primaryChoice, bool select);
     edi_app::KSearchState kSearch() const;
     // Turns marking on for the current experiment (its parent, its candidate peaks, the pre-marks) or off.
     Q_INVOKABLE void setKSearchActive(bool on);
@@ -632,6 +640,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE QString lastMagneticNote() const { return last_magnetic_note_; }
     // The last Add's structures by name, in the order of its groups (the after-Add dialog).
     Q_INVOKABLE QStringList lastMagneticAdded() const { return last_magnetic_added_list_; }
+    // For each structure the last Add created: true when chosen order only was asked but its group has no order
+    // parameter, so it holds full order.
+    Q_INVOKABLE QList<bool> lastMagneticAddedFullOrder() const { return last_magnetic_added_full_order_; }
     // The structure model at `index`, or null.
     Q_INVOKABLE edi_app::StructureViewModel* structureAt(int index) const { return structure_models_.value(index); }
     // The peaks experiment `experiment`'s kept fit leaves unexplained; empty and `refused` on a refusal.
@@ -640,7 +651,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // propagationVectorsRefused answers.
     // The search runs on snapshot `id`'s own peaks; propagationVectorsFound or propagationVectorsRefused answers with
     // the same id, a stale snapshot's search with a refusal.
-    Q_INVOKABLE void findPropagationVectors(qint64 id);
+    // `multi`: the sets of arms of each candidate star join the ranking (edi::magnetic_k_search).
+    Q_INVOKABLE void findPropagationVectors(qint64 id, bool multi = false);
     // Called when a fit is kept: the inputs of every experiment it calculated.
     void recordFitAdoption();
     // The parameter table's "free" header: free or fix every one of `parameters` (the rows the filters show) that can
@@ -1072,6 +1084,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     std::string last_magnetic_added_;  // the first structure the last magnetic Add made
     QString last_magnetic_note_;       // A7: the candidates of the last Add without magnetic intensity
     QStringList last_magnetic_added_list_;
+    QList<bool> last_magnetic_added_full_order_;
     // Find k's inputs, fixed when the peaks are extracted: the parent by row, name and content, the experiment by
     // row, name and inputs hash, and the peaks. A search, its result and the chooser all read this one snapshot; a
     // new extraction retires every search still running on an older one.

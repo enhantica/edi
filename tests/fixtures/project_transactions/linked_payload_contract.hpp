@@ -160,8 +160,8 @@ QJsonObject linkedPayload(const QString& source, const QStringList& spec) {
         linkedReady(session);
     };
     fresh();
-    const bool linked = project->loadDatasets(project->currentExperiment(),
-                                              {QUrl::fromLocalFile(a)}, false, false);
+    const bool linked = edi_app::wait_for_load_answered(
+        *project, project->loadDatasets(project->currentExperiment(), {QUrl::fromLocalFile(a)}, false, false));
     if (!linked) return {{"admitted", false}, {"error", project->lastError()}};
     linkedReady(session);
     project->removeExperiment(0);
@@ -177,7 +177,8 @@ QJsonObject linkedPayload(const QString& source, const QStringList& spec) {
     bool replaced = true;
     QString measurementRefusal;
     if (transition == "ordinary") {
-        replaced = project->loadDataInto(project->currentExperiment(), QUrl::fromLocalFile(b));
+        replaced = edi_app::wait_for_load_answered(
+            *project, project->loadDataInto(project->currentExperiment(), QUrl::fromLocalFile(b)));
         measurementRefusal = project->lastError();
     }
     else if (transition == "full-experiment") {
@@ -222,8 +223,9 @@ QJsonObject linkedPayload(const QString& source, const QStringList& spec) {
                 ".4 2\n3 1 2 5 .2 4\n0 0 0 0 0 7\n");
         out.close();
         fresh();
-        replaced = project->loadDatasets(project->currentExperiment(), {QUrl::fromLocalFile(file)},
-                                         false, true);
+        replaced = edi_app::wait_for_load_answered(
+            *project, project->loadDatasets(project->currentExperiment(),
+                                            {QUrl::fromLocalFile(file)}, false, true));
         if (replaced) {
             linkedReady(session);
             project->removeExperiment(0);
@@ -232,8 +234,9 @@ QJsonObject linkedPayload(const QString& source, const QStringList& spec) {
         }
     } else if (transition == "batch-copy" || transition == "batch-link") {
         fresh();
-        replaced = project->loadDatasets(project->currentExperiment(), {QUrl::fromLocalFile(b)},
-                                         false, transition == "batch-copy");
+        replaced = edi_app::wait_for_load_answered(
+            *project, project->loadDatasets(project->currentExperiment(),
+                                            {QUrl::fromLocalFile(b)}, false, transition == "batch-copy"));
         if (replaced) {
             linkedReady(session);
             project->removeExperiment(0);
@@ -250,12 +253,14 @@ QJsonObject linkedPayload(const QString& source, const QStringList& spec) {
         const QList<QUrl> files =
             replacing ? QList<QUrl>{QUrl::fromLocalFile(a), QUrl::fromLocalFile(a2)}
                       : QList<QUrl>{QUrl::fromLocalFile(b), QUrl::fromLocalFile(c)};
-        replaced = project->loadDatasets(project->currentExperiment(), files, true, copying);
+        replaced = edi_app::wait_for_load_answered(
+            *project, project->loadDatasets(project->currentExperiment(), files, true, copying));
         linkedReady(session);
         project->setCurrentExperimentIndex(0);
         linkedReady(session);
         if (replaced && replacing)
-            replaced = project->loadDataInto(project->currentExperiment(), QUrl::fromLocalFile(b));
+            replaced = edi_app::wait_for_load_answered(
+            *project, project->loadDataInto(project->currentExperiment(), QUrl::fromLocalFile(b)));
         linkedReady(session);
     } else if (transition != "unchanged" && transition != "relocate")
         need(false, "The experiment replacement is a declared public boundary");

@@ -1,0 +1,957 @@
+
+
+        **********************************************************
+        ** PROGRAM FullProf.2k (Version 8.50 - Jun2026-ILL JRC) **
+        **********************************************************
+                       M U L T I -- P A T T E R N                 
+            Rietveld, Profile Matching & Integrated Intensity     
+                 Refinement of X-ray and/or Neutron Data
+
+
+    Date: 06/12/2026  Time: 19:19:15.935                              
+
+ => PCR file code: HoBaCuO-HT_y0modes
+ => DAT file code: ../Data-D1B/hog_62.d -> Relative contribution: 1.0000                                                            
+
+ ==> CONDITIONS OF THIS RUN FOR PATTERN No.:  1
+
+ => Global Refinement of neutron powder data                                                                                        
+ => Title: Ho2BaCuO5, magnetically ordered P_a2_1/c (P_b112_1/n) Num=14  TSample:    32.08 K
+
+ => Number of phases:    2
+ => Number of excluded regions:    2
+ => Number of scattering factors supplied:    0
+ => March-Dollase model for preferred orientation
+ => Conventional weights: w=1.0/Variance(yobs)
+ => Asymmetry correction as in J.Appl.Cryst. 26,128(1993)
+ => Background linearly interpolated between the   21 points given
+ => The    7th default profile function was selected
+ => T-C-H Pseudo-Voigt function 
+    This function is convoluted with asymmetry due to axial 
+    divergence as formulated by: 
+    van Laar and Yelon, J. Appl. Cryst. 17, 47(1984).
+    and using the method of:
+    Finger, Cox and Jephcoat, J. Appl. Cryst. 27, 892 (1994).
+    Fortran 90 module adapted from function PROFVAL (in F77) : 
+    L.W. Finger, J. Appl. Cryst. 31, 111 (1998).
+
+
+ ==> INPUT/OUTPUT OPTIONS:
+
+ => Generate file *.PRF for plot
+ => Output Integrated Intensities
+ => Generate new input file *.PCR
+
+ => Data in D1B,D20 format for pattern:  1
+ => Plot pattern at each cycle
+ => Wavelengths:  2.52400 2.52400
+ => Alpha2/Alpha1 ratio:   0.0000
+ => Cos(Monochromator angle)=   0.0000
+ => Asymmetry correction for angles lower than  180.000 degrees
+ => Absorption correction (AC), muR-eff =   0.0000  0.0000
+ => Base of peaks: 2.0*HW*   15.00
+
+ => Number of cycles:   20
+ => Relaxation factors ==>    for coordinates:  1.00
+ => for anisotropic temperature factors:  1.00
+ => for halfwidth/strain/size/further parameters:  1.00
+ => for lattice constants and propagation vectors:  1.00
+ => EPS-value for convergence:    0.0
+ => Background ==> 
+    Position   Intensity
+       10.23    12105.70       81.00
+       11.20    11920.82      151.00
+       15.80    11473.53      161.00
+       18.80    11361.94      171.00
+       20.40    11309.25      181.00
+       22.40    11285.69      191.00
+       25.20    11442.24      201.00
+       26.40    11198.44      211.00
+       29.20    11321.26      221.00
+       34.80    11110.45      231.00
+       37.20    11009.79      241.00
+       38.20    10889.17      251.00
+       39.80    10827.24      261.00
+       42.90    10397.06      271.00
+       48.20    10219.28      281.00
+       61.60     9626.35      291.00
+       65.22     9610.43      301.00
+       74.10     9199.15      311.00
+       85.82     8763.27      321.00
+       87.60     8782.29      331.00
+
+       89.70     7755.70      341.00
+
+ 
+
+ => Excluded regions for Pattern#  1
+    From     to
+      0.0000     10.0000
+     89.9000    180.0000
+
+ => Number of Least-Squares parameters varied:    51
+
+ =>--------------------------->
+ =>------->  PATTERN number:  1
+ =>--------------------------->
+ => Global parameters and codes ==>
+ => Zero-point:     0.0791    0.0000
+ => Perpendicular Displacement parameter and code:    -0.06    0.00
+ => Parallel      Displacement parameter and code:     0.28    0.00
+
+ => Reading Intensity data  =>>
+
+  -> Parameters from *.dat file:
+     Nset:    1
+12-OCT-90 09:53:10   REGINOJU AN  HO2BACUO5 1.5K TO 35K                                               
+       1   10979
+     1577021.     600.   10.000  -69.190    0.000    0.000    0.000    0.000    0.200   35.000   35.002   32.083
+ 400      0.000     0.000     0.000     0.000     0.000 CALIBRATED WITH VANA NUMORS :  9019 TO  9034                                     
+ -> Numor & Tsample:  10979 32.0830
+ => Number of data lines:    40
+
+ ==> Angular range, step and number of points:
+     2Thmin:      10.000000  2Thmax:      89.800003  Step:       0.200000  No. of points:    400
+
+ ==>  GLOBAL LINEAR RESTRAINTS
+
+ =>  A set of  6 linear restraints have been provided:
+    Restraint named: "A2_mY1" with   1 coefficients
+         Applied if:  T>17.5  => Applied!
+  1.0000 * Par(  9) ->   0.01000+/-   0.03000
+    Restraint named: "A3_mY1" with   1 coefficients
+         Applied if:  T>17.5  => Applied!
+  1.0000 * Par( 10) ->   0.01000+/-   0.03000
+    Restraint named: "A5_mY1" with   1 coefficients
+         Applied if:  T>17.5  => Applied!
+  1.0000 * Par( 11) ->   0.01000+/-   0.03000
+    Restraint named: "A6_mY1" with   1 coefficients
+         Applied if:  T>17.5  => Applied!
+  1.0000 * Par( 12) ->   0.01000+/-   0.03000
+    Restraint named: "A8_mY1" with   1 coefficients
+         Applied if:  T>17.5  => Applied!
+  1.0000 * Par( 13) ->   0.01000+/-   0.03000
+    Restraint named: "A9_mY1" with   1 coefficients
+         Applied if:  T>17.5  => Applied!
+  1.0000 * Par( 14) ->   0.01000+/-   0.03000
+ --------------------------------------------------------------------------------
+ => Phase  No. 1
+      Ho2BaCuO5 (Magnetic modes at HT: T > 8K) : P_a2_1/c (P_b112_1/n) Num=1
+ --------------------------------------------------------------------------------
+ =>-------> Pattern#  1
+ => Structural & Magnetic model: Refinement in terms of amplitudes of structural/magnetic symmetry modes
+ => Preferred orientation vector:   0.0000  0.0000  1.0000
+
+ =>-------> Data for PHASE: 1
+ => Number of atoms:    9
+ => Number of distance  constraints:    0
+ => Number of angle     constraints:    0
+
+ => Symmetry operators read from file as a Shubnikov or Superspace group
+
+      P_a2_1/c  number:  14.80   <--Magnetic Space Group Symbol (BNS symbol and number)
+      Transform to standard:  -b,c,-a+b;0,0,0  <--Basis transformation from alt setting to standard BNS
+      Parent space group:  Pnma  IT_number:   62  <--Nonmagnetic Parent Group
+      Transform from Parent:  a,2b,c;0,0,0  <--Basis transformation from parent to current setting
+      !
+      
+
+
+        Information on Magnetic Space Group: 
+        ------------------------------------ 
+
+ =>              Shubnikov Number:   87
+ =>                    BNS Number: 14.80
+ =>                     OG Number: 14.6.91
+ =>                    BNS Symbol: P_a2_1/c
+ =>                     OG Symbol: P_2a2_1/c
+ =>                UNIFIED Symbol: 
+ =>        Type of Magnetic group:   4
+ =>           Parent group number:  62
+ =>           Parent group Symbol: Pnma
+ =>   Magnetic point group Symbol: 2/m1'
+ =>   Laue Class for Cell constr.: 
+ =>    Transformation   to parent: 
+ =>    Transformation from parent: 
+ =>    Transformation to standard: -b,c,-a+b;0,0,0 -> det:     1.0000
+ =>  Transformation from standard: -a-c,-a,b;0,0,0 -> det:   1.0000
+ =>                Crystal system: Monoclinic  
+ =>                  Lattice type: P  
+ =>           Lattice type Symbol: P   
+ =>    Number of centring vectors:   0
+ =>   Number of anti-translations:   1
+ => Number of reduced set of S.O.:   4
+ =>         General Multiplicitiy:   8
+ =>                       Centred:   2
+ =>                Centrosymmetry: Centrosymmetric, -1@the origin                                                  
+ =>        Generators (exc. -1&L):   0
+
+ => Anti-Centring vectors:  1
+ => aLatt( 1): (0,1/2,0)                                                                            
+
+ => List of all Symmetry Operators and Symmetry Symbols
+
+ => SYMM(  1): x,y,z mx,my,mz +1                           Symbol: 1
+ => SYMM(  2): -x+1/2,-y+1/2,z+1/2 -mx,-my,mz +1           Symbol: 2 (0,0,1/2) 1/4,1/4,z
+ => SYMM(  3): -x,-y,-z mx,my,mz +1                        Symbol: -1 0,0,0
+ => SYMM(  4): x+1/2,y+1/2,-z+1/2 -mx,-my,mz +1            Symbol: n (1/2,1/2,0) x,y,1/4
+ => SYMM(  5): x,y+1/2,z -mx,-my,-mz -1                    Symbol: t' (0,1/2,0)
+ => SYMM(  6): -x+1/2,-y,z+1/2 mx,my,-mz -1                Symbol: 2' (0,0,1/2) 1/4,0,z
+ => SYMM(  7): -x,-y+1/2,-z -mx,-my,-mz -1                 Symbol: -1' 0,1/4,0
+ => SYMM(  8): x+1/2,y,-z+1/2 mx,my,-mz -1                 Symbol: a' x,y,1/4
+
+ => Initial parameters ==>
+ Atom    Ntyp                  X         Y         Z         B         occ.         in  fin  Spc  Mult
+                             B11       B22       B33       B12       B13       B23
+ Ho1_1  JHO3               0.28795   0.12500   0.11520   0.00000   1.00000           0    0    1   16
+                 Codes:    0.00000   0.00000   0.00000   0.00000   0.00000
+ Ho2_1  JHO3               0.07401   0.12500   0.39525   0.00000   1.00000           0    0    1   16
+                 Codes:    0.00000   0.00000   0.00000   0.00000   0.00000
+ Cu_1   MCU2               0.66008   0.12500   0.71110   0.00000   1.00000           0    0    2   16
+                 Codes:    0.00000   0.00000   0.00000   0.00000   0.00000
+ Ba_1   BA                 0.90572   0.12500   0.92870   0.00000   1.00000           0    0    3   16
+                 Codes:    0.00000   0.00000   0.00000   0.00000   0.00000
+ O1_1   O                  0.43237   0.99625   0.16701   0.00000   1.00000           0    0    4   16
+                 Codes:    0.00000   0.00000   0.00000   0.00000   0.00000
+ O1_2   O                  0.93237   0.25375   0.33299   0.00000   1.00000           0    0    4   16
+                 Codes:    0.00000   0.00000   0.00000   0.00000   0.00000
+ O2_1   O                  0.22778   0.75305   0.35570   0.00000   1.00000           0    0    4   16
+                 Codes:    0.00000   0.00000   0.00000   0.00000   0.00000
+ O2_2   O                  0.72778   0.49695   0.14430   0.00000   1.00000           0    0    4   16
+                 Codes:    0.00000   0.00000   0.00000   0.00000   0.00000
+ O3_1   O                  0.10110   0.12500   0.08110   0.00000   1.00000           0    0    4   16
+                 Codes:    0.00000   0.00000   0.00000   0.00000   0.00000
+
+ ==>  Polarisation Vectors of Symmetry Modes for each atom 
+      Number of vector modes:   39
+
+ NumMode    Atom_Label    Mode_label              Vx        Vy        Vz       Coeff
+       1        Ho1_1         GM1+            0.029100  0.000000  0.000000    1.000000
+       2        Ho1_1         GM1+            0.000000  0.000000  0.049700    1.000000
+       3        Ho2_1         GM1+            0.029100  0.000000  0.000000    1.000000
+       4        Ho2_1         GM1+            0.000000  0.000000  0.049700    1.000000
+       5        Cu_1          GM1+            0.029100  0.000000  0.000000    1.000000
+       6        Cu_1          GM1+            0.000000  0.000000  0.049700    1.000000
+       7        Ba_1          GM1+            0.029100  0.000000  0.000000    1.000000
+       8        Ba_1          GM1+            0.000000  0.000000  0.049700    1.000000
+       9        O1_1          GM1+            0.020500  0.000000  0.000000    1.000000
+       9        O1_2          GM1+            0.020500  0.000000  0.000000    1.000000
+      10        O1_1          GM1+            0.000000  0.022100  0.000000    1.000000
+      10        O1_2          GM1+            0.000000 -0.022100  0.000000    1.000000
+      11        O1_1          GM1+            0.000000  0.000000  0.035100    1.000000
+      11        O1_2          GM1+            0.000000  0.000000 -0.035100    1.000000
+      12        O2_1          GM1+            0.020500  0.000000  0.000000    1.000000
+      12        O2_2          GM1+            0.020500  0.000000  0.000000    1.000000
+      13        O2_1          GM1+            0.000000  0.022100  0.000000    1.000000
+      13        O2_2          GM1+            0.000000 -0.022100  0.000000    1.000000
+      14        O2_1          GM1+            0.000000  0.000000  0.035100    1.000000
+      14        O2_2          GM1+            0.000000  0.000000 -0.035100    1.000000
+      15        O3_1          GM1+            0.029100  0.000000  0.000000    1.000000
+      16        O3_1          GM1+            0.000000  0.000000  0.049700    1.000000
+      17        Ho1_1         GM2+            0.000000  0.031300  0.000000    1.000000
+      18        Ho2_1         GM2+            0.000000  0.031300  0.000000    1.000000
+      19        Cu_1          GM2+            0.000000  0.031300  0.000000    1.000000
+      20        Ba_1          GM2+            0.000000  0.031300  0.000000    1.000000
+      21        O1_1          GM2+            0.020500  0.000000  0.000000    1.000000
+      21        O1_2          GM2+           -0.020500  0.000000  0.000000    1.000000
+      22        O1_1          GM2+            0.000000  0.022100  0.000000    1.000000
+      22        O1_2          GM2+            0.000000  0.022100  0.000000    1.000000
+      23        O1_1          GM2+            0.000000  0.000000  0.035100    1.000000
+      23        O1_2          GM2+            0.000000  0.000000  0.035100    1.000000
+      24        O2_1          GM2+            0.020500  0.000000  0.000000    1.000000
+      24        O2_2          GM2+           -0.020500  0.000000  0.000000    1.000000
+      25        O2_1          GM2+            0.000000  0.022100  0.000000    1.000000
+      25        O2_2          GM2+            0.000000  0.022100  0.000000    1.000000
+      26        O2_1          GM2+            0.000000  0.000000  0.035100    1.000000
+      26        O2_2          GM2+            0.000000  0.000000  0.035100    1.000000
+      27        O3_1          GM2+            0.000000  0.031300  0.000000    1.000000
+
+ ==>   Amplitudes of Symmetry Modes  
+       Number of independent modes:   27
+
+   Amplitude_Name         Amplitude_value      Refinement_code     
+      A1_GM1+               -0.000666            351.0000
+      A2_GM1+               -0.018761            361.0000
+      A3_GM1+               -0.067366            371.0000
+      A4_GM1+                0.033382            391.0000
+      A5_GM1+                0.069230            401.0000
+      A6_GM1+               -0.013573            411.0000
+      A7_GM1+                0.004182            421.0000
+      A8_GM1+                0.013775            431.0000
+      A9_GM1+                0.072010            441.0000
+      A10_GM1+               0.013291            451.0000
+      A11_GM1+              -0.043260            461.0000
+      A12_GM1+               0.108917            471.0000
+      A13_GM1+              -0.050616            481.0000
+      A14_GM1+              -0.015202            491.0000
+      A15_GM1+               0.016077            501.0000
+      A16_GM1+              -0.018545            511.0000
+      A17_GM2+               0.000000              0.0000
+      A18_GM2+               0.000000              0.0000
+      A19_GM2+               0.000000              0.0000
+      A20_GM2+               0.000000              0.0000
+      A21_GM2+               0.000000              0.0000
+      A22_GM2+               0.000000              0.0000
+      A23_GM2+               0.000000              0.0000
+      A24_GM2+               0.000000              0.0000
+      A25_GM2+               0.000000              0.0000
+      A26_GM2+               0.000000              0.0000
+      A27_GM2+               0.000000              0.0000
+
+ ==>  Basis Vectors of Magnetic Symmetry Modes for each atom 
+      Coefficients have been re-calculated in order to obtain Amplitudes of magnetic modes in Bohr magnetons 
+      Number of magnetic vector modes:    9
+
+ NumMode    Atom_Label    Mode_label              Mx        My        Mz       Coeff     Effective (unitary) basis vectors
+       1        Ho1_1         mY1             0.000000  0.031300  0.000000    2.824685    0.000000    1.000000    0.000000
+       2        Ho1_1         mY1             0.029100  0.000000  0.000000    2.824452    1.000000    0.000000    0.000000
+       3        Ho1_1         mY1             0.000000  0.000000  0.049700    2.828527    0.000000    0.000000    1.000000
+       4        Ho2_1         mY1             0.000000  0.031300  0.000000    2.824685    0.000000    1.000000    0.000000
+       5        Ho2_1         mY1             0.029100  0.000000  0.000000    2.824452    1.000000    0.000000    0.000000
+       6        Ho2_1         mY1             0.000000  0.000000  0.049700    2.828527    0.000000    0.000000    1.000000
+       7        Cu_1          mY1             0.000000  0.031300  0.000000    2.824685    0.000000    1.000000    0.000000
+       8        Cu_1          mY1             0.029100  0.000000  0.000000    2.824452    1.000000    0.000000    0.000000
+       9        Cu_1          mY1             0.000000  0.000000  0.049700    2.828527    0.000000    0.000000    1.000000
+
+ ==>   Amplitudes of Magnetic Symmetry Modes  
+       Number of independent modes:    9
+
+   Amplitude_Name         Amplitude_value      Refinement_code     
+      A1_mY1                 0.000000              0.0000
+      A2_mY1                 0.009657             91.0000
+      A3_mY1                 0.009998            101.0000
+      A4_mY1                 0.000000              0.0000
+      A5_mY1                 0.009617            111.0000
+      A6_mY1                 0.009965            121.0000
+      A7_mY1                 0.000000              0.0000
+      A8_mY1                 0.009660            131.0000
+      A9_mY1                 0.009924            141.0000
+
+ => It is assumed that THE FIRST GIVEN SITE plus all the other atoms 
+    occupying THE SAME POSITION have a total full occupation (no vacancies!)
+  (if this is not the case, change the order of atoms to obtain correct values for the content of the unit cell)
+    The given occupation factors have been obtained mutiplying m/M by   1.0000
+      -> Atom: JHO3,  Chemical element: HO  Atomic Mass:   164.9304
+      -> Atom: JHO3,  Chemical element: HO  Atomic Mass:   164.9304
+      -> Atom: MCU2,  Chemical element: CU  Atomic Mass:    63.5460
+      -> Atom: BA  ,  Chemical element: BA  Atomic Mass:   137.3400
+      -> Atom: O   ,  Chemical element: O   Atomic Mass:    15.9994
+      -> Atom: O   ,  Chemical element: O   Atomic Mass:    15.9994
+      -> Atom: O   ,  Chemical element: O   Atomic Mass:    15.9994
+      -> Atom: O   ,  Chemical element: O   Atomic Mass:    15.9994
+      -> Atom: O   ,  Chemical element: O   Atomic Mass:    15.9994
+ => The given value of ATZ is       2442.98 the program has calculated:        2442.98
+    The value of ATZ given in the input PCR file will be used for quantitative analysis
+ => The chemical content of the unit cell is: 
+      16.0000 JHO3 +  16.0000 JHO3 +  16.0000 MCU2 +  16.0000 BA   +  16.0000 O    +  16.0000 O    +  16.0000 O    +  16.0000 O    +  16.0000 O      
+ => The normalized site occupation numbers in % are: 
+     100.0000 Ho1_1  :      100.0000 Ho2_1  :      100.0000 Cu_1   :      100.0000 Ba_1   :      100.0000 O1_1   :      100.0000 O1_2   :      100.0000 O2_1   :      100.0000 O2_2   :      100.0000 O3_1     
+ => The density (volumic mass) of the compound is:   16.537 g/cm3
+
+ =>-------> PROFILE PARAMETERS FOR PATTERN:  1
+
+ => Overall scale factor:    2.90542    
+ => ETA (p-Voigt) OR M (Pearson VII):   0.0000
+ => Overall temperature factor:     -0.18310
+ => Halfwidth U,V,W:      1.68927    -1.09088     0.34369
+ => X and Y parameters:       0.0000      0.0000
+ => Direct cell parameters:   12.1761  11.3175   7.1206  90.0000  90.0000  90.0000
+ => Preferred orientation parameters:   1.0000  0.0000
+ => Asymmetry parameters     :      0.00000     0.00000     0.00000     0.00000
+ => Strain parameters        :      0.00000     0.00000     0.00000
+ => Size   parameters        :      0.00000     0.00000
+ => Further shape parameters (S_L and D_L):   0.01550   0.00000
+    S_L is source width/detector distance
+    D_L is detector width/detector distance
+
+ ==> CODEWORDS FOR PROFILE PARAMETERS of PATTERN#  1
+
+ => Overall scale factor:   11.000
+ => ETA (p-Voigt) OR M (Pearson VII):    0.000
+ => Overall temperature factor:  381.000
+ => Halfwidth U,V,W:    0.000   0.000   0.000
+ => X and Y parameters:    0.000   0.000
+ => Direct cell parameters:   31.000  41.000  51.000   0.000   0.000   0.000
+ => Preferred orientation parameters:    0.000   0.000
+ => Asymmetry parameters     :    0.000   0.000   0.000   0.000
+ => Strain parameters        :    0.000   0.000   0.000
+ => Size   parameters        :    0.000   0.000
+ => Amplitudes of symmetry modes limited to interval: ( -0.3000  0.3000 )
+ => Amplitudes of magnetic symmetry modes not constrained 
+
+ => Cell constraints according to Laue symmetry: -1   
+
+        Metric information:
+        -------------------
+
+ => Direct cell parameters:
+
+         a =      12.1761      b =      11.3175      c =       7.1206
+     alpha =       90.000   beta =       90.000  gamma =       90.000
+                        Direct Cell Volume =     981.2421
+
+ => Reciprocal cell parameters:
+
+         a*=     0.082128      b*=     0.088359      c*=     0.140438
+     alpha*=       90.000   beta*=       90.000  gamma*=       90.000
+                    Reciprocal Cell Volume =   0.00101912
+
+ => Direct and Reciprocal Metric Tensors:
+
+                   GD                                       GR
+    148.2572      0.0000      0.0000          0.006745    0.000000    0.000000
+      0.0000    128.0864      0.0000          0.000000    0.007807    0.000000
+      0.0000      0.0000     50.7030          0.000000    0.000000    0.019723
+
+ =>  Cartesian frame: x // a; z is along c*; y is within the ab-plane   
+
+     Crystal_to_Orthonormal_Matrix              Orthonormal_to_Crystal Matrix
+              Cr_Orth_cel                               Orth_Cr_cel  
+     12.1761      0.0000      0.0000          0.082128   -0.000000   -0.000000
+      0.0000     11.3175      0.0000          0.000000    0.088359   -0.000000
+      0.0000      0.0000      7.1206          0.000000    0.000000    0.140438
+
+     Busing-Levy B-matrix: Hc=B.H            Inverse of the Busing-Levy B-matrix
+                BL_M                                      BL_Minv  
+    0.082128    0.000000    0.000000           12.1761     -0.0000     -0.0000
+    0.000000    0.088359   -0.000000            0.0000     11.3175      0.0000
+    0.000000    0.000000    0.140438            0.0000      0.0000      7.1206
+
+ => Full List of symmetry operators for the Shubnikov group P_a2_1/c will be used to generate HKL for pattern#   1
+ => Reflections generated between S(1/d)min:  0.0691 A-1 and S(1/d)max:  0.7603 A-1
+ =>                                    dmax: 14.4798 A   and      dmin:  1.3152 A
+ => The number of reflections generated is:    485
+ => The max. scatt. variable (gen.ref.) is:       147.2905
+ => Scattering coefficients from internal table
+
+ => Scattering lengths:
+
+ HO     0.8010
+ CU     0.7718
+ BA     0.5070
+ O      0.5803
+
+ => Magnetic form-factor coeff. (A,a,B,b,C,c,D)
+
+ JHO3    0.0432   0.9101   0.2794   8.6834   0.6685   2.4175   0.0082
+ MCU2    0.0232  34.9686   0.4023  11.5640   0.5882   3.8428  -0.0137
+ --------------------------------------------------------------------------------
+ => Phase  No. 2
+      Background double peak from Vanadium screens in the cryostat          
+ --------------------------------------------------------------------------------
+ =>-------> Pattern#  1
+ => Profile Matching (variable scale)
+ => Input data if irf=2: Integrated Intensities
+ => Preferred orientation vector:   0.0000  0.0000  1.0000
+
+ =>-------> Data for PHASE: 2
+ => Number of atoms:    0
+ => Number of distance  constraints:    0
+ => Number of angle     constraints:    0
+
+ => Symmetry information on space group: P m m m             
+ -> The multiplicity of the general position is:   8
+ -> The space group is Centric (-1 at origin)   
+ -> Lattice type  P: { 000 }                                       
+ -> Reduced set of symmetry operators:
+
+  No.  IT   Symmetry symbol    Rotation part     Associated Translation
+   1: ( 1)   1            -->     ( x, y, z) + {  0.0000  0.0000  0.0000}
+   2: ( 4)   2 ( x, 0, 0) -->     ( x,-y,-z) + {  0.0000  0.0000  0.0000}
+   3: ( 3)   2 ( 0, y, 0) -->     (-x, y,-z) + {  0.0000  0.0000  0.0000}
+   4: ( 2)   2 ( 0, 0, z) -->     (-x,-y, z) + {  0.0000  0.0000  0.0000}
+
+
+        Information on Space Group: 
+        --------------------------- 
+
+ =>   Number of Space group:  47
+ =>  Hermann-Mauguin Symbol: P m m m
+ =>             Hall Symbol: -P 2 2
+ =>            Setting Type: IT (Generated from Hermann-Mauguin symbol)
+ =>          Crystal System: Orthorhombic
+ =>              Laue Class: mmm
+ =>             Point Group: mmm
+ =>         Bravais Lattice: P
+ =>          Lattice Symbol: oP
+ =>  Reduced Number of S.O.:   4
+ =>    General multiplicity:   8
+ =>          Centrosymmetry: Centric (-1 at origin)
+ =>  Generators (exc. -1&L):   2
+ =>         Asymmetric unit:  0.000 <= x <=  0.500
+                              0.000 <= y <=  0.500
+                              0.000 <= z <=  0.500
+ => Centring vectors:  0
+                                                                                                    
+
+ => List of all Symmetry Operators and Symmetry Symbols
+
+ => SYMM(  1): x,y,z                             Symbol: 1
+ => SYMM(  2): x,-y,-z                           Symbol: 2 x,0,0
+ => SYMM(  3): -x,y,-z                           Symbol: 2 0,y,0
+ => SYMM(  4): -x,-y,z                           Symbol: 2 0,0,z
+ => SYMM(  5): -x,-y,-z                          Symbol: -1 0,0,0
+ => SYMM(  6): -x,y,z                            Symbol: m 0,y,z
+ => SYMM(  7): x,-y,z                            Symbol: m x,0,z
+ => SYMM(  8): x,y,-z                            Symbol: m x,y,0
+
+ => Special Wyckoff Positions for P m m m
+ 
+    Multp     Site        Representative Coordinates (centring translations excluded)
+      4       z              x,y,1/2             x,-y,1/2            -x,y,1/2                                
+                             -x,-y,1/2                                                                       
+ 
+      4       y              x,y,0               x,-y,0              -x,y,0                                  
+                             -x,-y,0                                                                         
+ 
+      4       x              x,1/2,z             x,1/2,-z            -x,1/2,-z                               
+                             -x,1/2,z                                                                        
+ 
+      4       w              x,0,z               x,0,-z              -x,0,-z                                 
+                             -x,0,z                                                                          
+ 
+      4       v              1/2,y,z             1/2,-y,-z           1/2,y,-z                                
+                             1/2,-y,z                                                                        
+ 
+      4       u              0,y,z               0,-y,-z             0,y,-z                                  
+                             0,-y,z                                                                          
+ 
+      2       t              1/2,1/2,z           1/2,1/2,-z                                                  
+ 
+      2       s              1/2,0,z             1/2,0,-z                                                    
+ 
+      2       r              0,1/2,z             0,1/2,-z                                                    
+ 
+      2       q              0,0,z               0,0,-z                                                      
+ 
+      2       p              1/2,y,1/2           1/2,-y,1/2                                                  
+ 
+      2       o              1/2,y,0             1/2,-y,0                                                    
+ 
+      2       n              0,y,1/2             0,-y,1/2                                                    
+ 
+      2       m              0,y,0               0,-y,0                                                      
+ 
+      2       l              x,1/2,1/2           -x,1/2,1/2                                                  
+ 
+      2       k              x,1/2,0             -x,1/2,0                                                    
+ 
+      2       j              x,0,1/2             -x,0,1/2                                                    
+ 
+      2       i              x,0,0               -x,0,0                                                      
+ 
+      1       h              1/2,1/2,1/2                                                                     
+ 
+      1       g              0,1/2,1/2                                                                       
+ 
+      1       f              1/2,1/2,0                                                                       
+ 
+      1       e              0,1/2,0                                                                         
+ 
+      1       d              1/2,0,1/2                                                                       
+ 
+      1       c              0,0,1/2                                                                         
+ 
+      1       b              1/2,0,0                                                                         
+ 
+      1       a              0,0,0                                                                           
+ 
+
+ =>-------> PROFILE PARAMETERS FOR PATTERN:  1
+
+ => Overall scale factor:   0.733578    
+ => ETA (p-Voigt) OR M (Pearson VII):   0.0000
+ => Overall temperature factor:      0.00000
+ => Halfwidth U,V,W:      1.68927    -1.09088     0.34369
+ => X and Y parameters:       0.0000      0.0000
+ => Direct cell parameters:    2.1262   2.1503   1.0000  90.0000  90.0000  90.0000
+ => Preferred orientation parameters:   1.0000  0.0000
+ => Asymmetry parameters     :      0.00000     0.00000     0.00000     0.00000
+ => Strain parameters        :      0.00000     0.00000     0.00000
+ => Size   parameters        :      0.00000     0.00000
+ => Further shape parameters (S_L and D_L):   0.01550   0.00000
+    S_L is source width/detector distance
+    D_L is detector width/detector distance
+
+ ==> CODEWORDS FOR PROFILE PARAMETERS of PATTERN#  1
+
+ => Overall scale factor:   21.000
+ => ETA (p-Voigt) OR M (Pearson VII):    0.000
+ => Overall temperature factor:    0.000
+ => Halfwidth U,V,W:    0.000   0.000   0.000
+ => X and Y parameters:    0.000   0.000
+ => Direct cell parameters:   61.000  71.000   0.000   0.000   0.000   0.000
+ => Preferred orientation parameters:    0.000   0.000
+ => Asymmetry parameters     :    0.000   0.000   0.000   0.000
+ => Strain parameters        :    0.000   0.000   0.000
+ => Size   parameters        :    0.000   0.000
+
+ => Cell constraints according to Laue symmetry: mmm  
+
+        Metric information:
+        -------------------
+
+ => Direct cell parameters:
+
+         a =       2.1262      b =       2.1503      c =       1.0000
+     alpha =       90.000   beta =       90.000  gamma =       90.000
+                        Direct Cell Volume =       4.5719
+
+ => Reciprocal cell parameters:
+
+         a*=     0.470329      b*=     0.465051      c*=     1.000000
+     alpha*=       90.000   beta*=       90.000  gamma*=       90.000
+                    Reciprocal Cell Volume =   0.21872678
+
+ => Direct and Reciprocal Metric Tensors:
+
+                   GD                                       GR
+      4.5206      0.0000      0.0000          0.221209    0.000000    0.000000
+      0.0000      4.6238      0.0000          0.000000    0.216272    0.000000
+      0.0000      0.0000      1.0000          0.000000    0.000000    1.000000
+
+ =>  Cartesian frame: x // a; z is along c*; y is within the ab-plane   
+
+     Crystal_to_Orthonormal_Matrix              Orthonormal_to_Crystal Matrix
+              Cr_Orth_cel                               Orth_Cr_cel  
+      2.1262      0.0000      0.0000          0.470329   -0.000000   -0.000000
+      0.0000      2.1503      0.0000          0.000000    0.465051   -0.000000
+      0.0000      0.0000      1.0000          0.000000    0.000000    1.000000
+
+     Busing-Levy B-matrix: Hc=B.H            Inverse of the Busing-Levy B-matrix
+                BL_M                                      BL_Minv  
+    0.470329    0.000000    0.000000            2.1262     -0.0000     -0.0000
+    0.000000    0.465051   -0.000000            0.0000      2.1503      0.0000
+    0.000000    0.000000    1.000000            0.0000      0.0000      1.0000
+
+ => Given Laue symmetry mmm   Indices are read from file
+
+ => The Number of Reflections read for phase     2 and pattern#   1 is:   2
+
+     --------------------------------------------------------------
+      SYMBOLIC NAMES AND INITIAL VALUES OF PARAMETERS TO BE VARIED:
+     --------------------------------------------------------------
+
+      ->  Parameter number    1   -> Symbolic Name:                                     Scale_ph1_pat1     2.9054201    
+      ->  Parameter number    2   -> Symbolic Name:                                     Scale_ph2_pat1    0.73357809    
+      ->  Parameter number    3   -> Symbolic Name:                                    Cell_A_ph1_pat1     12.176091    
+      ->  Parameter number    4   -> Symbolic Name:                                    Cell_B_ph1_pat1     11.317525    
+      ->  Parameter number    5   -> Symbolic Name:                                    Cell_C_ph1_pat1     7.1206031    
+      ->  Parameter number    6   -> Symbolic Name:                                    Cell_A_ph2_pat1     2.1261730    
+      ->  Parameter number    7   -> Symbolic Name:                                    Cell_B_ph2_pat1     2.1503019    
+      ->  Parameter number    8   -> Symbolic Name:                                         Bck_0_pat1     12105.696    
+      ->  Parameter number    9   -> Symbolic Name:                                    A2_mY1_ph1_pat1    0.96570002E-02
+      ->  Parameter number   10   -> Symbolic Name:                                    A3_mY1_ph1_pat1    0.99980002E-02
+      ->  Parameter number   11   -> Symbolic Name:                                    A5_mY1_ph1_pat1    0.96169999E-02
+      ->  Parameter number   12   -> Symbolic Name:                                    A6_mY1_ph1_pat1    0.99649997E-02
+      ->  Parameter number   13   -> Symbolic Name:                                    A8_mY1_ph1_pat1    0.96600000E-02
+      ->  Parameter number   14   -> Symbolic Name:                                    A9_mY1_ph1_pat1    0.99240001E-02
+      ->  Parameter number   15   -> Symbolic Name:                                         Bck_1_pat1     11920.822    
+      ->  Parameter number   16   -> Symbolic Name:                                         Bck_2_pat1     11473.530    
+      ->  Parameter number   17   -> Symbolic Name:                                         Bck_3_pat1     11361.938    
+      ->  Parameter number   18   -> Symbolic Name:                                         Bck_4_pat1     11309.252    
+      ->  Parameter number   19   -> Symbolic Name:                                         Bck_5_pat1     11285.694    
+      ->  Parameter number   20   -> Symbolic Name:                                         Bck_6_pat1     11442.238    
+      ->  Parameter number   21   -> Symbolic Name:                                         Bck_7_pat1     11198.437    
+      ->  Parameter number   22   -> Symbolic Name:                                         Bck_8_pat1     11321.261    
+      ->  Parameter number   23   -> Symbolic Name:                                         Bck_9_pat1     11110.447    
+      ->  Parameter number   24   -> Symbolic Name:                                        Bck_10_pat1     11009.793    
+      ->  Parameter number   25   -> Symbolic Name:                                        Bck_11_pat1     10889.165    
+      ->  Parameter number   26   -> Symbolic Name:                                        Bck_12_pat1     10827.237    
+      ->  Parameter number   27   -> Symbolic Name:                                        Bck_13_pat1     10397.056    
+      ->  Parameter number   28   -> Symbolic Name:                                        Bck_14_pat1     10219.278    
+      ->  Parameter number   29   -> Symbolic Name:                                        Bck_15_pat1     9626.3516    
+      ->  Parameter number   30   -> Symbolic Name:                                        Bck_16_pat1     9610.4316    
+      ->  Parameter number   31   -> Symbolic Name:                                        Bck_17_pat1     9199.1504    
+      ->  Parameter number   32   -> Symbolic Name:                                        Bck_18_pat1     8763.2715    
+      ->  Parameter number   33   -> Symbolic Name:                                        Bck_19_pat1     8782.2920    
+      ->  Parameter number   34   -> Symbolic Name:                                        Bck_20_pat1     7755.6953    
+      ->  Parameter number   35   -> Symbolic Name:                                   A1_GM1+_ph1_pat1   -0.66600001E-03
+      ->  Parameter number   36   -> Symbolic Name:                                   A2_GM1+_ph1_pat1   -0.18761000E-01
+      ->  Parameter number   37   -> Symbolic Name:                                   A3_GM1+_ph1_pat1   -0.67365997E-01
+      ->  Parameter number   38   -> Symbolic Name:                                     Bover_ph1_pat1   -0.18310000    
+      ->  Parameter number   39   -> Symbolic Name:                                   A4_GM1+_ph1_pat1    0.33381999E-01
+      ->  Parameter number   40   -> Symbolic Name:                                   A5_GM1+_ph1_pat1    0.69229998E-01
+      ->  Parameter number   41   -> Symbolic Name:                                   A6_GM1+_ph1_pat1   -0.13573000E-01
+      ->  Parameter number   42   -> Symbolic Name:                                   A7_GM1+_ph1_pat1    0.41820002E-02
+      ->  Parameter number   43   -> Symbolic Name:                                   A8_GM1+_ph1_pat1    0.13775000E-01
+      ->  Parameter number   44   -> Symbolic Name:                                   A9_GM1+_ph1_pat1    0.72010003E-01
+      ->  Parameter number   45   -> Symbolic Name:                                  A10_GM1+_ph1_pat1    0.13291000E-01
+      ->  Parameter number   46   -> Symbolic Name:                                  A11_GM1+_ph1_pat1   -0.43260001E-01
+      ->  Parameter number   47   -> Symbolic Name:                                  A12_GM1+_ph1_pat1    0.10891700    
+      ->  Parameter number   48   -> Symbolic Name:                                  A13_GM1+_ph1_pat1   -0.50616000E-01
+      ->  Parameter number   49   -> Symbolic Name:                                  A14_GM1+_ph1_pat1   -0.15202000E-01
+      ->  Parameter number   50   -> Symbolic Name:                                  A15_GM1+_ph1_pat1    0.16077001E-01
+      ->  Parameter number   51   -> Symbolic Name:                                  A16_GM1+_ph1_pat1   -0.18545000E-01
+  
+ 
+ => No optimization for routine tasks
+
+
+   Standard deviations have to be multiplied by: 1.2877
+   (correlated residuals) See references:
+  -J.F.Berar & P.Lelann, J. Appl. Cryst. 24, 1-5 (1991) 
+  -J.F.Berar, Acc. in Pow. Diff. II,NIST Sp.Pub. 846, 63(1992) 
+
+ ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+ => CYCLE No.:    1
+ =>  Convergence reached at this CYCLE !!!!
+ =>  Parameter shifts set to zero
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => Phase  1 Name: Ho2BaCuO5 (Magnetic modes at HT: T > 8K) : P_a2_1/c (P_b112_1/n) Num=14 FIX xyz
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => New parameters, shifts, and standard deviations
+
+ Atom        x       dx      sx       y       dy      sy       z       dz      sz       B       dB      sB      occ.    docc.   socc.
+
+ Ho1_1    0.28795 0.00000 0.00000  0.12500 0.00000 0.00000  0.11520 0.00000 0.00000  0.00000 0.00000 0.00000  1.00000 0.00000 0.00000
+ Ho2_1    0.07401 0.00000 0.00000  0.12500 0.00000 0.00000  0.39525 0.00000 0.00000  0.00000 0.00000 0.00000  1.00000 0.00000 0.00000
+ Cu_1     0.66008 0.00000 0.00000  0.12500 0.00000 0.00000  0.71110 0.00000 0.00000  0.00000 0.00000 0.00000  1.00000 0.00000 0.00000
+ Ba_1     0.90572 0.00000 0.00000  0.12500 0.00000 0.00000  0.92870 0.00000 0.00000  0.00000 0.00000 0.00000  1.00000 0.00000 0.00000
+ O1_1     0.43237 0.00000 0.00000  0.99625 0.00000 0.00000  0.16701 0.00000 0.00000  0.00000 0.00000 0.00000  1.00000 0.00000 0.00000
+ O1_2     0.93237 0.00000 0.00000  0.25375 0.00000 0.00000  0.33299 0.00000 0.00000  0.00000 0.00000 0.00000  1.00000 0.00000 0.00000
+ O2_1     0.22778 0.00000 0.00000  0.75305 0.00000 0.00000  0.35570 0.00000 0.00000  0.00000 0.00000 0.00000  1.00000 0.00000 0.00000
+ O2_2     0.72778 0.00000 0.00000  0.49695 0.00000 0.00000  0.14430 0.00000 0.00000  0.00000 0.00000 0.00000  1.00000 0.00000 0.00000
+ O3_1     0.10110 0.00000 0.00000  0.12500 0.00000 0.00000  0.08110 0.00000 0.00000  0.00000 0.00000 0.00000  1.00000 0.00000 0.00000
+
+
+ => Magnetic Moment Components and Standard Deviations
+
+ Atom        Mx     sMx       My     sMy       Mz     sMz       M        sM
+ Ho1_1     0.0097  0.0300   0.0000  0.0000   0.0100  0.0300   0.0139   0.0049
+ Ho2_1     0.0096  0.0300   0.0000  0.0000   0.0100  0.0300   0.0139   0.0049
+ Cu_1      0.0097  0.0300   0.0000  0.0000   0.0099  0.0300   0.0139   0.0049
+
+                                            Ma  (sMa)        Mb  (sMb)        Mc  (sMc)
+ => Magnetization Vector  per unit cell:   0.000( 0.255)    0.000( 0.000)    0.000( 0.255)
+ => Module of Magnetization per unit cell:   0.000( 0.360)
+
+
+ => Amplitudes of symmetry modes ==>
+        Name             Value         Shift         Sigma
+    A1_GM1+            -0.000683      0.000000      0.017049
+    A2_GM1+            -0.018633      0.000000      0.029296
+    A3_GM1+            -0.067041      0.000000      0.025612
+    A4_GM1+             0.033333      0.000000      0.019932
+    A5_GM1+             0.069423      0.000000      0.029899
+    A6_GM1+            -0.013401      0.000000      0.023856
+    A7_GM1+             0.004286      0.000000      0.040726
+    A8_GM1+             0.014013      0.000000      0.031016
+    A9_GM1+             0.072196      0.000000      0.034148
+    A10_GM1+            0.013242      0.000000      0.032642
+    A11_GM1+           -0.043165      0.000000      0.022461
+    A12_GM1+            0.108801      0.000000      0.031887
+    A13_GM1+           -0.050647      0.000000      0.040815
+    A14_GM1+           -0.014823      0.000000      0.043452
+    A15_GM1+            0.015844      0.000000      0.036385
+    A16_GM1+           -0.018699      0.000000      0.032054
+    A17_GM2+            0.000000      0.000000      0.000000
+    A18_GM2+            0.000000      0.000000      0.000000
+    A19_GM2+            0.000000      0.000000      0.000000
+    A20_GM2+            0.000000      0.000000      0.000000
+    A21_GM2+            0.000000      0.000000      0.000000
+    A22_GM2+            0.000000      0.000000      0.000000
+    A23_GM2+            0.000000      0.000000      0.000000
+    A24_GM2+            0.000000      0.000000      0.000000
+    A25_GM2+            0.000000      0.000000      0.000000
+    A26_GM2+            0.000000      0.000000      0.000000
+    A27_GM2+            0.000000      0.000000      0.000000
+
+ => Amplitudes of magnetic symmetry modes ==>
+
+    A1_mY1              0.000000      0.000000      0.000000
+    A2_mY1              0.009657      0.000000      0.029998
+    A3_mY1              0.009998      0.000000      0.030000
+    A4_mY1              0.000000      0.000000      0.000000
+    A5_mY1              0.009617      0.000000      0.029998
+    A6_mY1              0.009965      0.000000      0.030000
+    A7_mY1              0.000000      0.000000      0.000000
+    A8_mY1              0.009660      0.000000      0.029998
+    A9_mY1              0.009924      0.000000      0.030000
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Overall scale factor:      2.905677319     0.000000000     0.051289484
+ => Eta(p-Voigt) or m(Pearson VII):   0.000000  0.000000  0.000000
+ => Overall tem. factor:    -0.180716    0.000000    0.169397
+ => Halfwidth parameters: 
+         1.689272    0.000000    0.000000
+        -1.090878    0.000000    0.000000
+         0.343690    0.000000    0.000000
+ => Cell parameters: 
+       12.176096    0.000000    0.000403
+       11.317529    0.000000    0.000375
+        7.120615    0.000000    0.000251
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+ => Preferred orientation: 
+         1.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Asymmetry parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => X and Y parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Strain parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Size   parameters (G,L): 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Further shape parameters (S_L and D_L): 
+       0.015500  0.000000  0.000000
+       0.000000  0.000000  0.000000
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => Phase  2 Name: Background double peak from Vanadium screens in the cryostat
+ ------------------------------------------------------------------------------------------------------------------------------------
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Overall scale factor:      0.734252691     0.000000000     0.089339867
+ => Eta(p-Voigt) or m(Pearson VII):   0.000000  0.000000  0.000000
+ => Overall tem. factor:     0.000000    0.000000    0.000000
+ => Halfwidth parameters: 
+         1.689272    0.000000    0.000000
+        -1.090878    0.000000    0.000000
+         0.343690    0.000000    0.000000
+ => Cell parameters: 
+        2.126173    0.000000    0.000613
+        2.150302    0.000000    0.000992
+        1.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+ => Preferred orientation: 
+         1.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Asymmetry parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => X and Y parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Strain parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Size   parameters (G,L): 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Further shape parameters (S_L and D_L): 
+       0.015500  0.000000  0.000000
+       0.000000  0.000000  0.000000
+
+ ==> GLOBAL PARAMETERS FOR PATTERN#  1
+
+
+ => Zero-point:     0.0791    0.0000    0.0000
+ => Background Parameters (linear interpolation)  ==>
+         12105.7        0.00000        109.629    
+         11920.8        0.00000        75.2024    
+         11473.5        0.00000        65.8414    
+         11361.9        0.00000        80.1389    
+         11309.3        0.00000        89.9257    
+         11285.7        0.00000        81.9912    
+         11442.2        0.00000        91.7045    
+         11198.4        0.00000        84.5354    
+         11321.2        0.00000        62.7795    
+         11110.4        0.00000        68.1888    
+         11009.8        0.00000        92.1704    
+         10889.1        0.00000        102.327    
+         10827.3        0.00000        78.6335    
+         10397.1        0.00000        58.7565    
+         10219.3        0.00000        44.1714    
+         9626.38        0.00000        45.9440    
+         9610.20        0.00000        54.5951    
+         9199.15        0.00000        59.2914    
+         8763.66        0.00000        55.0408    
+         8781.95        0.00000        91.5837    
+         7758.33        0.00000        153.548    
+
+ => Cos(2theta)-shift parameter :  -0.0566  0.0000  0.0000
+ => Sin(2theta)-shift parameter :   0.2752  0.0000  0.0000
+
+ ==> RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS FOR PATTERN:  1
+
+ => R-Factors:   1.18      1.69     Chi2:  3.86     DW-Stat.:  1.4127   Patt#:  1
+ => Expected :           0.860                                1.9783
+ => Deviance : 0.134E+04     Dev*:   3.835    
+ => GoF-index:  1.8         Sqrt(Residual/N)
+ => N-P+C:   349
+
+ =>    SumYdif       SumYobs      SumYcal      SumwYobsSQ     Residual    Condition
+     0.5555E+05    0.4724E+07    0.4723E+07    0.4724E+07     1347.        0.7056E+18
+
+
+ => Conventional Rietveld Rp,Rwp,Re and Chi2:   8.58      6.96      3.54      3.859    
+ => (Values obtained using Ynet, but true sigma(y))
+ =>  SumYnet, Sum(w Ynet**2):     0.6473E+06    0.2782E+06
+
+ => N-sigma of the GoF:       37.765
+
+ ==> RELIABILITY FACTORS FOR POINTS WITH BRAGG CONTRIBUTIONS FOR PATTERN:  1
+
+ => R-Factors:   1.18      1.69     Chi2:  3.86     DW-Stat.:  1.4127   Patt#:
+ => Expected :           0.860                                1.9783
+ => Deviance : 0.134E+04     Dev*:   3.835    
+ => GoF-index:  1.8         Sqrt(Residual/N)
+ => N-P+C:   349
+
+ =>    SumYdif       SumYobs      SumYcal      SumwYobsSQ     Residual    Condition
+     0.5555E+05    0.4724E+07    0.4723E+07    0.4724E+07     1347.        0.7056E+18
+
+
+ => Conventional Rietveld Rp,Rwp,Re and Chi2:   8.58      6.96      3.54      3.859    
+ => (Values obtained using Ynet, but true sigma(y))
+ =>  SumYnet, Sum(w Ynet**2):     0.6473E+06    0.2782E+06
+
+ => N-sigma of the GoF:       37.765
+
+
+ ==> GENERAL LINEAR RESTRAINTS:   Val-obs  Val-calc   diff/sigm
+
+    Indentifier: "A2_mY1"       0.01000   0.00966     0.01143
+    - Equation# 1 ->    1.00000*   0.00966 =    0.00966        Obs:   0.01000
+    Indentifier: "A3_mY1"       0.01000   0.01000     0.00007
+    - Equation# 2 ->    1.00000*   0.01000 =    0.01000        Obs:   0.01000
+    Indentifier: "A5_mY1"       0.01000   0.00962     0.01277
+    - Equation# 3 ->    1.00000*   0.00962 =    0.00962        Obs:   0.01000
+    Indentifier: "A6_mY1"       0.01000   0.00996     0.00117
+    - Equation# 4 ->    1.00000*   0.00996 =    0.00996        Obs:   0.01000
+    Indentifier: "A8_mY1"       0.01000   0.00966     0.01133
+    - Equation# 5 ->    1.00000*   0.00966 =    0.00966        Obs:   0.01000
+    Indentifier: "A9_mY1"       0.01000   0.00992     0.00253
+    - Equation# 6 ->    1.00000*   0.00992 =    0.00992        Obs:   0.01000
+
+ => Sum Restraints(linear):
+         Sum{W(Vobs-Vcal)**2}/  6 =   0.717E-04     LR/S2 =     0.00000
+    LR= Chi2*Sum{W(Vobs-Vcal)**2} =   0.166E-02
+    S2=      Sum{w(yobs-ycal)**2} =   0.135E+04
+
+ => Global user-weigthed Chi2 (Bragg contrib.):   3.86    
+
+ => ---------> Pattern#  1
+ => Phase:  1
+ =>    Bragg R-factor:  3.40    
+ =>    RF-factor     :  3.69    
+ => Phase:  1
+ =>       Nuclear R-factor:  3.32    
+ =>      Magnetic R-factor: 0.830E+04
+ => Pure Magnetic R-factor: 0.830E+04
+ => Phase:  2
+ =>    Bragg R-factor:  6.16    
+ =>    RF-factor     :  3.01    
+
+   =======================================================================
+   === FINAL ATOMS POSITIONS CALCULATED FROM SYMMETRY MODES FOR PHASE:   1
+   ===    Preceded by the structures corresponding to single modes     ===
+   =======================================================================
+

@@ -135,9 +135,14 @@ function selectSidebarTab(testCase, page, suffix, sidebar = null) {
         testCase.mouseClick(tab, tab.width / 2, tab.height / 2);
     testCase.tryCompare(tab, "checked", true, 2000, "Pointer input selects " + name);
     testCase.tryVerify(() => !moving(page), 2000, "The selected sidebar pane finishes sliding");
-    const owner = sidebar || testCase.findChild(page, "workflow." + page.pageName + ".manualSidebar");
+    let owner = sidebar;
+    for (let item = tab.parent; !owner && item; item = item.parent) {
+        if (item.tabs !== undefined && Array.from(item.tabs).includes(tab))
+            owner = item;
+    }
     testCase.verify(owner, "The selected tab belongs to the workflow sidebar: " + name);
     const index = Array.from(owner.tabs).indexOf(tab);
+    testCase.verify(index >= 0, "The clicked tab is one of that sidebar's declared tabs: " + name);
     const pane = owner.items[index];
     testCase.verify(pane && pane.opacity === 1, "The selected sidebar pane is drawn: " + name);
     return pane;

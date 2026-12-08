@@ -165,6 +165,9 @@ TestCase {
                     Probe.repoUrl("tests/fixtures/background_estimate/fitted-baseline-shifted.xye")),
                        "A fitted experiment refuses a different measurement");
                 verify(/new experiment/i.test(Session.project.lastError), "The refusal names the new-row requirement");
+                compare(Session.project.startedDataLoad(), 0, "A refused load starts no numbered read");
+                verify(!Session.project.dataLoadQuestion.active,
+                       "A refused load opens no measured-data question");
                 compare(rows(kind), fitted, "A refused load preserves the fitted Auto rows");
                 compare(exp.backgroundEstimateMode, "auto", "The refusal keeps the estimation mode");
                 pattern(kind);

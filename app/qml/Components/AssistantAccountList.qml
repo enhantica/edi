@@ -118,7 +118,7 @@ Item {
 
     FontMetrics {
         id: textMetrics
-        font.family: "Noto Sans"
+        font.family: EaStyle.Fonts.fontFamily
         font.pixelSize: EaStyle.Sizes.fontPixelSize
     }
     FontMetrics {
@@ -178,10 +178,13 @@ Item {
                 Accessible.role: Accessible.RadioButton
                 Accessible.checked: checked
                 Accessible.name: qsTr("Use %1, %2").arg(row.account.providerName).arg(list.title(row.account))
-                ToolTip.visible: hovered && !enabled
-                ToolTip.text: qsTr("%1 is not installed.").arg(row.account.providerName)
                 HoverHandler {
+                    id: radioHover
                     cursorShape: radio.checked || !radio.enabled ? Qt.ArrowCursor : Qt.PointingHandCursor
+                }
+                EaElements.ToolTip {
+                    text: qsTr("%1 is not installed.").arg(row.account.providerName)
+                    requested: radioHover.hovered && !radio.enabled
                 }
                 contentItem: Item {
                     Rectangle {

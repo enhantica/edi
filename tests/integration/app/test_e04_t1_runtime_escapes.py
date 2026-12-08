@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from tests.fixtures.e04_t1.project_actor import ORACLE, is_verification, run_projects
+from tests.fixtures.fast_chart_redraws.startup import split_renderer_reports
 
 ROOT = Path(__file__).resolve().parents[3]
 APP_TESTS = ROOT / 'tests/unit/app'
@@ -39,7 +40,8 @@ def owner_amendment_run():
         env={**os.environ, 'QT_QPA_PLATFORM': 'offscreen', 'QT_QUICK_BACKEND': 'software'},
         capture_output=True,
         text=True,
-        timeout=60,
+        # The four boundaries share one process and render several page and sidebar transitions.
+        timeout=150,
         check=False,
     )
 
@@ -92,8 +94,10 @@ def test_existing_projects_open_and_populate_pages(existing_projects_run):
     assert run.returncode == 0, (
         f'I19: all registered examples and legacy directories open: {output}'
     )
-    assert not run.stderr, (
-        'I10/I19: app project loads route diagnostics to the warning model, not stderr'
+    _, diagnostics = split_renderer_reports(run.stderr)
+    assert not diagnostics, (
+        'I10/I19: app project loads route diagnostics to the warning model; stderr permits only '
+        'the declared startup renderer report: ' + diagnostics
     )
     assert (
         'E04T1ExistingProjects' in output

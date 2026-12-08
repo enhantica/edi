@@ -145,6 +145,24 @@ def replay_results(
         return all(list(results))
 
 
+def report_lesson_failure(log: Path, tutorial: str, reason: str) -> None:
+    markers = (
+        f'edi_app --demo: tutorial {tutorial} at ',
+        f'edi_app --demo: tutorial-complete {tutorial} ',
+    )
+    lines = log.read_text(encoding='utf-8', errors='replace').splitlines()
+    progress_index = next(
+        (i for i in range(len(lines) - 1, -1, -1) if lines[i].startswith(markers)), -1
+    )
+    progress = lines[progress_index] if progress_index >= 0 else 'no walkthrough progress recorded'
+    print(f'{tutorial}: App walkthrough {reason}; {progress}; see {log}', file=sys.stderr)
+    if reason.startswith('failed ('):
+        for line in reversed(lines[progress_index + 1 :]):
+            if line.startswith('edi_app --demo: '):
+                print(f'{tutorial}: {line}', file=sys.stderr)
+                break
+
+
 def replay_lesson_results(
     output: Path,
     tutorial: str,
@@ -218,22 +236,10 @@ def replay_lesson_results(
             except subprocess.TimeoutExpired:
                 os.killpg(proc.pid, signal.SIGKILL)
                 proc.wait()
-                lines = log.read_text(encoding='utf-8', errors='replace').splitlines()
-                markers = (
-                    f'edi_app --demo: tutorial {tutorial} at ',
-                    f'edi_app --demo: tutorial-complete {tutorial} ',
-                )
-                progress = next(
-                    (line for line in reversed(lines) if line.startswith(markers)),
-                    'no walkthrough progress recorded',
-                )
-                print(
-                    f'{tutorial}: App walkthrough timed out; {progress}; see {log}',
-                    file=sys.stderr,
-                )
+                report_lesson_failure(log, tutorial, 'timed out')
                 return False
         if code:
-            print(f'{tutorial}: App walkthrough failed ({code}); see {log}', file=sys.stderr)
+            report_lesson_failure(log, tutorial, f'failed ({code})')
             return False
         try:
             result_receipt(

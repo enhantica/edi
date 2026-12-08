@@ -378,18 +378,12 @@ SideBarGroup {
                         enabled: !fileCell.empty
                         checked: row.fitOutcome !== "" && !FitOutcomes.ring(row.fitOutcome)
                         color: FitOutcomes.color(row.fitOutcome)
+                        ToolTip.text: enabled ? FitOutcomes.word(row.fitOutcome) : qsTr("Load data to include this experiment in the fit")
                     }
-                    // Beside the box, not in it: a disabled box takes no hover, and its tooltip still has to show.
+                    // The outcome is read-only even when there are measured data.
                     MouseArea {
-                        id: fitHover
                         anchors.fill: fitBox
-                        hoverEnabled: true
                         acceptedButtons: Qt.AllButtons
-                    }
-                    EaElements.ToolTip {
-                        parent: fitBox
-                        text: fileCell.empty ? qsTr("Load data to include this experiment in the fit") : FitOutcomes.word(row.fitOutcome)
-                        requested: fitHover.containsMouse && text !== ""
                     }
                 }
                 // The datablock name, editable: a refused rename returns the cell to the stored name and shows why.

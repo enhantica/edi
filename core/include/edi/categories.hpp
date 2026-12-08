@@ -423,6 +423,16 @@ inline std::vector<Category> structure_categories(Structure& structure) {
         }
         categories.push_back(form_factors);
     }
+    // A Mode-based structure's amplitudes, one category per mode type (edi ADR-0078), each row a mode by its number.
+    for (const char* type : {"magnetic", "displacive", "occupancy", "strain"}) {
+        Category amplitudes{std::string("iso_") + type + "mode", true, 0};
+        for (const auto& row : structure.mode_amplitudes) {
+            if (row->type() != type) continue;
+            amplitudes.fields.push_back({"value", &row->value, true, refinable(&row->value)});
+            ++amplitudes.rows;
+        }
+        if (amplitudes.rows > 0) categories.push_back(amplitudes);
+    }
     detail::mark_dependents(categories);
     return categories;
 }

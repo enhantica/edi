@@ -34,6 +34,12 @@ CategoryPresentation category_presentation(const QString& id) {
         // The magnetic symmetry modes on Main, grouped by irrep with editable amplitudes (edi ADR-0078; the owner,
         // 2026-11-30).
         {QStringLiteral("iso_magneticmode"), {T::Basic}},
+        // A Mode-based structure's mode types and each type's modes (edi ADR-0078).
+        {QStringLiteral("iso_mode_type"), {T::Basic}},
+        {QStringLiteral("iso_displacivemode"), {T::Basic}},
+        {QStringLiteral("iso_occupancymode"), {T::Basic}},
+        {QStringLiteral("iso_strainmode"), {T::Basic}},
+        {QStringLiteral("iso_rotationalmode"), {T::Basic}},
         {QStringLiteral("atom_site_moment"), {T::Basic}},
         {QStringLiteral("data_range"), {T::Basic}},       {QStringLiteral("instrument"), {T::Basic}},
         {QStringLiteral("peak"), {T::Basic, true}},
@@ -67,9 +73,13 @@ CategoryPresentation category_presentation(const QString& id) {
     // The magnetic space group's derived symbols, one CIF category with the BNS group but a group of their own on
     // Extra (edi ADR-0078).
     const bool symbols = id == QStringLiteral("space_group_magn_symbols");
+    // Atom-based or Mode-based by each mode type: the app's own group, no CIF category.
+    const bool mode_types = id == QStringLiteral("iso_mode_type");
     return {place.tier,
-            symbols ? QObject::tr("Magnetic group symbols") : QString::fromStdString(edi::category_label(key)),
-            symbols ? QStringLiteral("ed:magnetic-group-symbols") : icon.isEmpty() ? QStringLiteral("question") : icon,
+            symbols      ? QObject::tr("Magnetic group symbols")
+            : mode_types ? QObject::tr("Mode types")
+                         : QString::fromStdString(edi::category_label(key)),
+            symbols ? QStringLiteral("ed:magnetic-group-symbols") : mode_types ? QStringLiteral("wave-square") : icon.isEmpty() ? QStringLiteral("question") : icon,
             place.extras_part,
             QString::fromStdString(edi::category_tooltip(key)),
             place.needs_data,
@@ -80,12 +90,14 @@ CategoryPresentation category_presentation(const QString& id) {
 namespace {
 // Where a category stands on its tab: crystal groups first, in the dictionary's order (its order number, the files'
 // order), then the magnetic ones in the app's order, so no magnetic group sits between crystal ones (the owner,
-// 2026-11-30): on Main the magnetic group, propagation vectors and moments; on Extra the form factors, the parent
-// group and the setting transforms; on Info the operators, centring vectors, moments in the cell and the group
-// symbols. Categories the dictionary does not order keep the core's order, after the ordered crystal ones.
+// 2026-11-30): on Main the magnetic group, propagation vectors, symmetry modes and moments; on Extra the form
+// factors, the parent group and the setting transforms; on Info the operators, centring vectors, moments in the
+// cell and the group symbols. Categories the dictionary does not order keep the core's order, after the ordered
+// crystal ones.
 std::tuple<int, int, std::size_t> sidebar_order(std::string_view id) {
     static constexpr std::string_view kMagnetic[] = {"space_group_magn",
                                                      "parent_propagation_vector",
+                                                     "iso_magneticmode",
                                                      "atom_site_moment",
                                                      "magnetic_form_factor",
                                                      "parent_space_group",

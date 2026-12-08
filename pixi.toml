@@ -25,7 +25,7 @@ PYTHONUTF8 = "1"
 # The crysta commit edi builds (edi ADR-0083): its CI packs that commit's SDK once per platform
 # (.github/workflows/crysta-sdk.yml) and every job and product uses it. `pixi run crysta-sdk-pin <sha>`
 # moves it.
-CRYSTA_COMMIT = "adcf00b4f55a92ca417938f103585e9ae26fbd19"
+CRYSTA_COMMIT = "b6832699ef255f867359f24592776791454a9330"
 # ONE ruff cache, outside every source and test tree. Same class as crysta's: ruff writes
 # `.ruff_cache` into the directory it is invoked from, and a stray cache can keep a RETIRED
 # directory alive after its tracked files are gone, tripping a layout gate on a folder that
@@ -350,8 +350,17 @@ bash = ">=5.2"
 cpp-tidy = { cmd = ["bash", "tools/ci/cpp-tidy.sh"] }
 cpp-cppcheck = { cmd = ["bash", "tools/ci/cpp-cppcheck.sh"] }
 
+[feature.font-tools.dependencies]
+python = "3.14.*"
+fonttools = "==4.63.0"
+
+[feature.font-tools.tasks]
+build-fallback-fonts = { cmd = ["python", "tools/fonts/build_fallback_fonts.py"] }
+check-fallback-fonts = { cmd = ["python", "tools/fonts/build_fallback_fonts.py", "--check"] }
+
 [environments]
 app = ["app"]
+font-tools = { features = ["font-tools"], no-default-feature = true }
 cpp-lint = { features = ["cpp-lint"], no-default-feature = true }
 
 [pypi-dependencies]
@@ -524,7 +533,9 @@ group-nightly-only = { depends-on = ["nightly-only-tests"] }
 group-weekly-only = { depends-on = ["weekly-only-tests"] }
 # Build dependencies keep their own activation. The Python checker needs the app environment for
 # Qt and the headless display tools, including when a CI shard supplies the builds with --skip-deps.
-group-app = { cmd = ["pixi", "run", "-e", "app", "--skip-deps", "python", "-m", "pytest", "tests/integration/app", "tests/system/app", "-q"], depends-on = ["core-build", { task = "app-build", environment = "app" }, { task = "onboarding-probes", environment = "app" }, { task = "onboarding-capture", environment = "app" }] }
+# The site theme's icon templates, which the portrait menu checks render (website/icon_fonts.py).
+icon-templates = "python website/icon_fonts.py"
+group-app = { cmd = ["pixi", "run", "-e", "app", "--skip-deps", "python", "-m", "pytest", "tests/integration/app", "tests/system/app", "-q"], depends-on = ["core-build", "icon-templates", { task = "app-build", environment = "app" }, { task = "onboarding-probes", environment = "app" }, { task = "onboarding-capture", environment = "app" }] }
 # The packed web app (wasm-build's zip): the given pytest files and the browser driver in each case, in this
 # environment (the tests import edi): tools/ci/wasm-check.sh.
 wasm-check = { cmd = ["bash", "tools/ci/wasm-check.sh"] }

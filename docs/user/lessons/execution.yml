@@ -442,6 +442,21 @@
         - '^Co1\s+(?:<Mx = )?1\.19\d'
         - '^Co2\s+(?:0(?:\.0+)?\s+|<Mx = 0 [^>]+> <My = )3\.31\d'
 
+'5.7':
+  app:
+    checkpoints: [step-04]
+  python:
+    result:
+      step-04:
+        - '^248 free parameters, reduced χ² 5\.7[34]$'
+  cli:
+    commands: [step-01, step-02, step-03, step-04, step-05]
+    result:
+      step-04:
+        - '_fit_result\.reduced_chi_square 5\.7[34]'
+      step-05:
+        - '^2 Pnma\S*mY1\S* 14\.2[0-9]+\('
+
 '6.1':
   app:
     checkpoints: [step-07, step-11]

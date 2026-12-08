@@ -312,11 +312,12 @@ disabled** rather than left out, so the layout is final:
 - **Minimizer's max iterations shows the bound the fit uses**: the declared `_minimizer.max_iterations`, or,
   when none is declared, the fit's own cap (`edi::default_max_iterations()`, 50) — as the tolerance beside it
   shows crysta's default. A project that declares none showed an empty field before.
-- **Minimizer's stop rule** (the owner, 2026-11-04): a selector, χ² change or Shift/s.u., on the left of one row, and on
-  its right one value field holding the chosen rule's value (`_minimizer.chi_square_tolerance` or
-  `_minimizer.shift_tolerance`, declared or crysta's default). A new project declares Shift/s.u. 0.1 (the owner,
-  2026-11-04), which also ends on the χ² change when that passes first; a project that declares no rule shows the χ²
-  change, which is what it fits with. Below them, the iteration bound, and beside it, for a project with a magnetic
+- **Minimizer's stop rule.** The selector offers “χ² change”, “Shift/s.u.” and “χ² change or Shift/s.u.”. Each
+  selected rule shows its tolerance field beside the selector (`_minimizer.chi_square_tolerance` or
+  `_minimizer.shift_tolerance`), using crysta's default when the tolerance is absent. `_minimizer.stop_rules`
+  stores the selection. With no rule declared, both apply and the first one met ends the fit. An older file
+  with `_minimizer.stop_rule` set to `shift_su` keeps both criteria.
+  The iteration bound follows, and beside it, for a project with a magnetic
   structure only, "Magnetic moments near zero": Try exact zero (also when none is declared) or Keep free
   (`_minimizer.moments_near_zero`).
 - **Fields share the full row** unless a rule above says otherwise: a row of fields takes the sidebar content
@@ -988,7 +989,8 @@ computes no geometry: it draws what `edi::present_structure` and `edi::scene_dra
   all, asymmetric unit, none — *Atoms: all / asymmetric unit / none*, or *Atoms: show / hide* with no atom outside
   the asymmetric unit), labels (`tag`), bonds (`link`, when crysta found a bond), cell (`vector-square`), axes
   (`location-arrow`); a structure with no site has only cell and axes. A feature that is on shows its icon in the
-  accent colour. The colour scheme is a drop-down (Jmol, VESTA; ADR-0047) before the buttons, in the toolbar drop-down style
+  accent colour. When a toolbar drop-down receives new options, it restores the choice from the project or Preferences
+  after Qt resets the index. The colour scheme is a drop-down (Jmol, VESTA; ADR-0047) before the buttons, in the toolbar drop-down style
   (`ToolbarComboBox.qml`, shared with the pattern chart's y scale): the sidebar drop-downs' background, the base's
   translucent combo-box colour over the content background (the owner, 2026-10-02), at the buttons' height, as narrow as its
   widest entry with the arrow and the padding.

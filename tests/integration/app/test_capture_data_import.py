@@ -40,6 +40,12 @@ def capture_results(tmp_path_factory):
                 'expand:group.experiments',
                 f'{operation}:{source}',
             ]
+            if valid:
+                actions.extend((
+                    'wait-control:dataLoad.options.ok',
+                    'dataLoad.options.ok',
+                    'wait-settled',
+                ))
             step = {
                 'id': 'loaded-data',
                 'page': 'experiment',

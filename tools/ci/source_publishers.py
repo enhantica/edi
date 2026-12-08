@@ -111,7 +111,9 @@ SCAN_ARCHIVE = {'${{ runner.temp }}/scan-archive/44k.zip': 'edi-scan-archive-'}
 WASM = {'~/.cache/edi-ccache': 'ccache2-wasm-', '~/.cache/edi-wasm': 'edi-wasm2-'}
 DURATIONS = {'build/test-durations.json': 'test-durations-'}
 CRYSTA = {'${{ runner.temp }}/crysta-ccache': 'ccache2-crysta-checks-'}
-CRYSTA_PYTHON_FULL = {'${{ runner.temp }}/crysta-ccache': 'ccache2-crysta-python-full-'}
+CRYSTA_PYTHON_FULL = {
+    '${{ runner.temp }}/crysta-ccache': 'ccache2-crysta-python-full-v3-ubuntu22-'
+}
 CACHES = {
     **dict.fromkeys([f'ci.yml/{job}' for job in ('audit', 'notebooks', 'docs')], CORE),
     # Windows keeps separate native and app compiler caches for the next build.
@@ -145,8 +147,6 @@ CACHES = {
         'crysta-sdk-archives': 'crysta-sdk-v5-',
         '${{ runner.temp }}/crysta-ccache': 'ccache2-crysta-sdk-',
     },
-    # It restores the cached SDKs, saved across systems, to hand them on without a platform runner.
-    'crysta-sdk.yml/resolve': {'crysta-sdk-archives': 'crysta-sdk-v5-'},
     'installers.yml/installers': {'${{ runner.temp }}/edi-ccache': 'ccache2-installer-'},
     **dict.fromkeys(
         [
@@ -165,7 +165,7 @@ CACHES = {
         ],
         CRYSTA,
     ),
-    'crysta.yml/python-full': CRYSTA_PYTHON_FULL,
+    'crysta.yml/python-full-cache': CRYSTA_PYTHON_FULL,
 }
 USES = {
     'actions/upload-artifact': 'artifact',

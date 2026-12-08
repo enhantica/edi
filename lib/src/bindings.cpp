@@ -357,6 +357,27 @@ static void complete_tensors_of(const edi::detail::RowLink* link) {
     }
 }
 
+// A symmetry-mode amplitude moves what it describes at once (the moments, coordinates, occupancies or cell), as an
+// edit in the app does. An amplitude crysta refuses is put back and raised.
+static void follow_amplitude_of(edi::Parameter& written, double before) {
+    const std::string_view category = written.spec != nullptr ? written.spec->category : "";
+    if (!category.starts_with("iso_") || !category.ends_with("mode")) return;
+    const edi::detail::RowLink* link = written.category.get();
+    if (link == nullptr || !link->attached()) return;
+    edi::Structure* structure = link->record()->owner->holder();
+    if (structure == nullptr) return;
+    try {
+        (void)edi::follow_mode_amplitudes(*structure);
+    } catch (const std::exception&) {
+        written.value = before;
+        try {
+            (void)edi::follow_mode_amplitudes(*structure);
+        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) the value it had was the structure's
+        }
+        throw;
+    }
+}
+
 // A cell value of a magnetic structure is taken only when crysta's acceptance rule admits the
 // structure with it (the operators decide the metric, edi ADR-0078), whether or not a project holds
 // the structure; the caller restores what it replaced when this throws. An accepted value then
@@ -396,11 +417,17 @@ static void check_cell_metric_of(const edi::Parameter& written) {
 template <typename Change>
 static void change_setting(edi::SpaceGroup& group, Change change) {
     edi::Structure* structure = group.holder.structure;
-    if (structure != nullptr && !structure->magnetic->operations.empty()) {
+    const edi::Project* project = structure != nullptr ? structure->atom_sites.host() : nullptr;
+    if (structure != nullptr && (!structure->magnetic->operations.empty() ||
+                                 (project != nullptr && edi::detail::has_magnetic_moments(*project)))) {
         edi::Structure trial = *structure;
         change(trial.space_group);
         trial.magnetic.modify([](edi::MagneticDescription& magnetic) { magnetic.space_group_declared = true; });
-        edi::check_magnetic_acceptance(trial);
+        if (!trial.magnetic->operations.empty()) {
+            edi::check_magnetic_acceptance(trial);
+            edi::complete_atom_site_moments(trial);
+        }
+        edi::detail::check_structure_mode_edit(*structure, trial);
     }
     change(group);
     if (structure != nullptr) {
@@ -2878,6 +2905,7 @@ NB_MODULE(_edi, m) {
                     throw;
                 }
                 complete_tensors_of(p.category.get());
+                follow_amplitude_of(p, before);
                 // ADR-0116: a shared group has one value.
                 if (owner != nullptr) {
                     for (edi::Parameter* member : edi::shared_group(*owner, p)) {
@@ -3077,6 +3105,13 @@ NB_MODULE(_edi, m) {
     def_parameter_field(atom_site_moment, "crystalaxis_x", &edi::AtomSiteMoment::crystalaxis_x);
     def_parameter_field(atom_site_moment, "crystalaxis_y", &edi::AtomSiteMoment::crystalaxis_y);
     def_parameter_field(atom_site_moment, "crystalaxis_z", &edi::AtomSiteMoment::crystalaxis_z);
+    // A moment held in spherical form: its modulus and angles, the parameters its components follow.
+    atom_site_moment.def_prop_ro(
+        "spherical_form", [](const edi::AtomSiteMoment& self) { return self.spherical_form.get(); },
+        "Whether the modulus and angles are the moment's parameters.");
+    def_parameter_field(atom_site_moment, "spherical_modulus", &edi::AtomSiteMoment::spherical_modulus);
+    def_parameter_field(atom_site_moment, "spherical_polar", &edi::AtomSiteMoment::spherical_polar);
+    def_parameter_field(atom_site_moment, "spherical_azimuthal", &edi::AtomSiteMoment::spherical_azimuthal);
 
     // An atom type's magnetic form factor, keyed by the type symbol: the ion (empty: the type's own),
     // the approximation (j0, dipole or beyond_dipole) and the coefficients C2, C4, C6 of the <j2>,
@@ -4061,6 +4096,8 @@ NB_MODULE(_edi, m) {
             "Whether the phase takes part: a disabled link is kept and saved, but neither calculated "
             "nor fitted.");
     def_parameter_field(linked_structure, "scale", &edi::LinkedStructure::scale);
+    // A time-of-flight phase's Sabine extinction; 0 and fixed is none.
+    def_parameter_field(linked_structure, "extinction", &edi::LinkedStructure::extinction);
     linked_structure.def_prop_ro(
         "weight_fraction", [](const edi::LinkedStructure& self) { return edi::weight_fraction(self); },
         "The phase's Hill-Howard weight fraction in its experiment and its uncertainty, derived from the "
@@ -4082,6 +4119,22 @@ NB_MODULE(_edi, m) {
         .def_ro("f_squared", &ExtractedIntensityRow::f_squared, "Its |F|², in the units of F² calc.")
         .def_ro("f_squared_su", &ExtractedIntensityRow::f_squared_su,
                 "Its standard uncertainty (a fitted Pawley value), or None.");
+    // A time-of-flight special reflection: its orbit is fixed, its three terms are parameters.
+    nb::class_<edi::SpecialReflection> special_reflection(
+        m, "SpecialReflection", "One time-of-flight reflection with its own width and position additions.");
+    special_reflection
+        .def_prop_ro(
+            "structure_id", [](const edi::SpecialReflection& self) { return self.structure_id.value(); },
+            "The structure it belongs to.")
+        .def_prop_ro(
+            "index_h", [](const edi::SpecialReflection& self) { return self.index_h.get(); }, "Its h index.")
+        .def_prop_ro(
+            "index_k", [](const edi::SpecialReflection& self) { return self.index_k.get(); }, "Its k index.")
+        .def_prop_ro(
+            "index_l", [](const edi::SpecialReflection& self) { return self.index_l.get(); }, "Its l index.");
+    def_parameter_field(special_reflection, "broad_gauss_sigma_0", &edi::SpecialReflection::broad_gauss_sigma_0);
+    def_parameter_field(special_reflection, "broad_lorentz_gamma_0", &edi::SpecialReflection::broad_lorentz_gamma_0);
+    def_parameter_field(special_reflection, "calib_d_to_tof_offset", &edi::SpecialReflection::calib_d_to_tof_offset);
     nb::class_<edi::WeightFraction>(m, "WeightFraction", "A derived weight fraction, read-only.")
         .def_ro("value", &edi::WeightFraction::value, "The weight fraction, 0 to 1.")
         .def_ro("uncertainty", &edi::WeightFraction::uncertainty,
@@ -4251,6 +4304,18 @@ NB_MODULE(_edi, m) {
                 return rows;
             },
             "The intensities a Le Bail or Pawley fit holds, one row per structure and Laue orbit, read-only.");
+    experiment
+        .def_prop_ro(
+            "special_reflections",
+            [](edi::ExperimentBase& self) {
+                std::vector<edi::SpecialReflection*> rows;
+                for (const auto& row : self.special_reflections) {
+                    rows.push_back(row.get());
+                }
+                return rows;
+            },
+            nb::rv_policy::reference_internal,
+            "The time-of-flight special reflections, each with its own width and position additions.");
     // The scattering tables (`_scattering_source`), as the app's Experiment page chooses them: each
     // reads the table the calculation uses, None when the item is of the other probe; setting None
     // goes back to the default.
@@ -5850,7 +5915,7 @@ NB_MODULE(_edi, m) {
                     throw std::invalid_argument("_su_format.rule is '" + value +
                                                 "', expected iucr_19 or iucr_99");
                 }
-                self.su_rule = value;
+                edi::Edit::standard_uncertainty_rule(self, value)();
             },
             "How values with a standard uncertainty are written: 'iucr_19' (IUCr recommendation "
             "12, the default) or 'iucr_99' (always two digits) (project.edi _su_format.rule).")

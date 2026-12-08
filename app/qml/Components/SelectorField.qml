@@ -23,7 +23,7 @@ EaElements.ParamComboBox {
     property string label: uid !== "" ? Session.label(uid) : ""
     property string token: ""
     property bool writable: true
-    // Why the last choice was refused; empty once a choice takes or the token changes.
+    // Why the last choice in this option model was refused.
     property string refusal: ""
     // What `auto` resolves to, shown after it in grey ("auto · arpls"); empty shows the choice alone.
     property string resolved: ""
@@ -75,19 +75,11 @@ EaElements.ParamComboBox {
     currentIndex: options && options.revision >= 0 ? options.indexOf(token) : -1
     // Why the selector is disabled and what enables it, shown instead of its help while it is.
     property string disabledReason: ""
-    // The base combo box shows it, and not while its list is open; while refused, the warning below shows instead.
     ToolTip.text: !enabled && disabledReason !== "" ? disabledReason : helpText !== "" ? helpText : uid === "" ? "" : dictionaryOptions ? Session.optionTooltip(uid, token) : Session.tooltip(uid)
-    warned: refusal !== ""
-    WarningToolTip {
-        text: selector.refusal
-        requested: toolTipHover.hovered && !selector.popup.visible
-    }
-    // Reports hover while the selector is disabled too.
-    HoverHandler {
-        id: toolTipHover
-    }
+    toolTipWarning: refusal
 
     onTokenChanged: refusal = ""
+    onOptionsChanged: refusal = ""
     // Its title as every field's: left, inset as a combo box's, ending in "…" (edi ADR-0017 §5).
     Component.onCompleted: FieldTitles.align(selector)
 

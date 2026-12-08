@@ -1,6 +1,5 @@
 #include <QElapsedTimer>
 #include <QEventLoop>
-#include <QScopeGuard>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QJsonArray>
@@ -10,7 +9,6 @@
 #include <QUrl>
 #include <QtQml>
 #include <filesystem>
-#include <map>
 #include <array>
 #include <fstream>
 #include <iostream>
@@ -21,6 +19,7 @@
 #include "edi/io.hpp"
 #include "experiment_view_model.hpp"
 #include "fit_view_model.hpp"
+#include "load_wait.hpp"
 #include "project_view_model.hpp"
 #include "session.hpp"
 #include "structure_view_model.hpp"
@@ -845,28 +844,11 @@ bool create(edi_app::ProjectViewModel& view) {
            result;
 }
 bool load(edi_app::ProjectViewModel& view, int index, const QString& file) {
-    std::map<int, bool> outcomes;
-    const auto connection = QObject::connect(&view, &edi_app::ProjectViewModel::dataLoadSettled,
-        [&](int number, bool loaded) { outcomes.emplace(number, loaded); });
-    const auto disconnect = qScopeGuard([&] { QObject::disconnect(connection); });
-    const bool started = view.loadData(index, QUrl::fromLocalFile(file));
-    const int number = view.startedDataLoad();
-    if (!started || number == 0) return started;
-
-    QElapsedTimer timer;
-    timer.start();
-    while (!outcomes.contains(number) && timer.elapsed() < 10000) {
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
-        const auto question = view.dataLoadQuestion();
-        if (!question.active) continue;
-        QList<edi_app::DataLoadAnswer> answers;
-        for (const auto& value : question.essentials)
-            if ((value.present || !value.optional) && value.source.isEmpty())
-                answers.append(view.dataLoadAnswer(value.item, value.value));
-        view.applyDataLoad(answers, false, false, false);
-    }
-    if (!outcomes.contains(number)) throw std::runtime_error("measured-data request did not settle");
-    return outcomes.at(number);
+    bool result = false;
+    if (!QMetaObject::invokeMethod(&view, "loadData", Q_RETURN_ARG(bool, result),
+                                   Q_ARG(int, index), Q_ARG(QUrl, QUrl::fromLocalFile(file))))
+        return false;
+    return edi_app::wait_for_load_answered(view, result, false);
 }
 
 QJsonArray messages(edi_app::Session& session) {

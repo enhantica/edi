@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.fixtures.e09_t75_workflow import CI_ROUTES, active, ci_jobs, ci_route
+from tests.fixtures.e09_t75_workflow import CI_ROUTES, active, ci_jobs, ci_route, load_workflow
 from tests.integration.py.ci_runner_contract import self_hosted_runners
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -197,6 +197,8 @@ def test_ci_routes_surfaces_and_uses_strict_self_hosted_jobs() -> None:
                 assert active(jobs[name], event, core_only=True) == (name in {'native', 'core'}), (
                     f'only explicit core-only repair skips downstream {name}'
                 )
+    if public:
+        assert_docs_collection_uses_the_candidate_checkout(jobs['docs'])
     native = 'build-linux' if public else 'native'
     assert 'pixi run core-build' in job_body(native), (
         'E01/ the native jobs produce the core once per platform'
@@ -221,17 +223,17 @@ def test_ci_routes_surfaces_and_uses_strict_self_hosted_jobs() -> None:
             states={'changes': 'success', 'core': 'success'},
             **ci_route(jobs, event, base),
         )
-        == (not public or event != 'pull_request')
+        == (not public or (base != 'dev' and event != 'schedule'))
         for event, base in CI_ROUTES
-    ), 'WebAssembly runs on push, nightly and dispatch; unchanged public PRs skip'
+    ), 'WebAssembly runs on full events and stays outside ordinary PRs'
     if public:
-        assert active(
+        assert not active(
             jobs[browser_build],
-            'pull_request',
+            'push',
             wasm_build=True,
             states={'changes': 'success'},
-            **ci_route(jobs, 'pull_request', 'dev'),
-        ), 'Changed browser inputs still run on a trusted task PR'
+            **ci_route(jobs, 'push', ref='refs/heads/dev'),
+        ), 'Changed browser inputs leave dev pushes on the fast Linux route'
 
     assert 'wasm-build' in job_body(browser_build) and 'wasm-check' in job_body(
         'test-webassembly' if browser_build == 'build-webassembly' else browser_build
@@ -241,3 +243,52 @@ def test_ci_routes_surfaces_and_uses_strict_self_hosted_jobs() -> None:
         'E01/ executable passenger jobs must not run re\x6cay-owned machinery'
     )
     assert 'roadmap-consistency.py' not in workflow
+
+
+def assert_docs_collection_uses_the_candidate_checkout(job):
+    steps = job['steps']
+    checkouts = [step for step in steps if step.get('uses', '').startswith('actions/checkout@')]
+    assert len(checkouts) == 1, 'Docs prepares notebook inputs after one checkout of this run'
+    checkout = checkouts[0]
+    assert not {'ref', 'repository', 'path'} & checkout.get('with', {}).keys(), (
+        'Docs checks out the candidate repository and ref into the job workspace'
+    )
+    collection = next(step for step in steps if step.get('id') == 'notebook-collection')
+    assert steps.index(checkout) < steps.index(collection), (
+        'The candidate workspace exists before its collection is populated'
+    )
+    assert 'working-directory' not in collection and 'working-directory' not in job.get(
+        'defaults', {}
+    ).get('run', {}), 'The collection builder uses the candidate workspace'
+
+
+def test_crysta_python_preparation_and_shards_build_the_edi_pin() -> None:
+    workflows = ROOT / '.github/workflows'
+    caller = load_workflow(workflows / 'ci.yml')['jobs']['crysta']
+    assert caller['uses'] == './.github/workflows/crysta.yml' and caller['with']['crysta-sha'] == (
+        '${{ needs.changes.outputs.crysta_sha }}'
+    ), 'edi delegates Crysta work at the exact pin resolved by Changes'
+    jobs = load_workflow(workflows / 'crysta.yml')['jobs']
+    for name in ('python-full-cache', 'python-full'):
+        assert name in jobs, f'{name} is declared in the edi reusable Crysta workflow'
+        job = jobs[name]
+        assert job['environment'] == 'crysta-sdk' and job['runs-on'] == 'ubuntu-22.04', (
+            f'{name} uses the reviewed credential boundary and the same Linux toolchain'
+        )
+        assert job['env']['CRYSTA_SHA'] == '${{ inputs.crysta-sha }}', (
+            f'{name} records the exact Crysta commit'
+        )
+        assert job['env']['SKBUILD_CMAKE_DEFINE'] == 'CRYSTA_REQUIRE_SIMD=ON', (
+            f'{name} compiles with the same SIMD requirement'
+        )
+        sources = [
+            step for step in job['steps'] if step.get('uses') == './.github/actions/crysta-source'
+        ]
+        assert (
+            len(sources) == 1
+            and sources[0]['with']['sha'] == '${{ inputs.crysta-sha }}'
+            and not sources[0].get('continue-on-error')
+        ), f'{name} fetches exactly one required source at the attested Crysta commit'
+        assert 'tools/agent-os/' not in json.dumps(job), (
+            f'{name} keeps the Crysta build in the product workflow'
+        )

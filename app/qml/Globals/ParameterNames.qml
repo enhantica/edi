@@ -165,7 +165,7 @@ QtObject {
     // the block's icon (a structure's for a structure's category, else an experiment's), the category's, the last part as
     // the short name, then the full name (the owner, 2026-11-24). A name without a datablock (a fit's χ² and factors, a
     // column every bank has) has its category's icon alone.
-    readonly property var structureCategories: ["cell", "space_group", "atom_site", "atom_sites", "atom_site_aniso", "atom_site_moment", "scattering_length", "geom"]
+    readonly property var structureCategories: ["cell", "space_group", "atom_site", "atom_sites", "atom_site_aniso", "atom_site_moment", "iso_displacivemode", "iso_occupancymode", "iso_strainmode", "scattering_length", "geom"]
     function unlistedLine(text: string): list<var> {
         // A factor's label comes before its name ("R_Bragg, cosio (%) · fit_result.r_bragg.cosio").
         const at = text.indexOf(" · ");

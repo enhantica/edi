@@ -162,6 +162,39 @@ bool adopt_magnetic_family_setting(Structure& structure, bool reinfer_letters = 
 bool bns_transform_consistent(const MagneticDescription& magnetic);
 // Crystal or Magnetic (edi ADR-0078). Magnetic: a structure whose symmetry is a magnetic space group.
 bool structure_magnetic(const Structure& structure);
+// Whether the structure is described by symmetry modes: crysta admitted a magnetic, displacive, occupancy or strain
+// mode family, so the structure holds its amplitude rows. A family crysta refuses stays text and leaves the
+// structure atom-based.
+bool structure_mode_based(const Structure& structure);
+// The amplitude rows made to match the families the structure's `_iso_` text holds: one per mode, a magnetic mode's
+// valued as its moments give it, a displacive, occupancy or strain mode's as the text gives it. A file read calls it.
+void sync_mode_amplitudes(Structure& structure);
+// The moments, coordinates, occupancies and cell set to what the amplitudes give, and the family text rewritten to
+// match, so the structure shows what a calculation uses. Returns whether anything changed.
+bool follow_mode_amplitudes(Structure& structure);
+// One mode of a Mode-based structure, in mode order: its row id, type, number and ISODISTORT label, the label's
+// parts (the irrep, its order-parameter direction, the short name after the site), the sites it moves (empty for
+// strain) and its amplitude parameter.
+struct DistortionModeRow {
+    std::string id;
+    std::string type;
+    std::string number;
+    std::string label;
+    std::string irrep;
+    std::string direction;
+    std::string short_name;
+    std::vector<std::string> sites;
+    const Parameter* amplitude = nullptr;
+};
+std::vector<DistortionModeRow> distortion_mode_rows(const Structure& structure);
+// The mode types crysta can describe a structure by and convert: `displacive`, `occupancy`, `strain`.
+const std::vector<std::string>& distortion_mode_types();
+// Atom-based to Mode-based for one type, ISODISTORT's method 4: the amplitudes that give the structure from its
+// reference, which is the parent record's undistorted positions and averaged cell, or with a parent (a structure in
+// the parent's cell and group) that structure. The values do not change. A refusal throws crysta's reason and changes nothing.
+void convert_to_mode_based(Structure& structure, const std::string& type, const Structure* parent = nullptr);
+// Mode-based back to atom-based for one type: the family and its amplitudes go, the values they give stay.
+void convert_to_atom_based(Structure& structure, const std::string& type);
 // Makes a Crystal structure Magnetic with the grey group of its space group (every moment zero by symmetry until a
 // magnetic subgroup is chosen), or a Magnetic one Crystal with its family space group, its moments and other
 // magnetic data dropped. A refusal throws its reason and leaves the structure as it was.

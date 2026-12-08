@@ -1,0 +1,10 @@
+_metadata.name             pd-neut-tof_ho2bacuo5-wish
+_metadata.title            "Ho₂BaCuO₅ [P2₁'/c] / Ho₂O₃ [Ia-3] · WISH @ ISIS"
+_metadata.description      "Four detector bank pairs fitted jointly · Magnetic and displacive symmetry-mode amplitudes · FullProf's example"
+_metadata.created          "06 Dec 2026 03:20:38"
+_metadata.last_modified    "06 Dec 2026 03:20:46"
+_metadata.timestamp        ?
+
+_su_format.rule iucr_99
+
+_edi.schema_version 3

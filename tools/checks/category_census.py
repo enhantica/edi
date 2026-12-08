@@ -58,9 +58,8 @@ INSTANTIATIONS = 'core/src/canonical_encoding.cpp'
 TAG_SOURCES = ('core', 'lib/src', 'app/src', 'cli')
 # Where a tag without a dot is a CIF tag: the loader and the model headers.
 CIF_SOURCES = ('core/',)
-# The item suffixes the loader composes `_data_range.<axis>_min`, `_max` and `_step` from, and
-# the `_iso_` prefix the loader looks for to keep a magnetic text whole for crysta.
-TAG_FRAGMENTS = {'_min', '_max', '_step', '_iso_'}
+# Range and peak-field suffixes and the magnetic-tag prefix.
+TAG_FRAGMENTS = {'_min', '_max', '_step', '_size', '_strain', '_iso_'}
 # Core sources that read or write another program's files (ADR-0098): their plain underscore
 # names are that program's tags, not edi's CIF tags, so only their dotted file tags are checked.
 FOREIGN_DIALECT_SOURCES = {
@@ -75,6 +74,8 @@ INSTRUMENT_SOURCE_TAGS = {
     '_audit_dataset_id',
     '_diffrn_radiation',
     '_pd_instr',
+    '_pd_calib_d_to_tof.',
+    '_pd_calib_d_to_tof_',
     '_pd_calib_d_to_tof.power',
     '_pd_calib_d_to_tof_power',
     '_pd_calib_d_to_tof.coeff',

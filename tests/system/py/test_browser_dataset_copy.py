@@ -14,32 +14,31 @@ PREPARE = """import QtQuick
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
+import "MeasuredLoad.js" as MeasuredLoad
 TestCase {
+    id: test
     name: "BrowserDatasetCopy"
     when: true
     function test_copy() {
         verify(Session.createProject("browser_copy", ""), "Create the actual unsaved project");
         const project = Session.project;
-        project.askDataLoadOptions = false;
+        project.askDataLoadOptions = true;
         verify(project.loadStructure(Probe.referenceUrl("structure.cif")),
                "Load the authored structure");
         verify(project.createExperiment(), "Create the real measured-data target");
+        verify(project.currentExperiment.calculationOnly,
+               "Folder admission is the target's first measurement");
+        project.currentExperiment.instrument.parameterNamed("setup_wavelength").value = 1.54;
         if (SAVED)
             verify(Session.saveAs(Probe.referenceUrl("initial")),
                    "Save the ordinary project first");
         const beforePath = project.path;
         const beforeMetadata = project.metadataText.text;
-        project.loadDatasetFolder(project.currentExperiment, Probe.referenceUrl("upload"), true);
-        tryCompare(project, "listingDatasetFolder", false, 5000);
-        tryVerify(() => project.scan || project.dataLoadQuestion.active || !project.loadingData,
-                  5000, "The first dataset read settles");
-        if (project.dataLoadQuestion.active) {
-            const answers = Array.from(project.dataLoadQuestion.essentials)
-                .filter(item => item.present || !item.optional)
-                .map(item => project.dataLoadAnswer(item.item, item.present ? item.value : 1.54));
-            verify(project.applyDataLoad(answers, false, false, false),
-                   "Supply the initial scan's essential instrument values");
-        }
+        const folder = Probe.referenceUrl("upload");
+        MeasuredLoad.run(test, null, project, () =>
+            project.loadDatasetFolder(project.currentExperiment, folder, true));
+        tryCompare(project, "listingDatasetFolder", false, 5000,
+                   "The folder listing settles before checking the saved scan");
         tryCompare(project, "scan", true, 5000,
                    "Copied folder becomes a real scan: " + project.lastError);
         compare(project.path, beforePath, "Copying datasets does not assign a project location");
@@ -168,6 +167,7 @@ def test_copied_folder_survives_save_upload_removal_and_reload(tmp_path, saved):
     }
     for name, data in originals.items():
         (upload / name).write_bytes(data)
+    shutil.copyfile(ROOT / 'tests/unit/app/MeasuredLoad.js', tmp_path / 'MeasuredLoad.js')
     actor(tmp_path, PREPARE.replace('SAVED', str(saved).lower()), 'copy')
     for name, data in originals.items():
         assert (upload / name).read_bytes() == data, (

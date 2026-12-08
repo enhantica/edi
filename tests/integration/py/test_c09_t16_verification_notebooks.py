@@ -570,10 +570,11 @@ def test_ci_runs_notebooks_for_every_result_changing_surface() -> None:
     # Before: successful upstream jobs implied reachability. After: declared upstream
     # results drive scheduling; a failed core/native no longer cancels later reporting.
     from tests.fixtures.e09_t75_workflow import (  # noqa: PLC0415 - avoid test-module import cycles
-        CI_ROUTES,
         active,
-        ci_route,
-        expression_value,
+    )
+    from tests.integration.py.test_e04_t1_app_contract import (  # noqa: PLC0415
+        CADENCE_ROUTES,
+        cadence_route,
     )
     from tests.integration.py.test_e09_t75_native_workflow import (  # noqa: PLC0415 - defer cross-module test wiring
         jobs,
@@ -582,38 +583,23 @@ def test_ci_runs_notebooks_for_every_result_changing_surface() -> None:
 
     data = jobs()
     public = public_profile(data)
-    assert all(
-        active(
-            data['notebooks'],
-            event,
-            states={
-                'changes': 'success',
-                'native': 'failure',
-                'core': 'failure',
-                'crysta-sdk': 'success',
-            },
-            **ci_route(data, event, base),
-        )
-        for event, base in CI_ROUTES
-    ), '/ notebooks run for every result-changing surface'
-    assert 'uses: ./.github/actions/setup-pixi' in notebook_job
-    assert 'pixi run notebook-tests' in notebook_job
-
+    failed = {'changes': 'success', 'build-linux': 'failure'}
+    scenario = [cadence_route(data, name) for name in CADENCE_ROUTES]
+    for name in ('notebooks', 'docs'):
+        for event, route, full in scenario:
+            assert active(data[name], event, states=failed, **route) is full, (
+                f'{name} remains due on the full cadence even after an earlier build failure'
+            )
+            assert not active(data[name], event, cancelled=True, **route), (
+                f'Cancellation stops {name}'
+            )
+    assert 'uses: ./.github/actions/setup-pixi' in notebook_job, (
+        'Verification notebooks install the pinned tool environment'
+    )
+    assert 'pixi run notebook-tests' in notebook_job, (
+        'Verification notebooks retain the complete test task'
+    )
     docs_job = _job_body(workflow, 'docs')
-    assert all(
-        active(
-            data['docs'],
-            event,
-            states={
-                'changes': 'success',
-                'native': 'failure',
-                'core': 'failure',
-                'crysta-sdk': 'success',
-            },
-            **ci_route(data, event, base),
-        )
-        for event, base in CI_ROUTES
-    ), '/ required docs execution cannot be path-filtered'
     if not public:
         for name in ('notebooks', 'docs'):
             assert set(data[name]['needs']) == {'changes', 'native', 'core'}, (
@@ -632,55 +618,15 @@ def test_ci_runs_notebooks_for_every_result_changing_surface() -> None:
         assert set(notebooks['needs']) == set(data['docs']['needs']) == {'changes', native}, (
             'Notebooks and docs wait for source selection and Linux native completion'
         )
-        sources = {
-            './.github/actions/crysta-sdk': 'engine SDK',
-            './.github/actions/edi-native': 'native build',
-        }
-        transfers = [step for step in notebooks['steps'] if step.get('uses') in sources]
-        assert [step['uses'] for step in transfers] == list(sources), (
-            'Notebooks restore the SDK and native build within the job'
+        assert_notebook_execution(notebooks, scenario)
+        from tests.integration.py.test_learning_path_ci import (  # noqa: PLC0415
+            assert_source_notebook_routes,
         )
-        use = next(
-            step for step in notebooks['steps'] if step.get('run') == 'pixi run notebook-tests'
-        )
-        marker = next(
-            step
-            for step in notebooks['steps']
-            if step.get('name') == 'Notebooks run at night and in the release run'
-        )
-        for step in transfers:
-            assert notebooks['steps'].index(step) < notebooks['steps'].index(use), (
-                'Both Linux artifacts must arrive before notebook execution'
-            )
-            assert (
-                expression_value(
-                    step['with']['platform'], 'schedule', bindings={'runner.os': 'Linux'}
-                )
-                == 'linux-64'
-            ), f'Notebooks restore the Linux {sources[step["uses"]]}'
-        for event, release in (
-            ('pull_request', False),
-            ('push', False),
-            ('schedule', False),
-            ('workflow_dispatch', False),
-            ('workflow_dispatch', True),
-        ):
-            bindings = {'inputs.release': release}
-            nightly = event == 'schedule' or release
-            assert (
-                active({'if': notebooks['env']['NIGHTLY']}, event, bindings=bindings) is nightly
-            ), 'Notebook work is enabled by the schedule or explicit release input'
-            bindings['env.NIGHTLY'] = str(nightly).lower()
-            assert all(
-                active(step, event, bindings=bindings) is nightly for step in [*transfers, use]
-            ), 'Both artifact waits and notebook execution follow the nightly scope'
-            assert active(marker, event, bindings=bindings) is (not nightly), (
-                'Ordinary dispatch reports the same notebook cadence receipt as PR and push'
-            )
         from tests.system.py.test_e04_t12_public_release import (  # noqa: PLC0415 - avoid test-module import cycles
             test_public_ci_uses_hosted_runners_and_guards_private_tokens,
         )
 
+        assert_source_notebook_routes(data['docs'], scenario)
         test_public_ci_uses_hosted_runners_and_guards_private_tokens()
     commands = [
         'pixi run notebook-prepare',
@@ -688,8 +634,49 @@ def test_ci_runs_notebooks_for_every_result_changing_surface() -> None:
         'pixi run docs-build',
     ]
     positions = [docs_job.find(command) for command in commands]
-    assert all(position >= 0 for position in positions)
+    assert all(position >= 0 for position in positions), 'Docs retain all notebook commands'
     assert positions == sorted(positions), 'docs must prepare, execute, then render notebooks'
+
+
+def assert_notebook_execution(notebooks, scenario):
+    from tests.fixtures.e09_t75_workflow import active, expression_value  # noqa: PLC0415
+
+    sources = {
+        './.github/actions/crysta-sdk': 'engine SDK',
+        './.github/actions/edi-native': 'native build',
+    }
+    transfers = [step for step in notebooks['steps'] if step.get('uses') in sources]
+    assert [step['uses'] for step in transfers] == list(sources), (
+        'Notebooks restore the SDK and native build within the job'
+    )
+    use = next(step for step in notebooks['steps'] if step.get('run') == 'pixi run notebook-tests')
+    marker = next(
+        step
+        for step in notebooks['steps']
+        if step.get('name') == 'Notebooks run at night and in the release run'
+    )
+    for step in transfers:
+        assert notebooks['steps'].index(step) < notebooks['steps'].index(use), (
+            'Both Linux artifacts must arrive before notebook execution'
+        )
+        assert (
+            expression_value(step['with']['platform'], 'schedule', bindings={'runner.os': 'Linux'})
+            == 'linux-64'
+        ), f'Notebooks restore the Linux {sources[step["uses"]]}'
+    build = next(step for step in notebooks['steps'] if step.get('run') == 'pixi run core-build')
+    assert notebooks['steps'].index(build) < notebooks['steps'].index(use), (
+        'Notebook execution uses the current native build'
+    )
+    for event, route, full in scenario:
+        nightly = expression_value(notebooks['env']['NIGHTLY'], event, **route)
+        assert nightly is full, 'Notebook execution follows the full cadence receipt'
+        route['bindings'] |= {'env.NIGHTLY': str(nightly).lower()}
+        assert all(active(step, event, **route) is full for step in [*transfers, build, use]), (
+            'Both artifact waits, the native build and the complete notebook suite run together'
+        )
+        assert active(marker, event, **route) is not full, (
+            'An execution route cannot substitute the skip marker for its notebook suite'
+        )
 
 
 @pytest.mark.parametrize('escape', ['candidate-oracle', 'reference-candidate', 'other-bank'])

@@ -203,7 +203,7 @@ Rectangle {
             anchors.fill: parent
             font.family: EaStyle.Fonts.fontFamily
             font.pixelSize: EaStyle.Sizes.fontPixelSize
-            font.weight: Font.DemiBold
+            font.weight: Font.Bold
             // The app's font and size, as every chart's labels (the owner, 2026-10-26); only bold, for the axis letters.
             letterFont.family: EaStyle.Fonts.fontFamily
             letterFont.bold: true

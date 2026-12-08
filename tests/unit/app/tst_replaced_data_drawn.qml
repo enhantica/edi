@@ -10,6 +10,7 @@ import ChartBackendAcceptance 1.0
 import TooltipAcceptance 1.0
 import "UiInteraction.js" as Ui
 import "RenderedTable.js" as Render
+import "MeasuredLoad.js" as MeasuredLoad
 
 TestCase {
     id: test
@@ -39,9 +40,9 @@ TestCase {
     }
     function press(item) {
         app.update();
-        verify(waitForRendering(app.contentItem), "Actual replacement input follows a rendered frame");
+        verify(waitForRendering(app.contentItem), "Actual input follows a rendered frame");
         const point = Ui.clickPoint(item);
-        verify(point && item.enabled, "The real replacement action is exposed and enabled");
+        verify(point && item.enabled, "The real action is exposed and enabled");
         mouseClick(item, point.x, point.y);
     }
     function open(kind) {
@@ -74,25 +75,41 @@ TestCase {
     }
     function loadFirstMeasurements(kind, hoverTarget = null) {
         Ui.click(test, Probe, app, "appBar.tab.experiment");
-        Ui.click(test, Probe, app, "sideBar.tab.basic");
+        let sidebar, main, point;
+        tryVerify(() => {
+            sidebar = findChild(Ui.page(app), "workflow.experiment.manualSidebar");
+            main = sidebar && findChild(sidebar, "sideBar.tab.basic");
+            point = Ui.clickPoint(main);
+            return point !== null && main.enabled;
+        }, 5000, "The active Experiment sidebar exposes its Main tab for input");
+        mouseClick(main, point.x, point.y);
+        tryCompare(main, "checked", true, 2000, "Pointer input selects the Experiment sidebar Main tab");
         let group;
         tryVerify(() => {
-            group = Ui.find(Ui.page(app), "group.experiments", true);
+            group = Ui.find(sidebar, "group.experiments", true);
             return group !== null;
-        }, 2000, "The selected Basic tab exposes its actual Experiments group");
+        }, 2000, "The selected Main sidebar exposes its actual Experiments group");
         Ui.scrollIntoView(group.titleArea);
         if (group.collapsed)
             press(group.titleArea);
         tryVerify(() => !group.collapsed && !group.folding, 2000, "The actual Experiments table finishes expanding before its row menu is used");
         const project = Session.project;
-        project.askDataLoadOptions = false;
+        project.askDataLoadOptions = true;
         verify(project.createExperiment(), "Initial measurements use a new experiment");
         const index = project.currentExperimentIndex;
         if (kind === "single")
             verify(project.setExperimentType(index, "sampleForm", "single crystal"),
                    "The new row declares its single-crystal form before loading");
         project.currentExperiment.instrument.parameterNamed("setup_wavelength").value = 1.54;
-        Ui.click(test, Probe, app, "experiments.loadData." + index);
+        let load;
+        tryVerify(() => {
+            const table = findChild(group, "experiments.list");
+            load = Ui.find(group, "experiments.loadData." + index, true);
+            return table && table.count > index && table.roomColumn && table.roomColumn.height > 0 &&
+                   load && load.enabled;
+        }, 3000, "The laid-out Experiments table exposes the new row's first-load action");
+        Ui.scrollIntoView(load);
+        press(load);
         let action;
         tryVerify(() => {
             action = Probe.objectsWithProperty(app, "objectName").find(item => item.objectName === "experiments.load.dataFile" && Ui.exposed(item));
@@ -105,9 +122,11 @@ TestCase {
             return dialogs.length === 1;
         }, 2000, "The row File action opens exactly one real system chooser");
         const file = Probe.referenceUrl(kind === "powder" ? "replacement.xye" : "replacement.dat");
-        verify(SettingsProof.chooseProjectLocation(dialogs[0], file, false), "The real chooser delivers the independently authored replacement file");
-        if (hoverTarget)
-            verify(TooltipClock.movePointer(hoverTarget, hoverTarget.width * 0.6, hoverTarget.height * 0.6), "A real hover reaches the previous drawing immediately after the chooser accepts the first load, before settling");
+        MeasuredLoad.run(this, app, Session.project, () => {
+            verify(SettingsProof.chooseProjectLocation(dialogs[0], file, false), "The real chooser delivers the independently authored measurement file");
+            if (hoverTarget)
+                verify(TooltipClock.movePointer(hoverTarget, hoverTarget.width * 0.6, hoverTarget.height * 0.6), "A real hover reaches the previous drawing immediately after the chooser accepts the first load, before settling");
+        });
         tryVerify(() => {
             const current = Session.project.currentExperiment;
             const measured = kind === "powder" ? current.measCalcPoints().meas : Probe.rows(current.singleCrystalReflections).map(row => row.intensityMeas);
@@ -117,7 +136,7 @@ TestCase {
     }
     function fit() {
         const f = Session.project.fit;
-        verify(f.available, "The authored powder input permits an actual fit before replacing its observations");
+        verify(f.available, "The authored powder input permits an actual fit before another row loads its observations");
         f.start();
         tryVerify(() => !f.running && f.outcome !== "", 15000, "An actual completed fit establishes old quality and status values");
         verify(f.goodnessOfFit !== "", "The regression starts with a real prior chi-square");

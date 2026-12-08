@@ -1106,6 +1106,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "special_reflections": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "xray_dispersion": {
      "need": {
       "by": "deviation",
@@ -2920,6 +2929,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "special_reflections": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "xray_dispersion": {
      "need": {
       "by": "deviation",
@@ -3943,6 +3961,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "extinction": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "parameters": {
      "need": {
       "by": "counterpart",
@@ -4737,6 +4764,15 @@
      "need": {
       "by": "deviation",
       "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "special_reflections": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
       "verdict": "keep"
      },
      "reason": "C",
@@ -6181,6 +6217,15 @@
      "need": {
       "by": "counterpart",
       "ref": "CategoryOwner.parameters",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "special_reflections": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
       "verdict": "keep"
      },
      "reason": "C",
@@ -8644,7 +8689,7 @@
    }
   }
  },
- "directionality": "crysta-py \u2286 edi-py is a standing constraint on edi: a name enters crysta.__all__ only in a commit where edi carries it; a public crysta name edi lacks is red at crysta's PR consumer job today, and at edi's verify against the pinned crysta once edi's tools/ci/crysta.pin carries the declaration \u2014 crysta cannot add a public name without edi following",
+ "directionality": "crysta-py ⊆ edi-py is a standing constraint on edi: a name enters crysta.__all__ only in a commit where edi carries it; a public crysta name edi lacks is red at crysta's PR consumer job today, and at edi's verify against the pinned crysta once edi's tools/ci/crysta.pin carries the declaration — crysta cannot add a public name without edi following",
  "public": {
   "AbsorptionBase": {
    "kind": "class",
@@ -8834,6 +8879,7 @@
     "reflns_absences",
     "reflns_merge",
     "save_instrument_file",
+    "special_reflections",
     "xray_dispersion",
     "xray_form_factor"
    ]
@@ -9141,6 +9187,7 @@
     "name",
     "neutron_scattering_length",
     "parameters",
+    "special_reflections",
     "xray_dispersion",
     "xray_form_factor"
    ]
@@ -9337,6 +9384,7 @@
    "kind": "class",
    "members": [
     "enabled",
+    "extinction",
     "parameters",
     "scale",
     "structure_id",
@@ -9464,6 +9512,7 @@
     "reflns_absences",
     "reflns_merge",
     "save_instrument_file",
+    "special_reflections",
     "xray_dispersion",
     "xray_form_factor"
    ]
@@ -9712,6 +9761,7 @@
     "name",
     "neutron_scattering_length",
     "parameters",
+    "special_reflections",
     "xray_dispersion",
     "xray_form_factor"
    ]

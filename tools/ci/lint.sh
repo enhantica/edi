@@ -31,6 +31,11 @@ if [ "${1:-all}" != style ]; then
         status=1
         failed+=(ci-shape)
     fi
+    if ! PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 pixi run --skip-deps python -m pytest --noconftest \
+        -o addopts= tests/fixtures/ci/check_cadence.py tests/fixtures/ci/check_workflow_conditions.py -q; then
+        status=1
+        failed+=(ci-cadence)
+    fi
     if ! "${with[@]}" tools/docs/app_builtin_tutorials.py --check; then
         status=1
         failed+=(built-in-tutorials)
@@ -58,6 +63,10 @@ if [ "${1:-all}" != style ]; then
     if ! pixi run motif-check "${motif[@]}"; then
         status=1
         failed+=(motif-check)
+    fi
+    if ! pixi run --locked -e font-tools check-fallback-fonts; then
+        status=1
+        failed+=(check-fallback-fonts)
     fi
 fi
 for task in "${tasks[@]}"; do

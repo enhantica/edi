@@ -9,6 +9,7 @@ import ReportAcceptance 1.0
 import TooltipAcceptance 1.0
 import "SelectorCallers.js" as Inventory
 import "RenderedTable.js" as Render
+import "UiInteraction.js" as Ui
 import "ExampleProjects.js" as Examples
 
 TestCase {
@@ -18,11 +19,16 @@ TestCase {
     when: windowShown
     property var app
     property var group
+    property var appearanceWindow
     property var factories: ({})
     property url magneticSource
     Component {
         id: application
         Window {}
+    }
+    Component {
+        id: production
+        Main {}
     }
     function test_caller_policy_data() {
         const data = [];
@@ -40,12 +46,8 @@ TestCase {
     }
     function initTestCase() {
         magneticSource = SettingsProof.copyProject(Qt.resolvedUrl("../../fixtures/selector_callers/project"));
-        verify(magneticSource.toString() !== "", "ADR-0070: this actor owns one immutable-input magnetic project copy");
-        for (const record of Inventory.callers) {
-            const component = Qt.createComponent("edi.app", record.component);
-            compare(component.status, Component.Ready, "ADR-0076: each real caller type compiles before rows share its factory: " + record.path);
-            factories[record.component] = component;
-        }
+        for (const record of Inventory.callers)
+            factories[record.component] = Qt.createComponent("edi.app", record.component);
         app = application.createObject(null, {
             visible: true,
             width: 1280,
@@ -61,6 +63,10 @@ TestCase {
     }
     function init() {
         gateTurnSelector = Turn.begin(test, Probe);
+        verify(magneticSource.toString() !== "", "ADR-0070: this actor owns one immutable-input magnetic project copy");
+        for (const record of Inventory.callers)
+            compare(factories[record.component].status, Component.Ready,
+                    "ADR-0076: each real caller type compiles before rows share its factory: " + record.path);
         verify(TooltipClock.isolateSettings() !== "", "Each caller witness has isolated real settings");
         app.update();
         verify(app !== null && waitForRendering(app.contentItem), "ADR-0076: the original caller runs in a rendered real Qt window");
@@ -68,8 +74,11 @@ TestCase {
         Preferences.toolTipLevel = "All";
     }
     function cleanup() {
-        if (group)
+        if (appearanceWindow)
+            appearanceWindow.destroy();
+        else if (group)
             group.destroy();
+        appearanceWindow = null;
         group = null;
         SettingsProof.endAnimationClock();
         Session.closeProject();
@@ -81,9 +90,27 @@ TestCase {
             const source = magneticSource;
             verify(Session.openProject(source), "ADR-0070: the committed cobalt fixture supplies real magnetic selector owners");
             verify(Session.project.currentStructure.magnetic && Session.project.analysis.magnetic, "ADR-0070: the moment and near-zero selectors have actual magnetic model inputs");
+        } else if (record.fixture) {
+            verify(Examples.fixture(Session, record.fixture), "The reflection selectors use a real single-crystal project");
+            const experiment = Session.project.currentExperiment;
+            verify(experiment.sampleForm === ExperimentViewModel.SingleCrystal && experiment.beamMode === ExperimentViewModel.ConstantWavelength, "The admission witness opens a single-crystal experiment with both choices enabled");
         } else {
             verify(Session.openExample("pd-neut-cwl_lbco_simulation"), "Real caller models come from the bundled calculation-only project");
             Examples.waitForOpen(test, Session, "pd-neut-cwl_lbco_simulation");
+        }
+        if (data.name === "structure.appearance.momentView") {
+            appearanceWindow = production.createObject(null, {width: 1280, height: 900, visible: true});
+            verify(appearanceWindow && waitForRendering(appearanceWindow.contentItem),
+                   "Moment View is exercised in the rendered production window");
+            appearanceWindow.requestActivate();
+            tryCompare(appearanceWindow, "active", true, 2000, "The production window receives sidebar input");
+            Ui.click(test, Probe, appearanceWindow, "appBar.tab.structure");
+            Ui.selectSidebarTab(test, Ui.page(appearanceWindow), "settings");
+            Ui.expandGroup(test, Probe, appearanceWindow, "group.appearance");
+            group = Ui.control(Probe, appearanceWindow, "group.appearance");
+            verify(group !== null, "Structure Settings exposes the real Appearance group");
+            Preferences.toolTipLevel = data.level;
+            return;
         }
         verify(SettingsProof.beginAnimationClock(), "The public animation clock settles exposed caller layouts");
         group = factories[record.component].createObject(app.contentItem);
@@ -95,6 +122,9 @@ TestCase {
         else if (record.owner === "appearance") {
             group.options = Session.project.structureViewOptions;
             group.structure = Session.project.currentStructure;
+            group.collapsed = false;
+        } else if (record.owner === "polyhedra") {
+            group.options = Session.project.structureViewOptions;
             group.collapsed = false;
         } else if (record.owner === "moments") {
             group.options = Session.project.structureViewOptions;
@@ -137,6 +167,7 @@ TestCase {
     function test_caller_policy(data) {
         caller(data);
         const failures = [];
+        const typeAxes = ["sampleForm", "beamMode", "radiationProbe", "scatteringType"];
         for (const control of selectors()) {
             for (let item = control; item && item !== group; item = item.parent)
                 item.visible = true;
@@ -147,10 +178,13 @@ TestCase {
             group.x += 400 - at.x;
             group.y += 180 - at.y;
             verify(control.width > 0 && control.height > 0, "The actual caller has positive hover geometry: " + control.objectName);
-            const tips = SettingsProof.tooltipObjects(group).filter(t => TooltipClock.isTooltip(t));
-            for (const tip of tips) {
-                tip.enterAnimationDuration = 0;
-                tip.exitAnimationDuration = 0;
+            let unavailableReason = "";
+            if (data.record.component === "ExperimentTypeGroup" && typeAxes.some(axis => control.objectName === "experimentType." + axis)) {
+                verify(group.experiment.calculationOnly, "ADR-0054: the type selector witness reaches an experiment before measured data");
+                const hasAlternative = Probe.rows(control.options).some(option => option.enabled && option.token !== control.token);
+                compare(control.enabled, hasAlternative, "ADR-0054: a data-free type selector is enabled only with an available alternative: " + control.objectName);
+                if (!hasAlternative)
+                    unavailableReason = "No other value is available for this experiment type";
             }
             wait(0);
             verify(SettingsProof.stepAnimationClock(2000), "ADR-0076: the exposed caller and its model finish pending layout transitions before refusal input");
@@ -165,11 +199,16 @@ TestCase {
                     const refusal = "This choice was refused. Select a supported value";
                     control.refusal = mode === "refusal" ? refusal : "";
                     verify(TooltipClock.movePointer(control, control.width / 2, control.height / 2), "Pointer input reaches the actual caller and its surrounding reason wrapper");
+                    for (let frame = 0; frame < 2; ++frame) {
+                        wait(0);
+                        verify(SettingsProof.stepAnimationClock(1000), "ADR-0076: hover-created and retiring popups settle on the test clock");
+                    }
                     wait(0);
-                    const visible = tips.filter(t => t.visible);
+                    const visible = SettingsProof.tooltipObjects(group).filter(t => TooltipClock.isTooltip(t) && t.visible);
                     const wantsHelp = control.ToolTip.text !== "";
-                    const count = level === "Off" ? 0 : mode === "refusal" || wantsHelp ? 1 : 0;
-                    if (visible.length !== count || (mode === "refusal" && !visible.every(t => t.text === refusal)))
+                    const expected = mode === "refusal" ? refusal : unavailableReason;
+                    const count = level === "Off" ? 0 : expected !== "" || wantsHelp ? 1 : 0;
+                    if (visible.length !== count || (expected !== "" && !visible.every(t => t.text === expected)))
                         failures.push(control.objectName + " " + level + " " + mode + " refusal=" + control.refusal + " token=" + control.token + " popup texts=" + JSON.stringify(visible.map(t => t.text)));
                 }
             }
@@ -198,13 +237,22 @@ TestCase {
         owner[data.choice.property] = start;
         tryCompare(control, "token", start, 2000, "ADR-0017/0070: each selection starts from a different real owner token");
         verify(waitForPolish(control.parent), "ADR-0017/0070: the declared selector finishes layout before real pointer input");
-        const at = control.mapToItem(app.contentItem, 0, 0);
-        group.x += 400 - at.x;
-        group.y += 180 - at.y;
-        SettingsProof.endAnimationClock();
+        if (appearanceWindow) {
+            Ui.scrollIntoView(control);
+            tryVerify(() => Ui.exposed(control), 2000, "Moment View is reachable inside Structure Settings");
+        } else {
+            const at = control.mapToItem(app.contentItem, 0, 0);
+            group.x += 400 - at.x;
+            group.y += 180 - at.y;
+            SettingsProof.endAnimationClock();
+        }
         control.popup.enter = null;
         control.popup.exit = null;
-        mouseClick(control, control.width / 2, control.height - 8);
+        if (appearanceWindow) {
+            Ui.click(test, Probe, appearanceWindow, data.name);
+        } else {
+            mouseClick(control, control.width / 2, control.height - 8);
+        }
         tryCompare(control.popup, "opened", true, 2000, "ADR-0017/0070: pointer input opens the actual declared selector list: " + data.name);
         const index = control.options.indexOf(data.token), list = control.popup.contentItem;
         list.positionViewAtIndex(index, ListView.Contain);

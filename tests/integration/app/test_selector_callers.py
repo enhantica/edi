@@ -81,7 +81,11 @@ def test_declared_behavior_inventory_retains_every_imported_control():
             'momentView',
             ['through_atom', 'from_centre', 'from_surface'],
         ),
-        'minimizer.stopRule': ('MinimizerGroup', 'stopRule', ['chi_square_change', 'shift_su']),
+        'minimizer.stopRule': (
+            'MinimizerGroup',
+            'stopRule',
+            ['chi_square_change', 'shift_su', 'chi_square_change shift_su'],
+        ),
         'minimizer.momentsNearZero': (
             'MinimizerGroup',
             'momentsNearZero',

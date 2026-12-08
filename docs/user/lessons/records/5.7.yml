@@ -1,0 +1,233 @@
+id: '5.7'
+section: 5
+title: Fit by symmetry modes
+summary: Fit mode amplitudes instead of coordinates and moments, on four banks at once
+level: Advanced
+purpose:
+- refinement
+tags:
+  fittingMode:
+  - joint
+  sampleForm:
+  - powder
+  probe:
+  - neutron
+  beamMode:
+  - time-of-flight
+  structure:
+  - magnetic
+minutes: 25
+prerequisites:
+- '5.1'
+- '6.3'
+before: Fit a magnetic structure and fit several banks jointly (5.1, 6.3).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Read a structure described by symmetry modes of a parent group.
+- Fit magnetic and displacive mode amplitudes, and compare them with published values.
+start:
+  note: Use FullProf's Ho₂BaCuO₅ example on WISH at 1.5 K, four bank pairs, with FullProf's free parameters.
+  cases:
+  - case: pd-neut-tof_ho2bacuo5-wish
+    files:
+    - analysis/analysis.edi
+    - experiments/wish_2_9.edi
+    - experiments/wish_3_8.edi
+    - experiments/wish_4_7.edi
+    - experiments/wish_5_6.edi
+    - project.edi
+    - structures/Ho2BaCuO5.edi
+    - structures/Ho2O3.edi
+steps:
+- id: step-01
+  action: Open the Ho₂BaCuO₅ example.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=pd-neut-tof_ho2bacuo5-wish
+  - reveal:examples.open.pd-neut-tof_ho2bacuo5-wish
+  - examples.open.pd-neut-tof_ho2bacuo5-wish
+  python: 'path = edi.download_data(''pd-neut-tof_ho2bacuo5-wish'', destination=''data'')
+
+    project = edi.Project.load(path)
+
+    print(project.structures.names)
+
+    print(project.experiments.names)'
+  cli: '# In a new empty folder, as in lesson 1.1.
+
+    python -m edi download-data pd-neut-tof_ho2bacuo5-wish -d downloads && mv downloads/*/pd-neut-tof_ho2bacuo5-wish hbco
+
+    ls hbco/structures hbco/experiments
+
+    '
+  callouts:
+  - title: Begin on the Project page
+    text: This lesson follows lessons 5.1 and 6.3. Click **Start** to begin on the Project page.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Search the examples
+    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-tof_ho2bacuo5-wish**.
+    page: project
+    target: examples.search
+    check: examples-search:pd-neut-tof_ho2bacuo5-wish
+  - title: Open the Ho₂BaCuO₅ example
+    text: 'Click **Ho₂BaCuO₅ [P2₁''/c] / Ho₂O₃ [Ia-3] · WISH @ ISIS** to open it: two structures and four experiments,
+      one for each pair of WISH detector banks.'
+    page: project
+    target: examples.open.pd-neut-tof_ho2bacuo5-wish
+    check: example:pd-neut-tof_ho2bacuo5-wish
+  - title: Open the Structure page
+    text: Open the **Structure** page. It shows Ho2BaCuO5, the first structure.
+    page: project
+    target: appBar.tab.structure
+    check: page:structure
+  explain: 'The project holds two structures, Ho2BaCuO5 and the small impurity phase Ho2O3, and four experiments: wish_5_6,
+    wish_4_7, wish_3_8 and wish_2_9, one for each pair of detector banks.'
+- id: step-02
+  action: Inspect the magnetic symmetry modes.
+  interfaces:
+  - app
+  - python
+  - cli
+  app:
+  - sideBar.tab.basic
+  - reveal:group.iso_magneticmode
+  - expand:group.iso_magneticmode
+  python: project.display.structure('Ho2BaCuO5')
+  cli: '# The magnetic group, then the mode rows: number, name and amplitude in μB
+
+    grep _space_group_magn.name_BNS hbco/structures/Ho2BaCuO5.edi
+
+    awk ''/^_iso_magneticmode_value/ {on = 1; next} on && NF {print; next} on {exit}'' hbco/structures/Ho2BaCuO5.edi
+
+    '
+  callouts:
+  - title: Read the symmetry modes
+    text: '**Symmetry modes** lists the magnetic modes of the parent group Pnma, grouped by irrep: mY1 and mGM4-. Each mode''s
+      **Amplitude** is its size in μB. The moments of the sites follow from these amplitudes.'
+    page: structure
+    target: symmetryModes.list
+    tab: basic
+  explain: 'The magnetic group is P2₁''/c (BNS). The moments are described by 18 magnetic modes of the parent group Pnma,
+    from the irreps mY1 and mGM4-. Each amplitude is a size in μB, and the moments of the sites follow from the amplitudes.
+    Mode 2, the second mY1 mode, starts at 14.21 μB.'
+- id: step-03
+  action: Inspect the displacive modes.
+  interfaces:
+  - app
+  - python
+  - cli
+  app:
+  - fold:group.iso_magneticmode
+  - reveal:group.iso_displacivemode
+  - expand:group.iso_displacivemode
+  python: project.display.parameters.free()
+  cli: '# The displacive mode rows: number, name and amplitude in Å
+
+    awk ''/^_iso_displacivemode_value/ {on = 1; next} on && NF {print; next} on {exit}'' hbco/structures/Ho2BaCuO5.edi
+
+    '
+  callouts:
+  - title: Read the displacive modes
+    text: '**Displacive modes** lists the displacive modes of Pnma. The atom coordinates follow from their amplitudes, so
+      the fit refines amplitudes instead of coordinates.'
+    page: structure
+    target: distortionModes.displacive.list
+    tab: basic
+  explain: 'The atom coordinates follow from 54 displacive mode amplitudes, in Å. The free set is FullProf''s: 248 free parameters,
+    with the mode amplitudes and, for each bank pair, the scales, extinction, special reflections, peak shape and background.
+    Four magnetic amplitudes stay at 0, as FullProf holds them.'
+- id: step-04
+  action: Run the joint fit.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'result = project.analysis.fit()
+
+    print(f"{len(result.values)} free parameters, reduced χ² {result.reduced_chi_square:.2f}")
+
+    # The results show in a notebook front end that renders HTML, such as JupyterLab or VS Code.
+
+    project.display.fit.results()'
+  cli: 'python -m edi fit hbco
+
+    grep -E "_fit_result.(reduced_chi_square|prof_wr_factor) " hbco/analysis/analysis.edi
+
+    '
+  callouts:
+  - title: Open the Analysis page
+    text: Open the **Analysis** page.
+    page: structure
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Run the fit
+    text: Press **Fit** in the status bar. The fit takes about one minute.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Read the fit results
+    expectChi2: 5.73
+    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 5.73. Then close the results
+      with **OK** in the dialog.
+    page: analysis
+    target: fit.results.list
+    check: results-closed
+  explain: The four patterns are fitted together with 248 free parameters. The fit starts at FullProf's values, so it ends
+    after 1 iteration with reduced χ² about 5.73 and Rwp about 3.16 %.
+- id: step-05
+  action: Compare a fitted amplitude with FullProf's.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: project.display.structure('Ho2BaCuO5')
+  cli: '# Mode 2: number, name and fitted amplitude with its s.u. in μB
+
+    awk ''/^_iso_magneticmode_value/ {on = 1; next} on && $1 == 2 {print; exit}'' hbco/structures/Ho2BaCuO5.edi
+
+    '
+  callouts:
+  - title: Show the Symmetry modes parameters
+    text: Choose **Symmetry modes** as the category filter above the **Parameters** table.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Symmetry modes
+    tab: basic
+  - title: Read the fitted amplitude of mode 2
+    text: 'The amplitude of mode 2 is about 14.23 μB. FullProf gives 14.21 μB with an s.u. of 0.85 μB in the same convention,
+      so the two agree. Next is lesson 6.1, Two phases in one pattern.'
+    page: analysis
+    target: parameters.value@iso_magneticmode.2.value
+    tab: basic
+  explain: 'Mode 2 is about 14.23 μB after the fit. FullProf''s value, converted to the same convention, is 14.21 μB with
+    an s.u. of 0.85 μB. Every refined magnetic amplitude stays within FullProf''s s.u. of FullProf''s value. The case''s PROVENANCE.md
+    lists all of them.'
+results:
+- 'The fit uses 13,426 points of four patterns and 248 free parameters. It ends after 1 iteration with reduced χ² about
+  5.73 and Rwp about 3.16 %.'
+- The amplitude of magnetic mode 2 is about 14.23 μB, against FullProf's 14.21 μB with an s.u. of 0.85 μB.
+- On the command line, `hbco/structures/Ho2BaCuO5.edi` holds the mode amplitudes; `hbco/analysis/analysis.edi` holds `_fit_result.reduced_chi_square`.
+- Whole numbers, such as numbers of parameters, points and rows, match exactly. Fitted values and fit statistics match within
+  1 in the last digit shown.
+data:
+- Catalogue project `pd-neut-tof_ho2bacuo5-wish` → `projects/pd-neut-tof_ho2bacuo5-wish.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- '[Case inputs and FullProf''s amplitudes](https://github.com/enhantica/edi/blob/main/docs/user/cli/pd-neut-tof_ho2bacuo5-wish/PROVENANCE.md)'
+next: '6.1'

@@ -294,8 +294,9 @@ QJsonObject saveContinuation(const QString& source, const QStringList& spec) {
         QList<QUrl> files;
         for (int index = 0; index < 2; ++index)
             files.append(QUrl::fromLocalFile(QDir(input.data).filePath(names[index])));
-        admitted = session.project()->loadDatasets(session.project()->currentExperiment(), files,
-                                                   true, false);
+        auto* project = session.project();
+        admitted = edi_app::wait_for_load_answered(
+            *project, project->loadDatasets(project->currentExperiment(), files, true, false));
         settle(session);
     } else
         need(false, "The save owner accident is explicitly enumerated");

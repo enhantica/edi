@@ -18,13 +18,14 @@ pytestmark = pytest.mark.skipif(sys.platform == 'win32', reason='requires POSIX 
 @pytest.fixture(params=['linux', 'darwin'])
 def build(request, tmp_path, monkeypatch):
     source, bundle = tmp_path / 'producer', tmp_path / 'bundle'
+    commit = 'a' * 40
     monkeypatch.setattr(artifact, 'sys', SimpleNamespace(platform=request.param))
     monkeypatch.setattr(artifact, 'ROOT', source)
     monkeypatch.setattr(artifact, 'ARTIFACT', bundle)
     monkeypatch.setattr(
         artifact,
         'identity',
-        lambda run, attempt: {'source': 'a' * 40, 'run': run, 'attempt': attempt},
+        lambda run, attempt: {'source': commit, 'run': run, 'attempt': attempt},
     )
     monkeypatch.setattr(artifact, 'fonts', tuple)
     runtime_files = {}
@@ -39,7 +40,10 @@ def build(request, tmp_path, monkeypatch):
     for name, mode in (files | runtime_files).items():
         path = source / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(name, encoding='utf-8')
+        content = name
+        if name == artifact.APP_HOST:
+            content += f'\nedi-build-commit:{commit}\n'
+        path.write_text(content, encoding='utf-8')
         path.chmod(mode)
     return source, bundle, runtime_files
 

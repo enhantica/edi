@@ -483,7 +483,7 @@ steps:
   - title: Compare the Co2 moment
     text: Read **My** for Co2. The fit gives 3.31(5) μB and the published value is 3.35(2) μB. At 2.5 K, the standard
       uncertainties of the measured intensities are estimated from higher-temperature data. The standard uncertainties
-      of the fitted moments depend on those estimates. Next is lesson 6.1, Two phases in one pattern.
+      of the fitted moments depend on those estimates. Next is lesson 5.7, Fit by symmetry modes.
     page: structure
     target: atomSiteMoment.my.1
     tab: basic
@@ -504,4 +504,4 @@ data:
 - '[Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json)'
 - '[Case inputs and estimated uncertainties](https://github.com/enhantica/edi/blob/main/docs/user/cli/sc-neut-cwl_cosio-heidi/PROVENANCE.md)'
 - '[Case regression pins](https://github.com/enhantica/edi/blob/main/docs/user/cli/sc-neut-cwl_cosio-heidi/expected.json)'
-next: '6.1'
+next: '5.7'

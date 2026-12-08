@@ -9,6 +9,7 @@ import OnboardingAcceptance 1.0
 import EdiOnlineHttpFixture 1.0
 import "UiInteraction.js" as Ui
 import "RenderedTable.js" as Render
+import "MeasuredLoad.js" as MeasuredLoad
 
 PopupContractSession {
     function workflowFile(name) { return Qt.resolvedUrl("../../fixtures/experiment_workflow/" + name); }
@@ -44,9 +45,13 @@ PopupContractSession {
     }
     function admitFirstObservations(project, file) {
         const experiment = project.currentExperiment;
-        project.askDataLoadOptions = false;
+        project.askDataLoadOptions = true;
         experiment.instrument.parameterNamed("setup_wavelength").value = 1.54;
-        verify(project.loadDataInto(experiment, file), "The new row accepts its first measurement request");
+        const options = experiment.sampleFormToken === "powder"
+            ? {uncheck: ["excludedRegions", "background", "scale"]} : {};
+        MeasuredLoad.run(this, app, project, () =>
+            verify(project.loadDataInto(experiment, file),
+                   "The new row accepts its first measurement request"), options);
         tryVerify(() => !experiment.calculationOnly && !project.loadingData, 5000,
                   "The first measurements publish before inspecting the measured row");
     }

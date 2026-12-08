@@ -6,6 +6,7 @@ import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import "UiInteraction.js" as Ui
+import "MeasuredLoad.js" as MeasuredLoad
 
 TestCase {
     id: test
@@ -96,7 +97,8 @@ TestCase {
         if (data.measured) {
             const folder = String(SettingsProof.emptyDirectory());
             verify(SettingsProof.write(folder, "filter.xye", "10 100 10\n20 120 11\n30 140 12\n40 110 10\n"), "The measured-data witness writes independently specified points");
-            verify(project.loadDataInto(project.currentExperiment, folder + "/filter.xye"), "The same experiment loads actual measured data for the enabled control");
+            MeasuredLoad.run(this, appWindow, project, () =>
+                verify(project.loadDataInto(project.currentExperiment, folder + "/filter.xye"), "The same experiment loads actual measured data for the enabled control"));
         }
         tryVerify(() => !project.calculating && Probe.rows(project.currentExperiment.pattern).some(row => Number.isFinite(row.intensityCalc)), 15000, "The real project has a calculated pattern before entering Analysis");
         Ui.click(test, Probe, appWindow, "appBar.tab.analysis");

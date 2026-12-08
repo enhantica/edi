@@ -1,0 +1,99 @@
+COMM  LaMnO3 (Pnma) 3t2-RT  (Crushed single X-tal, Diam=4 mm, H=10mm)
+! Current global Chi2 (Bragg contrib.) =      2.173    
+! Files => DAT-file: lamn_3t2.dat,  PCR-file: LMO_Modes_Pnma
+!Job Npr Nph Nba Nex Nsc Nor Dum Iwg Ilo Ias Res Ste Nre Cry Uni Cor Opt Aut
+1 5 1 0 2 0 0 0 1 0 1 0 0 0 0 0 0 0 0
+!
+!Ipr Ppl Ioc Mat Pcr Ls1 Ls2 Ls3 NLI Prf Ins Rpa Sym Hkl Fou Sho Ana
+0 0 1 0 0 0 4 0 0 3 6 -1 1 0 4 0 1
+!
+! Lambda1  Lambda2    Ratio    Bkpos    Wdt    Cthm     muR   AsyLim   Rpolarz  2nd-muR -> Patt# 1
+ 1.227200 1.227200  0.00000   50.000 10.0000  0.0000  0.0000   35.00    0.0000  0.0000
+!
+!NCY  Eps  R_at  R_an  R_pr  R_gl     Thmin       Step       Thmax    PSD    Sent0
+20 0.10 1.00 1.00 1.00 1.00 0.0000 0.050000 125.4500 0.000 0.000
+!
+! Excluded regions (LowT  HighT) for Pattern#  1
+       -1.00       11.00
+      125.00      180.00
+! 
+!
+       7    !Number of refined parameters
+!
+!  Zero    Code    SyCos    Code   SySin    Code  Lambda     Code MORE ->Patt# 1
+0.00027 0 0.00000 0.0 0.00000 0.0 0.000000 0.00 0
+!   Background coefficients/codes  for Pattern#  1  (Polynomial of 6th degree)
+      20.211      -4.797      16.904     -12.427       1.968       0.972
+0 0 0 0 0 0
+!-------------------------------------------------------------------------------
+!  Data for PHASE number:   1  ==> Current R_Bragg for Pattern#  1:   4.7592
+!-------------------------------------------------------------------------------
+LaMnO3                         FIX xyz
+!
+!Nat Dis Ang Pr1 Pr2 Pr3 Jbt Irf Isy Str Furth       ATZ    Nvk Npr More
+   4   0   0 0.0 0.0 1.0   6   0   0   0   7        967.367   0   5   1
+!
+!Jvi Jdi Hel Sol Mom Ter  Brind   RMua    RMub    RMuc   Jtyp  Nsp_Ref Ph_Shift N_Domains
+   0   3   0   0   0   0  1.0000  0.0000  0.0000  0.0000    1      2      0      0
+!
+! Max_dst(dist) (angles)  Bond-Valence Calc.
+      3.5000      2.5000        BVS
+!  N_cations   N_anions     Tolerance(%) / Name or cations/ and Anions
+       2           1                0.00
+LA+3 MN+3
+O-2 
+!
+!
+P n m a                  <--Space group symbol
+!Atom   Typ       X        Y        Z     Biso       Occ     In Fin N_t Spc /Codes
+La     LA      0.50000  0.25000  0.00000  0.35051   0.50000   0   0   0    1  # color yellow    conn Mn O 0.0 2.2
+0 0 0 0 0
+Mn     MN      0.00000  0.00000  0.00000  0.21228   0.50000   0   0   0    2  # color green   poly Mn
+0 0 0 0 0
+O1     O       0.25000  0.00000  0.75000  0.43966   1.00000   0   0   0    3  # color cyan
+0 0 0 0 0
+O2     O       0.50000  0.75000  0.50000  0.50236   0.50000   0   0   0    3  # color cyan
+0 0 0 0 0
+! Polarisation Vectors of Symmetry Modes for each atom 
+V_MODES   12
+! Nm  Atm     Irrep               Vx        Vy        Vz         Coeff
+   1  O1      R4+             0.000000  0.031721  0.000000    1.000000
+   1  O2      R4+             0.000000  0.000000  0.063442    1.000000
+   2  La      R5+             0.000000  0.000000 -0.089721    1.000000
+   3  O1      R5+             0.000000 -0.031721  0.000000    1.000000
+   3  O2      R5+             0.000000  0.000000  0.063442    1.000000
+   4  La      X5+            -0.089721  0.000000  0.000000    1.000000
+   5  O1      X5+             0.000000  0.000000  0.000000    1.000000
+   5  O2      X5+            -0.089721  0.000000  0.000000    1.000000
+   6  O1      M2+            -0.044860  0.000000  0.044860    1.000000
+   6  O2      M2+             0.000000  0.000000  0.000000    1.000000
+   7  O1      M3+            -0.044860  0.000000 -0.044860    1.000000
+   7  O2      M3+             0.000000  0.000000  0.000000    1.000000
+! Amplitudes of Symmetry Modes  
+A_MODES    7        7
+Q1_R4+ -0.95174400 11.0
+Q2_R5+ -0.06917600 21.0
+Q3_R5+ 0.01453920 31.0
+Q4_X5+ -0.43686560 41.0
+Q5_X5+ -0.11192720 51.0
+Q6_M2+ 0.28451920 61.0
+Q7_M3+ 0.72100960 71.0
+!-------> Profile Parameters for Pattern #   1  ----> Phase #   1
+!  Scale          Shape1      Bov      Str1      Str2      Str3   Strain-Model
+ 0.8691827E-01   0.00000   0.00000   0.00000   0.00000   0.00000       0
+0 0 0 0 0 0
+!       U         V          W           X          Y        GauSiz   LorSiz Size-Model
+   0.176022  -0.197812   0.091459   0.000000   0.030038   0.000000   0.000000    0
+0 0 0 0 0 0 0
+!     a          b         c        alpha      beta       gamma      #Cell Info
+   5.747126   7.692561   5.536480  90.000000  90.000000  90.000000   #box -0.29 1.29  -0.31 1.31 -0.25 1.25
+0 0 0 0 0 0
+!  Pref1    Pref2      Asy1     Asy2     Asy3     Asy4      S_L      D_L
+  0.00000  0.00000  0.00000  0.00000  0.00000  0.00000  0.00000  0.00000
+0 0 0 0 0 0 0 0
+! Special reflections: 
+!  h   k   l  nvk       D-HG^2  Cod_D-HG^2      D-HL      Cod_D-HL      Shift    Cod_Shift    Del_U/sig1      Code     Del_Y/gam2     Code
+2 2 0 0 -0.12926E-01 0 0.03835 0 0.00000 0 0.00000 0 0.00000 0
+0 2 2 0 0.28074E-03 0 -0.00585 0 0.00000 0 0.00000 0 0.00000 0
+!  2Th1/TOF1    2Th2/TOF2  Pattern to plot
+      11.000     125.000       1

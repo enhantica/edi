@@ -15,7 +15,7 @@ AppDialog {
     id: dialog
     objectName: "chart.findK.addedDialog"
 
-    // One entry per added structure, in the order of its groups: {name, symbol}.
+    // One entry per added structure, in the order of its groups: {name, symbol, fullOrder}.
     property var entries: []
     signal openStructure
 
@@ -46,12 +46,21 @@ AppDialog {
         Repeater {
             model: dialog.entries
             delegate: EaElements.Label {
+                id: structureLabel
                 required property var modelData
                 required property int index
                 width: column.width
                 elide: Text.ElideRight
                 objectName: `chart.findK.added.${index}`
                 text: `${modelData.name} · ${modelData.symbol}`
+                // Chosen order only was asked, but this group is not the isotropy subgroup of an order parameter.
+                HoverHandler {
+                    id: hover
+                }
+                EaElements.ToolTip {
+                    text: qsTr("full order: this group has no order parameter to keep, so every mode is kept")
+                    requested: hover.hovered && structureLabel.modelData.fullOrder
+                }
             }
         }
     }

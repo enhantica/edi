@@ -135,6 +135,7 @@ nav:
       - Atomic displacement: application/structure/atomic-displacement.md
       - Magnetic space group: application/structure/magnetic-space-group.md
       - Propagation vectors: application/structure/propagation-vectors.md
+      - Symmetry modes: application/structure/symmetry-modes.md
       - Magnetic moments: application/structure/magnetic-moments.md
       - Scattering lengths: application/structure/scattering-lengths.md
       - Magnetic form factors: application/structure/magnetic-form-factors.md

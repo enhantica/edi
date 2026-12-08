@@ -51,6 +51,12 @@ without computing any of them itself.
   that depends on it shows an undefined s.u., and a missing correlation withholds the s.u. it would need rather than
   falling back to uncorrelated propagation. A component no fitted parameter moves contributes nothing; a component
   tied by symmetry or set by a constraint takes its s.u. from the parameters it follows, whatever its free flag says.
+  An edit that changes the inputs to an admitted magnetic mode basis checks the completed candidate
+  before writing values or relations. Cell, site and moment inputs include changes propagated from
+  other structures or experiments. A new basis is checked on import, and Undo checks the state it
+  would restore. The moment components have the physical range in [ADR-0010](0010-parameter-metadata-and-vocabulary.md).
+  Fit and changes to the uncertainty rule also check that the affected basis reopens after the writer rounds its inputs.
+  An explicit conversion to Crystal removes the magnetic basis. Save refuses a project that would lose a typed basis.
 - **Form factors.** The moments table chooses each site's ion, shared by its atom type. The Magnetic form factors group
   on Extra has one row per magnetic atom type: the type and its ion, read only; the
   approximation, ⟨j0⟩ alone, the dipole ⟨j0⟩ + C₂⟨j2⟩ or beyond the dipole up to ⟨j6⟩; and the coefficients it uses,
@@ -142,11 +148,24 @@ without computing any of them itself.
   moments derived, grey and read-only, and the 3D view follows them. Fitting by amplitude is a later task. A structure
   built from the magnetic dialog carries crysta's canonical basis; an imported ISODISTORT file keeps its own when
   crysta's checks accept it.
+- **Mode-based structures.** The Structures table's Type reads Mode-based for a structure whose file holds a
+  displacive, occupancy or strain mode family, whose amplitudes crysta fits; every other structure reads Atom-based.
+  The basis stays in the structure's `_iso_` text and each mode's amplitude is a parameter row (`iso_<type>mode`, by
+  mode number), listed, edited and freed in the Parameters table like any other. Every calculation, fit and save
+  takes the values the amplitudes give; the structure's own coordinates, occupancies and cell follow them after an
+  edit in the mode group and after a fit, with the family text rewritten to match, so the two never disagree when
+  the file is read back. Main shows one group per mode type: a row per mode (label, the sites it moves, amplitude,
+  Free) under a row of species that frees or fixes every mode moving one species (the type x species grid; strain's
+  one column is the cell). A structure with a parent record also shows Mode types, which turns each type Mode-based
+  by decomposing the structure (ISODISTORT's method 4) from that record's undistorted positions and averaged cell or
+  from another structure in the parent's cell and group, and back to Atom-based; neither changes the values.
 - **Find k from data.** Beside the k list, Find k from data offers each powder experiment linking the parent whose
   kept fit still matches its inputs (recorded when a fit is kept, compared again before a row is chosen; Calculate
   records nothing). It lists the peaks the fit leaves unexplained, ticked by default, and ranks propagation vectors
   for the ticked ones by crysta's search. Only a buildable row can be chosen; it sets k. A row that needs more than
   24 parent cells, is underdetermined or incommensurate at this resolution says so.
+  On the experiment pattern, **Find k** applies the last pending plot tap before taking its search snapshot.
+  A double-click on the plot still resets the view.
 - **Find k at the command line.** `magnetic peaks` and `magnetic find-k` use the named powder
   bank. The forward calculation uses that bank and its linked phases, after applying any declared
   relations that supply their values. If the bank cannot calculate, measured peak marks still work

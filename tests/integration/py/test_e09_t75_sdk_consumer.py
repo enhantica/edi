@@ -386,28 +386,69 @@ def test_d2_pin_is_platform_complete_and_osx64_is_retired():
     call = producer.get('on', producer.get(True))['workflow_call']
     full_default = call['inputs']['linux-only']['default']
     assert full_default is False, 'Shared SDK callers default to the full platform set'
+    assert call['inputs']['skip-macos']['type'] == 'boolean' and (
+        call['inputs']['skip-macos']['default'] is False
+    ), 'Shared SDK callers keep macOS unless the caller explicitly supplies an omission'
     build = producer['jobs']['build']
-    for linux_only, only, hits, expected in (
-        (True, '', {}, {'linux-64'}),
-        (False, 'osx-arm64', {}, {'osx-arm64'}),
-        (False, 'win-64', {}, {'win-64'}),
-        (False, '', {}, {'linux-64', 'osx-arm64', 'win-64'}),
-        (False, '', {'steps.osx-arm64.outputs.cache-hit': 'true'}, {'linux-64', 'win-64'}),
-        (True, '', {'steps.linux-64.outputs.cache-hit': 'true'}, set()),
+    for linux_only, skip_macos, only, hits, expected in (
+        (True, False, '', {}, {'linux-64'}),
+        (True, False, 'linux-64', {}, {'linux-64'}),
+        (False, False, 'osx-arm64', {}, {'osx-arm64'}),
+        (False, False, 'win-64', {}, {'win-64'}),
+        (False, False, '', {}, {'linux-64', 'osx-arm64', 'win-64'}),
+        (False, True, '', {}, {'linux-64', 'win-64'}),
+        (False, True, 'win-64', {}, {'win-64'}),
+        (True, True, '', {}, {'linux-64'}),
+        (
+            False,
+            False,
+            '',
+            {'steps.osx-arm64.outputs.cache-hit': 'true'},
+            {'linux-64', 'osx-arm64', 'win-64'},
+        ),
+        (True, False, '', {'steps.linux-64.outputs.cache-hit': 'true'}, {'linux-64'}),
     ):
         matrix = resolve_runner_matrix(
             build,
             None,
             resolver=producer['jobs']['resolve'],
-            bindings={'inputs.linux-only': linux_only, 'inputs.only': only, **hits},
+            bindings={
+                'inputs.linux-only': linux_only,
+                'inputs.skip-macos': skip_macos,
+                'inputs.only': only,
+                **hits,
+            },
         )
         assert {leg['platform'] for leg in matrix['strategy']['matrix']['include']} == expected, (
             'The single source pin produces exactly the SDKs required by each route'
         )
         rows = matrix['strategy']['matrix']['include']
-        assert active(
-            build, 'push', bindings={'needs.resolve.outputs.build': json.dumps(rows)}
-        ) == bool(expected), 'The SDK build job runs only when a platform needs building'
+        assert len(rows) == len(expected), 'Each requested platform gets exactly one SDK job'
+        assert active(build, 'push', bindings={'needs.resolve.outputs.build': json.dumps(rows)}), (
+            'Each requested SDK job runs even when that platform has a cached archive'
+        )
+    for linux_only, skip_macos, only in (
+        (True, False, 'osx-arm64'),
+        (False, False, 'osx-64'),
+        (False, True, 'osx-arm64'),
+    ):
+        with pytest.raises(subprocess.CalledProcessError, match='non-zero exit status') as refused:
+            resolve_runner_matrix(
+                build,
+                None,
+                resolver=producer['jobs']['resolve'],
+                bindings={
+                    'inputs.linux-only': linux_only,
+                    'inputs.skip-macos': skip_macos,
+                    'inputs.only': only,
+                },
+            )
+        assert b'No requested SDK platform' in refused.value.stderr, (
+            'Conflicting or retired platform requests must refuse even before cache qualification'
+        )
+    assert not active(build, 'push', bindings={'needs.resolve.outputs.build': '[]'}), (
+        'An empty matrix cannot start an SDK job'
+    )
     for target in doc.get('target', {}).values():
         assert not {'CRYSTA_SDK_TAG', 'CRYSTA_SDK_SHA256'} & set(
             target.get('activation', {}).get('env', {})
@@ -436,30 +477,20 @@ def test_d3_update_token_and_trigger_are_distinct_from_the_readonly_app():
         if step.get('uses') == './.github/actions/crysta-source'
     ]
     assert [(name, step['with']['sha']) for name, step in source_calls] == [
-        ('resolve', '${{ steps.pin.outputs.sha }}'),
         ('build', '${{ needs.resolve.outputs.sha }}'),
-    ], 'Cache hits and fresh builds both use the same immutable source resolution'
-    for outcomes in (
-        {},
-        *({(sdk, 'cache-hit'): 'true'} for sdk in ('linux-64', 'osx-arm64', 'win-64')),
-    ):
-        assert active(
-            source_calls[0][1],
-            'push',
-            outputs={
-                (sdk, 'cache-hit'): outcomes.get((sdk, 'cache-hit'), '')
-                for sdk in ('linux-64', 'osx-arm64', 'win-64')
-            },
-        ) == bool(outcomes), 'Cache resolution reads source only when a platform has a hit'
+    ], 'Each requested platform reads only the source pin published by the resolver'
+    source = source_calls[0][1]
+    for available in ('true', 'false'):
+        assert active(source, 'push', outputs={('have', 'sdk'): available}), (
+            'Both verified archives and cold builds check the exact source pin'
+        )
     tokens = [
         step
         for job in doc['jobs'].values()
         for step in local_action_steps(job.get('steps', []), ROOT)
         if step.get('uses', '').startswith('actions/create-github-app-token@')
     ]
-    assert len(tokens) == 2 and tokens[0]['with'] == tokens[1]['with'], (
-        'Both source paths use the same repository-scoped read token'
-    )
+    assert len(tokens) == 1, 'Only the requested platform job reaches the source token'
     token = tokens[0]['with']
     assert token['repositories'] == 'crysta', 'The SDK token may read only the engine repository'
     assert token['owner'] == 'enhantica', (

@@ -131,16 +131,25 @@ TestCase {
         verify(Session.createProject("Failure witness", ""), "ADR-0062: unreadable-file checks use a fresh real project");
         const project = Session.project;
         const url = Probe.repoUrl("tests/fixtures/stability_inputs/" + data.file);
-        let accepted;
-        if (data.tag === "structure")
-            accepted = project.loadStructure(url);
-        else if (data.tag === "experiment")
-            accepted = project.loadExperiments([url]);
-        else {
+        if (data.tag === "data") {
             verify(project.createExperiment(), "ADR-0062: unreadable data is loaded into a real experiment");
-            accepted = project.loadData(0, url);
+            const settlements = [];
+            const recordSettlement = (load, loaded) => settlements.push([load, loaded]);
+            project.dataLoadSettled.connect(recordSettlement);
+            try {
+                verify(project.loadData(0, url), "ADR-0110: the measured data read starts");
+                const load = project.startedDataLoad();
+                verify(load > 0, "ADR-0110: the read has a positive operation ID");
+                tryVerify(() => settlements.length > 0, 10000, "ADR-0110: the measured data read settles");
+                compare(settlements, [[load, false]], "ADR-0110: the started read settles as a refusal");
+                verify(project.lastError.includes("holds no data rows"), "ADR-0062: the measured data refusal identifies the missing rows");
+            } finally {
+                project.dataLoadSettled.disconnect(recordSettlement);
+            }
+        } else {
+            const accepted = data.tag === "structure" ? project.loadStructure(url) : project.loadExperiments([url]);
+            verify(!accepted, "ADR-0062: the independent malformed input must be refused");
         }
-        verify(!accepted, "ADR-0062: the independent malformed input must be refused");
         const message = project.lastError || Session.lastError;
         verify(message.length > 0 && /line|item|row|_atom_site|NOT_A_NUMBER/i.test(message), "ADR-0062: an unreadable file identifies a line, row or item");
         checkSendAndOk(message, data.file);
@@ -162,7 +171,7 @@ TestCase {
         const home = named("home.survey");
         tryVerify(() => Ui.rendered(home), 1000, "ADR-0063: Home exposes its permanent survey action");
         verify(home.enabled && home.text === "Take the user survey", "2026-11-17 Home ruling: the survey retains its approved Home label");
-        verify(/^(external-link(?:-alt)?|arrow-up-right-from-square|square-arrow-up-right|up-right-from-square)$/.test(home.fontIcon), "2026-11-17 Home ruling: the survey carries the external-link icon");
+        compare(home.fontIcon, "ed:external-link", "2026-11-17 Home ruling: the survey carries the Motif external-link icon");
         compare(home.ToolTip.text, "About 10–15 minutes", "2026-11-17 Home ruling: the survey names its duration in the tooltip");
         const column = named("home.contact");
         const links = Probe.objectsWithProperty(column, "text").filter(item => typeof item.clicked === "function" && Ui.rendered(item)).sort((left, right) => left.mapToItem(app.contentItem, 0, 0).y - right.mapToItem(app.contentItem, 0, 0).y);
@@ -174,7 +183,7 @@ TestCase {
     function test_e_user_can_open_likes_from_home_despite_timing() {
         AppState.open(AppState.Page.Home);
         const trigger = textControl("Enjoying EasyDiffraction?");
-        compare(trigger.fontIcon, "heart", "2026-11-17 Home ruling: the on-demand likes action uses a heart icon");
+        compare(trigger.fontIcon, "ed:enjoying-easydiffraction", "2026-11-17 Home ruling: the on-demand likes action uses the Motif likes icon");
         const bar = named("likes.bar");
         const stores = Probe.objectsWithProperty(bar, "category").filter(item => item.category === "Likes");
         compare(stores.length, 1, "ADR-0063: on-demand likes is exercised against the real persisted timing settings");

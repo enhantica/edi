@@ -239,6 +239,7 @@ Item {
             let before;
             if (data.trigger === "queued") {
                 const prior = requestWork(target);
+                // Exercise the new plot inputs and deactivate the page in the same GUI turn.
                 editBackgrounds("right");
                 verify(isPolishScheduled(item), "Actual changed data has queued this shown scan layer's polish before deactivation");
                 compare(item.traceBuildCount, prior.traces, "The queued redraw has not consumed its new data before the page is deactivated");

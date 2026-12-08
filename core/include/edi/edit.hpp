@@ -587,6 +587,13 @@ class Edit {
                 }
                 resolved.emplace_back(found->second, free);
             }
+            check_relation_change(project, [&](Project& candidate) {
+                for (const NamedSlot& slot : named_slots(candidate)) {
+                    const auto found = std::ranges::find(flags, slot.unique_name, &std::pair<std::string, bool>::first);
+                    if (found == flags.end()) continue;
+                    for (Parameter* member : shared_group(candidate, *slot.parameter)) member->free = found->second;
+                }
+            });
             for (const auto& [parameter, free] : resolved) {
                 for (Parameter* member : shared_group(project, *parameter)) member->free = free;
             }
@@ -682,6 +689,7 @@ class Edit {
                 Parameter checked = *sources[i].parameter;
                 assign_value(checked, checked.value.get());
             }
+            detail::check_mode_amplitude_edit(project, *source);
             for (std::size_t i = 0; i < targets.size(); ++i) {
                 Parameter& to = *targets[i].parameter;
                 const Parameter& from = *sources[i].parameter;
@@ -762,6 +770,17 @@ class Edit {
     static Edit project_name(Project& project, std::string name) {
         return Edit([&project, name = std::move(name)] { project.metadata.name = validated_project_name(name); });
     }
+    static Edit standard_uncertainty_rule(Project& project, std::string rule) {
+        return Edit([&project, rule = std::move(rule)] {
+            if (rule == project.su_rule) return;
+            if (detail::has_magnetic_mode_families(project)) {
+                Project candidate = project;
+                candidate.su_rule = rule;
+                detail::check_mode_amplitude_edit(project, candidate);
+            }
+            project.su_rule = rule;
+        });
+    }
     // Both construction times at once (the demo's pinned timestamps): two assignments that cannot fail.
     static Edit timestamps(Project& project, std::string time) {
         return Edit([&project, time = std::move(time)] {
@@ -781,11 +800,14 @@ class Edit {
     // undeclared again (its default applies), the state an Undo gives back to a project that never declared one.
     static Edit fitting_mode(Project& project, std::string mode) {
         return Edit([&project, mode = std::move(mode)] {
-            if (mode.empty()) project.fitting_mode.clear();
-            else set_fitting_mode(project, mode);
-            // The stored groups are admitted again for the mode sharing now takes effect in (ADR-0116): a group no
-            // longer whole is dropped, and each takes its listed copy's value and one free flag.
-            (void)settle_parametric_shared(project);
+            const auto change = [&](Project& target) {
+                if (mode.empty()) target.fitting_mode.clear();
+                else set_fitting_mode(target, mode);
+                // Stored groups take effect in the new mode (ADR-0116).
+                (void)settle_parametric_shared(target);
+            };
+            check_relation_change(project, change);
+            change(project);
         });
     }
     // A Sequential scan's parallel fits (1: the chain); it changes the results, so it is saved and undone as a setting.
@@ -861,7 +883,16 @@ class Edit {
     }
     // ADR-0116: a shared group's free flag and value, set on every member in one edit.
     static Edit group_free(Project& project, Parameter& parameter, bool free) {
-        return Edit([&project, &parameter, free] { (void)set_group_free(project, parameter, free); });
+        return Edit([&project, &parameter, free] {
+            check_relation_change(project, [&](Project& candidate) {
+                const auto live = named_slots(project);
+                const auto found = std::ranges::find(live, &parameter, &NamedSlot::parameter);
+                if (found == live.end()) throw std::invalid_argument("The edited parameter is not in this project");
+                const auto copied = named_slots(candidate);
+                (void)set_group_free(candidate, *copied.at(static_cast<std::size_t>(found - live.begin())).parameter, free);
+            });
+            (void)set_group_free(project, parameter, free);
+        });
     }
     static Edit group_value(Project& project, Parameter& parameter, double value) {
         return Edit([&project, &parameter, value] { set_group_value(project, parameter, value); });
@@ -1029,6 +1060,35 @@ class Edit {
     static Edit structure_magnetic(Structure& structure, bool magnetic) {
         return Edit([&structure, magnetic] { set_structure_magnetic(structure, magnetic); });
     }
+    // A Mode-based structure's amplitude: the values follow it (follow_mode_amplitudes).
+    static Edit mode_amplitude(Structure& structure, ModeAmplitude& row, double value) {
+        return Edit([&structure, &row, value] {
+            const double before = row.value.value.get();
+            row.value.value = value;
+            try {
+                (void)follow_mode_amplitudes(structure);
+            } catch (const std::exception&) {
+                // A refused amplitude leaves the structure as it was, and the refusal is the edit's.
+                row.value.value = before;
+                try {
+                    (void)follow_mode_amplitudes(structure);
+                } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) the value it had was the structure's
+                }
+                throw;
+            }
+        });
+    }
+    // Atom-based to Mode-based for one mode type, optionally decomposed from a parent (convert_to_mode_based), or
+    // back (convert_to_atom_based).
+    static Edit mode_based(Structure& structure, std::string type, bool mode_based, const Structure* parent) {
+        return Edit([&structure, type = std::move(type), mode_based, parent] {
+            if (mode_based) {
+                convert_to_mode_based(structure, type, parent);
+            } else {
+                convert_to_atom_based(structure, type);
+            }
+        });
+    }
     // The transform to the BNS standard (set_magnetic_setting).
     static Edit magnetic_setting(Structure& structure, std::string transform) {
         return Edit([&structure, transform = std::move(transform)] { set_magnetic_setting(structure, transform); });
@@ -1041,23 +1101,30 @@ class Edit {
     // components zero; unmarking removes the row.
     // A site's element (set_site_type): its moment and the magnetic form factors follow it.
     static Edit site_type(Structure& structure, AtomSite& site, std::string type_symbol) {
-        return Edit([&structure, &site, type_symbol = std::move(type_symbol)] { set_site_type(structure, site, type_symbol); });
+        return Edit([&structure, &site, type_symbol = std::move(type_symbol)] {
+            check_structure_change(structure, [&](Structure& candidate) {
+                set_site_type(candidate, candidate_site(candidate, site), type_symbol);
+            });
+            set_site_type(structure, site, type_symbol);
+        });
     }
     static Edit moment_site(Structure& structure, const AtomSite& site, bool magnetic) {
         return Edit([&structure, &site, magnetic] {
-            std::optional<std::size_t> found;
-            for (std::size_t row = 0; row < structure.atom_site_moment.size(); ++row) {
-                if (structure.atom_site_moment[row]->id.value() == site.id.value()) {
-                    found = row;
+            const auto update = [&](Structure& target) {
+                auto& moments = target.atom_site_moment;
+                const auto found = std::ranges::find_if(moments, [&](const auto& row) {
+                    return row->id.value() == site.id.value();
+                });
+                if (magnetic && found == moments.end()) {
+                    AtomSiteMoment moment;
+                    moment.id = site.id.value();
+                    moments.push_back(moment);
+                } else if (!magnetic && found != moments.end()) {
+                    moments.erase_at(static_cast<std::size_t>(found - moments.begin()));
                 }
-            }
-            if (magnetic && !found) {
-                AtomSiteMoment moment;
-                moment.id = site.id.value();
-                structure.atom_site_moment.push_back(moment);
-            } else if (!magnetic && found) {
-                structure.atom_site_moment.erase_at(*found);
-            }
+            };
+            check_structure_change(structure, update);
+            update(structure);
         });
     }
     // The magnetic ion of an atom type, whose form factor its moments take; empty: the type's default ion. The
@@ -1130,6 +1197,9 @@ class Edit {
     static Edit rename_atom_site(Structure& structure, AtomSite& site, std::string id) {
         return Edit([&structure, &site, id = std::move(id)] {
             require_model_owner<AtomSite>(site.id, "the atom site");
+            check_structure_change(structure, [&](Structure& candidate) {
+                edi::rename_atom_site(candidate, candidate_site(candidate, site), id);
+            });
             edi::rename_atom_site(structure, site, id);
         });
     }
@@ -1155,15 +1225,45 @@ class Edit {
     }
     // An alias's or a constraint's id, which keys it in the project's collection.
     static Edit rename_alias(ParameterAlias& alias, std::string id) {
+        if (const auto* owner = alias.id.owner(); owner != nullptr && owner->host() != nullptr) {
+            return change_relation_row(*owner->host(), &Project::aliases, alias,
+                                       [id = std::move(id)](ParameterAlias& row) { row.id = id; });
+        }
         return Edit([&alias, id = std::move(id)] {
             require_model_owner<ParameterAlias>(alias.id, "the alias");
             alias.id = id;
         });
     }
+    static Edit alias_parameter(Project& project, ParameterAlias& alias, std::string name) {
+        return change_relation_row(project, &Project::aliases, alias,
+                                   [name = std::move(name)](ParameterAlias& row) { row.parameter_unique_name = name; });
+    }
     static Edit rename_constraint(ParameterConstraint& constraint, std::string id) {
+        if (const auto* owner = constraint.id.owner(); owner != nullptr && owner->host() != nullptr) {
+            return change_relation_row(*owner->host(), &Project::constraints, constraint,
+                                       [id = std::move(id)](ParameterConstraint& row) { row.id = id; });
+        }
         return Edit([&constraint, id = std::move(id)] {
             require_model_owner<ParameterConstraint>(constraint.id, "the constraint");
             constraint.id = id;
+        });
+    }
+    static Edit append_alias(Project& project, ParameterAlias alias) {
+        return Edit([&project, alias = std::make_shared<ParameterAlias>(alias)] {
+            check_relation_change(project, [&](Project& candidate) { candidate.aliases.push_back(*alias); });
+            project.aliases.push_back(*alias);
+        });
+    }
+    static Edit erase_alias(Project& project, std::size_t index) {
+        return Edit([&project, index] {
+            check_relation_change(project, [&](Project& candidate) { candidate.aliases.erase_at(index); });
+            project.aliases.erase_at(index);
+        });
+    }
+    static Edit erase_constraint(Project& project, std::size_t index) {
+        return Edit([&project, index] {
+            check_relation_change(project, [&](Project& candidate) { candidate.constraints.erase_at(index); });
+            project.constraints.erase_at(index);
         });
     }
     // A scan's extraction rules: a row added, removed or changed, its target and pattern checked first
@@ -1210,15 +1310,19 @@ class Edit {
     // ADR-0087's switches, each the alias and constraint rows it writes or removes (edi/sharing.hpp): "Phase ratios
     // shared" for `experiment`'s set, and "Same for all experiments" for the leader's parameter `path`.
     static Edit phase_ratios_shared(Project& project, std::string experiment, bool on) {
-        return Edit([&project, experiment = std::move(experiment), on] { share_phase_ratios(project, experiment, on); });
+        return Edit([&project, experiment = std::move(experiment), on] {
+            check_relation_change(project, [&](Project& candidate) { share_phase_ratios(candidate, experiment, on); });
+            share_phase_ratios(project, experiment, on);
+        });
     }
     static Edit same_for_all_experiments(Project& project, std::string experiment, std::string path, bool on) {
         return Edit([&project, experiment = std::move(experiment), path = std::move(path), on] {
-            if (on) {
-                share_across_experiments(project, experiment, path);
-            } else {
-                unshare_across_experiments(project, experiment, path);
-            }
+            const auto update = [&](Project& target) {
+                if (on) share_across_experiments(target, experiment, path);
+                else unshare_across_experiments(target, experiment, path);
+            };
+            check_relation_change(project, update);
+            update(project);
         });
     }
     static Edit rename_scattering_length(Structure& structure, std::string from, std::string to) {
@@ -1235,8 +1339,17 @@ class Edit {
     static Edit append(ItemVec<LineSegment>& rows, const LineSegment& row) { return appending(rows, row); }
     static Edit append(ItemVec<PrefOrient>& rows, const PrefOrient& row) { return appending(rows, row); }
     static Edit append(ItemVec<LinkedStructure>& rows, const LinkedStructure& row) { return appending(rows, row); }
-    static Edit append(ItemVec<ParameterAlias>& rows, const ParameterAlias& row) { return appending(rows, row); }
+    static Edit append(ItemVec<ParameterAlias>& rows, const ParameterAlias& row) {
+        if (Project* project = rows.host()) return append_alias(*project, row);
+        return appending(rows, row);
+    }
     static Edit append(ItemVec<ParameterConstraint>& rows, const ParameterConstraint& row) {
+        if (Project* project = rows.host()) {
+            return Edit([project, row = std::make_shared<ParameterConstraint>(row)] {
+                check_relation_change(*project, [&](Project& candidate) { candidate.constraints.push_back(*row); });
+                project->constraints.push_back(*row);
+            });
+        }
         return appending(rows, row);
     }
     // A site of a structure goes with its tensor row (erase_atom_site); any other row alone.
@@ -1264,10 +1377,12 @@ class Edit {
                     tensor->id = id;
                 }
             }
-            structure.atom_sites.push_back(site);
-            if (tensor) {
-                structure.atom_site_aniso.push_back(*tensor);
-            }
+            const auto append_site = [&](Structure& target) {
+                target.atom_sites.push_back(site);
+                if (tensor) target.atom_site_aniso.push_back(*tensor);
+            };
+            check_structure_change(structure, append_site);
+            append_site(structure);
         });
     }
     // An atom site and, when it is anisotropic, its tensor row: the row would otherwise name no site.
@@ -1289,21 +1404,27 @@ class Edit {
                     moment = row;
                 }
             }
-            structure.atom_sites.erase_at(index);
-            if (tensor) {
-                structure.atom_site_aniso.erase_at(*tensor);
-            }
-            if (moment) {
-                structure.atom_site_moment.erase_at(*moment);
-            }
+            const auto erase_site = [&](Structure& target) {
+                target.atom_sites.erase_at(index);
+                if (tensor) target.atom_site_aniso.erase_at(*tensor);
+                if (moment) target.atom_site_moment.erase_at(*moment);
+            };
+            check_structure_change(structure, erase_site);
+            erase_site(structure);
         });
     }
     static Edit erase(ItemVec<LineSegment>& rows, std::size_t index) { return erasing(rows, index); }
     static Edit erase(ItemVec<PolynomialTerm>& rows, std::size_t index) { return erasing(rows, index); }
     static Edit erase(ItemVec<PrefOrient>& rows, std::size_t index) { return erasing(rows, index); }
     static Edit erase(ItemVec<LinkedStructure>& rows, std::size_t index) { return erasing(rows, index); }
-    static Edit erase(ItemVec<ParameterAlias>& rows, std::size_t index) { return erasing(rows, index); }
-    static Edit erase(ItemVec<ParameterConstraint>& rows, std::size_t index) { return erasing(rows, index); }
+    static Edit erase(ItemVec<ParameterAlias>& rows, std::size_t index) {
+        if (Project* project = rows.host()) return erase_alias(*project, index);
+        return erasing(rows, index);
+    }
+    static Edit erase(ItemVec<ParameterConstraint>& rows, std::size_t index) {
+        if (Project* project = rows.host()) return erase_constraint(*project, index);
+        return erasing(rows, index);
+    }
     static Edit erase(ItemVec<Structure>& rows, std::size_t index) { return erasing(rows, index); }
     // A row-level removal cannot see the project's scan declaration: the app removes experiments through
     // erase_experiment, which keeps a scan's one template experiment.
@@ -1433,11 +1554,25 @@ class Edit {
     // one another (the owner, 2026-10-06). Assignments, which cannot fail; the structure's extracted rows then move
     // to their keys under the new group in the same step (rekey_extracted_intensities, which never refuses).
     static Edit space_group_setting(SpaceGroup& group, SpaceGroupSettingName setting, bool declare_number) {
-        return Edit([&group, setting = std::move(setting), declare_number] {
-            assign_space_group_setting(group, setting, declare_number);
-            if (group.holder.structure != nullptr) {
-                rekey_extracted_intensities(*group.holder.structure);
-            }
+        return space_group_change(group, [setting = std::move(setting), declare_number](SpaceGroup& next) {
+            assign_space_group_setting(next, setting, declare_number);
+        });
+    }
+    static Edit space_group_name(SpaceGroup& group, std::string name) {
+        return space_group_change(group, [name = std::move(name)](SpaceGroup& next) { next.name_h_m = name; });
+    }
+    static Edit space_group_code(SpaceGroup& group, std::string code) {
+        return space_group_change(group, [code = std::move(code)](SpaceGroup& next) { next.coord_system_code = code; });
+    }
+    static Edit space_group_number(SpaceGroup& group, std::optional<int> number) {
+        return space_group_change(group, [number](SpaceGroup& next) { next.it_number = number; });
+    }
+    static Edit wyckoff_letter(Structure& structure, AtomSite& site, std::string letter) {
+        return Edit([&structure, &site, letter = std::move(letter)] {
+            check_structure_change(structure, [&](Structure& candidate) {
+                candidate_site(candidate, site).wyckoff_letter = letter;
+            });
+            site.wyckoff_letter = letter;
         });
     }
     // A structure's declared scattering length: set (declaring it when it is new) or removed. The map is
@@ -1583,6 +1718,10 @@ class Edit {
                                                     broken.what());
                     }
                 }
+            }
+            if (detail::has_magnetic_mode_families(project) || detail::has_magnetic_mode_families(probe)) {
+                (void)apply_relations(probe);
+                detail::check_mode_amplitude_edit(project, probe);
             }
             place_magnetic_candidates(project, *prepared);
         });
@@ -1854,6 +1993,10 @@ class Edit {
         });
     }
     static void replace_into(Project& project, Project read) {
+        if (detail::has_magnetic_mode_families(project) || detail::has_magnetic_mode_families(read)) {
+            (void)apply_relations(read);
+            detail::check_mode_amplitude_edit(project, read);
+        }
         const std::vector<ItemVec<Structure>::Ptr> structures_before(project.structures.begin(),
                                                                     project.structures.end());
         const std::vector<ItemVec<BraggPdExperiment>::Ptr> experiments_before(project.experiments.begin(),
@@ -1965,6 +2108,37 @@ class Edit {
                 for (const auto& row : before->related->constraints) constraint_rows.push_back(std::make_shared<ParameterConstraint>(row));
                 constraints=ItemVec<ParameterConstraint>(std::move(constraint_rows));
                 fit_result=before->fit_result;
+            }
+            if (detail::has_magnetic_mode_families(project) ||
+                std::ranges::any_of(prepared_structures, [](const auto& structure) {
+                    return !structure->magnetic->kept_iso.empty();
+                })) {
+                Project candidate = project;
+                candidate.structures = prepared_structures;
+                for (std::size_t i = 0; i < experiments.size(); ++i) {
+                    const auto found = std::ranges::find_if(candidate.experiments, [&](const auto& row) {
+                        return row->name.value() == experiments[i]->name.value();
+                    });
+                    (*found)->linked_structures = links[i];
+                    (*found)->preferred_orientation = textures[i];
+                    (*found)->extracted_intensities = extracted[i];
+                }
+                if (before->related) {
+                    candidate.aliases = aliases;
+                    candidate.constraints = constraints;
+                    candidate.fit_result = *fit_result;
+                    for (const NamedSlot& slot : named_slots(candidate)) {
+                        const auto found = std::ranges::find(before->related->parameters, slot.unique_name,
+                                                            &RelationsUndo::ParameterState::unique_name);
+                        if (found == before->related->parameters.end()) continue;
+                        slot.parameter->value = found->value;
+                        slot.parameter->uncertainty = found->uncertainty;
+                        slot.parameter->free = found->free;
+                        slot.parameter->placeholder = found->placeholder;
+                    }
+                }
+                (void)apply_relations(candidate);
+                detail::check_mode_amplitude_edit(project, candidate);
             }
             // All owners, columns and target identities are prepared BEFORE the
             // first live replacement. ItemVec moves are its original noexcept
@@ -2317,15 +2491,29 @@ class Edit {
                 start_rows.push_back(std::move(row));
             }
             ItemVec<ParametricFitStart> prepared_starts(std::move(start_rows));
+            const auto restore = [](Parameter& parameter, const RelationsUndo::ParameterState& state) {
+                parameter.value = state.value;
+                parameter.uncertainty = state.uncertainty;
+                parameter.free = state.free;
+                parameter.placeholder = state.placeholder;
+            };
+            check_relation_change(project, [&](Project& candidate) {
+                candidate.aliases = prepared_aliases;
+                candidate.constraints = prepared_constraints;
+                candidate.sequential_fit.shared = prepared_shared;
+                candidate.sequential_fit.starts = prepared_starts;
+                for (const NamedSlot& slot : named_slots(candidate)) {
+                    const auto state = std::ranges::find(before.parameters, slot.unique_name,
+                                                         &RelationsUndo::ParameterState::unique_name);
+                    if (state != before.parameters.end()) restore(*slot.parameter, *state);
+                }
+            });
             project.aliases = std::move(prepared_aliases);
             project.constraints = std::move(prepared_constraints);
             project.sequential_fit.shared = std::move(prepared_shared);
             project.sequential_fit.starts = std::move(prepared_starts);
             for (const auto& [parameter, state] : targets) {
-                parameter->value = state->value;
-                parameter->uncertainty = state->uncertainty;
-                parameter->free = state->free;
-                parameter->placeholder = state->placeholder;
+                restore(*parameter, *state);
             }
         });
     }
@@ -2334,6 +2522,10 @@ class Edit {
     // constraint now sets a copy of is dropped from the live project too (Undo restores the rows with the relations).
     static void readmit_shared(Project& live, Project& candidate) {
         (void)settle_parametric_shared(candidate);
+        if (detail::has_magnetic_moments(live) || detail::has_magnetic_mode_families(live)) {
+            detail::complete_edit_relations(candidate);
+            detail::check_mode_amplitude_edit(live, candidate);
+        }
         std::set<std::string> kept;
         for (const auto& row : candidate.sequential_fit.shared) kept.insert(row->parameter_unique_name.value());
         for (std::size_t i = live.sequential_fit.shared.size(); i-- > 0;) {
@@ -2401,6 +2593,7 @@ class Edit {
         return Edit([&project] {
             Project restored = project;
             restore_fit_start(restored);
+            detail::check_mode_amplitude_edit(project, restored);
             if (!copy_parameter_states(project, restored)) {
                 throw std::logic_error("undo: the restored copy does not match the project");
             }
@@ -2469,6 +2662,7 @@ class Edit {
             constraints.emplace(std::move(constraint_rows));
             copy_fit_result(restored, *target);
         }
+        detail::check_mode_amplitude_edit(project, restored);
         if (!copy_parameter_states(project, restored)) {
             throw std::logic_error("undo: the restored copy does not match the project");
         }
@@ -2483,6 +2677,72 @@ class Edit {
         return target.has_value();
     }
     struct ResultOperation {};
+    static AtomSite& candidate_site(Structure& candidate, const AtomSite& site) {
+        const auto found = std::ranges::find_if(candidate.atom_sites, [&](const auto& row) {
+            return row->id.value() == site.id.value();
+        });
+        if (found == candidate.atom_sites.end()) throw std::invalid_argument("The atom site is no longer in this structure");
+        return **found;
+    }
+
+    template <typename Change>
+    static Edit space_group_change(SpaceGroup& group, Change change) {
+        return Edit([&group, change = std::move(change)] {
+            Structure* structure = group.holder.structure;
+            const auto complete = [](Structure& target) {
+                if (!target.magnetic->space_group_declared) {
+                    target.magnetic.modify([](MagneticDescription& magnetic) { magnetic.space_group_declared = true; });
+                }
+                complete_atom_site_moments(target);
+            };
+            const bool magnetic = structure != nullptr && !structure->magnetic->operations.empty();
+            if (magnetic) {
+                Structure candidate = *structure;
+                change(candidate.space_group);
+                complete(candidate);
+                detail::check_structure_mode_edit(*structure, candidate);
+            } else if (structure != nullptr) {
+                check_structure_change(*structure, [&](Structure& candidate) { change(candidate.space_group); });
+            }
+            change(group);
+            if (magnetic) complete(*structure);
+            if (structure != nullptr) rekey_extracted_intensities(*structure);
+        });
+    }
+
+    template <typename Change>
+    static void check_structure_change(Structure& structure, Change&& change) {
+        const Project* project = structure.atom_sites.host();
+        if (structure.magnetic->kept_iso.empty() &&
+            structure.atom_site_moment.empty() &&
+            (project == nullptr || (!detail::has_magnetic_moments(*project) &&
+                                    !detail::has_magnetic_mode_families(*project)))) return;
+        Structure candidate = structure;
+        change(candidate);
+        detail::check_structure_mode_edit(structure, candidate);
+    }
+
+    template <typename Change>
+    static void check_relation_change(Project& project, Change&& change) {
+        if (!detail::has_magnetic_moments(project) && !detail::has_magnetic_mode_families(project)) return;
+        Project candidate = project;
+        change(candidate);
+        detail::complete_edit_relations(candidate);
+        detail::check_mode_amplitude_edit(project, candidate);
+    }
+
+    template <typename Row, typename Change>
+    static Edit change_relation_row(Project& project, ItemVec<Row> Project::* collection, Row& row, Change change) {
+        return Edit([&project, collection, &row, change = std::move(change)] {
+            const auto& rows = project.*collection;
+            const auto found = std::ranges::find_if(rows, [&](const auto& member) { return member.get() == &row; });
+            if (found == rows.end()) throw std::invalid_argument("The relation row is no longer in this project");
+            const auto index = static_cast<std::size_t>(found - rows.begin());
+            check_relation_change(project, [&](Project& candidate) { change(*(candidate.*collection)[index]); });
+            change(row);
+        });
+    }
+
     explicit Edit(std::function<void()> operation) : operation_(std::move(operation)) {}
     Edit(ResultOperation, std::function<AppliedResult()> operation) : result_operation_(std::move(operation)) {}
 
@@ -2493,6 +2753,13 @@ class Edit {
         // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the capture.
         return Edit(ResultOperation{}, [&rows, row = std::make_shared<Row>(row)] {
             auto inserted=std::make_shared<Row>(*row);
+            if constexpr (std::is_same_v<Row, AtomSite>) {
+                if (Structure* structure = rows.holder()) {
+                    check_structure_change(*structure, [&](Structure& candidate) {
+                        candidate.atom_sites.push_back(*inserted);
+                    });
+                }
+            }
             rows.push_back(inserted);
             if constexpr (std::is_same_v<Row,AtomSite>) return AppliedResult{nullptr,nullptr,inserted.get()};
             else if constexpr (std::is_same_v<Row,ExcludedRegion>) return AppliedResult{nullptr,nullptr,nullptr,inserted.get()};

@@ -238,8 +238,8 @@ def connect_offer(actor, *, acknowledge_open_failure):
             'provider:selected.provider,account:selected.id,current:current?.id}:null;})()',
         )
 
-    actor.until(
-        lambda row: (
+    def offer_ready(row):
+        return (
             row['ui']['state'] == 'connecting'
             or row['ui']['connected']
             or (
@@ -248,7 +248,16 @@ def connect_offer(actor, *, acknowledge_open_failure):
                 and disclosure() is not None
             )
         )
+
+    ready = actor.until(
+        lambda row: (
+            offer_ready(row)
+            or native._unique_input_control(row, 'assistant.switchAccount', fully=True) is not None
+        )
     )
+    if not offer_ready(ready):
+        actor.command('click', name='assistant.switchAccount')
+        actor.until(offer_ready)
     return disclosure()
 
 

@@ -41,7 +41,17 @@ AppDialog {
     }
     // The chosen k; the chart opens the analysis with it.
     // The chosen row: its k, and its rank in the search, by which the analysis names it to the project.
-    signal chosen(string k, int rank)
+    // A multi row also gives its members, possibly of several stars, which the analysis shows as chips; empty for one k.
+    signal chosen(string k, int rank, var members)
+    // k search: single ranks single propagation vectors, as before; multi adds the sets of the candidates' arms,
+    // across stars, that index more peaks than their parts (edi::magnetic_k_search).
+    property bool multi: false
+    function search() {
+        searching = true;
+        refusal = "";
+        rows = [];
+        project.findPropagationVectors(snapshot.id, multi);
+    }
     property bool searching: true
     property string refusal: ""
 
@@ -58,7 +68,7 @@ AppDialog {
     // Centred on whole pixels by AppDialog, as the app's other dialogs are, so its text is sharp (owner, Retina).
     onClosed: destroy()
 
-    Component.onCompleted: project.findPropagationVectors(snapshot.id)
+    Component.onCompleted: search()
 
     Connections {
         target: popup.project
@@ -88,6 +98,22 @@ AppDialog {
     ColumnLayout {
         anchors.fill: parent
         spacing: AppSizes.groupContentSpacing
+
+        // The symmetry dialog's toolbar grammar: one `name: value` box.
+        BoundedToolbarComboBox {
+            objectName: "kSearch.mode"
+            enabled: !popup.searching
+            allocatedWidth: popup.availableWidth
+            baseToolTip: qsTr("Single: one propagation vector per row. Multi: also sets of several propagation vectors, from one star or several, that index more peaks together")
+            model: [qsTr("single"), qsTr("multi")]
+            closedTexts: [qsTr("k search: single"), qsTr("k search: multi")]
+            fitShown: true
+            shownIndex: popup.multi ? 1 : 0
+            onActivated: index => {
+                popup.multi = index === 1;
+                popup.search();
+            }
+        }
 
         EaElements.Label {
             Layout.fillWidth: true
@@ -182,52 +208,14 @@ AppDialog {
                 EaComponents.ListViewLabel {
                     horizontalAlignment: Text.AlignLeft
                     elide: Text.ElideRight
-                    text: `(${row.modelData.k})`
+                    // A multi row: its members, `;` between them (the cell's own tooltip gives them whole when cut).
+                    text: (row.modelData.members.length > 0 ? row.modelData.members : [row.modelData.k]).map(m => `(${m})`).join("; ")
                 }
-                EaComponents.ListViewLabel {
-                    id: indexedCell
+                IndexedCount {
                     objectName: `chart.kVector.${row.index}.indexedCell`
-                    horizontalAlignment: Text.AlignHCenter
+                    toolTipName: `chart.kVector.${row.index}.indexed`
                     text: qsTr("%1 of %2").arg(row.modelData.explained).arg(popup.markedPeaks.length)
-                    // Hovered, every marked reflection with its role for this k: the app's check when the k indexes
-                    // it, its cross when not (owner, 2026-11-27).
-                    HoverHandler {
-                        id: indexedHover
-                    }
-                    // The app's own tooltip (EaElements.ToolTip, as the table cells and toolbar buttons use): its
-                    // style, and placed below the cell, or above where there is no room, never over it. It shows
-                    // data, so at once whatever the tooltip level (owner, 2026-11-27).
-                    EaElements.ToolTip {
-                        id: indexedTip
-                        objectName: `chart.kVector.${row.index}.indexed`
-                        parent: indexedCell
-                        requested: indexedHover.hovered
-                        data: true
-                        text: popup.markRoles(row.modelData).map(r => r.text).join("\n")
-                        contentItem: Column {
-                            spacing: Math.round(EaStyle.Sizes.fontPixelSize * 0.25)
-                            Repeater {
-                                model: popup.markRoles(row.modelData)
-                                delegate: Row {
-                                    id: roleRow
-                                    required property var modelData
-                                    spacing: Math.round(EaStyle.Sizes.fontPixelSize * 0.4)
-                                    IconCell {
-                                        width: Math.round(EaStyle.Sizes.fontPixelSize * 1.2)
-                                        height: roleText.height
-                                        icon: roleRow.modelData.indexed ? "ed:fit-converged" : "ed:fit-failed-or-was-refused"
-                                        iconColor: String(roleRow.modelData.indexed ? EaStyle.Colors.green : EaStyle.Colors.red)
-                                    }
-                                    EaElements.Label {
-                                        id: roleText
-                                        color: indexedTip.textColor
-                                        font: indexedTip.font
-                                        text: roleRow.modelData.text
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    roles: popup.markRoles(row.modelData)
                 }
                 EaComponents.ListViewLabel {
                     horizontalAlignment: Text.AlignHCenter
@@ -237,6 +225,55 @@ AppDialog {
                     horizontalAlignment: Text.AlignLeft
                     elide: Text.ElideRight
                     text: row.modelData.parentCells === 1 ? qsTr("a, b, c (same as the crystal)") : qsTr("%1 parent cells").arg(row.modelData.parentCells)
+                }
+            }
+        }
+    }
+
+    // The count reveals which reflections were indexed, even when the number fits.
+    component IndexedCount: EaElements.Label {
+        id: indexedCell
+
+        required property string toolTipName
+        required property var roles
+
+        height: parent ? parent.height : undefined
+        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+        horizontalAlignment: Text.AlignHCenter
+        verticalAlignment: Text.AlignVCenter
+        elide: Text.ElideMiddle
+
+        HoverHandler {
+            id: indexedHover
+        }
+        EaElements.ToolTip {
+            id: indexedTip
+            objectName: indexedCell.toolTipName
+            parent: indexedCell
+            requested: indexedHover.hovered
+            data: true
+            text: indexedCell.roles.map(r => r.text).join("\n")
+            contentItem: Column {
+                spacing: Math.round(EaStyle.Sizes.fontPixelSize * 0.25)
+                Repeater {
+                    model: indexedCell.roles
+                    delegate: Row {
+                        id: roleRow
+                        required property var modelData
+                        spacing: Math.round(EaStyle.Sizes.fontPixelSize * 0.4)
+                        IconCell {
+                            width: Math.round(EaStyle.Sizes.fontPixelSize * 1.2)
+                            height: roleText.height
+                            icon: roleRow.modelData.indexed ? "ed:fit-converged" : "ed:fit-failed-or-was-refused"
+                            iconColor: String(roleRow.modelData.indexed ? EaStyle.Colors.green : EaStyle.Colors.red)
+                        }
+                        EaElements.Label {
+                            id: roleText
+                            color: indexedTip.textColor
+                            font: indexedTip.font
+                            text: roleRow.modelData.text
+                        }
+                    }
                 }
             }
         }
@@ -270,8 +307,9 @@ AppDialog {
         }
         const k = rows[current].k;
         const rank = rows[current].rank;
+        const members = rows[current].members.slice();
         close();
-        chosen(k, rank);
+        chosen(k, rank, members);
     }
 
     // The app's dialog button row (DialogButtonBox), as every other dialog's: Cancel and the primary Analyse.

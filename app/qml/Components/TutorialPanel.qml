@@ -410,8 +410,6 @@ Popup {
     }
     // Each append or create button's list, whose rows a `rows` step counts.
     readonly property var buttonLists: ({
-            "aliases.append": "aliases.list",
-            "constraints.append": "constraints.list",
             "atomSites.append": "atomSites.list",
             "background.append": "background.list",
             "excludedRegions.append": "excludedRegions.list",
@@ -421,6 +419,14 @@ Popup {
             "linkedStructure.append": "linkedStructure.list"
         })
     function rowCount(button) {
+        // A relation edit can rebuild the table while the next card is arriving. The active
+        // project still owns the count, even when the sidebar's list is being laid out.
+        if (button === "aliases.append" || button === "constraints.append") {
+            const project = Session.project;
+            const analysis = project?.readyForEdit() ? project.analysis : null;
+            const relations = button === "aliases.append" ? analysis?.aliases : analysis?.constraints;
+            return relations?.count ?? -1;
+        }
         const list = panel.locate(panel.buttonLists[button] ?? button);
         return list !== null && list.count !== undefined ? list.count : -1;
     }
@@ -3723,9 +3729,10 @@ Popup {
                 color: panel.progressColor
                 text: "grip-vertical"
                 Accessible.name: qsTr("Drag tutorial card")
-                ToolTip.visible: gripArea.containsMouse && !gripArea.pressed
-                ToolTip.delay: 500
-                ToolTip.text: qsTr("Drag to move")
+                EaElements.ToolTip {
+                    text: qsTr("Drag to move")
+                    requested: gripArea.containsMouse && !gripArea.pressed
+                }
                 MouseArea {
                     id: gripArea
 
