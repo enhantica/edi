@@ -6256,8 +6256,7 @@ QVariantList type_tags(const ExperimentViewModel* experiment) {
 
 ExperimentListModel::Dataset ProjectViewModel::seriesRow(int index) const {
     ExperimentListModel::Dataset dataset = datasetRow(index);
-    // A series' dataset is one of its points, named by its key (edi ADR-0129); the series is the experiment.
-    dataset.name = dataset.file;
+    // A series' dataset keeps the name its file gives it; the series is the experiment (edi ADR-0129).
     dataset.is_template = false;
     const auto& files = scan_session_->datasets().point_files;
     const auto at = static_cast<std::size_t>(index);
