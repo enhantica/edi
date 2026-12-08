@@ -2,6 +2,11 @@
 #include "evolution_view_model.hpp"
 
 #include <QCoreApplication>
+#if EDI_UI_INSTRUMENTATION
+#include <QCryptographicHash>
+#include <QDataStream>
+#include <QIODevice>
+#endif
 #include <QMetaObject>
 #include <QPointer>
 #include <algorithm>
@@ -70,7 +75,64 @@ void EvolutionParameterListModel::setNames(const QStringList& names, const QStri
 
 namespace {
 constexpr int kRowRedrawMs = 250;
+
+#if EDI_UI_INSTRUMENTATION
+class EvolutionPayloadTrace {
+public:
+    EvolutionPayloadTrace() : stream_(&bytes_, QIODevice::WriteOnly) {}
+
+    void add(const QList<QPointF>& points, const QList<double>& low, const QList<double>& high) {
+        stream_ << quint64(points.size()) << quint64(low.size()) << quint64(high.size());
+        for (const QPointF& point : points) stream_ << point;
+        for (const double value : low) stream_ << value;
+        for (const double value : high) stream_ << value;
+        count_ += points.size();
+    }
+
+    QJsonObject payload(int pending) const {
+        return {{"count", static_cast<qint64>(count_)}, {"pending", pending},
+                {"digest", QString::fromLatin1(QCryptographicHash::hash(bytes_, QCryptographicHash::Sha256).toHex())}};
+    }
+
+private:
+    QByteArray bytes_;
+    QDataStream stream_;
+    qsizetype count_ = 0;
+};
+#endif
 }  // namespace
+
+#if EDI_UI_INSTRUMENTATION
+QJsonObject EvolutionViewModel::traceSource(const edi::ScanResultIndex& index) {
+    if (index.fitted == 0 || !index.error.empty()) return {};
+    QByteArray bytes;
+    QDataStream out(&bytes, QIODevice::WriteOnly);
+    for (const std::string& column : index.header) out << QByteArray::fromStdString(column);
+    out << quint64(index.rows.size());
+    for (const auto& row : index.rows) out << qint64(row.offset) << quint64(row.digest);
+    return {{"generation", qint64(index.end)},
+            {"data", QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex())}};
+}
+
+QJsonObject EvolutionViewModel::traceAcceptedPayload() const {
+    QJsonObject payload = trace_accepted_payload_;
+    if (!payload.isEmpty()) payload.insert("pending", tracePending() ? 1 : 0);
+    return payload;
+}
+
+QJsonObject EvolutionViewModel::traceConsumedPayload() const {
+    if (!layer_) return {};
+    EvolutionPayloadTrace trace;
+    if (allBanks()) {
+        for (const auto& layer : bank_layers_) {
+            if (layer) trace.add(layer->points(), layer->lowEnds(), layer->highEnds());
+        }
+    } else {
+        trace.add(layer_->points(), layer_->lowEnds(), layer_->highEnds());
+    }
+    return trace.payload(tracePending() ? 1 : 0);
+}
+#endif
 
 EvolutionViewModel::EvolutionViewModel(QObject* parent)
     : QObject(parent), parameters_(new EvolutionParameterListModel(this)) {
@@ -87,6 +149,9 @@ EvolutionViewModel::EvolutionViewModel(QObject* parent)
 }
 
 void EvolutionViewModel::finishRow() {
+#if EDI_UI_INSTRUMENTATION
+    if (ui_trace_tab_payloads()) trace_points_source_ = session_ && !live_ ? traceSource(session_->index()) : QJsonObject();
+#endif
     if (!layer_) {
         rebuild();
         return;
@@ -557,6 +622,9 @@ void EvolutionViewModel::rebuild() {
         points_.push_back(*template_point_);
     }
     if (template_point_ || session_ == nullptr || project_ == nullptr || current_ < 0) {
+#if EDI_UI_INSTRUMENTATION
+        trace_points_source_ = {};
+#endif
         finish();
         return;
     }
@@ -595,7 +663,11 @@ void EvolutionViewModel::rebuild() {
         }
         QMetaObject::invokeMethod(
             QCoreApplication::instance(),
-            [self, request, end, points = std::move(points), error]() mutable {
+            [self, request, end, points = std::move(points),
+#if EDI_UI_INSTRUMENTATION
+             source = ui_trace_tab_payloads() ? traceSource(*read.index) : QJsonObject(),
+#endif
+             error]() mutable {
                 if (!self || request != self->rebuild_request_) {
                     return;  // a newer read was asked for, or the view is gone
                 }
@@ -605,6 +677,9 @@ void EvolutionViewModel::rebuild() {
                     return;
                 }
                 self->points_ = std::move(points);
+#if EDI_UI_INSTRUMENTATION
+                self->trace_points_source_ = error.isEmpty() ? source : QJsonObject();
+#endif
                 if (!error.isEmpty()) {
                     emit self->refused(error);
                     if (!self || request != self->rebuild_request_) return;  // deleted or superseded by an observer
@@ -808,6 +883,11 @@ void EvolutionViewModel::draw() {
             high.append(point.y + bar_of(point.error));
         }
     }
+#if EDI_UI_INSTRUMENTATION
+    const bool tracing = ui_trace_tab_payloads();
+    EvolutionPayloadTrace trace;
+    if (tracing) trace_drawn_source_ = live_ ? QJsonObject() : trace_points_source_;
+#endif
     // Every bank shown: each bank's points on its own layer, the chart's own layer empty.
     if (allBanks()) {
         for (int bank = 0; bank < bank_layers_.size(); ++bank) {
@@ -822,14 +902,26 @@ void EvolutionViewModel::draw() {
                     own_high.append(point.y + bar_of(point.error));
                 }
             }
+#if EDI_UI_INSTRUMENTATION
+            if (tracing) trace.add(own, own_low, own_high);
+#endif
             bank_layers_[bank]->setData(own, own_low, own_high);
         }
         layer_->setData({}, {}, {});
+#if EDI_UI_INSTRUMENTATION
+        if (tracing) trace_accepted_payload_ = trace.payload(0);
+#endif
         return;
     }
     for (const QPointer<MeasuredLayer>& layer : bank_layers_) {
         if (layer) layer->setData({}, {}, {});
     }
+#if EDI_UI_INSTRUMENTATION
+    if (tracing) {
+        trace.add(points, low, high);
+        trace_accepted_payload_ = trace.payload(0);
+    }
+#endif
     layer_->setData(points, low, high);
 }
 

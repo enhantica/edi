@@ -5,6 +5,7 @@
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QJsonDocument>
+#include <QStringList>
 #include <QThread>
 #include <QTimer>
 #include <atomic>
@@ -17,6 +18,7 @@ namespace edi_app {
 namespace {
 constexpr int kTickMs = 10;
 std::atomic<bool> g_on{false};
+std::atomic<bool> g_tab_payloads{false};
 std::atomic<qint64> g_frames{0};
 std::mutex g_write;
 
@@ -32,6 +34,10 @@ void write_locked(const char* event, QJsonObject& fields, double now, const QStr
 }  // namespace
 
 bool ui_trace_on() { return g_on.load(std::memory_order_relaxed); }
+
+bool ui_trace_tab_payloads() {
+    return g_tab_payloads.load(std::memory_order_relaxed);
+}
 
 double ui_trace_ms() {
     const auto us =
@@ -81,6 +87,9 @@ void install_ui_probe(QCoreApplication& app) {
     if (qEnvironmentVariable("EDI_UI_TRACE") != QLatin1String("1")) {
         return;
     }
+    const QStringList arguments = QCoreApplication::arguments();
+    const qsizetype demo = arguments.indexOf(QStringLiteral("--demo-only"));
+    g_tab_payloads = demo >= 0 && arguments.value(demo + 1) == QLatin1String("e58-tabs");
     g_on = true;
     ui_trace("clock", {{"clock", "monotonic"}, {"unit", "ms"}, {"tick_ms", kTickMs}, {"gui_thread", ui_trace_thread()}});
     auto* timer = new QTimer(&app);

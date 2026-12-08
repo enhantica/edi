@@ -1537,11 +1537,40 @@ void PatternChartController::refresh() {
             for (const auto* series : {&curve.upper, &curve.lower, &curve.outline}) trace_series_.append(*series);
         }
         trace_upload_identity_ = traceBufferIdentity();
+        if (ui_trace_tab_payloads()) {
+            trace_tab_experiment_ = experiment_;
+            trace_tab_upload_ = source && source->current && source->calc && !source->calc->empty()
+                                    ? traceTabBuffer() : QJsonObject{};
+        }
     }
 #endif
 }
 
 #if EDI_UI_INSTRUMENTATION
+QJsonObject PatternChartController::traceTabBuffer() const {
+    QCryptographicHash digest(QCryptographicHash::Sha256);
+    qsizetype count = 0;
+    const auto add = [&](const auto& points) {
+        const qint64 size = points.size();
+        digest.addData(QByteArrayView(reinterpret_cast<const char*>(&size), sizeof(size)));
+        digest.addData(QByteArrayView(reinterpret_cast<const char*>(points.constData()),
+                                     points.size() * static_cast<qsizetype>(sizeof(*points.constData()))));
+    };
+    if (measured_layer_) {
+        count += measured_layer_->count();
+        add(measured_layer_->points());
+        add(measured_layer_->lowEnds());
+        add(measured_layer_->highEnds());
+    }
+    for (const auto& series : trace_series_) {
+        const QList<QPointF> points = series && series->isVisible() ? series->points() : QList<QPointF>{};
+        count += points.size();
+        add(points);
+    }
+    if (!count) return {};
+    return {{"count", count}, {"digest", QString::fromLatin1(digest.result().toHex())}};
+}
+
 QString PatternChartController::traceBufferIdentity() const {
     // Every point of every filled series and of the measured markers, read from the scene objects: what the scene
     // draws for this chart. Empty while no measured point is drawn: the measured data are the required fill.

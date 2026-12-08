@@ -612,6 +612,9 @@ class StructureViewModel : public QObject {
     // view-model is created and in the publication hook, and nowhere else. Between an admitted edit that
     // stales the geometry and its publication, the source is marked not current.
     const edi::SceneSource& sceneSource() const { return scene_source_; }
+#if EDI_UI_INSTRUMENTATION
+    qint64 traceSceneRevision() const { return trace_scene_revision_; }
+#endif
     void captureScene();
     void markSceneStale();
 
@@ -644,6 +647,9 @@ class StructureViewModel : public QObject {
 
     edi::Structure& structure_;
     edi::SceneSource scene_source_;
+#if EDI_UI_INSTRUMENTATION
+    qint64 trace_scene_revision_ = 0;
+#endif
     QStringList atom_types_;
     ProjectEditor& editor_;
     QString name_;

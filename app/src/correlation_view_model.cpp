@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "correlation_view_model.hpp"
 
+#if EDI_UI_INSTRUMENTATION
+#include <QCryptographicHash>
+#include <QDataStream>
+#include <QIODevice>
+#endif
+
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -11,10 +17,62 @@
 
 #include "edi/correlation_matrix.hpp"
 #include "edi/io.hpp"
+#include "ui_probe.hpp"
 
 namespace edi_app {
 
 CorrelationViewModel::CorrelationViewModel(QObject* parent) : QObject(parent) {}
+
+#if EDI_UI_INSTRUMENTATION
+namespace {
+QString payload_digest(const QByteArray& bytes) {
+    return QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
+}
+}  // namespace
+
+QJsonObject CorrelationViewModel::traceSource(const edi::CorrelationTable& table) {
+    if (!table.names || !table.values || table.values->empty()) return {};
+    QByteArray bytes;
+    QDataStream out(&bytes, QIODevice::WriteOnly);
+    out << quint64(table.names->size());
+    for (const auto& name : *table.names) out << QByteArray::fromStdString(name);
+    out << quint64(table.values->size());
+    for (const double value : *table.values) out << value;
+    // The table is immutable. A new fitted table has a new source identity.
+    return {{"data", payload_digest(bytes)}, {"generation", 0}};
+}
+
+QJsonObject CorrelationViewModel::traceSource(
+    const std::vector<std::shared_ptr<const edi::FitParameterCorrelation>>& rows) {
+    if (rows.empty()) return {};
+    QByteArray bytes;
+    QDataStream out(&bytes, QIODevice::WriteOnly);
+    std::uint64_t revision = 0;
+    for (const auto& row : rows) {
+        out << QByteArray::fromStdString(row->file_path.value())
+            << QByteArray::fromStdString(row->parameter_unique_name_i.value())
+            << QByteArray::fromStdString(row->parameter_unique_name_j.value()) << row->correlation.get();
+        revision = std::max({revision, row->file_path.written(), row->parameter_unique_name_i.written(),
+                             row->parameter_unique_name_j.written(), row->correlation.written()});
+    }
+    return {{"data", payload_digest(bytes)}, {"generation", static_cast<qint64>(revision)}};
+}
+
+QJsonObject CorrelationViewModel::tracePayload(const QStringList& labels, const QList<qreal>& values) {
+    if (labels.isEmpty() || values.size() != labels.size() * labels.size()) return {};
+    QByteArray bytes;
+    QDataStream out(&bytes, QIODevice::WriteOnly);
+    out << labels;
+    int count = 0;
+    for (const qreal value : values) {
+        if (std::isfinite(value)) ++count;
+        // A QML binding may canonicalize NaNs. They all represent the same undrawn cell.
+        out << (std::isnan(value) ? std::numeric_limits<double>::quiet_NaN() : static_cast<double>(value));
+    }
+    return {{"count", count}, {"digest", payload_digest(bytes)}, {"pending", 0}};
+}
+#endif
+
 
 void CorrelationViewModel::setRecord(const edi::Project& project, int experiment, bool fitted) {
     // The fit's own pairs; a scan file's (named by `file_path`) are the scan's, shown per dataset (setRows).
@@ -73,6 +131,9 @@ const std::vector<double>& CorrelationViewModel::numbers(
 void CorrelationViewModel::show(const std::string& file,
                                 const std::vector<std::shared_ptr<const edi::FitParameterCorrelation>>& rows,
                                 const std::vector<std::string>& hidden, const QString& reason) {
+#if EDI_UI_INSTRUMENTATION
+    if (ui_trace_tab_payloads()) trace_source_ = traceSource(rows);
+#endif
     table_.reset();
     names_.clear();
     matrix_.clear();
@@ -117,6 +178,9 @@ void CorrelationViewModel::setTable(const edi::CorrelationTable& table) {
     }
     table_excluded_ = excluded_;
     table_ = table;
+#if EDI_UI_INSTRUMENTATION
+    if (ui_trace_tab_payloads()) trace_source_ = traceSource(table);
+#endif
     // ADR-0034: the matrix straight from the table's numbers, its pairs i < j row by row (I2, I10).
     names_.clear();
     matrix_.clear();

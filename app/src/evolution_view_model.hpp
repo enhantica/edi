@@ -94,6 +94,11 @@ class EvolutionViewModel : public QObject {
     // A parameter the iterate does not carry keeps its points. The fit's end or cancel rebuilds from the files.
     void showIterate(const edi::ParametricIterate& iterate);
 #if EDI_UI_INSTRUMENTATION
+    // A fitted result's index identity and the points handed to the scene and held by the drawing layer.
+    static QJsonObject traceSource(const edi::ScanResultIndex& index);
+    const QJsonObject& traceSource() const { return trace_drawn_source_; }
+    QJsonObject traceAcceptedPayload() const;
+    QJsonObject traceConsumedPayload() const;
     QJsonObject traceViewState() const {
         return {{"view", "evolution"}, {"shown", !layer_.isNull()}, {"dirty", rebuild_owed_ || rebuilding_},
                 {"generation", static_cast<qint64>(rebuild_request_)}, {"index_end", trace_index_end_},
@@ -240,6 +245,10 @@ class EvolutionViewModel : public QObject {
     bool rebuilding_ = false;
 #if EDI_UI_INSTRUMENTATION
     qint64 trace_index_end_ = 0;
+    QJsonObject trace_points_source_;
+    QJsonObject trace_drawn_source_;
+    QJsonObject trace_accepted_payload_;
+    bool tracePending() const { return rebuild_owed_ || rebuilding_ || row_redraw_due_; }
 #endif
     bool rebuild_owed_ = false;  // a rebuild asked for while no chart showed the points (ADR-0102 rule 1)
     void draw();

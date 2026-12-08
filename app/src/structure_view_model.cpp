@@ -1332,6 +1332,9 @@ StructureViewModel::StructureViewModel(const SavedFile& saved, edi::Structure& s
 
 void StructureViewModel::captureScene() {
     scene_source_ = edi::capture_scene(structure_);
+#if EDI_UI_INSTRUMENTATION
+    ++trace_scene_revision_;
+#endif
     emit sceneSourceChanged();
     emit bondsChanged();
 }

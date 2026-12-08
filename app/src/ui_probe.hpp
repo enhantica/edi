@@ -23,6 +23,8 @@ namespace edi_app {
 void install_ui_probe(QCoreApplication& app);
 /// Whether the trace is on. Callers use EDI_UI_TRACE, which builds an event's fields only then.
 bool ui_trace_on();
+/// True for the trace scenario that joins accepted tab payloads to their actual render consumers.
+bool ui_trace_tab_payloads();
 /// The trace's clock: the steady clock in milliseconds, to the microsecond.
 double ui_trace_ms();
 /// The current thread, as the trace names threads (`gui_thread` in the `clock` event).
@@ -49,6 +51,7 @@ QString ui_trace_identity(const std::vector<double>* column);
 #else
 inline void install_ui_probe(QCoreApplication&) {}
 inline bool ui_trace_on() { return false; }
+inline bool ui_trace_tab_payloads() { return false; }
 inline double ui_trace_ms() { return 0; }
 inline QString ui_trace_thread() { return {}; }
 inline void ui_trace(const char*, QJsonObject = {}) {}

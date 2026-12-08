@@ -33,6 +33,14 @@
 
 namespace edi_app {
 
+namespace {
+
+QJsonObject report_request(std::uint64_t generation) {
+    return {{"builder", "report"}, {"view", "V12/report"}, {"generation", static_cast<qint64>(generation)}};
+}
+
+}  // namespace
+
 ReportViewModel::ReportViewModel(ProjectViewModel& project, QObject* parent)
     : QObject(parent), project_(project), colour_scheme_(project.colourScheme()) {
     connect(this, &ReportViewModel::modelChanged, this, &ReportViewModel::modelRevisionChanged);
@@ -69,7 +77,7 @@ void ReportViewModel::setActive(bool active) {
         active_ = active;
         EDI_UI_TRACE("view-visibility", {{"view", "V12/report"}, {"shown", active_}});
         if (!active_) {
-            supersede();
+            withdrawBuilds();
         } else if (!current()) {
             requestBuild();
         }
@@ -77,13 +85,14 @@ void ReportViewModel::setActive(bool active) {
     }
 }
 
-void ReportViewModel::supersede() const {
-    if (!building_ || adopted_generation_ == build_generation_) return;
-    const std::uint64_t old = build_generation_;
+void ReportViewModel::withdrawBuilds() const {
+    if (queued_generation_ == 0 && (running_generation_ == 0 || running_generation_ != build_generation_)) return;
+    const std::uint64_t withdrawn = build_generation_;
+    if (withdrawn == running_generation_) running_withdrawn_ = true;
+    queued_generation_ = 0;
+    EDI_UI_TRACE("request-withdrawn", report_request(withdrawn));
     wanted_->store(++build_generation_);
     dirty_ = true;
-    rebuild_owed_ = false;
-    EDI_UI_TRACE("cancel", {{"builder", "report"}, {"view", "V12/report"}, {"generation", static_cast<double>(old)}});
 }
 
 void ReportViewModel::refresh() {
@@ -112,7 +121,7 @@ void ReportViewModel::refresh() {
     // scan made each fitted dataset rebuild the whole report. The page builds once when shown (setActive); a build
     // running when the change came is superseded.
     if (!active_) {
-        supersede();
+        withdrawBuilds();
         return;
     }
     requestBuild();
@@ -123,7 +132,7 @@ void ReportViewModel::ensureBuilt() const {
     // preview reads the model as its page is shown, before the page's active binding has turned. Only a save builds
     // here (saveReport).
     // A hidden page's read takes the last model: only a shown page asks for a build (rule 1).
-    if (active_ && dirty_ && !building_) {
+    if (active_ && dirty_ && running_generation_ == 0) {
         const_cast<ReportViewModel*>(this)->requestBuild();  // NOLINT(cppcoreguidelines-pro-type-const-cast)
     }
 }
@@ -323,14 +332,17 @@ bool ReportViewModel::adopt(Built&& built) const {
 }
 
 bool ReportViewModel::build() const {
-    // A running build is superseded: this one is newer. Its result is dropped when it returns.
+    // Saving builds here, so an outstanding request to build for the preview is no longer needed.
+    withdrawBuilds();
     dirty_ = false;
-    rebuild_owed_ = false;
     const std::uint64_t generation = ++build_generation_;
     wanted_->store(generation);
     judged_.reset();
     cif_digest_.reset();
     digests_.clear();
+#if EDI_UI_INSTRUMENTATION
+    trace_project_revision_ = static_cast<qint64>(project_.revision());
+#endif
     const bool changed = adopt(make(prepare()));
     adopted_generation_ = generation;
     return changed;
@@ -338,46 +350,67 @@ bool ReportViewModel::build() const {
 
 void ReportViewModel::requestBuild() {
     dirty_ = false;
-    if (building_) {
-        // One build at a time: the running one is superseded and one more is owed, started when it returns.
-        const std::uint64_t old = build_generation_;
-        wanted_->store(++build_generation_);
-        rebuild_owed_ = true;
-        EDI_UI_TRACE("supersede", {{"builder", "report"}, {"view", "V12/report"}, {"old", static_cast<double>(old)},
-                                   {"replacement", static_cast<double>(build_generation_)}});
-        return;
-    }
+    const std::uint64_t replaced = running_generation_ == build_generation_ ? running_generation_ : queued_generation_;
+    const bool replaced_queued = queued_generation_ != 0;
     const std::uint64_t generation = ++build_generation_;
+    if (running_generation_ != 0) queued_generation_ = generation;
+    if (ui_trace_on()) {
+        std::vector<std::pair<const char*, QJsonObject>> events{{"request", report_request(generation)}};
+        if (replaced != 0) {
+            QJsonObject superseded = report_request(replaced);
+            superseded.insert(QStringLiteral("replacement"), static_cast<qint64>(generation));
+            events.emplace_back("supersede", superseded);
+        }
+        ui_trace_group(events);
+        if (replaced_queued) EDI_UI_TRACE("cancel", report_request(replaced));
+    }
     wanted_->store(generation);
-    building_ = true;
-    EDI_UI_TRACE("request", {{"builder", "report"}, {"view", "V12/report"}, {"generation", static_cast<double>(generation)}});
+    if (running_generation_ == 0) startBuild(generation);
+}
+
+void ReportViewModel::startBuild(std::uint64_t generation) {
+    running_generation_ = generation;
+    running_withdrawn_ = false;
     const QPointer<ReportViewModel> self(this);
     const auto* session = project_.scanSession();
     const qint64 index_end = session ? session->index().end : 0;
     EDI_UI_TRACE("view-refresh", {{"view", "V12/report"}, {"generation", static_cast<qint64>(generation)},
                                   {"index_end", index_end}});
-    run_in_background([self, generation, index_end, wanted = wanted_, inputs = prepare()]() {
+    run_in_background([self, generation, index_end, wanted = wanted_,
+#if EDI_UI_INSTRUMENTATION
+                       revision = static_cast<qint64>(project_.revision()),
+#endif
+                       inputs = prepare()]() {
         // A build superseded while it waited for a worker is not made.
         std::shared_ptr<Built> built;
         if (wanted->load() == generation) {
-            EDI_UI_TRACE("build", {{"builder", "report"}, {"view", "V12/report"}, {"thread", ui_trace_thread()},
-                                   {"scales", true}, {"generation", static_cast<double>(generation)}});
+            if (ui_trace_on()) {
+                QJsonObject started = report_request(generation);
+                started.insert(QStringLiteral("scales"), true);
+                EDI_UI_TRACE("build", started);
+            }
             built = std::make_shared<Built>(make(inputs));
+            EDI_UI_TRACE("built", report_request(generation));
         }
         QMetaObject::invokeMethod(
             QCoreApplication::instance(),
-            [self, generation, index_end, built]() {
+            [self, generation, index_end, built
+#if EDI_UI_INSTRUMENTATION
+             , revision
+#endif
+            ]() {
                 if (!self) return;  // the page is gone
-                self->building_ = false;
-                EDI_UI_TRACE("result-arrival", {{"builder", "report"}, {"view", "V12/report"},
-                                                {"generation", static_cast<double>(generation)}});
+                self->running_generation_ = 0;
+                if (built) EDI_UI_TRACE("result-arrival", report_request(generation));
                 // Only the newest wanted build, on a shown page, becomes the model.
                 if (built && generation == self->build_generation_ && self->active_) {
-                    EDI_UI_TRACE("deliver", {{"builder", "report"}, {"view", "V12/report"},
-                                             {"generation", static_cast<double>(generation)}});
                     const bool changed = self->adopt(std::move(*built));
                     self->adopted_generation_ = generation;
                     self->adopted_index_end_ = index_end;
+#if EDI_UI_INSTRUMENTATION
+                    self->trace_project_revision_ = revision;
+#endif
+                    EDI_UI_TRACE("deliver", report_request(generation));
                     EDI_UI_TRACE("view-publication", self->traceViewState());
                     if (changed) {
                         self->publishModel();
@@ -386,11 +419,13 @@ void ReportViewModel::requestBuild() {
                     emit self->savedReportsChanged();
                     return;
                 }
-                EDI_UI_TRACE("discard", {{"builder", "report"}, {"view", "V12/report"},
-                                         {"generation", static_cast<double>(generation)}});
-                if (std::exchange(self->rebuild_owed_, false)) {
-                    if (self->active_) self->requestBuild();
-                    else self->dirty_ = true;
+                if (built) {
+                    EDI_UI_TRACE("discard", report_request(generation));
+                } else if (!self->running_withdrawn_) {
+                    EDI_UI_TRACE("cancel", report_request(generation));
+                }
+                if (const auto queued = std::exchange(self->queued_generation_, std::uint64_t{0}); queued != 0) {
+                    self->startBuild(queued);
                 }
             },
             Qt::QueuedConnection);
