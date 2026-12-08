@@ -1,0 +1,88 @@
+"""Small signed cells for parent setting and propagation-vector admission."""
+
+from tests.fixtures.magnetic_pnma import commensurate
+
+
+def child_document(parent, *, written=True, native=False, setting_claim=None):
+    """Author a signed P_S1 child with an independently specified parent frame."""
+    centred = parent.startswith('centred')
+    alternate_origin = parent in {'origin-one', 'origin-two'}
+    symbol, number = (
+        ('I m m m', 71) if centred else ('P n n n', 48) if alternate_origin else ('P 1', 1)
+    )
+    period = 1 if centred else 2
+    wave = '0,0,1' if centred else '1/2,0,0'
+    reverse = 'x+1/2,y+1/2,z+1/2,-1' if centred else 'x+1/2,y,z,-1'
+    child_map = 'a,b,c;0,0,0' if centred else '2a,b,c;0,0,0'
+    # The standard P_S1 reversing translation is c/2. Map it to the authored anti-translation.
+    bns_map = 'a,b,a+b+c;0,0,0' if centred else 'b,c,a;0,0,0'
+    position = '.123 .234 .345' if alternate_origin else '0 0 0'
+    site = 'm' if alternate_origin else 'a'
+    parent_setting = (
+        f'_space_group.coord_system_code {2 if parent == "origin-two" else 1}abc\n'
+        if alternate_origin
+        else ''
+    )
+    source = commensurate.structure(
+        period=period,
+        vectors=(wave,),
+        centrings=('x,y,z,+1', reverse),
+        parent=symbol,
+        parent_number=number,
+    )
+    source = source.replace(f'{period}a,b,c;0,0,0', child_map, 1)
+    source = source.replace('_parent_space_group.transform_Pp_abc "a,b,c;0,0,0"\n', '')
+    if parent == 'centred-numeric' or alternate_origin:
+        source = source.replace(f'_parent_space_group.name_H-M_alt "{symbol}"\n', '')
+    if not written:
+        source = source.replace(
+            f'loop_\n_parent_propagation_vector.id\n_parent_propagation_vector.kxkykz\n1 {wave}\n',
+            '',
+        )
+    bns = '_space_group_magn.number_BNS 1.3\n_space_group_magn.name_BNS "P_S1"\n'
+    if setting_claim is not None:
+        bns += f'_parent_space_group.transform_Pp_abc "{setting_claim}"\n'
+    if native:
+        bns += (
+            'loop_\n_space_group_magn_transforms.id\n_space_group_magn_transforms.Pp_abc\n'
+            f'_space_group_magn_transforms.source\n1 "{bns_map}" BNS\n'
+        )
+    else:
+        source = commensurate.magnetic_cif(source).replace(
+            '_parent_space_group.reference_setting standard\n_parent_space_group.derived false\n',
+            '',
+        )
+        bns += f'_space_group_magn.transform_BNS_Pp_abc "{bns_map}"\n'
+    operator_loop = 'loop_\n_space_group_symop_magn_operation.id'
+    source = source.replace(operator_loop, bns + operator_loop, 1)
+    if parent == 'centred-recordless':
+        return source
+    return (
+        source
+        + f"""_edi_parent_identity.record
+;
+{child_map}
+data_parent_identity
+_edi.schema_version 3
+_space_group.name_h_m "{symbol}"
+_space_group.it_number {number}
+{parent_setting}_cell.length_a 4
+_cell.length_b 5
+_cell.length_c 6
+_cell.angle_alpha 90
+_cell.angle_beta 90
+_cell.angle_gamma 90
+loop_
+_atom_site.id
+_atom_site.type_symbol
+_atom_site.wyckoff_letter
+_atom_site.fract_x
+_atom_site.fract_y
+_atom_site.fract_z
+_atom_site.occupancy
+_atom_site.adp_iso
+_atom_site.adp_type
+A Co {site} {position} 1 .17 Biso
+;
+"""
+    )

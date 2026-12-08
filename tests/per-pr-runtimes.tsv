@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-08T09:24:48Z
+# measured_utc = 2026-12-08T09:36:55Z
 #
-# Recorded from: isolated Linux review 26 ionic parent replay at ba96e9264
-# Collected tests: 276234; with a reported duration: 94877
+# Recorded from: isolated r117 reader controls with signed translations and parent origins
+# Collected tests: 276300; with a reported duration: 94914
 # Module-scoped fixture costs recorded: 244
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 276207
+# inventory_python = 276273
 # inventory_cpp = 27
-# inventory_measured = 197075
-# inventory_unmeasured = 79159
+# inventory_measured = 197120
+# inventory_unmeasured = 79180
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94299
+# inventory_pr_python = 94365
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -189517,7 +189517,73 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_review_boundari
 0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_radial_free_boundary_agrees_with_active_terms[load-6-beyond_dipole]
 0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_radial_free_boundary_agrees_with_active_terms[load-6-dipole]
 0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_radial_free_boundary_agrees_with_active_terms[load-6-j0]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-absent-magcif-path]
+0.030	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-absent-magcif-project]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-absent-magcif-text]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-absent-native-path]
+0.030	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-absent-native-project]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-absent-native-text]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-correct-magcif-path]
+0.030	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-correct-magcif-project]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-correct-magcif-text]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-correct-native-path]
+0.030	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-correct-native-project]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-correct-native-text]
+UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-identity-magcif-path]
+UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-identity-magcif-project]
+UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-identity-magcif-text]
+UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-identity-native-path]
+UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-identity-native-project]
+UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-identity-native-text]
+UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-spaced-identity-magcif-path]
+UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-spaced-identity-magcif-project]
+UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-spaced-identity-magcif-text]
+UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-spaced-identity-native-path]
+UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-spaced-identity-native-project]
+UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-spaced-identity-native-text]
+0.000	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-wrong-shift-magcif-path]
+0.000	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-wrong-shift-magcif-project]
+0.000	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-wrong-shift-magcif-text]
+0.000	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-wrong-shift-native-path]
+0.000	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-wrong-shift-native-project]
+0.000	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-wrong-shift-native-text]
+0.020	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[standard-absent-magcif-path]
+0.040	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[standard-absent-magcif-project]
+0.020	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[standard-absent-magcif-text]
+0.000	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[standard-absent-native-path]
+0.030	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[standard-absent-native-project]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[standard-absent-native-text]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[standard-identity-magcif-path]
+0.030	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[standard-identity-magcif-project]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[standard-identity-magcif-text]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[standard-identity-native-path]
+0.030	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[standard-identity-native-project]
+0.000	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[standard-identity-native-text]
 0.030	tests/integration/py/test_magnetic_review_boundaries.py::test_report_bridge_keeps_ionic_crystal_site_type
+UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[inferred-centred-named-path]
+UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[inferred-centred-named-project]
+UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[inferred-centred-named-text]
+UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[inferred-centred-numeric-path]
+UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[inferred-centred-numeric-project]
+UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[inferred-centred-numeric-text]
+UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[inferred-centred-recordless-path]
+UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[inferred-centred-recordless-project]
+UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[inferred-centred-recordless-text]
+0.020	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[inferred-primitive-path]
+0.050	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[inferred-primitive-project]
+0.020	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[inferred-primitive-text]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[written-centred-named-path]
+0.030	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[written-centred-named-project]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[written-centred-named-text]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[written-centred-numeric-path]
+0.030	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[written-centred-numeric-project]
+0.050	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[written-centred-numeric-text]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[written-centred-recordless-path]
+0.030	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[written-centred-recordless-project]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[written-centred-recordless-text]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[written-primitive-path]
+0.030	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[written-primitive-project]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[written-primitive-text]
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_magnetic_structure_type.py::test_both_transform_inputs_write_the_bns_loop_on_two_saves[quarter-origin-loop]
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_magnetic_structure_type.py::test_both_transform_inputs_write_the_bns_loop_on_two_saves[quarter-origin-scalar]
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_magnetic_structure_type.py::test_both_transform_inputs_write_the_bns_loop_on_two_saves[standard-loop]

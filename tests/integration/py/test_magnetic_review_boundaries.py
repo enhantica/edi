@@ -1,5 +1,7 @@
 """Magnetic fit and input boundaries against grammar and differential invariants."""
 
+from fractions import Fraction
+
 import edi as api
 import gemmi
 import numpy as np
@@ -7,6 +9,7 @@ import pytest
 
 from tests.fixtures.magnetic_pnma import commensurate as cases
 from tests.fixtures.magnetic_pnma import reference as ref
+from tests.fixtures.magnetic_pnma.parent_setting import child_document
 
 
 def project(root, text=None):
@@ -355,3 +358,72 @@ Fe1 Fe3+ a .188123456 .23 .31 1 .17 Biso
     assert [loaded.atom_sites[0].type_symbol for loaded in reopened] == ['Fe3+', 'Fe3+'], (
         'The public CIF bridge preserves the same ionic type through text and path'
     )
+
+
+def read_recorded_child(tmp_path, source, route, *, native=False):
+    if route == 'text':
+        return api.StructureFactory.from_cif_str(source)
+    if route == 'project':
+        return project(tmp_path, source).structure
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    path = tmp_path / ('child.edi' if native else 'child.mcif')
+    path.write_text(source)
+    return api.StructureFactory.from_cif_path(path)
+
+
+@pytest.mark.parametrize('route', ['text', 'path', 'project'])
+@pytest.mark.parametrize(
+    'parent', ['centred-numeric', 'centred-named', 'centred-recordless', 'primitive']
+)
+@pytest.mark.parametrize('written', [True, False], ids=['written', 'inferred'])
+def test_signed_child_infers_the_parent_reciprocal_class(tmp_path, route, parent, written):
+
+    centred = parent.startswith('centred')
+    target = (0, 0, 1) if centred else (Fraction(1, 2), 0, 0)
+    child = read_recorded_child(
+        tmp_path / str(written),
+        child_document(parent, written=written),
+        route,
+    )
+    waves = list(child.parent_propagation_vector.values())
+    assert len(waves) == 1, 'The signed translations specify exactly one reciprocal class'
+    wave = tuple(Fraction(component) for component in waves[0].kxkykz.split(','))
+    difference = tuple(a - b for a, b in zip(wave, target, strict=True))
+    assert all(x.denominator == 1 for x in difference), (
+        'The wave is equivalent on the child lattice'
+    )
+    phase = sum(wave) / 2 if centred else wave[0]
+    assert phase % 1 == Fraction(1, 2), (
+        'The reversing translation has phase -1 and cannot be identified with Gamma'
+    )
+
+
+@pytest.mark.parametrize('route', ['text', 'path', 'project'])
+@pytest.mark.parametrize('native', [False, True], ids=['magcif', 'native'])
+@pytest.mark.parametrize(
+    ('name', 'claim', 'admitted'),
+    [
+        pytest.param('origin-one', None, True, id='standard-absent'),
+        pytest.param('origin-two', None, True, id='alternate-absent'),
+        pytest.param('origin-two', 'a,b,c;1/4,1/4,1/4', True, id='alternate-correct'),
+        pytest.param('origin-two', 'a,b,c;1/8,0,0', False, id='alternate-wrong-shift'),
+        pytest.param('origin-one', 'a,b,c;0,0,0', True, id='standard-identity'),
+        pytest.param('origin-two', 'a,b,c;0,0,0', False, id='alternate-identity'),
+        pytest.param(
+            'origin-two', ' a , b , c ; 0 , 0 , 0 ', False, id='alternate-spaced-identity'
+        ),
+    ],
+)
+def test_recorded_origin_checks_explicit_identity(tmp_path, route, native, name, claim, admitted):
+    # The origin choices have distinct inversion translations. An identity map
+    # cannot transform one into the other, while a quarter origin shift can.
+    source = child_document(name, native=native, setting_claim=claim)
+    if admitted:
+        child = read_recorded_child(tmp_path, source, route, native=native)
+        waves = [row.kxkykz for row in child.parent_propagation_vector.values()]
+        assert waves == ['1/2,0,0'], (
+            'The correct transform or absent declaration retains the authored half-wave'
+        )
+    else:
+        with pytest.raises((ValueError, RuntimeError), match=r'(?i)parent|setting'):
+            read_recorded_child(tmp_path, source, route, native=native)
