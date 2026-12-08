@@ -821,6 +821,16 @@ TestCase {
             }
         }
     }
+    function verifyLamnProject() {
+        const project = Session.project;
+        verify(project !== null, "Lesson 3.12 opens a project");
+        compare(project.experiments.count, 1, "The shipped 3T2 project contains one experiment");
+        const experiment = project.currentExperiment;
+        compare(Probe.rows(experiment.linkedStructures).map(row => row.structureId), ["LaMnO3"],
+            "The measured experiment links the LaMnO3 phase used by the lesson");
+        verify(!experiment.calculationOnly && Probe.rows(experiment.pattern).some(row => Number.isFinite(row.intensityMeas)),
+            "The shipped project supplies measured intensities");
+    }
     function preparePlacementTutorial(id) {
         resetContext();
         OnboardingProbe.startClock();
@@ -843,12 +853,16 @@ TestCase {
         const models = JSON.parse(OnboardingProbe.sourceText("tests/fixtures/tutorial_cases/app-tutorials.json")).placementCases;
         const measuredPlacement = id === "lesson-3.2" ? "pd-neut-cwl_lbco-hrpt"
             : id === "lesson-4.1" ? "sc-neut-cwl_tb2ti2o7-heidi" : "";
-        const caseId = measuredPlacement || (scientific ? models[id] : "");
+        const caseId = measuredPlacement || (scientific || id === "lesson-3.12" ? models[id] : "");
+        if (id === "lesson-3.12")
+            verify(caseId, "The independent roster declares the 3T2 placement project for lesson 3.12");
         if (caseId) {
             verify(Session.openProject(SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/" + caseId + "/project"))), "Semantic field placement uses the independently declared lesson project and its actual parameter identities");
             finishPages();
             if (id === "lesson-4.1")
                 Session.project.currentExperiment.excludedRegions.append();
+            if (id === "lesson-3.12")
+                verifyLamnProject();
         } else {
             prepareLessonProject(id);
         }
@@ -869,7 +883,21 @@ TestCase {
         if (!placementRow() || placementTutorial !== data.tutorial || Session.project === null)
             preparePlacementTutorial(data.tutorial);
         const steps = scripts().find(entry => entry.id === data.tutorial).steps;
-        const pageIndex = workflowPages[steps[data.index].page];
+        const step = steps[data.index];
+        if (data.tutorial === "lesson-3.12") {
+            // These isolated rows share the shipped project. Recreate only the
+            // model choice needed to instantiate each authored control.
+            const experiment = Session.project.currentExperiment;
+            const strain = step.target.includes("strain_lorentz") ? "isotropic" : "stephens";
+            const size = step.target.includes("length_") ? "shape" : "isotropic";
+            compare(experiment.selectMicrostructure("LaMnO3", "strain_model", strain), "",
+                "The isolated target uses the lesson's strain model on the linked phase");
+            compare(experiment.selectMicrostructure("LaMnO3", "size_model", size), "",
+                "The isolated target uses the lesson's size model on the linked phase");
+            if (step.target.startsWith("examples.open."))
+                Session.examples.searchText = step.target.slice("examples.open.".length);
+        }
+        const pageIndex = workflowPages[step.page];
         if (app.appBarCentralTabs.currentIndex !== pageIndex)
             AppState.open(pageIndex);
         finishPages();
@@ -968,7 +996,7 @@ TestCase {
         }
         tryVerify(() => !Ui.moving(app.contentItem), 2000, "The script page finishes entering the viewport before target discovery");
         const page = Ui.page(app);
-        const outside = /^(appBar|workflow|mainArea|statusBar)\./.test(step.target);
+        const outside = /^(appBar|workflow|mainArea|statusBar|home)\./.test(step.target);
         if (outside) {
             const item = Ui.find(Ui.windowRoot(app), step.target, true);
             verify(item !== null, "The page or global target exists before field discovery: " + step.target);
@@ -986,6 +1014,8 @@ TestCase {
             if (!tab.checked)
                 Ui.click(test, Probe, app, tab.objectName, false, () => { OnboardingProbe.advanceClock(1000); OnboardingProbe.incubate(app); });
             verify(waitForPolish(app), "The target census instantiates the selected tab's real controls");
+            if (panel.tutorial.id === "lesson-3.12" && suffix === "basic" && step.target.startsWith("examples."))
+                openCensusGroup("group.examples");
             const adpRow = /^atomSiteAdp\.type\.(\d+)$/.exec(step.target);
             if (adpRow)
                 openCensusGroup("group.atom_site_aniso");
@@ -2835,6 +2865,16 @@ TestCase {
             const scanFit = requiredFitStep(step) && Session.project && Session.project.scan && Session.project.fit.scanMode;
             const fitDatasets = requiredFitStep(step) && Session.project ? (Session.project.scan && !scanFit ? 1 : Session.project.experiments.count) : 0;
             verify(typeof step.target === "string", "Every authored card declares its target field");
+            if (data.tutorial === "lesson-3.12" && step.target === "examples.search") {
+                const group = one(Ui.page(app), "group.examples");
+                if (group.collapsed)
+                    Ui.click(test, Probe, app, group.objectName, false, () => OnboardingProbe.advanceClock(1000));
+                settleTour(group);
+                verify(!group.collapsed, "The original Examples group opens before typing");
+                const search = Ui.find(group, step.target, true);
+                verify(search !== null, "The opened Examples group owns the search field");
+                Ui.scrollIntoView(search);
+            }
             if (step.target) {
                 tryVerify(() => {
                     OnboardingProbe.advanceClock(16);
@@ -2843,7 +2883,7 @@ TestCase {
                 }, 15000, "The actual step names exactly one rendered current GUI element: " + data.tutorial + " / " + step.target);
             }
             if (inspect !== null)
-                inspect(step, step.target ? requiredTargetItems(step.target)[0] : null);
+                inspect(step, step.target ? requiredTargetItems(step.target)[0] : null, authored.steps[index]);
             console.info("TUTORIAL_REPLAY_STEP " + JSON.stringify({id: data.tutorial, step: index + 1, total: steps.length, target: step.target}));
             if (data.recipe) {
                 observeRecipeMenu();
@@ -2975,9 +3015,102 @@ TestCase {
         start(data.tutorial);
         walkRequiredTutorial(data, panel.steps.length - 1);
     }
+    function inspectLamnStep(caseId, step, item, authored) {
+        compare(step.target, authored.target, "The App replays the authored target for lesson 3.12");
+        compare(step.tab || "", authored.tab || "", "The App replays the authored tab for lesson 3.12");
+        if (step.tab) {
+            const tab = one(Ui.page(app), "sideBar.tab." + step.tab);
+            verify(tab.checked, "Lesson 3.12 reaches the stated sidebar tab for " + step.target);
+        }
+        if (step.page === "experiment" && step.tab === "basic" && step.target.startsWith("group."))
+            compare(item.objectName, "group.peak_profile", "The opening card points to the Peak profile named in the lesson");
+        if (step.target.startsWith("microstructure.") || step.target.startsWith("microstructure_shape.")) {
+            let group = item.parent;
+            while (group && !group.objectName.startsWith("group."))
+                group = group.parent;
+            compare(group?.objectName, "group.peak_profile", "The phase control belongs to the Peak profile opened by the lesson");
+            verify(!group.collapsed, "The phase control is visible in the open Peak profile");
+        }
+        if (step.target === "examples.search" || step.target === "examples.open." + caseId) {
+            const before = panel.step;
+            if (step.target === "examples.search") {
+                Ui.click(test, Probe, app, step.target);
+                verify(item.activeFocus, "The original Examples search receives keyboard input");
+                keyClick(Qt.Key_A, Qt.ControlModifier);
+                for (const character of caseId)
+                    keyClick(character, Qt.NoModifier, 0);
+            } else {
+                compare(Session.examples.searchText, caseId, "The Project page search selects the independently declared 3T2 example");
+                compare(Probe.rows(Session.examples).map(row => row.exampleId), [caseId],
+                    "The real catalogue search narrows to the exact shipped project");
+                Ui.click(test, Probe, app, step.target);
+            }
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(16);
+                OnboardingProbe.incubate(app);
+                return panel.step === before + 1;
+            }, 15000, "The real user input advances the written Examples step: " + step.target);
+        }
+        if (step.target === "appBar.tab.experiment" && step.page === "project") {
+            compare(Session.project?.name, caseId, "Opening the search result installs the declared project");
+            verifyLamnProject();
+        }
+        if (step.check === "fit-done") {
+            const strain = "microstructure.LaMnO3.strain_lorentz";
+            const size = "microstructure.LaMnO3.size_lorentz";
+            const stephens = "microstructure_strain_coefficient.LaMnO3.S040";
+            const shape = [1, 2, 3].map(index => "microstructure_shape.LaMnO3.length_" + index);
+            const expected = [[size, strain], [size, stephens], [stephens, ...shape]][requiredFitStarts];
+            verify(expected !== undefined, "Lesson 3.12 has three distinct fits");
+            const parameters = Probe.rows(Session.project.parameters);
+            const free = parameters.filter(row => row.free).map(row => requiredPath(row.path))
+                .filter(path => /\.experiment\.microstructure(?:_shape|_strain_coefficient)?\.LaMnO3\./.test("." + path));
+            compare(free.length, expected.length, "Each fit has the taught set of free LaMnO3 sample terms");
+            for (const suffix of expected)
+                verify(free.some(path => requiredPathEnds(path, "experiment." + suffix)), "The upcoming fit frees " + suffix);
+            if (requiredFitStarts === 2) {
+                for (const [index, length] of shape.entries()) {
+                    const row = parameters.find(row => requiredPathEnds(row.path, "experiment." + length));
+                    compare(row.parameter.value, [50, 80, 120][index], "The shape fit starts with the authored length on " + length);
+                }
+            }
+        }
+        if (step.target === "fit.results.list") {
+            const expected = [2.54, 2.48, 2.34][requiredFitStarts - 1];
+            const goodness = Probe.rows(item.sourceModel).find(row => row.icon === "ruler");
+            verify(goodness !== undefined, "The live fit result table has a goodness-of-fit row");
+            verify(Math.abs(Number(goodness.value) - expected) <= 0.01,
+                "The fresh result agrees with the reduced chi-square stated in lesson 3.12: " + goodness.value);
+        }
+        if (step.target === "experiment.show.reflectionSizes")
+            compare(item.checked, false, "Sizes and strain are initially hidden in this replay");
+        if (step.target === "reflections.list") {
+            compare(item.sourceModel, Session.project.currentExperiment.reflections,
+                "The Info table displays reflections from the fitted 3T2 experiment");
+            verify(item.showSizes && item.sized, "The Settings action exposes the size and strain columns");
+            const rows = Probe.rows(item.sourceModel);
+            verify(rows.some(row => row.sizeLvol > 0 && row.sizeLarea > 0 && Number.isFinite(row.strain)),
+                "A calculated reflection carries both crystallite sizes and its apparent strain");
+        }
+    }
     function test_required_tutorial_replays_to_its_last_step(data) {
         start(data.tutorial);
-        walkRequiredTutorial(data, panel.steps.length - 1);
+        if (data.tutorial === "lesson-3.12") {
+            const caseId = JSON.parse(OnboardingProbe.sourceText("tests/fixtures/tutorial_cases/app-tutorials.json")).placementCases[data.tutorial];
+            verify(caseId, "The independent roster declares the project for the real lesson replay");
+            const saved = Preferences.experimentReflectionSizes;
+            try {
+                Preferences.experimentReflectionSizes = false;
+                walkRequiredTutorial(data, panel.steps.length - 1,
+                    (step, item, authored) => inspectLamnStep(caseId, step, item, authored));
+                compare(requiredFitStarts, 3, "The completed lesson starts each of its three fits");
+                compare(panel.steps[panel.step].target, "reflections.list", "The lesson finishes at the fitted project's reflection table");
+            } finally {
+                Preferences.experimentReflectionSizes = saved;
+            }
+        } else {
+            walkRequiredTutorial(data, panel.steps.length - 1);
+        }
         compare(panel.step, panel.steps.length - 1, "Every required tutorial reaches its actual last written step");
         verify(panel.atEnd, "The real tutorial controller exposes its completion choices");
         if (data.tutorial === "lesson-2.1") {
