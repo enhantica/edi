@@ -45,6 +45,7 @@ header include/crysta/fit.hpp
 header include/crysta/fit_quality.hpp
 header include/crysta/fit_report.hpp
 header include/crysta/fittability.hpp
+header include/crysta/fullprof_number.hpp
 header include/crysta/handles.hpp
 header include/crysta/identity.hpp
 header include/crysta/instrument.hpp
@@ -76,6 +77,7 @@ header include/crysta/peaks/cwl_gaussian.hpp
 header include/crysta/peaks/cwl_lorentzian.hpp
 header include/crysta/peaks/cwl_pseudo_voigt.hpp
 header include/crysta/peaks/cwl_pseudo_voigt_berar_baldinozzi.hpp
+header include/crysta/peaks/cwl_pseudo_voigt_fcj.hpp
 header include/crysta/peaks/cwl_tch_pseudo_voigt.hpp
 header include/crysta/peaks/cwl_tch_pseudo_voigt_fcj.hpp
 header include/crysta/peaks/tof_jorgensen.hpp
@@ -88,6 +90,7 @@ header include/crysta/recompute.hpp
 header include/crysta/reflection_admission.hpp
 header include/crysta/report_settings.hpp
 header include/crysta/residual.hpp
+header include/crysta/resolution_table.hpp
 header include/crysta/results_publication.hpp
 header include/crysta/rows.hpp
 header include/crysta/scale_estimate.hpp
