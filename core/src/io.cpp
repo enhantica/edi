@@ -3609,16 +3609,47 @@ void refuse_older(const std::string& name, const std::regex& older) {
 // experiment's `<experiment>.scale`, `.march_r`, `.march_random_fract`) is refused, naming it: the project was saved
 // by an older version. Any other name is left to the caller's own resolution. The loader checks every alias and
 // `_fit_parameter.id`, and each correlation endpoint with refuse_older_correlation_name.
-void refuse_older_parameter_name(Project& project, const std::string& name) {
+bool check_saved_parameter_name(Project& project, const std::string& name) {
     for (auto& slot : parameter_slots(project)) {
         if (slot.id == name || slot.unique_name == name) {
-            return;
+            return true;
         }
     }
     static const std::regex older(
         R"(^[^.]+\.(background\[[0-9]+\](\.[a-z_]+)?|background\.[0-9]+\.(coef|intensity))"
         R"(|(linked_structure|preferred_orientation)\.[0-9]+\.[a-z_]+|scale|march_r|march_random_fract)$)");
     refuse_older(name, older);
+    return false;
+}
+
+void refuse_held_mode_alias(const Project& project, const std::string& name, const std::string& alias,
+                            const std::string& where) {
+    constexpr std::string_view category = ".iso_magneticmode.";
+    constexpr std::string_view field = ".value";
+    const std::size_t at = name.find(category);
+    if (at == std::string::npos || !name.ends_with(field) || name.size() <= at + category.size() + field.size()) {
+        return;
+    }
+    const std::string_view prefix = std::string_view(name).substr(0, at);
+    const std::string id = name.substr(at + category.size(), name.size() - at - category.size() - field.size());
+    for (const auto& structure : project.structures) {
+        if (structure->magnetic->k_selection.admits != "listed") {
+            continue;
+        }
+        const std::string block = datablock_key(structure->name, "structure");
+        const std::string fit_prefix = project.structures.size() > 1 ? "structure." + block : "structure";
+        if (prefix != block && prefix != fit_prefix) {
+            continue;
+        }
+        const auto held = detail::held_magnetic_mode_ids(*structure);
+        if (std::ranges::find(held, id) != held.end()) {
+            throw DomainValidationError({Diagnostic{
+                "crysta.domain.selection_held_binding", Severity::Error, where,
+                "alias '" + alias + "' names mode " + id + " of structure '" + structure->name.value() +
+                    "', which its listed order parameters hold at 0 (selection_held_binding)",
+                {}, "crysta"}});
+        }
+    }
 }
 
 // A fit correlation's endpoint may name a parameter the project no longer has: the coefficient is history. Only the
@@ -4915,9 +4946,10 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             for (const auto& row : aliases->rows) {
                 ParameterAlias alias;
                 alias.id = loop_cell(*aliases, row, "_alias.id", analysis_file.string());
-                // An older file's position name is refused, never guessed.
                 const std::string name = loop_cell(*aliases, row, "_alias.parameter_unique_name", analysis_file.string());
-                refuse_older_parameter_name(project, name);
+                if (!check_saved_parameter_name(project, name)) {
+                    refuse_held_mode_alias(project, name, alias.id.value(), analysis_file.string());
+                }
                 alias.parameter_unique_name = name;
                 project.aliases.push_back(alias);
             }
@@ -5188,7 +5220,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             for (const auto& row : fit_rows->rows) {
                 // An older file's position name is refused, never guessed.
                 const std::string id = loop_cell(*fit_rows, row, "_fit_parameter.id", analysis_file.string());
-                refuse_older_parameter_name(project, id);
+                check_saved_parameter_name(project, id);
                 const auto slot = slot_map.find(id);
                 if (slot == slot_map.end()) {
                     throw IoError("analysis.edi: _fit_parameter row '" + id +
@@ -6210,11 +6242,22 @@ bool adopt_values(Project& project, const Project& saved) {
     for (const auto& structure : project.structures) {
         if (structure->mode_amplitudes.empty()) continue;
         for (const auto& stored : saved.structures) {
-            if (stored->name.value() != structure->name.value() || stored->magnetic->kept_iso == structure->magnetic->kept_iso) {
+            if (stored->name.value() != structure->name.value()) {
                 continue;
             }
-            const auto kept = stored->magnetic->kept_iso;
-            structure->magnetic.modify([&kept](MagneticDescription& magnetic) { magnetic.kept_iso = kept; });
+            const auto& from = *stored->magnetic;
+            if (from.kept_iso == structure->magnetic->kept_iso &&
+                from.mode_family_refused == structure->magnetic->mode_family_refused &&
+                from.mode_family_matrix == structure->magnetic->mode_family_matrix &&
+                from.mode_family_cell == structure->magnetic->mode_family_cell) {
+                continue;
+            }
+            structure->magnetic.modify([&from](MagneticDescription& magnetic) {
+                magnetic.kept_iso = from.kept_iso;
+                magnetic.mode_family_refused = from.mode_family_refused;
+                magnetic.mode_family_matrix = from.mode_family_matrix;
+                magnetic.mode_family_cell = from.mode_family_cell;
+            });
             changed = true;
         }
     }
