@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-08T22:47:32Z
+# measured_utc = 2026-12-08T23:50:11Z
 #
-# Recorded from: focused Linux fixed-phase domain replay (repaired-edi.log), 197485 banked rows kept
-# Collected tests: 276659; with a reported duration: 95070
+# Recorded from: focused Linux fixed-phase domain replay (repaired-edi.log, repaired-edi-native.log), 197489 banked rows kept
+# Collected tests: 276664; with a reported duration: 95074
 # Module-scoped fixture costs recorded: 245
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 276642
-# inventory_cpp = 17
-# inventory_measured = 197489
+# inventory_python = 276646
+# inventory_cpp = 18
+# inventory_measured = 197494
 # inventory_unmeasured = 79170
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94494
+# inventory_pr_python = 94498
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -1445,6 +1445,7 @@ UNMEASURED:failed-in-this-run	tests/integration/cpp/test_magnetic_candidate_tran
 0.034	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::The candidate transaction accepts three independently valid staged rows
 0.064	tests/integration/cpp/test_magnetic_legacy_editor.cpp::Regression pin preserves type I native and FullProf editor paths
 0.023	tests/integration/cpp/test_magnetic_legacy_editor.cpp::Regression pin preserves type III native and FullProf editor paths
+0.017	tests/integration/cpp/test_project_import_base.cpp::Deferred TOF data checks the fixed phase width before publishing observations
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_type_iv_site_symmetry.cpp::Edi save and reopen preserve a type IV site's written general position
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_type_iv_site_symmetry.cpp::Edi type IV CIF loading detects a mirror only when its letter is absent
 UNMEASURED:expected-red-on-499909374	tests/integration/cpp/test_type_iv_site_symmetry.cpp::Equivalent type IV signed rows retain verified metadata in the native editor
@@ -193619,6 +193620,10 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_table_display.py::test_s
 0.000	tests/integration/py/test_tof_ikeda_carpenter_domain.py::test_ikeda_carpenter_readers_refuse_outside_the_domain[storage-above-short-time-cap-project-embedded]
 0.000	tests/integration/py/test_tof_ikeda_carpenter_domain.py::test_ikeda_carpenter_readers_refuse_outside_the_domain[storage-above-short-time-cap-project-generated]
 0.000	tests/integration/py/test_tof_ikeda_carpenter_domain.py::test_ikeda_carpenter_readers_refuse_outside_the_domain[storage-above-short-time-cap-project-linked]
+0.060	tests/integration/py/test_tof_ikeda_carpenter_domain.py::test_ikeda_carpenter_special_uses_its_phase_profile[inside-fullprof]
+0.130	tests/integration/py/test_tof_ikeda_carpenter_domain.py::test_ikeda_carpenter_special_uses_its_phase_profile[inside-native]
+0.270	tests/integration/py/test_tof_ikeda_carpenter_domain.py::test_ikeda_carpenter_special_uses_its_phase_profile[outside-fullprof]
+0.000	tests/integration/py/test_tof_ikeda_carpenter_domain.py::test_ikeda_carpenter_special_uses_its_phase_profile[outside-native]
 0.420	tests/integration/py/test_tsan_source_contract.py::test_sdk_tree_mismatch_refuses_even_with_an_intact_export[candidate]
 0.410	tests/integration/py/test_tsan_source_contract.py::test_sdk_tree_mismatch_refuses_even_with_an_intact_export[pinned]
 0.560	tests/integration/py/test_tsan_source_contract.py::test_worker_compiles_the_sdk_export_and_retains_only_safe_diagnostics[candidate-behind-configure]

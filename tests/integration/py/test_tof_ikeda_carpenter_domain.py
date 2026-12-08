@@ -175,16 +175,34 @@ def test_ikeda_carpenter_readers_accept_domain_edges(tmp_path, route):
         assert experiment.name == 'bank', 'Each in-domain profile must load on this reader route'
 
 
-def native_phase_width_project(directory, sigma_0):
+def native_phase_profile_input(directory, override, special_variance=None):
     bank = declaration({}).removesuffix('phase 1\n')
-    bank += '_linked_structure.fixed_peak_profile\nphase 1 .\nsecond 1 "broad_gauss_sigma_0=16"\n'
+    bank += f'_linked_structure.fixed_peak_profile\nphase 1 .\nsecond 1 "{override}"\n'
+    if special_variance is not None:
+        bank += f"""loop_
+_special_reflection.structure_id
+_special_reflection.index_h
+_special_reflection.index_k
+_special_reflection.index_l
+_special_reflection.broad_gauss_sigma_0
+second 1 0 0 {special_variance}
+"""
     source = project_input('experiment', bank + MEASURED, directory, '.edi')
     phase = source / 'structures/phase.edi'
-    (phase.parent / 'second.edi').write_text(
-        phase.read_text().replace('data_phase\n', 'data_second\n', 1)
-    )
+    second = phase.read_text().replace('data_phase\n', 'data_second\n', 1)
+    if special_variance is not None:
+        # (100) of the second phase lies at 2995 us under the fixture's calibration.
+        second = second.replace('_cell.length_a 4.1\n', '_cell.length_a 2.995\n', 1)
+    (phase.parent / 'second.edi').write_text(second)
+    return source
+
+
+def native_phase_width_project(directory, sigma_0):
+    source = native_phase_profile_input(directory, 'broad_gauss_sigma_0=16')
     saved = directory / 'native'
-    experiment = assert_saved_phase_width(edi.Project.load(source), saved, 16)
+    experiment = assert_saved_phase_profile(
+        edi.Project.load(source), saved, 'broad_gauss_sigma_0=16'
+    )
     if sigma_0 != 16:
         experiment.write_text(
             experiment.read_text().replace(
@@ -194,7 +212,7 @@ def native_phase_width_project(directory, sigma_0):
     return saved
 
 
-def assert_saved_phase_width(project, destination, sigma_0):
+def assert_saved_phase_profile(project, destination, override):
     bank = project.experiments[0]
     assert len(bank.linked_structures) == 2, 'The domain witness has two linked phases'
     assert (bank.peak.rise_alpha_0.value, bank.peak.rise_alpha_1.value) == (1, 0), (
@@ -214,14 +232,14 @@ def assert_saved_phase_width(project, destination, sigma_0):
             strict=True,
         )
     )
-    assert fixed_by_phase == {'phase': '.', 'second': f'broad_gauss_sigma_0={sigma_0}'}, (
-        'The native save must keep the fixed variance exclusively on the second phase'
+    assert fixed_by_phase == {'phase': '.', 'second': override}, (
+        'The native save must keep the fixed coefficient exclusively on the second phase'
     )
     return experiment
 
 
-def fullprof_phase_width_project(directory, sigma_0):
-    # Npr 13 with two phases and all refinement codes fixed. Ins=10 reads x/y/sigma rows.
+def fullprof_phase_width_project(directory, sigma_0, *, special_variance=None):
+    # Npr 13 with two fixed phases. Ins=10 reads x/y/sigma rows.
     header = """COMM Two fixed Ikeda-Carpenter phases
 !Job Npr Nph Nba Nex Nsc Nor Dum Iwg Ilo Ias Res Ste Nre Cry Uni Cor Opt Aut
 -1 13 2 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 1
@@ -231,7 +249,30 @@ def fullprof_phase_width_project(directory, sigma_0):
 2990 8 2
 ! NCY Eps R_at R_an R_pr R_gl TOF-min Step TOF-max
 1 0.05 1 1 1 1 2990 1 3000
-0 ! Number of refined parameters
+"""
+    if special_variance is not None:
+        # NPATT form carries the Nsp_Ref count on each phase's contribution to its bank.
+        header = """COMM Two fixed Ikeda-Carpenter phases
+NPATT 1 1
+W_PAT 1
+!Nph Dum Ias Nre Cry Opt Aut
+2 0 0 0 0 0 1
+!Job Npr Nba Nex Nsc Nor Iwg Ilo Res Ste Uni Cor Anm Int
+-1 13 0 0 0 0 0 0 0 0 1 0 0 0
+!File names of data(patterns) files
+phase-width.dat
+!Mat Pcr NLI Rpa Sym Sho
+0 0 0 0 0 0
+!Ipr Ppl Ioc Ls1 Ls2 Ls3 Prf Ins Hkl Fou Ana
+0 0 0 0 0 0 0 10 0 0 0
+! Bkpos Wdt Iabscor
+2990 8 2
+! NCY Eps R_at R_an R_pr R_gl
+1 0.05 1 1 1 1
+! TOF-min Step TOF-max
+2990 1 3000
+"""
+    header += """0 ! Number of refined parameters
 ! Zero Code Dtt1 Code Dtt2 Code Dtt_1overd Code 2ThetaBank
 0 0 1000 0 0 0 0 0 60
 ! Background coefficients and codes
@@ -240,9 +281,7 @@ def fullprof_phase_width_project(directory, sigma_0):
 """
     phase = """! Data for PHASE number: {number}
 {name}
-!Nat Dis Ang Pr1 Pr2 Pr3 Jbt Irf Isy Str Furth ATZ Nvk Npr More
-1 0 0 0 0 1 0 0 0 0 0 28.085 0 13 0
-P 1
+{flags}P 1
 ! Atom Typ X Y Z Biso Occ In Fin N_t Spc /Codes
 Si Si 0 0 0 0 1 0 0 0 0
 0 0 0 0 0
@@ -257,18 +296,46 @@ Si Si 0 0 0 0 1 0 0 0 0
 0 0 1 0 0
 0 0 0 0 0
 ! a b c alpha beta gamma
-4.1 4.1 4.1 90 90 90
+{cell_a} 4.1 4.1 90 90 90
 0 0 0 0 0 0
 ! Pref1 Pref2 alph0 beta0 alph1 Kappa alphQ betaQ
-0 0 1 10 0 3 0 0
+0 0 {fast_time} 10 0 3 0 0
 0 0 0 0 0 0 0 0
 0 0 0 0 ABS: ABSCOR1 ABSCOR2
 """
+
+    def phase_text(number, name, variance):
+        has_special = special_variance is not None and number == 2
+        flags = """!Nat Dis Ang Pr1 Pr2 Pr3 Jbt Irf Isy Str Furth ATZ Nvk Npr More
+1 0 0 0 0 1 0 0 0 0 0 28.085 0 13 0
+"""
+        if special_variance is not None:
+            flags = f"""!Nat Dis Ang Jbt Isy Str Furth ATZ Nvk More
+1 0 0 0 0 0 0 28.085 0 0
+!Contributions (0/1) of this phase to the pattern
+1
+!Irf Npr Jtyp Nsp_Ref Ph_Shift
+0 13 0 {int(has_special)} 0
+! Pr1 Pr2 Pr3 Brind. Rmua Rmub Rmuc
+0 0 1 1 0 0 0
+"""
+        text = phase.format(
+            number=number,
+            name=name,
+            flags=flags,
+            sigma_0=variance,
+            cell_a=2.995 if has_special else 4.1,
+            fast_time=2 if has_special else 1,
+        )
+        if has_special:
+            text += f'1 0 0 0 {special_variance} 0 0 0 0 0 0 0 0 0\n'
+        return text
+
     source = directory / 'phase-width.pcr'
     source.write_text(
         header
-        + phase.format(number=1, name='phase', sigma_0=1)
-        + phase.format(number=2, name='second', sigma_0=sigma_0)
+        + phase_text(1, 'phase', 1)
+        + phase_text(2, 'second', sigma_0)
         + '! TOF range to plot\n2990 3000 1\n'
     )
     source.with_suffix('.dat').write_text(''.join(f'{x} 12 1\n' for x in GRID))
@@ -289,4 +356,32 @@ def test_ikeda_carpenter_load_checks_fixed_phase_width(tmp_path, route, sigma_0,
             edi.Project.load(source)
     else:
         project = edi.Project.load(source)
-        assert_saved_phase_width(project, tmp_path / 'saved', sigma_0)
+        assert_saved_phase_profile(project, tmp_path / 'saved', f'broad_gauss_sigma_0={sigma_0}')
+
+
+@pytest.mark.parametrize('route', ['fullprof', 'native'])
+@pytest.mark.parametrize(
+    ('variance', 'refuses'),
+    [pytest.param(80, False, id='inside'), pytest.param(323, True, id='outside')],
+)
+def test_ikeda_carpenter_special_uses_its_phase_profile(tmp_path, route, variance, refuses):
+    # ADR-0145 caps sigma/tau at 8. This phase has tau=2, so the ratios are 4.5 and 9.
+    if route == 'fullprof':
+        source = fullprof_phase_width_project(tmp_path, 1, special_variance=variance)
+    else:
+        source = native_phase_profile_input(tmp_path, 'rise_alpha_0=2', variance)
+    if refuses:
+        with pytest.raises(
+            (ValueError, RuntimeError), match=r'(?is)ikeda.carpenter.*sigma/tau is 9\b.*domain'
+        ):
+            edi.Project.load(source)
+    else:
+        project = edi.Project.load(source)
+        saved = assert_saved_phase_profile(project, tmp_path / 'saved', 'rise_alpha_0=2')
+        rows = columns(saved.read_text())
+        assert list(map(native_value, rows['_special_reflection_structure_id'])) == ['second'], (
+            'The special reflection must remain linked to the phase whose fast time it uses'
+        )
+        assert list(map(float, rows['_special_reflection_broad_gauss_sigma_0'])) == [variance], (
+            'The admitted special reflection retains its entire Gaussian variance increment'
+        )

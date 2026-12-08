@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <vector>
 
 #include "edi/io.hpp"
 #include "edi/model.hpp"
@@ -30,6 +31,94 @@ edi::Project stub_project() {
     return result;
 }
 }  // namespace
+
+TEST_CASE("Deferred TOF data checks the fixed phase width before publishing observations") {
+    const std::string bank_text = R"(data_bank
+_edi.schema_version 3
+_experiment_type.sample_form powder
+_experiment_type.radiation_probe neutron
+_experiment_type.scattering_type bragg
+_experiment_type.beam_mode time-of-flight
+_instrument.setup_twotheta_bank 60
+_instrument.calib_d_to_tof_offset 0
+_instrument.calib_d_to_tof_linear 1000
+_instrument.calib_d_to_tof_quadratic 0
+_instrument.calib_d_to_tof_reciprocal 0
+_peak.type tof-ikeda-carpenter
+_peak.cutoff_fwhm 8
+_peak.rise_alpha_0 1
+_peak.rise_alpha_1 0
+_peak.decay_beta_0 10
+_peak.storage_kappa 3
+_peak.broad_gauss_sigma_0 1
+_peak.broad_gauss_sigma_1 0
+_peak.broad_gauss_sigma_2 0
+_peak.broad_gauss_size 0
+_peak.broad_gauss_strain 0
+_peak.broad_lorentz_gamma_0 1
+_peak.broad_lorentz_gamma_1 0
+_peak.broad_lorentz_gamma_2 0
+_peak.broad_lorentz_size 0
+_peak.broad_lorentz_strain 0
+loop_
+_linked_structure.structure_id
+_linked_structure.scale
+_linked_structure.fixed_peak_profile
+phase 1 .
+second 1 )";
+    const auto check_arrival = [&](const std::string& declaration) {
+        // At fast time 1 us, the fixed variances of 16 and 81 give sigma/tau of 4 and 9.
+        for (const int variance : {16, 81}) {
+            CAPTURE(variance);
+            ImportDirectory scratch("deferred-width");
+            auto bank = edi::experiment_from_edi_text(
+                bank_text + "\"broad_gauss_sigma_0=" + std::to_string(variance) + "\"\n" +
+                declaration);
+            REQUIRE_FALSE_MESSAGE(
+                bank.data.has_value(),
+                "The public factory can stage these rates before the grid exists");
+            REQUIRE_MESSAGE(bank.linked_structures.size() == 2,
+                            "A deferred bank must already hold its two linked phases");
+            const auto data_path = bank.data_path;
+            const auto collection_id = bank.collection_id;
+            const auto data = scratch.path / "measurements.dat";
+            {
+                std::ofstream output(data);
+                output << "2990 12 1\n2995 14 2\n3000 16 3\n";
+                output.close();
+                REQUIRE_MESSAGE(output.good(),
+                                "The deferred measurement file must be written in full");
+            }
+            if (variance == 81) {
+                CHECK_THROWS_WITH_AS_MESSAGE(
+                    edi::read_linked_file(bank, data.string()), doctest::Contains("domain"),
+                    edi::IoError, "The arrived grid must refuse the phase's ratio above eight");
+                CHECK_FALSE_MESSAGE(bank.data.has_value(),
+                                    "A refused phase must leave the experiment awaiting data");
+            } else {
+                REQUIRE_NOTHROW_MESSAGE(edi::read_linked_file(bank, data.string()),
+                                        "The arrived grid admits the phase's ratio of four");
+                REQUIRE_MESSAGE(bank.data.has_value(),
+                                "The admitted file publishes measured data");
+                const auto& grid = bank.data->axis();
+                const std::vector<double> expected{2990, 2995, 3000};
+                CHECK_MESSAGE(std::vector<double>(grid.begin(), grid.end()) == expected,
+                              "The admitted phase preserves the exact deferred observation grid");
+                CHECK_MESSAGE(bank.linked_structures.back()->fixed_peak_profile.get() ==
+                                  "broad_gauss_sigma_0=16",
+                              "The admitted grid preserves the second phase's fixed variance");
+            }
+            CHECK_MESSAGE((bank.data_path == data_path && bank.collection_id == collection_id),
+                          "Resolving the grid preserves its original source declaration");
+        }
+    };
+    SUBCASE("Linked data awaiting relocation") {
+        check_arrival("_data_source.path measurements.dat\n");
+    }
+    SUBCASE("Collection data awaiting a local copy") {
+        check_arrival("_data_source.collection_id 'two-phase-profile'\n");
+    }
+}
 
 TEST_CASE("One registered converter receives shared naming description and native round trip") {
     edi::register_project_importer({"Witness", {".witness"}, [](const std::string&, const edi::WarningSink&) {
