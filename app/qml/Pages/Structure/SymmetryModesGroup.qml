@@ -56,6 +56,7 @@ Column {
             id: row
 
             required property string kind
+            required property string mode
             required property ParameterItem amplitudeItem
             required property string fullName
             required property string displayLabel
@@ -94,8 +95,9 @@ Column {
             ModeAmplitudeCell {
                 cellName: `symmetryMode.amplitude.${row.index}`
                 itemParameter: row.amplitudeItem
-                total: row.amplitude
-                totalUncertainty: row.uncertainty
+                amplitude: row.amplitude
+                uncertainty: row.uncertainty
+                shortName: row.irrepRow ? "" : row.mode
                 uid: "iso_magneticmode.value"
                 units: "μB"
             }

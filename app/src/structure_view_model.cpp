@@ -740,16 +740,6 @@ const edi::AtomSiteMoment* moment_of(const edi::Structure& structure, const edi:
     return nullptr;
 }
 
-// The amplitude parameter of the structure's magnetic mode at `index`, in mode order; none before the family is read.
-edi::ModeAmplitude* magnetic_amplitude(edi::Structure& structure, std::size_t index) {
-    std::size_t seen = 0;
-    for (const auto& row : structure.mode_amplitudes) {
-        if (row->type() != "magnetic") continue;
-        if (seen++ == index) return row.get();
-    }
-    return nullptr;
-}
-
 // The covariance of a moment's crystal-axis components and its structure's cell that every form's
 // s.u. comes from: crysta's mapping of the fit's seeds through the project's relation graph
 // (edi::moment_input_covariance; crysta's rule for an undefined s.u., edi ADR-0078). Nothing is
@@ -893,11 +883,22 @@ void SymmetryModeListModel::sync() {
     QList<Row> rows;
     QString refusal;
     std::vector<edi::SymmetryModeRow> modes;
-    if (magnetic_amplitude(structure_, 0) != nullptr) {
+    if (std::ranges::any_of(structure_.mode_amplitudes, [](const auto& row) { return row->type() == "magnetic"; })) {
         try {
             modes = edi::symmetry_modes(structure_);
         } catch (const std::exception& why) {
             refusal = QString::fromUtf8(why.what());
+        }
+    }
+    // Crysta lists all columns in number order, including held columns with no amplitude parameter.
+    std::vector<const edi::Parameter*> amplitudes(modes.size());
+    for (const auto& row : structure_.mode_amplitudes) {
+        if (row->type() != "magnetic") continue;
+        const std::string number = row->number();
+        std::size_t id = 0;
+        const auto [end, error] = std::from_chars(number.data(), number.data() + number.size(), id);
+        if (error == std::errc{} && end == number.data() + number.size() && id > 0 && id <= amplitudes.size()) {
+            amplitudes[id - 1] = &row->value;
         }
     }
     // Grouped by (irrep, direction) in the order the modes first name them; the irrep row's total amplitude is
@@ -932,14 +933,13 @@ void SymmetryModeListModel::sync() {
             if (mode.irrep != irrep || mode.direction != direction) {
                 continue;
             }
-            const edi::ModeAmplitude* amplitude = magnetic_amplitude(structure_, p);
             rows.append({reinterpret_cast<const void*>(key++),
                          {QStringLiteral("mode"), QString::fromStdString(mode.short_name),
                           QString::fromStdString(mode.name), QString::fromStdString(mode.irrep),
                           QString::fromStdString(mode.direction), QString::fromStdString(mode.k),
                           QString::fromStdString(mode.orbit), mode.primary, mode.amplitude_as,
                           mode.uncertainty_as, static_cast<int>(p), QString::fromStdString(mode.short_name),
-                          tr("magnetic"), parameter_role(registry_, amplitude ? &amplitude->value : nullptr)}});
+                          tr("magnetic"), parameter_role(registry_, amplitudes[p])}});
         }
     }
     const bool count_changed = modes.size() != modes_.size();
