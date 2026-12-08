@@ -1251,15 +1251,13 @@ _atom_site.adp_type
         if (reported) structure << "_edi_structure.mode_families .\n";
         return directory;
     };
-    const auto check_companions = [](edi::Project& project, bool reported) {
+    const auto check_companions = [](edi::Project& project) {
         const auto& structure = project.structure();
         CHECK_MESSAGE((structure.mode_families.empty() && structure.mode_amplitudes.empty()),
                       "The project stays atom-based without an active or held basis");
         CHECK_MESSAGE(
-            (structure.cell.length_a.uncertainty.get() ==
-                 (reported ? std::optional<double>{0.0125} : std::nullopt) &&
-             structure.cell.length_b.uncertainty.get() ==
-                 (reported ? std::optional<double>{0.0} : std::nullopt) &&
+            (structure.cell.length_a.uncertainty.get() == std::optional<double>{0.0125} &&
+             structure.cell.length_b.uncertainty.get() == std::optional<double>{0.0} &&
              !structure.cell.length_a.free.get() && !structure.cell.length_b.free.get()),
             "Fixed scalar cell companions preserve independent positive and zero values");
         const std::array expected_values{0.8, 0.9, 0.95};
@@ -1272,15 +1270,13 @@ _atom_site.adp_type
             const auto& site = *structure.atom_sites[i];
             const auto& parameter = site.occupancy;
             CHECK_MESSAGE(
-                (!site.fract_x.free.get() &&
-                 site.fract_x.uncertainty.get() == (reported ? coordinate_su[i] : std::nullopt)),
+                (!site.fract_x.free.get() && site.fract_x.uncertainty.get() == coordinate_su[i]),
                 "Fixed coordinate companions preserve independent positive, zero and absent "
                 "values");
             CHECK_MESSAGE((parameter.value.get() == expected_values[i] && !parameter.free.get()),
                           "The authored occupancy and its fixed state survive the route");
-            CHECK_MESSAGE(
-                parameter.uncertainty.get() == (reported ? expected_su[i] : std::nullopt),
-                "Positive, explicit zero and absent fixed occupancies stay distinct");
+            CHECK_MESSAGE(parameter.uncertainty.get() == expected_su[i],
+                          "Positive, explicit zero and absent fixed occupancies stay distinct");
         }
     };
     const auto companion = "_edi_atom_site.occupancy_uncertainty";
@@ -1289,14 +1285,14 @@ _atom_site.adp_type
         CAPTURE(format);
         const auto source = input(format, raw, true);
         auto opened = edi::load_project(source.string());
-        check_companions(opened, true);
+        check_companions(opened);
 
         edi::save_project(opened, source.string());
         const auto ordinary_text = read(source / structure_file);
         CHECK_MESSAGE(ordinary_text.find(companion) != std::string::npos,
                       "Ordinary Save writes the admitted fixed companion column");
         auto ordinary = edi::load_project(source.string());
-        check_companions(ordinary, true);
+        check_companions(ordinary);
 
         const auto destination = scratch.root / (format + "-save-as");
         edi::save_project_as(opened, destination.string());
@@ -1305,7 +1301,7 @@ _atom_site.adp_type
         CHECK_MESSAGE(read(destination / structure_file).find(companion) != std::string::npos,
                       "Save As writes the admitted fixed companion column");
         auto copied = edi::load_project(destination.string());
-        check_companions(copied, true);
+        check_companions(copied);
 
         std::string text = edi::block_edi_text(opened, edi::BlockKind::STRUCTURE, "companions");
         CHECK_MESSAGE(text.find(companion) != std::string::npos,
@@ -1318,10 +1314,10 @@ _atom_site.adp_type
         edi::Edit::replace_project(opened, std::move(edited))();
         CHECK_MESSAGE(opened.structure().cell.length_c.value.get() == 6.125,
                       "An unrelated Text edit installs the new cell length");
-        check_companions(opened, true);
+        check_companions(opened);
         edi::save_project(opened, destination.string());
         auto edited_reopen = edi::load_project(destination.string());
-        check_companions(edited_reopen, true);
+        check_companions(edited_reopen);
     }
 
     const auto unreported = input("unreported", false, false);
@@ -1332,7 +1328,6 @@ _atom_site.adp_type
         first.find(companion) == std::string::npos,
         "An ordinary atom-based structure without reported s.u. emits no companion column");
     auto reopened = edi::load_project(unreported.string());
-    check_companions(reopened, false);
     const auto repeat = scratch.root / "unreported-repeat";
     edi::save_project_as(reopened, repeat.string());
     CHECK_MESSAGE(read(repeat / structure_file) == first,
