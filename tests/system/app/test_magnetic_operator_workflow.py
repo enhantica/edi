@@ -52,8 +52,6 @@ CASES = sorted([
     'magnetic_parent_identity:with_decoy_structure_kind',
     'magnetic_parent_identity:different_orders_tools',
     'magnetic_parent_identity:different_orders_structure_kind',
-    'magnetic_mode_support_round_trip:tools',
-    'magnetic_mode_support_round_trip:structure_kind',
     'rendered_bns_number_refusal',
     'rendered_bns_name_refusal',
     'equivalent_signed_rows_retain_derived_identity',
@@ -110,8 +108,6 @@ def test_magnetic_workflow_in_the_real_qt_application(case, tmp_path):
     selected = 'MagneticOperatorWorkflow::test_' + case
     # The third graph visits all filters, and Mn3O4 calculates two fresh projects.
     timeout = {
-        # Two graph searches, a measured edit and a full project reopen.
-        'magnetic_mode_support_round_trip': 210,
         'fitted_parent_handoff': 210,
         'first_arm_draft': 150,
         'positional_parent_handoff': 85,

@@ -10,11 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-08T09:44:36Z
+# measured_utc = 2026-12-08T09:54:17Z
 #
-# Recorded from: isolated r117 Sigma graph and signed report replay
-# Collected tests: 276302; with a reported duration: 94915
-# Module-scoped fixture costs recorded: 244
+# Recorded from: focused Qt magnetic mode rows on the stamped C18-T6 join
+# Collected tests: 276303; with a reported duration: 94918
+# Module-scoped fixture costs recorded: 245
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 276275
+# inventory_python = 276276
 # inventory_cpp = 27
-# inventory_measured = 197121
-# inventory_unmeasured = 79181
+# inventory_measured = 197124
+# inventory_unmeasured = 79179
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94367
+# inventory_pr_python = 94368
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -194734,6 +194734,9 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_k_set.py::test_magn
 0.580	tests/system/app/test_magnetic_k_set.py::test_magnetic_k_selection[input_and_view_are_two_rendered_rows]
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_k_set.py::test_magnetic_k_selection[two_arms_make_two_chips_and_issue_a_request]
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_k_set.py::test_magnetic_k_selection[view_filter_keeps_the_request]
+1.852	tests/system/app/test_magnetic_mode_support.py::test_coupled_support
+4.440	tests/system/app/test_magnetic_mode_support.py::test_magnetic_mode_round_trip[structure_kind]
+4.160	tests/system/app/test_magnetic_mode_support.py::test_magnetic_mode_round_trip[tools]
 0.550	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[a10_refusal_ignores_renamed_and_reused_parent_name]
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[a_setting_presets]
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[add_links_and_undo]
@@ -194767,8 +194770,6 @@ UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_oper
 UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[magcif_child_analysis:honio3_tools]
 UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[magcif_child_analysis:structure_kind]
 UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[magcif_child_analysis:tools]
-UNMEASURED:over-tier-bound-in-joined-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[magnetic_mode_support_round_trip:structure_kind]
-UNMEASURED:over-tier-bound-in-joined-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[magnetic_mode_support_round_trip:tools]
 UNMEASURED:expected-opening-label-red-at-base	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[magnetic_parent_identity:different_orders_structure_kind]
 UNMEASURED:expected-opening-label-red-at-base	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[magnetic_parent_identity:different_orders_tools]
 UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[magnetic_parent_identity:false_only_structure_kind]
@@ -276415,6 +276416,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 136.195	tests/system/app/test_disabled_phase_projection.py
 # module-cost: 0.951	tests/system/app/test_likes_feedback.py
 # module-cost: 1.357	tests/system/app/test_magnetic_k_set.py
+# module-cost: 0.838	tests/system/app/test_magnetic_mode_support.py
 # module-cost: 1.390	tests/system/app/test_magnetic_operator_workflow.py
 # module-cost: 1.325	tests/system/app/test_magnetic_structure_type_native.py
 # module-cost: 17.026	tests/system/app/test_monoclinic_sidebar.py

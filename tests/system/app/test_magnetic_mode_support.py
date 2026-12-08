@@ -1,0 +1,26 @@
+"""Exercise the actual magnetic launchers and mode controls in a focused Qt window."""
+
+import pytest
+
+from tests.integration.app.native_actor import streamed_actor
+
+__all__ = ['streamed_actor']
+
+NATIVE_FILE = 'tst_magnetic_mode_support.qml'
+ROUTES = ('tools', 'structure_kind')
+NATIVE_SELECTORS = {
+    'test_coupled_support': 'MagneticModeSupport::test_coupled_support',
+    **{
+        f'test_magnetic_mode_round_trip[{route}]': f'MagneticModeSupport::test_round_trip:{route}'
+        for route in ROUTES
+    },
+}
+
+
+def test_coupled_support(streamed_actor):
+    streamed_actor.run(NATIVE_SELECTORS['test_coupled_support'])
+
+
+@pytest.mark.parametrize('route', ROUTES)
+def test_magnetic_mode_round_trip(streamed_actor, route):
+    streamed_actor.run(NATIVE_SELECTORS[f'test_magnetic_mode_round_trip[{route}]'])
