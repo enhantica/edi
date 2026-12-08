@@ -46,10 +46,6 @@ SideBarGroup {
         return Math.ceil(Math.max(checkboxProbe.implicitWidth, titleWidth + freeGap + freeArrowText.advanceWidth + freeInset));
     }
 
-    EaComponents.ListViewCheckBox {
-        id: checkboxProbe
-        visible: false
-    }
     // The free title's word and arrow share one colour, each with the labels' own colour transition.
     property bool freeTitleHovered: false
     readonly property color freeTitleColor: !measured ? EaStyle.Colors.themeForegroundMinor : freeTitleHovered ? EaStyle.Colors.themeAccent : EaStyle.Colors.themeForeground
@@ -181,6 +177,10 @@ SideBarGroup {
     Column {
         spacing: AppSizes.groupContentSpacing
 
+        EaComponents.ListViewCheckBox {
+            id: checkboxProbe
+            visible: false
+        }
         EaElements.Label {
             id: freeArrowProbe
             visible: false

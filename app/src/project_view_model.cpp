@@ -6348,7 +6348,7 @@ void ProjectViewModel::syncExperimentGroups() {
         const int count = static_cast<int>(scan_session_->datasets().files.size());
         rows.append({series() ? seriesName() : experiment != nullptr ? experiment->name() : QString(), experiment,
                      experiment != nullptr ? experiment->fitOutcome() : QString(), count, type_tags(experiment), 0, {},
-                     QString::fromStdString(edi::effective_fitting_mode(scanTemplateOrModel())), 0, scanFittedCount(count)});
+                     QString::fromStdString(edi::effective_fitting_mode(*project_)), 0, scanFittedCount(count)});
         current_group_ = 0;
         dataset_list_->setColumns(scan_columns_);
         if (!dataset_list_->showsDatasets(experiment, count)) {
