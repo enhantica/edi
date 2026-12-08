@@ -147,11 +147,6 @@ Row {
             const parts = at >= 0 ? String(line[at].text).split(" · ") : [];
             if (parts.length >= 2) {
                 const piece = line[at];
-                const others = lineWidth(line.filter(each => each !== piece));
-                const file = parts[1].length > 12 ? Math.min(advance(parts[1]), advance(parts[1].slice(0, 6) + "…" + parts[1].slice(-6))) : advance(parts[1]);
-                const need = () => others + parts.reduce((sum, part, n) => sum + gap + (n === 1 ? file : advance(part)), 0);
-                while (!inList && parts.length > 2 && need() > room)
-                    parts.splice(Math.max(2, parts.length - 2), 1);
                 line.splice(at, 1, ...parts.map((part, n) => Object.assign({}, piece, {
                         "text": part,
                         "part": n,
@@ -180,8 +175,12 @@ Row {
             // icon goes.
             if (!inList) {
                 const namePiece = line.find(piece => piece.part === 0) ?? line.find(piece => piece.elides === true);
+                // The file counts as cut, half a dozen characters at each end with the ellipsis.
+                const cutFile = text => text.length > 12 ? Math.min(advance(text), advance(text.slice(0, 6) + "…" + text.slice(-6))) : advance(text);
                 const capped = () => line.map(piece => piece === namePiece ? {
                             "fixed": Math.min(pieceWidth(piece), EaStyle.Sizes.fontPixelSize * 6)
+                        } : piece.part === 1 ? {
+                            "fixed": cutFile(String(piece.text))
                         } : piece);
                 const matches = {
                     "slot": piece => piece.slot === true,
@@ -189,6 +188,9 @@ Row {
                     "icon": piece => piece.icon !== undefined && piece.slot !== true
                 };
                 for (const kind of ["slot", "tail", "icon"]) {
+                    // A dataset's values go one at a time, the last kept longest, before the rest of its tail.
+                    for (let values = line.filter(piece => piece.part >= 2); kind === "tail" && values.length > 0 && lineWidth(capped()) > room; values = line.filter(piece => piece.part >= 2))
+                        line.splice(line.indexOf(values[Math.max(0, values.length - 2)]), 1);
                     if (lineWidth(capped()) <= room)
                         break;
                     for (let n = line.length - 1; n >= 0; --n) {
