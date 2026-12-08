@@ -23,6 +23,22 @@ Rectangle {
     readonly property color tone: constrained ? EaStyle.Colors.themeForegroundMinor : AppColors.shared
     readonly property var glyph: EaStyle.Fonts.icon(constrained ? "fa-solid:equals" : "fa-solid:link")
 
+    // Placed inside `host` (a text field or a table cell): just before its text, centred on the text's line inside the
+    // box, never on a title above it. The host gives its text's width at its full font (`textWidth`) and adds `reserve`
+    // to its left padding: room for the badge only when the text's own free space is too small, so the value keeps the
+    // font and baseline of every other value.
+    property Item host: null
+    property real textWidth: 0
+    // The alignment the host's text has when it fits: the reserve follows it, not the alignment the reserve may change.
+    property int alignment: Text.AlignLeft
+    readonly property real basePadding: host ? host.padding : 0
+    readonly property real baseRoom: host ? host.width - basePadding - host.rightPadding : 0
+    readonly property real freeBefore: alignment === Text.AlignRight ? baseRoom - textWidth : alignment === Text.AlignHCenter ? (baseRoom - textWidth) / 2 : 0
+    readonly property real reserve: shown && basePadding + freeBefore < space ? space : 0
+    readonly property real textLeft: !host ? 0 : host.horizontalAlignment === Text.AlignRight ? host.width - host.rightPadding - host.contentWidth : host.horizontalAlignment === Text.AlignHCenter ? host.leftPadding + (host.width - host.leftPadding - host.rightPadding - host.contentWidth) / 2 : host.leftPadding
+    x: Math.max(0, Math.round(textLeft - space))
+    y: host ? Math.round(host.topPadding + (host.height - host.topPadding - host.bottomPadding - height) / 2) : 0
+
     objectName: shown ? (constrained ? "valueBadge.constrained" : "valueBadge.shared") : ""
     visible: shown
     width: size

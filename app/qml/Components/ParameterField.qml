@@ -44,15 +44,14 @@ EaElements.ParamTextField {
     // ADR-0116; the owner, 2026-12-08).
     color: warned ? EaStyle.Colors.red : item && item.fitGroup === 3 ? EaStyle.Colors.themeForegroundMinor : item && item.shared ? AppColors.shared : !enabled || readOnly ? EaStyle.Colors.themeForegroundMinor : item && item.free && canFit ? EaStyle.Colors.green : EaStyle.Colors.themeForeground
 
-    // The badge before a constrained or shared value, just left of the text, in the room leftPadding keeps for it.
-    leftPadding: padding + valueBadge.space
+    // The badge before a constrained or shared value, inside the box (ValueBadge places it and says what room it needs).
+    leftPadding: padding + valueBadge.reserve
     ValueBadge {
         id: valueBadge
         item: field.item
-        // Read again whenever the text moves: its first character's box, which positionToRectangle does not track.
-        readonly property rect first: field.text, field.width, field.contentWidth, field.horizontalAlignment, field.font.pixelSize, field.leftPadding, field.positionToRectangle(0)
-        x: Math.max(0, first.x - space)
-        y: Math.round(first.y + (first.height - height) / 2)
+        host: field
+        alignment: Text.AlignRight
+        textWidth: field.contentWidth
     }
 
     enabled: refinable

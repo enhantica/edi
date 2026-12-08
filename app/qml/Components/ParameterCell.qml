@@ -136,15 +136,14 @@ EaComponents.ListViewParameter {
     // ADR-0116; the owner, 2026-12-08).
     color: warned ? EaStyle.Colors.red : item && item.fitGroup === 3 ? EaStyle.Colors.themeForegroundMinor : item && item.shared ? AppColors.shared : !enabled || readOnly ? EaStyle.Colors.themeForegroundMinor : item && item.free && canFit ? EaStyle.Colors.green : EaStyle.Colors.themeForeground
 
-    // The badge before a constrained or shared value, just left of the text, in the room leftPadding keeps for it.
-    leftPadding: padding + valueBadge.space
+    // The badge before a constrained or shared value (ValueBadge places it and says what room it needs).
+    leftPadding: padding + valueBadge.reserve
     ValueBadge {
         id: valueBadge
         item: cell.item
-        // Read again whenever the text moves: its first character's box, which positionToRectangle does not track.
-        readonly property rect first: cell.text, cell.width, cell.contentWidth, cell.horizontalAlignment, cell.font.pixelSize, cell.leftPadding, cell.positionToRectangle(0)
-        x: Math.max(0, first.x - space)
-        y: Math.round(first.y + (first.height - height) / 2)
+        host: cell
+        alignment: cell.columnAlignment
+        textWidth: NumberText.renderedWidth(cell.fullText, cell.fullMetrics)
     }
 
     // The menu opens under the cell, where the tooltips would cover it.
