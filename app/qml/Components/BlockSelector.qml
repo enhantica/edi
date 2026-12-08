@@ -178,12 +178,8 @@ Row {
                             "chip": chip,
                             "fixed": row.chipWidth(chip)
                         }])) <= room) {
-                    // The box clips its line to the text's height, which left an outlined chip's two sides as loose bars
-                    // (the owner, 2026-12-08).
                     line.push({
-                        "chip": Object.assign({}, chip, {
-                            "outlined": false
-                        }),
+                        "chip": chip,
                         "fixed": row.chipWidth(chip)
                     });
                 }
@@ -277,7 +273,8 @@ Row {
                 // Keep the arrow's hit area clear even when the label and its marks are too wide.
                 width: Math.max(0, Math.min(parent.width - x, selector.indicator && selector.indicator.visible && !selector.mirrored ? selector.indicator.x - parent.x - x - EaStyle.Sizes.fontPixelSize * 0.5 : parent.width - x))
                 maximumWidth: Math.max(1, width)
-                clip: true
+                // Not clipped to the text's height, which cut an outlined chip's top and bottom (the owner, 2026-12-08):
+                // the line elides to its width, and the box clips it.
                 elide: row.lineFor ? Text.ElideLeft : Text.ElideMiddle
             }
         }
