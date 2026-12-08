@@ -258,8 +258,9 @@ std::string download_source(const edi::ExperimentBase& experiment) {
 
 // Everything a preparation or download checked an experiment's data against, and the project it ran for: the whole
 // saved link (source, digest, size, block table, member and file count), the file it names in its entry, and the
-// scan's selection (template file, pattern and folder). A result is applied only to an experiment whose identity is
-// still this, so nothing is read through a link or a selection other than the one checked.
+// scan's selection (template file, pattern, folder and each experiment's own pattern). A result is applied only to
+// an experiment whose identity is still this, so nothing is read through a link or a selection other than the one
+// checked.
 std::string prepared_identity(const edi::Project& target, const edi::ExperimentBase& experiment) {
     const edi::online::DataLink link = edi::online::data_link(experiment);
     std::ostringstream out;
@@ -267,6 +268,9 @@ std::string prepared_identity(const edi::Project& target, const edi::ExperimentB
         << link.digest << '\x1f' << link.bytes << '\x1f' << link.blocks_digest << '\x1f' << link.member << '\x1f'
         << link.file_count << '\x1f' << experiment.data_file << '\x1f' << target.sequential_fit.template_file
         << '\x1f' << target.sequential_fit.file_pattern << '\x1f' << target.sequential_fit.data_dir;
+    // A joint scan's own selectors, each with the experiment it assigns, as the folder check uses them.
+    for (const auto& member : target.sequential_fit.experiments)
+        out << '\x1f' << member->experiment_id.value() << '\x1e' << member->file_pattern.value();
     return out.str();
 }
 
