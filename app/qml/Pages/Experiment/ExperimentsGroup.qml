@@ -248,7 +248,7 @@ SideBarGroup {
                         tags: [row.datasetsTag]
                         editable: row.experiment !== null && row.experiment.canLoadData
                         toolTip: row.datasetCount === 1 && !group.scan ? qsTr("Replace the measured data") : qsTr("Load more measured data")
-                        onClicked: group.openDataMenu(row.experiment, datasetsCell, row.datasetCount === 1 && !group.scan)
+                        onClicked: group.openDataMenu(row.experiment, datasetsCell, row.datasetCount === 1 && !group.scan, row.datasetCount > 1 && !group.scan)
                     }
                     LoadCellButton {
                         id: loadDataButton
@@ -404,12 +404,15 @@ SideBarGroup {
             text: qsTr("From file… (resolution files come in a later version)")
         }
     }
+    // Added datasets join the experiment; any other route replaces the dataset's data. The intent is the menu's, and
+    // goes to the project only when an item starts a load of files or a download: a menu, picker or dialog closed
+    // without a choice leaves none behind, and a folder or series is always its own route.
     function openDataMenu(experiment: ExperimentViewModel, anchor: Item, replacing: bool, adding = false): void {
-        // Added datasets join the experiment; any other route replaces the dataset's data.
         if (group.project)
-            group.project.setDataJoin(adding ? experiment : null);
+            group.project.setDataJoin(null);
         dataMenu.target = experiment;
         dataMenu.replacing = replacing;
+        dataMenu.adding = adding;
         dataMenu.popup(anchor, 0, anchor.height);
     }
     EaElements.Menu {
@@ -417,6 +420,12 @@ SideBarGroup {
         objectName: "experiments.load.dataMenu"
         property ExperimentViewModel target: null
         property bool replacing: false
+        property bool adding: false
+        // The menu's intent for the load an item starts.
+        function join(target: ExperimentViewModel): void {
+            if (group.project)
+                group.project.setDataJoin(adding ? target : null);
+        }
         bottomPadding: 0
         // As wide as its widest item, never the row's cell: every label and hint shows whole (LoadMenuItem's
         // implicitWidth; a Menu's own does not follow its items').
@@ -450,7 +459,10 @@ SideBarGroup {
             toolTip: qsTr("One file, or several: several ask whether they are separate experiments, a scan or a series")
             onTriggered: {
                 const target = dataMenu.target;
-                group.confirmScanReplacement(() => group.chooseData(target));
+                group.confirmScanReplacement(() => {
+                    dataMenu.join(target);
+                    group.chooseData(target);
+                });
             }
         }
         // Several files, asked as a series of joint fits first (the owner, 2026-11-16).
@@ -489,7 +501,10 @@ SideBarGroup {
             toolTip: qsTr("Search EasyDiffraction's collection for measured data")
             onTriggered: {
                 const target = dataMenu.target;
-                group.confirmScanReplacement(() => onlineLoad.openFor("data", target));
+                group.confirmScanReplacement(() => {
+                    dataMenu.join(target);
+                    onlineLoad.openFor("data", target);
+                });
             }
         }
     }
@@ -592,9 +607,11 @@ SideBarGroup {
         }
         function onFailed(request) {
             ApplicationInfo.formFilesCancelled(request, true);
+            group.project?.setDataJoin(null);
         }
         function onCancelled(request) {
             ApplicationInfo.formFilesCancelled(request, true);
+            group.project?.setDataJoin(null);
         }
     }
 
@@ -634,7 +651,10 @@ SideBarGroup {
             group.seriesWanted = false;  // one file is no series
             ApplicationInfo.acceptExperimentDataFile();
         }
-        onRejected: ApplicationInfo.rejectExperimentDataFile()
+        onRejected: {
+            ApplicationInfo.rejectExperimentDataFile();
+            group.project?.setDataJoin(null);
+        }
     }
 
     FolderDialog {
@@ -669,7 +689,8 @@ SideBarGroup {
             experiment: experiment,
             files: files,
             origins: origins,
-            asScan: !series && files.length > 5,
+            joining: !series && group.project.joinsData(experiment),
+            asScan: !series && !group.project.joinsData(experiment) && files.length > 5,
             asSeries: series,
             copy: files.length <= 20 && group.project.filesBytes(files) <= 50 * 1024 * 1024
         }) as AppDialog;
@@ -705,6 +726,8 @@ SideBarGroup {
             objectName: "datasets.choice"
             property var files: []
             property ExperimentViewModel experiment: null
+            // Added to an experiment as its datasets: the files are datasets of it, never experiments or a scan.
+            property bool joining: false
             property bool asScan: false
             // A series of joint fits (edi ADR-0088 point 1): the files grouped by name into one experiment each, fitted
             // point by point; its folder is linked.
@@ -753,6 +776,7 @@ SideBarGroup {
             contentWidth: AppSizes.messagesDialogContentWidth
             contentHeight: datasetsColumn.implicitHeight
             onClosed: destroy()
+            onRejected: group.project?.setDataJoin(null)
             onAccepted: {
                 if (group.project === null || datasetsChoice.experiment === null)
                     return;
@@ -771,7 +795,7 @@ SideBarGroup {
                     objectName: "datasets.separate"
                     width: datasetsColumn.width
                     // Named by the fit each choice is for (the owner, 2026-11-04).
-                    text: qsTr("Joint fit: one experiment per file, fitted together")
+                    text: datasetsChoice.joining ? qsTr("Datasets of this experiment: one per file, fitted together") : qsTr("Joint fit: one experiment per file, fitted together")
                     checked: !datasetsChoice.asScan && !datasetsChoice.asSeries
                     onClicked: {
                         datasetsChoice.asScan = false;
@@ -780,6 +804,7 @@ SideBarGroup {
                 }
                 ChoiceRadioButton {
                     objectName: "datasets.scan"
+                    visible: !datasetsChoice.joining
                     width: datasetsColumn.width
                     text: qsTr("Sequential fit: one experiment for all datasets")
                     checked: datasetsChoice.asScan && !datasetsChoice.asSeries
@@ -790,6 +815,7 @@ SideBarGroup {
                 }
                 ChoiceRadioButton {
                     objectName: "datasets.series"
+                    visible: !datasetsChoice.joining
                     width: datasetsColumn.width
                     text: qsTr("Series of joint fits: one experiment per file name pattern, each point fitted jointly")
                     checked: datasetsChoice.asSeries

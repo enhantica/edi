@@ -2705,6 +2705,7 @@ void ProjectViewModel::downloadCollectionData() {
 }
 
 void ProjectViewModel::loadDatasetFolder(ExperimentViewModel* experiment, const QUrl& folder, bool copy) {
+    data_join_.clear();  // a folder or a series is its own route, never an addition
     if (retired_ || listing_dataset_folder_ || !experiment_models_.contains(experiment)) return;
     const QPointer<ProjectViewModel> self(this);
     const QPointer<ExperimentViewModel> target(experiment);
@@ -2782,6 +2783,7 @@ QString load_summary(const edi::PlainDataLoad& load, bool reflection_rows, std::
 }  // namespace
 
 bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, const QList<QUrl>& files, bool copy) {
+    data_join_.clear();  // a folder or a series is its own route, never an addition
     started_load_ = 0;
     const QPointer<ProjectViewModel> self(this);
     if (retired_ || listing_dataset_folder_) return false;
@@ -4076,7 +4078,8 @@ bool ProjectViewModel::loadDataInto(ExperimentViewModel* experiment, const QUrl&
     // Into a scan project the file replaces the scan, whichever way it came (file, browser, web, assistant). The
     // assistant's pre-armed input is loaded in this call, for a scan as for any other experiment.
     const bool scan = project_->sequential_fit.declared();
-    if (widget_file_input_) return scan ? loadDatasetsNow(experiment, {file}, false, true, {}) : loadDataNow(index, file);
+    const bool joining = data_join_ != nullptr && data_join_ == experiment;
+    if (widget_file_input_) return scan || joining ? loadDatasetsNow(experiment, {file}, false, true, {}) : loadDataNow(index, file);
     // One file added to the experiment, as a dataset of its own (ADR-0129).
     if (scan || (data_join_ != nullptr && data_join_ == experiment)) return loadDatasets(experiment, {file}, false, true);
     return loadData(index, file);

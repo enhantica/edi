@@ -786,6 +786,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The experiment the next data load adds datasets to (the Datasets group's Load data, ADR-0129), or null: the load
     // replaces the chosen dataset's data as before.
     Q_INVOKABLE void setDataJoin(edi_app::ExperimentViewModel* experiment) { data_join_ = experiment; }
+    // Whether the next load of files for `experiment` adds them to it as datasets.
+    Q_INVOKABLE bool joinsData(edi_app::ExperimentViewModel* experiment) const { return experiment != nullptr && data_join_ == experiment; }
     /// Several measured data files at once (owner, 2026-11-04), as one undoable change. `asScan` false: one new
     /// experiment per file, each a copy of `experiment`'s setup named after its file. `asScan` true: `experiment` becomes
     /// a scan's template and the files its datasets, copied into `scans/<name>` in the saved project's folder (a scan's
