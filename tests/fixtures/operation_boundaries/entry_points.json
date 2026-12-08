@@ -779,6 +779,46 @@
           "domain": "query-generation",
           "proof": "tests/system/py/test_query_operation_ownership.py",
           "overloads": 1
+        },
+        "magneticStoredMembers": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "magneticAnalysisInput": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "confirmedMagneticAnalysisInput": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "magneticAddProgress": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "propagationSearchProgress": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "startMagneticAdd": {
+          "domain": "model-publication",
+          "proof": "tests/system/py/test_operation_contracts.py",
+          "overloads": 1
+        },
+        "cancelMagneticAdd": {
+          "domain": "query-generation",
+          "proof": "tests/system/py/test_query_operation_ownership.py",
+          "overloads": 1
+        },
+        "cancelPropagationSearch": {
+          "domain": "query-generation",
+          "proof": "tests/system/py/test_query_operation_ownership.py",
+          "overloads": 1
         }
       },
       "property_writers": {

@@ -89,6 +89,25 @@ struct SaveDataPlan {
     QVariant value(const QString& key) const;
     operator QVariantMap() const;
 };
+
+// The Crystal parent and propagation vectors for magnetic symmetry analysis.
+struct MagneticAnalysisInput {
+    Q_GADGET
+    QML_VALUE_TYPE(magneticAnalysisInput)
+    Q_PROPERTY(int parent MEMBER parent CONSTANT)
+    Q_PROPERTY(QStringList members MEMBER members CONSTANT)
+    Q_PROPERTY(bool ambiguousParent MEMBER ambiguousParent CONSTANT)
+    Q_PROPERTY(int child MEMBER child CONSTANT)
+    Q_PROPERTY(QList<int> parentChoices MEMBER parentChoices CONSTANT)
+
+   public:
+    int parent = -1;
+    QStringList members{};
+    bool ambiguousParent = false;
+    int child = -1;
+    QList<int> parentChoices{};
+};
+
 class OptionListModel;
 
 struct ImmutableAssistantResult;
@@ -579,8 +598,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The arms of k's star for structure `index`, k first, one per ±k; empty when k does not read.
     Q_INVOKABLE QStringList magneticArms(int index, const QString& k) const;
     Q_INVOKABLE QStringList magneticStoredMembers(int index) const;
-    Q_INVOKABLE QVariantMap magneticAnalysisInput(int index) const;
-    Q_INVOKABLE QVariantMap confirmedMagneticAnalysisInput(int child, int parent) const;
+    Q_INVOKABLE edi_app::MagneticAnalysisInput magneticAnalysisInput(int index) const;
+    Q_INVOKABLE edi_app::MagneticAnalysisInput confirmedMagneticAnalysisInput(int child, int parent) const;
     // Whether a magnetic group or k-vector search is running on its worker (the fast replay waits for it).
     bool magneticSearchRunning() const;
     // Finds the magnetic groups the propagation vectors `members` allow for structure `index` (one k, or several arms

@@ -132,8 +132,10 @@ without computing any of them itself.
   and checks that the candidate has the resulting cell. A texture axis component above 1000, a child that cannot
   be built, or a link to a single-crystal experiment refuses the whole Add, naming the reason.
   Add reuses the graph's order parameters. The worker builds the children, checks magnetic intensities and validates
-  their constraints on a project snapshot. The application checks that snapshot before publishing the batch.
-- **Analysis from a loaded magnetic file.** The Structure Tools action finds the Crystal row with the matching
+  their constraints on a project snapshot. The application checks that snapshot before publishing the batch. Cancelling an
+  Add drops the pending request before it can publish.
+- **Analysis from a loaded magnetic file.** The Structure Tools action reads a typed result with the Crystal row,
+  ordered vectors and parent choices. It finds the Crystal row with the matching
   parent group, setting and transformed cell. It matches the symmetry-expanded atoms one to one in the child cell
   using the declared basis and origin, by species, occupancy and fractional position. The match accounts for
   crystallographic multiplicity and translations into a supercell. It uses Crysta's admitted site images, including
