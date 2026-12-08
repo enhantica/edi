@@ -1,0 +1,26 @@
+name: Replay test witnesses
+on:
+  push:
+    branches: [dev-triage]
+    paths:
+      - .github/workflows/replay-test-witnesses.yml
+      - tests/integration/py/test_report_pdf_image_identity.py
+      - tests/integration/py/test_ui_completion_mapping.py
+
+permissions:
+  contents: read
+
+jobs:
+  witnesses:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - run: python -m pip install pytest==9.1.1
+      - run: >-
+          python -m pytest --noconftest -o addopts= -q
+          tests/integration/py/test_report_pdf_image_identity.py
+          tests/integration/py/test_ui_completion_mapping.py
