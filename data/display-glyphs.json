@@ -89,7 +89,9 @@
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
     "app/src/session.cpp",
-    "core/src/adapter.cpp"
+    "core/src/adapter.cpp",
+    "crysta:src/core/magnetic_scattering.cpp",
+    "crysta:src/core/model.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -222,6 +224,7 @@
     "core/src/safe_names.cpp",
     "crysta:src/bindings/bind_model.cpp",
     "crysta:src/core/cif_import.cpp",
+    "crysta:src/core/magnetic.cpp",
     "crysta:src/core/single_crystal.cpp",
     "crysta:src/core/single_crystal_residual.cpp"
    ],
@@ -554,7 +557,9 @@
     "core/include/edi/parameter_spec.hpp",
     "core/src/adapter.cpp",
     "core/src/nexus_read.cpp",
-    "core/src/presentation.cpp"
+    "core/src/presentation.cpp",
+    "crysta:src/core/magnetic.cpp",
+    "crysta:src/core/magnetic_modes.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -710,6 +715,8 @@
    "code": "U+0394",
    "font": "Edi Sans",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
+    "app/data/labels.tsv",
     "app/qml/Components/SingleCrystalTable.qml",
     "app/src/irrep_label.hpp"
    ],
@@ -721,6 +728,7 @@
    "code": "U+0394",
    "font": "Edi Sans ExtraLight",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/src/irrep_label.hpp",
     "crysta:src/core/magnetic_irreps.cpp"
    ],
@@ -972,7 +980,10 @@
     "crysta:data/dictionary/parameters.yaml",
     "app/src/app_info.cpp",
     "crysta:src/core/diagnostic.cpp",
-    "crysta:src/core/magnetic_modes.cpp"
+    "crysta:src/core/magnetic.cpp",
+    "crysta:src/core/magnetic_modes.cpp",
+    "crysta:src/core/magnetic_scattering.cpp",
+    "crysta:src/core/model.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
