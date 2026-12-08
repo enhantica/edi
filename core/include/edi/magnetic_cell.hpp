@@ -15,9 +15,15 @@
 #include <string>
 #include <vector>
 
-#include "edi/model.hpp"
+#include "edi/io.hpp"
 
 namespace edi {
+
+// A magnetic child's resolved parent, including the setting selected by the child operations.
+std::optional<SpaceGroupSettingName> magnetic_parent_setting(const Structure& structure);
+
+// The listed sites that stand for the parent crystal's asymmetric unit.
+std::vector<bool> magnetic_parent_asymmetric_sites(const Structure& structure);
 
 struct MagneticPreset {
     std::string k;      ///< `1/2,0,0`

@@ -2020,19 +2020,15 @@ std::vector<int> family_numbers(const MagneticDescription& magnetic) {
     };
     const std::string& bns = magnetic.group.number_bns;
     add(bns.substr(0, bns.find('.')));
-    if (!magnetic.parent.reference_structure.empty()) {
-        const auto parent = crysta::magnetic_parent_reference_group(magnetic.parent);
-        add(std::to_string(parent.it_number));
-    } else if (!magnetic.parent.it_number.empty()) {
-        add(magnetic.parent.it_number);
-    } else if (!magnetic.parent.name_h_m_alt.empty()) {
-        try {
-            const auto parent = crysta::space_group_from_file(magnetic.parent.name_h_m_alt, std::nullopt);
+    try {
+        if (crysta::declares_magnetic_parent(magnetic.parent)) {
+            const auto parent = crysta::parent_group_of(magnetic.parent);
             add(std::to_string(parent.it_number));
-        } catch (const std::invalid_argument&) {
+        } else if (bns.empty()) {
+            numbers.push_back(1);
         }
-    } else if (bns.empty() && magnetic.parent.empty()) {
-        numbers.push_back(1);
+    } catch (const std::invalid_argument&) {
+        // A BNS family can still describe the child's own group.
     }
     return numbers;
 }
@@ -2379,8 +2375,7 @@ bool adopt_magnetic_family_setting(Structure& s, bool reinfer_letters) {
         magnetic.space_group_declared = true;
         // A structure without a parent space group gets the magnetic group's own (edi ADR-0078); a declared one stays,
         // a parent given only by its reference setting too.
-        if (magnetic.parent.name_h_m_alt.empty() && magnetic.parent.it_number.empty() &&
-            magnetic.parent.reference_setting.empty()) {
+        if (!crysta::declares_magnetic_parent(magnetic.parent) && magnetic.parent.reference_structure.empty()) {
             magnetic.parent.name_h_m_alt = setting->name_h_m;
             magnetic.parent.it_number = std::to_string(setting->it_number);
             magnetic.derived.parent_inferred = true;
@@ -13041,8 +13036,7 @@ MagneticParentMatch match_parent(const Structure& child, const Structure& parent
                    ? MagneticParentMatch::Exact
                    : MagneticParentMatch::None;
     }
-    if (declared.name_h_m_alt.empty() && declared.it_number.empty() &&
-        declared.reference_setting.find(':') == std::string::npos) {
+    if (!crysta::declares_magnetic_parent(declared)) {
         return MagneticParentMatch::None;
     }
     try {
@@ -13063,6 +13057,26 @@ MagneticParentMatch match_parent(const Structure& child, const Structure& parent
 }
 
 }  // namespace
+
+std::optional<SpaceGroupSettingName> magnetic_parent_setting(const Structure& structure) {
+    if (!crysta::declares_magnetic_parent(structure.magnetic->parent)) {
+        return std::nullopt;
+    }
+    const auto model = to_crysta_structure(structure, StructureModes::None);
+    const auto group = crysta::parent_group_of(model);
+    return space_group_setting_for_code(group.it_number, group.coord_system_code);
+}
+
+std::vector<bool> magnetic_parent_asymmetric_sites(const Structure& structure) {
+    try {
+        if (crysta::declares_magnetic_parent(structure.magnetic->parent)) {
+            return crysta::parent_asymmetric_sites(to_crysta_structure(structure, StructureModes::None));
+        }
+    } catch (const std::invalid_argument&) {
+        // Without a resolved parent, keep the listed sites.
+    }
+    return std::vector<bool>(structure.atom_sites.size(), true);
+}
 
 MagneticParentMatch magnetic_parent_match(const Structure& child, const Structure& parent) {
     return match_parent(child, parent);

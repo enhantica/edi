@@ -17,7 +17,9 @@
 #include <string>
 
 #include "crysta/magnetic.hpp"
+#include "crysta/magnetic_type_iv.hpp"
 #include "crysta/symmetry.hpp"
+#include "edi/magnetic_cell.hpp"
 #include "edi/categories.hpp"
 #include "edi/edits.hpp"
 #include "edi/io.hpp"
@@ -1467,26 +1469,25 @@ bool StructureViewModel::hasModes(const QString& type) const {
 namespace {
 // Why the magnetic group gives no propagation vector; empty when it gives k = 0,0,0: no operation is a translation
 // with time reversal (an anti-translation) and the magnetic cell is the parent's.
-QString underived_propagation(const edi::MagneticDescription& magnetic) {
-    const auto anti_translation = [](const std::string& text) {
-        try {
-            const crysta::MagneticOperation operation = crysta::parse_magnetic_operation(text);
-            return operation.theta < 0 && operation.rotation == std::array<int, 9>{1, 0, 0, 0, 1, 0, 0, 0, 1} &&
-                   operation.translation != std::array<double, 3>{};
-        } catch (const std::invalid_argument&) {
-            return false;
+QString underived_propagation(const edi::Structure& structure) {
+    const auto& magnetic = structure.magnetic.get();
+    try {
+        if (!edi::magnetic_parent_setting(structure)) {
+            return QObject::tr("No parent space group is declared. Give the propagation vector here.");
         }
-    };
-    for (const auto* rows : {&magnetic.operations, &magnetic.centerings}) {
-        for (const auto& row : *rows) {
-            if (anti_translation(row.second)) {
-                return QObject::tr("k is not derived for a group with an anti-translation (type IV); give it here");
-            }
-        }
+    } catch (const std::invalid_argument&) {
+        return QObject::tr("The parent space-group setting could not be resolved. Give the propagation vector here.");
     }
-    std::string child = magnetic.parent.child_transform_pp_abc;
-    std::erase(child, ' ');
-    if (!child.empty() && child != "a,b,c;0,0,0") {
+    const auto operation_texts = [](const auto& rows) {
+        std::vector<std::string> texts;
+        texts.reserve(rows.size());
+        for (const auto& row : rows) texts.push_back(row.second);
+        return texts;
+    };
+    if (crysta::holds_anti_translation(operation_texts(magnetic.operations), operation_texts(magnetic.centerings))) {
+        return QObject::tr("k is not derived for a group with an anti-translation (type IV); give it here");
+    }
+    if (!crysta::is_identity_child_transform(magnetic.parent.child_transform_pp_abc)) {
         return QObject::tr("k is not derived: the magnetic cell is not the parent's (%1); give it here")
             .arg(QString::fromStdString(magnetic.parent.child_transform_pp_abc));
     }
@@ -1496,7 +1497,7 @@ QString underived_propagation(const edi::MagneticDescription& magnetic) {
 
 QString StructureViewModel::derivedPropagationVector() const {
     const edi::MagneticDescription& magnetic = structure_.magnetic;
-    if (!edi::structure_magnetic(structure_) || !magnetic.propagation_vectors.empty() || !underived_propagation(magnetic).isEmpty()) {
+    if (!edi::structure_magnetic(structure_) || !magnetic.propagation_vectors.empty() || !underived_propagation(structure_).isEmpty()) {
         return {};
     }
     return QStringLiteral("0,0,0");
@@ -1505,7 +1506,7 @@ QString StructureViewModel::derivedPropagationVector() const {
 QString StructureViewModel::propagationNotDerived() const {
     const edi::MagneticDescription& magnetic = structure_.magnetic;
     if (!edi::structure_magnetic(structure_) || !magnetic.propagation_vectors.empty()) return {};
-    return underived_propagation(magnetic);
+    return underived_propagation(structure_);
 }
 
 bool StructureViewModel::setMagnetic(bool magnetic) {
@@ -1570,76 +1571,18 @@ bool StructureViewModel::setMagneticGroup(int index) {
 }
 
 ParentGroupView StructureViewModel::parentGroup() const {
-    const crysta::ParentSpaceGroup& parent = structure_.magnetic->parent;
-    // The identity transform in either spelling a file uses.
-    const auto identity = [](std::string text) {
-        std::erase(text, ' ');
-        return text.empty() || text == "a,b,c;0,0,0" || text == "a,b,c";
-    };
-    if (!parent.reference_structure.empty()) {
-        try {
-            const auto group = crysta::magnetic_parent_reference_group(parent);
-            const auto standard = edi::space_group_setting_for_number(group.it_number);
-            const bool differs = !identity(parent.transform_pp_abc) ||
-                                 !edi::same_space_group_name(group.name_h_m, structure_.space_group.name_h_m.value()) ||
-                                 group.coord_system_code != structure_.space_group.coord_system_code.value();
-            return ParentGroupView{QString::fromStdString(group.name_h_m), QString::number(group.it_number),
-                                   QString::fromStdString(parent.transform_pp_abc), differs,
-                                   standard && standard->coord_system_code == group.coord_system_code};
-        } catch (const std::invalid_argument&) {
-            return ParentGroupView{QString::fromStdString(parent.name_h_m_alt), QString::fromStdString(parent.it_number),
-                                   QString::fromStdString(parent.transform_pp_abc), true, false};
-        }
-    }
-    std::string own = structure_.space_group.name_h_m.value();
-    std::string named = parent.name_h_m_alt;
-    std::erase(own, ' ');
-    std::erase(named, ' ');
-    const bool differs = !parent.empty() && (!identity(parent.transform_pp_abc) || (!named.empty() && named != own));
-    // A stated parent needs its own setting evidence. The child identifies the group only if no parent was given.
-    bool standard = false;
     try {
-        standard = [&] {
-            const auto number_from = [](const std::string& text) {
-                int number = 0;
-                const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), number);
-                if (error != std::errc{} || end != text.data() + text.size() || number < 1 || number > 230)
-                    throw std::invalid_argument("invalid parent space group number");
-                return number;
-            };
-            const bool given = !named.empty() || !parent.it_number.empty() || !parent.reference_setting.empty();
-            const std::size_t colon = parent.reference_setting.find(':');
-            const int declared = parent.it_number.empty() ? 0 : number_from(parent.it_number);
-            const int referenced = colon == std::string::npos || colon == 0 ? 0
-                                   : number_from(parent.reference_setting.substr(0, colon));
-            if (declared != 0 && referenced != 0 && declared != referenced) return false;
-            int number = given ? (declared != 0 ? declared : referenced)
-                               : edi::space_group_it_number(structure_.space_group);
-            std::string code = !given ? structure_.space_group.coord_system_code.value()
-                               : colon != std::string::npos ? parent.reference_setting.substr(colon + 1)
-                                                            : std::string{};
-            std::erase(code, ' ');
-            const std::string& symbol = given ? parent.name_h_m_alt : structure_.space_group.name_h_m.value();
-            if (!symbol.empty()) {
-                auto candidates = crysta::space_groups_named(symbol);
-                std::erase_if(candidates, [&](const crysta::SpaceGroup& candidate) {
-                    return (number != 0 && candidate.it_number != number) ||
-                           (!code.empty() && candidate.coord_system_code != code);
-                });
-                if (candidates.size() != 1) return false;
-                number = candidates.front().it_number;
-                code = candidates.front().coord_system_code;
-            } else if (code.empty()) {
-                return false;
-            }
-            const auto reference = edi::space_group_setting_for_number(number);
-            return reference && reference->coord_system_code == code;
-        }();
-    } catch (const std::exception&) {
-        standard = false;
+        const auto parent = edi::magnetic_parent_setting(structure_);
+        if (!parent) return {};
+        const auto& transform = structure_.magnetic->parent.transform_pp_abc;
+        const bool differs = !crysta::is_identity_child_transform(transform) ||
+                             !edi::same_space_group_name(parent->name_h_m, structure_.space_group.name_h_m.value()) ||
+                             parent->coord_system_code != structure_.space_group.coord_system_code.value();
+        return ParentGroupView{QString::fromStdString(parent->name_h_m), QString::number(parent->it_number),
+                               QString::fromStdString(transform), differs, parent->setting == 0};
+    } catch (const std::invalid_argument&) {
+        return {};
     }
-    return ParentGroupView{QString::fromStdString(parent.name_h_m_alt), QString::fromStdString(parent.it_number),
-                           QString::fromStdString(parent.transform_pp_abc), differs, standard};
 }
 
 double StructureViewModel::minBondDistance() const {
