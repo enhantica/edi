@@ -10,9 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-08T14:15:20Z
+# measured_utc = 2026-12-08T14:33:09Z
 #
-# Runtime gaps retain their recorded reason. New checks await qualification.
+# Magnetic report acceptance rows measured on Linux.
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -29,8 +29,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 276535
 # inventory_cpp = 27
-# inventory_measured = 197326
-# inventory_unmeasured = 79236
+# inventory_measured = 197346
+# inventory_unmeasured = 79216
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 94627
 
@@ -189777,24 +189777,24 @@ UNMEASURED:expected-product-red	tests/integration/py/test_magnetic_review_bounda
 0.030	tests/integration/py/test_magnetic_review_boundaries.py::test_recordless_primitive_parent_infers_the_same_wave_by_number[numeric-project]
 0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_recordless_primitive_parent_infers_the_same_wave_by_number[numeric-text]
 0.030	tests/integration/py/test_magnetic_review_boundaries.py::test_report_bridge_keeps_ionic_crystal_site_type
-UNMEASURED:pending-verified-measurement	tests/integration/py/test_magnetic_review_boundaries.py::test_report_infers_waves_from_the_signed_parent_lattice[doubled-path]
-UNMEASURED:pending-verified-measurement	tests/integration/py/test_magnetic_review_boundaries.py::test_report_infers_waves_from_the_signed_parent_lattice[doubled-text]
-UNMEASURED:pending-verified-measurement	tests/integration/py/test_magnetic_review_boundaries.py::test_report_infers_waves_from_the_signed_parent_lattice[identity-path]
-UNMEASURED:pending-verified-measurement	tests/integration/py/test_magnetic_review_boundaries.py::test_report_infers_waves_from_the_signed_parent_lattice[identity-text]
-UNMEASURED:pending-verified-measurement	tests/integration/py/test_magnetic_review_boundaries.py::test_report_infers_waves_from_the_signed_parent_lattice[parentless-path]
-UNMEASURED:pending-verified-measurement	tests/integration/py/test_magnetic_review_boundaries.py::test_report_infers_waves_from_the_signed_parent_lattice[parentless-text]
-UNMEASURED:pending-verified-measurement	tests/integration/py/test_magnetic_review_boundaries.py::test_report_infers_waves_from_the_signed_parent_lattice[reversing-path]
-UNMEASURED:pending-verified-measurement	tests/integration/py/test_magnetic_review_boundaries.py::test_report_infers_waves_from_the_signed_parent_lattice[reversing-text]
-UNMEASURED:pending-verified-measurement	tests/integration/py/test_magnetic_review_boundaries.py::test_report_infers_waves_from_the_signed_parent_lattice[written-path]
-UNMEASURED:pending-verified-measurement	tests/integration/py/test_magnetic_review_boundaries.py::test_report_infers_waves_from_the_signed_parent_lattice[written-text]
-UNMEASURED:pending-verified-measurement	tests/integration/py/test_magnetic_review_boundaries.py::test_report_reopens_legacy_native_parent_declarations[inapplicable-IT_number-path]
-UNMEASURED:pending-verified-measurement	tests/integration/py/test_magnetic_review_boundaries.py::test_report_reopens_legacy_native_parent_declarations[inapplicable-IT_number-text]
-UNMEASURED:pending-verified-measurement	tests/integration/py/test_magnetic_review_boundaries.py::test_report_reopens_legacy_native_parent_declarations[inapplicable-name_H-M_alt-path]
-UNMEASURED:pending-verified-measurement	tests/integration/py/test_magnetic_review_boundaries.py::test_report_reopens_legacy_native_parent_declarations[inapplicable-name_H-M_alt-text]
-UNMEASURED:pending-verified-measurement	tests/integration/py/test_magnetic_review_boundaries.py::test_report_reopens_legacy_native_parent_declarations[unknown-IT_number-path]
-UNMEASURED:pending-verified-measurement	tests/integration/py/test_magnetic_review_boundaries.py::test_report_reopens_legacy_native_parent_declarations[unknown-IT_number-text]
-UNMEASURED:pending-verified-measurement	tests/integration/py/test_magnetic_review_boundaries.py::test_report_reopens_legacy_native_parent_declarations[unknown-name_H-M_alt-path]
-UNMEASURED:pending-verified-measurement	tests/integration/py/test_magnetic_review_boundaries.py::test_report_reopens_legacy_native_parent_declarations[unknown-name_H-M_alt-text]
+0.190	tests/integration/py/test_magnetic_review_boundaries.py::test_report_infers_waves_from_the_signed_parent_lattice[doubled-path]
+0.190	tests/integration/py/test_magnetic_review_boundaries.py::test_report_infers_waves_from_the_signed_parent_lattice[doubled-text]
+0.200	tests/integration/py/test_magnetic_review_boundaries.py::test_report_infers_waves_from_the_signed_parent_lattice[identity-path]
+0.200	tests/integration/py/test_magnetic_review_boundaries.py::test_report_infers_waves_from_the_signed_parent_lattice[identity-text]
+0.180	tests/integration/py/test_magnetic_review_boundaries.py::test_report_infers_waves_from_the_signed_parent_lattice[parentless-path]
+0.180	tests/integration/py/test_magnetic_review_boundaries.py::test_report_infers_waves_from_the_signed_parent_lattice[parentless-text]
+0.200	tests/integration/py/test_magnetic_review_boundaries.py::test_report_infers_waves_from_the_signed_parent_lattice[reversing-path]
+0.200	tests/integration/py/test_magnetic_review_boundaries.py::test_report_infers_waves_from_the_signed_parent_lattice[reversing-text]
+0.190	tests/integration/py/test_magnetic_review_boundaries.py::test_report_infers_waves_from_the_signed_parent_lattice[written-path]
+0.190	tests/integration/py/test_magnetic_review_boundaries.py::test_report_infers_waves_from_the_signed_parent_lattice[written-text]
+0.210	tests/integration/py/test_magnetic_review_boundaries.py::test_report_reopens_legacy_native_parent_declarations[inapplicable-IT_number-path]
+0.220	tests/integration/py/test_magnetic_review_boundaries.py::test_report_reopens_legacy_native_parent_declarations[inapplicable-IT_number-text]
+0.220	tests/integration/py/test_magnetic_review_boundaries.py::test_report_reopens_legacy_native_parent_declarations[inapplicable-name_H-M_alt-path]
+0.220	tests/integration/py/test_magnetic_review_boundaries.py::test_report_reopens_legacy_native_parent_declarations[inapplicable-name_H-M_alt-text]
+0.220	tests/integration/py/test_magnetic_review_boundaries.py::test_report_reopens_legacy_native_parent_declarations[unknown-IT_number-path]
+0.220	tests/integration/py/test_magnetic_review_boundaries.py::test_report_reopens_legacy_native_parent_declarations[unknown-IT_number-text]
+0.220	tests/integration/py/test_magnetic_review_boundaries.py::test_report_reopens_legacy_native_parent_declarations[unknown-name_H-M_alt-path]
+0.290	tests/integration/py/test_magnetic_review_boundaries.py::test_report_reopens_legacy_native_parent_declarations[unknown-name_H-M_alt-text]
 0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[inferred-centred-named-path]
 0.040	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[inferred-centred-named-project]
 0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[inferred-centred-named-text]
@@ -189819,8 +189819,8 @@ UNMEASURED:pending-verified-measurement	tests/integration/py/test_magnetic_revie
 0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[written-primitive-path]
 0.030	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[written-primitive-project]
 0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[written-primitive-text]
-UNMEASURED:pending-verified-measurement	tests/integration/py/test_magnetic_review_boundaries.py::test_standalone_crystal_report_keeps_the_recorded_parent_precision[fixed]
-UNMEASURED:pending-verified-measurement	tests/integration/py/test_magnetic_review_boundaries.py::test_standalone_crystal_report_keeps_the_recorded_parent_precision[uncertain]
+0.070	tests/integration/py/test_magnetic_review_boundaries.py::test_standalone_crystal_report_keeps_the_recorded_parent_precision[fixed]
+0.070	tests/integration/py/test_magnetic_review_boundaries.py::test_standalone_crystal_report_keeps_the_recorded_parent_precision[uncertain]
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_magnetic_structure_type.py::test_both_transform_inputs_write_the_bns_loop_on_two_saves[quarter-origin-loop]
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_magnetic_structure_type.py::test_both_transform_inputs_write_the_bns_loop_on_two_saves[quarter-origin-scalar]
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_magnetic_structure_type.py::test_both_transform_inputs_write_the_bns_loop_on_two_saves[standard-loop]
@@ -195051,14 +195051,14 @@ UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_oper
 UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[stored_parent_cif_precision:structure_kind_magcif_uncertain]
 UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[stored_parent_cif_precision:structure_kind_native_fixed]
 UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[stored_parent_cif_precision:structure_kind_native_uncertain]
-UNMEASURED:pending-desktop-qualification	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[stored_parent_cif_precision:structure_kind_standalone_fixed]
-UNMEASURED:pending-desktop-qualification	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[stored_parent_cif_precision:structure_kind_standalone_uncertain]
+UNMEASURED:measured-over-tier-bound	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[stored_parent_cif_precision:structure_kind_standalone_fixed]
+UNMEASURED:measured-over-tier-bound	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[stored_parent_cif_precision:structure_kind_standalone_uncertain]
 UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[stored_parent_cif_precision:tools_magcif_fixed]
 UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[stored_parent_cif_precision:tools_magcif_uncertain]
 UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[stored_parent_cif_precision:tools_native_fixed]
 UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[stored_parent_cif_precision:tools_native_uncertain]
-UNMEASURED:pending-desktop-qualification	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[stored_parent_cif_precision:tools_standalone_fixed]
-UNMEASURED:pending-desktop-qualification	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[stored_parent_cif_precision:tools_standalone_uncertain]
+UNMEASURED:measured-over-tier-bound	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[stored_parent_cif_precision:tools_standalone_fixed]
+UNMEASURED:measured-over-tier-bound	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[stored_parent_cif_precision:tools_standalone_uncertain]
 UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[stored_parent_geometry:structure_kind_magcif]
 UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[stored_parent_geometry:structure_kind_native]
 UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[stored_parent_geometry:tools_magcif]

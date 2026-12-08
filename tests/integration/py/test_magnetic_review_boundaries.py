@@ -662,6 +662,9 @@ def test_report_reopens_legacy_native_parent_declarations(tmp_path, route, tag, 
         read_recorded_child(tmp_path / 'invalid', explicit, route)
 
     child = read_recorded_child(tmp_path / 'report-reopen', cif, route)
+    assert gemmi.cif.read_string(cif).sole_block().find_value(key) in {None, '?', '.'}, (
+        'The persisted marker does not become a supplied value in the typed CIF field'
+    )
     typed_key = 'it_number' if tag == 'name_H-M_alt' else 'name_h_m_alt'
     expected = '1' if tag == 'name_H-M_alt' else 'P1'
     assert child.parent_space_group[typed_key].replace(' ', '') == expected, (
@@ -703,7 +706,18 @@ def test_report_infers_waves_from_the_signed_parent_lattice(tmp_path, route, cas
     child = read_recorded_child(tmp_path / 'report-reopen', cif, route)
     # External CIF omission calls for inference. A report preserves the source's
     # declared emptiness even when the same physical cell would permit inference.
-    external = read_recorded_child(tmp_path / 'external', cases.magnetic_cif(source), route)
+    external_text = doubled_c_child(named=True, written=case == 'written')
+    if not reversing:
+        external_text = external_text.replace('2 x,y,z+1/2,-1\n', '').replace(
+            '_space_group_magn.number_BNS 1.3\n_space_group_magn.name_BNS P_S1',
+            '_space_group_magn.number_BNS 1.1\n_space_group_magn.name_BNS P1',
+        )
+    if case == 'identity':
+        external_text = external_text.replace('_cell_length_c 12', '_cell_length_c 6')
+        external_text = external_text.replace('a,b,2c;', 'a,b,c;')
+    if case == 'parentless':
+        external_text = re.sub(r'(?m)^_parent_space_group\.[^\n]*\n', '', external_text)
+    external = read_recorded_child(tmp_path / 'external', external_text, route)
     inferred = ['0,0,1/2'] if reversing else ['0,0,0'] if case == 'identity' else []
     assert [row.kxkykz for row in external.parent_propagation_vector.values()] == inferred, (
         'External CIF inference follows the exact signed translations and parent lattice'
@@ -716,6 +730,11 @@ def test_report_infers_waves_from_the_signed_parent_lattice(tmp_path, route, cas
         'Report reopen keeps the independently authored axial moment'
     )
     assert waves == expect_written, 'The generated report keeps the declared wave rows'
+    if case == 'parentless':
+        parent = child.parent_space_group
+        assert (parent['name_h_m_alt'], parent['it_number']) == ('', ''), (
+            'The report keeps the parent symbol and number absent for a BNS-only child'
+        )
 
 
 @pytest.mark.parametrize('uncertain', [False, True], ids=['fixed', 'uncertain'])
