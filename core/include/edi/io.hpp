@@ -127,6 +127,8 @@ BraggPdExperiment load_experiment_edi_file(const std::string& path);
 // first refusal names its file.
 // ADR-0129: a file of several data_ blocks is an experiment of several datasets, named by the file: its blocks are
 // loaded in order and `members` gets their membership rows (a caller passing none refuses such a file).
+// How many experiment data blocks the .edi file at `path` holds: one is an ordinary experiment, more a group of datasets.
+std::size_t experiment_edi_block_count(const std::string& path);
 std::vector<BraggPdExperiment> load_experiment_edi_files(const Project& project,
                                                          const std::vector<std::string>& paths,
                                                          const WarningSink& on_warning = {},
