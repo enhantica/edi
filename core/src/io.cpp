@@ -444,6 +444,14 @@ bool is_tag(const Token& token) {
     return !token.quoted && !token.text.empty() && token.text[0] == '_';
 }
 
+bool keeps_structure_declaration(const std::string& tag) {
+    std::string prefix = tag.substr(0, 5);
+    std::ranges::transform(prefix, prefix.begin(), [](unsigned char ch) {
+        return static_cast<char>(std::tolower(ch));
+    });
+    return prefix == "_iso_" || tag == detail::kModeReferenceKey;
+}
+
 // Parse a file's single `data_` block. A second `data_` header ends the parse (these files are one
 // block each). Any dangling tag/row (truncation) fails closed. `require_data` is relaxed for the
 // analysis section, which is a headerless STAR body (no `data_` line). An older spelling of a name
@@ -456,13 +464,6 @@ Block parse_block(const std::string& text, const std::string& where, bool requir
                   bool every_name = false) {
     const std::vector<Token> tokens = tokenize(text, where);
     Block block;
-    // Only a text with an `_iso_` name keeps itself (read_magnetic hands it to crysta).
-    static constexpr std::string_view kIso = "_iso_";
-    if (std::search(text.begin(), text.end(), kIso.begin(), kIso.end(), [](char a, char b) {
-            return std::tolower(static_cast<unsigned char>(a)) == b;
-        }) != text.end()) {
-        block.text = text;
-    }
     // The spelling each item was first given in, and a single item's value, by its lowercase current name.
     std::map<std::string, std::pair<std::string, std::optional<std::string>>> given;
     const auto current = [&where, &given, every_name](const std::string& tag, const std::optional<std::string>& value) {
@@ -546,6 +547,10 @@ Block parse_block(const std::string& text, const std::string& where, bool requir
     }
     if (require_data && !have_data) {
         fail_syntax(where, "missing-data-block", "missing data_ block");
+    }
+    if (std::ranges::any_of(block.items, [](const auto& item) { return keeps_structure_declaration(item.first); }) ||
+        std::ranges::any_of(block.loops, [](const auto& loop) { return std::ranges::any_of(loop.tags, keeps_structure_declaration); })) {
+        block.text = text;
     }
     return block;
 }
@@ -1080,24 +1085,13 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
             magnetic.transforms.push_back({id, {scalar, "BNS"}});
         }
     }
-    // The `_iso_*` declarations, kept as crysta keeps them: its reading of the same text, so the order and every
-    // token (a quoted '?' apart from a bare ?) survive, which this reader's decoded values cannot carry. A loop mixing
-    // them with other names cannot be kept whole, so it refuses.
-    const auto iso = [](const std::string& tag) {
-        std::string lowered = tag.substr(0, 5);
-        std::transform(lowered.begin(), lowered.end(), lowered.begin(),
-                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        return lowered == "_iso_" || tag == detail::kModeReferenceKey;
-    };
-    const bool any_iso = std::any_of(block.items.begin(), block.items.end(), [&iso](const auto& item) { return iso(item.first); }) ||
-                         std::any_of(block.loops.begin(), block.loops.end(), [&iso](const Loop& loop) {
-                             return std::any_of(loop.tags.begin(), loop.tags.end(), iso);
-                         });
-    if (any_iso) {
+    // Keep the original token kinds in the ISO declarations and dormant reference.
+    if (!block.text.empty()) {
         try {
             magnetic.kept_iso = detail::kept_iso_declarations_of(block.text);
+            (void)crysta::suspended_mode_references(magnetic.kept_iso);
         } catch (const std::invalid_argument& error) {
-            fail_schema(where, "mixed-iso-loop", error.what());
+            fail_schema(where, "kept-mode-declaration", error.what());
         }
     }
     // An absent ion is the type's own, an absent coefficient 0, and an absent approximation `dipole`
