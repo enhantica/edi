@@ -1,6 +1,7 @@
 """Require causal native observations rather than successful driver labels."""
 
 import json
+from collections import defaultdict
 from pathlib import Path
 
 
@@ -183,7 +184,7 @@ def transition_completion(trace, scenario, action, state):
             'series transition belongs to the actual fit run',
         )
         if action['name'] == 'end-settled':
-            series_completion(trace, state, publication)
+            series_completion(trace, state, rendered)
 
 
 def displayed_state(rendered, scenario, state):
@@ -202,71 +203,48 @@ def displayed_state(rendered, scenario, state):
     )
 
 
-def series_completion(trace, state, publication):
-    finished = unique(trace, 'fit-finished')
+def series_completion(trace, state, rendered):
+    completion = unique(trace, 'fit-completion')
+    fit_render = unique(trace, 'fit-completion-render')
+    index = unique(trace, 'results-index-publication')
+    index_keys = ('attempt', 'index_end', 'view_request')
+    fit_keys = (*index_keys, 'dataset')
     need(
-        finished.get('run') == state['run'] and finished['completed'] == 100,
+        all(type(completion.get(key)) is int and completion[key] > 0 for key in index_keys)
+        and type(completion.get('dataset')) is int
+        and completion['dataset'] >= 0,
+        'the completed fit identifies its attempt, results index, view request and dataset',
+    )
+    need(
+        all(index.get(key) == completion[key] for key in index_keys)
+        and all(fit_render.get(key) == completion[key] for key in fit_keys),
+        'the completed fit joins its published results index and rendered dataset',
+    )
+    need(
+        index['completed'] == completion['completed'] == fit_render['completed'] == 100
+        and fit_render.get('run') == state['run'],
         'the final transition belongs to the completed hundred-point run',
     )
-    work = finished.get('work', [])
+    swap = unique(trace, 'render', frame=fit_render['frame'])
+    scene = swap.get('fit_completion', {})
     need(
-        bool(work) and len({work_key(r) for r in work}) == len(work),
-        'the series end transition enumerates distinct actual final work',
-    )
-    need(
-        {work_key(r) for r in publication.get('work', [])} == {work_key(r) for r in work},
-        'the final native publication consumes the completed run work identities',
-    )
-    need(
-        {'results-index', 'pattern-presentation'} <= {r['builder'] for r in work},
-        'final index delivery and Pattern presentation are included in measured completion',
+        all(scene.get(key) == fit_render[key] for key in (*fit_keys, 'run', 'frame'))
+        and fit_render.get('input') == state['input']
+        and bool(fit_render.get('data_identity'))
+        and bool(fit_render.get('buffer_identity')),
+        'the final Pattern swap contains rendered data from the same fit and input',
     )
     begin, end = unique(trace, 'begin'), unique(trace, 'complete')
     need(
-        begin['t_ms'] <= finished['t_ms'] <= publication['t_ms'] <= end['t_ms'],
-        'measurement contains fit completion and its final publication',
+        begin['t_ms']
+        <= index['t_ms']
+        <= completion['t_ms']
+        <= fit_render['t_ms']
+        == swap['t_ms']
+        <= rendered['t_ms']
+        <= end['t_ms'],
+        'measurement contains index publication and the actual final Pattern swap',
     )
-    for source in work:
-        key = {k: source[k] for k in ('view', 'builder', 'generation')}
-        request = unique(trace, 'request', **key)
-        built, delivered = unique(trace, 'built', **key), unique(trace, 'deliver', **key)
-        need(
-            request.get('run') == delivered.get('run') == state['run'],
-            'final worker output belongs to this series rather than another run',
-        )
-        need(
-            begin['t_ms']
-            <= request['t_ms']
-            <= built['t_ms']
-            <= delivered['t_ms']
-            <= publication['t_ms']
-            <= end['t_ms'],
-            'final worker completion and owner delivery remain inside measurement',
-        )
-        swaps = [
-            r
-            for r in rows(trace, 'swap')
-            if any(all(part.get(k) == v for k, v in key.items()) for part in r.get('sources', [r]))
-        ]
-        need(len(swaps) == 1, 'final run output has one actual consuming view swap')
-        swap = swaps[0]
-        rendered = unique(trace, 'render', frame=swap['frame'])
-        need(
-            delivered['t_ms']
-            <= swap['t_ms']
-            == rendered['t_ms']
-            <= unique(trace, 'render', frame=publication['frame'])['t_ms']
-            <= end['t_ms'],
-            'series work keyed swaps and their actual render complete inside measurement',
-        )
-        need(
-            swap.get('thread') == gui_thread(trace),
-            'the final view swap belongs to the native GUI owner',
-        )
-        need(
-            delivered.get('thread') == gui_thread(trace),
-            'the final run output is accepted by the identified GUI owner',
-        )
 
 
 def view_types():
@@ -526,54 +504,90 @@ def snapshots(trace, requests, relations):
     )
 
 
-def rendered_navigation(trace):
-    for step in rows(trace, 'step'):
-        action = unique(trace, 'action', request=step['request'])
-        render = [r for r in rows(trace, 'render') if r['t_ms'] >= action['t_ms']]
-        first = unique(trace, 'frame', request=step['request'], phase='first')
-        settled = unique(trace, 'frame', request=step['request'], phase='settled')
+def rendered_navigation(trace, navigations):
+    frames = defaultdict(list)
+    for frame in rows(trace, 'frame'):
+        frames[frame['request'], frame['phase']].append(frame)
+    renders = rows(trace, 'render')
+    actions = [unique(trace, 'action', request=step['request']) for step in navigations]
+    input_identity = unique(trace, 'input')['identity']
+    for i, (step, action) in enumerate(zip(navigations, actions, strict=True)):
+        request = step['request']
+        state = unique(trace, 'state', request=request)
         need(
-            bool(render) and first['frame'] == render[0]['frame'],
-            'first frame is measured from issuance, not a delayed completion label',
-        )
-        state = unique(trace, 'state', request=step['request'])
-        need(
-            state['input'] == unique(trace, 'input')['identity']
-            and state['selection'] == step['dataset'],
+            state['input'] == input_identity and state['selection'] == step['dataset'],
             'the rendered request uses the actual selected dataset and loaded input',
         )
-        publication = unique(trace, 'presented', request=step['request'])
-        displayed = unique(trace, 'render', frame=settled['frame'])
+        following = next((r for r in renders if r['t_ms'] >= action['t_ms']), None)
+        first_rows = frames.pop((request, 'first'), [])
+        settled_rows = frames.pop((request, 'settled'), [])
+        ends_burst = step['name'].endswith('-9')
+        if not first_rows and not ends_burst and state.get('superseded') is True:
+            need(
+                i + 1 < len(actions)
+                and following is not None
+                and actions[i + 1]['t_ms'] <= following['t_ms'],
+                'a superseded press is replaced before the first actual swap',
+            )
+            need(
+                not settled_rows and not any(r.get('request') == request for r in renders),
+                'a superseded press claims no swapped frame',
+            )
+            continue
+        need(len(first_rows) == 1, 'each swapped request has exactly one first frame')
+        need(len(settled_rows) <= 1, 'each request has at most one settled frame')
+        if ends_burst:
+            need(bool(settled_rows), 'the last press of each burst renders the selected data')
+        first = first_rows[0]
         need(
-            bool(state['data_identity'])
-            and bool(state['input'])
-            and all(
-                r['input'] == state['input'] and r['data_identity'] == state['data_identity']
-                for r in (publication, displayed)
-            ),
-            'rendered pattern content and project identity match native selection',
+            following is not None and first['frame'] == following['frame'],
+            'first frame is measured from issuance, not a delayed completion label',
         )
-        need(
-            displayed['generation'] == publication['generation']
-            and displayed['dataset'] == step['dataset'],
-            'settled render contains the requested published data',
-        )
-        need(
-            publication['dataset'] == step['dataset'] and publication['t_ms'] >= action['t_ms'],
-            'settling follows presentation of the requested actual dataset',
-        )
-        for frame in (first, settled):
+        for frame in (*first_rows, *settled_rows):
             swap = unique(trace, 'render', frame=frame['frame'])
             need(
-                frame['t_ms'] == swap['t_ms'] and swap['request'] == step['request'],
-                'both geometry observations bind synchronized and swapped frames for this request',
+                frame['t_ms'] == swap['t_ms'] and swap.get('request') == request,
+                'geometry observations bind synchronized and swapped frames for this request',
+            )
+            need(
+                frame['dataset'] == swap['displayed']['selection'] == step['dataset'],
+                'the swapped frame shows the requested dataset',
             )
             need(
                 set(frame['visible']) == set(frame['geometry']) and all(frame['visible'].values()),
                 'every required positive-size pane and axis is effectively shown',
             )
-        need(
-            settled['t_ms'] >= publication['t_ms']
-            and settled['generation'] == publication['generation'],
-            'settled geometry belongs to the rendered new-data generation',
-        )
+        settled = settled_rows[0] if settled_rows else None
+        if settled is not None:
+            settled_navigation(trace, step, action, state, first, settled)
+        yield first, settled
+    need(not frames, 'all first and settled frame observations belong to measured navigations')
+
+
+def settled_navigation(trace, step, action, state, first, settled):
+    publication = unique(trace, 'presented', request=step['request'])
+    displayed = unique(trace, 'render', frame=settled['frame'])
+    need(
+        bool(state.get('data_identity'))
+        and bool(state['input'])
+        and all(
+            r['input'] == state['input'] and r['data_identity'] == state['data_identity']
+            for r in (publication, displayed)
+        ),
+        'rendered pattern content and project identity match native selection',
+    )
+    need(
+        displayed['generation'] == publication['generation']
+        and displayed['dataset'] == step['dataset'],
+        'settled render contains the requested published data',
+    )
+    need(
+        publication['dataset'] == step['dataset'] and publication['t_ms'] >= action['t_ms'],
+        'settling follows presentation of the requested actual dataset',
+    )
+    need(
+        settled['frame'] != first['frame']
+        and settled['t_ms'] >= max(first['t_ms'], publication['t_ms'])
+        and settled['generation'] == publication['generation'],
+        'settled geometry belongs to the later rendered new-data generation',
+    )
