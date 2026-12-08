@@ -110,8 +110,9 @@ TEST_CASE("E11 bounded stamps link and preserve pre-change codec across powder a
         const auto expected = prechange(project);
         const double value = width->value.get() + 0.125;
         width->value = value;
-        CHECK_MESSAGE(width->value.get() == value &&
-                      prechange(project).experiment_inputs != expected.experiment_inputs,
+        REQUIRE_MESSAGE(width->value.get() == value,
+            "The test writes the requested value to the phase-width cell");
+        CHECK_MESSAGE(prechange(project).experiment_inputs != expected.experiment_inputs,
             "Every declared phase-width edit changes the independent experiment stamp");
         CHECK_MESSAGE(!edi::unchanged_since(project, before),
             "Every phase-owned width edit makes the prior publication stamp stale");
