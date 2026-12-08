@@ -314,7 +314,8 @@ void CollectionExamples::addressesFrom(const QString& id, const QString& member,
                 const std::string own = member.toStdString();
                 if (entry != nullptr)
                     for (const edi::online::File& each : entry->files)
-                        if (entry->files.size() == 1 || each.path == own || each.path.ends_with("/" + own)) {
+                        // The named file only; the only file stands in just for a link saved without a name.
+                        if ((own.empty() && entry->files.size() == 1) || (!own.empty() && (each.path == own || each.path.ends_with("/" + own)))) {
                             more.append(QString::fromStdString(
                                 edi::online::location_url(bases.at(at).toStdString(), each.path)));
                             break;
@@ -525,7 +526,8 @@ void CollectionExamples::fetchPaired(const QString& id, const QStringList& bases
             }
             // An experiment's own file by its name; an example's first file.
             const std::string own = wanted.member.toStdString();
-            const auto listed = own.empty() || entry->files.size() == 1
+            // A named file is never stood in for by another, even an entry's only one.
+            const auto listed = own.empty()
                                     ? entry->files.begin()
                                     : std::find_if(entry->files.begin(), entry->files.end(), [&](const edi::online::File& f) {
                                           return f.path == own || f.path.ends_with("/" + own);

@@ -374,12 +374,13 @@ CollectionReader collection_reader(const std::vector<std::string>& sources, cons
         return *entry;
     };
     CollectionReader reader;
-    // Entry `id`'s file `own` as one entry lists it: an entry of one file, or the file of that name.
+    // Entry `id`'s file `own` as one entry lists it: the file of that name, or for a link saved without a name (older
+    // projects) the entry's only file. A named file is never stood in for by another, even an entry's only one.
     const auto listed_in = [](const Entry* entry, const std::string& own) -> std::optional<File> {
         if (entry == nullptr || entry->files.empty()) return std::nullopt;
-        if (entry->files.size() == 1) return entry->files.front();
+        if (own.empty()) return entry->files.size() == 1 ? std::optional<File>(entry->files.front()) : std::nullopt;
         const auto found = std::find_if(entry->files.begin(), entry->files.end(), [&](const File& f) {
-            return !own.empty() && (f.path == own || f.path.ends_with("/" + own));
+            return f.path == own || f.path.ends_with("/" + own);
         });
         return found == entry->files.end() ? std::nullopt : std::optional<File>(*found);
     };
