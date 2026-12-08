@@ -152,12 +152,12 @@ Item {
             tryVerify(() => box.popup.opened);
             verify(box.popup.width > box.width);
             const popupList = box.popup.contentItem;
-            const keys = ["number", "color", "fitted", "name", "file", "start", "value"];
+            // The owner's AS and AT: no data file column; the start dataset's row ends with the word Start.
+            const keys = ["number", "color", "fitted", "name", "value", "start"];
             const cell = (key, index) => findChild(popupList, `datasets.popup.${key}.${index}${key === "value" ? ".0" : ""}`);
             function positions(index) {
                 tryVerify(() => cell("value", index)?.text.endsWith(" K"), 15000);
-                compare(cell("file", index).text, ".dat");
-                verify(!cell("file", index).truncated);
+                verify(cell("file", index) === null);
                 compare(String(cell("color", index).segments[0].color), String(blue));
                 return keys.map(key => cell(key, index).mapToItem(popupList, 0, 0).x);
             }
