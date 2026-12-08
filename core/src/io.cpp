@@ -983,7 +983,8 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
                        {}};
     if (const auto* record = block.find("_edi_parent_identity.record");
         record != nullptr && !block.bare_markers.contains("_edi_parent_identity.record")) {
-        magnetic.parent.reference_structure = *record;
+        // A semicolon on its own line contributes a leading newline in this reader.
+        magnetic.parent.reference_structure = record->starts_with('\n') ? record->substr(1) : *record;
     }
     // The retired flag is not kept, but a supplied one is still read whole, as the CIF readers read it: anything but
     // true or false refuses, a quoted empty value included (only a bare ? or . gives no flag).
