@@ -10,9 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-07T11:34:50Z
+# measured_utc = 2026-12-08T04:37:56Z
 #
-# Recorded from: carried measurements from development and main
+# Recorded from: measured test run (4 node(s) measured once, 197045 banked, 0 stale row(s) dropped)
+# Collected tests: 276131; with a reported duration: 94862
+# Module-scoped fixture costs recorded: 244
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -27,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 276127
+# inventory_python = 276131
 # inventory_cpp = 17
-# inventory_measured = 197045
+# inventory_measured = 197049
 # inventory_unmeasured = 79099
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94219
+# inventory_pr_python = 94223
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -194286,6 +194288,10 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_ui_gate_repair_models.py
 0.030	tests/integration/py/test_ui_tab_content.py::test_ready_labels_cannot_replace_a_complete_native_publication_consumer_join[zero-payload]
 0.040	tests/integration/py/test_ui_tab_content.py::test_real_content_publication_and_consuming_render_complete_the_visit[asynchronous]
 0.040	tests/integration/py/test_ui_tab_content.py::test_real_content_publication_and_consuming_render_complete_the_visit[cached]
+0.060	tests/integration/py/test_ui_tab_content.py::test_scan_content_requires_complete_viewport_demand[failed-scan-read]
+0.060	tests/integration/py/test_ui_tab_content.py::test_scan_content_requires_complete_viewport_demand[mismatched-scan-demand]
+0.060	tests/integration/py/test_ui_tab_content.py::test_scan_content_requires_complete_viewport_demand[missing-scan-demand]
+0.060	tests/integration/py/test_ui_tab_content.py::test_scan_content_requires_complete_viewport_demand[whole-scan-demand]
 0.030	tests/integration/py/test_ui_tab_content.py::test_selection_and_generic_render_do_not_substitute_for_tab_content[absent-analysis-main-correlations]
 0.030	tests/integration/py/test_ui_tab_content.py::test_selection_and_generic_render_do_not_substitute_for_tab_content[absent-analysis-main-evolution]
 0.030	tests/integration/py/test_ui_tab_content.py::test_selection_and_generic_render_do_not_substitute_for_tab_content[absent-analysis-main-map]

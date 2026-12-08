@@ -216,17 +216,7 @@ def test_a_data_bearing_view_cannot_claim_the_empty_sidebar_exception():
 )
 def test_ready_labels_cannot_replace_a_complete_native_publication_consumer_join(escape):
     trace = content_trace()
-    chosen = next(r for r in trace if r['event'] == 'content-selected' and r['key'] == 'map')
-    payload = next(
-        r for r in trace if r['event'] == 'content-publication' and r['root'] == chosen['root']
-    )
-    consumers = [
-        item
-        for row in trace
-        if row['event'] == 'render'
-        for item in row['contents']
-        if item['publication'] == payload['id']
-    ]
+    chosen, payload, consumers = map_payloads(trace)
     if escape == 'missing-publication':
         trace.remove(payload)
     elif escape in {'stale-publication', 'wrong-model', 'stale-selection-and-publication'}:
@@ -263,4 +253,43 @@ def test_ready_labels_cannot_replace_a_complete_native_publication_consumer_join
     else:
         payload['t_ms'] = chosen['t_ms'] + 1000
     with pytest.raises(AssertionError):
+        tab_actions(trace, INVENTORY)
+
+
+def map_payloads(trace):
+    chosen = next(r for r in trace if r['event'] == 'content-selected' and r['key'] == 'map')
+    payload = next(
+        r for r in trace if r['event'] == 'content-publication' and r['root'] == chosen['root']
+    )
+    consumers = [
+        item
+        for row in trace
+        if row['event'] == 'render'
+        for item in row['contents']
+        if item['publication'] == payload['id']
+    ]
+    return chosen, payload, consumers
+
+
+@pytest.mark.parametrize(
+    'escape',
+    ['failed-scan-read', 'mismatched-scan-demand', 'missing-scan-demand', 'whole-scan-demand'],
+)
+def test_scan_content_requires_complete_viewport_demand(escape):
+    trace = content_trace()
+    _, payload, consumers = map_payloads(trace)
+    if escape == 'failed-scan-read':
+        for item in [payload, *consumers]:
+            item['failed'] = 1
+    elif escape == 'mismatched-scan-demand':
+        for item in consumers:
+            item['demanded'] += 1
+    elif escape == 'missing-scan-demand':
+        for item in [payload, *consumers]:
+            del item['demanded']
+    else:
+        patterns = next(r for r in trace if r['event'] == 'input')['patterns']
+        for item in [payload, *consumers]:
+            item.update(count=patterns, demanded=patterns, loaded=patterns, covered=patterns)
+    with pytest.raises(AssertionError, match=r'nonempty viewport demand|without a failed read'):
         tab_actions(trace, INVENTORY)
