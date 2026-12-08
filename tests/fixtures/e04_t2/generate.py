@@ -8,11 +8,13 @@ import json
 import shlex
 from pathlib import Path
 
+from tests.fixtures import wish_banks
+
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def loops(path):
-    lines = path.read_text().splitlines()
+def loops(path, *, data=None):
+    lines = (path.read_text() if data is None else data.decode()).splitlines()
     result = []
     for start, source_line in enumerate(lines):
         if source_line.strip() != 'loop_':
@@ -58,13 +60,19 @@ def generate(selected_projects=()):
     cases = []
     categories = set()
     for project in projects:
-        for path in sorted(project.parent.rglob('*.edi')):
+        files = (
+            wish_banks.source_files(project.parent)
+            if project.parent == ROOT / wish_banks.PROJECT
+            else project.parent.rglob('*.edi')
+        )
+        for path in sorted(path for path in files if path.suffix == '.edi'):
+            data = wish_banks.read_source(path, root=ROOT)
             page = {
                 'structures': 'structure',
                 'experiments': 'experiment',
                 'analysis': 'analysis',
             }.get(path.parent.name, 'project')
-            for loop in loops(path):
+            for loop in loops(path, data=data):
                 categories.add(loop['category'])
                 cases.append({
                     'tag': f'{path.relative_to(ROOT)}/{loop["category"]}',
@@ -72,7 +80,7 @@ def generate(selected_projects=()):
                     'page': page,
                     'block': path.stem,
                     'file': str(path.relative_to(ROOT)),
-                    'sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
+                    'sha256': hashlib.sha256(data).hexdigest(),
                     **({'source_bytes': 'current'} if selected_projects else {}),
                     **loop,
                 })

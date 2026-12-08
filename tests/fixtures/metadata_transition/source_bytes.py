@@ -7,6 +7,7 @@ import json
 import zipfile
 from pathlib import Path
 
+from tests.fixtures import wish_banks
 from tests.fixtures.c06_t8 import seed_updates
 from tests.fixtures.metadata_transition import (
     d20_background,
@@ -63,7 +64,7 @@ def previous_bytes(name, data):
 
 
 def read_previous(path):
-    data = path.read_bytes()
+    data = wish_banks.read_source(path, root=ROOT)
     if not path.is_relative_to(ROOT):
         return data
     return previous_bytes(path.relative_to(ROOT).as_posix(), data)

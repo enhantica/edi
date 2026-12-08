@@ -7,17 +7,16 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures import wish_banks
 from tests.integration.app.online_load_host import run_online_host
 
 ROOT = Path(__file__).resolve().parents[3]
 D20_PROJECT = ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_2k/project'
-WISH_BANK = (
-    ROOT / 'docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project/experiments/wish_1_10.edi'
-)
+WISH_BANK = wish_banks.bank_paths(ROOT / wish_banks.PROJECT)[0]
 
 
 def write_wish_pattern(mailbox):
-    rows = WISH_BANK.read_text(encoding='utf-8').split('_data.intensity_meas_su\n', 1)[1]
+    rows = wish_banks.read_source(WISH_BANK).decode().split('_data.intensity_meas_su\n', 1)[1]
     measured = mailbox / 'wish.xye'
     with measured.open('w', encoding='utf-8') as stream:
         for line in rows.splitlines():

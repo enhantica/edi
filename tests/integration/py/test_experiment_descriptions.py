@@ -9,10 +9,12 @@ import warnings
 from operator import itemgetter
 from pathlib import Path
 
+import gemmi
 import pytest
 import yaml
 
 from tests.fixtures import cif_import_cases as case
+from tests.fixtures import wish_banks
 from tests.fixtures.cif_import_baseline.generate_metadata import scalars
 from tests.fixtures.cif_import_baseline.generate_readers import source_path
 from tests.fixtures.metadata_transition.source_bytes import previous_bytes
@@ -39,18 +41,17 @@ def test_each_tracked_record_migrates_all_experiments_and_preserves_scientific_b
     )
     for experiment in row['experiments']:
         path = source_path(experiment['path'])
+        data = wish_banks.read_source(path)
         assert (
             hashlib.sha256(
                 FIELDS.sub(
                     '',
-                    previous_bytes(
-                        path.relative_to(case.ROOT).as_posix(), path.read_bytes()
-                    ).decode(),
+                    previous_bytes(path.relative_to(case.ROOT).as_posix(), data).decode(),
                 ).encode()
             ).hexdigest()
             == experiment['scientific_sha256']
         ), 'The textual migration preserves every scientific and fit-setting byte'
-        values = case.columns(path.read_text())
+        values = case.columns(data.decode())
         for tag, expected in experiment['expected'].items():
             assert [case.native_value(v) for v in values.get(case.key(tag), [])] == [expected], (
                 'Every experiment receives its own declared description: ' + tag
@@ -67,9 +68,24 @@ def test_each_tracked_record_migrates_all_experiments_and_preserves_scientific_b
             project.save_as(tmp_path / 'saved')
         return
     project.save_as(tmp_path / 'saved')
+    saved = tmp_path / 'saved'
+    grouped = record.parent == case.ROOT / wish_banks.PROJECT
+    if grouped:
+        experiment_file = saved / wish_banks.EXPERIMENT
+        assert sorted(experiment_file.parent.glob('*.edi')) == [experiment_file], (
+            'The WISH descriptions save in one experiment file'
+        )
+        document = gemmi.cif.read_file(str(experiment_file))
+        assert tuple(block.name for block in document) == wish_banks.BANKS, (
+            'The saved WISH experiment retains every original bank'
+        )
     for experiment in row['experiments']:
-        saved = tmp_path / 'saved/experiments' / Path(experiment['path']).name
-        values = case.columns(saved.read_text())
+        name = Path(experiment['path'])
+        values = (
+            case.columns(document[name.stem].as_string())
+            if grouped
+            else case.columns((saved / 'experiments' / name.name).read_text())
+        )
         for tag, expected in experiment['expected'].items():
             assert [case.native_value(v) for v in values.get(case.key(tag), [])] == [expected], (
                 'Loading and saving must retain every migrated description '

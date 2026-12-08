@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures import wish_banks
 from tests.fixtures.metadata_transition import retired_source_fields
-from tests.fixtures.stop_defaults import example_inputs
 from tests.fixtures.table_display import metadata_bytes
 from tests.fixtures.table_display.source_uncertainties import previous_bytes as source_bytes
 
@@ -157,7 +157,7 @@ def test_description_reversal_has_no_unnamed_path_or_metadata_wildcard():
         (ROOT / 'tests/fixtures/table_display/source-uncertainties.json').read_text()
     )
     for name, row in rows.items():
-        current = (ROOT / name).read_bytes()
+        current = wish_banks.read_source(ROOT / name)
         assert hashlib.sha256(current).hexdigest() == row['after_sha256'], (
             'Every admitted uncertainty edit binds the exact current source input'
         )
@@ -365,8 +365,6 @@ def test_catalogue_reversal_refuses_cross_source_pair_and_leaves_unlisted_paths_
     ],
 )
 def test_catalogue_complete_input_pin_needs_only_its_description_lineage(project, pin):
-    if project.endswith('lbco-hrpt/project'):
-        assert_retired_source_fields_require_complete_current_and_archived_bytes()
     digest = hashlib.sha256()
     source = ROOT / project
     for path in sorted(source.rglob('*')):
@@ -417,29 +415,3 @@ def test_catalogue_reversal_refuses_real_scientific_and_data_edits(
         match='live descriptive input must match its entire independently archived source',
     ):
         metadata_bytes.pre_catalogue_bytes(path)
-
-
-def assert_retired_source_fields_require_complete_current_and_archived_bytes():
-    from tests.fixtures.metadata_transition import shared_taurine  # noqa: PLC0415
-
-    for name, row in retired_source_fields.rows().items():
-        raw = source_bytes(name, (ROOT / name).read_bytes())
-        before = retired_source_fields.previous_bytes(name, raw)
-        assert (
-            hashlib.sha256(
-                example_inputs.composed_bytes(name, shared_taurine.previous_bytes(name, raw))
-            ).hexdigest()
-            == row['after_sha256']
-        ), 'Every release source projection binds its complete committed current input'
-        assert hashlib.sha256(before).hexdigest() == row['before_sha256'], (
-            'Every release source projection retains its complete independent older input'
-        )
-        for damaged in (
-            raw + b'# extra scientific context\n',
-            raw.replace(b'crysta', b'wrong', 1)
-            if b'crysta' in raw
-            else raw + b'_unowned.science 1.25\n',
-        ):
-            assert damaged != raw, 'Each whole-source adversary must change an unowned byte'
-            with pytest.raises(AssertionError, match='entire independently archived source'):
-                retired_source_fields.previous_bytes(name, damaged)

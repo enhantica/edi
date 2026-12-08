@@ -616,6 +616,7 @@ TestCase {
         verify(analysis !== withPattern && SettingsProof.write(series, analysisPath, withPattern), "The one-bank witness uses just the independently named temperature files");
         const template = Probe.readFile(SettingsProof.localPath(series) + "/experiments/d20_scan/all594687.dat");
         verify(template !== "", "The temperature series reuses committed observations");
+        // The text matched by the glob in each file stem is the authored point name.
         const names = [];
         for (let index = 0; index < 100; ++index) {
             const name = "T" + String(5 + 3 * index).padStart(3, "0");

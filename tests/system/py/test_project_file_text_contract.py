@@ -10,7 +10,8 @@ import edi
 import pytest
 
 from tests.conftest import tree_bytes_with_normalized_project_metadata
-from tests.fixtures.project_categories.historical_bytes import units
+from tests.fixtures import wish_banks
+from tests.fixtures.project_categories.historical_bytes import native_edi_bytes, units
 from tests.fixtures.project_text.dictionary_reference import reference
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -49,6 +50,28 @@ def category_runs(text):
     return result
 
 
+def assert_category_order(after, before, order):
+    runs = category_runs(after.decode())
+    assert runs, 'Every saved EDI datablock contributes categories to the file-order check'
+
+    def carried_units(data):
+        return [
+            (key, payload)
+            for key, payload in units(data)[1]
+            if key.removeprefix(b'loop:').split(b'.', 1)[0].decode() not in order
+        ]
+
+    assert all(unit in carried_units(before) for unit in carried_units(after)), (
+        'Every undeclared category emitted is byte-identical to supplied legacy input; '
+        'the writer invents no category outside the dictionary'
+    )
+    declared = [category for category in runs if category in order]
+    assert declared == sorted(declared, key=order.__getitem__), (
+        'Every saved EDI datablock follows presentation numbers, '
+        'with declaration order breaking ties'
+    )
+
+
 @pytest.mark.parametrize('name', PROJECTS)
 def test_every_saved_file_obeys_dictionary_order_and_reopen_fixed_point(tmp_path, name):
     source = ROOT / 'docs/user/cli' / name / 'project'
@@ -65,30 +88,24 @@ def test_every_saved_file_obeys_dictionary_order_and_reopen_fixed_point(tmp_path
     original = edi.Project.load(supplied)
     first, second = tmp_path / 'first', tmp_path / 'second'
     original.save_as(first)
+    if source == ROOT / wish_banks.PROJECT:
+        experiment_file = first / wish_banks.EXPERIMENT
+        assert sorted(experiment_file.parent.glob('*.edi')) == [experiment_file], (
+            'The WISH file-order witness saves the five banks into one experiment file'
+        )
     reached = set()
     for file in sorted(first.rglob('*.edi')):
-        runs = category_runs(file.read_text())
-        assert runs, 'Every saved EDI file contributes categories to the file-order check'
-
-        def carried_units(path):
-            if not path.is_file():
-                return []
-            return [
-                (key, payload)
-                for key, payload in units(path.read_bytes())[1]
-                if key.removeprefix(b'loop:').split(b'.', 1)[0].decode() not in order
-            ]
-
-        original_units = carried_units(supplied / file.relative_to(first))
-        assert all(unit in original_units for unit in carried_units(file)), (
-            'Every undeclared category emitted is byte-identical to supplied legacy input; '
-            'the writer invents no category outside the dictionary'
-        )
-        declared = [category for category in runs if category in order]
-        assert declared == sorted(declared, key=order.__getitem__), (
-            'Every saved file follows presentation numbers with declaration order breaking ties'
-        )
-        reached.add(file.relative_to(first).parts[0])
+        relative = file.relative_to(first)
+        input_file = supplied / relative
+        before = native_edi_bytes(input_file.read_bytes()) if input_file.is_file() else b''
+        after = native_edi_bytes(file.read_bytes())
+        if source == ROOT / wish_banks.PROJECT and relative == wish_banks.EXPERIMENT:
+            original_blocks = wish_banks.unpack(before)
+            for bank, block in wish_banks.unpack(after).items():
+                assert_category_order(block, original_blocks[bank], order)
+        else:
+            assert_category_order(after, before, order)
+        reached.add(relative.parts[0])
     assert {'project.edi', 'structures', 'experiments', 'analysis', 'reports'} <= reached, (
         'The file-order witness reaches project, structure, experiment, analysis and report files'
     )
