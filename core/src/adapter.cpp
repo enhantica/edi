@@ -2430,6 +2430,22 @@ bool distortion_declaration(const crysta::KeptDeclaration& declaration) {
     return false;
 }
 
+bool keep_zero_mode_count(const crysta::KeptDeclaration& declaration, const crysta::Structure& built) {
+    if (declaration.loop || declaration.names.size() != 1 || declaration.rows.size() != 1 ||
+        declaration.rows.front().size() != 1) {
+        return false;
+    }
+    std::string name = declaration.names.front();
+    std::ranges::transform(name, name.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+    return std::ranges::any_of(distortion_mode_types(), [&](const std::string& type) {
+        if (name != "_iso_" + type + "mode_number" || built.distortion_modes.get().contains(type)) {
+            return false;
+        }
+        const std::string value = crysta::kept_token_value(declaration.rows.front().front()).value;
+        return !value.empty() && value.find_first_not_of('0') == std::string::npos;
+    });
+}
+
 // The typed copy's amplitude rows, as the host keys them: a magnetic family's first (`magnetic.<number>`), then the
 // displacive, occupancy and strain families' (`<type>.<number>`).
 std::vector<std::pair<std::string, const crysta::Parameter*>> amplitude_rows_of(const crysta::Structure& built) {
@@ -2473,7 +2489,10 @@ void adopt_amplitude_rows(Structure& s, const crysta::Structure& built) {
 void adopt_family_text(Structure& s, const crysta::Structure& built) {
     std::vector<crysta::KeptDeclaration> kept;
     for (const crysta::KeptDeclaration& declaration : s.magnetic->kept_iso) {
-        if (!distortion_declaration(declaration)) kept.push_back(declaration);
+        // An explicit zero count has no typed family to write it back.
+        if (!distortion_declaration(declaration) || keep_zero_mode_count(declaration, built)) {
+            kept.push_back(declaration);
+        }
     }
     const std::string text = crysta::distortion_family_text(built);
     if (text.find("_iso_rotationalmode_ID") != std::string::npos) {

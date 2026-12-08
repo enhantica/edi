@@ -3583,16 +3583,17 @@ void refuse_older(const std::string& name, const std::regex& older) {
 // experiment's `<experiment>.scale`, `.march_r`, `.march_random_fract`) is refused, naming it: the project was saved
 // by an older version. Any other name is left to the caller's own resolution. The loader checks every alias and
 // `_fit_parameter.id`, and each correlation endpoint with refuse_older_correlation_name.
-void refuse_older_parameter_name(Project& project, const std::string& name) {
+bool check_saved_parameter_name(Project& project, const std::string& name) {
     for (auto& slot : parameter_slots(project)) {
         if (slot.id == name || slot.unique_name == name) {
-            return;
+            return true;
         }
     }
     static const std::regex older(
         R"(^[^.]+\.(background\[[0-9]+\](\.[a-z_]+)?|background\.[0-9]+\.(coef|intensity))"
         R"(|(linked_structure|preferred_orientation)\.[0-9]+\.[a-z_]+|scale|march_r|march_random_fract)$)");
     refuse_older(name, older);
+    return false;
 }
 
 // A fit correlation's endpoint may name a parameter the project no longer has: the coefficient is history. Only the
@@ -4889,9 +4890,16 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             for (const auto& row : aliases->rows) {
                 ParameterAlias alias;
                 alias.id = loop_cell(*aliases, row, "_alias.id", analysis_file.string());
-                // An older file's position name is refused, never guessed.
                 const std::string name = loop_cell(*aliases, row, "_alias.parameter_unique_name", analysis_file.string());
-                refuse_older_parameter_name(project, name);
+                const bool resolved = check_saved_parameter_name(project, name);
+                // Held magnetic columns have no parameter slot.
+                if (!resolved && name.find(".iso_magneticmode.") != std::string::npos && name.ends_with(".value")) {
+                    throw DomainValidationError({Diagnostic{
+                        "crysta.domain.constraint_reference", Severity::Error, analysis_file.string(),
+                        "alias '" + alias.id.value() + "': '" + name +
+                            "' is not a refinable parameter of this project",
+                        {}, "crysta"}});
+                }
                 alias.parameter_unique_name = name;
                 project.aliases.push_back(alias);
             }
@@ -5162,7 +5170,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             for (const auto& row : fit_rows->rows) {
                 // An older file's position name is refused, never guessed.
                 const std::string id = loop_cell(*fit_rows, row, "_fit_parameter.id", analysis_file.string());
-                refuse_older_parameter_name(project, id);
+                check_saved_parameter_name(project, id);
                 const auto slot = slot_map.find(id);
                 if (slot == slot_map.end()) {
                     throw IoError("analysis.edi: _fit_parameter row '" + id +
