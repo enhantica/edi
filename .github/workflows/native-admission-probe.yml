@@ -37,13 +37,17 @@ jobs:
           cat > "$RUNNER_TEMP/probe.cpp" <<'CPP'
           #include <algorithm>
           #include <iostream>
+          #include <filesystem>
+          #include <fstream>
           #include <stdexcept>
           #include "edi/io.hpp"
           #include "edi/magnetic_cell.hpp"
 
-          int main() {
-              const auto read_parent = [] {
-                  return std::shared_ptr<edi::Structure>(new edi::Structure(edi::structure_from_edi_text(R"(data_parent
+          int main(int argc, char** argv) {
+              if (argc != 2) return 2;
+              const auto project_path = std::filesystem::path(argv[1]);
+              const auto structure_path = project_path / "structures/lbco.edi";
+              std::ofstream(structure_path) << R"(data_lbco
           _cell_length_a 1.5
           _cell_length_b 2
           _cell_length_c 2.5
@@ -58,17 +62,15 @@ jobs:
           _atom_site_fract_y
           _atom_site_fract_z
           Fe1 Fe 0.1 0.2 0.3
-          )")));
-              };
+          )";
               int failures = 0;
               for (const int denominator : {2, 24, 26, 48, 49}) {
-                  edi::Project project;
-                  auto parent = read_parent();
-                  project.structures.push_back(parent);
+                  auto project = edi::load_project(project_path.string());
+                  const auto& parent = *project.structures[0];
                   const std::string k = "1/" + std::to_string(denominator) + ",0,0";
                   try {
                       std::cout << k << " live parent setting " << project.structures[0]->space_group.name_h_m.value() << '\n';
-                      const auto graph = edi::magnetic_candidate_graph(*parent, k, {"Fe1"}, false);
+                      const auto graph = edi::magnetic_candidate_graph(parent, k, {"Fe1"}, false);
                       const auto found = std::find_if(graph.nodes.begin(), graph.nodes.end(), [](const auto& node) {
                           return node.moment_allowed && !node.bns.empty();
                       });
@@ -91,7 +93,9 @@ jobs:
           pixi run --skip-deps bash -c '"$CXX" -std=c++20 -O1 -DEDI_WORKER_OWNER_THREAD=0 -DMINIZ_NO_ZLIB_COMPATIBLE_NAMES -Icore/include -Icore/src -Isdk/include -I"$CONDA_PREFIX/include/eigen3" -fopenmp -c core/src/adapter.cpp -o "$RUNNER_TEMP/adapter.o"'
           pixi run --skip-deps bash -c '"$CXX" -std=c++20 -O1 -Icore/include -Isdk/include -I"$CONDA_PREFIX/include/eigen3" "$RUNNER_TEMP/probe.cpp" "$RUNNER_TEMP/adapter.o" build/ci/core/libedi_core.a sdk/lib/libcrysta_core.a -fopenmp -pthread -L"$CONDA_PREFIX/lib" -Wl,-rpath,"$CONDA_PREFIX/lib" -lsleef -o "$RUNNER_TEMP/probe"'
           pixi run --skip-deps bash -c '"$CXX" -std=c++20 -O1 -Icore/include -Isdk/include -I"$CONDA_PREFIX/include/eigen3" "$RUNNER_TEMP/probe.cpp" build/ci/core/libedi_core.a sdk/lib/libcrysta_core.a -fopenmp -pthread -L"$CONDA_PREFIX/lib" -Wl,-rpath,"$CONDA_PREFIX/lib" -lsleef -o "$RUNNER_TEMP/baseline"'
+          mkdir -p "$RUNNER_TEMP/parent-project"
+          cp -r docs/user/cli/pd-neut-cwl_lbco-hrpt/project/{project.edi,experiments,structures} "$RUNNER_TEMP/parent-project/"
           printf '%s\n' 'Development baseline'
-          pixi run --skip-deps "$RUNNER_TEMP/baseline" || true
+          pixi run --skip-deps "$RUNNER_TEMP/baseline" "$RUNNER_TEMP/parent-project" || true
           printf '%s\n' 'Exact candidate validation'
-          pixi run --skip-deps "$RUNNER_TEMP/probe"
+          pixi run --skip-deps "$RUNNER_TEMP/probe" "$RUNNER_TEMP/parent-project"
