@@ -1,0 +1,57 @@
+name: Replay partial magnetic modes
+
+on:
+  push:
+    branches: [fix-kr-modes]
+    paths: [.github/workflows/replay-partial-magnetic-modes.yml]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: '4'
+      EDI_USE_CONSUMER_BUILD: '1'
+      OMP_NUM_THREADS: '4'
+      PYTHONPATH: lib
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-pixi
+      - uses: actions/download-artifact@v5
+        with:
+          run-id: 47971552627
+          name: edi-crysta-sdk-linux-64
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/crysta-archive
+      - name: Build Edi at the pushed head
+        run: |
+          set -euo pipefail
+          pin=$(sed -nE 's/^CRYSTA_COMMIT = "([0-9a-f]{40})"$/\1/p' pixi.toml)
+          archive="crysta-sdk-$pin-linux-64.tar.gz"
+          export CRYSTA_SDK_DIR="$RUNNER_TEMP/crysta-sdk"
+          mkdir -p "$CRYSTA_SDK_DIR"
+          cd "$RUNNER_TEMP/crysta-archive"
+          sha256sum -c "$archive.sha256"
+          tar -xzf "$archive" -C "$CRYSTA_SDK_DIR"
+          cd "$GITHUB_WORKSPACE"
+          test "$(jq -er .source_sha "$CRYSTA_SDK_DIR/share/crysta-sdk/manifest.json")" = "$pin"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          printf 'Edi source %s, Crysta SDK %s\n' "$GITHUB_SHA" "$pin"
+          flock "$RUNNER_TEMP/edi-local-build.lock" pixi run --locked core-build
+      - name: Replay both reload cases from the independent test revision
+        run: |
+          set -euo pipefail
+          tests_sha=53d5910e0b753ec248a458e1b09095b911399e8b
+          git fetch origin "$tests_sha"
+          printf 'Test revision %s\n' "$tests_sha"
+          git -c user.name=CI -c user.email=ci@example.invalid merge --no-ff --no-commit "$tests_sha"
+          git diff --quiet "$GITHUB_SHA" -- CMakeLists.txt cmake core cli lib data pixi.toml pixi.lock pyproject.toml
+          pixi run --locked --skip-deps python -m pytest -o addopts= -q --tb=no -r fE \
+            'tests/integration/py/test_magnetic_returned_files.py::test_partial_family_survives_two_edi_reloads_without_held_handles[pure]' \
+            'tests/integration/py/test_magnetic_returned_files.py::test_partial_family_survives_two_edi_reloads_without_held_handles[mixed]'
