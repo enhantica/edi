@@ -4232,6 +4232,10 @@ static BraggPdExperiment load_experiment_text(const std::string& path, const std
 static void settle_extracted_intensities(const Project& project, ExperimentBase& experiment, const std::string& where,
                                          const std::function<void(const std::string&)>& warn);
 
+std::size_t experiment_edi_block_count(const std::string& path) {
+    return reading_file(path, [&] { return data_block_texts(read_file(path)); }).size();
+}
+
 std::vector<BraggPdExperiment> load_experiment_edi_files(const Project& project,
                                                          const std::vector<std::string>& paths,
                                                          const WarningSink& on_warning,
@@ -4262,7 +4266,9 @@ std::vector<BraggPdExperiment> load_experiment_edi_files(const Project& project,
             throw IoError(path + ": an experiment of several datasets cannot be added here");
         }
         const std::string group = std::filesystem::path(path).stem().string();
-        if (texts.size() > 1) taken(path, group);
+        // A group's name may be one of its own blocks' (an append keeps the first experiment's name for both), so it
+        // is checked against everything else first and reserved after its blocks.
+        if (texts.size() > 1 && names.contains(KeyTraits<BraggPdExperiment>::canonical(group))) taken(path, group);
         for (const std::string& text : texts) {
             BraggPdExperiment experiment =
                 reading_file(path, [&] { return load_experiment_text(path, text, on_warning); });
@@ -4278,6 +4284,7 @@ std::vector<BraggPdExperiment> load_experiment_edi_files(const Project& project,
             }
             loaded.push_back(std::move(experiment));
         }
+        if (texts.size() > 1) names.insert(KeyTraits<BraggPdExperiment>::canonical(group));
     }
     return loaded;
 }
