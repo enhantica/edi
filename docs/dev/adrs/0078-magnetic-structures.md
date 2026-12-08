@@ -142,6 +142,9 @@ without computing any of them itself.
   reopen. The recorded transform must agree with the declared transform. When several rows match, Tools
   offers a choice among them. An imported file without a parent snapshot uses the exact affine comparison
   of the occupied images and the metric.
+- **ISO declarations on save.** Editing or fitting a mode family replaces its typed declarations.
+  Other imported families keep their lexemes, including a zero mode count. Converting a typed family
+  back to atom-based removes that family's declarations.
 - **Magnetic analysis toolbar.** The first line holds the structure and sites, a read-only cell field for the
   selected vectors, and the arms selector and vector fields together with Remove and Add at the end. A single
   vector uses `k`. A set names its fields `k1`, `k2`, and so on. Every special-point field includes its star

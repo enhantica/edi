@@ -2442,15 +2442,6 @@ const ParameterSpec* amplitude_spec_of(const std::string& type) {
     return &spec::iso_displacivemode_value;
 }
 
-bool distortion_declaration(const crysta::KeptDeclaration& declaration) {
-    for (const std::string& name : declaration.names) {
-        for (const std::string& type : distortion_mode_types()) {
-            if (crysta::is_distortion_family_name(type, name)) return true;
-        }
-    }
-    return false;
-}
-
 // The typed copy's amplitude rows, as the host keys them: a magnetic family's first (`magnetic.<number>`), then the
 // displacive, occupancy and strain families' (`<type>.<number>`).
 std::vector<std::pair<std::string, const crysta::Parameter*>> amplitude_rows_of(const crysta::Structure& built) {
@@ -2490,19 +2481,35 @@ void adopt_amplitude_rows(Structure& s, const crysta::Structure& built) {
     }
 }
 
-// The host's family text replaced by the copy's typed families, every other `_iso_` declaration kept.
-void adopt_family_text(Structure& s, const crysta::Structure& built) {
-    std::vector<crysta::KeptDeclaration> kept;
-    for (const crysta::KeptDeclaration& declaration : s.magnetic->kept_iso) {
-        if (!distortion_declaration(declaration)) kept.push_back(declaration);
-    }
+// A family the engine emits replaces its earlier text. Unadmitted families can carry declarations
+// of their own, including an explicit zero count.
+void adopt_family_text(Structure& s, const crysta::Structure& built,
+                       std::string_view cleared_family = {}) {
     const std::string text = crysta::distortion_family_text(built);
-    if (text.find("_iso_rotationalmode_ID") != std::string::npos) {
-        std::erase_if(kept, [](const crysta::KeptDeclaration& declaration) {
-            return std::all_of(declaration.names.begin(), declaration.names.end(),
-                               [](const std::string& name) { return name.starts_with("_iso_rotationalmode_"); });
-        });
+    std::vector<std::string_view> replaced;
+    for (const std::string& family : distortion_mode_types()) {
+        if (family == cleared_family ||
+            text.find("\n_iso_" + family + "mode_number ") != std::string::npos) {
+            replaced.push_back(family);
+        }
     }
+    const bool regenerated_rotations =
+        text.find("\n_iso_rotationalmode_number ") != std::string::npos;
+    auto kept = s.magnetic->kept_iso;
+    std::erase_if(
+        kept, [&replaced, regenerated_rotations](const crysta::KeptDeclaration& declaration) {
+            if (regenerated_rotations &&
+                std::ranges::all_of(declaration.names, [](const std::string& name) {
+                    return name.starts_with("_iso_rotationalmode_");
+                })) {
+                return true;
+            }
+            return std::ranges::any_of(replaced, [&declaration](std::string_view family) {
+                return std::ranges::all_of(declaration.names, [family](const std::string& name) {
+                    return crysta::is_distortion_family_name(family, name);
+                });
+            });
+        });
     if (!text.empty()) {
         for (crysta::KeptDeclaration& declaration : crysta::kept_iso_declarations_of("data_modes\n" + text)) {
             kept.push_back(std::move(declaration));
@@ -2654,7 +2661,9 @@ bool magnetic_family_declaration(const crysta::KeptDeclaration& declaration) {
 }
 
 // The host's magnetic family text replaced by the copy's, every other `_iso_` declaration kept.
-void adopt_magnetic_family_text(Structure& s, const crysta::Structure& built) {
+void adopt_magnetic_family_text(Structure& s, const crysta::Structure& built,
+                                bool cleared_family = false) {
+    if (built.mode_amplitudes.empty() && !cleared_family) return;
     std::vector<crysta::KeptDeclaration> kept;
     for (const crysta::KeptDeclaration& declaration : s.magnetic->kept_iso) {
         if (!magnetic_family_declaration(declaration)) kept.push_back(declaration);
@@ -2725,12 +2734,14 @@ void convert_to_mode_based(Structure& s, const std::string& type, const Structur
 void convert_to_atom_based(Structure& s, const std::string& type) {
     const crysta::ModeType mode = mode_type_of(type);
     crysta::Structure built = to_crysta_structure(s);
+    const bool typed = mode == crysta::ModeType::Magnetic ? !built.mode_amplitudes.empty()
+                                                          : built.distortion_modes->contains(type);
     crysta::clear_distortion_modes(built, mode);
     adopt_targets(s, built);
     if (mode == crysta::ModeType::Magnetic) {
-        adopt_magnetic_family_text(s, built);
+        adopt_magnetic_family_text(s, built, typed);
     } else {
-        adopt_family_text(s, built);
+        adopt_family_text(s, built, typed ? std::string_view(type) : std::string_view{});
     }
     adopt_amplitude_rows(s, built);
 }
