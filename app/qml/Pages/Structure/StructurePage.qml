@@ -24,9 +24,6 @@ WorkflowPage {
         restoreMode: Binding.RestoreNone
     }
 
-    // All structures are Atom-based here until mode-based structures are available.
-    readonly property var modeCategories: ["iso_magneticmode", "iso_displacivemode", "iso_occupancymode", "iso_rotationalmode", "iso_strainmode"]
-
     // Each category's content, by `.edi` category id.
     readonly property var contents: ({
             "space_group": spaceGroupContent,
@@ -80,7 +77,8 @@ WorkflowPage {
                 delegate: CategoryGroup {
                     textSource: page.structure ? page.structure.text : null
                     shownTier: "Basic"
-                    admitted: !page.modeCategories.includes(categoryId)
+                    // Magnetic amplitudes stay hidden until magnetic Mode-based structures are available.
+                    admitted: categoryId !== "iso_magneticmode"
                     contents: page.contents
                 }
             }
@@ -97,7 +95,6 @@ WorkflowPage {
                 delegate: CategoryGroup {
                     textSource: page.structure ? page.structure.text : null
                     shownTier: "Extras"
-                    admitted: !page.modeCategories.includes(categoryId)
                     contents: page.contents
                 }
             }
@@ -114,7 +111,6 @@ WorkflowPage {
                 delegate: CategoryGroup {
                     textSource: page.structure ? page.structure.text : null
                     shownTier: "Info"
-                    admitted: !page.modeCategories.includes(categoryId)
                     contents: page.contents
                 }
             }
