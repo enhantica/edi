@@ -1,9 +1,4 @@
 # Exact Crysta failures with earlier run evidence or identical production across pins.
 # Linux nightly Python only. UTC expiries are exclusive.
 
-[[test]]
-nodeid = "tests/system/py/test_magnetic_token_consumer_inventory.py::test_every_magnetic_value_path_reaches_the_decoder_and_strict_number_boundary"
-owner = "slot B"
-reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
-expires = 2026-12-13
-platforms = ["Linux"]
+test = []
