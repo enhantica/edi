@@ -87,9 +87,12 @@ AppDialog {
             width: parent.width
             fontIcon: "ed:upload"
             text: qsTr("Load data")
+            // The experiment is made first, of the chosen type, and the data menu then loads into it: every route (file,
+            // folder, web, browser) has an experiment to load into (review 1 finding 4).
             onClicked: {
                 dialog.close();
-                dialog.loadDataRequested(loadData);
+                if (dialog.project && dialog.project.createExperiment())
+                    dialog.loadDataRequested(loadData);
             }
         }
         Section {

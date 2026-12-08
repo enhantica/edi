@@ -379,7 +379,7 @@ SideBarGroup {
         parent: Overlay.overlay
         project: group.project
         // The menu opens under Create experiment, the dialog having closed.
-        onLoadDataRequested: group.openDataMenu(null, createButton, false)
+        onLoadDataRequested: group.openDataMenu(group.project.currentExperiment, createButton, false)
     }
     EaElements.Menu {
         id: resolutionMenu
