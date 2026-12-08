@@ -58,9 +58,18 @@ for experiment in project.experiments:
 # %% [markdown]
 # <a id="step-03"></a>3. Run the joint refinement and read the pattern residuals. The joint
 # refinement uses all 173,149 released observations with their deposited weights. One scale per
-# phase is refined for each bank.
+# phase is refined for each bank. First hold the two hexaferrite c lengths while the other free
+# parameters settle. Then release those two lengths for the final joint fit.
 
 # %%
+synchrotron = project.structures['SrCo2Fe16O27_Synchrotron_0']
+hexaferrite.cell.length_c.free = False
+synchrotron.cell.length_c.free = False
+first_fit = project.analysis.fit()
+print(f'Joint Rwp with hexaferrite c held: {100 * first_fit.rwp:.2f}%')
+
+hexaferrite.cell.length_c.free = True
+synchrotron.cell.length_c.free = True
 fit = project.analysis.fit()
 print(f'Joint Rwp: {100 * fit.rwp:.2f}%')
 for bank in fit.banks:
