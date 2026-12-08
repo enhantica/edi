@@ -12,7 +12,7 @@ import json
 from pathlib import Path
 
 import yaml
-from generate import ROOT, measured_range, scalars, tables
+from generate import ROOT, measured_range, scalars, structure_scalars, tables
 
 IDENTITIES = {
     'R -3 m': (166, 'trigonal'),
@@ -31,6 +31,7 @@ IDENTITIES = {
     'C 2 2 21': (20, 'orthorhombic'),
     'P 63 m c': (186, 'hexagonal'),
     'P 21/c': (14, 'monoclinic'),
+    'P 1 21/c 1': (14, 'monoclinic'),
     'F m m m': (69, 'orthorhombic'),
 }
 
@@ -88,9 +89,9 @@ def generate(added_project=None, updated_project=None, output_dir=None, *, catal
     cases = []
     sources = {}
 
-    def read(path):
+    def read(path, reader=scalars):
         sources[str(path.relative_to(ROOT))] = hashlib.sha256(path.read_bytes()).hexdigest()
-        return scalars(path)
+        return reader(path)
 
     def add(project, page, tier, group, fields, selection=None):
         path = str(project.relative_to(ROOT))
@@ -109,7 +110,7 @@ def generate(added_project=None, updated_project=None, output_dir=None, *, catal
             *(project / 'structures').glob('*.edi'),
             *(project / 'structures').glob('*.cif'),
         ]):
-            values = read(structure)
+            values = read(structure, structure_scalars)
             name = values['_space_group.name_h_m']
             number, system = IDENTITIES[name]
             declared = values.get('_space_group.it_number', {'value': number})['value']

@@ -335,6 +335,20 @@ def test_survey_is_complete_and_model_state_cannot_reenter_signatures() -> None:
     assert classifications['BraggPdExperiment.background_estimate'] == 'other-public', (
         'Saved background estimate settings are model state rather than a calculation entry point'
     )
+    for route in (
+        'BraggPdExperiment.special_reflections',
+        'ExperimentBase.special_reflections',
+        'LinkedStructure.extinction',
+        'PdExperimentBase.special_reflections',
+        'ScExperimentBase.special_reflections',
+    ):
+        owner, member = route.split('.')
+        assert classifications[route] == 'other-public', (
+            f'{route} belongs to the project model, outside the calculation and fit signatures'
+        )
+        assert isinstance(inspect.getattr_static(getattr(LIB, owner), member), property), (
+            f'{route} exposes model state through a property'
+        )
     _assert_model_operation_overloads(classifications)
     _assert_packet_module_routes()
     # ADR-0122 exposes model operations at module level. These arguments
