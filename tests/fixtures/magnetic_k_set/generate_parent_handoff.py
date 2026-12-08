@@ -99,6 +99,11 @@ _space_group_symop_magn_centering.xyz
             'positional_child', (8, 5, 6), 90, 'P 1', 0.2500001, 'x,y,z,+1', pos_magnetic
         ),
     })
+    # The CIF-only branch holds y off the inversion centre, so the standard
+    # format need not encode the native choice to keep a nearly coincident orbit.
+    fixtures['positional_cif_parent'] = fixtures['positional_parent'].replace(
+        '0.504 0 0', '0.504 0.001 0'
+    )
     for name, text in fixtures.items():
         (OUT / f'{name}.edi').write_text(text, encoding='utf-8')
     # Standard magnetic CIF tags carry the same analytic general orbit. At
@@ -119,7 +124,11 @@ _space_group_symop_magn_centering.xyz
         elif key.startswith(('_cell.', '_atom_site.')):
             rows.append(row.replace(key, names.get(key, key.replace('.', '_', 1)), 1))
         else:
-            rows.append(row.removesuffix(" 'x,y,z,+1'") if row.startswith('Fe1 ') else row)
+            rows.append(
+                row.removesuffix(" 'x,y,z,+1'").replace('0.2500001 0 0', '0.2500001 0.001 0')
+                if row.startswith('Fe1 ')
+                else row
+            )
     magcif = '#\\#CIF_2.0\n' + '\n'.join(rows) + '\n'
     (OUT / 'positional_fitted.mcif').write_text(magcif, encoding='utf-8')
 

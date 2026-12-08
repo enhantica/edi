@@ -378,18 +378,12 @@ TestCase {
     function test_shared_k_popup(data) {
         const dialog = openPopup();
         enterWave(data.written);
-        tryVerify(() => !dialog.busy && (dialog.found !== null || dialog.refusal.startsWith("k = (")),
-                  8000, "The graph resolves the actual chosen preset or submitted input");
+        tryVerify(() => !dialog.busy && (dialog.found !== null || dialog.refusal.startsWith("k = (")), 8000, "The graph resolves the actual chosen preset or submitted input");
         if (data.admission === "refuse")
-            verify(dialog.refusal.includes("needs a magnetic cell too large to count"),
-                   "The actual popup reports the shared denominator diagnostic");
-        else if (data.period > 24)
-            verify(dialog.refusal.includes("of 48 parent cells"),
-                   "An admitted fraction still gets the distinct cell-build diagnostic");
+            verify(dialog.refusal.includes("needs a magnetic cell too large to count"), "The actual popup reports the shared denominator diagnostic");
         else {
             verify(dialog.found !== null, "The exact admitted value reaches the actual graph");
-            compare(dialog.found.cell.replace(/\s/g, ""), "2a,b,c;0,0,0",
-                    "The popup creates the independently counted half-wave cell");
+            compare(dialog.found.cell.replace(/\s/g, ""), data.period + "a,b,c;0,0,0", "The popup creates the independently counted commensurate cell");
         }
     }
     function test_shared_k_editor_data() {
@@ -949,7 +943,8 @@ Fe1 Fe a 0 0 0 1 .3 Biso
     }
 
     function test_positional_parent_handoff(data) {
-        openFileParent("parents/positional_parent.edi");
+        const parentFile = data.file.endsWith(".mcif") ? "positional_cif_parent.edi" : "positional_parent.edi";
+        openFileParent("parents/" + parentFile);
         verify(Session.project.loadStructure(Probe.repoUrl(parentFiles + "parents/positional_wrong.edi")), "The equal-metric special-position decoy opens beside the original general-position parent");
         const ordered = ["1/2,0,0"];
         const child = loadMagneticChild(Probe.repoUrl(parentFiles + "parents/" + data.file), ordered);
@@ -1060,7 +1055,14 @@ Fe1 Fe a 0 0 0 1 .3 Biso
                 verify(SettingsProof.write(root, "fitted-child" + extension, fittedText), "The fitted child is stored through its real structure writer");
             });
             const scratch = Session.projectDirectoryUrl(Session.projectLocation);
-            verify(Session.project.loadStructure(Qt.resolvedUrl(scratch.toString() + "/fitted-child" + extension)), "The real file loader reopens the fitted magnetic block");
+            const refusal = markingSpy.createObject(test, {
+                target: Session.project,
+                signalName: "refused"
+            });
+            const reopened = Session.project.loadStructure(Qt.resolvedUrl(scratch.toString() + "/fitted-child" + extension));
+            const explanation = refusal.signalArguments.map(args => args[0]).join("; ");
+            refusal.destroy();
+            verify(reopened, "The real file loader reopens the fitted magnetic block. " + explanation);
             childName = Session.project.currentStructure.name;
         } else {
             verify(Session.save(), "The unchanged magnetic child saves in the native project: " + Session.lastError);
