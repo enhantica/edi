@@ -36,6 +36,6 @@ separately, at FullProf's parameters and with FullProf's exported background.
 
 ## Check run
 
-`python -m edi fit <copy> --dry --report machine` (`tools/cli_projects/catalogue_expected.py`): converged in 6
+`python -m edi fit <copy> --dry --report machine` (`tools/cli_projects/catalogue_expected.py`): converged in 5
 iterations, `n_free=21`, reduced χ² 3.5137, Rwp 6.848 %, about a second. The same data with the Jorgensen-Von Dreele
 profile (`pd-neut-tof_si-sepd`) reach reduced χ² 3.6111 and Rwp 6.941 %. `expected.json` holds these as regression pins.

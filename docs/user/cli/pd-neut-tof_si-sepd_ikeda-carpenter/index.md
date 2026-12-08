@@ -36,7 +36,7 @@ All three read the same files, in `docs/user/cli/pd-neut-tof_si-sepd_ikeda-carpe
 zero offset, the scale and 14 background points. The pulse terms α₀, α₁, β₀ and κ are fixed at FullProf's values, as
 in FullProf's own fit of these data: freed together with the widths they trade off against σ₁ and γ₁.
 
-The fit ends with Rwp 6.85 % and reduced χ² 3.51 in 6 iterations; the Jorgensen-Von Dreele case reaches Rwp 6.94 %
+The fit ends with Rwp 6.85 % and reduced χ² 3.51 in 5 iterations; the Jorgensen-Von Dreele case reaches Rwp 6.94 %
 with 23 free parameters.
 
 ## What is checked
