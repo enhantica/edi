@@ -17,6 +17,16 @@ Rectangle {
 
     property ProjectViewModel project: null
 
+    // A tag chip's width as IconLine draws it, as the selectors measure it.
+    function chipWidth(chip: var): real {
+        return chip ? Math.ceil(chipMetrics.advanceWidth(chip.label ?? "") + (chip.glyph ? EaStyle.Sizes.smallIconPixelSize + AppSizes.fieldSpacing / 2 : 0) + 2 * AppSizes.fieldSpacing) : 0;
+    }
+    FontMetrics {
+        id: chipMetrics
+        font.family: EaStyle.Fonts.fontFamily
+        font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.9
+    }
+
     color: "transparent"
     onProjectChanged: {
         nameInput.refusal = "";
@@ -209,13 +219,39 @@ Rectangle {
                     blockKind: "structure"
                 }
             }
+            // The experiments as the Experiments table lists them, each holding its datasets (edi ADR-0129): its icon,
+            // grey for several datasets, its name and its ×N chip (the owner, 2026-12-08).
             DescriptionRow {
-                label: qsTr("Experiments (%1)").arg(tab.project ? tab.project.experiments.count : 0)
-                BlockNames {
+                label: qsTr("Experiments (%1)").arg(tab.project ? tab.project.experimentGroups.count : 0)
+                Column {
                     objectName: "project.experiments"
                     width: column.width - AppSizes.descriptionNameColumnWidth
-                    blocks: tab.project ? tab.project.experiments : null
-                    blockKind: "experiment"
+                    spacing: EaStyle.Sizes.fontPixelSize * 0.25
+                    Repeater {
+                        model: tab.project ? tab.project.experimentGroups : null
+                        delegate: IconLine {
+                            id: group
+                            required property int index
+                            required property string name
+                            required property int datasetCount
+                            required property int colorIndex
+                            required property var datasetsTag
+                            objectName: `project.experiments.${index}`
+                            segments: [
+                                {
+                                    "icon": ParameterNames.blockIcon("experiment"),
+                                    "color": group.datasetCount === 1 ? AppColors.experiment(group.colorIndex) : EaStyle.Colors.themeForegroundDisabled
+                                },
+                                {
+                                    "text": group.name
+                                },
+                                {
+                                    "chip": group.datasetsTag,
+                                    "fixed": tab.chipWidth(group.datasetsTag)
+                                }
+                            ]
+                        }
+                    }
                 }
             }
         }
