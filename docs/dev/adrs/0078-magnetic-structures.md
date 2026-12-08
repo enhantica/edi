@@ -132,9 +132,10 @@ without computing any of them itself.
   Greyed nodes (groups without moments, unidentified classes) cannot be selected. **Add** makes
   one structure per selected group, named `<parent>_<BNS>` (a second embedding `_2`), and, as one undoable change,
   links each to every powder experiment linking the parent at scale S/N² (N parent cells), only the first enabled,
-  keeps the parent's link disabled, and carries a March-Dollase texture row with its axis in the child's basis. A
-  texture axis component above 1000, a child that cannot be built, or a link to a single-crystal experiment refuses
-  the whole Add, naming the reason.
+  keeps the parent's link disabled, and carries a March-Dollase texture row with its axis in the child's basis. Before
+  publication, Add resolves the candidate's k rows against the live parent through the engine's exact selection
+  and checks that the candidate has the resulting cell. A texture axis component above 1000, a child that cannot
+  be built, or a link to a single-crystal experiment refuses the whole Add, naming the reason.
 - **The irreps on the cards** (2026-11-30, the owner's direction of the same day). Every card of the magnetic popup
   carries a third line: the irrep of the little group on the arm ±k and the order-parameter direction (`mΓ1⁺ (a)`)
   the group is the isotropy subgroup of, or, greyed, why it is none: the irreps it needs together (`needs mΓ5⁺ ⊕
@@ -208,11 +209,13 @@ without computing any of them itself.
   before the change. Adding a grey group to a Crystal keeps its distortion basis and parent. Undo restores the
   previous Kind and data.
   A Mode-based structure also lists imported rotational rows with their held amplitudes.
+  The engine adapter keeps the admitted magnetic basis at its original cell. A cell change carries the basis
+  into the new cell using the same rule as the engine.
 - **Find k from data.** Beside the k list, Find k from data offers each powder experiment linking the parent whose
   kept fit still matches its inputs (recorded when a fit is kept, compared again before a row is chosen; Calculate
   records nothing). It lists the peaks the fit leaves unexplained, ticked by default, and ranks propagation vectors
-  for the ticked ones by crysta's search. Only a buildable row can be chosen; it sets k. A row that needs more than
-  24 parent cells, is underdetermined or incommensurate at this resolution says so.
+  for the ticked ones by crysta's search. Only a buildable row can be chosen; it sets k. A row that exceeds the
+  engine's parent-cell limit, is underdetermined or incommensurate at this resolution says so.
   On the experiment pattern, **Find k** applies the last pending plot tap before taking its search snapshot.
   A double-click on the plot still resets the view.
 - **Find k at the command line.** `magnetic peaks` and `magnetic find-k` use the named powder
