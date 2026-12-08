@@ -148,7 +148,12 @@ QtObject {
     }
 
     function segments(item) {
-        return ApplicationInfo.nameSegments(item);
+        const pieces = ApplicationInfo.nameSegments(item);
+        if (!isModeAmplitude(item))
+            return pieces;
+        return pieces.map(piece => piece.elides ? Object.assign({}, piece, {
+                    color: EaStyle.Colors.sideBarButtonForeground
+                }) : piece);
     }
 
     // A picker's line: the name's pieces, a dot and the full name in the greyed text, which alone may be cut. The pieces

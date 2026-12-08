@@ -167,7 +167,8 @@ without computing any of them itself.
   edit in the mode group and after a fit, with the family text rewritten to match, so the two never disagree when
   the file is read back. On Structure, mode tables use the same compact layout as Magnetic moments, with numeric
   values aligned at the right of their content-width columns. They show the mode label, the sites it moves where
-  applicable, and its amplitude. All mode groups sit together after Propagation vectors on Main.
+  applicable, and its amplitude. On Main and in the Analysis category selector, mode groups follow
+  the other structure groups in this order: magnetic, displacive, occupancy, strain and rotational.
   The Structures table's Modes column opens **Symmetry modes**. The popup selects displacive, occupancy, strain
   and magnetic families for that structure. The structure block stores its selection in
   `_edi_structure.mode_families` as a space-separated list in the order `displ occ strain mag`.

@@ -6,14 +6,20 @@
 #include <QPointer>
 #include <QString>
 #include <QtQml/qqmlregistration.h>
+#include <array>
 #include <functional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "edi/categories.hpp"
 
 namespace edi_app {
+
+inline constexpr std::array<std::string_view, 5> kModeCategoryOrder{
+    "iso_magneticmode", "iso_displacivemode", "iso_occupancymode", "iso_strainmode",
+    "iso_rotationalmode"};
 
 // A block's `.edi` categories in page order: presence and content from the core's *_categories;
 // the tier ("Basic" or "Extras", the sidebar tab's name), title and icon from the app's

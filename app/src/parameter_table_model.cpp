@@ -286,6 +286,10 @@ void ParameterFilterModel::refresh() {
         for (const Row& row : scoped) {
             if (row.kind != kind || seen.contains(row.category)) continue;
             seen.append(row.category);
+            if (std::ranges::any_of(kModeCategoryOrder,
+                                    [&](std::string_view id) { return row.category == QLatin1StringView(id.data(), static_cast<qsizetype>(id.size())); })) {
+                continue;
+            }
             if (row.category == QLatin1String("atom_site") || row.category == QLatin1String("atom_site_aniso")) {
                 if (seen.contains(QStringLiteral("@atoms"))) continue;
                 seen.append(QStringLiteral("@atoms"));
@@ -306,6 +310,13 @@ void ParameterFilterModel::refresh() {
                 addSubset(row.category, QStringLiteral("@peakBroadening"), tr("Peak broadening"), QStringLiteral("arrows-alt-h"));
                 addSubset(row.category, QStringLiteral("@peakMixing"), tr("Peak mixing"), QStringLiteral("shapes"));
                 addSubset(row.category, QStringLiteral("@peakAsymmetry"), tr("Peak asymmetry"), QStringLiteral("balance-scale-left"));
+            }
+        }
+        if (kind == QLatin1String("structure")) {
+            for (const std::string_view id : kModeCategoryOrder) {
+                const QString key = QString::fromLatin1(id.data(), static_cast<qsizetype>(id.size()));
+                const auto presentation = category_presentation(key);
+                add(key, presentation.title, presentation.icon);
             }
         }
     }

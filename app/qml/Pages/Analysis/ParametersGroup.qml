@@ -924,7 +924,7 @@ SideBarGroup {
                 EaComponents.ListViewLabel {
                     objectName: `parameters.units.${row.index}`
                     visible: table.shows(4)
-                    color: EaStyle.Colors.themeForegroundMinor
+                    color: EaStyle.Colors.sideBarButtonForeground
                     // The value's family and size, one space after it, but never bold, whatever the value's weight (the
                     // owner, 2026-11-23).
                     font.family: EaStyle.Fonts.fontFamily

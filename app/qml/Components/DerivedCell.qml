@@ -147,7 +147,7 @@ EaComponents.ListViewParameter {
                 verticalAlignment: Text.AlignVCenter
                 font.family: field.font.family
                 font.pixelSize: field.font.pixelSize
-                color: field.placeholderTextColor
+                color: EaStyle.Colors.sideBarButtonForeground
                 text: cell.units
                 textFormat: Text.RichText
             }

@@ -83,16 +83,15 @@ CategoryPresentation category_presentation(const QString& id) {
 }
 
 namespace {
-// The dictionary orders the crystal groups. On Main, all mode groups follow Propagation vectors
-// together. The magnetic categories on the other tabs keep their app order (ADR-0078).
+// Mode groups follow the structure's other groups (ADR-0078).
 std::tuple<int, int, std::size_t> sidebar_order(std::string_view id) {
+    const auto mode = std::find(kModeCategoryOrder.begin(), kModeCategoryOrder.end(), id);
+    if (mode != kModeCategoryOrder.end()) {
+        return {2, static_cast<int>(mode - kModeCategoryOrder.begin()), 0};
+    }
+
     static constexpr std::string_view kAfterCrystal[] = {"space_group_magn",
                                                          "parent_propagation_vector",
-                                                         "iso_magneticmode",
-                                                         "iso_displacivemode",
-                                                         "iso_occupancymode",
-                                                         "iso_strainmode",
-                                                         "iso_rotationalmode",
                                                          "atom_site_moment",
                                                          "magnetic_form_factor",
                                                          "parent_space_group",

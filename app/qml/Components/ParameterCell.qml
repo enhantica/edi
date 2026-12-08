@@ -281,6 +281,12 @@ EaComponents.ListViewParameter {
             label: ""
             // A mode amplitude opens at the table's display precision. Copy still uses the stored value.
             displayEditText: cell.modeAmplitude ? NumberText.editableSpelling(cell.valueText) : null
+            Binding {
+                target: popupEditor
+                property: "placeholderTextColor"
+                value: EaStyle.Colors.sideBarButtonForeground
+                when: cell.modeAmplitude
+            }
             // A locked cell's value (an auto background's) is shown, not typed into, here as in the cell.
             readOnly: cell.locked
             Connections {
