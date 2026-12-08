@@ -386,6 +386,8 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
     connect(this, &ProjectViewModel::currentExperimentIndexChanged, report_, &ReportViewModel::refresh);
     current_structure_ = structure_models_.isEmpty() ? -1 : 0;
     current_experiment_ = experiment_models_.isEmpty() ? -1 : 0;
+    // The first experiment is current only now, so its datasets are listed now (edi ADR-0129).
+    syncExperimentGroups();
     showStructureView();  // the opened project's shown structure, as it saved its view, once it is the current one
     syncParameterTable();
     syncCorrelations();
@@ -3361,7 +3363,11 @@ void ProjectViewModel::ensureNewExperimentOptions() {
     new_experiment_beam_mode_options_ = new OptionListModel(this);
     new_experiment_radiation_probe_options_ = new OptionListModel(this);
     new_experiment_scattering_type_options_ = new OptionListModel(this);
-    for (const auto& [options, uid] : {std::pair{new_experiment_sample_form_options_, "experiment_type.sample_form"},
+    new_experiment_dimensionality_options_ = new OptionListModel(this);
+    new_experiment_polarisation_options_ = new OptionListModel(this);
+    for (const auto& [options, uid] : {std::pair{new_experiment_dimensionality_options_, "experiment_type.dimensionality"},
+                                       std::pair{new_experiment_polarisation_options_, "experiment_type.polarisation"},
+                                       std::pair{new_experiment_sample_form_options_, "experiment_type.sample_form"},
                                        std::pair{new_experiment_beam_mode_options_, "experiment_type.beam_mode"},
                                        std::pair{new_experiment_radiation_probe_options_, "experiment_type.radiation_probe"},
                                        std::pair{new_experiment_scattering_type_options_, "experiment_type.scattering_type"}}) {
@@ -3374,6 +3380,15 @@ void ProjectViewModel::ensureNewExperimentOptions() {
 QString ProjectViewModel::newExperimentSampleFormToken() const { return QString::fromStdString(new_experiment_type_.sample_form); }
 QString ProjectViewModel::newExperimentBeamModeToken() const { return QString::fromStdString(new_experiment_type_.beam_mode); }
 QString ProjectViewModel::newExperimentRadiationProbeToken() const { return QString::fromStdString(new_experiment_type_.radiation_probe); }
+namespace {
+QString first_option(const char* uid) {
+    const auto options = edi::options(uid);
+    return options.empty() ? QString() : QString::fromStdString(options.front().token);
+}
+}  // namespace
+
+QString ProjectViewModel::newExperimentDimensionalityToken() const { return first_option("experiment_type.dimensionality"); }
+QString ProjectViewModel::newExperimentPolarisationToken() const { return first_option("experiment_type.polarisation"); }
 QString ProjectViewModel::newExperimentScatteringTypeToken() const { return QString::fromStdString(new_experiment_type_.scattering_type); }
 
 bool ProjectViewModel::setNewExperimentType(const QString& axis, const QString& token) {
@@ -9027,6 +9042,19 @@ QString ProjectViewModel::apply_calc_method(edi::Structure& structure, const std
                             "Rietveld, so its scale is kept")
                              .arg(QString::fromStdString(experiment), QString::fromStdString(structure.name.value())));
         }
+    }
+    return refusal;
+}
+
+QString ProjectViewModel::apply_structure_edit(const edi::Edit& change) {
+    const PublicationScope publication(*this);
+    const QPointer<ProjectViewModel> self(this);
+    edi::StructuresUndo before = edi::capture_structure_edit(*project_);
+    const QString refusal = apply(change, true);
+    if (!self || retired_) return refusal;
+    if (refusal.isEmpty()) {
+        undo_history_.emplace_back(std::move(before));
+        syncUndo();
     }
     return refusal;
 }

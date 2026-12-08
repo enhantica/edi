@@ -111,8 +111,8 @@ Grid {
         tagFamily: "dimensionality"
         width: row.cellWidth
         uid: "experiment_type.dimensionality"
-        options: row.experiment ? row.experiment.dimensionalityOptions : null
-        token: row.experiment ? row.experiment.dimensionalityToken : ""
+        options: row.creating ? (row.project ? row.project.newExperimentDimensionalityOptions : null) : row.experiment ? row.experiment.dimensionalityOptions : null
+        token: row.creating ? (row.project ? row.project.newExperimentDimensionalityToken : "") : row.experiment ? row.experiment.dimensionalityToken : ""
         enabled: false
         disabledReason: qsTr("Only one value is supported for now")
     }
@@ -132,8 +132,8 @@ Grid {
             text: qsTr("Neutron polarisation")
         }
         uid: "experiment_type.polarisation"
-        options: row.experiment ? row.experiment.polarisationOptions : null
-        token: row.experiment ? row.experiment.polarisationToken : ""
+        options: row.creating ? (row.project ? row.project.newExperimentPolarisationOptions : null) : row.experiment ? row.experiment.polarisationOptions : null
+        token: row.creating ? (row.project ? row.project.newExperimentPolarisationToken : "") : row.experiment ? row.experiment.polarisationToken : ""
         enabled: false
         disabledReason: qsTr("Only one value is supported for now")
     }

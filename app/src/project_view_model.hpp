@@ -275,6 +275,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_PROPERTY(edi_app::OptionListModel* newExperimentSampleFormOptions READ newExperimentSampleFormOptions CONSTANT)
     Q_PROPERTY(edi_app::OptionListModel* newExperimentBeamModeOptions READ newExperimentBeamModeOptions CONSTANT)
     Q_PROPERTY(edi_app::OptionListModel* newExperimentRadiationProbeOptions READ newExperimentRadiationProbeOptions CONSTANT)
+    // The one dimensionality and polarisation a new experiment admits (ADR-0054), shown as the table shows them.
+    Q_PROPERTY(edi_app::OptionListModel* newExperimentDimensionalityOptions READ newExperimentDimensionalityOptions CONSTANT)
+    Q_PROPERTY(edi_app::OptionListModel* newExperimentPolarisationOptions READ newExperimentPolarisationOptions CONSTANT)
+    Q_PROPERTY(QString newExperimentDimensionalityToken READ newExperimentDimensionalityToken CONSTANT)
+    Q_PROPERTY(QString newExperimentPolarisationToken READ newExperimentPolarisationToken CONSTANT)
     Q_PROPERTY(QString newExperimentSampleFormToken READ newExperimentSampleFormToken NOTIFY newExperimentSampleFormTokenChanged)
     Q_PROPERTY(QString newExperimentBeamModeToken READ newExperimentBeamModeToken NOTIFY newExperimentBeamModeTokenChanged)
     Q_PROPERTY(QString newExperimentRadiationProbeToken READ newExperimentRadiationProbeToken NOTIFY newExperimentRadiationProbeTokenChanged)
@@ -901,6 +906,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     OptionListModel* newExperimentSampleFormOptions() { ensureNewExperimentOptions(); return new_experiment_sample_form_options_; }
     OptionListModel* newExperimentBeamModeOptions() { ensureNewExperimentOptions(); return new_experiment_beam_mode_options_; }
     OptionListModel* newExperimentRadiationProbeOptions() { ensureNewExperimentOptions(); return new_experiment_radiation_probe_options_; }
+    OptionListModel* newExperimentDimensionalityOptions() { ensureNewExperimentOptions(); return new_experiment_dimensionality_options_; }
+    OptionListModel* newExperimentPolarisationOptions() { ensureNewExperimentOptions(); return new_experiment_polarisation_options_; }
+    QString newExperimentDimensionalityToken() const;
+    QString newExperimentPolarisationToken() const;
     OptionListModel* newExperimentScatteringTypeOptions() { ensureNewExperimentOptions(); return new_experiment_scattering_type_options_; }
     OptionListModel* newStructureKindOptions() { ensureNewStructureOptions(); return new_structure_kind_options_; }
     OptionListModel* newStructureCalcMethodOptions() { ensureNewStructureOptions(); return new_structure_calc_method_options_; }
@@ -939,6 +948,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString apply_relation_control(const edi::Edit& change, const ProjectEditor::RelationAction& action) override;
     RelationOutcome append_constraint(edi::Project&, edi::ParameterConstraint&&, const ProjectEditor::RelationAction&) override;
     QString rename_structure(edi::Structure& structure, const std::string& name) override;
+    QString apply_structure_edit(const edi::Edit& change) override;
     QString apply_calc_method(edi::Structure& structure, const std::string& token) override;
     QString rename_experiment(edi::Project& project, edi::ExperimentBase& experiment, const std::string& name) override;
     bool canUndo() const { return can_undo_; }
@@ -1531,6 +1541,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     OptionListModel* new_experiment_sample_form_options_ = nullptr;
     OptionListModel* new_experiment_beam_mode_options_ = nullptr;
     OptionListModel* new_experiment_radiation_probe_options_ = nullptr;
+    OptionListModel* new_experiment_dimensionality_options_ = nullptr;
+    OptionListModel* new_experiment_polarisation_options_ = nullptr;
     OptionListModel* new_experiment_scattering_type_options_ = nullptr;
     OptionListModel* new_structure_kind_options_ = nullptr;
     OptionListModel* new_structure_calc_method_options_ = nullptr;
