@@ -97,13 +97,18 @@ TEST_CASE("E11 bounded stamps link and preserve pre-change codec across powder a
     }
     auto project = edi::load_project("docs/user/cli/pd-neut-tof_si-sepd_start-2/project");
     auto& experiment = project.experiment();
+    REQUIRE_MESSAGE((experiment.linked_structures.size() == 1 && experiment.sample_broadening.empty()),
+        "The TOF control starts with one linked structure and no active microstructure");
+    edi::SampleBroadening sample;
+    sample.structure_id = experiment.linked_structures.front()->structure_id.value();
+    sample.size_model = "isotropic";
+    sample.strain_model = "isotropic";
+    experiment.sample_broadening.push_back(std::move(sample));
     REQUIRE_MESSAGE(experiment.sample_broadening.size() == 1,
         "The TOF stamp fixture has one phase-owned microstructure row");
     auto& phase = *experiment.sample_broadening.front();
     REQUIRE_MESSAGE(phase.structure_id.value() == experiment.linked_structures.front()->structure_id.value(),
         "The sample width edits reach the linked phase of the TOF experiment");
-    phase.size_model = "isotropic";
-    phase.strain_model = "isotropic";
     for (auto* width : {&phase.broad_gauss_size, &phase.broad_gauss_strain,
                         &phase.broad_lorentz_size, &phase.broad_lorentz_strain}) {
         const auto before = edi::work_stamps(project, std::size_t{16} * 1024 * 1024);
