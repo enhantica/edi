@@ -42,7 +42,7 @@ T.AbstractButton {
         id: row
         x: AppSizes.tableCellMargin
         anchors.verticalCenter: parent.verticalCenter
-        spacing: AppSizes.fieldSpacing / 2
+        spacing: Math.round(AppSizes.fieldSpacing / 2)
         Repeater {
             model: cell.tags
             delegate: TagChip {
@@ -57,7 +57,7 @@ T.AbstractButton {
         EaElements.Label {
             visible: cell.editable
             anchors.verticalCenter: parent.verticalCenter
-            leftPadding: EaStyle.Sizes.fontPixelSize * 0.5 - AppSizes.fieldSpacing / 2
+            leftPadding: Math.round(EaStyle.Sizes.fontPixelSize * 0.5 - AppSizes.fieldSpacing / 2)
             // The combo box's caret: its glyph, size and colours (the owner, 2026-12-08).
             font.family: EaStyle.Fonts.iconsFamily
             font.pixelSize: EaStyle.Sizes.smallIconPixelSize

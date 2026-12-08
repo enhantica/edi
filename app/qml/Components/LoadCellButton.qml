@@ -25,6 +25,8 @@ Item {
         x: AppSizes.tableCellMargin
         anchors.verticalCenter: parent.verticalCenter
         height: parent.height * 0.85
+        // Whole pixels, so the caret at its right edge is drawn sharp.
+        width: Math.ceil(implicitWidth)
         enabled: cell.enabled
         text: cell.text
         background: Item {}

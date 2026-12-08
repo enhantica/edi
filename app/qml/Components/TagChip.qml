@@ -24,7 +24,8 @@ Rectangle {
     color: outlined ? base : Qt.tint(base, Qt.rgba(ink.r, ink.g, ink.b, 0.10))
     border.width: outlined ? 1 : 0
     border.color: ink
-    width: content.implicitWidth + 2 * AppSizes.fieldSpacing
+    // Whole pixels, so what follows a chip (a caret, the next chip) is drawn sharp, not between two pixels.
+    width: Math.ceil(content.implicitWidth + 2 * AppSizes.fieldSpacing)
     height: EaStyle.Sizes.fontPixelSize * 1.65
 
     // The icon and the label side by side, each centred on the chip's middle by what it draws, not by its text box:
