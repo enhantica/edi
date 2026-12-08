@@ -6952,7 +6952,9 @@ bool is_kept_marker(const std::string& lexeme) {
 }
 
 std::vector<crysta::KeptDeclaration> kept_iso_declarations_of(const std::string& text) {
-    return crysta::kept_iso_declarations_of(text);
+    auto kept = crysta::kept_iso_declarations_of(text);
+    (void)crysta::suspended_mode_references(kept);
+    return kept;
 }
 
 // ADR-0016: crysta's identity table and representable-id domain, for the

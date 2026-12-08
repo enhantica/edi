@@ -1106,7 +1106,6 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
     if (!block.text.empty()) {
         try {
             magnetic.kept_iso = detail::kept_iso_declarations_of(block.text);
-            (void)crysta::suspended_mode_references(magnetic.kept_iso);
         } catch (const std::invalid_argument& error) {
             fail_schema(where, "kept-mode-declaration", error.what());
         }
