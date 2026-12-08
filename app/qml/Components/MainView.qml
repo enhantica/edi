@@ -383,7 +383,7 @@ EaComponents.MainContent {
             return (index, on) => project.watchExperimentRow(popupOwner, index, on);
         }
         rowWatcher: experiments && view.project ? watcherFor(view.project) : null
-        readonly property bool popupShown: listShown && popup.opened
+        readonly property bool popupShown: listShown && datasetPopup.opened
         QtObject {
             id: popupOwner
         }

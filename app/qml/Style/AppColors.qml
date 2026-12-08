@@ -62,7 +62,7 @@ QtObject {
         if (project && !project.scan) {
             const own = project.experimentColourPositions;
             if (index >= 0 && index < own.length)
-                return experiment(index);
+                return positioned(own, index, undefined);
         }
         return EaStyle.Colors.blue;
     }

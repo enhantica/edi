@@ -219,8 +219,7 @@ Rectangle {
                     blockKind: "structure"
                 }
             }
-            // The experiments as the Experiments table lists them, each holding its datasets (edi ADR-0129): its icon,
-            // grey for several datasets, its name and its ×N chip (the owner, 2026-12-08).
+            // Each experiment with its measured-pattern colour and dataset-count chip (ADR-0129).
             DescriptionRow {
                 label: qsTr("Experiments (%1)").arg(tab.project ? tab.project.experimentGroups.count : 0)
                 Column {
@@ -233,7 +232,6 @@ Rectangle {
                             id: group
                             required property int index
                             required property string name
-                            required property int datasetCount
                             required property int colorIndex
                             required property var datasetsTag
                             objectName: `project.experiments.${index}`

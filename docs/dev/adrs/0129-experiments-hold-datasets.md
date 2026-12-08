@@ -50,6 +50,11 @@ Experiment sets (ADR-0087) tie parameters across experiments of a series point; 
 - The app shows one row per experiment and a Datasets group; the chart selectors pick an experiment, then a dataset.
 - Python code naming blocks keeps working; code counting `project.experiments` on a grouped project counts experiments.
 - A dataset's file is its experiment's, so tools that took one file per block read the experiment's file instead.
+- The dataset selector opens a list with the table's column order and fixed widths for the number, icon, Fitted mark,
+  name, data file, Start and extracted values. A file whose stem is already shown uses its extension in the data file
+  column. Scan flasks share the app's blue. Other dataset flasks use their measured pattern colours.
+- The Experiments table uses a grey flask for a composite experiment. Its Fitted mark and dataset-count chip also
+  appear in the experiment selector. The mark uses the fitted and total dataset counts. The chip uses the fitting mode.
 
 ## Alternatives considered
 
@@ -59,10 +64,3 @@ Experiment sets (ADR-0087) tie parameters across experiments of a series point; 
 | A folder per experiment, a file per dataset | Rejected by the owner: more files with nothing gained over blocks in one file. |
 | A CIF 2.0 list of datasets per experiment | Rejected by the owner: still a membership list, and CIF 1 readers cannot read it. |
 | Reuse experiment sets (ADR-0087) for the grouping | Rejected: a set ties parameters through a template; a setup's datasets need no shared values. |
-
-The dataset selector opens a list with the table's column order and fixed widths for its
-number, icon, Fitted, name, data file, Start and extracted values. A file whose stem is
-already shown uses its extension in the data file column. Scan flasks share the app’s blue. Other dataset flasks use their measured pattern colours. The
-Experiments table's composite flask is grey. The experiment selector and table share the
-Fitted mark and the fitting-mode chip. The mark uses the dataset count, and the chip uses
-the declared fitting mode.

@@ -19,7 +19,7 @@ SideBarGroup {
 
     property ProjectViewModel project: null
     // The Experiments group, whose menus load data.
-    property Item menus: null
+    property ExperimentsGroup menus: null
     property bool pageShown: false
     readonly property bool listShown: pageShown && !collapsed && visible
     function reportListShown(): void {
@@ -310,7 +310,7 @@ SideBarGroup {
                     horizontalAlignment: Text.AlignHCenter
                     objectName: `datasets.color.${row.index}`
                     icon: "ed:experiment"
-                    iconColor: AppColors.dataset(row.block, group.project)
+                    iconColor: String(AppColors.dataset(row.block, group.project))
                     toolTip: qsTr("Measured pattern color")
                 }
                 // Fitted: how the project's last fit ended on this dataset, the round mark the selector draws before its

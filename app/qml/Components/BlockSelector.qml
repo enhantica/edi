@@ -78,7 +78,7 @@ Row {
     }
 
     readonly property real datasetGap: EaStyle.Sizes.fontPixelSize * 0.65
-    readonly property real numberWidth: Math.ceil(lineMetrics.advanceWidth("888")) + 2
+    readonly property real numberWidth: Math.ceil(lineMetrics.advanceWidth("8".repeat(Math.max(3, String(selector.count).length)))) + 2
     readonly property real iconWidth: EaStyle.Sizes.fontPixelSize * 1.25
     readonly property real datasetNameWidth: datasetList && rowsRevision >= 0 ? widestText("name") + 2 : 0
     readonly property real datasetFileWidth: datasetList && rowsRevision >= 0 ? widestText("fileLabel") + 2 : 0
@@ -376,6 +376,9 @@ Row {
                     visible: row.datasetList
                     height: parent.height
                     spacing: row.datasetGap
+                    readonly property real overflow: Math.max(0, row.datasetPopupWidth - parent.width)
+                    readonly property real nameFloor: Math.min(row.datasetNameWidth, EaStyle.Sizes.fontPixelSize * 4)
+                    readonly property real nameWidth: Math.max(nameFloor, row.datasetNameWidth - overflow)
                     DatasetText {
                         objectName: row.datasetList ? `datasets.popup.number.${entry.index}` : ""
                         width: row.numberWidth
@@ -407,12 +410,12 @@ Row {
                     }
                     DatasetText {
                         objectName: row.datasetList ? `datasets.popup.name.${entry.index}` : ""
-                        width: Math.max(0, row.datasetNameWidth - Math.max(0, row.datasetPopupWidth - datasetEntry.parent.width))
+                        width: datasetEntry.nameWidth
                         text: row.datasetList ? entry.model.name : ""
                     }
                     DatasetText {
                         objectName: row.datasetList ? `datasets.popup.file.${entry.index}` : ""
-                        width: row.datasetFileWidth
+                        width: Math.max(0, row.datasetFileWidth - Math.max(0, datasetEntry.overflow - (row.datasetNameWidth - datasetEntry.nameWidth)))
                         text: row.datasetList ? entry.model.fileLabel : ""
                     }
                     Item {
@@ -433,7 +436,7 @@ Row {
                             required property real modelData
                             objectName: row.datasetList ? `datasets.popup.value.${entry.index}.${index}` : ""
                             width: modelData
-                            text: row.datasetList ? entry.model.extracted[index] ?? "" : ""
+                            text: row.datasetList ? entry.model.extracted?.[index] ?? "" : ""
                         }
                     }
                 }
@@ -474,7 +477,7 @@ Row {
     }
 
     component DatasetText: EaElements.Label {
-        height: datasetEntry.height
+        height: parent ? parent.height : 0
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideMiddle
     }

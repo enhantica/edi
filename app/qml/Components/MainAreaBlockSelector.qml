@@ -29,6 +29,7 @@ Item {
     signal datasetActivated(int index)
     readonly property bool showsDatasets: blockKind === "experiment" && datasets !== null && datasets.count > 1
     readonly property alias popup: selector.popup
+    readonly property alias datasetPopup: datasetSelector.popup
     property alias blockIndex: selector.blockIndex
     property alias outcomeRole: selector.outcomeRole
     property alias currentOutcome: selector.currentOutcome
