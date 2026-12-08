@@ -2642,6 +2642,26 @@
      "verdict": "public"
     }
    },
+   "ExperimentGroup": {
+    "datasets": {
+     "need": {
+      "by": "deviation",
+      "ref": "D109",
+      "verdict": "keep"
+     },
+     "reason": "N1",
+     "verdict": "internal"
+    },
+    "name": {
+     "need": {
+      "by": "deviation",
+      "ref": "D109",
+      "verdict": "keep"
+     },
+     "reason": "N1",
+     "verdict": "internal"
+    }
+   },
    "ExperimentType": {
     "beam_mode": {
      "need": {
@@ -6154,6 +6174,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "mode_families": {
+     "need": {
+      "by": "deviation",
+      "ref": "D108",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "name": {
      "need": {
       "by": "counterpart",
@@ -7377,6 +7406,15 @@
     },
     "reason": "C",
     "verdict": "public"
+   },
+   "ExperimentGroup": {
+    "need": {
+     "by": "deviation",
+     "ref": "D109",
+     "verdict": "keep"
+    },
+    "reason": "N1",
+    "verdict": "internal"
    },
    "ExperimentType": {
     "need": {
@@ -9315,6 +9353,7 @@
     "geometry",
     "iso_declarations",
     "magnetic_form_factor",
+    "mode_families",
     "name",
     "parameters",
     "parent_propagation_vector",

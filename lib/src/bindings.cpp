@@ -3289,6 +3289,11 @@ NB_MODULE(_edi, m) {
             "calc_method", [](const edi::Structure& self) { return edi::calc_method_token(self); },
             [](edi::Structure& self, const std::string& value) { edi::select_calc_method(self, value); },
             "How the structure's reflection intensities are calculated: 'rietveld', 'le_bail' or 'pawley'.")
+        .def_prop_rw(
+            "mode_families", [](const edi::Structure& self) { return self.mode_families; },
+            &edi::set_mode_families,
+            "The selected symmetry-mode families in file order: 'displ', 'occ', 'strain', "
+            "'mag'. An empty list selects none. A crystal cannot select 'mag'.")
         // The bond cutoffs (an input), and crysta's computed structure categories — the
         // stored unit-cell result, each property read calculating through crysta when it is
         // not current and returning an object that holds what it read. edi computes none of
