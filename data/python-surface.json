@@ -567,6 +567,42 @@
      "reason": "C",
      "verdict": "public"
     },
+    "spherical_azimuthal": {
+     "need": {
+      "by": "deviation",
+      "ref": "D98",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "spherical_form": {
+     "need": {
+      "by": "deviation",
+      "ref": "D98",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "spherical_modulus": {
+     "need": {
+      "by": "deviation",
+      "ref": "D98",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "spherical_polar": {
+     "need": {
+      "by": "deviation",
+      "ref": "D98",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "symmform": {
      "need": {
       "by": "deviation",
@@ -8308,6 +8344,10 @@
     "id",
     "parameters",
     "spherical",
+    "spherical_azimuthal",
+    "spherical_form",
+    "spherical_modulus",
+    "spherical_polar",
     "symmform"
    ]
   },

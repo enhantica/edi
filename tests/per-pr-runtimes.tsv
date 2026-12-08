@@ -12,8 +12,8 @@
 # measurement_source = local
 # measured_utc = 2026-12-08T04:20:53Z
 #
-# Recorded from: isolated magnetic desktop and native replay
-# Collected tests: 276204; with a reported duration: 94868
+# Records joined from isolated magnetic desktop and native replay, and GitHub-hosted
+# Linux WISH Save replays 47984635760/1 and 47984357523/1.
 # Module-scoped fixture costs recorded: 244
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 276177
+# inventory_python = 276179
 # inventory_cpp = 27
-# inventory_measured = 197064
+# inventory_measured = 197066
 # inventory_unmeasured = 79140
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94269
+# inventory_pr_python = 94271
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -187413,6 +187413,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_e04_t5_calculator_save.p
 0.040	tests/integration/py/test_e05_t1_fit_result.py::test_persisted_cli_projection_survives_load_and_save[pd-neut-tof_fe_pseudo-voigt]
 0.090	tests/integration/py/test_e05_t1_fit_result.py::test_persisted_cli_projection_survives_load_and_save[pd-neut-tof_ferrite-austenite-beer]
 0.090	tests/integration/py/test_e05_t1_fit_result.py::test_persisted_cli_projection_survives_load_and_save[pd-neut-tof_ferrite-austenite-beer_joint]
+0.100	tests/integration/py/test_e05_t1_fit_result.py::test_persisted_cli_projection_survives_load_and_save[pd-neut-tof_ho2bacuo5-wish]
 0.050	tests/integration/py/test_e05_t1_fit_result.py::test_persisted_cli_projection_survives_load_and_save[pd-neut-tof_lbco-si-mcstas]
 0.170	tests/integration/py/test_e05_t1_fit_result.py::test_persisted_cli_projection_survives_load_and_save[pd-neut-tof_ncaf-wish-2bank_start-3]
 0.110	tests/integration/py/test_e05_t1_fit_result.py::test_persisted_cli_projection_survives_load_and_save[pd-neut-tof_ncaf-wish-3bank_start-5]
@@ -272647,6 +272648,7 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_web_parallel_build.py:
 0.000	tests/system/py/test_web_parallel_oracles.py::test_owner_five_bank_reference_is_not_a_generated_web_pin
 0.320	tests/system/py/test_web_parallel_oracles.py::test_web_fit_native_reference_covers_parameters_and_calculated_pattern[lbco]
 4.600	tests/system/py/test_web_parallel_oracles.py::test_web_fit_native_reference_covers_parameters_and_calculated_pattern[ncaf]
+4.940	tests/system/py/test_wish_legacy_save.py::test_legacy_project_without_fit_result_keeps_model_state[pd-neut-tof_ho2bacuo5-wish]
 0.620	tests/system/py/test_writer_owned_neighbors.py::test_every_save_retains_exact_neighbors_of_its_generated_entity_documents[same-size-copy-experiments-assistant-copy-folder]
 0.560	tests/system/py/test_writer_owned_neighbors.py::test_every_save_retains_exact_neighbors_of_its_generated_entity_documents[same-size-copy-experiments-assistant-copy-zip]
 0.670	tests/system/py/test_writer_owned_neighbors.py::test_every_save_retains_exact_neighbors_of_its_generated_entity_documents[same-size-copy-experiments-assistant-folder]
