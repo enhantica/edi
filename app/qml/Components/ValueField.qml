@@ -67,16 +67,15 @@ EaElements.ParamTextField {
         id: toolTipHover
     }
 
-    // On Info a read-only value is plain text: full contrast, selectable and copyable, with no input frame (edi
-    // ADR-0118; the owner, 2026-11-30). Read after the field is placed (its group's tab is parented last), and again
-    // if it moves.
+    // On Info a read-only value is text at full contrast, selectable and copyable, in the same box as an editable value,
+    // without a cursor (edi ADR-0118; the owner, 2026-12-08). Read after the field is placed (its group's tab is parented
+    // last), and again if it moves.
     property bool infoValue: false
     function placeInfo() {
         infoValue = !editable && ApplicationInfo.sidebarInInfoTab(field);
     }
     onParentChanged: Qt.callLater(placeInfo)
     onEditableChanged: Qt.callLater(placeInfo)
-    background.visible: !infoValue
     // A value the program derived, not one the file states (a table's symbol for one the file leaves out): grey, and
     // still text to select and copy.
     property bool derived: false

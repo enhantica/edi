@@ -66,7 +66,8 @@ Column {
                 required property int index
                 required property string modelData
                 readonly property string kind: categoryData.kinds[index] ?? "text"
-                readonly property string value: categoryData.rowCount > 0 ? categoryData.value(0, index) : ""
+                // CIF's "?" (not known) shows as an empty field (the owner, 2026-12-08).
+                readonly property string value: categoryData.rowCount > 0 && categoryData.value(0, index) !== "?" ? categoryData.value(0, index) : ""
                 readonly property bool editable: !categoryData.output && !categoryData.setByProgram.includes(modelData) && group.source !== null && group.source.file !== ""
 
                 visible: group.itemShown(modelData)
