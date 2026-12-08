@@ -150,9 +150,9 @@ Item {
                     label: chip ? chip.label ?? "" : ""
                 }
                 Rectangle {
-                    readonly property real diameter: line.iconPixelSize * 0.8
+                    readonly property real diameter: piece.fitMark === "" ? line.iconPixelSize * 0.8 : FitOutcomes.markDiameter
 
-                    visible: piece.fitMark === "" && piece.modelData.ring === true
+                    visible: piece.fitMark !== "" || piece.modelData.ring === true
                     x: (piece.width - diameter) / 2
                     y: line.centreY - piece.y - diameter / 2
                     width: diameter
@@ -164,7 +164,7 @@ Item {
                 }
 
                 Loader {
-                    active: piece.fitMark !== ""
+                    active: piece.fitMark === "partial" || piece.fitMark === "fitted"
                     width: FitOutcomes.markDiameter
                     height: width
                     x: (piece.width - width) / 2
@@ -183,9 +183,6 @@ Item {
                             ctx.strokeStyle = inkColor;
                             ctx.fillStyle = inkColor;
                             ctx.lineWidth = 1;
-                            ctx.beginPath();
-                            ctx.arc(center, center, radius, 0, Math.PI * 2);
-                            ctx.stroke();
                             if (shape === "partial") {
                                 ctx.beginPath();
                                 ctx.arc(center, center, radius, Math.PI / 2, Math.PI * 1.5);
