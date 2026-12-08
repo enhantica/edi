@@ -181,7 +181,7 @@ def multiline_forwarding_value(text, start):
     return None
 
 
-def property_value(text, name):
+def property_value(text, name, *, default=None):
     text = lexical_mask(text)
     opening = text.find('{')
     nested = [(a, b) for a, b in spans(text) if a > opening]
@@ -215,6 +215,8 @@ def property_value(text, name):
             opening = text.index('{', start)
             return text[start:opening] + block(text[opening:], '{')
         return line
+    if default is not None:
+        return default
     pytest.fail('Scan wiring: the claimed property must bind on its own control: ' + name)
 
 
@@ -308,11 +310,11 @@ def search_functions(shared):
     )
 
 
-def assert_search(shared, delegate=None):
+def search_filter_script(shared, delegate=None):
     field = item(shared, 'comboBox.search')
     delegate = delegate or block(shared, 'delegate: EaElements.MenuItem')
     # Both a direct input binding and state updated by the input are valid compositions.
-    program = """const control = {count: 11, searchText: ""}; const searchField = {text:
+    program = """(()=>{const control = {count: 11, searchText: ""}; const searchField = {text:
 ""};
 const selector = control; const EaStyle = {Sizes: {comboBoxHeight:
 24}};
@@ -339,7 +341,7 @@ function evaluateRow(text, titleHeight) {
  const matching = MATCHING;
  return !!(VISIBLE) && (HEIGHT)>0 && (OPACITY)>0;
 }
-console.log(JSON.stringify(output));"""
+return output;})()"""
     replacements = {
         'THRESHOLD': property_value(shared, 'searchThreshold'),
         'SEARCHABLE': property_value(shared, 'searchable'),
@@ -347,27 +349,25 @@ console.log(JSON.stringify(output));"""
         'FUNCTIONS': search_functions(shared),
         'ASSIGN': property_value(field, 'onTextChanged'),
         'MATCHING': property_value(delegate, 'matching') if 'matching:' in delegate else 'true',
-        'VISIBLE': property_value(delegate, 'visible')
-        if re.search(r'(?m)^\s*visible:', delegate)
-        else 'true',
-        'HEIGHT': property_value(delegate, 'height')
-        if re.search(r'(?m)^\s*height:', delegate)
-        else '24',
-        'OPACITY': property_value(delegate, 'opacity')
-        if re.search(r'(?m)^\s*opacity:', delegate)
-        else '1',
+        'VISIBLE': property_value(delegate, 'visible', default='true'),
+        'HEIGHT': property_value(delegate, 'height', default='24'),
+        'OPACITY': property_value(delegate, 'opacity', default='1'),
     }
     for token, value in replacements.items():
         program = program.replace(token, value)
-    assert javascript(program) == [
-        [False, True, True],
-        [False, True, True],
-        [True, True, True],
-        [True, False, False],
-    ], (
-        'Search wiring: actual field, matcher and delegate implement '
-        'case-insensitive substring filtering above ten'
-    )
+    return program
+
+
+SEARCH_FILTER_ROWS = [
+    [False, True, True],
+    [False, True, True],
+    [True, True, True],
+    [True, False, False],
+]
+
+
+def assert_search(shared, delegate=None):
+    field = item(shared, 'comboBox.search')
     # The field may own visibility directly or sit in the popup's painted header.
     holder = (
         field
@@ -378,8 +378,8 @@ console.log(JSON.stringify(output));"""
         'Search wiring: threshold controls the attached field or its enclosing header'
     )
     completed = property_value(shared, 'Component.onCompleted')
-    header_result = javascript(
-        'const searchHeader={marker:"actual-search-header"};'
+    header_check = (
+        '(()=>{const searchHeader={marker:"actual-search-header"};'
         'const ListView={OverlayHeader:"overlay-probe"};'
         'const Qt={binding:callback=>callback};const Text={AlignLeft:"left"};'
         'const control={inTable:false,contentItemLabel:null,delegateModel:{},searchable:true,'
@@ -389,17 +389,13 @@ console.log(JSON.stringify(output));"""
         '?control.popup.contentItem.header():control.popup.contentItem.header;'
         'const attached=header()===searchHeader;control.searchable=false;'
         'const absent=header()===null;control.searchable=true;'
-        'console.log(JSON.stringify([attached,absent,header()===searchHeader,'
-        'control.popup.contentItem.headerPositioning===ListView.OverlayHeader]));'
-    )
-    assert header_result == [True, True, True, True], (
-        'Search wiring: the complete original completion procedure attaches its actual '
-        'search header above the popup list entries only while search is available'
+        'return [attached,absent,header()===searchHeader,'
+        'control.popup.contentItem.headerPositioning===ListView.OverlayHeader];})()'
     )
     accepted = property_value(field, 'onAccepted')
     # The native acceptance writes the index on the original QObject.
     context = (
-        'let results=[]; for (const term of ["SiO"," cosio cooling.DAT ","absent",""]) {'
+        '(()=>{let results=[]; for (const term of ["SiO"," cosio cooling.DAT ","absent",""]) {'
         'let picked=[],closed=0;'
         'const control=Qt.createQmlObject("import QtQml; QtObject {'
         'property int count: 3; property int currentIndex: 0; property string filter;'
@@ -413,9 +409,24 @@ console.log(JSON.stringify(output));"""
         + accepted
         + '})();'
         'results.push([control.currentIndex,picked,closed]);control.destroy();}'
-        'console.log(JSON.stringify(results));'
+        'return results;})()'
     )
-    assert javascript(context) == [[1, [1], 1], [2, [2], 1], [0, [], 0], [0, [0], 1]], (
+    picks, filtering, header = javascript(
+        'console.log(JSON.stringify(['
+        + context
+        + ','
+        + search_filter_script(shared, delegate)
+        + ','
+        + header_check
+        + ']));'
+    )
+    assert filtering == SEARCH_FILTER_ROWS, (
+        'Search wiring: the shared field and delegate filter above ten items'
+    )
+    assert header == [True, True, True, True], (
+        'Search wiring: completion attaches the search header only when search is available'
+    )
+    assert picks == [[1, [1], 1], [2, [2], 1], [0, [], 0], [0, [0], 1]], (
         'Search wiring: Enter prefers an exact folded match, otherwise the first original '
         'index, and leaves a no-match search open'
     )
@@ -899,19 +910,42 @@ def test_status_fit_area_binds_live_progress_and_terminal_summary():
     assert_scan_status(source('qml/Components/StatusBar.qml'))
 
 
-def test_create_experiment_is_enabled_and_routes_to_view_model():
-    text = source('qml/Pages/Experiment/ExperimentsGroup.qml')
+def create_dialog_checks(text):
     create = item(text, 'experiments.create')
     require(
         create,
         r'enabled:\s*group\.project !== null && group\.project\.canCreateExperiment',
         'Create wiring: the actual button admits valid simulation creation',
     )
-    require(
-        create,
-        r'onClicked:\s*group\.project\.createExperiment\(\)',
-        'Create wiring: the actual button enters the supported method',
+    dialog_instance = object_id(text, 'typeDialog')
+    assert property_value(dialog_instance, 'project') == 'group.project', (
+        'Create wiring: the dialog owns the project that opened it'
     )
+    dialog = source('qml/Pages/Experiment/ExperimentTypeDialog.qml')
+    open_create = block(dialog, 'function openCreate(')
+    open_check = (
+        'let called=0,creating=false,experiment={},experimentIndex=4;'
+        'const open=()=>called++;'
+        + open_create
+        + ';const typeDialog={openCreate};'
+        + property_value(create, 'onClicked')
+        + ';return [called,creating,experiment,experimentIndex];'
+    )
+    accepted = re.search(r'(?m)^    onAccepted:\s*(if[^\n]*\n[^\n]+)', dialog)
+    assert accepted, 'Create wiring: confirmation has a guarded project edit'
+    accept_check = (
+        'const cases=[[false,true],[true,false],[true,true]];'
+        'return cases.map(([creating,hasProject])=>{let calls=0;'
+        'const project=hasProject?{createExperiment:()=>calls++}:null;'
+        + accepted[1]
+        + ';return calls});'
+    )
+    return open_check, accept_check
+
+
+def test_create_experiment_is_enabled_and_routes_to_view_model():
+    text = source('qml/Pages/Experiment/ExperimentsGroup.qml')
+    open_check, accept_check = create_dialog_checks(text)
     body = block(source('src/project_view_model.cpp'), 'bool ProjectViewModel::createExperiment(')
     require(
         body,
@@ -973,20 +1007,31 @@ function exercise(available, target) {
     }
     return calls;
 }
-console.log(JSON.stringify([
+const openState=()=>{CREATE_OPEN};
+const acceptState=()=>{CREATE_ACCEPT};
+console.log(JSON.stringify([openState(),acceptState(),[
     exercise(false, 'original'), exercise(true, 'original'),
     exercise(true, 'foreign'), exercise(true, 'closed')
-]));
+]]));
 """
     for marker, handler in (
+        ('CREATE_OPEN', open_check),
+        ('CREATE_ACCEPT', accept_check),
         ('OPEN', action),
         ('CHOSEN', chosen),
         ('ACCEPTED', accepted),
         ('RECEIVED', received),
     ):
         program = program.replace(marker, handler)
+    opened, confirmed, loaded = javascript(program)
+    assert opened == [1, True, None, -1], (
+        'Create wiring: the enabled button opens a clean Create dialog for a new experiment'
+    )
+    assert confirmed == [0, 0, 1], (
+        'Only confirming Create for an open project creates a simulation experiment'
+    )
     web = ['web', '.cif,.edi', True]
-    assert javascript(program) == [
+    assert loaded == [
         [['menu'], ['desktop'], ['original', ['a.edi', 'b.edi']]],
         [['menu'], web, ['original', ['a.edi', 'b.edi']]],
         [['menu'], web],
@@ -1106,10 +1151,24 @@ def test_disabled_placeholders_and_load_data_are_present():
         assert (
             property_value(item(types, '${row.objectName}.' + placeholder), 'enabled') == 'false'
         ), 'Each experiment descriptor with one admitted value remains disabled'
-    assert property_value(item(types, '${row.objectName}.polarisation'), 'options') == (
-        'row.experiment ? row.experiment.polarisationOptions : null'
-    ), 'ADR-0054 displays the selected experiment polarisation for each probe'
-    require_availability(source('qml/Pages/Experiment/DatasetsGroup.qml'))
+    polarisation = item(types, '${row.objectName}.polarisation')
+    assert evaluate(
+        '([true,false].flatMap(creating=>[true,false].map(present=>{'
+        'const row={creating,project:present?{newExperimentPolarisationOptions:"create"}:null,'
+        'experiment:present?{polarisationOptions:"current"}:null};return ('
+        + property_value(polarisation, 'options')
+        + '); })))',
+    ) == ['create', None, 'current', None], (
+        'ADR-0054 displays the fixed polarisation options for Create or the edited experiment'
+    )
+    datasets = source('qml/Pages/Experiment/DatasetsGroup.qml')
+    load = item(datasets, 'datasets.load')
+    assert property_value(load, 'text') == 'qsTr("Load data")', (
+        'The Datasets group exposes the Load data action'
+    )
+    assert property_value(load, 'onClicked') == (
+        'group.dataMenuRequested(group.project.currentExperiment, loadData, false)'
+    ), 'The Datasets Load data action opens the menu for the selected experiment'
 
 
 @pytest.mark.parametrize('field', ['minimum', 'maximum', 'step'])
@@ -1154,63 +1213,99 @@ def test_sidebar_tabs_have_requested_names():
     )
 
 
-def assert_explorer_outcomes(qml):
+def explorer_outcome_script(qml):
     control = item(qml, 'experiments.fit.${row.index}')
-    enabled = property_value(control, 'enabled')
-    expressions = [property_value(control, prop) for prop in ('checked', 'color', 'ToolTip.text')]
-    context = outcome_functions(source('qml/Globals/FitOutcomes.qml'))
-    context += (
-        '\nconst FitOutcomes={word,icon,color,textColor,ring}; const keys='
-        + json.dumps([key for key, *_ in OUTCOMES] + [''])
-        + ';'
+    assert 'onClicked' not in control and 'onToggled' not in control, (
+        'Fitted displays an experiment result without offering input'
     )
-    actual = evaluate(
-        '[false,true].map(empty=>keys.map(fitOutcome=>{const row={fitOutcome};'
-        'const fileCell={empty};const enabled=('
-        + enabled
-        + ');return ['
-        + ','.join(expressions)
-        + '];}))',
-        context,
+    outcomes = source('qml/Globals/FitOutcomes.qml')
+    marks = ' '.join(
+        block(outcomes, f'function {name}(')
+        .replace('fitted: bool', 'fitted')
+        .replace('fitted: int', 'fitted')
+        .replace('total: int', 'total')
+        .replace('): var', ')')
+        for name in ('datasetMark', 'experimentMark')
     )
-    for empty, rows in zip((False, True), actual, strict=True):
-        expected = [
-            [True, color, 'Load data to include this experiment in the fit' if empty else word]
-            for _key, word, _icon, color in OUTCOMES
-        ]
-        expected.append([
-            False,
-            'themeForegroundMinor',
-            'Load data to include this experiment in the fit' if empty else 'Not fitted',
-        ])
-        assert rows == expected, (
-            'Fit lists wiring: the displayed explorer tuple retains outcome colour, '
-            'completion check and tooltip, including empty and not-fitted experiments'
-        )
+    segments = property_value(control, 'segments')
+    segments = f'(function(){segments})()' if segments.startswith('{') else f'({segments})'
+    return (
+        '(()=>{'
+        + outcome_functions(outcomes)
+        + marks
+        + 'const FitOutcomes={word,experimentMark};'
+        + 'const AppSizes={tableCellMargin:5};'
+        + 'EaStyle.Colors.themeForegroundDisabled="disabled";'
+        + 'EaStyle.Sizes={mediumIconPixelSize:18,fontPixelSize:14};'
+        + 'String.prototype.arg=function(value){return this.replace(/%[0-9]/,value)};'
+        + 'return [[0,0,"",true],[0,5,"",false],[1,5,"success",false],'
+        '[5,5,"success",false],[1,1,"maxIterations",false],[1,1,"noStep",false],'
+        '[0,1,"stopped",false],[0,1,"superseded",false],[0,1,"failed",false]].map('
+        '([fittedCount,datasetCount,fitOutcome,loadsData])=>{'
+        'const row={fittedCount,datasetCount,fitOutcome,loadsData};'
+        'const width=120,countMetrics={advanceWidth:24};'
+        'const partial=(' + property_value(control, 'partial') + ');'
+        'const segments=' + segments + ';'
+        'return [segments.map(({fitMark,text,color,ring})=>[fitMark,text,color,ring]),('
+        + property_value(control, 'toolTip')
+        + ')];});})()'
+    )
+
+
+def assert_explorer_outcomes(observed):
+    empty = [['empty', None, 'disabled', True]]
+    fitted = [['fitted', None, 'green', False]]
+    assert observed == [
+        [empty, 'Load data to include this experiment in the fit'],
+        [empty, 'Not fitted'],
+        [
+            [['partial', None, 'green', None], [None, '1/5', 'green', None]],
+            '1 of 5 datasets fitted',
+        ],
+        [fitted, 'Success'],
+        [fitted, 'Max iterations'],
+        [fitted, 'No step'],
+        [empty, 'Stopped'],
+        [empty, 'Superseded'],
+        [empty, 'Failed'],
+    ], (
+        'Fitted displays the passive empty, partial or completed mark with progress and outcome '
+        'tooltips and shows the load prompt for an empty experiment'
+    )
 
 
 def test_explorer_fit_column_has_outcome_model_roles():
-    assert_explorer_outcomes(source('qml/Pages/Experiment/ExperimentsGroup.qml'))
+    qml = source('qml/Pages/Experiment/ExperimentsGroup.qml')
+    assert_explorer_outcomes(
+        javascript('console.log(JSON.stringify(' + explorer_outcome_script(qml) + '));')
+    )
 
 
 @pytest.mark.parametrize(
     ('prop', 'fallback'),
     [
-        ('checked', 'false'),
-        ('color', '"red"'),
-        ('text', '"Failed"'),
+        pytest.param('segments', 'FitOutcomes.experimentMark(0, 5)', id='checked-false'),
+        pytest.param('segments', '[{fitMark:"fitted",color:"red",ring:false}]', id='color-"red"'),
+        pytest.param('toolTip', '"Failed"', id='text-"Failed"'),
     ],
 )
 def test_explorer_observer_rejects_untaken_mapping_branches(prop, fallback):
     qml = source('qml/Pages/Experiment/ExperimentsGroup.qml')
-    assert_explorer_outcomes(qml)
     control = item(qml, 'experiments.fit.${row.index}')
-    prop = 'ToolTip.text' if prop == 'text' else prop
     expression = property_value(control, prop)
-    changed = control.replace(expression, 'false ? (' + expression + ') : ' + fallback, 1)
-    assert changed != control, 'Fit lists wiring: the escape alters the actual cell expression'
-    with pytest.raises(AssertionError, match='displayed explorer tuple'):
-        assert_explorer_outcomes(qml.replace(control, changed, 1))
+    taken = f'(function(){expression})()' if expression.startswith('{') else expression
+    changed = control.replace(expression, 'false ? (' + taken + ') : ' + fallback, 1)
+    assert changed != control, 'Fitted: the escape alters the actual cell expression'
+    good, mutated = javascript(
+        'console.log(JSON.stringify(['
+        + explorer_outcome_script(qml)
+        + ','
+        + explorer_outcome_script(qml.replace(control, changed, 1))
+        + ']));'
+    )
+    assert_explorer_outcomes(good)
+    with pytest.raises(AssertionError, match='displays the passive'):
+        assert_explorer_outcomes(mutated)
 
 
 def test_javascript_uses_declared_runtime_with_empty_path(monkeypatch):
@@ -1227,9 +1322,20 @@ def test_long_parameter_pickers_use_shared_search_component(component):
     assert all(name == 'SearchableComboBox' for name in pickers), (
         'Search wiring: every project-item picker uses the shared search component'
     )
-    shared = source('qml/Components/SearchableComboBox.qml')
-    assert_search(shared)
-    assert_search(shared, block(source('qml/Components/BlockSelector.qml'), 'delegate:'))
+    if component == 'AliasesGroup':
+        picker = item(text, 'alias.parameter.${row.index}')
+        assert picker == object_id(block(text, 'SearchableComboBox {'), 'parameterBox'), (
+            'The alias parameter cell uses the shared search component'
+        )
+    else:
+        expression = item(text, 'constraint.expression.${row.index}')
+        assert property_value(expression, 'onCommitted') == (
+            'text => group.constraints.setText(row.index, "expression", text)'
+        ), 'Constraints keep their editable expression field'
+    assert_search(
+        source('qml/Components/SearchableComboBox.qml'),
+        block(source('qml/Components/BlockSelector.qml'), 'delegate:'),
+    )
 
 
 def status_mapping(text, tmp_path):
@@ -1376,8 +1482,15 @@ def test_effective_consumers_reject_wrong_branches_and_disconnected_search(chann
     block_delegate = block(source('qml/Components/BlockSelector.qml'), 'delegate:')
     changed = block_delegate.replace('selector.matches(text)', 'true')
     assert changed != block_delegate, 'Search wiring: the escape changes the overridden delegate'
-    with pytest.raises(AssertionError):
-        assert_search(shared, changed)
+    good, mutated = javascript(
+        'console.log(JSON.stringify(['
+        + search_filter_script(shared, block_delegate)
+        + ','
+        + search_filter_script(shared, changed)
+        + ']));'
+    )
+    assert good == SEARCH_FILTER_ROWS, 'The actual grouped delegate filters matching items'
+    assert mutated != SEARCH_FILTER_ROWS, 'A bypassed grouped delegate fails substring filtering'
 
 
 def test_search_accepts_direct_field_and_state_compositions():

@@ -193,12 +193,14 @@ def test_experiment_data_header_and_link_are_declared():
     """The Datasets columns and the experiment's shared input menu keep their roles."""
     source = text('Pages/Experiment/DatasetsGroup.qml')
     assert 'qsTr("Data file")' in source, 'The Datasets table labels its data column Data file'
-    cell = item(source, 'datasets.file.${row.index}')
-    assert property_value(cell, 'horizontalAlignment') == 'Text.AlignLeft', (
-        'The data file column retains its left-aligned plain text'
+    file_cell = object_id(source, 'fileCell')
+    assert property_value(file_cell, 'horizontalAlignment') == 'Text.AlignLeft', (
+        'The Data file cell is left-aligned'
     )
-    assert not any(handler in cell for handler in ('TapHandler', 'HoverHandler', 'onClicked')), (
-        'The filename label leaves measured-data input to the adjoining file menu'
+    cell = block(file_cell, 'LoadCellButton {')
+    button = object_id(text('Components/LoadCellButton.qml'), 'button')
+    assert property_value(button, 'onClicked') == 'cell.clicked(button)', (
+        'The caret-bearing file control opens its measured-data menu'
     )
     experiments = text('Pages/Experiment/ExperimentsGroup.qml')
     menu_action = item(experiments, 'experiments.load.dataFile')
@@ -217,25 +219,26 @@ def test_experiment_data_header_and_link_are_declared():
         'The file action explains that several files invoke the grouping choice'
     )
 
-    assert property_value(cell, 'text') == 'row.file', (
-        'The populated passive data label displays its row filename'
-    )
-    assert property_value(cell, 'ToolTip.text') == 'row.file', (
-        'The populated data label describes the full filename even when elided'
-    )
-    file_cell = object_id(source, 'fileCell')
-    load = object_id(file_cell, 'loadDataButton')
-    assert property_value(load, 'visible') == 'fileCell.empty', (
-        'An empty row exposes its Load data control in the file cell'
-    )
-    assert 'Load data' in property_value(load, 'text'), (
-        'The empty row explains the measured-data action by its visible label'
-    )
     empty_check = (
-        'let rows=[];for(const experiment of [{calculationOnly:false},'
-        '{calculationOnly:true},null]){const group={scan:false};const row={experiment};'
-        'rows.push(' + property_value(file_cell, 'empty') + ');}'
-        'return rows;'
+        'const qsTr=text=>text;const anchor={};const results=[];'
+        'for(const [scan,experiment] of [[false,{calculationOnly:false,id:"row"}],'
+        '[false,{calculationOnly:true,id:"row"}],[true,{calculationOnly:false,id:"row"}]]){'
+        'const calls=[];const group={scan,project:{currentExperiment:{id:"scan"}},'
+        'dataMenuRequested:(target,item,replacing)=>calls.push([target.id,item===anchor,replacing])};'
+        'const row={experiment,index:2,fileLabel:scan?".dat":"other.edi",'
+        'file:"full file name",name:"shown name"};'
+        'String.prototype.arg=function(value){return this.replace("%1",value)};'
+        'const fileCell={empty:('
+        + property_value(file_cell, 'empty')
+        + ')};('
+        + property_value(cell, 'onClicked')
+        + ')(anchor);results.push([fileCell.empty,('
+        + property_value(cell, 'text')
+        + '),('
+        + property_value(cell, 'toolTip')
+        + '),('
+        + property_value(cell, 'labelObjectName')
+        + '),calls]);}return results;'
     )
     widths = re.search(r'(?m)^\s*columns:\s*(\[[^\n]+\])', source)
     assert widths, 'The Datasets table declares each column through the shared width rule'
@@ -282,18 +285,30 @@ def test_experiment_data_header_and_link_are_declared():
     assert observations[0] == [['confirm'], ['confirm', 'original']], (
         'The selected-experiment picker opens only after scan replacement is confirmed'
     )
-    assert observations[1] == [False, True, False], (
-        'Only a real calculation-only experiment shows the empty-data entrance'
+    assert observations[1] == [
+        [False, 'other.edi', 'full file name', 'datasets.file.2', [['row', True, True]]],
+        [
+            True,
+            'Load data…',
+            'Load measured data into shown name from a file, a folder of a series or the web',
+            '',
+            [['row', True, False]],
+        ],
+        [False, '.dat', 'full file name', 'datasets.file.2', [['scan', True, False]]],
+    ], (
+        'A populated file or extension retains the full filename in its tooltip and opens the '
+        'row replacement menu or the scan load menu. Empty simulation rows offer Load data.'
     )
     assert observations[2] == [
-        [[20, 0.001, 25, 35, 300, -1, 0.001, 25], 5, 0, 0],
-        [[20, 0.001, 25, 35, 139, -1, 0.001, 25], 5, 0, 0],
-        [[20, 31, 25, 35, 300, 187, -1, 0.001], 6, 80, 278],
-        [[20, 31, 25, 35, 131, 90, -1, 0.001], 6, 40, 158],
+        [[20, 25, 35, 300, -1, 0.001, 0.001, 25], 4, 0, 0],
+        [[20, 25, 35, 139, -1, 0.001, 0.001, 25], 4, 0, 0],
+        [[20, 25, 35, 300, 140, 31, -1, 0.001], 6, 80, 278],
+        [[20, 25, 35, 131, 90, 31, -1, 0.001], 6, 40, 158],
     ], (
-        'Name uses the natural width of its names and title when roomy '
-        'and the space after its neighbours at minimum width. Scan values yield first '
-        'and hold the spare in scans. Data file holds the spare in ordinary lists.'
+        'Name keeps its natural width when roomy and yields with scan values under pressure. '
+        'The scan file stays within the fixture cut and natural widths of 90 and 140, '
+        'Start follows it at its own width, and extracted values receive the spare space. '
+        'On ordinary lists the file remains the filler and Start has no visible column.'
     )
 
 
