@@ -2156,6 +2156,13 @@
           ]
         },
         {
+          "member": "ExperimentBase::data_blocks",
+          "type": "std::string",
+          "items": [
+            "blocks"
+          ]
+        },
+        {
           "member": "ExperimentBase::data_member",
           "type": "std::string",
           "items": [
@@ -5927,6 +5934,11 @@
     },
     {
       "member": "ExperimentBase::data_blocks_digest",
+      "type": "std::string",
+      "category": "_data_source"
+    },
+    {
+      "member": "ExperimentBase::data_blocks",
       "type": "std::string",
       "category": "_data_source"
     },

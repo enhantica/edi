@@ -104,10 +104,10 @@ std::string complete_served_series(const BraggPdExperiment& experiment, const st
 
 /// What a load route or Download has just fetched, kept in the cache by the same path (ADR-0130). keep_fetched_file
 /// copies `local` into the entry of `digest` as `name`, checked against the digest, and answers where it is kept;
-/// keep_fetched_series also keeps a web-linked series' block table and answers its digest for the link;
+/// keep_fetched_series also keeps a series' block table and sets the link's `blocks` and `blocks_digest` from it;
 /// keep_fetched_files keeps a scan's files, each checked against `members` and the list against the link.
 std::string keep_fetched_file(const std::string& digest, const std::string& name, const std::string& local);
-std::string keep_fetched_series(const std::string& digest, const std::string& name, const std::string& kept);
+void keep_fetched_series(ExperimentBase& experiment, const std::string& name, const std::string& kept);
 std::string keep_fetched_files(const DataLink& link, std::vector<ListedFile> members, const MemberFetch& fetch);
 
 /// The name a web-linked file is kept under in its cache entry: the experiment's data file name, else the address's

@@ -2060,6 +2060,7 @@ void read_data_source(const Block& block, ExperimentBase& experiment, const std:
     experiment.data_url = text("_data_source.url");
     experiment.data_bytes = count("_data_source.bytes");
     experiment.data_blocks_digest = digest("_data_source.blocks_digest");
+    experiment.data_blocks = text("_data_source.blocks");
     experiment.data_member = text("_data_source.member");
     experiment.data_file_count = count("_data_source.file_count");
 }

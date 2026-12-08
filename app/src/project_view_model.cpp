@@ -2202,7 +2202,7 @@ QString ProjectViewModel::includeDataInto(edi::Project& written, const QString& 
     // Every _data_source field is kept, so a save that fails puts the link back whole.
     struct Embedded {
         std::size_t index = 0;
-        std::string path, collection_id, digest, url, blocks_digest, member;
+        std::string path, collection_id, digest, url, blocks_digest, blocks, member;
         std::optional<std::uint64_t> bytes;
         std::optional<std::uint64_t> file_count;
     };
@@ -2224,6 +2224,7 @@ QString ProjectViewModel::includeDataInto(edi::Project& written, const QString& 
             experiment.data_digest = each.digest;
             experiment.data_url = each.url;
             experiment.data_blocks_digest = each.blocks_digest;
+            experiment.data_blocks = each.blocks;
             experiment.data_member = each.member;
             experiment.data_bytes = each.bytes;
             experiment.data_file_count = each.file_count;
@@ -2278,7 +2279,7 @@ QString ProjectViewModel::includeDataInto(edi::Project& written, const QString& 
                     .arg(QString::fromStdString(leaf), online ? tr("the project") : tr("of its file"));
             }
             embedded.push_back({i, experiment.data_path, experiment.collection_id, experiment.data_digest,
-                                experiment.data_url, experiment.data_blocks_digest, experiment.data_member,
+                                experiment.data_url, experiment.data_blocks_digest, experiment.data_blocks, experiment.data_member,
                                 experiment.data_bytes, experiment.data_file_count});
             const std::string member = experiment.data_member;
             edi::online::clear_data_link(experiment);
@@ -2296,7 +2297,7 @@ QString ProjectViewModel::includeDataInto(edi::Project& written, const QString& 
                                                         edi::linked_data_file(where, experiment.data_path)))))
             continue;
         embedded.push_back({i, experiment.data_path, experiment.collection_id, experiment.data_digest,
-                            experiment.data_url, experiment.data_blocks_digest, experiment.data_member,
+                            experiment.data_url, experiment.data_blocks_digest, experiment.data_blocks, experiment.data_member,
                             experiment.data_bytes, experiment.data_file_count});
         edi::online::clear_data_link(experiment);
     }
@@ -3625,7 +3626,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
                 // The one full download enrols the link for reads in blocks, a web address or a collection file alike:
                 // its table goes beside the file and the link names it (ADR-0130 §5), so a later read fetches only
                 // the blocks a fit asks for.
-                read.experiment.data_blocks_digest = edi::online::keep_fetched_series(digest, name, cached);
+                edi::online::keep_fetched_series(read.experiment, name, cached);
             }
             read.experiment.data_member = series->signal;
             std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> kept{std::make_shared<edi::BraggPdExperiment>(std::move(read.experiment))};

@@ -4559,6 +4559,9 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     std::string data_url;
     std::optional<std::uint64_t> data_bytes;
     std::string data_blocks_digest;
+    // The block table itself (`_data_source.blocks`, ADR-0130 §5), saved with the link so a machine that never
+    // downloaded the file still reads it in blocks. Used only when it hashes to `data_blocks_digest`.
+    std::string data_blocks;
     std::string data_member;
     std::optional<std::uint64_t> data_file_count;
     // Whether a data file was loaded into the experiment in this session, so the app lets the user choose its
@@ -6396,9 +6399,10 @@ struct DataSourceCategory {
     static constexpr auto columns = std::tuple{
         &ExperimentBase::data_file,          &ExperimentBase::data_path,   &ExperimentBase::collection_id,
         &ExperimentBase::data_digest,        &ExperimentBase::data_url,    &ExperimentBase::data_bytes,
-        &ExperimentBase::data_blocks_digest, &ExperimentBase::data_member, &ExperimentBase::data_file_count};
-    static constexpr std::array items{"file_name", "path",          "collection_id", "digest",    "url",
-                                      "bytes",     "blocks_digest", "member",        "file_count"};
+        &ExperimentBase::data_blocks_digest, &ExperimentBase::data_blocks, &ExperimentBase::data_member,
+        &ExperimentBase::data_file_count};
+    static constexpr std::array items{"file_name", "path",          "collection_id", "digest", "url",
+                                      "bytes",     "blocks_digest", "blocks",        "member", "file_count"};
 };
 static_assert(detail::one_entry_per_column(DataSourceCategory::columns, DataSourceCategory::items));
 

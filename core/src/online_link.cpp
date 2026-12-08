@@ -229,6 +229,7 @@ void clear_data_link(ExperimentBase& experiment) {
     experiment.data_url.clear();
     experiment.data_bytes.reset();
     experiment.data_blocks_digest.clear();
+    experiment.data_blocks.clear();
     experiment.data_member.clear();
     experiment.data_file_count.reset();
 }
@@ -372,9 +373,8 @@ std::string enroll_blocks(const std::string& digest, const std::string& name, co
     if (table.digest != lower(digest))
         throw std::invalid_argument(path + " does not match the digest it is linked by");
     const std::string text = block_table_text(table);
-    const std::string blocks_digest = sha256_hex(text);
-    publish_file(digest, name + ".blocks", blocks_digest, text);
-    return blocks_digest;
+    publish_file(digest, name + ".blocks", sha256_hex(text), text);
+    return text;
 }
 
 std::string block_table_problem(const std::string& text, const DataLink& link) {

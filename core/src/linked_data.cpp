@@ -115,8 +115,8 @@ std::string complete_served_series(const BraggPdExperiment& experiment, const st
 
 namespace {
 
-// A web-linked HDF5 series read block by block (I7): the block table from the cache, else from `<address>.blocks`,
-// must match the link before any block is used. The file is then served block by block (nexus::serve_blocks): each
+// A web-linked HDF5 series read block by block (I7): the block table the project saved, else the cache's, else
+// `<address>.blocks`, must match the link before any block is used. The file is then served block by block (nexus::serve_blocks): each
 // block a read needs comes from the sparse copy when it still matches the table, else by HTTP range, checked against
 // the table before libhdf5 sees it. Only what is read is fetched: the layout here, then the points a fit, a view or
 // a template read asks for, in their own order, so a canceled or resumed fit fetches nothing it does not read.
@@ -127,8 +127,13 @@ std::optional<ServedSeries> read_blocks(const BraggPdExperiment& experiment, con
     const std::string& digest = experiment.data_digest;
     const std::string table_name = name + ".blocks";
     std::string text;
-    const std::optional<std::string> cached = cached_file(digest, table_name, experiment.data_blocks_digest);
-    if (cached) {
+    // The project's own copy of the table first, then the cache's, then the host's.
+    const bool saved = !experiment.data_blocks.empty() && block_table_problem(experiment.data_blocks, data_link(experiment)).empty();
+    const std::optional<std::string> cached =
+        saved ? std::nullopt : cached_file(digest, table_name, experiment.data_blocks_digest);
+    if (saved) {
+        text = experiment.data_blocks;
+    } else if (cached) {
         text = whole_file(*cached);
     } else {
         std::string address = url;
@@ -141,7 +146,7 @@ std::optional<ServedSeries> read_blocks(const BraggPdExperiment& experiment, con
         text = reply.bytes;
     }
     if (!block_table_problem(text, data_link(experiment)).empty()) return std::nullopt;
-    if (!cached) publish_file(digest, table_name, experiment.data_blocks_digest, text);
+    if (!saved && !cached) publish_file(digest, table_name, experiment.data_blocks_digest, text);
     std::optional<ServedSeries> served = serve_series_blocks(experiment, name, url, text, ranges, transport);
     if (!served) return std::nullopt;
     try {
@@ -233,8 +238,9 @@ std::string keep_fetched_file(const std::string& digest, const std::string& name
     return publish_staged(digest, name, digest, staged);
 }
 
-std::string keep_fetched_series(const std::string& digest, const std::string& name, const std::string& kept) {
-    return enroll_blocks(digest, name, kept);
+void keep_fetched_series(ExperimentBase& experiment, const std::string& name, const std::string& kept) {
+    experiment.data_blocks = enroll_blocks(experiment.data_digest, name, kept);
+    experiment.data_blocks_digest = sha256_hex(experiment.data_blocks);
 }
 
 std::string keep_fetched_files(const DataLink& link, std::vector<ListedFile> members, const MemberFetch& fetch) {

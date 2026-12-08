@@ -481,6 +481,7 @@ private slots:
         const edi::BraggPdExperiment* linked = edi::hdf5_series_experiment(project->project());
         QVERIFY(linked);
         QCOMPARE(QByteArray::fromStdString(linked->data_blocks_digest), expected_digest);
+        QCOMPARE(QByteArray::fromStdString(linked->data_blocks), expected);
         QDirIterator tables(cache.path(), {QStringLiteral("*.blocks")}, QDir::Files, QDirIterator::Subdirectories);
         QVERIFY2(tables.hasNext(), "no block table in the cache");
         QCOMPARE(bytes(tables.next()), expected);
@@ -489,11 +490,20 @@ private slots:
         QDirIterator saved(root.filePath(QStringLiteral("linked/experiments")), {QStringLiteral("*.edi")}, QDir::Files);
         while (saved.hasNext()) text += QString::fromUtf8(bytes(saved.next()));
         QVERIFY2(text.contains(QString::fromLatin1(expected_digest)), qPrintable(text));
+        QVERIFY2(text.contains(QStringLiteral("_data_source.blocks\n;edi-blocks/1\n")), qPrintable(text));
+        // The table reads back unchanged, from the project alone.
+        session.closeProject();
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(root.filePath(QStringLiteral("linked")))),
+                 qPrintable(session.lastError()));
+        const edi::BraggPdExperiment* reopened = edi::hdf5_series_experiment(session.project()->project());
+        QVERIFY(reopened);
+        QCOMPARE(QByteArray::fromStdString(reopened->data_blocks), expected);
     }
 
-    // A web-linked series whose whole file left the cache is read in blocks by HTTP range (ADR-0130 §5): opening and
-    // Download fetch only ranges of the file, every one answered 206, and never the whole file, which this host
-    // refuses. The template's pattern is then in the project.
+    // A web-linked series on a machine whose cache holds nothing of it, not even its block table, is read in blocks by
+    // HTTP range (ADR-0130 §5) with the table the project saved: opening and Download fetch only ranges of the file,
+    // every one answered 206, never the whole file, which this host refuses, and no table from the host. The
+    // template's pattern is then in the project.
     void webSeriesIsReadByRange() {
         QTemporaryDir cache;
         QTemporaryDir root;
@@ -520,11 +530,12 @@ private slots:
         QVERIFY2(session.save(), qPrintable(session.lastError()));
         session.closeProject();
 
-        // Only the table stays in the cache: the whole file is gone.
-        QDirIterator files(cache.path(), {QStringLiteral("series.h5")}, QDir::Files, QDirIterator::Subdirectories);
+        // A cold machine: the file and its table are gone from the cache.
+        QDirIterator files(cache.path(), {QStringLiteral("series.h5"), QStringLiteral("series.h5.blocks")}, QDir::Files,
+                           QDirIterator::Subdirectories);
         int removed = 0;
         while (files.hasNext()) removed += QFile::remove(files.next()) ? 1 : 0;
-        QCOMPARE(removed, 1);
+        QCOMPARE(removed, 2);
 
         QVERIFY2(session.openProject(QUrl::fromLocalFile(linked)), qPrintable(session.lastError()));
         project = session.project();

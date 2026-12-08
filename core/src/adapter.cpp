@@ -7531,6 +7531,7 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
     built.data_url = e.data_url;
     built.data_bytes = e.data_bytes;
     built.data_blocks_digest = e.data_blocks_digest;
+    built.data_blocks = e.data_blocks;
     built.data_member = e.data_member;
     built.data_file_count = e.data_file_count;
     // ADR-0040: the estimate settings, with the mode in force and, in auto mode, what the points came from, so a save
@@ -7953,6 +7954,7 @@ crysta::BraggPdExperiment to_crysta_single_crystal(const ExperimentBase& e) {
     built.data_url = e.data_url;
     built.data_bytes = e.data_bytes;
     built.data_blocks_digest = e.data_blocks_digest;
+    built.data_blocks = e.data_blocks;
     built.data_member = e.data_member;
     built.data_file_count = e.data_file_count;
     if (e.extinction.domain_radius) {
