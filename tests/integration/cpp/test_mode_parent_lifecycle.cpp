@@ -594,6 +594,11 @@ TEST_CASE("Fixed mode uncertainties propagate through conversion and project reo
         REQUIRE_MESSAGE(!physical.empty(), "The chosen family has independently measured physical targets");
         constexpr double target_su = 0.0065;
         for (auto* parameter : physical) parameter->uncertainty = target_su;
+        // The cubic parent of the authored 4.1, 4.0, 3.9 Å fixture has the RMS edge.
+        // Project the authored target s.u. once. The later suspension exposes cell s.u.
+        // propagated from these same coefficients and supplies no independent new inputs.
+        const double parent_length = std::sqrt((4.1 * 4.1 + 4.0 * 4.0 + 3.9 * 3.9) / 3);
+        const double predicted_su = cubic_traceless_su(child, parent_length);
 
         const auto informed = [&](const edi::Structure& structure) {
             return std::ranges::find_if(structure.mode_amplitudes, [&](const auto& row) {
@@ -604,26 +609,32 @@ TEST_CASE("Fixed mode uncertainties propagate through conversion and project reo
         const auto first = informed(child);
         REQUIRE_MESSAGE(first != child.mode_amplitudes.end(),
                         "Decomposing the physical targets gives this family a positive s.u.");
-        const auto stale_value = (*first)->value.value.get() + 0.25;
-        (*first)->value.start_value = stale_value;
+        const auto original_id = (*first)->id.value();
+        const auto original_coefficient = (*first)->value.value.get();
+        if (family == "strain") {
+            CHECK_MESSAGE(std::abs(*(*first)->value.uncertainty.get() - predicted_su) < 1e-10,
+                          "The authored cell s.u. follows the independent cubic derivative");
+        }
+        (*first)->value.start_value = original_coefficient + 0.25;
         (*first)->value.start_uncertainty = 0.8;
 
         select_family(child, family, false);
-        const double cubic_length = std::sqrt((4.1 * 4.1 + 4.0 * 4.0 + 3.9 * 3.9) / 3);
-        const double predicted_su = cubic_traceless_su(child, cubic_length);
         select_family(child, family, true);
         const auto moved = informed(child);
         REQUIRE_MESSAGE(moved != child.mode_amplitudes.end(),
-                        "Freshly propagated uncertainty is retained on a replacement basis");
+                        "Reactivation preserves the propagated fixed uncertainty");
         const auto id = (*moved)->id.value();
         const auto sigma = *(*moved)->value.uncertainty.get();
         if (family == "strain") {
+            CHECK_MESSAGE((id == original_id &&
+                           std::abs((*moved)->value.value.get() - original_coefficient) < 1e-10),
+                          "Reactivating the held strain preserves its signed coefficient and row");
             CHECK_MESSAGE(std::abs(sigma - predicted_su) < 1e-10,
-                          "The new strain s.u. follows the independent cubic derivative");
+                          "The held strain keeps the independent cubic derivative of the authored input");
         }
         CHECK_MESSAGE((!(*moved)->value.free.get() && !starts((*moved)->value).first &&
                        !starts((*moved)->value).second && sigma < 0.8),
-                      "A newly decomposed fixed amplitude has current s.u. and no old fit start");
+                      "The reactivated fixed amplitude has current s.u. and no old fit start");
         project.calculate();
         const auto output = scratch.root / family;
         edi::save_project(project, output.string());
