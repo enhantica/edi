@@ -1,17 +1,52 @@
 # GitHub runs scheduled workflows on the default branch. Dispatch Tests on dev itself.
 name: Dev nightly
+run-name: ${{ github.event_name == 'workflow_dispatch' && 'Focused replay' || 'Dev nightly' }}
 
 on:
   schedule:
     - cron: '0 5 * * *'
     - cron: '0 13 * * *'
-
-permissions:
-  actions: write
+  workflow_dispatch:
+    inputs:
+      head:
+        description: Edi ref or commit to test
+        type: string
+        required: true
+      nodes:
+        description: One pytest node or doctest:unit:name / doctest:integration:name per line
+        type: string
+        required: true
+      native:
+        description: Rebuild the native code at the requested head
+        type: boolean
+        required: true
+      dev_run:
+        description: Dev Tests run ID carrying the Linux native build and pinned SDK
+        type: string
+        required: true
+      cold:
+        description: Measure a native build without the compiler cache or dev build tree
+        type: boolean
+        default: false
 
 jobs:
+  focused-replay:
+    if: github.event_name == 'workflow_dispatch'
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/focused-replay.yml
+    with:
+      head: ${{ inputs.head }}
+      nodes: ${{ inputs.nodes }}
+      native: ${{ inputs.native }}
+      dev_run: ${{ inputs.dev_run }}
+      cold: ${{ inputs.cold }}
+
   dispatch:
-    if: github.repository == 'enhantica/edi'
+    if: github.repository == 'enhantica/edi' && github.event_name == 'schedule'
+    permissions:
+      actions: write
     timeout-minutes: 5
     runs-on: ubuntu-24.04
     steps:

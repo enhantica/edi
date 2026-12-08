@@ -19,11 +19,12 @@ build. Pytest runs without conftest on that path. The doctest selector runs an e
 tests require a native replay. Linux core, CLI and Python checks that use the published SDK fit this route. App,
 WebAssembly and tests that need a separate Crysta source checkout still run through their own jobs.
 
-Dispatch from a ref carrying the workflow. Use dev to access the dev compiler cache. Select a dev run that uploaded
-both Linux artifacts and whose head is an ancestor of your change.
+Dispatch with the registered dev workflow while the replay workflow is being introduced. Use dev to access the dev
+compiler cache. Select a completed dev run that uploaded both Linux artifacts and whose head is an ancestor of your
+change.
 
 ```bash
-gh workflow run focused-replay.yml -R enhantica/edi --ref dev \
+gh workflow run dev-nightly.yml -R enhantica/edi --ref dev \
   -f head=fix-branch -f dev_run=DEV_TESTS_RUN_ID -f native=true \
   -f nodes="$(cat selected-nodes.txt)"
 ```
