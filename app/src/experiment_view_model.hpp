@@ -177,17 +177,17 @@ class ExperimentViewModel : public QObject {
     // locked ("locked" or "unlocked"), and whether this experiment holds an instrument resolution at all (a powder
     // pattern's). Lock works whatever the source: a file or the experiment's own terms.
     Q_PROPERTY(QString instrumentFile READ instrumentFile NOTIFY instrumentFileChanged)
-    Q_PROPERTY(QString instrumentLock READ instrumentLock WRITE setInstrumentLock NOTIFY instrumentFileChanged)
+    Q_PROPERTY(QString instrumentLock READ instrumentLock WRITE setInstrumentLock NOTIFY instrumentLockChanged)
     Q_PROPERTY(edi_app::OptionListModel* instrumentLockOptions READ instrumentLockOptions CONSTANT)
-    Q_PROPERTY(bool holdsInstrument READ holdsInstrument NOTIFY instrumentFileChanged)
+    Q_PROPERTY(bool holdsInstrument READ holdsInstrument NOTIFY holdsInstrumentChanged)
     // The Load and Export dialogs' name filters, one per format of the registry (instrument_formats), the readable ones
     // under one "Instrument files" filter first.
     Q_PROPERTY(QStringList instrumentFileFilters READ instrumentFileFilters CONSTANT)
     // A resolution table in place of the width laws (`_peak.resolution_kind table`): its columns' items, the position
     // first and then those a row gives a value, and its rows, each a map of item to value. Read only: it is the file's.
-    Q_PROPERTY(bool resolutionTable READ resolutionTable NOTIFY instrumentFileChanged)
-    Q_PROPERTY(QStringList peakTableColumns READ peakTableColumns NOTIFY instrumentFileChanged)
-    Q_PROPERTY(QVariantList peakTableRows READ peakTableRows NOTIFY instrumentFileChanged)
+    Q_PROPERTY(bool resolutionTable READ resolutionTable NOTIFY resolutionTableChanged)
+    Q_PROPERTY(QStringList peakTableColumns READ peakTableColumns NOTIFY peakTableColumnsChanged)
+    Q_PROPERTY(QVariantList peakTableRows READ peakTableRows NOTIFY peakTableRowsChanged)
     Q_PROPERTY(QStringList instrumentExportFilters READ instrumentExportFilters CONSTANT)
     Q_PROPERTY(edi_app::CategoryListModel* categories READ categories CONSTANT)
     Q_PROPERTY(edi_app::ParameterListModel* instrument READ instrument CONSTANT)
@@ -477,6 +477,11 @@ class ExperimentViewModel : public QObject {
    signals:
     void calculationOnlyChanged();
     void instrumentFileChanged();
+    void instrumentLockChanged();
+    void holdsInstrumentChanged();
+    void resolutionTableChanged();
+    void peakTableColumnsChanged();
+    void peakTableRowsChanged();
     // An instrument file written, at `path` (in a browser, the in-memory copy it downloaded).
     void instrumentExported(const QString& path);
     // What loading an instrument file converted (a MAUD asymmetry), for the messages list.

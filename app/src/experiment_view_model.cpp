@@ -857,8 +857,8 @@ void ExperimentViewModel::sync() {
            &ExperimentViewModel::absorptionTypeChanged);
     update(instrument_file_, QString::fromStdString(experiment_.instrument_file_name), &ExperimentViewModel::instrumentFileChanged);
     update(instrument_lock_, QString(edi::is_instrument_locked(experiment_) ? "locked" : "unlocked"),
-           &ExperimentViewModel::instrumentFileChanged);
-    update(resolution_table_, experiment_.peak.resolution_kind == "table", &ExperimentViewModel::instrumentFileChanged);
+           &ExperimentViewModel::instrumentLockChanged);
+    update(resolution_table_, experiment_.peak.resolution_kind == "table", &ExperimentViewModel::resolutionTableChanged);
     {
         // The table's columns: the position, then each the file gives a value in some row.
         using Column = edi::detail::Written<double> edi::PeakTableRow::*;
@@ -883,13 +883,13 @@ void ExperimentViewModel::sync() {
             for (const auto& [item, member] : all) values.insert(QString::fromLatin1(item), ((*row).*member).get());
             rows.append(values);
         }
-        update(peak_table_columns_, columns, &ExperimentViewModel::instrumentFileChanged);
-        update(peak_table_rows_, rows, &ExperimentViewModel::instrumentFileChanged);
+        update(peak_table_columns_, columns, &ExperimentViewModel::peakTableColumnsChanged);
+        update(peak_table_rows_, rows, &ExperimentViewModel::peakTableRowsChanged);
     }
     update(holds_instrument_,
            experiment_.experiment_type.effective_sample_form() == edi::SampleFormEnum::POWDER &&
                experiment_.experiment_type.effective_scattering_type() == edi::ScatteringTypeEnum::BRAGG,
-           &ExperimentViewModel::instrumentFileChanged);
+           &ExperimentViewModel::holdsInstrumentChanged);
     update(extinction_type_, QString::fromStdString(experiment_.extinction.type.value_or("none")),
            &ExperimentViewModel::extinctionTypeChanged);
     update(mosaic_distribution_, QString::fromStdString(experiment_.extinction.mosaic_distribution.value_or("")),
