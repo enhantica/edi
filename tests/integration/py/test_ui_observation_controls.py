@@ -59,7 +59,20 @@ def frame_trace():
 
 
 def test_complete_first_frame_control_is_admitted():
-    first_frames(frame_trace())
+    trace = frame_trace()
+    first_frames(trace)
+    intermediate = next(
+        r for r in trace if r['event'] == 'frame' and r['request'] == 0 and r['phase'] == 'settled'
+    )
+    trace.remove(intermediate)
+    first_frames(trace)
+
+    first = next(r for r in trace if r['event'] == 'frame' and r['request'] == 0)
+    with pytest.raises(AssertionError, match='exactly one first frame'):
+        first_frames([*trace, dict(first)])
+    trace.remove(first)
+    with pytest.raises(AssertionError, match='exactly one first frame'):
+        first_frames(trace)
 
 
 @pytest.mark.parametrize(

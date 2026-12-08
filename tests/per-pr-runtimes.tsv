@@ -10,9 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-07T11:34:50Z
+# measured_utc = 2026-12-08T00:36:33Z
 #
-# Recorded from: carried measurements from development and main
+# Recorded from: measured test run (13 node(s) measured once, 197036 banked, 9 stale row(s) dropped)
+# Collected tests: 276131; with a reported duration: 94858
+# Module-scoped fixture costs recorded: 244
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -27,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 276127
+# inventory_python = 276131
 # inventory_cpp = 17
-# inventory_measured = 197045
+# inventory_measured = 197049
 # inventory_unmeasured = 79099
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94219
+# inventory_pr_python = 94223
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -194149,15 +194151,19 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_ui_causal_controls.py::t
 0.000	tests/integration/py/test_ui_completion_and_owner.py::test_required_completion_witness_cannot_be_absent_unmatched_or_late[wrong-frame-e58-pages]
 0.000	tests/integration/py/test_ui_completion_and_owner.py::test_required_completion_witness_cannot_be_absent_unmatched_or_late[wrong-frame-e58-pattern]
 0.000	tests/integration/py/test_ui_completion_and_owner.py::test_required_completion_witness_cannot_be_absent_unmatched_or_late[wrong-frame-e58-series]
-0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_completion_binds_actual_run_work_not_navigation_tags[late-delivery]
-0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_completion_binds_actual_run_work_not_navigation_tags[late-fit]
-0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_completion_binds_actual_run_work_not_navigation_tags[late-publication]
-0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_completion_binds_actual_run_work_not_navigation_tags[missing-work]
-0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_completion_binds_actual_run_work_not_navigation_tags[unmatched-work]
-0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_completion_binds_actual_run_work_not_navigation_tags[wrong-run]
-0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_work_keyed_swap_cannot_escape_the_window[late-swap]
-0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_work_keyed_swap_cannot_escape_the_window[missing-swap]
-0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_work_keyed_swap_cannot_escape_the_window[unmatched-sources]
+0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_completion_binds_the_published_index_and_rendered_fit[fit-completion-completed-99]
+0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_completion_binds_the_published_index_and_rendered_fit[fit-completion-render-attempt-2]
+0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_completion_binds_the_published_index_and_rendered_fit[fit-completion-render-dataset-5]
+0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_completion_binds_the_published_index_and_rendered_fit[fit-completion-render-frame-unrelated-frame]
+0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_completion_binds_the_published_index_and_rendered_fit[fit-completion-render-index_end-43]
+0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_completion_binds_the_published_index_and_rendered_fit[fit-completion-render-run-previous-run]
+0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_completion_binds_the_published_index_and_rendered_fit[fit-completion-render-t_ms-10000]
+0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_completion_binds_the_published_index_and_rendered_fit[fit-completion-render-view_request-5]
+0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_completion_binds_the_published_index_and_rendered_fit[fit-completion-t_ms-10000]
+0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_completion_binds_the_published_index_and_rendered_fit[results-index-publication-attempt-2]
+0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_fit_swap_contains_its_completion_receipt[late-swap]
+0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_fit_swap_contains_its_completion_receipt[missing-fit-receipt]
+0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_fit_swap_contains_its_completion_receipt[unmatched-scene]
 0.000	tests/integration/py/test_ui_completion_and_owner.py::test_shared_snapshot_entry_requires_an_actual_gui_identity
 0.000	tests/integration/py/test_ui_completion_and_owner.py::test_swap_must_belong_to_the_validated_gui_owner[None]
 0.000	tests/integration/py/test_ui_completion_and_owner.py::test_swap_must_belong_to_the_validated_gui_owner[]
