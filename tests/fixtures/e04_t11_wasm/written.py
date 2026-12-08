@@ -23,6 +23,7 @@ import numpy as np
 from tests.fixtures.e04_t11_wasm import iteration_domains, solver_vehicles
 from tests.fixtures.e04_t11_wasm.generate_catalogue import CASES
 from tests.fixtures.e04_t11_wasm.reopen import archive_files
+from tests.fixtures.loop_parameter_ids.reference_paths import TOF_PHASE_FIELDS
 from tests.fixtures.table_display.metadata_bytes import pre_catalogue_bytes
 from tests.fixtures.web_parallel import numeric
 from tests.fixtures.web_parallel import science_identity as identity
@@ -38,6 +39,16 @@ ARRAY_FIELDS = (
     'intensity_calc',
     'intensity_bkg',
     'calc_status',
+)
+_CW_PHASE_FIELDS = {'broad_lorentz_x': 'strain_lorentz', 'broad_lorentz_y': 'size_lorentz'}
+_ASYMMETRY_FIELDS = {
+    'asym_fcj_1': 'asym_fcj_sl',
+    'asym_fcj_2': 'asym_fcj_dl',
+    **{f'asym_beba_{field}': f'asym_bb_{field}' for field in ('a0', 'b0', 'a1', 'b1', 'limit')},
+}
+_PROFILE_PARAMETER = re.compile(
+    r'(?:broad_gauss_(?:[uvw]|sigma_[012])|broad_lorentz_(?:[xyz]|gamma_[012])|'
+    r'rise_alpha_[01]|decay_beta_[01]|asym_fcj_(?:sl|dl)|asym_bb_(?:a[01]|b[01]|limit))\Z'
 )
 
 
@@ -105,7 +116,37 @@ def inputs(root, case):
     return fixture, raw, source, names, banks
 
 
-def raw_path(key, names):
+def profile_suffix(field, path, source):
+    """Resolve an archived coefficient using its declared bank and phase storage."""
+    moved = TOF_PHASE_FIELDS.get(field)
+    if moved or field in _CW_PHASE_FIELDS:
+        block = document(source / path, path)
+        if not moved:
+            term = _CW_PHASE_FIELDS[field]
+            if any(
+                value not in {'.', '?'} and ('(' in value or float(value) != 0.0)
+                for value in block.find_values('_microstructure.' + term)
+            ):
+                moved = term
+        if moved:
+            links = tuple(
+                map(gemmi.cif.as_string, block.find_values('_linked_structure.structure_id'))
+            )
+            rows = tuple(
+                map(gemmi.cif.as_string, block.find_values('_microstructure.structure_id'))
+            )
+            if len(links) != 1 or rows != links:
+                raise ValueError('raw profile coefficient needs its single declared phase owner')
+            return f'microstructure[{links[0]}].{moved}'
+    field = _ASYMMETRY_FIELDS.get(field, field)
+    if _PROFILE_PARAMETER.fullmatch(field):
+        return 'instrument_profile.' + field
+    if field in {'mixing_eta_0', 'mixing_eta_1'}:
+        return 'peak_profile.' + field
+    raise ValueError('raw profile coefficient has no declared current storage')
+
+
+def raw_path(key, names, source):
     """Closed public storage spellings; no numeric identity matching or product resolver."""
     field = key.tag.split('.', 1)[1]
     row = dict(key.row)
@@ -123,19 +164,22 @@ def raw_path(key, names):
     elif key.document.startswith('experiments/'):
         banks = [block for name, block in names.items() if name.startswith('experiments/')]
         prefix = 'experiment.' if len(banks) == 1 else 'experiments[' + key.block + '].'
-        if key.category == '_background':
-            return prefix + 'background[' + row['_background.id'] + '].' + field
-        if key.category == '_linked_structure':
-            return (
-                prefix
-                + 'linked_structures['
-                + row['_linked_structure.structure_id']
-                + '].'
-                + field
-            )
-        if key.category in {'_peak', '_instrument', '_absorption'}:
-            return prefix + key.category[1:] + '.' + field
+        return prefix + raw_bank_suffix(key, field, row, source)
     raise ValueError('raw fitted storage is outside the two declared catalogue cases')
+
+
+def raw_bank_suffix(key, field, row, source):
+    if key.category == '_background':
+        return 'background[' + row['_background.id'] + '].' + field
+    if key.category == '_linked_structure':
+        return 'linked_structures[' + row['_linked_structure.structure_id'] + '].' + field
+    if key.category == '_peak':
+        return profile_suffix(field, key.document, source)
+    if key.category == '_microstructure':
+        return f'microstructure[{row["_microstructure.structure_id"]}].{field}'
+    if key.category in {'_instrument_profile', '_peak_profile', '_instrument', '_absorption'}:
+        return key.category[1:] + '.' + field
+    raise ValueError('raw bank field has no declared storage')
 
 
 def raw_candidates(fixture, old, names, banks, source):
@@ -143,10 +187,10 @@ def raw_candidates(fixture, old, names, banks, source):
     candidates = {}
     for doc, row, token, column, *_ in fixture['native_precision_bindings']:
         candidates.setdefault(column, set()).add(
-            raw_path(index.coordinates[doc, row, token], names)
+            raw_path(index.coordinates[doc, row, token], names, source)
         )
     for anchor in identity.omitted_raw_parameters(old, banks).values():
-        candidates.setdefault(anchor.column, set()).add(raw_path(anchor.key, names))
+        candidates.setdefault(anchor.column, set()).add(raw_path(anchor.key, names, source))
     for column, label in enumerate(old['labels']):
         if column in candidates:
             continue
@@ -164,7 +208,7 @@ def raw_candidates(fixture, old, names, banks, source):
         if not value or value in {'?', '.'}:
             raise ValueError('optional absorption must exist in its original declared bank')
         key = identity.Cell(owner[0], bank, '_absorption', (), '_absorption.abscor1')
-        candidates[column] = {raw_path(key, names)}
+        candidates[column] = {raw_path(key, names, source)}
     if set(candidates) != set(range(len(old['labels']))):
         raise ValueError('every independent raw column needs its own storage candidates')
     return candidates
@@ -187,7 +231,7 @@ def background_label_owns(label, path, names, source, prefix):
     if int(number) >= len(ids):
         return False
     stem = prefix or 'experiment.'
-    return path.startswith(stem + 'background[' + ids[int(number)] + '].')
+    return path == stem + 'background[' + ids[int(number)] + '].intensity'
 
 
 def label_owns(label, path, names, source):
@@ -203,17 +247,31 @@ def label_owns(label, path, names, source):
     if '.' in label:
         site, field = label.rsplit('.', 1)
         return path == 'structure.atom_sites[' + site + '].' + field
+    return bank_label_owns(label, path, names, source, prefix)
+
+
+def bank_label_owns(label, path, names, source, prefix):
     stem = prefix or 'experiment.'
+    owners = [
+        name
+        for name, block in names.items()
+        if name.startswith('experiments/') and (not prefix or prefix == f'experiments[{block}].')
+    ]
+    if len(owners) != 1:
+        return False
     if label == 'scale':
-        return path.startswith(stem + 'linked_structures[') and path.endswith('].scale')
-    category = (
-        'instrument'
-        if label.startswith('calib_')
-        else 'absorption'
-        if label == 'abscor1'
-        else 'peak'
-    )
-    return path == stem + category + '.' + label
+        block = document(source / owners[0], owners[0])
+        links = tuple(
+            map(gemmi.cif.as_string, block.find_values('_linked_structure.structure_id'))
+        )
+        return len(links) == 1 and path == f'{stem}linked_structures[{links[0]}].scale'
+    if label.startswith('calib_') or label == 'abscor1':
+        category = 'absorption' if label == 'abscor1' else 'instrument'
+        return path == stem + category + '.' + label
+    try:
+        return path == stem + profile_suffix(label, owners[0], source)
+    except ValueError:
+        return False
 
 
 def raw_population(old, raw, candidates, names, source):

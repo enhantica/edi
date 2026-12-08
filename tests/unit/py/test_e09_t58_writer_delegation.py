@@ -10,6 +10,7 @@ CORE_SOURCES = tuple(sorted((ROOT / 'core/src').glob('*.cpp')))
 IO_SOURCE = ROOT / 'core/src/io.cpp'
 ADAPTER_SOURCE = ROOT / 'core/src/adapter.cpp'
 IO_HEADER = ROOT / 'core/include/edi/io.hpp'
+WRITE = r'\b(?:std::)?ofstream\b|\b(?:fwrite|write|rename)\s*\('
 
 
 def _without_comments(text: str) -> str:
@@ -32,6 +33,31 @@ def _function_body(text: str, signature: str) -> str:
     raise AssertionError(f'{signature!r} has an unterminated function body')
 
 
+def _assert_shared_entrypoints(source, save_signature):
+    body = _function_body(source, save_signature)
+    as_signature = 'void save_project_as(Project& project, const std::string& directory'
+    as_wrapper = _function_body(source, as_signature + ')')
+    as_body = _function_body(source, as_signature + ',\n')
+    assert body.strip() == 'save_project_impl(project, directory, nullptr);', (
+        'The ordinary public save performs exactly one call into the shared writer'
+    )
+    assert re.fullmatch(
+        r'\s*std::vector<std::string> migrated_results;\s*'
+        r'save_project_as\(project, directory, migrated_results\);\s*',
+        as_wrapper,
+    ), 'The Save As wrapper forwards through the receipt-bearing overload exactly once'
+    assert as_body.count('save_project_impl(') == 1 and (
+        'save_project_impl(project, directory, &migrated_results);' in as_body
+    ), 'The receipt-bearing Save As overload uses the same write implementation'
+    impl = _function_body(source, 'static void save_project_impl(')
+    assert impl.count('save_project_via_crysta(') == 1 and (
+        'save_project_via_crysta(project, directory, nullptr, migrated_results);' in impl
+    ), 'The shared writer delegates exactly once and forwards its optional receipt'
+    assert all(not re.search(WRITE, entry) for entry in (body, as_wrapper, as_body, impl)), (
+        'The public and shared edi save bodies cannot write or publish a second time'
+    )
+
+
 def test_e09_t58_edi_project_save_has_one_delegating_writer_and_no_local_serializer() -> None:
     sources = {path: _without_comments(path.read_text(encoding='utf-8')) for path in CORE_SOURCES}
     save_signature = 'void save_project(const Project& project, const std::string& directory)'
@@ -44,23 +70,7 @@ def test_e09_t58_edi_project_save_has_one_delegating_writer_and_no_local_seriali
     assert path == IO_SOURCE, (
         'the single public edi save entry point must remain in core/src/io.cpp'
     )
-    body = _function_body(source, save_signature)
-    assert body.count('save_project_via_crysta(') == 1, (
-        'core/src/io.cpp must delegate exactly once through the crysta-free adapter seam'
-    )
-    assert not re.search(r'\b(?:std::)?ofstream\b|\b(?:fwrite|write|rename)\s*\(', body), (
-        'the public edi save body must not perform a second file write or publish'
-    )
-    #  names the supported minimizer in data and warnings, not C++ symbols.
-    symbols = re.sub(
-        r""" "(?:\\.|[^"\\])*" | '(?:\\.|[^'\\])*' """, '""', source, flags=re.VERBOSE
-    )
-    assert not re.search(r'(?m)^\s*#\s*include\s*[<"]crysta[/>"]', source), (
-        'ADR-0003 forbids direct crysta includes even when the header uses quoted syntax'
-    )
-    assert not re.search(r'\bcrysta\b', symbols), (
-        'ADR-0003 requires core/src/io.cpp to remain free of direct crysta symbols'
-    )
+    _assert_shared_entrypoints(source, save_signature)
 
     seam_signature = 'void save_project_via_crysta('
     seam_definitions = [(path, text) for path, text in sources.items() if seam_signature in text]
@@ -75,10 +85,13 @@ def test_e09_t58_edi_project_save_has_one_delegating_writer_and_no_local_seriali
         'the crysta-free io.hpp boundary must declare the single adapter delegation seam'
     )
     seam_body = _function_body(seam_source, seam_signature)
-    assert seam_body.count('crysta::save_project(') == 1, (
-        'core/src/adapter.cpp must delegate exactly once to crysta::save_project'
-    )
-    assert not re.search(r'\b(?:std::)?ofstream\b|\b(?:fwrite|write|rename)\s*\(', seam_body), (
+    assert seam_body.count('crysta::save_project(') == 2 and re.search(
+        r'if\s*\(migrated_results != nullptr\)\s*\{\s*'
+        r'crysta::save_project\(project, directory, \*migrated_results\);\s*\}\s*else\s*\{\s*'
+        r'crysta::save_project\(project, directory\);\s*\}',
+        seam_body,
+    ), 'The adapter publishes through one mutually exclusive Crysta writer call per operation'
+    assert not re.search(WRITE, seam_body), (
         'the adapter seam must not perform a second file write or publish beside crysta delegation'
     )
 
@@ -95,4 +108,15 @@ def test_e09_t58_edi_project_save_has_one_delegating_writer_and_no_local_seriali
     assert not surviving, (
         'the retired edi serializer must be deleted, not left available to regrow the write path: '
         f'{surviving!r}'
+    )
+
+    #  names the supported minimizer in data and warnings, not C++ symbols.
+    symbols = re.sub(
+        r""" "(?:\\.|[^"\\])*" | '(?:\\.|[^'\\])*' """, '""', source, flags=re.VERBOSE
+    )
+    assert not re.search(r'(?m)^\s*#\s*include\s*[<"]crysta[/>"]', source), (
+        'ADR-0003 forbids direct crysta includes even when the header uses quoted syntax'
+    )
+    assert not re.search(r'\bcrysta\b', symbols), (
+        'ADR-0003 requires core/src/io.cpp to remain free of direct crysta symbols'
     )

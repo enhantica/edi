@@ -18,11 +18,12 @@ from tools.checks import cli_projects
 
 HISTORICAL = {'descent': 'ladder', 'stop_rules': 'chi_square_change'}
 HISTORICAL_TOLERANCE = 1e-6
+_LBCO = 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project'
 
 
 # Existing accepted CLI references; hashes bind their complete quantities and provenance.
 CURRENT_REFERENCES = {
-    'docs/user/cli/pd-neut-cwl_lbco-hrpt/project': {
+    _LBCO: {
         'expected.json': 'b89875d83f247a48f60fa5cbe0056ef2917a7a366375d01402fa570862b022b5',
         'PROVENANCE.md': '90b455d5331bbd17a104732786f78e15b2cf62680cce4115246bd0a9d3276d4a',
         'quantities': '833b2d42dde4118eb3132e2ffb1ec76005163c66a8ccf199c8446ad5fe84f67b',
@@ -33,6 +34,12 @@ CURRENT_REFERENCES = {
         'quantities': '30ab78c5fbaf1b256407b7e279371fe0a4631bbe1af9c0446fed8de19fc414be',
     },
 }
+
+
+def report_label(fixture, label):
+    if fixture.get('project') == _LBCO and label == 'broad_lorentz_y':
+        return 'microstructure.size_lorentz'
+    return label
 
 
 def reference_binding(fixture):
@@ -119,8 +126,9 @@ def current(fixture, old, raw, report, selected, expected):
     record = fields(report)
     wanted = {}
     for column, path in selected.items():
+        label = report_label(fixture, old['labels'][column])
         for name, public in (('value', 'values'), ('uncertainty', 'uncertainty')):
-            wanted[f'param.{old["labels"][column]}.{name}'] = raw[public][path]
+            wanted[f'param.{label}.{name}'] = raw[public][path]
     if {key for key in record if key.startswith('param.')} != wanted.keys():
         raise ValueError('Current FULL report changed the complete raw parameter population')
     for key, value in wanted.items():
@@ -176,8 +184,9 @@ def qualify_historical_report(fixture, old, report):
         diagonal = old['covariance'][column * n + column]
         if diagonal < 0:
             raise ValueError('Historical WASM covariance diagonal must be nonnegative')
-        parameters[f'param.{label}.value'] = old['values'][column]
-        parameters[f'param.{label}.uncertainty'] = math.sqrt(diagonal)
+        name = report_label(fixture, label)
+        parameters[f'param.{name}.value'] = old['values'][column]
+        parameters[f'param.{name}.uncertainty'] = math.sqrt(diagonal)
     if {key for key in record if key.startswith('param.')} != parameters.keys():
         raise ValueError('Historical WASM report lost an original value or SU column')
     parameters['reduced_chi_square'] = fixture['native_start_and_finish'][

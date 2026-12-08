@@ -1,11 +1,12 @@
 """Closed source-byte migration controls; no saved/browser/numerical output oracle."""
 
 import hashlib
+import re
 from pathlib import Path
 
 import pytest
 
-from tests.fixtures.metadata_transition import retired_source_fields
+from tests.fixtures.metadata_transition import retired_source_fields, schema_six_inputs
 from tests.fixtures.stop_defaults import example_inputs
 from tests.fixtures.table_display import metadata_bytes
 from tests.fixtures.table_display.source_uncertainties import previous_bytes as source_bytes
@@ -45,7 +46,7 @@ TYPED = {
 @pytest.mark.parametrize(('member', 'prior', 'current', 'retained'), INPUTS)
 def test_declared_metadata_migration_is_exact_source_only(member, prior, current, retained):
     name = BASE + member
-    raw = retired_source_fields.previous_bytes(name, (ROOT / name).read_bytes())
+    raw = retired_source_fields.previous_live_bytes(name, (ROOT / name).read_bytes())
     assert hashlib.sha256(raw).hexdigest() == current, (
         'The positive input is the complete independently committed metadata-only replacement'
     )
@@ -71,6 +72,14 @@ def test_declared_metadata_migration_is_exact_source_only(member, prior, current
     ), 'The full existing caller still reaches its original frozen source witness and hash'
 
 
+def _mutate_schema(data):
+    replacement, count = re.subn(
+        rb'(?m)^_edi\.schema_version [236]$', b'_edi.schema_version 4', data
+    )
+    assert count == 1, 'The schema adversary must reach exactly one live version cell'
+    return replacement
+
+
 def change_first_digit(data, line):
     start = data.index(line)
     offset = next(i for i, value in enumerate(line) if ord('0') <= value <= ord('9'))
@@ -84,7 +93,7 @@ def test_full_source_caller_refuses_changed_metadata_schema_or_unowned_bytes(
     tmp_path, monkeypatch, member, retained, damage
 ):
     name = BASE + member
-    raw = retired_source_fields.previous_bytes(name, (ROOT / name).read_bytes())
+    raw = (ROOT / name).read_bytes()
     path = tmp_path / name
     path.parent.mkdir(parents=True)
     path.write_bytes(raw)
@@ -93,7 +102,7 @@ def test_full_source_caller_refuses_changed_metadata_schema_or_unowned_bytes(
         'Every adversary starts at the genuine complete accepted source/caller boundary'
     )
     if damage == 'schema':
-        changed = raw.replace(b'_edi.schema_version 2', b'_edi.schema_version 3', 1)
+        changed = _mutate_schema(raw)
     elif damage == 'metadata':
         changed = raw.replace(b'HRPT', b'WRONG', 1)
     elif damage == 'duplicate':
@@ -112,7 +121,7 @@ def test_full_source_caller_refuses_changed_metadata_schema_or_unowned_bytes(
     path.write_bytes(changed)
     with pytest.raises(
         AssertionError,
-        match='live descriptive input must match its entire independently archived source',
+        match=r'(?:entire independently archived source|exact merged source bytes)',
     ):
         metadata_bytes.pre_catalogue_bytes(path)
 
@@ -122,7 +131,7 @@ def test_full_experiment_source_guard_refuses_genuine_scientific_row_changes(
     tmp_path, monkeypatch, damage
 ):
     name = BASE + 'experiments/hrpt.edi'
-    raw = retired_source_fields.previous_bytes(name, (ROOT / name).read_bytes())
+    raw = (ROOT / name).read_bytes()
     path = tmp_path / name
     path.parent.mkdir(parents=True)
     path.write_bytes(raw)
@@ -147,7 +156,7 @@ def test_full_experiment_source_guard_refuses_genuine_scientific_row_changes(
     path.write_bytes(changed)
     with pytest.raises(
         AssertionError,
-        match='live descriptive input must match its entire independently archived source',
+        match=r'(?:entire independently archived source|exact merged source bytes)',
     ):
         metadata_bytes.pre_catalogue_bytes(path)
 
@@ -159,7 +168,8 @@ def test_description_reversal_has_no_unnamed_path_or_metadata_wildcard():
         (ROOT / 'tests/fixtures/table_display/source-uncertainties.json').read_text()
     )
     for name, row in rows.items():
-        current = (ROOT / name).read_bytes()
+        live = (ROOT / name).read_bytes()
+        current = schema_six_inputs.previous_profile_bytes(name, live)
         assert hashlib.sha256(current).hexdigest() == row['after_sha256'], (
             'Every admitted uncertainty edit binds the exact current source input'
         )
@@ -242,7 +252,7 @@ CATALOGUE_INPUTS = [
 def test_catalogue_description_pairs_preserve_whole_newer_source(
     name, prior, current, instrument, facility
 ):
-    raw = retired_source_fields.previous_bytes(name, (ROOT / name).read_bytes())
+    raw = retired_source_fields.previous_live_bytes(name, (ROOT / name).read_bytes())
     assert hashlib.sha256(raw).hexdigest() == current, (
         'Required: catalogue description pairs preserve whole newer source.'
     )
@@ -280,11 +290,9 @@ def test_catalogue_description_pairs_preserve_whole_newer_source(
         assert metadata_bytes.records(retained, fields) == {}, (
             'Required: catalogue description pairs preserve whole newer source.'
         )
-        assert metadata_bytes.records(
-            retained, {'_peak_profile.function'}
-        ) == metadata_bytes.records(raw, {'_peak_profile.function'}), (
-            'Catalogue creation already owned its actual CWL/TOF profile spelling'
-        )
+        assert metadata_bytes.records(retained, {'_peak.type'}) == metadata_bytes.records(
+            raw, {'_peak.type'}
+        ), 'Catalogue creation already owned its actual CWL/TOF profile spelling'
     assert metadata_bytes.remainder(raw, fields) == metadata_bytes.remainder(retained, fields), (
         'Required: catalogue description pairs preserve whole newer source.'
     )
@@ -299,10 +307,10 @@ def test_catalogue_whole_pair_refuses_unowned_or_malformed_changes(
     tmp_path, monkeypatch, pair, damage
 ):
     name, prior, current, instrument, _facility = pair
-    raw = retired_source_fields.previous_bytes(name, (ROOT / name).read_bytes())
-    assert hashlib.sha256(raw).hexdigest() == current, (
-        'Required: catalogue whole pair refuses unowned or malformed changes.'
-    )
+    raw = (ROOT / name).read_bytes()
+    assert (
+        hashlib.sha256(retired_source_fields.previous_live_bytes(name, raw)).hexdigest() == current
+    ), 'Required: catalogue whole pair refuses unowned or malformed changes.'
     path = tmp_path / name
     path.parent.mkdir(parents=True)
     path.write_bytes(raw)
@@ -312,7 +320,7 @@ def test_catalogue_whole_pair_refuses_unowned_or_malformed_changes(
     )
     project = name.endswith('/project.edi')
     if damage == 'schema':
-        changed = raw.replace(b'_edi.schema_version 3', b'_edi.schema_version 2', 1)
+        changed = _mutate_schema(raw)
     elif damage == 'descriptor':
         changed = raw.replace(instrument.encode(), b'WRONG-INSTRUMENT', 1)
     elif damage == 'duplicate':
@@ -330,7 +338,7 @@ def test_catalogue_whole_pair_refuses_unowned_or_malformed_changes(
     path.write_bytes(changed)
     with pytest.raises(
         AssertionError,
-        match='live descriptive input must match its entire independently archived source',
+        match=r'(?:entire independently archived source|exact merged source bytes)',
     ):
         metadata_bytes.pre_catalogue_bytes(path)
 
@@ -340,14 +348,11 @@ def test_catalogue_reversal_refuses_cross_source_pair_and_leaves_unlisted_paths_
     name, prior, current, instrument, facility
 ):
     del prior, current, instrument, facility
-    raw = retired_source_fields.previous_bytes(name, (ROOT / name).read_bytes())
+    raw = retired_source_fields.previous_live_bytes(name, (ROOT / name).read_bytes())
     other = next(row[0] for row in CATALOGUE_INPUTS if row[0] != name)
     with pytest.raises(
         AssertionError,
-        match=(
-            'A complete committed description-migration input is required '
-            'before retaining old bytes'
-        ),
+        match=(r'(?:complete committed description-migration input|exact merged source bytes)'),
     ):
         metadata_bytes.pre_description_bytes(other, raw)
     assert metadata_bytes.pre_description_bytes('unlisted/' + name, raw) == raw, (
@@ -391,10 +396,10 @@ def test_catalogue_reversal_refuses_real_scientific_and_data_edits(
     tmp_path, monkeypatch, pair, damage
 ):
     name, prior, current, _instrument, _facility = pair
-    raw = retired_source_fields.previous_bytes(name, (ROOT / name).read_bytes())
-    assert hashlib.sha256(raw).hexdigest() == current, (
-        'Required: catalogue reversal refuses real scientific and data edits.'
-    )
+    raw = (ROOT / name).read_bytes()
+    assert (
+        hashlib.sha256(retired_source_fields.previous_live_bytes(name, raw)).hexdigest() == current
+    ), 'Required: catalogue reversal refuses real scientific and data edits.'
     path = tmp_path / name
     path.parent.mkdir(parents=True)
     path.write_bytes(raw)
@@ -404,7 +409,7 @@ def test_catalogue_reversal_refuses_real_scientific_and_data_edits(
     )
     lines = raw.splitlines(keepends=True)
     if damage == 'profile-number':
-        prefix = b'_peak.broad_gauss_'
+        prefix = b'_instrument_profile.broad_gauss_'
         line = next(line for line in lines if line.startswith(prefix))
         changed = change_first_digit(raw, line)
     else:
@@ -418,7 +423,7 @@ def test_catalogue_reversal_refuses_real_scientific_and_data_edits(
     path.write_bytes(changed)
     with pytest.raises(
         AssertionError,
-        match='live descriptive input must match its entire independently archived source',
+        match=r'(?:entire independently archived source|exact merged source bytes)',
     ):
         metadata_bytes.pre_catalogue_bytes(path)
 
@@ -427,7 +432,9 @@ def assert_retired_source_fields_require_complete_current_and_archived_bytes():
     from tests.fixtures.metadata_transition import shared_taurine  # noqa: PLC0415
 
     for name, row in retired_source_fields.rows().items():
-        raw = source_bytes(name, (ROOT / name).read_bytes())
+        raw = source_bytes(
+            name, schema_six_inputs.previous_profile_bytes(name, (ROOT / name).read_bytes())
+        )
         before = retired_source_fields.previous_bytes(name, raw)
         assert (
             hashlib.sha256(

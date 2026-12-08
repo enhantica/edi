@@ -256,9 +256,15 @@ def test_analysis_text_uses_the_saved_core_block_and_invalidates_after_edits():
     assert 'std::make_shared<edi::Project>(*operation.snapshot)' in staged.group(1), (
         'A staged save writes its own frozen canonical snapshot without rereading live state'
     )
-    assert 'edi::save_project_as(*copy, staged.folder.toStdString())' in staged.group(1), (
-        'The canonical staged snapshot reaches the actual core writer'
-    )
+    body = staged.group(1)
+    assert body.count('edi::save_project_as(') == 1 and (
+        'edi::save_project_as(*copy, staged.folder.toStdString(), migratedResults)' in body
+    ), 'The frozen snapshot reaches the shared writer exactly once with its migration receipt'
+    assert (
+        'if (!migratedResults.empty() && !sameInputs(operation))' in body
+        and 'for (const auto& file : migratedResults)' in body
+        and 'carriedBytesDiffer(operation.inputs, staged.folder, written)' in body
+    ), 'Staging rechecks the frozen inputs and validates carried bytes against the exact writes'
     assert re.search(
         r'savedModel\(\) const { return scan_template_ \? \*scan_template_ : \*project_; }',
         source('src/project_view_model.hpp'),

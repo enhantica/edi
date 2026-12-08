@@ -39,8 +39,7 @@ def historical_source_archive():
 
 
 def previous_bytes(name, data):
-    data = schema_six_inputs.previous_bytes(name, data)
-    data = microstructure_inputs.previous_bytes(name, data)
+    data = schema_six_inputs.previous_profile_bytes(name, data)
     data = d20_background.previous_bytes(name, data)
     data = shared_taurine.previous_bytes(name, data)
     data = uncertainties(repository_key(name), data)

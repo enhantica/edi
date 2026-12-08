@@ -63,8 +63,11 @@ def test_retired_source_projection_accepts_path_and_string_without_skipping_iden
     row = retired_source_fields.rows()[name]
     with zipfile.ZipFile(retired_source_fields.HERE / 'retired-source-fields.zip') as archive:
         expected = archive.read(row['before_sha256'])
-    assert retired_source_fields.previous_bytes(name_type(name), actual) == expected, (
+    assert retired_source_fields.previous_live_bytes(name_type(name), actual) == expected, (
         'Retired source projection accepts path and string without skipping identity.'
     )
-    with pytest.raises(AssertionError, match='entire independently archived source'):
-        retired_source_fields.previous_bytes(name_type(name), actual + b'\n# extra byte\n')
+    with pytest.raises(
+        AssertionError,
+        match=r'(?:entire independently archived source|exact merged source bytes)',
+    ):
+        retired_source_fields.previous_live_bytes(name_type(name), actual + b'\n# extra byte\n')

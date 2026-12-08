@@ -41,7 +41,7 @@ def raw_control():
     return fixture, old, raw, report, candidates, names, Path('/unused-authored-control')
 
 
-def test_raw_reference_qualifies_every_value_su_global_and_exact_point_count():
+def test_raw_reference_qualifies_every_value_su_global_and_exact_point_count(tmp_path):
     args = raw_control()
     selected = written.qualify_raw(*args)
     assert selected == {
@@ -62,6 +62,27 @@ def test_raw_reference_qualifies_every_value_su_global_and_exact_point_count():
         mutated[2][name] += 1
         with pytest.raises(ValueError, match='raw global'):
             written.qualify_raw(*mutated)
+    banks = {'experiments/a.edi': 'a', 'experiments/b.edi': 'b'}
+    (tmp_path / 'experiments').mkdir()
+    for path, bank in banks.items():
+        phase = f'phase_{bank}'
+        (tmp_path / path).write_text(
+            f'data_{bank}\nloop_\n_linked_structure.structure_id\n_linked_structure.scale\n'
+            f'{phase} 1\n\nloop_\n_microstructure.structure_id\n'
+            f'_microstructure.size_lorentz\n{phase} 0.125(3)\n'
+        )
+    path = 'experiments[a].microstructure[phase_a].size_lorentz'
+    assert written.label_owns('a.broad_lorentz_y', path, banks, tmp_path), (
+        'The archived CW Y label owns the current width on its declared bank and phase'
+    )
+    for wrong in (
+        path.replace('[a]', '[b]'),
+        path.replace('phase_a', 'phase_b'),
+        path.replace('microstructure[phase_a].size_lorentz', 'instrument_profile.broad_lorentz_y'),
+    ):
+        assert not written.label_owns('a.broad_lorentz_y', wrong, banks, tmp_path), (
+            'An equal operand at the wrong bank, phase or instrument is a different owner'
+        )
 
 
 @pytest.mark.parametrize(
@@ -133,10 +154,12 @@ def write_project(root, *, reverse=False):
     (root / 'project.edi').write_text('_edi.schema_version 3\n')
     (root / 'structures/s.edi').write_text('data_s\n_cell.length_a 3.25(2)\n')
     categories = [
-        '_peak_profile.function cwl-tch\n',
+        '_peak_profile.function cwl_tch_pseudo_voigt\n',
+        '_instrument_profile.broad_gauss_u 0.32(4)\n',
         '_instrument.calib_twotheta_offset 0.25(3)\n_instrument.type diffractometer\n',
         '_absorption.type empirical\n_absorption.abscor1 0.125(4)\n',
         'loop_\n_linked_structure.structure_id\n_linked_structure.scale\ns 2.50(5)\n',
+        'loop_\n_microstructure.structure_id\n_microstructure.size_lorentz\ns 0.015(2)\n',
     ]
     (root / 'experiments/b.edi').write_text(
         'data_b\n' + ''.join(reversed(categories) if reverse else categories)
@@ -159,6 +182,9 @@ def test_written_missing_categories_are_compared_by_owned_identity(tmp_path):
         ('0.25(3)', '0.25(0)'),
         ('2.50(5)', '2.51(5)'),
         ('0.125(4)', '0.126(4)'),
+        ('0.32(4)', '0.33(4)'),
+        ('0.015(2)', '0.015(3)'),
+        ('s 0.015', 'other 0.015'),
         ('abscor1', 'abscor2'),
         ('s 2.50', 'other 2.50'),
         ('_instrument.type diffractometer\n', ''),

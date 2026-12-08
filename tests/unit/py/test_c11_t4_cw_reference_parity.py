@@ -10,6 +10,8 @@ from typing import Any
 
 import edi
 
+from tests.fixtures.c11_t4_cw_selection.profile_names import CW_PROFILE_TAGS
+
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / 'tests/fixtures/c11_t4_cw_selection'
 CASES = FIXTURE / 'cases'
@@ -73,16 +75,9 @@ def test_c11_t4_cw_required_registry_is_complete_against_pinned_dictionary(
     tags = [
         tag for family_tags in reference['dictionary']['families'].values() for tag in family_tags
     ]
-    assert tags == [
-        '_instrument_profile.broad_gauss_u',
-        '_instrument_profile.broad_gauss_v',
-        '_instrument_profile.broad_gauss_w',
-        '_instrument_profile.broad_lorentz_x',
-        '_instrument_profile.broad_lorentz_y',
-        '_instrument.calib_twotheta_offset',
-        '_instrument.setup_wavelength',
-    ]
-    assert len(tags) == len(set(tags)) == 7
+    assert tags == list(CW_PROFILE_TAGS), (
+        'The dictionary oracle lists all seven required items in their historical vocabulary'
+    )
 
     source = CASES / 'cwl_valid.edi'
     missing_diagnostics: list[str] = []
@@ -96,7 +91,7 @@ def test_c11_t4_cw_required_registry_is_complete_against_pinned_dictionary(
         try:
             edi.Project.load(project)
         except edi.IoError as error:
-            if tag not in str(error):
+            if CW_PROFILE_TAGS[tag] not in str(error):
                 missing_diagnostics.append(f'{tag}: {error}')
         else:
             missing_diagnostics.append(f'{tag}: missing required tag was accepted')

@@ -9,7 +9,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from tests.fixtures.metadata_transition.microstructure_inputs import restore
+from tests.fixtures.metadata_transition import microstructure_inputs
 from tests.fixtures.path_keys import repository_key
 
 HERE = Path(__file__).parent
@@ -47,10 +47,21 @@ _PROFILE_TOKENS = {
     b'tof-pseudo-voigt',
 }
 _COSIO_START = 'pd-neut-cwl_cosio-d20_start-1'
-_Y2O3 = 'pd-neut-cwl_y2o3_beta-adp'
+_DORMANT_CW = {'pd-neut-cwl_y2o3_beta-adp', 'pd-neut-cwl_y2o3-spodi'}
 _BEER = 'pd-neut-tof_ferrite-austenite-beer_joint'
+_ANALYSIS_FINAL_NEWLINE = {
+    'pd-neut-cwl_cosio-d20',
+    'pd-neut-cwl_cosio-d20_2k',
+    'pd-neut-cwl_lbco-hrpt',
+    'pd-neut-cwl_lbco-hrpt_le-bail',
+    'pd-neut-cwl_lmo-echidna',
+    'pd-neut-tof_ferrite-austenite-beer',
+    'pd-xray-cwl_lam7o3-p021',
+}
 _PROFILE_LINE = re.compile(rb'(?m)^_peak\.(\w+)([ \t]+)([^\r\n]+)\n')
-_LINK = re.compile(rb'(?m)^_linked_structure\.structure_id\n_linked_structure\.scale\n(\S+) ')
+_LINK = re.compile(
+    rb'(?m)^_linked_structure\.structure_id\n_linked_structure\.scale\n([^\n]+(?:\n[^_\s][^\n]*)*)'
+)
 _PHASE_TAGS = (
     b'_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n'
 )
@@ -100,7 +111,7 @@ def experiment_rewrite(before, case):
     for old, new in _PHASE_TERMS.items():
         data = data.replace(b'_microstructure.' + old + b'\n', b'_microstructure.' + new + b'\n')
     if case == _COSIO_START:
-        assert _LINK.findall(before) == [b'cosio'], (
+        assert _LINK.findall(before)[0].split()[0] == b'cosio', (
             'The migrated free zero belongs to the original Cosio link'
         )
         data = replace_once(
@@ -115,10 +126,14 @@ def experiment_rewrite(before, case):
         )
         loop = _PHASE_TAGS + b'_microstructure.size_gauss\n_microstructure.size_lorentz\n'
         loop += b'cosio isotropic none 0 0()\n'
-    elif legacy_size or case == _Y2O3:
-        phases = _LINK.findall(before)
-        assert len(phases) == 1, 'The dormant phase row uses the original linked owner'
-        loop = _DORMANT_TAGS + b'"' + phases[0] + b'" none none 1 0 0 0 0 0\n'
+    elif legacy_size or case in _DORMANT_CW:
+        links = _LINK.findall(before)
+        assert len(links) == 1, 'The dormant phase rows come from the original link loop'
+        phases = [line.split()[0].strip(b'"') for line in links[0].splitlines()]
+        assert len(phases) == len(set(phases)), 'The original links must have distinct phase IDs'
+        loop = _DORMANT_TAGS + b''.join(
+            b'"' + phase + b'" none none 1 0 0 0 0 0\n' for phase in phases
+        )
     else:
         return data
     assert b'_microstructure.structure_id' not in data, (
@@ -145,6 +160,10 @@ def expected_replacement(name, before):
             b'"param.microstructure.broad_lorentz_size.value"',
             b'"param.microstructure.size_lorentz.value"',
         )
+    return analysis_rewrite(name, case, before)
+
+
+def analysis_rewrite(name, case, before):
     if case == _BEER:
         data = replace_once(
             before, b'\n_constraint.expression\n', b'\n_constraint.id\n_constraint.expression\n'
@@ -154,6 +173,27 @@ def expected_replacement(name, before):
             b'\n"biso_austenite = biso_ferrite"\n',
             b'\nbiso_austenite "biso_austenite = biso_ferrite"',
         )
+    if '/analysis/' in name:
+        data = before
+        if case in {'pd-neut-cwl_cosio-d20_2k', 'pd-neut-cwl_cosio-d20_parametric'}:
+            data = re.sub(
+                rb'(?<=\.)peak\.(asym_fcj_[12]|broad_gauss_[uvw])(?=[ \t\r\n]|$)',
+                lambda match: (
+                    b'instrument_profile.'
+                    + {
+                        b'asym_fcj_1': b'asym_fcj_sl',
+                        b'asym_fcj_2': b'asym_fcj_dl',
+                    }.get(match[1], match[1])
+                ),
+                data,
+            )
+        if case in _ANALYSIS_FINAL_NEWLINE:
+            assert data.endswith(b'\n') and not data.endswith(b'\n\n'), (
+                'The archived analysis has exactly one final newline to remove'
+            )
+            return data[:-1]
+        if case == 'pd-neut-cwl_cosio-d20_parametric':
+            return data
     return replace_once(before, b'\nd20.cosio.broad_lorentz_size ', b'\nd20.cosio.size_lorentz ')
 
 
@@ -168,16 +208,22 @@ def previous_bytes(relative, data, *, require_current=False):
     if row is None:
         return data
     actual = digest(data)
-    if not require_current and actual == row['before_sha256']:
+    earlier = microstructure_inputs.rows().get(key, {}).get('before_sha256')
+    if not require_current and actual in {row['before_sha256'], earlier}:
         return data
     assert actual == row['after_sha256'], (
         f'{key}: the schema-six witness requires the exact merged source bytes'
     )
-    before = restore(data, row)
+    before = microstructure_inputs.restore(data, row)
     assert expected_replacement(key, before) == data, (
         f'{key}: the catalogue migration preserves every byte outside the declared schema edits'
     )
     return before
+
+
+def previous_profile_bytes(name, data):
+    """Rewind the two complete source changes before reading any older metadata receipt."""
+    return microstructure_inputs.previous_bytes(name, previous_bytes(name, data))
 
 
 @functools.cache
@@ -208,7 +254,17 @@ def generate(before_ref, after_ref):
         if record['id'] != 'pd-xray-cwl_latp_scan-4f'
         for name in record['sha256']
     }
-    changed = git('diff', '--name-only', before_ref, after_ref, '--', 'docs/user/cli').decode()
+    source_rows = json.loads((HERE / 'sources.json').read_text())['files']
+    inventory.update(source_rows)
+    changed = git(
+        'diff', '--diff-filter=M', '--name-only', before_ref, after_ref, '--', 'docs/user/cli'
+    ).decode()
+    for name in changed.splitlines():
+        if name.endswith('/project/analysis/analysis.edi') or any(
+            name.startswith(f'docs/user/cli/{case}/project/')
+            for case in ('pd-neut-cwl_lbco-hrpt', 'pd-neut-tof_ncaf-wish')
+        ):
+            inventory.add(name)
     files = {}
     for name in sorted(inventory.intersection(changed.splitlines())):
         previous = git('show', f'{before_ref}:{name}')

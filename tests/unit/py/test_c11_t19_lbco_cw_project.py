@@ -26,6 +26,8 @@ COMMON_FREE_PATHS = {
 }
 SHAPE_B_FREE_PATHS = {
     *COMMON_FREE_PATHS,
+    'experiment.microstructure[lbco].size_lorentz',
+    'experiment.preferred_orientation[lbco].march_r',
     *(f'structure.atom_sites[{label}].adp_iso' for label in ('La', 'Ba', 'Co', 'O')),
     *(
         f'experiment.instrument_profile.{name}'
@@ -33,7 +35,6 @@ SHAPE_B_FREE_PATHS = {
             'broad_gauss_u',
             'broad_gauss_v',
             'broad_gauss_w',
-            'broad_lorentz_y',
         )
     ),
 }
@@ -51,7 +52,10 @@ def _project_path() -> Path:
     structure_text = '\n'.join(item.read_text(encoding='utf-8') for item in structures)
     experiment_text = '\n'.join(item.read_text(encoding='utf-8') for item in experiments)
     assert (
-        '_peak_profile.function cwl_tch_pseudo_voigt' in experiment_text
+        '_edi.schema_version 2\n' in experiment_text
+        and '_peak.type cwl-tch-pseudo-voigt\n' in experiment_text
+        and '_peak.broad_lorentz_y 0.001()\n' in experiment_text
+        and 'lbco 0.8() 0 0 1 0.\n' in experiment_text
         and '_instrument.setup_wavelength 1.494' in experiment_text
         and all(
             re.search(rf'^\s*{label}\s+{label}\s+', structure_text, re.MULTILINE)
@@ -66,6 +70,7 @@ def _load(path: Path | None = None) -> Any:
 
 
 def _free_paths(project: Any) -> set[str]:
+    phase = project.experiment.linked_structure.structure_id
     parameters: dict[str, Any] = {
         'structure.cell.length_a': project.structure.cell.length_a,
         'experiment.instrument.calib_twotheta_offset': (
@@ -81,8 +86,11 @@ def _free_paths(project: Any) -> set[str]:
         'experiment.instrument_profile.broad_gauss_w': (
             project.experiment.instrument_profile.broad_gauss_w
         ),
-        'experiment.instrument_profile.broad_lorentz_y': (
-            project.experiment.instrument_profile.broad_lorentz_y
+        f'experiment.microstructure[{phase}].size_lorentz': (
+            project.experiment.microstructure[phase].size_lorentz
+        ),
+        f'experiment.preferred_orientation[{phase}].march_r': (
+            project.experiment.preferred_orientation[phase].march_r
         ),
     }
     parameters.update({
@@ -93,7 +101,11 @@ def _free_paths(project: Any) -> set[str]:
         f'experiment.background[{index}].intensity': point.intensity
         for index, point in enumerate(project.experiment.background)
     })
-    return {path for path, parameter in parameters.items() if parameter.free}
+    free = {path: parameter for path, parameter in parameters.items() if parameter.free}
+    assert {id(parameter) for parameter in free.values()} == {
+        id(parameter) for parameter in project.free_parameters
+    }, 'The named LBCO free paths must account for the complete live free set'
+    return set(free)
 
 
 def _measurement_rows() -> list[tuple[float, float, float]]:
@@ -128,6 +140,14 @@ def test_c11_t19_project_loads_complete_with_ruled_free_profile_shape() -> None:
         project.experiment.peak_profile.function == edi.PeakProfileTypeEnum.CWL_TCH_PSEUDO_VOIGT
     ), 'the CW project must retain its exact peak selector'
     assert float(project.experiment.instrument.setup_wavelength.value) == 1.494
+    instrument_y = project.experiment.instrument_profile.broad_lorentz_y
+    sample_y = project.experiment.microstructure['lbco'].size_lorentz
+    assert (instrument_y.value, instrument_y.free, sample_y.value, sample_y.free) == (
+        0.0,
+        False,
+        0.001,
+        True,
+    ), 'The archived Y term remains free at its exact value on the linked LBCO phase'
     assert _free_paths(project) == SHAPE_B_FREE_PATHS
 
 
@@ -170,14 +190,25 @@ def test_c11_t19_declared_nonpositive_caglioti_variance_still_names_uvw(
     shutil.copy2(CW_FIXTURE / 'structure.edi', project_path / 'structures/ncaf.edi')
     source = (CW_FIXTURE / 'cases/cwl_valid.edi').read_text(encoding='utf-8')
     for tag, value in (
-        ('_instrument_profile.broad_gauss_u', '0'),
-        ('_instrument_profile.broad_gauss_v', '0'),
-        ('_instrument_profile.broad_gauss_w', '-1'),
+        ('_peak.broad_gauss_u', '0'),
+        ('_peak.broad_gauss_v', '0'),
+        ('_peak.broad_gauss_w', '-1'),
     ):
-        source = re.sub(rf'^{tag}\s+\S+$', f'{tag} {value}', source, flags=re.MULTILINE)
+        source, count = re.subn(rf'(?m)^{re.escape(tag)}[ \t]+\S+$', f'{tag} {value}', source)
+        assert count == 1, f'The variance control must change one historical {tag} cell'
     (project_path / 'experiments/wish_5_6.edi').write_text(source, encoding='utf-8')
 
     project = edi.Project.load(project_path)
+    profile = project.experiment.instrument_profile
+    assert (
+        profile.broad_gauss_u.value,
+        profile.broad_gauss_v.value,
+        profile.broad_gauss_w.value,
+    ) == (
+        0.0,
+        0.0,
+        -1.0,
+    ), 'The negative W and zero U/V must reach the current instrument before calculation'
     with pytest.raises(ValueError, match=r'.+') as raised:
         calculate_on_grid(edi, project)
     message = str(raised.value)

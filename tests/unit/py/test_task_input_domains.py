@@ -5,7 +5,11 @@ from pathlib import Path
 import pytest
 
 from tests.fixtures.e04_t11_wasm import written
-from tests.fixtures.metadata_transition import microstructure_inputs, task_inputs
+from tests.fixtures.metadata_transition import (
+    microstructure_inputs,
+    schema_six_inputs,
+    task_inputs,
+)
 from tests.fixtures.stop_defaults import example_inputs
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -17,7 +21,9 @@ def authenticated_inputs():
 
 
 def _archived_default(name, data):
-    return example_inputs.previous_bytes(name, microstructure_inputs.previous_bytes(name, data))
+    return example_inputs.previous_bytes(
+        name, schema_six_inputs.previous_profile_bytes(name, data)
+    )
 
 
 @pytest.mark.parametrize('case', ['lbco', 'ncaf'])
@@ -30,12 +36,14 @@ def test_each_catalogue_source_pair_is_exact_and_idempotent(case):
             assert _archived_default(source_name, current) == before, (
                 'Each changed example retains its exact former input before the default transition'
             )
-            staged = microstructure_inputs.previous_content(current)
+            staged = microstructure_inputs.previous_content(
+                schema_six_inputs.previous_content(current)
+            )
             assert example_inputs.previous_content(staged) == before, (
                 'A staged copy retains the same complete source identity as its named example'
             )
             for changed in (
-                current + b'\n',
+                current + b'\n# unarchived byte\n',
                 current + b'\n_minimizer.max_iterations 999\n',
                 current.replace(b'data_', b'data_changed_', 1),
             ):

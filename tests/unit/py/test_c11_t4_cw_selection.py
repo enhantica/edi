@@ -11,9 +11,11 @@ from pathlib import Path
 from typing import Any
 
 import edi
+import gemmi
 
 from conftest import project_record_datetime, tree_bytes_with_normalized_project_metadata
 from tests.fixtures.c09_t6_ncaf_5bank_absorption.tof_tied_decimals import tied_decimal_pin
+from tests.fixtures.c11_t4_cw_selection.profile_names import CW_PROFILE_TAGS
 from tests.fixtures.fitting_modes.historical_bytes import historical_analysis
 from tests.fixtures.project_categories.historical_bytes import check_project_spacing, prior_bytes
 from tests.fixtures.weight_fractions.single_phase_bytes import historical_single_fraction
@@ -132,28 +134,41 @@ def test_c11_t4_beam_mode_matrix_defaults_and_quoted_round_trip(tmp_path: Path) 
     experiment_text = (destination / 'experiments/wish_5_6.edi').read_text(encoding='utf-8')
     assert '_experiment_type.beam_mode "constant wavelength"\n' in experiment_text
 
-    source_lines = (CASES / 'cwl_valid.edi').read_text(encoding='utf-8').splitlines()
+    _assert_written_cw_profile(
+        (CASES / 'cwl_valid.edi').read_text(encoding='utf-8'),
+        experiment_text,
+        project.experiment.linked_structure.structure_id,
+    )
+
+
+def _assert_written_cw_profile(source_text, experiment_text, phase):
+    source_lines = source_text.splitlines()
     saved_lines = experiment_text.splitlines()
-    dictionary_tags = {
-        tag for tags in _manifest()['dictionary']['families'].values() for tag in tags
-    }
-    source_tag_lines = {
-        line.split(maxsplit=1)[0]: line
-        for line in source_lines
-        if line.startswith(tuple(dictionary_tags))
-    }
-    saved_tag_lines = {
-        line.split(maxsplit=1)[0]: line
-        for line in saved_lines
-        if line.startswith(tuple(dictionary_tags))
-    }
+    source_cells = [line.split(maxsplit=1) for line in source_lines if line.strip()]
+    saved_cells = [line.split(maxsplit=1) for line in saved_lines if line.strip()]
+    source_widths = [pair for pair in source_cells if pair[0] in CW_PROFILE_TAGS]
+    saved_widths = [pair for pair in saved_cells if pair[0] in CW_PROFILE_TAGS.values()]
+    assert len(source_widths) == len(CW_PROFILE_TAGS) and {tag for tag, _ in source_widths} == set(
+        CW_PROFILE_TAGS
+    ), 'The pinned CW source must provide all seven unique historical cells'
+    assert len(saved_widths) == len(CW_PROFILE_TAGS), 'The save must write seven unique bank cells'
     from tests.fixtures.report_units.iucr_reference import saved_record  # noqa: PLC0415
 
     expected = {
-        tag: saved_record(line.encode()).decode() for tag, line in source_tag_lines.items()
+        CW_PROFILE_TAGS[tag]: saved_record(f'{tag} {value}'.encode()).decode().split(maxsplit=1)[1]
+        for tag, value in source_widths
     }
-    assert saved_tag_lines == expected, (
-        'Selector round trip retains every tag and independently rounds saved numeric values'
+    moved = expected['_instrument_profile.broad_lorentz_y']
+    expected['_instrument_profile.broad_lorentz_y'] = '0'
+    assert dict(saved_widths) == expected, (
+        'The written bank has the exact mapped set and independently rounded instrument values'
+    )
+    block = gemmi.cif.read_string(experiment_text).sole_block()
+    assert list(block.find_values('_microstructure.structure_id')) == [phase], (
+        'The legacy TCH sample size must be written under the linked phase ID'
+    )
+    assert list(block.find_values('_microstructure.size_lorentz')) == [moved], (
+        'The moved TCH Y coefficient keeps its independently rounded value on that phase'
     )
 
 

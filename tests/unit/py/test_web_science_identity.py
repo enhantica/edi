@@ -178,6 +178,25 @@ def test_column_identity_is_semantic_but_old_tag_coordinates_are_unchanged():
     assert align(actual, frozen) == frozen, (
         'Required: column identity is semantic but old tag coordinates are unchanged.'
     )
+    blocks = {**BLOCKS, 'structures/other.edi': 'other', 'experiments/other.edi': 'other'}
+    phase_tags = ['_microstructure.structure_id', '_microstructure.size_lorentz']
+    frozen['structures/other.edi'] = [['_cell.length_a', '1.234(.01)']]
+    frozen['experiments/other.edi'] = [
+        ['_linked_structure.structure_id', '_linked_structure.scale', 'other', '2()'],
+        [*phase_tags, 'other', '2.125()'],
+    ]
+    frozen['experiments/bank.edi'].append([*phase_tags, 'sample', '2.125()'])
+    before = json.dumps(frozen)
+    assert bridge.align_to_frozen(frozen, frozen, actual_blocks=blocks, frozen_blocks=blocks) == (
+        frozen
+    ), 'Both current phase-width rows must align with their own bank and link'
+    damaged = copy.deepcopy(frozen)
+    damaged['experiments/bank.edi'][-1][-2] = 'other'
+    with pytest.raises(ValueError, match='not linked by its owning bank'):
+        bridge.align_to_frozen(damaged, frozen, actual_blocks=blocks, frozen_blocks=blocks)
+    assert json.dumps(frozen) == before, (
+        'A wrong-phase control must preserve the frozen coordinates'
+    )
 
 
 @pytest.mark.parametrize(
