@@ -135,9 +135,10 @@ Row {
             // A run or bank line ("Run 6 · p005") keeps its own dot after the number and no others.
             const dotted = row.numberPrefix === "";
             const dotWidth = dotted ? gap + advance("·") : 0;
-            const pieceWidth = piece => piece.chip !== undefined ? piece.fixed : piece.icon !== undefined ? EaStyle.Sizes.mediumIconPixelSize * 1.25 : advance(piece.text ?? "");
-            // Each piece with the line's spacing before it and, after the first, a dot.
-            const lineWidth = pieces => pieces.reduce((sum, piece, n) => sum + gap + pieceWidth(piece) + (n > 0 ? dotWidth : 0), 0);
+            // A Fit slot is one icon wide (IconLine); an icon's glyph a little wider.
+            const pieceWidth = piece => piece.fixed !== undefined ? piece.fixed : piece.slot === true ? EaStyle.Sizes.mediumIconPixelSize : piece.icon !== undefined ? EaStyle.Sizes.mediumIconPixelSize * 1.25 : advance(piece.text ?? "");
+            // The pieces with the line's spacing between them and, between two, a dot with its own spacing.
+            const lineWidth = pieces => pieces.reduce((sum, piece, n) => sum + pieceWidth(piece) + (n > 0 ? gap + dotWidth : 0), 0);
             // A name of parts ("d20 · file · Rwp 4.69 % · 497.379 K") is split into its parts: the name, then the file, which
             // is cut in the middle while shown, then the values. A value with no room is left out whole, the last one kept
             // longest, before the file is cut to fewer than ten characters, half a dozen at each end and the ellipsis (T10);
