@@ -10,9 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-08T00:36:33Z
+# measured_utc = 2026-12-08T04:09:23Z
 #
-# Recorded from: carried measurements from both merge parents
+# Recorded from: two focused test measurements; committed inventory retained
+# Collected tests: 287529; with a reported duration: 95812
 # Module-scoped fixture costs recorded: 247
 #
 # Breaches are decided PER TIER against the table
@@ -30,8 +31,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 287529
 # inventory_cpp = 23
-# inventory_measured = 198309
-# inventory_unmeasured = 89243
+# inventory_measured = 198310
+# inventory_unmeasured = 89242
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 97221
 
@@ -193389,7 +193390,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_constraint_warm_context.
 0.000	tests/integration/py/test_correlation_app_contract.py::test_each_coefficient_background_has_a_table_layout[chebyshev]
 0.000	tests/integration/py/test_correlation_app_contract.py::test_each_coefficient_background_has_a_table_layout[polynomial]
 0.720	tests/integration/py/test_correlation_app_contract.py::test_experiment_data_header_and_link_are_declared
-0.140	tests/integration/py/test_correlation_app_contract.py::test_save_asks_once_then_uses_the_existing_location
+0.590	tests/integration/py/test_correlation_app_contract.py::test_save_asks_once_then_uses_the_existing_location
 0.580	tests/integration/py/test_correlation_app_contract.py::test_workflow_pages_follow_structure_and_experiment_presence[analysisPageEnabled-True]
 0.670	tests/integration/py/test_correlation_app_contract.py::test_workflow_pages_follow_structure_and_experiment_presence[experimentPageEnabled-False]
 0.580	tests/integration/py/test_correlation_app_contract.py::test_workflow_pages_follow_structure_and_experiment_presence[reportPageEnabled-True]
@@ -276129,7 +276130,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_online_link_delivery.py::test
 UNMEASURED:failed-in-this-run	tests/system/py/test_online_link_delivery.py::test_cli_fits_the_same_fixture_members[python]
 0.440	tests/system/py/test_online_link_delivery.py::test_copied_scan_and_zip_remain_fittable_without_cache
 UNMEASURED:failed-in-this-run	tests/system/py/test_online_link_delivery.py::test_corrupted_warm_cache_cannot_supply_fit_inputs
-UNMEASURED:failed-in-this-run	tests/system/py/test_online_link_delivery.py::test_danmax_fit_reads_selected_signal_chunks_without_fetching_unselected_row
+0.450	tests/system/py/test_online_link_delivery.py::test_danmax_fit_reads_selected_signal_chunks_without_fetching_unselected_row
 UNMEASURED:failed-in-this-run	tests/system/py/test_online_link_delivery.py::test_danmax_fit_reports_numeric_pattern_order[forward]
 UNMEASURED:failed-in-this-run	tests/system/py/test_online_link_delivery.py::test_danmax_fit_reports_numeric_pattern_order[reverse]
 UNMEASURED:failed-in-this-run	tests/system/py/test_online_link_delivery.py::test_legacy_flat_collection_cache_is_migrated_without_an_online_fetch

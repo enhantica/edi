@@ -442,10 +442,10 @@ def test_danmax_fit_reads_selected_signal_chunks_without_fetching_unselected_row
 ):
     url, payloads, requests, faults, _ = host
     source = tmp_path / 'project'
-    scan_project(source, template=None)
-    name = 'danmax-series.h5'
-    path = f'/{name}'
-    body = gzip.decompress((FIXTURE / f'{name}.gz').read_bytes())
+    stem = 'danmax-series'
+    scan_project(source, template=None, pattern=f'{stem}_?')
+    path = f'/{stem}.h5'
+    body = gzip.decompress((FIXTURE / f'{stem}.h5.gz').read_bytes())
     table = block_table(body)
     payloads.update({path: body, f'{path}.blocks': table})
     faults[path] = 'ranges'
@@ -461,16 +461,17 @@ def test_danmax_fit_reads_selected_signal_chunks_without_fetching_unselected_row
     finished = []
     edi().Project.load(source).analysis.fit(
         on_file_complete=finished.append,
-        should_cancel=lambda: len(finished) >= 3,
         verbosity='off',
     )
-    assert len(finished) == 3, 'Three selected one-row signal chunks reach the sequential fit'
     data_headers = [header for request, header in requests if request == path]
     # The fixture writer places a real unselected chunk between the two needed blocks.
     assert data_headers == [
         f'bytes=0-{BLOCK_BYTES - 1}',
         f'bytes={2 * BLOCK_BYTES}-{len(body) - 1}',
     ], 'The fit fetches both needed blocks and leaves the block with the unselected row unread'
+    assert [point.file_name for point in finished] == [f'{stem}_{index}' for index in range(3)], (
+        'Only the three populated, single-digit points reach the sequential fit'
+    )
 
 
 def test_legacy_flat_collection_cache_is_migrated_without_an_online_fetch(
