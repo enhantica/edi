@@ -18,6 +18,7 @@
 #include <tuple>
 #include <vector>
 
+#include "crysta/cif_import.hpp"
 #include "edi/edit.hpp"
 #include "edi/io.hpp"
 #include "edi/project_import.hpp"
@@ -1412,4 +1413,332 @@ TEST_CASE("Raw authored CoSiO uses its own general positions without a separate 
         description.parent.child_transform_pp_abc = "a,b,c;0,0,0";
     });
     check_refusal(incompatible, {"occ"}, "not an operation of the parent");
+}
+
+namespace {
+
+std::string with_mode_list(std::string text, std::string_view selections) {
+    constexpr std::string_view key = "_edi_structure.mode_families ";
+    const auto item = text.find(key);
+    REQUIRE_MESSAGE(item != std::string::npos,
+                    "The saved structure contains its explicit mode list");
+    const auto value = item + key.size();
+    text.replace(value, text.find('\n', value) - value, selections);
+    return text;
+}
+
+std::array<double, 2> site_occupancies(const edi::Structure& structure) {
+    return {structure.atom_sites[0]->occupancy.value.get(),
+            structure.atom_sites[1]->occupancy.value.get()};
+}
+
+}  // namespace
+
+TEST_CASE("Text and selected files resume the signed occupancy reference") {
+    const Scratch scratch;
+    auto project = parent_record_project(scratch);
+    auto& child = project.structure();
+    set_families(child, {"occ", "strain"});
+    constexpr double signed_occupancy = -0.02350;
+    constexpr double step = 0.008;
+    constexpr auto id = "occupancy.1";
+    amplitude(child, id).value = signed_occupancy;
+    auto& sibling = amplitude(child, "strain.1");
+    sibling.start_value = 0.001;
+    sibling.start_uncertainty = 0.0002;
+    const auto sibling_start = starts(sibling);
+    project.calculate();
+    const auto expected = site_occupancies(child);
+    amplitude(child, id).value = signed_occupancy + step;
+    project.calculate();
+    const auto displaced = site_occupancies(child);
+    CHECK_MESSAGE(displaced != expected,
+                  "The independent signed occupancy step moves a physical target");
+    amplitude(child, id).value = signed_occupancy;
+    project.calculate();
+    const auto text = [](const edi::Project& model) {
+        return edi::block_edi_text(model, edi::BlockKind::STRUCTURE, cubic_child);
+    };
+    const auto file = edi::entity_path("", "structure", cubic_child);
+    const auto witness = [&](edi::Project& resumed) {
+        check_selection(resumed.structure(), {"occ", "strain"});
+        auto& coefficient = amplitude(resumed.structure(), id);
+        CHECK_MESSAGE(std::abs(coefficient.value.get() - signed_occupancy) < 1e-10,
+                      "The unchanged reference resumes its original signed coefficient");
+        CHECK_MESSAGE(starts(amplitude(resumed.structure(), "strain.1")) == sibling_start,
+                      "Changing occupancy preserves the active strain fit start and s.u.");
+        coefficient.value = signed_occupancy + step;
+        resumed.calculate();
+        const auto actual = site_occupancies(resumed.structure());
+        for (std::size_t row = 0; row < actual.size(); ++row) {
+            CHECK_MESSAGE(std::abs(actual[row] - displaced[row]) < 1e-8,
+                          "The same signed step retains its response on each authored site");
+        }
+    };
+
+    auto text_off =
+        edi::project_with_file_text(project, file, with_mode_list(text(project), "strain"));
+    check_selection(text_off.structure(), {"strain"});
+    auto live_on = text_off;
+    set_families(live_on.structure(), {"occ", "strain"});
+    witness(live_on);
+
+    auto suspended = project;
+    set_families(suspended.structure(), {"strain"});
+    const auto dormant = text(suspended);
+    REQUIRE_MESSAGE(dormant.find("_edi_structure.mode_reference") != std::string::npos,
+                    "The live off transition writes the suspended reference into Text");
+    std::vector<std::string> warnings;
+    const auto warn = [&](const std::string& message) { warnings.push_back(message); };
+    auto text_on = edi::project_with_file_text(
+        suspended, file, with_mode_list(dormant, "'occ strain'"), edi::WarningSink{warn});
+    CHECK_MESSAGE(std::ranges::none_of(warnings,
+                                       [](const auto& message) {
+                                           return message.find("mode_reference") !=
+                                                  std::string::npos;
+                                       }),
+                  "Text admits the dormant reference consumed by an accepted transition");
+    witness(text_on);
+
+    auto altered_text = suspended;
+    auto& target = altered_text.structure().atom_sites.front()->occupancy;
+    target.value = target.value.get() - 0.017;
+    std::vector<std::string> changed_modes;
+    auto text_rebased = edi::project_with_file_text(
+        suspended, file, with_mode_list(text(altered_text), "'occ strain'"), edi::WarningSink{},
+        &changed_modes);
+    CHECK_MESSAGE(std::abs(amplitude(text_rebased.structure(), id).value.get()) < 1e-10,
+                  "Text selection with an edited physical reference rebases occupancy at zero");
+    CHECK_MESSAGE((changed_modes == std::vector<std::string>{"occupancy"} ||
+                   changed_modes == std::vector<std::string>{"occ"}),
+                  "The Text rebase diagnostic names only the changed occupancy family");
+    CHECK_MESSAGE(starts(amplitude(text_rebased.structure(), "strain.1")) == sibling_start,
+                  "Rebasing occupancy through Text preserves the unrelated strain fit start");
+
+    for (const bool changed : {false, true}) {
+        CAPTURE(changed);
+        auto inactive = suspended;
+        if (changed) {
+            auto& target = inactive.structure().atom_sites.front()->occupancy;
+            target.value = target.value.get() - 0.017;
+        }
+        const auto authored = site_occupancies(inactive.structure());
+        const auto selected = with_mode_list(text(inactive), "'occ strain'");
+        const auto path = scratch.root / (changed ? "selected-edited" : "selected-retained");
+        edi::save_project(inactive, path.string());
+        std::ofstream(path / file) << selected;
+        auto reopened = edi::load_project(path.string());
+        if (changed) {
+            CHECK_MESSAGE(std::abs(amplitude(reopened.structure(), id).value.get()) < 1e-10,
+                          "Native reopen rebases an edited physical reference at zero");
+            const auto actual = site_occupancies(reopened.structure());
+            for (std::size_t row = 0; row < actual.size(); ++row) {
+                CHECK_MESSAGE(
+                    std::abs(actual[row] - authored[row]) < print_half_step,
+                    "Native reopen installs the edited occupancies without stale coefficients");
+            }
+        } else {
+            witness(reopened);
+        }
+        std::vector<std::string> raw_notes;
+        const auto imported = crysta::cif_to_edi(selected, crysta::DocumentKind::Structure,
+                                                 "selected.cif", &raw_notes);
+        const auto raw = scratch.root / "converted.edi";
+        std::ofstream(raw) << imported;
+        auto loaded = edi::load_structure_file(raw.string());
+        CHECK_MESSAGE(std::abs(amplitude(loaded, id).value.get() -
+                               (changed ? 0.0 : signed_occupancy)) < 1e-10,
+                      "The raw CIF conversion chooses the same signed restore or zero rebase as "
+                      "native loading");
+    }
+}
+
+TEST_CASE("Magnetic inverse preserves exact signed values and optional amplitude uncertainties") {
+    const Scratch scratch;
+    constexpr std::array coefficients{-1.234567890123, 0.210012345678, -0.110098765432};
+    const std::array<std::optional<double>, 3> uncertainties{std::nullopt, 0.0, 0.000001234567};
+    constexpr std::array ids{"magnetic.1", "magnetic.2", "magnetic.3"};
+    for (const bool persisted : {false, true}) {
+        CAPTURE(persisted);
+        auto project = measured_child(scratch, magnetic_capture);
+        auto& original = project.structure();
+        select_family(original, "strain", true);
+        for (std::size_t index = 0; index < ids.size(); ++index) {
+            auto& row = amplitude(original, ids[index]);
+            row.value = coefficients[index];
+        }
+        project.calculate();
+        for (std::size_t index = 0; index < ids.size(); ++index) {
+            auto& row = amplitude(original, ids[index]);
+            row.free = index != 1;
+            row.uncertainty = uncertainties[index];
+        }
+        const auto reference_moments = moment_components(original);
+        constexpr double magnetic_step = 0.02;
+        amplitude(original, ids[1]).value = coefficients[1] + magnetic_step;
+        project.calculate();
+        const auto perturbed = moment_components(original);
+        CHECK_MESSAGE(perturbed != reference_moments,
+                      "The chosen signed step moves a physical moment");
+        amplitude(original, ids[1]).value = coefficients[1];
+        project.calculate();
+        auto& sibling = amplitude(original, "strain.1");
+        sibling.start_value = 0.001;
+        sibling.start_uncertainty = 0.0002;
+        const auto sibling_start = starts(sibling);
+        auto check_resumed = [&](edi::Project& holder) {
+            auto& resumed = holder.structure();
+            select_family(resumed, "magnetic", true);
+            CHECK_MESSAGE(starts(amplitude(resumed, "strain.1")) == sibling_start,
+                          "Magnetic suspension preserves the unrelated strain fit start and s.u.");
+            for (std::size_t index = 0; index < ids.size(); ++index) {
+                CAPTURE(index);
+                const auto& row = amplitude(resumed, ids[index]);
+                CHECK_MESSAGE(
+                    std::abs(row.value.get() - coefficients[index]) < 1e-12,
+                    "Dormant magnetic storage preserves sign and digits beyond the fifth decimal");
+                const auto reported = row.uncertainty.get();
+                CHECK_MESSAGE(
+                    reported.has_value() == uncertainties[index].has_value(),
+                    "Suspension preserves presence separately from the written zero s.u.");
+                if (uncertainties[index] && reported) {
+                    CHECK_MESSAGE(
+                        std::abs(*reported - *uncertainties[index]) < 1e-12,
+                        "Explicit zero and positive sub-print-scale s.u. retain their values");
+                }
+                CHECK_MESSAGE(row.free.get() == (index != 1),
+                              "Dormant magnetic storage retains Free");
+            }
+            amplitude(resumed, ids[1]).value = coefficients[1] + magnetic_step;
+            holder.calculate();
+            for (const auto& [label, moment] : moment_components(resumed)) {
+                const auto expected = perturbed.at(label);
+                for (std::size_t axis = 0; axis < moment.size(); ++axis) {
+                    CHECK_MESSAGE(std::abs(moment[axis] - expected[axis]) < 1e-10,
+                                  "The restored exact signed amplitudes reproduce the same "
+                                  "component response");
+                }
+            }
+        };
+        select_family(original, "magnetic", false);
+        if (persisted) {
+            const auto directory = scratch.root / "held-magnetic";
+            edi::save_project(project, directory.string());
+            auto reopened = edi::load_project(directory.string());
+            check_resumed(reopened);
+        } else {
+            check_resumed(project);
+        }
+    }
+}
+
+TEST_CASE("Native Edi diagnoses component standard uncertainty on a spherical row") {
+    const Scratch scratch;
+    const auto captured =
+        read(fixtures / "symmetry_mode_fitting/crysta-spherical-fit/structures/cosio.edi");
+    constexpr std::string_view anchor = "_atom_site_moment.spherical_azimuthal\n";
+    const auto end = captured.find(anchor);
+    REQUIRE_MESSAGE(end != std::string::npos,
+                    "The spherical reference has an independent spherical input loop");
+    const auto row = end + anchor.size();
+    const auto row_end = captured.find('\n', row);
+    const auto file = scratch.root / "spherical.edi";
+    for (const char axis : std::string_view{"xyz"}) {
+        CAPTURE(std::string(1, axis));
+        for (const auto* token : {".", "?", "0", "0.016"}) {
+            CAPTURE(std::string(token));
+            auto text = captured;
+            text.insert(row_end, " " + std::string(token));
+            text.insert(
+                row, "_atom_site_moment.crystalaxis_" + std::string(1, axis) + "_uncertainty\n");
+            std::ofstream(file) << text;
+            if (token[0] == '.' || token[0] == '?') {
+                const auto allowed = edi::load_structure_file(file.string());
+                CHECK_MESSAGE(allowed.atom_site_moment.front()->spherical_form.get(),
+                              "A marker keeps the valid spherical input representation");
+            } else {
+                std::string refusal;
+                try {
+                    (void)edi::load_structure_file(file.string());
+                } catch (const std::exception& error) {
+                    refusal = error.what();
+                }
+                CHECK_MESSAGE(refusal.find("uncertainty") != std::string::npos,
+                              "An explicit component s.u. with spherical inputs is diagnosed");
+            }
+        }
+    }
+}
+
+TEST_CASE("Selected magnetic files distinguish unchanged and edited dormant references") {
+    const Scratch scratch;
+    auto input = measured_child(scratch, magnetic_capture);
+    auto& current = input.structure();
+    constexpr auto label = "Co1_1";
+    constexpr auto id = "magnetic.2";
+    constexpr double original_coefficient = -1.5;
+    amplitude(current, id).value = original_coefficient;
+    input.calculate();
+    select_family(current, "magnetic", false);
+    for (const bool changed : {false, true}) {
+        CAPTURE(changed);
+        auto inactive = input;
+        auto& structure = inactive.structure();
+        if (changed) {
+            const auto row = std::ranges::find_if(
+                structure.atom_site_moment,
+                [](const auto& moment) { return moment->id.value() == label; });
+            REQUIRE_MESSAGE(row != structure.atom_site_moment.end(),
+                            "The published CoSiO basis names the Co1 site");
+            (*row)->crystalaxis_y.value = (*row)->crystalaxis_y.value.get() + 0.04;
+        }
+        const double expected_moment = moment_components(structure).at(label)[1];
+        auto live_control = inactive;
+        set_families(live_control.structure(), {"mag"});
+        const double expected_coefficient = amplitude(live_control.structure(), id).value.get();
+        // Four equivalent Co1 rows carry the same half-amplitude ordinate.
+        CHECK_MESSAGE(
+            std::abs(std::abs(expected_coefficient) - 2 * std::abs(expected_moment)) < 1e-8,
+            "The live control observes the published four-row normalization");
+        if (!changed) {
+            CHECK_MESSAGE(std::abs(expected_coefficient - original_coefficient) < 1e-10,
+                          "The unchanged live reference restores its original signed coefficient");
+        }
+        const auto phase = structure.name.value();
+        const auto selected =
+            with_mode_list(edi::block_edi_text(inactive, edi::BlockKind::STRUCTURE, phase), "mag");
+        const auto witness = [&](const edi::Structure& restored) {
+            check_selection(restored, {"mag"});
+            // Four equivalent Co1 rows carry the same half-amplitude ordinate.
+            CHECK_MESSAGE(
+                std::abs(moment_components(restored).at(label)[1] - expected_moment) < 1e-8,
+                "A selected file uses the authored component of its own reference");
+            const auto row = std::ranges::find_if(
+                restored.mode_amplitudes, [](const auto& mode) { return mode->id.value() == id; });
+            REQUIRE_MESSAGE(row != restored.mode_amplitudes.end(),
+                            "The active magnetic basis has the first Co1 y column");
+            CHECK_MESSAGE(
+                std::abs((*row)->value.value.get() - 2 * expected_moment) < 1e-8,
+                "The signed Co1 coefficient follows its independent four-row normalization");
+        };
+        CHECK_NOTHROW_MESSAGE(
+            ([&] {
+                const auto destination = scratch.root / (changed ? "mag-edited" : "mag-unchanged");
+                edi::save_project(inactive, destination.string());
+                std::ofstream(destination / edi::entity_path("", "structure", phase)) << selected;
+                witness(edi::load_project(destination.string()).structure());
+            })(),
+            "Native selected-file activation handles both matching and changed magnetic "
+            "references");
+        CHECK_NOTHROW_MESSAGE(
+            ([&] {
+                std::vector<std::string> notes;
+                const auto translated = crysta::cif_to_edi(
+                    selected, crysta::DocumentKind::Structure, "selected-magnetic.cif", &notes);
+                const auto output = scratch.root / "raw-magnetic.edi";
+                std::ofstream(output) << translated;
+                witness(edi::load_structure_file(output.string()));
+            })(),
+            "Raw CIF activation handles the old basis before comparing either magnetic reference");
+    }
 }

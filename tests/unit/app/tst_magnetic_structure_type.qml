@@ -317,7 +317,8 @@ TestCase {
     }
 
     function modeRows() {
-        return Probe.rows(Session.project.parameters).filter(row => /^iso_(magnetic|displacive|occupancy|strain)mode$/.test(row.category));
+        const owner = Session.project.currentStructure.name;
+        return Probe.rows(Session.project.parameters).filter(row => row.blockKind === "structure" && row.blockName === owner && /^iso_(magnetic|displacive|occupancy|strain)mode$/.test(row.category));
     }
 
     function structureModeGroup(category) {
@@ -559,13 +560,16 @@ TestCase {
         openInput("crystal");
         Ui.click(test, Probe, app, "structures.create");
         const created = Session.project.currentStructure;
+        const index = Probe.rows(created.atomSites).length;
         created.atomSites.append();
-        const sites = Probe.rows(created.atomSites);
-        verify(sites.length > 0, "The created crystal has an authored atom site");
-        sites[0].fractX.value = .173;
-        sites[0].fractY.value = .311;
-        sites[0].fractZ.value = .427;
-        compare(sites[0].fractX.value, .173, "Create accepts a general-position coordinate");
+        compare(Probe.rows(created.atomSites).length, index + 1, "Create appends one general-position site after the fixed seed");
+        const site = () => Probe.rows(Session.project.currentStructure.atomSites)[index];
+        site().fractX.value = .173;
+        tryCompare(site().fractX, "value", .173, 2000, "The appended site accepts the authored x coordinate");
+        site().fractY.value = .311;
+        tryCompare(site().fractY, "value", .311, 2000, "The appended site accepts the authored y coordinate");
+        site().fractZ.value = .427;
+        tryCompare(site().fractZ, "value", .427, 2000, "The appended site accepts the authored z coordinate");
         const phase = created.name;
         const tokens = ["displ", "occ", "strain"];
         applyFamilies(tokens);
@@ -577,13 +581,13 @@ TestCase {
         selectStructure(phase);
         checkFamilyTables([]);
         applyFamilies(tokens);
-        const site = Probe.rows(Session.project.currentStructure.atomSites)[0];
-        fuzzyCompare(site.fractX.value, .173, 1e-8, "Reactivation preserves the authored general position");
+        for (const [axis, expected] of [["X", .173], ["Y", .311], ["Z", .427]])
+            fuzzyCompare(site()["fract" + axis].value, expected, 1e-8, "Reactivation preserves every authored coordinate on the appended site");
     }
 
     function test_t_structure_text_admits_saved_family_metadata() {
-        openInput("mixed");
-        selectStructure(mixedChild);
+        openInput("parent-record");
+        applyFamilies(["displ", "occ", "strain"]);
         const structure = Session.project.currentStructure;
         const item = /^(_edi_structure\.mode_families)[ \t]+.*$/mi;
         let edited = structure.text.text;
@@ -603,5 +607,41 @@ TestCase {
         checkFamilyTables(["occ"]);
         const unexpected = Session.project.currentStructure.text.text + "\n_unknown_category.value 17\n";
         verify(Session.project.applyText(retained.text.file, unexpected) !== "", "Admitting the family item leaves ordinary unknown-category refusal in force");
+
+        Session.closeProject();
+        openInput("mixed");
+        selectStructure(mixedChild);
+        const archival = Session.project.currentStructure;
+        const original = archival.text.text;
+        const refused = Session.project.applyText(archival.text.file, original.replace(item, "$1 occ"));
+        verify(/occupancy.*outside.*admissible range/i.test(refused), "The archival CoSiO occupancies still trigger the ordinary warning and refusal");
+        compare(Session.project.currentStructure.text.text, original, "Refused Text leaves the archival structure and family metadata intact");
+    }
+
+    function test_u_text_family_inverse_retains_signed_amplitude() {
+        openInput("parent-record");
+        applyFamilies(["occ", "strain"]);
+        const item = /^(_edi_structure\.mode_families)[ \t]+.*$/mi;
+        const occurrence = () => modeRows().find(row => row.path.endsWith("iso_occupancymode[1].value"));
+        const signed = -.0235;
+        verify(occurrence(), "The independent parent supplies the named occupancy coefficient");
+        occurrence().parameter.value = signed;
+        tryCompare(occurrence().parameter, "value", signed, 2000, "The active occupancy coefficient accepts the signed edit");
+        const edited = Session.project.currentStructure.text;
+        compare(Session.project.applyText(edited.file, edited.text.replace(item, "$1 strain")), "", "Text suspends only occupancy on the unchanged authored reference");
+        checkFamilyTables(["strain"]);
+        applyFamilies(["occ", "strain"]);
+        fuzzyCompare(occurrence().parameter.value, signed, 1e-10, "The live selector resumes the signed coefficient after Text suspension");
+
+        applyFamilies(["strain"]);
+        const held = Session.project.currentStructure.text;
+        verify(held.text.includes("_edi_structure.mode_reference"), "The suspended file carries its authored reference signature");
+        const before = modeState();
+        compare(Session.project.applyText(held.file, held.text.replace(item, "$1 'occ strain'")), "", "Text resumes occupancy while consuming the held reference without an unread warning");
+        checkFamilyTables(["occ", "strain"]);
+        fuzzyCompare(occurrence().parameter.value, signed, 1e-10, "Text resumes the same signed coefficient on the unchanged reference");
+        Session.project.undo();
+        checkFamilyTables(["strain"]);
+        compare(modeState(), before, "One Edit Undo restores the suspended state, basis and sibling");
     }
 }
