@@ -13547,13 +13547,20 @@ struct AssistantViewModel::State {
                 add({Kind::Navigate,QString("experiments.loadData.%1").arg(individual_member_index(run))});
                 add({Kind::Navigate,"experiments.load.dataFile"});
             }
-            else if(name=="create_experiment")add({Kind::Navigate,"experiments.create"});
+            else if(name=="create_experiment") {
+                // Create experiment opens its dialog; the experiment is made by the dialog's Create.
+                add({Kind::Navigate,"experiments.create"});
+                add({Kind::Navigate,"experiments.createDialog.create"});
+            }
             else {
                 const auto axis=args.value("axis").toString(),token=args.value("token").toString();
                 auto* options=axis=="sampleForm"?run->operation_view->sampleFormOptions():axis=="beamMode"?run->operation_view->beamModeOptions():run->operation_view->radiationProbeOptions();
                 const int option=options->indexOf(token);
                 if(option<0)throw ActionRefusal("unsupported_type","token");
-                add({Kind::Choose,"experimentType."+axis,{},option});
+                // An experiment's type is changed in the dialog its Type cell opens.
+                add({Kind::Navigate,QString("experiments.type.%1").arg(individual_member_index(run))});
+                add({Kind::Choose,"experiments.typeDialog.type."+axis,{},option});
+                add({Kind::Navigate,"experiments.typeDialog.ok"});
             }
             if(!create_widget_current(run))throw ActionRefusal("operation_superseded","project");
             widget_showing(true);if(create_widget_current(run))create_widget_next(run);
@@ -14315,7 +14322,10 @@ struct AssistantViewModel::State {
             if(!individual_member_current(run))return false;
             if(step.target.startsWith("structures.row.") && target->property("structure").value<QObject*>()!=run->structure_view)return false;
             if(step.target.startsWith("experiments.row.") && target->property("experiment").value<QObject*>()!=run->operation_view)return false;
-            if(step.target.startsWith("experimentType.") && run->project->currentExperiment()!=run->operation_view)return false;
+            if(step.target.startsWith("experiments.typeDialog.type.")) {
+                auto* group=create_widget_named(run,"experiments.typeDialog.type");
+                if(!group || group->property("experiment").value<QObject*>()!=run->operation_view)return false;
+            }
         }
         if(step.target=="project.create" || step.target=="createProject.accept") {
             if(!target->property("pressed").toBool())return false;
@@ -14331,10 +14341,10 @@ struct AssistantViewModel::State {
             action=create_text_action(experiment,step);
             if (!action) return false;
         }
-        else if (step.target == "experiments.create") action = Action{Action::Kind::ExperimentAppend};
-        else if (step.target == "experimentType.sampleForm") action = Action{Action::Kind::ExperimentType, experiment, "sampleForm", run->arguments.value("token").toString()};
-        else if (step.target == "experimentType.beamMode") action = Action{Action::Kind::ExperimentType, experiment, "beamMode", run->individual_tool.isEmpty()?QStringLiteral("constant wavelength"):run->arguments.value("token").toString()};
-        else if (step.target == "experimentType.radiationProbe") action = Action{Action::Kind::ExperimentType, experiment, "radiationProbe", run->individual_tool.isEmpty()?QStringLiteral("neutron"):run->arguments.value("token").toString()};
+        else if (step.target == "experiments.createDialog.create") action = Action{Action::Kind::ExperimentAppend};
+        else if (step.target == "experiments.typeDialog.type.sampleForm") action = Action{Action::Kind::ExperimentType, experiment, "sampleForm", run->arguments.value("token").toString()};
+        else if (step.target == "experiments.typeDialog.type.beamMode") action = Action{Action::Kind::ExperimentType, experiment, "beamMode", run->individual_tool.isEmpty()?QStringLiteral("constant wavelength"):run->arguments.value("token").toString()};
+        else if (step.target == "experiments.typeDialog.type.radiationProbe") action = Action{Action::Kind::ExperimentType, experiment, "radiationProbe", run->individual_tool.isEmpty()?QStringLiteral("neutron"):run->arguments.value("token").toString()};
         else if (step.target == "peak.type") action = Action{Action::Kind::PeakProfile, experiment, {}, step.text};
         else if (step.target == "excludedRegions.append") action = Action{Action::Kind::ExclusionAppend, experiment};
         if (action) {
@@ -14451,8 +14461,8 @@ struct AssistantViewModel::State {
             }
         }
         if ((step.target.startsWith("appBar.tab.") || side_step(step)) && target->property("checked").toBool()) { create_widget_advance(run); return; }
-        if (!run->individual_tool.isEmpty() && step.target.startsWith("experimentType.")) {
-            auto* group=create_widget_named(run,"experimentType");
+        if (!run->individual_tool.isEmpty() && step.target.startsWith("experiments.typeDialog.type.")) {
+            auto* group=create_widget_named(run,"experiments.typeDialog.type");
             if(!group || group->property("project").value<ProjectViewModel*>()!=run->project ||
                 group->property("experiment").value<QObject*>()!=run->operation_view || !individual_member_current(run))
                 throw ActionRefusal("target_unavailable","experiment");
@@ -14699,8 +14709,10 @@ struct AssistantViewModel::State {
                     }
                 }
             }
-            add(Kind::Navigate,"experiments.create");
-            add(Kind::Choose,"experimentType.beamMode");add(Kind::Choose,"experimentType.radiationProbe");
+            add(Kind::Navigate,"experiments.create");add(Kind::Navigate,"experiments.createDialog.create");
+            add(Kind::Navigate,"experiments.type.0");
+            add(Kind::Choose,"experiments.typeDialog.type.beamMode");add(Kind::Choose,"experiments.typeDialog.type.radiationProbe");
+            add(Kind::Navigate,"experiments.typeDialog.ok");
             add(Kind::Navigate,"experiments.loadData.0");add(Kind::Navigate,"experiments.load.dataFile");add(Kind::Text,"experiments.name.0",QString::fromStdString(experiment.name.value()));
             for(const auto tier:{CategoryListModel::Basic,CategoryListModel::Extras})for(const auto* category:experiment_order) {
                 if(category_presentation(QString::fromStdString(category->id)).tier!=tier)continue;

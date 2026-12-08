@@ -2783,6 +2783,8 @@ private slots:
         QVERIFY(dataFile);
         QCOMPARE(dataFile->property("text").toString(), QString("From file…"));
         QVERIFY2(click("experiments.create"), qPrintable(diagnostic));
+        QTRY_VERIFY(findItem("experiments.createDialog.create"));
+        QVERIFY2(click("experiments.createDialog.create"), qPrintable(diagnostic));
         QTRY_VERIFY(project.currentExperiment());
         auto* group = root->findChild<QQuickItem*>("group.experiments");
         QVERIFY(group);
