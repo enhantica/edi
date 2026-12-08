@@ -31,19 +31,6 @@ Column {
 
     spacing: AppSizes.groupContentSpacing
 
-    // The rows whose Iso/eq value shows a badge (constrained or shared), by row, and the room the widest badge takes:
-    // the column grows by it, so the value keeps its size and every digit.
-    property var isoBadges: ({})
-    readonly property real isoBadgeSpace: Math.max(0, ...Object.values(isoBadges))
-    function setIsoBadge(index: int, space: real): void {
-        const badges = Object.assign({}, isoBadges);
-        if (space > 0)
-            badges[index] = space;
-        else
-            delete badges[index];
-        isoBadges = badges;
-    }
-
     component DisplacementCell: ParameterCell {
         significantDigits: 5
         fitDigits: true
@@ -72,7 +59,7 @@ Column {
             font.pixelSize: EaStyle.Sizes.fontPixelSize
         }
         columnTexts: ["", "label"]
-        columnKinds: ["index", "name", typeWidth, group.isoBadgeSpace > 0 ? isoWidth + group.isoBadgeSpace : "displacement", "displacement", "displacement", "displacement", "displacement", "displacement", "displacement"]
+        columnKinds: ["index", "name", typeWidth, "displacement", "displacement", "displacement", "displacement", "displacement", "displacement", "displacement"]
 
         header: EaComponents.ListViewHeader {
             EaComponents.ListViewLabel {
@@ -167,12 +154,8 @@ Column {
             }
             // Beta has no Iso/eq value. Convert to Biso or Uiso to read an isotropic value.
             DisplacementCell {
-                id: isoCell
                 objectName: `atomSiteAdp.iso.${row.index}`
                 item: row.adpType === "beta" ? null : row.adpIso
-                onBadgeSpaceChanged: group.setIsoBadge(row.index, isoCell.badgeSpace)
-                Component.onCompleted: group.setIsoBadge(row.index, isoCell.badgeSpace)
-                Component.onDestruction: group.setIsoBadge(row.index, 0)
                 readOnly: row.anisotropic
                 enabled: !row.anisotropic && refinable
                 ToolTip.text: item ? (row.anisotropic ? qsTr("Equivalent isotropic displacement %1, %2 (%3)") : qsTr("Isotropic displacement %1, %2 (%3)")).arg(item.shortName).arg(item.displayUnits).arg("_atom_site.adp_iso") : ""

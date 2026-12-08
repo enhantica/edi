@@ -44,14 +44,12 @@ EaElements.ParamTextField {
     // ADR-0116; the owner, 2026-12-08).
     color: warned ? EaStyle.Colors.red : item && item.fitGroup === 3 ? EaStyle.Colors.themeForegroundMinor : item && item.shared ? AppColors.shared : !enabled || readOnly ? EaStyle.Colors.themeForegroundMinor : item && item.free && canFit ? EaStyle.Colors.green : EaStyle.Colors.themeForeground
 
-    // The badge before a constrained or shared value, inside the box (ValueBadge places it and says what room it needs).
-    leftPadding: padding + valueBadge.reserve
+    // The badge after a constrained or shared value, inside the box before the unit (ValueBadge places it).
+    badgeSpace: valueBadge.space
     ValueBadge {
         id: valueBadge
         item: field.item
         host: field
-        alignment: Text.AlignRight
-        textWidth: field.contentWidth
     }
 
     enabled: refinable

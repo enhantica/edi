@@ -48,14 +48,15 @@ T.Slider {
             selfExplanatory: control.toolTipSelfExplanatory
             // The value is data, shown whatever the tooltip level; the reason is help, which follows it.
             data: !reason
-            leftPadding: EaStyle.Sizes.fontPixelSize + valueBadge.space
+            // The badge after the value (ValueBadge).
+            rightPadding: EaStyle.Sizes.fontPixelSize + valueBadge.space
             textColor: !valueBadge.shown ? EaStyle.Colors.themeForeground : valueBadge.constrained ? EaStyle.Colors.themeForegroundMinor : AppColors.shared
 
             ValueBadge {
                 id: valueBadge
                 parent: toolTip.background
                 item: toolTip.reason ? null : control.badgeItem
-                x: EaStyle.Sizes.fontPixelSize
+                x: toolTip.width - toolTip.rightPadding + valueBadge.gap
                 y: Math.round(toolTip.topPadding + (toolTip.availableHeight - height) / 2)
             }
         }

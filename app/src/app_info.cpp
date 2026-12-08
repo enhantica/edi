@@ -7678,6 +7678,7 @@ void ApplicationInfo::tableCombineWidths() const {
         panelUsageContextWrite(f, "kindHeadings", titled); if (!editorLife(f, life)) return;
         QHash<QString, double> widest;
         QHash<int, QString> kindOf;
+        const double badgeSpace = assistantContextField(f, "AppSizes", "valueBadgeSpace").toNumber();
         for (int index = 0; index < count && index < kindCount; ++index) {
             const QString kind = textIndex(f, kinds, QJSValue(index)).toString();
             const bool unit = kind == QLatin1String("unit");
@@ -7688,7 +7689,9 @@ void ApplicationInfo::tableCombineWidths() const {
             // widest, left-aligned with a full margin on both sides.
             const QString kindSample = kind == QLatin1String("number") ? QStringLiteral("-00000.00") : tableTypeSample(kind);
             const double sample = projectInvoke(f, "metrics", "advanceWidth", {QJSValue(kindSample)}).toNumber();
-            const double width = std::max(index < headings.size() ? headings[index] : 0.0, std::ceil(sample) + 2 * margin - (unit ? 0 : 1));
+            // A parameter's value holds the badge after it besides (ValueBadge; the owner, 2026-12-08).
+            const double badge = kind == QLatin1String("value") || kind == QLatin1String("displacement") ? badgeSpace : 0.0;
+            const double width = std::max(index < headings.size() ? headings[index] : 0.0, std::ceil(sample) + 2 * margin - (unit ? 0 : 1) + badge);
             kindOf.insert(index, kind);
             widest[kind] = std::max(widest.value(kind), width);
         }

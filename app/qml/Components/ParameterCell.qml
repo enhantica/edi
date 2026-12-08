@@ -64,9 +64,9 @@ EaComponents.ListViewParameter {
     // (a beta component's small values). Measured at the full size, in the cell's family and weight; only a fitDigits
     // cell measures for this, as every value change runs these bindings again in every cell.
     property bool fitDigits: false
-    // Without the badge's space, so a badged value keeps the size of every other value.
-    readonly property real room: width - padding - rightPadding
-    // The room the value's badge takes before it, 0 without one: a table can widen the column by it.
+    // After the badge's space: the columns hold the badge besides the value.
+    readonly property real room: width - leftPadding - rightPadding
+    // The room the value's badge takes after it, 0 without one: a table can widen the column by it.
     readonly property real badgeSpace: valueBadge.space
     // The value as its rule writes it, and as the cell shows it: in scientific notation when that text would not fit
     // (NumberText.fitted; the owner, 2026-10-22), unless the cell makes its text smaller instead (fitDigits).
@@ -115,7 +115,7 @@ EaComponents.ListViewParameter {
     // The value as written, at the full size, and its padding: the column fits its content, never the field's
     // background (the owner, 2026-11-23). A width that followed a shortened text would change the room it is
     // shortened for. The badge's room is its fixed space, not the reserve, which follows the cell's own width.
-    implicitWidth: Math.ceil(Math.max(NumberText.renderedWidth(valueText, fullMetrics), NumberText.renderedWidth(narrowText, fullMetrics))) + padding + valueBadge.space + rightPadding
+    implicitWidth: Math.ceil(Math.max(NumberText.renderedWidth(valueText, fullMetrics), NumberText.renderedWidth(narrowText, fullMetrics))) + 2 * padding + valueBadge.space
     font.pixelSize: activeFocus ? EaStyle.Sizes.fontPixelSize : scaledPixelSize > 1 && scaledPixelSize < EaStyle.Sizes.fontPixelSize && NumberText.renderedWidth(fullText, scaledMetrics) > room ? scaledPixelSize - 1 : scaledPixelSize
     readonly property bool overflows: contentWidth > width - leftPadding - rightPadding
     horizontalAlignment: overflows ? Text.AlignLeft : columnAlignment
@@ -139,14 +139,12 @@ EaComponents.ListViewParameter {
     // ADR-0116; the owner, 2026-12-08).
     color: warned ? EaStyle.Colors.red : item && item.fitGroup === 3 ? EaStyle.Colors.themeForegroundMinor : item && item.shared ? AppColors.shared : !enabled || readOnly ? EaStyle.Colors.themeForegroundMinor : item && item.free && canFit ? EaStyle.Colors.green : EaStyle.Colors.themeForeground
 
-    // The badge before a constrained or shared value (ValueBadge places it and says what room it needs).
-    leftPadding: padding + valueBadge.reserve
+    // The badge after a constrained or shared value (ValueBadge places it and says what room it needs).
+    rightPadding: padding + valueBadge.space
     ValueBadge {
         id: valueBadge
         item: cell.item
         host: cell
-        alignment: cell.columnAlignment
-        textWidth: NumberText.renderedWidth(cell.fullText, cell.fullMetrics)
     }
 
     // The menu opens under the cell, where the tooltips would cover it.
