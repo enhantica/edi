@@ -1290,12 +1290,17 @@ Co1 Co a .13 .23 .31 1 .17 Biso
     function indexedTooltip(results, row, index, expected) {
         verify(!findChild(results.contentItem, "chart.kVectorRoles"), "The k dialog has no role details strip");
         const cell = findChild(row, "chart.kVector." + index + ".indexedCell");
-        const point = cell ? Ui.clickPoint(cell) : null;
+        app.update();
+        verify(cell && waitForRendering(cell), "The selected Indexed cell is rendered before hover");
+        const point = Ui.clickPoint(cell);
         verify(point, "The selected row exposes its actual Indexed cell");
-        mouseMove(results.contentItem, 1, 1);
-        mouseMove(cell, point.x, point.y);
-        const tip = findChild(cell, "chart.kVector." + index + ".indexed");
-        tryVerify(() => tip && tip.visible, 2500, "Hovering Indexed opens the application's data tooltip");
+        verify(TooltipClock.movePointer(results.contentItem, 1, 1), "The native pointer starts outside the Indexed cell");
+        verify(TooltipClock.movePointer(cell, point.x, point.y), "Native hover reaches the exposed Indexed cell");
+        let tip;
+        tryVerify(() => {
+            tip = findChild(cell, "chart.kVector." + index + ".indexed");
+            return tip && tip.requested && tip.visible;
+        }, 2500, "Hovering Indexed opens the application's data tooltip");
         const roles = Array.from(tip.contentItem.children).filter(item => item.modelData !== undefined);
         compare(roles.length, results.markedPeaks.length, "The tooltip displays one status for every marked reflection");
         for (const [position, role, indexed] of expected) {
@@ -1554,7 +1559,9 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         const moments = Probe.rows(child.atomSiteMoments).filter(row => row.ion !== "none");
         verify(moments.length > 0 && moments.every(row => ["mx", "my", "mz"].every(axis => row[axis])),
             "The added Mn3O4 child exposes the real magnetic rows and their three components");
-        const components = moments.flatMap(row => [row.mx.value, row.my.value, row.mz.value]);
+        const components = [];
+        for (const row of moments)
+            components.push(row.mx.value, row.my.value, row.mz.value);
         verify(components.every(Number.isFinite), "The added magnetic moment components are finite");
         const points = bank.measCalcPoints();
         const grid = Probe.rows(bank.pattern).map(row => row.x);
