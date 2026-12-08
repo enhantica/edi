@@ -295,7 +295,8 @@ EaElements.ComboBox {
         textFormat: control.textFormat
         elide: control.elide
         text: control.textRole ? (Array.isArray(control.model) ? entry.model.modelData[control.textRole] : entry.model[control.textRole]) : entry.model.modelData
-        highlighted: control.highlightedIndex === entry.index
+        // The entry the keys or the pointer are on; while none is, the box's own value, so it shows selected on opening.
+        highlighted: control.highlightedIndex >= 0 ? control.highlightedIndex === entry.index : control.currentIndex === entry.index
         hoverEnabled: control.hoverEnabled
     }
 
