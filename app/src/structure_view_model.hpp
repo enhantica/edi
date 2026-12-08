@@ -573,16 +573,9 @@ class StructureViewModel : public QObject {
     DistortionModeListModel* displaciveModes() const { return displacive_modes_; }
     DistortionModeListModel* occupancyModes() const { return occupancy_modes_; }
     DistortionModeListModel* strainModes() const { return strain_modes_; }
-    // Describe the structure by its `type` modes (`displacive`, `occupancy`, `strain`), decomposed from `parent`
-    // when one is given, or back to atom-based. Returns why it was refused, or an empty text.
-    Q_INVOKABLE QString setModeBased(const QString& type, bool modeBased, edi_app::StructureViewModel* parent = nullptr);
-    // Whether the structure holds modes of `type`.
-    Q_INVOKABLE bool hasModes(const QString& type) const;
     QStringList modeFamilies() const;
     // Replace the families, one Undo step: "" or why they are refused (an unknown family, mag on a crystal).
     Q_INVOKABLE QString setModeFamilies(const QStringList& families);
-    // The structure a Mode-based type was decomposed from in this session, or empty for the parent record.
-    Q_INVOKABLE QString modeParent(const QString& type) const { return mode_parents_.value(type); }
     ScatteringLengthListModel* scatteringLengths() const { return scattering_lengths_; }
     CategoryListModel* categories() const { return categories_; }
     BlockText* text() const { return text_; }
@@ -681,7 +674,6 @@ class StructureViewModel : public QObject {
     DistortionModeListModel* occupancy_modes_;
     DistortionModeListModel* strain_modes_;
     RotationalModeListModel* rotational_modes_;
-    QHash<QString, QString> mode_parents_;
     ScatteringLengthListModel* scattering_lengths_;
     CategoryListModel* categories_;
     BlockText* text_;

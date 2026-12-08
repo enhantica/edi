@@ -50,11 +50,14 @@ Experiment sets (ADR-0087) tie parameters across experiments of a series point; 
 - The app shows one row per experiment and a Datasets group; the chart selectors pick an experiment, then a dataset.
 - Python code naming blocks keeps working; code counting `project.experiments` on a grouped project counts experiments.
 - A dataset's file is its experiment's, so tools that took one file per block read the experiment's file instead.
-- The dataset selector opens a list with the table's column order and fixed widths for the number, icon, Fitted mark,
-  name, data file, Start and extracted values. A file whose stem is already shown uses its extension in the data file
-  column. Scan flasks share the app's blue. Other dataset flasks use their measured pattern colours.
-- The Experiments table uses a grey flask for a composite experiment. Its Fitted mark and dataset-count chip also
-  appear in the experiment selector. The mark uses the fitted and total dataset counts. The chip uses the fitting mode.
+- The closed dataset selector shows the dataset name with its number, colour and fit mark. The open list aligns these
+  pieces and any extracted values in columns. Both lines end with **Start** for the start dataset. File labels and
+  Start radios belong to the Datasets table. A file whose stem is already shown uses just its extension.
+- Experiment flasks are grey. Scan dataset flasks share the app's blue and other dataset flasks use their measured
+  pattern colours. The Fitted columns are as wide as their title and cell padding permit. Both tables and selectors
+  draw fitted, partially fitted and unfitted marks at the same diameter. The experiment selector shows partial
+  progress as a fitted/total count, which the table also provides in the status tooltip. The dataset-count chip
+  takes its icon from the selected fitting mode.
 
 ## Alternatives considered
 

@@ -5,7 +5,6 @@ import QtQuick
 import QtQuick.Controls
 
 import EasyApplication.Gui.Style as EaStyle
-import EasyApplication.Gui.Globals as EaGlobals
 import EasyApplication.Gui.Elements as EaElements
 import EasyApplication.Gui.Components as EaComponents
 
@@ -41,9 +40,9 @@ SideBarGroup {
     property int selectedRow: -1
     property real tableViewportHeight: 0
     readonly property real freeGap: 0.25 * EaStyle.Sizes.fontPixelSize
-    readonly property real freeInset: checkboxProbe.rightPadding
+    readonly property real freeInset: EaStyle.Sizes.fontPixelSize * 0.5
     function checkColumnWidth(titleWidth: real): real {
-        return Math.ceil(Math.max(checkboxProbe.implicitWidth, titleWidth + freeGap + freeArrowText.advanceWidth + freeInset));
+        return Math.ceil(titleWidth + freeGap + freeArrowText.advanceWidth + freeInset);
     }
 
     // The free title's word and arrow share one colour, each with the labels' own colour transition.
@@ -177,10 +176,6 @@ SideBarGroup {
     Column {
         spacing: AppSizes.groupContentSpacing
 
-        EaComponents.ListViewCheckBox {
-            id: checkboxProbe
-            visible: false
-        }
         EaElements.Label {
             id: freeArrowProbe
             visible: false

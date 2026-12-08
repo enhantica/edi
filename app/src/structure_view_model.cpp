@@ -91,12 +91,6 @@ std::vector<edi::Category> shown_categories(edi::Structure& structure, std::size
         // The symmetry modes crysta computes for the structure's own group (edi ADR-0078, 2026-11-30).
         if (symmetry_modes > 0) categories.push_back({"iso_magneticmode", true, symmetry_modes});
     }
-    // Atom-based or Mode-based by each mode type, for a structure that has a parent to take modes from: a magnetic
-    // structure's parent group, or a crystal's parent record. A mixed structure (magnetic and displacive modes, as
-    // Ho2BaCuO5) keeps its displacive conversion.
-    if (magnetic || !structure.magnetic->parent.empty() || !structure.mode_amplitudes.empty()) {
-        categories.push_back({"iso_mode_type"});
-    }
     // Imported rotational modes are listed, not fitted.
     if (const std::size_t rotational = rotational_modes_of(structure).size(); rotational > 0) {
         categories.push_back({"iso_rotationalmode", true, rotational});
@@ -1104,7 +1098,7 @@ void DistortionModeListModel::sync() {
 QString SymmetryModeListModel::setFree(int mode, bool free) {
     if (mode < 0 || static_cast<std::size_t>(mode) >= modes_.size()) return tr("This row has no amplitude to fit");
     edi::ModeAmplitude* amplitude = magnetic_amplitude(structure_, static_cast<std::size_t>(mode));
-    if (amplitude == nullptr) return tr("The amplitudes are fitted once the moments are Mode-based (Mode types)");
+    if (amplitude == nullptr) return tr("The amplitudes are fitted once the moments are mode-based");
     return plain_refusal(editor_.assign_parameter_free(amplitude->value, free));
 }
 
@@ -1450,17 +1444,6 @@ bool StructureViewModel::magnetic() const { return edi::structure_magnetic(struc
 
 bool StructureViewModel::modeBased() const { return edi::structure_mode_based(structure_); }
 
-QString StructureViewModel::setModeBased(const QString& type, bool modeBased, StructureViewModel* parent) {
-    const edi::Structure* reference = parent != nullptr && parent != this ? &parent->structure_ : nullptr;
-    // Recorded before the edit publishes, so the Mode types table reads the new parent; restored if it is refused.
-    const QString before = mode_parents_.value(type);
-    mode_parents_[type] = modeBased && reference != nullptr ? parent->name() : QString();
-    const QString refusal =
-        plain_refusal(editor_.apply(edi::Edit::mode_based(structure_, type.toStdString(), modeBased, reference), true));
-    if (!refusal.isEmpty()) mode_parents_[type] = before;
-    return refusal;
-}
-
 QStringList StructureViewModel::modeFamilies() const {
     QStringList families;
     for (const std::string& family : structure_.mode_families) families.append(QString::fromStdString(family));
@@ -1474,12 +1457,6 @@ QString StructureViewModel::setModeFamilies(const QStringList& families) {
     const QString refusal = plain_refusal(editor_.apply_structure_edit(edi::Edit::mode_families(structure_, std::move(wanted))));
     emit modeFamiliesChanged();
     return refusal;
-}
-
-bool StructureViewModel::hasModes(const QString& type) const {
-    const std::string wanted = type.toStdString();
-    return std::any_of(structure_.mode_amplitudes.begin(), structure_.mode_amplitudes.end(),
-                       [&wanted](const auto& row) { return row->type() == wanted; });
 }
 
 namespace {

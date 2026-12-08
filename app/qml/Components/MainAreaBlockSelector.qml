@@ -105,7 +105,7 @@ Item {
         project: placement.project
         backgroundColor: EaStyle.Colors.chartBackground
         blocks: placement.showsDatasets ? placement.datasets : null
-        blocksTextRole: "label"
+        blocksTextRole: "name"
         blockKind: "dataset"
         outcomeRole: "fitOutcome"
         currentOutcome: Session.project && Session.project.currentExperiment ? Session.project.currentExperiment.fitOutcome : ""

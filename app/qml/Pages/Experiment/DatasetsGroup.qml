@@ -18,8 +18,7 @@ SideBarGroup {
     id: group
 
     property ProjectViewModel project: null
-    // The Experiments group, whose menus load data.
-    property ExperimentsGroup menus: null
+    signal dataMenuRequested(ExperimentViewModel experiment, Item anchor, bool replacing)
     property bool pageShown: false
     readonly property bool listShown: pageShown && !collapsed && visible
     function reportListShown(): void {
@@ -36,7 +35,7 @@ SideBarGroup {
     // One column per extract rule, with its unit (ExperimentsGroup's former table).
     readonly property var scanColumns: project ? project.datasets.columns : []
     readonly property real startColumnWidth: Math.ceil(startTitle.advanceWidth) + AppSizes.tableCellMargin * 2
-    readonly property real fitColumnWidth: Math.ceil(Math.max(fitTitle.advanceWidth, EaStyle.Sizes.fontPixelSize * 1.7)) + AppSizes.tableCellMargin * 2
+    readonly property real fitColumnWidth: Math.ceil(fitTitle.advanceWidth) + AppSizes.tableCellMargin * 2
     // The dataset shown: a scan's by its place, else the row holding the current experiment block.
     readonly property int currentRow: {
         if (!project)
@@ -71,10 +70,6 @@ SideBarGroup {
         font.family: EaStyle.Fonts.fontFamily
         font.pixelSize: EaStyle.Sizes.fontPixelSize
         text: qsTr("Fitted")
-    }
-    function openDataMenu(experiment, anchor, replacing) {
-        if (menus)
-            menus.openDataMenu(experiment, anchor, replacing);
     }
 
     Column {
@@ -132,8 +127,8 @@ SideBarGroup {
                     const whole = advance(text);
                     const shown = cut && text.length > 12 && !(role === "file" && text.startsWith(".")) ? Math.min(whole, advance(text.slice(0, 6) + "…" + text.slice(-6))) : whole;
                     // A file's ▾ after it, less the gap round its box, or the button that loads one.
-                    const tail = role === "name" ? 0 : EaStyle.Sizes.fontPixelSize * 0.5 + EaStyle.Sizes.tableRowHeight;
-                    widest = Math.max(widest, role === "file" && table.empty(row) ? advance(qsTr("Load data…")) + EaStyle.Sizes.fontPixelSize * 1.2 : shown + tail);
+                    const tail = role === "name" ? 0 : EaStyle.Sizes.fontPixelSize * 1.75;
+                    widest = Math.max(widest, role === "file" && table.empty(row) ? advance(qsTr("Load data…")) + tail : shown + tail);
                 }
                 return Math.ceil(widest) + 2 * AppSizes.tableCellMargin;
             }
@@ -352,72 +347,16 @@ SideBarGroup {
                     readonly property bool empty: !group.scan && row.experiment !== null && row.experiment.calculationOnly
                     height: parent ? parent.height : 0
 
-                    Row {
-                        x: AppSizes.tableCellMargin
-                        height: parent.height
-                        spacing: EaStyle.Sizes.fontPixelSize * 0.5
-                        visible: !fileCell.empty
-
-                        EaComponents.ListViewLabel {
-                            objectName: `datasets.file.${row.index}`
-                            width: Math.max(0, Math.min(implicitWidth, fileCell.width - 2 * AppSizes.tableCellMargin - (moreButton.visible ? moreButton.width + parent.spacing : 0)))
-                            height: parent.height
-                            horizontalAlignment: Text.AlignLeft
-                            // A long file name keeps its distinguishing end, its number and extension (the owner, 2026-11-17).
-                            elide: Text.ElideMiddle
-                            // A scan row named after its file shows only the extension, not the name again (the owner,
-                            // 2026-12-08); the tooltip keeps the whole name.
-                            text: row.fileLabel
-                            ToolTip.text: row.file
-                        }
-                        // ▾: replace the data with another file, folder or collection entry (the owner, 2026-12-07). A scan's
-                        // row opens the scan's own Load menu and never touches the files it has (the owner, 2026-12-08).
-                        EaComponents.ListViewButton {
-                            id: moreButton
-                            objectName: `datasets.dataMore.${row.index}`
-                            visible: row.experiment !== null && (group.scan || row.experiment.canLoadData)
-                            enabled: !group.scan || loadData.enabled
-                            background: Item {}
-                            // The combo box's caret: its glyph, size and colours (the owner, 2026-12-08).
-                            EaElements.Label {
-                                anchors.centerIn: parent
-                                font.family: EaStyle.Fonts.iconsFamily
-                                font.pixelSize: EaStyle.Sizes.smallIconPixelSize
-                                color: !moreButton.enabled ? EaStyle.Colors.themeForegroundDisabled : moreButton.hovered ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
-                                text: "\uf0d7"
-                            }
-                            ToolTip.text: group.scan ? qsTr("Load more datasets") : qsTr("Replace the measured data")
-                            onClicked: group.scan ? group.openDataMenu(group.project.currentExperiment, moreButton, false) : group.openDataMenu(row.experiment, moreButton, true)
-                        }
-                    }
-                    // Load data… ▾ in an empty experiment's cell (the owner, 2026-11-16).
-                    EaElements.Button {
-                        id: loadDataButton
-                        // No box in a table row, only the icon or text (the owner, 2026-12-08).
-                        background: Item {}
-                        objectName: `datasets.loadData.${row.index}`
-                        visible: fileCell.empty
-                        x: AppSizes.tableCellMargin
-                        anchors.verticalCenter: parent.verticalCenter
-                        height: parent.height * 0.85
-                        enabled: row.experiment !== null && row.experiment.canLoadData
-                        text: qsTr("Load data…")
-                        rightPadding: loadDataCaret.width + EaStyle.Sizes.fontPixelSize * 1.25
-                        // The app's caret, as the Load button below draws it (the owner, 2026-11-16).
-                        EaElements.Label {
-                            id: loadDataCaret
-                            anchors.right: parent.right
-                            anchors.rightMargin: EaStyle.Sizes.fontPixelSize * 0.75
-                            anchors.verticalCenter: parent.verticalCenter
-                            readonly property var resolvedIcon: EaStyle.Fonts.icon("fa-solid:caret-down")
-                            font.family: resolvedIcon.family
-                            font.styleName: resolvedIcon.style
-                            font.pixelSize: EaStyle.Sizes.smallIconPixelSize
-                            color: loadDataButton.enabled ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundDisabled
-                            text: resolvedIcon.text
-                        }
-                        ToolTip.text: qsTr("Load measured data into %1 from a file, a folder of a series or the web").arg(row.name)
-                        onClicked: group.openDataMenu(row.experiment, loadDataButton, false)
+                    LoadCellButton {
+                        objectName: fileCell.empty ? `datasets.loadData.${row.index}` : `datasets.dataMore.${row.index}`
+                        anchors.fill: parent
+                        elide: Text.ElideMiddle
+                        text: fileCell.empty ? qsTr("Load data…") : row.fileLabel
+                        caretVisible: row.experiment !== null && (group.scan || row.experiment.canLoadData)
+                        enabled: caretVisible && (!group.scan || loadData.enabled)
+                        labelObjectName: fileCell.empty ? "" : `datasets.file.${row.index}`
+                        toolTip: fileCell.empty ? qsTr("Load measured data into %1 from a file, a folder of a series or the web").arg(row.name) : row.file
+                        onClicked: anchor => group.dataMenuRequested(group.scan ? group.project.currentExperiment : row.experiment, anchor, !group.scan && !fileCell.empty)
                     }
                 }
                 // The experiment a scan starts from (replaces Use as template; the owner, 2026-11-16): a scan's
@@ -505,7 +444,7 @@ SideBarGroup {
                 text: resolvedIcon.text
             }
             ToolTip.text: qsTr("Load measured data into this experiment from a file, a folder of a series or the web")
-            onClicked: group.openDataMenu(group.project.currentExperiment, loadData, false)
+            onClicked: group.dataMenuRequested(group.project.currentExperiment, loadData, false)
         }
     }
 }

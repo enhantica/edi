@@ -132,6 +132,7 @@ EaElements.StatusBar {
         room: !bar.onHome && bar.items.indexOf(experimentsItem) < bar.roomFor
         shown: bar.project !== null && valueText !== ""
         keyIcon: "ed:experiment"
+        keyIconColor: AppColors.experimentGroupIcon
         keyText: qsTr("Experiments")
         valueText: bar.project ? bar.project.experiments.count : ""
         ToolTip.text: bar.project && bar.project.scan ? qsTr("1 template experiment, %1 datasets").arg(bar.project.experiments.count) : qsTr("Number of experiments")

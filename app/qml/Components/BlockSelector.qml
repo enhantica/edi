@@ -38,7 +38,7 @@ Row {
     property string outcomeRole: ""
     property string currentOutcome: ""
     // The blocks' role that marks the template dataset (a scan's `isTemplate`) and whether the shown one is it: its
-    // line carries the word "template" in the accent blue after its name, which the line elides when long.
+    // line ends with "Start" in the accent colour.
     property string templateRole: ""
     property bool currentTemplate: false
     // A word before the greyed number, greyed with it and followed by a dot ("Run 6 · p005"), the block's icon after it:
@@ -81,13 +81,14 @@ Row {
     readonly property real numberWidth: Math.ceil(lineMetrics.advanceWidth("8".repeat(Math.max(3, String(selector.count).length)))) + 2
     readonly property real iconWidth: EaStyle.Sizes.fontPixelSize * 1.25
     readonly property real datasetNameWidth: datasetList && rowsRevision >= 0 ? widestText("name") + 2 : 0
-    readonly property real datasetFileWidth: datasetList && rowsRevision >= 0 ? widestText("fileLabel") + 2 : 0
     readonly property bool datasetStartShown: datasetList && project && project.scan && !project.series
+    readonly property string startText: qsTr("Start")
+    readonly property real datasetStartWidth: datasetStartShown ? Math.ceil(lineMetrics.advanceWidth(startText)) + 2 : 0
     readonly property var datasetValueWidths: datasetList ? blocks.columns.map(title => Math.ceil(Math.max(lineMetrics.advanceWidth(title), lineMetrics.advanceWidth("0000.0000 K"))) + 2) : []
     readonly property real datasetPopupWidth: {
-        const widths = [numberWidth, iconWidth, iconWidth, datasetNameWidth, datasetFileWidth];
+        const widths = [numberWidth, iconWidth, iconWidth, datasetNameWidth];
         if (datasetStartShown)
-            widths.push(iconWidth);
+            widths.push(datasetStartWidth);
         return widths.concat(datasetValueWidths).reduce((sum, width) => sum + width + datasetGap, -datasetGap);
     }
 
@@ -168,16 +169,15 @@ Row {
         function segments(index, name, nameColor, outcome, isTemplate, room, inList) {
             if (row.lineFor)
                 return row.lineFor(index, name);
-            // No "Start" after the start dataset's name: the Datasets table's Start ring is the one place that says it (the
-            // owner, 2026-12-08).
             const line = ApplicationInfo.blockSegments(index, name, nameColor, outcome, false);
             if (line.length === 0)
                 return line;
             if (row.datasetList) {
                 line[1].color = AppColors.dataset(Number(row.blocks.text(index, "block")), row.project);
                 line[2] = FitOutcomes.datasetMark(row.blocks.text(index, "fitted") === "true");
+                if (row.datasetStartShown && isTemplate)
+                    line.push({"text": row.startText, "color": EaStyle.Colors.themeAccent});
             } else if (row.experimentList) {
-                line[1].color = AppColors.dataset(Number(row.blocks.text(index, "colorIndex")), row.project);
                 line.splice(2, 1, ...FitOutcomes.experimentMark(Number(row.blocks.text(index, "fittedCount")), Number(row.blocks.text(index, "datasetCount"))));
             }
             const chip = row.chipFor !== null && index >= 0 ? row.chipFor(index) : null;
@@ -193,7 +193,7 @@ Row {
             // longest, before the file is cut to fewer than ten characters, half a dozen at each end and the ellipsis (T10);
             // a cut through a number dropped its digits (the owner's sweep, 2026-11-22).
             const at = line.findIndex(piece => piece.elides === true);
-            const parts = at >= 0 ? String(line[at].text).split(" · ") : [];
+            const parts = at >= 0 && !row.datasetList ? String(line[at].text).split(" · ") : [];
             if (parts.length >= 2) {
                 const piece = line[at];
                 line.splice(at, 1, ...parts.map((part, n) => Object.assign({}, piece, {
@@ -413,22 +413,6 @@ Row {
                         width: datasetEntry.nameWidth
                         text: row.datasetList ? entry.model.name : ""
                     }
-                    DatasetText {
-                        objectName: row.datasetList ? `datasets.popup.file.${entry.index}` : ""
-                        width: Math.max(0, row.datasetFileWidth - Math.max(0, datasetEntry.overflow - (row.datasetNameWidth - datasetEntry.nameWidth)))
-                        text: row.datasetList ? entry.model.fileLabel : ""
-                    }
-                    Item {
-                        visible: row.datasetStartShown
-                        width: row.iconWidth
-                        height: datasetEntry.height
-                        EaElements.RadioButton {
-                            objectName: row.datasetList ? `datasets.popup.start.${entry.index}` : ""
-                            anchors.centerIn: parent
-                            enabled: false
-                            checked: row.datasetList && entry.model.isTemplate === true
-                        }
-                    }
                     Repeater {
                         model: row.datasetValueWidths
                         delegate: DatasetText {
@@ -438,6 +422,13 @@ Row {
                             width: modelData
                             text: row.datasetList ? entry.model.extracted?.[index] ?? "" : ""
                         }
+                    }
+                    DatasetText {
+                        objectName: row.datasetList ? `datasets.popup.start.${entry.index}` : ""
+                        visible: row.datasetStartShown
+                        width: row.datasetStartWidth
+                        text: visible && entry.model.isTemplate === true ? row.startText : ""
+                        color: EaStyle.Colors.themeAccent
                     }
                 }
                 IconLine {

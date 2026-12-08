@@ -797,16 +797,8 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         both("modes-1-structures", QStringList{"resize:1480x1000"} + start +
                                        QStringList{imported, structure, basic, "reveal:group.structures"});
         both("modes-2-displacive", {"expand:group.iso_displacivemode"});
-        both("modes-3-types", {"fold:group.iso_displacivemode", "expand:group.iso_mode_type"});
-        // Occupancy and strain Mode-based, decomposed from the parent record.
-        both("modes-4-converted", {"modeTypes.occupancy.description", "choose:Mode-based", "modeTypes.strain.description",
-                                    "choose:Mode-based"});
-        both("modes-5-occupancy", {"fold:group.iso_mode_type", "expand:group.iso_occupancymode"});
-        both("modes-6-strain", {"fold:group.iso_occupancymode", "expand:group.iso_strainmode"});
-        both("modes-7-parameters", {"appBar.tab.analysis", basic});
-        // Displacive back to atom-based: its group goes and the coordinates keep their values.
-        both("modes-8-atom-based", {structure, basic, "fold:group.iso_strainmode", "expand:group.iso_mode_type",
-                                    "modeTypes.displacive.description", "choose:Atom-based"});
+        both("modes-3-types", {"fold:group.iso_displacivemode", "structures.modes.0"});
+        both("modes-7-parameters", {"key:Escape", "appBar.tab.analysis", basic});
         both("modes-9-magnetic", {"appBar.tab.project", "open-cli-project:pd-neut-cwl_cosio-d20_2k", structure, basic,
                                   "reveal:group.iso_magneticmode", "expand:group.iso_magneticmode"});
     }
