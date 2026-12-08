@@ -232,6 +232,7 @@ TestCase {
         click("appBar.tab.report");
         tryVerify(() => visibleControl("report.preview") !== null, 2000, "The selected Report page finishes loading its live preview");
         const preview = visibleControl("report.preview");
+        tryVerify(() => project.report.modelRevision > 0, 15000, "The report publishes a model for the opened project: " + expected.id);
         tryVerify(() => {
             const title = findChild(preview, "report.preview.title");
             const expectedTitle = expected.metadata["_metadata.title"] || expected.metadata["_metadata.name"];

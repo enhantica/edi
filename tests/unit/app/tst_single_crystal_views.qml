@@ -927,6 +927,9 @@ TestCase {
             compare(options.essentials.map(value => value.item), essentials,
                     "ADR-0126: the reflection question asks only for values missing from the fixture and target");
             if (wavelengthText !== undefined) {
+                // The fixture accepts and closes the file chooser without the window manager.
+                appWindow.requestActivate();
+                tryCompare(appWindow, "active", true, 2000, "The options window is active after closing the fixture-driven file chooser");
                 const field = findChild(options.contentItem, "dataLoad.essential." + wavelength);
                 verify(field !== null, "ADR-0126: the options dialog exposes the required wavelength field");
                 mouseClick(field, field.width / 2, field.height / 2);

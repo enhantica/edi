@@ -308,10 +308,8 @@ struct Pattern {
     double step = 0.;
     double scale_factor = 1.;
     std::vector<Row> instrument_profile_rows;
+    Row tof_absorption;
     std::map<std::string, std::vector<Row>> cw_source_profiles;
-    // The isotropic size and strain terms of the pattern's profile rows, given to each phase (ADR-0129):
-    // gauss size, gauss strain, Lorentz size, Lorentz strain.
-    std::array<Coded, 4> isotropic_terms{};
     // The phase whose Y and LorSiz beside a quadratic size went into this pattern's TCH Y (quadratic_size).
     std::string instrument_y_phase;
     std::map<std::string, Coded> overall_displacements;
@@ -1535,9 +1533,8 @@ void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
     }
 }
 
-void cw_profile(const PCR& pcr, Pattern& pattern, Refinement& refine, const CodedRow& scale,
-                const CodedRow& width, const CodedRow& shape) {
-    auto& exp = *pattern.model;
+void cw_profile(const PCR& pcr, const Pattern& pattern, BraggPdExperiment& exp,
+                Refinement& refine, const CodedRow& scale, const CodedRow& width, const CodedRow& shape) {
     auto& peak = exp.peak;
     const auto nonzero = [&](std::size_t i) { return shape.values[i] != 0. || shape.codes[i] != 0.; };
     const bool beba = nonzero(2) || nonzero(3) || nonzero(4) || nonzero(5);
@@ -1637,9 +1634,9 @@ void cw_profile(const PCR& pcr, Pattern& pattern, Refinement& refine, const Code
     }
 }
 
-void tof_profile(const PCR& pcr, Pattern& pattern, Refinement& refine, const CodedRow& sigma,
-                 const CodedRow& gamma, const CodedRow& shape, const CodedRow& absorption) {
-    auto& exp = *pattern.model;
+std::array<Coded, 4> tof_profile(const PCR& pcr, const Pattern& pattern, BraggPdExperiment& exp,
+                                 Refinement& refine, const CodedRow& sigma, const CodedRow& gamma,
+                                 const CodedRow& shape, const CodedRow& absorption) {
     std::string profile;
     switch (pattern.profile) {
         case 7: profile = "tof_pseudo_voigt"; break;
@@ -1662,8 +1659,6 @@ void tof_profile(const PCR& pcr, Pattern& pattern, Refinement& refine, const Cod
     refine.set(peak.broad_gauss_sigma_2, sigma2[0]);
     refine.set(peak.broad_gauss_sigma_1, sigma1[0]);
     refine.set(peak.broad_gauss_sigma_0, sigma0);
-    pattern.isotropic_terms[0] = sigma2[1];
-    pattern.isotropic_terms[1] = sigma1[1];
     const auto gamma2 = width_pair(gamma.at(0), gamma.at(4), base.gamma[0]);
     const auto gamma1 = width_pair(gamma.at(1), gamma.at(3), base.gamma[1]);
     auto gamma0 = gamma.at(2);
@@ -1671,8 +1666,6 @@ void tof_profile(const PCR& pcr, Pattern& pattern, Refinement& refine, const Cod
     refine.set(peak.broad_lorentz_gamma_2, gamma2[0]);
     refine.set(peak.broad_lorentz_gamma_1, gamma1[0]);
     refine.set(peak.broad_lorentz_gamma_0, gamma0);
-    pattern.isotropic_terms[2] = gamma2[1];
-    pattern.isotropic_terms[3] = gamma1[1];
     if (pattern.profile != 7) {
         const auto exponential = [&](std::size_t column) {
             auto coded = shape.at(column + 2);
@@ -1698,6 +1691,7 @@ void tof_profile(const PCR& pcr, Pattern& pattern, Refinement& refine, const Cod
             refine.set(exp.absorption.abscor1, {absorption.values[0], absorption.values[1]});
         }
     }
+    return {sigma2[1], sigma1[1], gamma2[1], gamma1[1]};
 }
 
 std::string element(std::string type) {
@@ -2179,8 +2173,72 @@ bool same_profile(const std::vector<Row>& a, const std::vector<Row>& b) {
 }
 
 std::vector<Row> profile_signature(const CodedRow& width, const CodedRow& shape, const CodedRow& gamma) {
-    // Scale, orientation and absorption are handled separately from the bank's common profile.
-    return {width.values, width.codes, shape.values, shape.codes, gamma.values, gamma.codes};
+    // Preferred orientation and absorption are handled separately.
+    return {width.values, width.codes, Row(shape.values.begin() + 2, shape.values.end()),
+            Row(shape.codes.begin() + 2, shape.codes.end()), gamma.values, gamma.codes};
+}
+
+template <typename ReadPeak>
+void import_phase_peak(const PCR& pcr, Pattern& pattern, LinkedStructure& link, Refinement& refine,
+                       std::vector<Row> signature, std::size_t line, const ReadPeak& read_peak) {
+    auto& experiment = *pattern.model;
+    if (pattern.instrument_profile_rows.empty()) {
+        read_peak(experiment, refine);
+        pattern.instrument_profile_rows = std::move(signature);
+        return;
+    }
+    const bool same_instrument = pattern.tof() ? same_profile(pattern.instrument_profile_rows, signature)
+                                               : pattern.instrument_profile_rows == signature;
+    if (same_instrument) {
+        link.fixed_peak_profile = experiment.linked_structures.front()->fixed_peak_profile;
+        return;
+    }
+
+    BraggPdExperiment phase;
+    phase.name = experiment.name.value();
+    phase.experiment_type = experiment.experiment_type;
+    Refinement phase_refine;
+    phase_refine.converted_automatic_groups = refine.converted_automatic_groups;
+    read_peak(phase, phase_refine);
+    if (phase.peak.type != experiment.peak.type) {
+        pcr.fail("FullProf phases in one pattern use different peak profile families", line);
+    }
+    const auto source_code = [](const Refinement& source, Parameter* parameter) {
+        const auto found = source.codes.find(parameter);
+        return found == source.codes.end() ? Coded{parameter->value.get()} : found->second;
+    };
+    const auto shared = experiment.peak.parameters();
+    const auto own = phase.peak.parameters();
+    FixedPeakProfile overrides;
+    for (std::size_t i = 0; i < own.size(); ++i) {
+        const auto common = source_code(refine, shared[i]);
+        const auto specific = source_code(phase_refine, own[i]);
+        const auto* name = own[i]->spec->name;
+        if (specific.value == common.value && specific.code == common.code &&
+            specific.multiplier == common.multiplier) {
+            continue;
+        }
+        if (specific.code == 0.) {
+            overrides.emplace(name, specific.value);
+        } else if (common.code == 0.) {
+            // Keep the earlier phases fixed when this phase introduces a varying coefficient.
+            for (const auto& earlier : experiment.linked_structures) {
+                if (earlier.get() != &link) {
+                    auto profile = parse_fixed_peak_profile(earlier->fixed_peak_profile.get());
+                    profile.try_emplace(name, common.value);
+                    earlier->fixed_peak_profile = format_fixed_peak_profile(profile);
+                }
+            }
+            refine.set(*shared[i], specific);
+        } else {
+            pcr.fail("FullProf phases vary the same peak coefficient independently", line);
+        }
+    }
+    link.fixed_peak_profile = format_fixed_peak_profile(overrides);
+    refine.converted_automatic_groups = phase_refine.converted_automatic_groups;
+    refine.transformed_independent_pairs.insert(refine.transformed_independent_pairs.end(),
+                                                phase_refine.transformed_independent_pairs.begin(),
+                                                phase_refine.transformed_independent_pairs.end());
 }
 
 std::vector<Row> cw_profile_signature(const CodedRow& width, const CodedRow& shape, const CodedRow& scale) {
@@ -2810,13 +2868,6 @@ std::vector<FullProfMode> fullprof_modes(const PCR& pcr, std::string_view vector
     return modes;
 }
 
-std::string number_17(double value) {
-    std::ostringstream out;
-    out.imbue(std::locale::classic());
-    out << std::setprecision(17) << value;
-    return out.str();
-}
-
 // A FullProf mode phase's families as ISODISTORT writes them, so crysta reads them as it does an ISODISTORT file. A
 // mode's amplitude is FullProf's times the Cartesian length its vectors give over every site of the cell, ISODISTORT's
 // normalisation; its norm and matrix give the same coordinate or moment shift per FullProf amplitude. A magnetic mode's
@@ -2975,12 +3026,12 @@ ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::s
              << "mode_label\n_iso_" << kind << "mode_value\n";
         for (std::size_t i = 0; i < modes.size(); ++i) {
             const double value = modes[i].amplitude.value * columns[i].amplitude;
-            text << i + 1 << " " << label_of(modes[i], moments ? "mag" : "dsp", i + 1) << " " << number_17(value) << "\n";
+            text << i + 1 << " " << label_of(modes[i], moments ? "mag" : "dsp", i + 1) << " " << number_text(value) << "\n";
             out.amplitudes.emplace_back(kind + "." + std::to_string(i + 1),
                                         Coded{value, modes[i].amplitude.code, columns[i].amplitude});
         }
         text << "loop_\n_iso_" << kind << "modenorm_ID\n_iso_" << kind << "modenorm_value\n";
-        for (std::size_t i = 0; i < modes.size(); ++i) text << i + 1 << " " << number_17(columns[i].norm) << "\n";
+        for (std::size_t i = 0; i < modes.size(); ++i) text << i + 1 << " " << number_text(columns[i].norm) << "\n";
         const std::string delta_kind = moments ? "deltamoment" : "deltacoordinate";
         text << "loop_\n_iso_" << delta_kind << "_ID\n_iso_" << delta_kind << "_label\n_iso_" << delta_kind
              << "_value\n";
@@ -2988,7 +3039,7 @@ ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::s
             const auto& delta = deltas[row];
             const auto axis = static_cast<std::size_t>(delta.back() - 'x');
             const std::string id = delta.substr(0, delta.rfind('_'));
-            text << row + 1 << " " << delta << " " << number_17(shifts.at(id)[axis]) << "\n";
+            text << row + 1 << " " << delta << " " << number_text(shifts.at(id)[axis]) << "\n";
         }
         text << "loop_\n_iso_" << (moments ? "moment" : "coordinate") << "_label\n_iso_"
              << (moments ? "moment" : "coordinate") << "_formula\n";
@@ -2997,7 +3048,7 @@ ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::s
             for (std::size_t axis = 0; axis < 3; ++axis) {
                 const std::string delta = site->id.value() + "_" + (moments ? "dm" : "d") + "xyz"[axis];
                 const bool moved = std::find(deltas.begin(), deltas.end(), delta) != deltas.end();
-                const std::string start_value = moments ? "0" : number_17(coordinates[axis]->value.get());
+                const std::string start_value = moments ? "0" : number_text(coordinates[axis]->value.get());
                 text << site->id.value() << "_" << (moments ? "m" : "") << "xyz"[axis] << " \"" << start_value
                      << (moved ? " + " + delta : "") << "\"\n";
             }
@@ -3006,7 +3057,7 @@ ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::s
              << "modematrix_value\n";
         for (std::size_t i = 0; i < columns.size(); ++i) {
             for (const auto& [row, value] : columns[i].entries) {
-                text << row + 1 << " " << i + 1 << " " << number_17(value) << "\n";
+                text << row + 1 << " " << i + 1 << " " << number_text(value) << "\n";
             }
         }
         // The structure shows what the amplitudes give: the reference coordinates shifted, the moments set.
@@ -3613,7 +3664,14 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
                     absorption.values[3] = 0.;
                 }
             }
-            signature.push_back(absorption.values.empty() ? Row(4, 0.) : absorption.values);
+            const bool first = pattern.instrument_profile_rows.empty();
+            const auto absorption_values = absorption.values.empty() ? Row(4, 0.) : absorption.values;
+            if (first) {
+                pattern.tof_absorption = absorption_values;
+            } else if (pattern.tof_absorption != absorption_values) {
+                note("FullProf absorption of phase '" + structure->name.value() + "' in experiment '" +
+                     pattern.model->name.value() + "' differs from the first phase's absorption");
+            }
             // The special reflections follow: h k l nvk, then D-HG^2, D-HL, Shift, Del_alpha and Del_beta, each with
             // its code. They add to sigma_0^2, gamma_0 and the zero of their reflection.
             auto special_line = absorption_line != last && !absorption.values.empty()
@@ -3647,24 +3705,13 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
                 pattern.model->special_reflections.push_back(row);
                 ++special_line;
             }
-            std::array<Coded, 4> terms;
-            if (pattern.instrument_profile_rows.empty()) {
-                tof_profile(pcr, pattern, refine, sigma, gamma, shape, absorption);
-                pattern.instrument_profile_rows = std::move(signature);
-                terms = pattern.isotropic_terms;
-            } else {
-                if (!same_profile(pattern.instrument_profile_rows, signature)) {
-                    // An experiment has one profile and one absorption. FullProf's WISH example gives its impurity
-                    // phase its own values; they move that pattern by 0.005 % or less, and absorption shared with
-                    // the main phase by 0.2 % or less.
-                    note("FullProf profile and absorption values of phase '" + structure->name.value() +
-                         "' in experiment '" + pattern.model->name.value() +
-                         "' differ from the first phase's; the experiment's one profile and absorption are the "
-                         "first phase's, and this phase's own values are not applied");
-                }
-                // The phase's own size and strain terms, which the instrument profile does not hold.
-                terms = tof_sample_terms(refine, sigma, gamma);
-            }
+            std::optional<std::array<Coded, 4>> phase_terms;
+            import_phase_peak(pcr, pattern, *link, refine, std::move(signature), begin,
+                              [&](BraggPdExperiment& experiment, Refinement& profile_refine) {
+                                  phase_terms = tof_profile(pcr, pattern, experiment, profile_refine,
+                                                            sigma, gamma, shape, first ? absorption : CodedRow{});
+                              });
+            const auto terms = phase_terms ? *phase_terms : tof_sample_terms(refine, sigma, gamma);
             anisotropic_size(pcr, pattern, refine, *structure, begin, limit,
                              sigma.values.size() > 7 ? sigma.values[7] : 0., sigma.at(6));
             if (quadratic) {
@@ -3703,17 +3750,10 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
                     shared.codes[column] = 0.;
                 }
             }
-            auto signature = cw_profile_signature(shared, shape, scale);
-            if (pattern.instrument_profile_rows.empty()) {
-                cw_profile(pcr, pattern, refine, scale, width, shape);
-                pattern.instrument_profile_rows = std::move(signature);
-            } else if (pattern.instrument_profile_rows != signature) {
-                // The first contributing phase supplies the shared instrument profile.
-                note("FullProf profile values of phase '" + structure->name.value() + "' in experiment '" +
-                     pattern.model->name.value() +
-                     "' differ from the first phase's; the experiment's one profile is the first phase's, and "
-                     "this phase's own values are not applied");
-            }
+            import_phase_peak(pcr, pattern, *link, refine, cw_profile_signature(shared, shape, scale), begin,
+                              [&](BraggPdExperiment& experiment, Refinement& profile_refine) {
+                                  cw_profile(pcr, pattern, experiment, profile_refine, scale, width, shape);
+                              });
             const Coded gauss_size = width.at(5);
             Coded lorentz_size = width.at(6);
             if (anisotropic_size(pcr, pattern, refine, *structure, begin, limit,

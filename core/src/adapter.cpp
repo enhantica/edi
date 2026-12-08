@@ -7098,6 +7098,14 @@ std::string cif_report_text(const Project& model) {
 namespace detail {
 
 // crysta's one token decoder and its kept `_iso_` declarations, for the loader (identity_bridge.hpp).
+FixedPeakProfile parse_fixed_peak_profile(std::string_view token) {
+    return crysta::parse_fixed_peak_profile(token);
+}
+
+std::string format_fixed_peak_profile(const FixedPeakProfile& profile) {
+    return crysta::format_fixed_peak_profile(profile);
+}
+
 bool is_kept_marker(const std::string& lexeme) {
     const crysta::KeptTokenKind kind = crysta::kept_token_value(lexeme).kind;
     return kind == crysta::KeptTokenKind::Unknown || kind == crysta::KeptTokenKind::Inapplicable;
@@ -7692,6 +7700,7 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
             links.emplace_back(link->structure_id.value(),
                                param(link->scale, crysta::SCALE, "scale"), link->enabled.get());
         }
+        links.back().fixed_peak_profile = parse_fixed_peak_profile(link->fixed_peak_profile.get());
         // A time-of-flight phase's Sabine extinction crosses with its link.
         links.back().extinction.set_free(false);
         links.back().extinction.set_value(0.0);
