@@ -12785,7 +12785,7 @@ constexpr double kParentPositionTolerance = 1e-4;
 constexpr double kParentOccupancyTolerance = 1e-6;
 
 std::vector<FractionalPoint> lattice_offsets(const std::array<double, 9>& basis,
-                                              std::size_t limit) {
+                                             std::size_t limit) {
     std::vector<FractionalPoint> offsets(1);
     for (std::size_t i = 0; i < offsets.size(); ++i) {
         for (std::size_t generator = 0; generator < 3; ++generator) {
@@ -12804,8 +12804,8 @@ std::vector<FractionalPoint> lattice_offsets(const std::array<double, 9>& basis,
     return offsets;
 }
 
-bool same_site_images(const std::vector<SiteImage>& parent,
-                      const std::vector<SiteImage>& child, bool compare_occupancy) {
+bool same_site_images(const std::vector<SiteImage>& parent, const std::vector<SiteImage>& child,
+                      bool compare_occupancy) {
     if (parent.size() != child.size()) return false;
     const auto unmatched = parent.size();
     std::vector<std::vector<std::size_t>> candidates(parent.size());
@@ -12845,7 +12845,8 @@ bool same_site_images(const std::vector<SiteImage>& parent,
 }
 
 bool parent_atoms_match(const crysta::Structure& parent, const crysta::Structure& child,
-                        const crysta::MagneticSettingTransform& transform, bool compare_occupancy) {
+                        const crysta::MagneticSettingTransform& transform,
+                        bool compare_occupancy) {
     const auto parent_images = crysta::site_image_positions(parent);
     const auto child_images = crysta::site_image_positions(child);
     std::vector<SiteImage> child_atoms;
@@ -12907,7 +12908,8 @@ bool parent_atoms_match(const crysta::Structure& parent, const crysta::Structure
             representatives.push_back(position);
             const auto base = affine_point(inverse, offset, position);
             for (const auto& shift : shifts) {
-                const FractionalPoint image{base[0] + shift[0], base[1] + shift[1], base[2] + shift[2]};
+                const FractionalPoint image{base[0] + shift[0], base[1] + shift[1],
+                                            base[2] + shift[2]};
                 carried.push_back({site.type_symbol.get(), site.occupancy.value(), image});
                 if (carried.size() > child_atoms.size()) return false;
             }
@@ -12949,7 +12951,8 @@ bool parent_metric_matches(const Structure& parent, const Structure& child,
     return true;
 }
 
-MagneticParentMatch match_parent(const Structure& child, const Structure& parent, bool allow_confirmation) {
+MagneticParentMatch match_parent(const Structure& child, const Structure& parent,
+                                 bool allow_confirmation) {
     const auto& declared = child.magnetic->parent;
     if (!structure_magnetic(child) || structure_magnetic(parent) || declared.derived == "true" ||
         declared.name_h_m_alt.empty() || child.magnetic->propagation_vectors.empty()) {
@@ -12964,7 +12967,8 @@ MagneticParentMatch match_parent(const Structure& child, const Structure& parent
     const auto& candidate = crysta::symmetry_group(parent_model);
     if (setting.it_number != candidate.it_number ||
         setting.coord_system_code != candidate.coord_system_code ||
-        (!declared.it_number.empty() && declared.it_number != std::to_string(candidate.it_number))) {
+        (!declared.it_number.empty() &&
+         declared.it_number != std::to_string(candidate.it_number))) {
         return MagneticParentMatch::None;
     }
     if (parent_metric_matches(parent, child, *transform) &&
