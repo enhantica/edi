@@ -62,6 +62,8 @@ def actor(request, tmp_path_factory):
     for case in ('mixed', 'magnetic-only'):
         rotational.project(inputs / case, case, sampled)
     mode_parents.prepare(inputs, sampled)
+    atom_based = reference.project(inputs / 'atom-based-cosio', show=False)
+    (atom_based / 'experiments/d20.edi').unlink()
     # Text Apply needs the independent structure and reference without a powder calculation.
     shutil.copytree(
         inputs / 'parent-record',

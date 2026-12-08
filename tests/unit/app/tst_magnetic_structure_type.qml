@@ -152,6 +152,8 @@ TestCase {
         compare(typeChoice().currentText, "Magnetic", "A magnetic CIF opens as Magnetic even before a moment edit");
         const ids = groups("basic").map(item => item.categoryId);
         verify(ids.includes("space_group_magn") && !ids.includes("space_group"), "Magnetic space group replaces Space group on Main");
+        Session.closeProject();
+        checkAtomBasedCoSiOModeTypes();
     }
     function test_c_switch_to_magnetic_opens_the_parent_popup() {
         openInput("crystal");
@@ -269,7 +271,7 @@ TestCase {
     function checkFamilyTables(expected) {
         compare(selectedFamilies(), [...expected].sort(), "The structure reports exactly the enabled family tokens");
         const visible = groups("extras").concat(groups("basic"));
-        verify(!visible.some(item => item.categoryId === "iso_mode_type"), "Family selection has no separate Description or Parent group");
+        verify(!visible.some(item => item.categoryId === "iso_mode_type"), "The dictionary categories do not duplicate the separate Mode types controls");
         for (const token of Object.keys(familyCategories)) {
             const category = "iso_" + familyCategories[token] + "mode";
             const enabled = expected.includes(token);
@@ -716,5 +718,81 @@ TestCase {
         setFamilyList(["strain"]);
         fuzzyCompare(coefficient().value, signed, 1e-10, "Reactivation keeps the signed strain in its held basis");
         verify(coefficient().hasUncertainty && coefficient().uncertainty > 0, "Reactivation projects the edited fixed cell uncertainty into the held strain");
+    }
+
+    function checkAuthoredCoSiOMoments() {
+        const model = Session.project.currentStructure.atomSiteMoments;
+        // These are the crystal-axis components in the original CoSiO structure fixture.
+        for (const [label, expected] of [["Co1_1", [0.7, 2.6, 0.3]], ["Co2_1", [0, 2.97, 0]]]) {
+            const index = Array.from({
+                length: model.count
+            }, (_, i) => model.text(i, "label")).indexOf(label);
+            verify(index >= 0, "The authored CoSiO moment site survives the representation change: " + label);
+            const values = model.components(index, "crystalaxis");
+            verify(values.length >= 3, "The authored site still has three physical moment components");
+            for (let axis = 0; axis < 3; ++axis)
+                verify(Math.abs(values[axis] - expected[axis]) <= 1e-10, "The authored crystal-axis component is preserved: " + label + " axis " + axis);
+        }
+    }
+
+    function magneticModeType() {
+        const control = findChild(Ui.page(app), "modeTypes.magnetic.description");
+        verify(control && control.visible && control.enabled, "The restored Mode types group offers a real Magnetic selector");
+        return control;
+    }
+
+    function pressModeControl(item) {
+        tryVerify(() => {
+            Ui.scrollIntoView(item);
+            return item.enabled && Ui.exposed(item);
+        }, 2000, "The real Mode types route exposes the next pointer control");
+        press(item, false);
+    }
+
+    function chooseMagneticModeWithKey(key, expected) {
+        const control = magneticModeType();
+        compare([control.textAt(0), control.textAt(1)], ["Atom-based", "Mode-based"], "The visible Magnetic selector offers both representation choices");
+        Ui.scrollIntoView(control);
+        tryVerify(() => Ui.exposed(control), 2000, "Keyboard input targets the exposed Magnetic selector");
+        control.forceActiveFocus(Qt.TabFocusReason);
+        verify(control.activeFocus, "The real Magnetic selector receives keyboard focus");
+        keyClick(key);
+        tryCompare(magneticModeType(), "currentText", expected, 2000, "Keyboard input changes the rendered Magnetic selector");
+    }
+
+    function checkAtomBasedCoSiOModeTypes() {
+        const location = SettingsProof.copyProject(Probe.referenceUrl("atom-based-cosio"));
+        verify(Session.openProject(location), "The authored atom-based CoSiO project opens normally");
+        tryVerify(() => Session.project?.currentStructure?.name === "cosio", 5000, "The authored CoSiO structure is selected");
+        const structureTab = findChild(app, "appBar.tab.structure");
+        pressModeControl(structureTab);
+        tryCompare(structureTab, "checked", true, 2000, "Real pointer input opens the Structure page");
+        Ui.selectSidebarTab(test, Ui.page(app), "basic");
+        let group;
+        tryVerify(() => (group = Ui.find(Ui.page(app), "group.iso_mode_type", true)) !== null, 2000, "The Structure sidebar contains the restored Mode types group");
+        if (group.collapsed)
+            pressModeControl(Ui.target(group));
+        tryCompare(group, "collapsed", false, 2000, "A pointer action expands the restored Mode types group");
+        compare(magneticModeType().currentText, "Atom-based", "The authored atom-based CoSiO opens with the Magnetic row atom-based");
+        compare(selectedFamilies(), [], "The authored structure starts with no selected mode family");
+        compare(modeRows().length, 0, "The atom-based structure starts with no analysis amplitudes");
+        verify(!Session.project.canUndo, "Opening the authored project adds no Undo entry");
+        checkAuthoredCoSiOMoments();
+
+        chooseMagneticModeWithKey(Qt.Key_Down, "Mode-based");
+        compare(selectedFamilies(), ["mag"], "The pointer action selects just the magnetic family");
+        verify(modeRows().some(row => row.category === "iso_magneticmode" && Math.abs(row.parameter.value) > 0), "The converted structure owns a nonzero magnetic amplitude");
+        checkAuthoredCoSiOMoments();
+        const mode = modeState();
+
+        chooseMagneticModeWithKey(Qt.Key_Up, "Atom-based");
+        compare(selectedFamilies(), [], "The inverse clears only the selected magnetic family");
+        compare(modeRows().length, 0, "The atom-based inverse exposes no analysis amplitudes");
+        checkAuthoredCoSiOMoments();
+
+        pressModeControl(Ui.control(Probe, app, "appBar.button.undo"));
+        tryCompare(magneticModeType(), "currentText", "Mode-based", 2000, "One rendered Undo restores the converted family after clearing it");
+        compare(modeState(), mode, "That Undo restores the signed amplitudes and complete magnetic basis");
+        checkAuthoredCoSiOMoments();
     }
 }
