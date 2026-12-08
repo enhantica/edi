@@ -152,8 +152,8 @@ in the same change — see `AGENTS.md` §ADRs.
 | [0125](0125-bundled-fonts-for-public-text.md) | Bundled fonts for public text | Accepted | ✅ | High | Use bundled glyphs in authored display text and the PT Sans separator in tutorial directions. Check the source text and font files in CI. |
 | [0126](0126-loading-measured-data-essential-values-and-automatic-options.md) | Loading measured data: essential values and automatic options | Proposed | 🟡 | High | one popup after a load's reads asks only the values the files cannot supply (the wavelength, DIFC; a new experiment's start values are placeholders until set) and offers excluded regions, background and scale as plain checked boxes; every route builds the load on a detached copy, applies the steps off the GUI thread in the order regions, background, scale, and publishes once, so a refusal installs nothing; a Settings switch applies the defaults silently; crysta's direct-beam detector |
 | [0127](0127-shared-icon-fonts.md) | Shared icon fonts for the app and website | Proposed | 🟡 | Medium | one SVG catalogue and glyph map for the three Edi families in Qt and Zensical, built in motif and pinned in edi |
-
 | [0128](0128-fast-dev-checks-and-full-ci.md) | Fast dev checks and full CI | Accepted | 🟡 | High | Build and test changed areas on Linux for dev changes; run the full matrix twice daily on dev and require strict release checks |
+| [0132](0132-text-fonts-with-built-in-fallback.md) | Text fonts with built-in fallback | Accepted | ✅ | High | Bundle PT text faces with their missing Noto glyphs and disable runtime font merging. |
 
 New cross-cutting decisions that should also bind crysta are authored as **(shared)** and, once the
 Copier agent-OS template exists (ADR-0004), live in its shared-ADR range so `copier update`

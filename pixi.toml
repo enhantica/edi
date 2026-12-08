@@ -25,7 +25,7 @@ PYTHONUTF8 = "1"
 # The crysta commit edi builds (edi ADR-0083): its CI packs that commit's SDK once per platform
 # (.github/workflows/crysta-sdk.yml) and every job and product uses it. `pixi run crysta-sdk-pin <sha>`
 # moves it.
-CRYSTA_COMMIT = "bd79a7e4d2d3b96d05d455da5b43b103f9c0ccb6"
+CRYSTA_COMMIT = "1b7c18bef90d21caa2d8e43fc74c283e225b32ee"
 # ONE ruff cache, outside every source and test tree. Same class as crysta's: ruff writes
 # `.ruff_cache` into the directory it is invoked from, and a stray cache can keep a RETIRED
 # directory alive after its tracked files are gone, tripping a layout gate on a folder that
@@ -350,8 +350,17 @@ bash = ">=5.2"
 cpp-tidy = { cmd = ["bash", "tools/ci/cpp-tidy.sh"] }
 cpp-cppcheck = { cmd = ["bash", "tools/ci/cpp-cppcheck.sh"] }
 
+[feature.font-tools.dependencies]
+python = "3.14.*"
+fonttools = "==4.63.0"
+
+[feature.font-tools.tasks]
+build-fallback-fonts = { cmd = ["python", "tools/fonts/build_fallback_fonts.py"] }
+check-fallback-fonts = { cmd = ["python", "tools/fonts/build_fallback_fonts.py", "--check"] }
+
 [environments]
 app = ["app"]
+font-tools = { features = ["font-tools"], no-default-feature = true }
 cpp-lint = { features = ["cpp-lint"], no-default-feature = true }
 
 [pypi-dependencies]

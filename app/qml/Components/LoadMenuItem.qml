@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
+import QtQuick.Controls
 
 import EasyApplication.Gui.Animations as EaAnimations
 import EasyApplication.Gui.Style as EaStyle
@@ -33,6 +34,7 @@ EaElements.MenuItem {
         text: item.hint
     }
     property string toolTip: ""
+    ToolTip.text: toolTip
 
     readonly property color foreground: !item.enabled ? EaStyle.Colors.themeForegroundDisabled : item.hovered ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
 
@@ -85,9 +87,5 @@ EaElements.MenuItem {
     HoverHandler {
         enabled: item.enabled
         cursorShape: Qt.PointingHandCursor
-    }
-    EaElements.ToolTip {
-        text: item.toolTip
-        requested: item.hovered
     }
 }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "assistant_markdown.hpp"
+#include "engine_setup.hpp"
 
 #include <QImage>
 #include <QGuiApplication>
@@ -216,14 +217,16 @@ QString restoreMathTokens(QString value,const MathSource& captured) {
 #ifdef EDI_HAS_NATIVE_MATH
 class NativeMathText final : public JKQTMathText {
     static QObject* initializeBundledFallback() {
-        // The upstream constructor estimates every font, including Fraktur,
-        // before useXITS(). Avoid an unavailable generic-family lookup there.
-        auto family=JKQTMathTextFontSpecifier::getXITSFamilies().mathFontName();
-        // Its first lookup may register bundled fonts after taking its family
-        // snapshot. Re-read only that initially empty snapshot before construction.
-        if(family.isEmpty())family=JKQTMathTextFontSpecifier::getXITSFamilies().mathFontName();
+        // Initialise the vendored renderer with the app's faces before it probes the platform.
+        const auto symbols = JKQTMathTextFontSpecifier::getXITSFamilies().mathFontName();
+        const auto text = QGuiApplication::font().family();
         const std::lock_guard<std::mutex> lock(s_mutex);
-        if(!family.isEmpty() && init_fracturFont==QStringLiteral("fraktur"))init_fracturFont=family;
+        if (s_firstStart) {
+            init_serifFont = init_sansFont = init_scriptFont = init_caligraphicFont = text;
+            init_symbolFont = init_blackboardFont = init_fracturFont = symbols;
+            init_typewriterFont = QStringLiteral("Edi Mono");
+            s_firstStart = false;
+        }
         return nullptr;
     }
  public:
@@ -269,8 +272,9 @@ class PassiveDocument final : public QTextDocument {
             points=pixels*72.0/dpi; // Typographic points per inch; preserve the original logical pixel size.
         }
         if(!std::isfinite(points) || points<=0)return {};
-        NativeMathText math;math.useXITS(); // Genuine mathematical-symbol fallback.
-        math.useAnyUnicode(font.family(),font.family());
+        NativeMathText math;
+        const auto family = QGuiApplication::font().family();
+        math.useAnyUnicode(family, family);
         math.setFontOption(JKQTMathText::BaseFontBold,font.bold());
         math.setFontOption(JKQTMathText::BaseFontItalic,font.italic());
         math.setFontPointSize(points);math.setFontColor(color);
@@ -607,7 +611,7 @@ void AssistantMarkdown::setBodyFont(const QFont& font) {
         const QPointer<QTextDocument> document(document_);
         const auto revision = presentation_revision_;
         // cppcheck-suppress nullPointerRedundantCheck ; checked again below, after calls that can delete it
-        document->setDefaultFont(font);
+        document->setDefaultFont(bundled_text_font(font));
         if (!receiver || !document || receiver->document_ != document || receiver->presentation_revision_ != revision) return;
         if (markdown_) render();
     }
@@ -714,6 +718,10 @@ void AssistantMarkdown::formatPresentation() {
         cursor.setPosition(position); cursor.setPosition(position + length, QTextCursor::KeepAnchor);
         auto format = cursor.charFormat();
         format.setFontFamilies(mono_font.families()); format.setFontFixedPitch(true);
+        // Code spans use the bundled mono face, including inside emphasized text.
+        format.setFontStyleName(QStringLiteral("Regular"));
+        format.setFontWeight(QFont::Normal);
+        format.setFontItalic(false);
         format.clearProperty(QTextFormat::FontSizeAdjustment);
         if (mono_font.pixelSize() > 0) {
             format.clearProperty(QTextFormat::FontPointSize);
@@ -806,12 +814,12 @@ void AssistantMarkdown::setDocument(QQuickTextDocument* target) {
     // if delegates are reused or the helper is destroyed before the editor.
     auto* replacement = new PassiveDocument(target);
     if (const auto* previous = target->textDocument()) {
-        replacement->setDefaultFont(previous->defaultFont());
+        replacement->setDefaultFont(bundled_text_font(previous->defaultFont()));
         replacement->setDefaultTextOption(previous->defaultTextOption());
         replacement->setDocumentMargin(previous->documentMargin());
         replacement->setTextWidth(previous->textWidth());
     }
-    if (body_font_set_) replacement->setDefaultFont(body_font_);
+    if (body_font_set_) replacement->setDefaultFont(bundled_text_font(body_font_));
     const QPointer<AssistantMarkdown> receiver(this);
     const QPointer<QQuickTextDocument> original(target);
     const auto revision = presentation_revision_;

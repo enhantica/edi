@@ -1355,6 +1355,7 @@ Popup {
     // The account dialog's icon button, for the sign-in steps below.
     component SignInButton: EaElements.Button {
         id: signInButton
+        fontIcon: "ed:sign-in"
         contentItem: Row {
             spacing: AppSizes.unit * 0.5
             EaElements.Label {
