@@ -2681,11 +2681,10 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         }
         experiment.instrument.calib_twotheta_offset =
             require_spec_parameter(block, spec::instrument_twotheta_offset, where);
-        // The line shifts are optional (absent = crysta's default 0).
-        experiment.instrument.calib_sample_displacement =
-            find_spec_parameter(block, spec::instrument_sample_displacement, where);
-        experiment.instrument.calib_sample_transparency =
-            find_spec_parameter(block, spec::instrument_sample_transparency, where);
+        // The line shifts belong to every constant-wavelength instrument, so they are always listed: a file
+        // without them holds crysta's default 0, fixed, which its writer leaves out again.
+        experiment.instrument.calib_sample_displacement = optional_zero(spec::instrument_sample_displacement);
+        experiment.instrument.calib_sample_transparency = optional_zero(spec::instrument_sample_transparency);
         // A finite pair whose |SyCos| + |SySin| overflows makes every reflection centre non-finite; crysta
         // refuses it at every use (ADR-0070), so the load refuses it too.
         {
