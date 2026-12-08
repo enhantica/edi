@@ -2,6 +2,7 @@
 
 from itertools import starmap
 from math import acos, degrees, hypot
+from pathlib import Path
 
 from tests.fixtures.magnetic_pnma import commensurate
 
@@ -185,6 +186,69 @@ _atom_site.occupancy
 _atom_site.adp_iso
 _atom_site.adp_type
 Co1 Co a 0 0 0 1 0 Biso
+;
+"""
+    return source
+
+
+def doubled_c_child(
+    *, syntax='standard', declaration='canonical', record=False, written=False, named=True
+):
+    """Write one Co site in a doubled c cell, with optional equivalent affine spellings."""
+    source = Path(__file__).with_name('doubled_c_numeric_parent.mcif').read_text()
+    canonical_tag = '_parent_space_group.child_transform_Pp_abc'
+    alias_tag = '_iso_parent-to-child.transform_Pp_abc'
+    origin = '0,0,1/4' if syntax == 'origin' else '0,0,0'
+    canonical = 'a,b,2c;' + origin
+    spelling = {
+        'standard': canonical,
+        'basis': 'a,b,4c/2;0,0,0',
+        'origin': 'a,b,2c;0,0,1/2-1/4',
+        'malformed': 'a,b,4c/0;0,0,0',
+        'disagreement': 'a,b,2c;0,0,1/4',
+    }[syntax]
+    declarations = {
+        'canonical': f"{canonical_tag} '{spelling}'",
+        'alias': f"{alias_tag} '{spelling}'",
+        'both': f"{canonical_tag} '{spelling}'\n{alias_tag} '{canonical}'",
+    }
+    source = source.replace(f"{canonical_tag} 'a,b,2c;0,0,0'", declarations[declaration])
+    if named:
+        source = source.replace(
+            '_parent_space_group.IT_number 1',
+            "_parent_space_group.name_H-M_alt 'P 1'\n_parent_space_group.IT_number 1",
+        )
+    if syntax == 'origin':
+        source = source.replace('Co1 Co .125 .25 .1875', 'Co1 Co .125 .25 .0625')
+    if written:
+        source += (
+            'loop_\n_parent_propagation_vector.id\n_parent_propagation_vector.kxkykz\n1 0,0,1/2\n'
+        )
+    if record:
+        source += f"""_edi_parent_identity.record
+;
+{canonical}
+data_parent_identity
+_edi.schema_version 3
+_space_group.name_h_m 'P 1'
+_space_group.it_number 1
+_cell.length_a 4
+_cell.length_b 5
+_cell.length_c 6
+_cell.angle_alpha 90
+_cell.angle_beta 90
+_cell.angle_gamma 90
+loop_
+_atom_site.id
+_atom_site.type_symbol
+_atom_site.wyckoff_letter
+_atom_site.fract_x
+_atom_site.fract_y
+_atom_site.fract_z
+_atom_site.occupancy
+_atom_site.adp_iso
+_atom_site.adp_type
+Co1 Co a .125 .25 .375 1 0 Biso
 ;
 """
     return source

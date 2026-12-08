@@ -1,5 +1,6 @@
 """Magnetic fit and input boundaries against grammar and differential invariants."""
 
+import re
 from fractions import Fraction
 
 import edi as api
@@ -9,7 +10,11 @@ import pytest
 
 from tests.fixtures.magnetic_pnma import commensurate as cases
 from tests.fixtures.magnetic_pnma import reference as ref
-from tests.fixtures.magnetic_pnma.parent_setting import child_document, quotient_child
+from tests.fixtures.magnetic_pnma.parent_setting import (
+    child_document,
+    doubled_c_child,
+    quotient_child,
+)
 
 
 def project(root, text=None):
@@ -495,3 +500,70 @@ def test_half_wave_inference_uses_the_effective_child_transform(
     assert tuple(value % 1 for value in wave) == (Fraction(1, 2), 0, 0), (
         'The documented child transform puts the reversing translation on the parent a axis'
     )
+
+
+def check_doubled_c_wave(child, z):
+    vectors = list(child.parent_propagation_vector.values())
+    assert len(vectors) == 1, 'The half-child translation has one reversing class'
+    wave = tuple(Fraction(value) % 1 for value in vectors[0].kxkykz.split(','))
+    assert wave == (0, 0, Fraction(1, 2)), (
+        'The doubled parent c direction carries the reversing wave'
+    )
+    assert child.cell.length_c.value == 12, 'The accepted affine setting has two parent c periods'
+    transform = child.parent_space_group['child_transform_pp_abc'].replace(' ', '')
+    _, origin_text = transform.split(';')
+    origin = tuple(
+        sum(Fraction(term) for term in re.findall(r'[+-]?[^+-]+', component))
+        for component in origin_text.split(',')
+    )
+    assert origin == (0, 0, Fraction(3, 8) - 2 * Fraction(z)), (
+        'The retained affine origin maps the outer Co site to the independently authored parent'
+    )
+    assert child.atom_sites[0].fract_z.value == pytest.approx(z), (
+        'The parent-origin offset leaves the independently placed outer site unchanged'
+    )
+    assert child.atom_site_moment[0].crystalaxis_z.value == 1, (
+        'The signed setting keeps the moment on the as-written site'
+    )
+
+
+@pytest.mark.parametrize('route', ['text', 'path', 'project'])
+@pytest.mark.parametrize('syntax', ['standard', 'basis', 'origin'])
+@pytest.mark.parametrize('declaration', ['canonical', 'alias', 'both'])
+@pytest.mark.parametrize('record', [False, True], ids=['recordless', 'recorded'])
+@pytest.mark.parametrize('written', [False, True], ids=['inferred', 'written'])
+def test_child_affine_spelling_keeps_the_same_signed_setting(
+    tmp_path, route, syntax, declaration, record, written
+):
+    source = doubled_c_child(
+        syntax=syntax, declaration=declaration, record=record, written=written
+    )
+    z = 0.0625 if syntax == 'origin' else 0.1875
+    check_doubled_c_wave(read_recorded_child(tmp_path / 'input', source, route), z)
+    if route == 'project':
+        root = tmp_path / 'input'
+        model = api.Project.load(root)
+        model.save()
+        check_doubled_c_wave(api.Project.load(root).structure, z)
+        report = tmp_path / 'child-report.cif'
+        model.report.save_cif(report)
+        block = gemmi.cif.read_file(str(report)).find_block('cosio')
+        assert block is not None, 'The actual report contains the doubled-c magnetic child'
+        check_doubled_c_wave(api.StructureFactory.from_cif_str(block.as_string()), z)
+
+
+@pytest.mark.parametrize('route', ['text', 'path', 'project'])
+@pytest.mark.parametrize('syntax', ['malformed', 'disagreement'])
+def test_child_affine_spelling_refuses_invalid_or_conflicting_declarations(
+    tmp_path, route, syntax
+):
+    source = doubled_c_child(syntax=syntax, declaration='both')
+    with pytest.raises((ValueError, RuntimeError), match=r'(?i)transform|basis|setting|divisor'):
+        read_recorded_child(tmp_path, source, route)
+
+
+@pytest.mark.parametrize('route', ['text', 'path', 'project'])
+@pytest.mark.parametrize('named', [False, True], ids=['numeric', 'named'])
+def test_recordless_primitive_parent_infers_the_same_wave_by_number(tmp_path, route, named):
+    source = doubled_c_child(named=named)
+    check_doubled_c_wave(read_recorded_child(tmp_path, source, route), 0.1875)
