@@ -214,7 +214,8 @@ SideBarGroup {
                     objectName: `experiments.name.${row.index}`
                     horizontalAlignment: Text.AlignLeft
                     value: row.name
-                    readOnly: group.scan || row.datasetCount > 1
+                    // Not renamed here, but in the normal ink, as a structure's name (the owner, 2026-12-08).
+                    locked: group.scan || row.datasetCount > 1
                     onActiveFocusChanged: ApplicationInfo.finishUiEvent(12, undefined)
                     onCommitted: text => row.experiment.name = text
                 }
