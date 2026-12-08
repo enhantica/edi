@@ -99,6 +99,8 @@ class EvolutionViewModel : public QObject {
     const QJsonObject& traceSource() const { return trace_drawn_source_; }
     QJsonObject traceAcceptedPayload() const;
     QJsonObject traceConsumedPayload() const;
+    QJsonObject traceConsumedWork() const;
+    qint64 traceCompletedRefreshes() const { return trace_completed_refreshes_; }
     QJsonObject traceViewState() const {
         return {{"view", "evolution"}, {"shown", !layer_.isNull()}, {"dirty", rebuild_owed_ || rebuilding_},
                 {"generation", static_cast<qint64>(rebuild_request_)}, {"index_end", trace_index_end_},
@@ -201,6 +203,9 @@ class EvolutionViewModel : public QObject {
     void perExperimentChanged();
     void currentExperimentChanged();
     void layerChanged();
+#if EDI_UI_INSTRUMENTATION
+    void traceIndexInvalidated(qint64 index_end);
+#endif
 
    private:
     // Lists the parameters again; whether the list changed. The shown one stays, else the first.
@@ -244,6 +249,18 @@ class EvolutionViewModel : public QObject {
     std::shared_ptr<std::atomic<std::uint64_t>> wanted_rebuild_ = std::make_shared<std::atomic<std::uint64_t>>(0);
     bool rebuilding_ = false;
 #if EDI_UI_INSTRUMENTATION
+    struct TracedRebuild {
+        std::uint64_t generation;
+        std::atomic<bool> withdrawn{false};
+    };
+    using LayerRevisions = QList<std::pair<QPointer<MeasuredLayer>, int>>;
+    LayerRevisions traceLayerRevisions() const;
+    void traceWithdrawRebuild();
+    void traceDeliverRebuild(std::uint64_t request, const LayerRevisions& before);
+    std::shared_ptr<TracedRebuild> trace_rebuild_;
+    qint64 trace_completed_refreshes_ = 0;
+    std::uint64_t trace_consumed_generation_ = 0;
+    LayerRevisions trace_consuming_layers_;
     qint64 trace_index_end_ = 0;
     QJsonObject trace_points_source_;
     QJsonObject trace_drawn_source_;

@@ -77,6 +77,10 @@ namespace {
 constexpr int kRowRedrawMs = 250;
 
 #if EDI_UI_INSTRUMENTATION
+QJsonObject evolution_work(std::uint64_t generation) {
+    return {{"view", "evolution"}, {"builder", "evolution-snapshot"}, {"generation", static_cast<qint64>(generation)}};
+}
+
 class EvolutionPayloadTrace {
 public:
     EvolutionPayloadTrace() : stream_(&bytes_, QIODevice::WriteOnly) {}
@@ -131,6 +135,45 @@ QJsonObject EvolutionViewModel::traceConsumedPayload() const {
         trace.add(layer_->points(), layer_->lowEnds(), layer_->highEnds());
     }
     return trace.payload(tracePending() ? 1 : 0);
+}
+
+EvolutionViewModel::LayerRevisions EvolutionViewModel::traceLayerRevisions() const {
+    LayerRevisions revisions;
+    if (!layer_) return revisions;
+    if (allBanks()) {
+        for (const auto& layer : bank_layers_) {
+            if (layer) revisions.append({layer, layer->revision()});
+        }
+    } else {
+        revisions.append({layer_, layer_->revision()});
+    }
+    return revisions;
+}
+
+QJsonObject EvolutionViewModel::traceConsumedWork() const {
+    if (!layer_ || trace_consuming_layers_.isEmpty() || trace_consumed_generation_ != rebuild_request_) return {};
+    for (const auto& [layer, revision] : trace_consuming_layers_) {
+        if (!layer || layer->revision() != revision || layer->traceUploadedRevision() != revision) return {};
+    }
+    return evolution_work(trace_consumed_generation_);
+}
+
+void EvolutionViewModel::traceWithdrawRebuild() {
+    if (auto work = std::exchange(trace_rebuild_, {})) {
+        work->withdrawn.store(true);
+        EDI_UI_TRACE("request-withdrawn", evolution_work(work->generation));
+    }
+}
+
+void EvolutionViewModel::traceDeliverRebuild(std::uint64_t request, const LayerRevisions& before) {
+    trace_rebuild_.reset();
+    ++trace_completed_refreshes_;
+    trace_consumed_generation_ = request;
+    trace_consuming_layers_.clear();
+    for (const auto& entry : traceLayerRevisions()) {
+        if (!before.contains(entry)) trace_consuming_layers_.append(entry);
+    }
+    EDI_UI_TRACE("deliver", evolution_work(request));
 }
 #endif
 
@@ -605,11 +648,17 @@ void EvolutionViewModel::rebuild() {
     // the read waits until one does, so a series' runs and a fit's end cost nothing here while it is hidden
     // (ADR-0102 rule 1).
     if (!layer_) {
+#if EDI_UI_INSTRUMENTATION
+        traceWithdrawRebuild();
+#endif
         rebuilding_ = false;
         rebuild_owed_ = true;
         wanted_rebuild_->store(++rebuild_request_);
         EDI_UI_TRACE("view-invalidation", {{"view", "evolution"}, {"shown", false},
                                           {"generation", static_cast<qint64>(rebuild_request_)}});
+#if EDI_UI_INSTRUMENTATION
+        if (ui_trace_series_work() && session_) emit traceIndexInvalidated(static_cast<qint64>(session_->index().end));
+#endif
         return;
     }
     rebuilding_ = false;
@@ -623,6 +672,7 @@ void EvolutionViewModel::rebuild() {
     }
     if (template_point_ || session_ == nullptr || project_ == nullptr || current_ < 0) {
 #if EDI_UI_INSTRUMENTATION
+        traceWithdrawRebuild();
         trace_points_source_ = {};
 #endif
         finish();
@@ -646,11 +696,42 @@ void EvolutionViewModel::rebuild() {
     read.all_banks = allBanks();
     const std::int64_t end = read.index->end;
     rebuilding_ = true;
+#if EDI_UI_INSTRUMENTATION
+    if (ui_trace_series_work()) {
+        auto prior = std::exchange(trace_rebuild_, std::make_shared<TracedRebuild>());
+        trace_rebuild_->generation = request;
+        std::vector<std::pair<const char*, QJsonObject>> events{{"request", evolution_work(request)}};
+        if (prior) {
+            auto superseded = evolution_work(prior->generation);
+            superseded.insert("replacement", static_cast<qint64>(request));
+            events.emplace_back("supersede", std::move(superseded));
+        }
+        ui_trace_group(events);
+    }
+#endif
     EDI_UI_TRACE("view-refresh", {{"view", "evolution"}, {"generation", static_cast<qint64>(request)},
                                   {"index_end", static_cast<qint64>(end)}});
     const QPointer<EvolutionViewModel> self(this);
-    run_in_background([self, request, end, wanted = wanted_rebuild_, read = std::move(read)]() {
-        if (wanted->load() != request) return;
+    run_in_background([self, request, end, wanted = wanted_rebuild_, read = std::move(read)
+#if EDI_UI_INSTRUMENTATION
+                       , work = trace_rebuild_
+#endif
+    ]() {
+        if (wanted->load() != request) {
+#if EDI_UI_INSTRUMENTATION
+            if (work) QMetaObject::invokeMethod(QCoreApplication::instance(), [work] {
+                if (!work->withdrawn.load()) EDI_UI_TRACE("cancel", evolution_work(work->generation));
+            }, Qt::QueuedConnection);
+#endif
+            return;
+        }
+#if EDI_UI_INSTRUMENTATION
+        if (work) {
+            auto started = evolution_work(request);
+            started.insert("scales", true);
+            EDI_UI_TRACE("build", started);
+        }
+#endif
         EDI_UI_TRACE("view-build", {{"view", "evolution"}, {"generation", static_cast<qint64>(request)},
                                     {"index_end", static_cast<qint64>(end)}});
         std::vector<Point> points;
@@ -661,32 +742,58 @@ void EvolutionViewModel::rebuild() {
             points.clear();
             error = QString::fromUtf8(refusal.what());
         }
+#if EDI_UI_INSTRUMENTATION
+        if (work) EDI_UI_TRACE("built", evolution_work(request));
+#endif
         QMetaObject::invokeMethod(
             QCoreApplication::instance(),
             [self, request, end, points = std::move(points),
 #if EDI_UI_INSTRUMENTATION
+             work,
              source = ui_trace_tab_payloads() ? traceSource(*read.index) : QJsonObject(),
 #endif
              error]() mutable {
+#if EDI_UI_INSTRUMENTATION
+                if (work) EDI_UI_TRACE("result-arrival", evolution_work(request));
+#endif
                 if (!self || request != self->rebuild_request_) {
+#if EDI_UI_INSTRUMENTATION
+                    if (work) EDI_UI_TRACE("discard", evolution_work(request));
+#endif
                     return;  // a newer read was asked for, or the view is gone
                 }
                 self->rebuilding_ = false;
                 if (self->session_ != nullptr && self->session_->index().end != end) {
                     self->rebuild();
+#if EDI_UI_INSTRUMENTATION
+                    if (work) EDI_UI_TRACE("discard", evolution_work(request));
+#endif
                     return;
                 }
                 self->points_ = std::move(points);
 #if EDI_UI_INSTRUMENTATION
                 self->trace_points_source_ = error.isEmpty() ? source : QJsonObject();
+                const auto before = work ? self->traceLayerRevisions() : LayerRevisions{};
 #endif
                 if (!error.isEmpty()) {
+#if EDI_UI_INSTRUMENTATION
+                    if (work) {
+                        self->trace_rebuild_.reset();
+                        EDI_UI_TRACE("request-refused", evolution_work(request));
+                    }
+#endif
                     emit self->refused(error);
                     if (!self || request != self->rebuild_request_) return;  // deleted or superseded by an observer
                 }
-                if (!self->finish() || request != self->rebuild_request_ || !error.isEmpty()) return;
+                if (!self->finish() || request != self->rebuild_request_ || !error.isEmpty()) {
+#if EDI_UI_INSTRUMENTATION
+                    if (work && error.isEmpty()) EDI_UI_TRACE("discard", evolution_work(request));
+#endif
+                    return;
+                }
 #if EDI_UI_INSTRUMENTATION
                 self->trace_index_end_ = end;
+                if (work) self->traceDeliverRebuild(request, before);
                 EDI_UI_TRACE("view-publication", self->traceViewState());
 #endif
             },

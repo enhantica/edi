@@ -25,6 +25,8 @@ void install_ui_probe(QCoreApplication& app);
 bool ui_trace_on();
 /// True for the trace scenario that joins accepted tab payloads to their actual render consumers.
 bool ui_trace_tab_payloads();
+/// True for the series scenario that traces requests through build, delivery and display.
+bool ui_trace_series_work();
 /// The trace's clock: the steady clock in milliseconds, to the microsecond.
 double ui_trace_ms();
 /// The current thread, as the trace names threads (`gui_thread` in the `clock` event).
@@ -52,6 +54,7 @@ QString ui_trace_identity(const std::vector<double>* column);
 inline void install_ui_probe(QCoreApplication&) {}
 inline bool ui_trace_on() { return false; }
 inline bool ui_trace_tab_payloads() { return false; }
+inline bool ui_trace_series_work() { return false; }
 inline double ui_trace_ms() { return 0; }
 inline QString ui_trace_thread() { return {}; }
 inline void ui_trace(const char*, QJsonObject = {}) {}

@@ -41,6 +41,13 @@ QJsonObject report_request(std::uint64_t generation) {
 
 }  // namespace
 
+#if EDI_UI_INSTRUMENTATION
+QJsonObject ReportViewModel::traceCurrentWork() const {
+    if (!active_ || !current() || trace_work_generation_ == 0 || trace_work_generation_ != adopted_generation_) return {};
+    return report_request(trace_work_generation_);
+}
+#endif
+
 ReportViewModel::ReportViewModel(ProjectViewModel& project, QObject* parent)
     : QObject(parent), project_(project), colour_scheme_(project.colourScheme()) {
     connect(this, &ReportViewModel::modelChanged, this, &ReportViewModel::modelRevisionChanged);
@@ -409,6 +416,7 @@ void ReportViewModel::startBuild(std::uint64_t generation) {
                     self->adopted_index_end_ = index_end;
 #if EDI_UI_INSTRUMENTATION
                     self->trace_project_revision_ = revision;
+                    self->trace_work_generation_ = changed ? generation : 0;
 #endif
                     EDI_UI_TRACE("deliver", report_request(generation));
                     EDI_UI_TRACE("view-publication", self->traceViewState());

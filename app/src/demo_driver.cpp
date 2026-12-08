@@ -2056,6 +2056,12 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     }
     // `e58-tabs`: every page, then each of its main and sidebar tabs, as EDI_UI_TAB_INVENTORY declares them (the pages in
     // the app bar's order, each page's tabs in declaration order), with the scan EDI_DEMO_SCAN_PROJECT open.
+    if (only == QLatin1String("save-watchdog-report")) {
+        steps_.push_back({"save-watchdog-report", {"resize:1480x800", "open-project:" + qEnvironmentVariable("EDI_DEMO_SCAN_PROJECT"),
+                                                  "appBar.tab.report", "sideBar.tab.tools", "expand:group.reportExport",
+                                                  "reveal:report.save", "report.save", "wait-settled"}});
+        steps_.back().capture = false;
+    }
     if (only.startsWith(QLatin1String("e58-tabs"))) {
         steps_.push_back({"e58-tabs-000-opened", {"resize:1480x800", "open-project:" + qEnvironmentVariable("EDI_DEMO_SCAN_PROJECT"),
                                                   "observe-tab-content", analysis, "mainArea.tab.pattern", "wait-settled"}});
@@ -2120,10 +2126,11 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     }
     if (only.startsWith(QLatin1String("e58-series"))) {
         steps_.push_back({"e58-series-0-opened", {"resize:1480x800", "open-project:" + qEnvironmentVariable("EDI_DEMO_SCAN_PROJECT"),
-                                                  experiment, info, "expand:group.data", analysis, basic, "mainArea.tab.pattern"}});
+                                                  experiment, info, "series-lazy-baseline", "expand:group.data",
+                                                  analysis, basic, "mainArea.tab.pattern"}});
         steps_.push_back({"e58-series-1-fit-start", {"statusBar.fit.button", "capture-now"}});
         named(QStringLiteral("fit-start"));
-        steps_.push_back({"e58-series-2-fit-running", {"wait-files:50", "capture-now"}});
+        steps_.push_back({"e58-series-2-fit-running", {"wait-files:1", "capture-now"}});
         named(QStringLiteral("fit-running"));
         steps_.push_back({"e58-series-3-fit-ended", {"wait-fit"}});
         named(QStringLiteral("fit-ended"));
@@ -3227,7 +3234,8 @@ const QStringList kMainContentKinds{QStringLiteral("DescriptionTab"), QStringLit
 const QStringList kSidebarContentKinds{QStringLiteral("TextTab"), QStringLiteral("SideBarColumn"), QStringLiteral("TabNote")};
 
 bool same_tab_payload(const QJsonObject& first, const QJsonObject& second) {
-    for (const char* field : {"source", "digest", "count", "loaded", "covered", "failed"}) {
+    for (const char* field : {"source", "kind", "mode", "unit", "reason", "digest", "count", "demanded",
+                              "loaded", "covered", "failed"}) {
         if (first.value(field) != second.value(field)) return false;
     }
     return true;
@@ -3291,12 +3299,15 @@ std::optional<DemoDriver::ContentSelection> DemoDriver::trace_content_selection(
     if (!project) return std::nullopt;
     const QString page_name = state.value("page").toString();
     QQuickItem* page = nullptr;
+    QQuickItem* page_button = nullptr;
     for (const auto& button : page_tabs_) {
         if (button && button->objectName() == QStringLiteral("appBar.tab.") + page_name) {
             page = trace_page_item(button);
+            page_button = button;
             break;
         }
     }
+    if (!page_button || !page_button->isEnabled() || !isItemShown(page_button)) return std::nullopt;
     ContentSelection selection;
     const auto record = [&](const QString& area, const QString& key, const QList<QPointer<QQuickItem>>& tabs) {
         const auto visit = content_visits_.find(area);
@@ -3304,12 +3315,12 @@ std::optional<DemoDriver::ContentSelection> DemoDriver::trace_content_selection(
         QQuickItem* button = nullptr;
         for (const auto& tab : tabs) {
             if (page && tab && page->isAncestorOf(tab) && tab->property("checked").toBool() &&
-                trace_tab_key(tab->objectName()) == key && isItemShown(tab)) {
+                trace_tab_key(tab->objectName()) == key && tab->isEnabled() && isItemShown(tab)) {
                 button = tab;
                 break;
             }
         }
-        if (!button && !tabs.isEmpty()) return false;
+        if (!button && area != QLatin1String("page")) return false;
         const TabContentSample sample = sample_tab_content(*visit->root, page, *project, input_identity_, page_name,
                                                            visit->kind, false);
         const bool available = !sample.payload.isEmpty() && sample.payload.value("digest").isString() &&
@@ -3333,19 +3344,23 @@ std::optional<DemoDriver::ContentSelection> DemoDriver::trace_content_selection(
                 }
             }
         }
-        if (!available || sample.source.isEmpty() || !settled_tab_render(observation) ||
+        const bool current = !sample.binding.isEmpty() &&
+                             sample.binding.value("data") == sample.source.value("data") &&
+                             sample.binding.value("generation") == sample.source.value("generation");
+        if (!available || !current || !settled_tab_render(observation) ||
             !same_tab_payload(observation, accepted)) {
             if (ui_trace_ms() - pending.issued_ms < kFrameWaitMs) return false;
             // Leave the actual observation in the trace and allow the replay to diagnose this incomplete view.
             EDI_UI_TRACE("content-not-settled", {{"request", pending.request}, {"area", area}, {"kind", visit->kind},
-                                                 {"observation", observation}});
+                                                 {"observation", observation}, {"source", sample.source},
+                                                 {"binding", sample.binding}});
         }
         if (!sample.source.isEmpty()) selection.sources.insert(area, sample.source);
         if (!sample.binding.isEmpty()) selection.bindings.insert(sample.role, sample.binding);
         QJsonObject selected{{"request", pending.request}, {"area", area}, {"key", key}, {"root", visit->id},
             {"visit", visit->visit}, {"kind", visit->kind}, {"tab_object", button ? button->objectName() : QString()},
-            {"tab_enabled", button ? button->isEnabled() : pending.page == QLatin1String("home")},
-            {"tab_visible", button ? isItemShown(button) : pending.page == QLatin1String("home")},
+            {"tab_enabled", button ? button->isEnabled() : page_button->isEnabled()},
+            {"tab_visible", isItemShown(button ? button : page_button)},
             {"witness", "native-selected-content"}};
         if (!sample.source.isEmpty()) selected.insert("source", sample.source);
         if (!visit->root->objectName().isEmpty()) selected.insert("object", visit->root->objectName());
@@ -3464,7 +3479,6 @@ void DemoDriver::trace_step_begin(const Step& step) {
         if (trace_scenario_ == QLatin1String("e58-series")) {
             series_view_observer_.writeHierarchy(page_tabs_, trace_state());
             if (auto* project = open_project(window_)) series_view_observer_.observeScanResults(*project);
-            series_view_observer_.writeSnapshot("hidden-before");
         }
     }
     // A step that only waits (a fit's progress) issues its wait as its action.
@@ -3606,8 +3620,7 @@ void DemoDriver::trace_watch() {
         const bool scan = project->scanTemplate() != nullptr;
         const ScanSession* listing = scan ? project->scanSession() : nullptr;
         const auto patterns = listing ? static_cast<qint64>(listing->datasets().files.size()) : banks;
-        const int points = series_points > 0 ? series_points
-                           : scan && project->experiments() != nullptr ? project->experiments()->rowCount() : 0;
+        const auto points = listing ? patterns : series_points;
         EDI_UI_TRACE("input", {{"identity", input_identity_}, {"input", input_identity_}, {"banks", banks},
                                {"measured", with_data > 0}, {"measured_banks", with_data},
                                {"points", points}, {"patterns", patterns}, {"data_points", data_points},
@@ -3619,7 +3632,7 @@ void DemoDriver::trace_watch() {
                 fit_running_ = fit->running();
                 if (fit_running_) ++fit_runs_;
                 if (was_running && !fit_running_ && trace_scenario_ == QLatin1String("e58-series"))
-                    series_view_observer_.writeSnapshot("hidden-after");
+                    series_view_observer_.finishHiddenInterval();
             });
         }
     }
@@ -3687,6 +3700,24 @@ void DemoDriver::trace_watch() {
         synced_displayed_ = displayed;
         synced_fit_ = trace_fit_frame();
         synced_views_ = trace_series_views();
+        if (trace_scenario_ == QLatin1String("e58-series")) {
+            if (const auto* project = open_project(window_)) {
+                if (isItemShown(series_evolution_)) {
+                    const QJsonObject work = project->evolution()->traceConsumedWork();
+                    if (!work.isEmpty()) synced_series_work_.append(work);
+                }
+                if (isItemShown(series_report_)) {
+                    const auto* report = project->report();
+                    const auto sections = series_report_->property("sections");
+                    const QVariant consumed = sections.metaType() == QMetaType::fromType<QJSValue>()
+                                                  ? sections.value<QJSValue>().toVariant() : sections;
+                    if (consumed == report->traceAcceptedModel().value("sections")) {
+                        const QJsonObject work = report->traceCurrentWork();
+                        if (!work.isEmpty()) synced_series_work_.append(work);
+                    }
+                }
+            }
+        }
         if (!published_tab_contents_.isEmpty() || !pending_tab_contents_.isEmpty()) {
             if (const auto* project = open_project(window_)) {
                 synced_tab_contents_ = trace_render_contents(*project, published_tab_contents_);
@@ -3763,9 +3794,23 @@ void DemoDriver::trace_watch() {
                 }
                 swapped_views_ = std::exchange(synced_views_, {});
             }
+            for (const auto& source : std::exchange(synced_series_work_, {})) {
+                const QJsonObject work = source.toObject();
+                const QString view = work.value("view").toString();
+                const auto generation = work.value("generation").toInteger();
+                if (swapped_series_work_.value(view, -1) >= generation) continue;
+                swapped_series_work_.insert(view, generation);
+                events.emplace_back("swap", QJsonObject{{"view", view}, {"frame", synced_frame_},
+                                                        {"generation", generation}, {"sources", QJsonArray{work}}});
+            }
             events.emplace_back("render", render);
         }
-        ui_trace_group(events);
+        if (trace_scenario_ == QLatin1String("e58-series") && QThread::currentThread() != thread()) {
+            // Acknowledge the renderer's completed frame and its work on the GUI owner together.
+            QMetaObject::invokeMethod(this, [events = std::move(events)] { ui_trace_group(events); }, Qt::QueuedConnection);
+        } else {
+            ui_trace_group(events);
+        }
     }, Qt::DirectConnection);
     connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, this, [this] {
         disconnect(trace_sync_);
@@ -3987,6 +4032,7 @@ void DemoDriver::trace_frame() {
     QJsonObject state = trace_state();
     if (trace_scenario_ == QLatin1String("e58-tabs")) trace_content(state);
     if (trace_scenario_ == QLatin1String("e58-series")) {
+        series_view_observer_.observeVisibleViews();
         if (!series_evolution_ || !series_report_) {
             for (const QPointer<QQuickItem>& tab : page_tabs_) {
                 if (!tab) continue;
@@ -4122,6 +4168,8 @@ void DemoDriver::trace_frame() {
             step.insert(QStringLiteral("dataset"), pending.dataset);
         }
         EDI_UI_TRACE("step", step);
+        if (trace_scenario_ == QLatin1String("e58-series") && pending.name == QLatin1String("fit-running"))
+            series_view_observer_.beginHiddenInterval();
         pending_.pop_front();
     }
 }
@@ -5151,6 +5199,13 @@ void DemoDriver::next_action() {
             pattern_reported_ = -1;
             fit_seen_running_ = false;
             tutorial_next_then([this] { settle_then([this] { next_action(); }); });
+            return;
+        }
+        if (action == QLatin1String("series-lazy-baseline")) {
+#if EDI_UI_INSTRUMENTATION
+            if (ui_trace_on()) series_view_observer_.observeLazyBaseline();
+#endif
+            next_action();
             return;
         }
         if (action.startsWith(QLatin1String("wait-series-view:"))) {

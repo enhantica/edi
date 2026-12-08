@@ -5,15 +5,16 @@
 #if EDI_UI_INSTRUMENTATION
 #include <QByteArray>
 #include <QHash>
+#include <QJsonObject>
 #include <QList>
 #include <QObject>
 #include <QPointer>
 #include <QString>
+#include <QSet>
 #include <optional>
 #include <vector>
 
 class QAbstractItemModel;
-class QJsonObject;
 class QQuickItem;
 class QQuickWindow;
 
@@ -26,9 +27,12 @@ class SeriesViewObserver final : public QObject {
    public:
     explicit SeriesViewObserver(QQuickWindow& window, QObject* parent = nullptr);
 
+    void observeLazyBaseline();
     void writeHierarchy(const QList<QPointer<QQuickItem>>& page_buttons, const QJsonObject& active_state);
-    void writeSnapshot(const char* event) const;
     void observeScanResults(ProjectViewModel& project);
+    void beginHiddenInterval();
+    void finishHiddenInterval();
+    void observeVisibleViews();
 
    private:
     struct View {
@@ -39,21 +43,47 @@ class SeriesViewObserver final : public QObject {
     struct CensusView {
         QString id;
         QString kind;
+        QString type;
+        QString page;
+        QString tab;
         QPointer<QQuickItem> item;
+    };
+    struct EvolutionObservation {
+        qint64 last_upload = 0;
+        qint64 uploads = 0;
+        qint64 consumed_generation = 0;
+        qint64 wanted_generation = 0;
+        qint64 wanted_index_end = 0;
+        QJsonObject hidden_end;
+        bool before_show = false;
+        bool after_show = false;
     };
 
     View& viewFor(QQuickItem& item);
+    QJsonObject snapshotRow(const CensusView& view) const;
+    void writeSnapshot(const char* event) const;
     void observeModel(QAbstractItemModel& model, QQuickItem& item);
     void applyRowDigest(int row, std::optional<quint64> digest);
+    void recordEvolutionInvalidation(qint64 index_end);
 
     QQuickWindow& window_;
     QHash<QQuickItem*, View> views_;
     QList<CensusView> census_;
+    QSet<QString> named_views_;
+    QSet<QString> mounted_before_expand_;
+    QString active_page_at_census_;
+    QString active_tab_at_census_;
+    bool observed_before_expand_ = false;
+    enum class Phase { Setup, Hidden, Showing };
+    Phase phase_ = Phase::Setup;
     quint64 next_view_ = 0;
     std::vector<std::optional<quint64>> row_digests_;
     QByteArray index_digest_;
     qint64 results_generation_ = 0;
+    qint64 last_changed_index_end_ = 0;
     QMetaObject::Connection results_connection_;
+    QMetaObject::Connection evolution_connection_;
+    EvolutionObservation evolution_;
 };
 
 }  // namespace edi_app

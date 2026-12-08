@@ -15,6 +15,7 @@
 #include <QVariant>
 #include <algorithm>
 
+#include "evolution_view_model.hpp"
 #include "fit_view_model.hpp"
 #include "item_locator.hpp"
 #include "measured_layer.hpp"
@@ -32,17 +33,35 @@ namespace {
 struct Location {
     QString page;
     QString tab;
+    QString sidebar_tab;
 };
 
-QString viewKind(const QQuickItem& item) {
-    static const QStringList kinds{QStringLiteral("PatternChart"), QStringLiteral("MeasCalcChart"),
-        QStringLiteral("SingleCrystalChart"), QStringLiteral("ScanViewChart"), QStringLiteral("CorrelationChart"),
-        QStringLiteral("EvolutionChart"), QStringLiteral("StructureView"), QStringLiteral("DataTable"),
-        QStringLiteral("ParametersGroup"), QStringLiteral("ExperimentsGroup"), QStringLiteral("MeasuredRangeGroup"),
-        QStringLiteral("ReportPreview"), QStringLiteral("ReportTable"), QStringLiteral("Assistant")};
+struct ViewKind {
+    const char* type;
+    const char* kind;
+};
+
+const ViewKind* viewKind(const QQuickItem& item) {
+    static constexpr ViewKind kinds[]{
+        {"PatternChart", "V1"}, {"MeasCalcChart", "V2"}, {"SingleCrystalChart", "V3"}, {"ScanViewChart", "V4"},
+        {"CorrelationChart", "V5"}, {"EvolutionChart", "V6"}, {"StructureView", "V7"}, {"DataTable", "V8"},
+        {"ParametersGroup", "V9"}, {"ExperimentsGroup", "V10"}, {"MeasuredRangeGroup", "V11"},
+        {"ReportPreview", "V12"}, {"ReportTable", "V13"}, {"Assistant", "V16"}};
     for (const QMetaObject* meta = item.metaObject(); meta; meta = meta->superClass()) {
         const QString name = QString::fromLatin1(meta->className()).section(QLatin1String("_QML"), 0, 0);
-        if (kinds.contains(name)) return name;
+        for (const ViewKind& kind : kinds) {
+            if (name == QLatin1String(kind.type)) return &kind;
+        }
+    }
+    return nullptr;
+}
+
+QString firstViewName(const QQuickItem& item) {
+    if (item.objectName() == QLatin1String("report.preview")) return QStringLiteral("V12/report");
+    if (item.objectName() != QLatin1String("evolution")) return {};
+    for (const auto* parent = item.parentItem(); parent; parent = parent->parentItem()) {
+        const QString name = parent->property("pageName").toString();
+        if (!name.isEmpty()) return name == QLatin1String("analysis") ? QStringLiteral("evolution") : QString();
     }
     return {};
 }
@@ -66,7 +85,7 @@ QQuickItem* tabContainer(QQuickItem* item) {
 }
 
 void addTabRoots(QHash<const QQuickItem*, Location>& locations, const QString& page,
-                 const QQmlListReference& buttons, const QQmlListReference& items, QQuickItem* swipe) {
+                 const QQmlListReference& buttons, const QQmlListReference& items, QQuickItem* swipe, bool sidebar = false) {
     if (!buttons.canCount() || !buttons.canAt()) return;
     for (int index = 0; index < buttons.count(); ++index) {
         const QObject* button = buttons.at(index);
@@ -78,7 +97,9 @@ void addTabRoots(QHash<const QQuickItem*, Location>& locations, const QString& p
             if (!QMetaObject::invokeMethod(swipe, "itemAt", Qt::DirectConnection,
                                            Q_RETURN_ARG(QQuickItem*, item), Q_ARG(int, index))) continue;
         }
-        if (item) locations.insert(item, {page, button->objectName().section(QLatin1Char('.'), -1).toLower()});
+        if (!item) continue;
+        const QString key = button->objectName().section(QLatin1Char('.'), -1).toLower();
+        locations.insert(item, sidebar ? Location{page, QStringLiteral("sidebar"), key} : Location{page, key, {}});
     }
 }
 
@@ -91,7 +112,7 @@ QHash<const QQuickItem*, Location> tabLocations(const QList<QPointer<QQuickItem>
         if (!page) continue;
         const QString name = page->property("pageName").toString();
         if (name.isEmpty()) continue;
-        locations.insert(page, {name, {}});
+        locations.insert(page, {name, {}, {}});
         if (auto* main = quickProperty(*page, "pageViewItem")) {
             addTabRoots(locations, name, QQmlListReference(main, "tabs"), {},
                         quickProperty(*main, "pagesView"));
@@ -101,7 +122,7 @@ QHash<const QQuickItem*, Location> tabLocations(const QList<QPointer<QQuickItem>
         }
         if (auto* sidebar = quickProperty(*page, "sideBar"))
             addTabRoots(locations, name, QQmlListReference(sidebar, "tabs"), QQmlListReference(sidebar, "items"),
-                        tabContainer(quickProperty(*page, "displayedSidebarItem")));
+                        tabContainer(quickProperty(*page, "displayedSidebarItem")), true);
     }
     return locations;
 }
@@ -118,6 +139,12 @@ QJsonArray shownChain(const QQuickItem& item) {
         chain.append(shown && shownProperty(*ancestor, "current") && shownProperty(*ancestor, "shown"));
     }
     return chain;
+}
+
+bool allShown(const QJsonArray& chain) {
+    return !chain.isEmpty() && std::all_of(chain.cbegin(), chain.cend(), [](const auto& value) {
+        return value.toBool();
+    });
 }
 
 QJsonObject snapshotCounters(const QQuickItem& item, const QString& kind) {
@@ -179,7 +206,10 @@ SeriesViewObserver::SeriesViewObserver(QQuickWindow& window, QObject* parent) : 
 SeriesViewObserver::View& SeriesViewObserver::viewFor(QQuickItem& item) {
     auto it = views_.find(&item);
     if (it != views_.end()) return it.value();
-    it = views_.insert(&item, {QStringLiteral("view-%1").arg(++next_view_), {}, {}});
+    QString id = firstViewName(item);
+    if (id.isEmpty() || named_views_.contains(id)) id = QStringLiteral("view-%1").arg(++next_view_);
+    else named_views_.insert(id);
+    it = views_.insert(&item, {id, {}, {}});
     connect(&item, &QObject::destroyed, this, [this, key = &item] {
         const auto retired = views_.find(key);
         if (retired == views_.end()) return;
@@ -189,22 +219,37 @@ SeriesViewObserver::View& SeriesViewObserver::viewFor(QQuickItem& item) {
     return it.value();
 }
 
+void SeriesViewObserver::observeLazyBaseline() {
+    if (!ui_trace_on() || observed_before_expand_) return;
+    observed_before_expand_ = true;
+    const auto walk = [&](const auto& descend, QQuickItem& item) -> void {
+        if (viewKind(item)) mounted_before_expand_.insert(viewFor(item).id);
+        for (auto* child : item.childItems()) descend(descend, *child);
+    };
+    if (auto* root = window_.contentItem()) walk(walk, *root);
+}
+
 void SeriesViewObserver::writeHierarchy(const QList<QPointer<QQuickItem>>& page_buttons, const QJsonObject& active_state) {
     if (!ui_trace_on()) return;
+    active_page_at_census_ = active_state.value("page").toString();
+    active_tab_at_census_ = active_state.value("tab").toString();
     const auto locations = tabLocations(page_buttons);
     QJsonArray objects;
+    QHash<const QQuickItem*, Location> ownership;
     const auto walk = [&](const auto& descend, QQuickItem& item, Location location) -> void {
         const auto owner = locations.constFind(&item);
         if (owner != locations.constEnd()) location = owner.value();
-        const QString kind = viewKind(item);
-        if (!kind.isEmpty()) {
+        if (const ViewKind* kind = viewKind(item)) {
             const QString id = viewFor(item).id;
-            if (kind == QLatin1String("DataTable")) {
+            const QString type = QString::fromLatin1(kind->type);
+            if (type == QLatin1String("DataTable")) {
                 if (auto* model = displayedModel(item)) observeModel(*model, item);
             }
-            objects.append(QJsonObject{{"view", id}, {"type", kind}, {"initialized", true},
-                                       {"page", location.page}, {"tab", location.tab},
-                                       {"ancestors_shown", shownChain(item)}});
+            QJsonObject object{{"view", id}, {"type", type}, {"initialized", true},
+                               {"page", location.page}, {"tab", location.tab}, {"ancestors_shown", shownChain(item)}};
+            if (!location.sidebar_tab.isEmpty()) object.insert("sidebar_tab", location.sidebar_tab);
+            objects.append(object);
+            ownership.insert(&item, location);
         }
         for (QQuickItem* child : item.childItems()) descend(descend, *child, location);
     };
@@ -218,12 +263,15 @@ void SeriesViewObserver::writeHierarchy(const QList<QPointer<QQuickItem>>& page_
     QSet<const QQuickItem*> counted;
     const auto count = [&](QQuickItem& item) {
         if (item.window() != &window_ || counted.contains(&item)) return;
-        const QString kind = viewKind(item);
-        if (kind.isEmpty()) return;
+        const ViewKind* kind = viewKind(item);
+        if (!kind) return;
         counted.insert(&item);
         const QString id = viewFor(item).id;
-        census_.append({id, kind, &item});
-        initialized.append(QJsonObject{{"view", id}, {"kind", kind}});
+        const QString kind_id = QString::fromLatin1(kind->kind);
+        const QString type = QString::fromLatin1(kind->type);
+        const auto location = ownership.value(&item);
+        census_.append({id, kind_id, type, location.page, location.tab, &item});
+        initialized.append(QJsonObject{{"view", id}, {"kind", kind_id}});
     };
     for (auto* item : window_.findChildren<QQuickItem*>()) {
         count(*item);
@@ -234,25 +282,107 @@ void SeriesViewObserver::writeHierarchy(const QList<QPointer<QQuickItem>>& page_
     };
     if (auto* root = window_.contentItem()) count_visual(count_visual, *root);
     EDI_UI_TRACE("census", {{"views", initialized}});
+    if (observed_before_expand_) {
+        // The driver observed the native tree immediately before opening the measured-data group. Its retained
+        // content now exists where the collapsed group's Loader held none.
+        for (const CensusView& view : census_) {
+            if (view.type == QLatin1String("MeasuredRangeGroup") && view.page == QLatin1String("experiment") &&
+                !mounted_before_expand_.contains(view.id)) {
+                EDI_UI_TRACE("lazy-created", {{"view", view.id}, {"kind", view.kind}});
+            }
+        }
+    }
+}
+
+QJsonObject SeriesViewObserver::snapshotRow(const CensusView& view) const {
+    QJsonObject row{{"view", view.id}, {"kind", view.kind}};
+    if (!view.item) return row;
+
+    QJsonObject counters = snapshotCounters(*view.item, view.type);
+    if (view.id == QLatin1String("evolution")) {
+        if (const auto* model = view.item->property("evolution").value<EvolutionViewModel*>()) {
+            counters = {{"refreshes", model->traceCompletedRefreshes()}, {"uploads", evolution_.uploads},
+                        {"generation", evolution_.consumed_generation}};
+        }
+    }
+    for (auto it = counters.constBegin(); it != counters.constEnd(); ++it) row.insert(it.key(), it.value());
+
+    const bool mounted = !view.page.isEmpty() && !view.tab.isEmpty();
+    const bool selected = phase_ == Phase::Showing ||
+                          (view.page == active_page_at_census_ &&
+                           (view.tab == active_tab_at_census_ || view.tab == QLatin1String("sidebar")));
+    row.insert("shown", mounted && selected && allShown(shownChain(*view.item)));
+    return row;
 }
 
 void SeriesViewObserver::writeSnapshot(const char* event) const {
     if (!ui_trace_on() || census_.isEmpty()) return;
     QJsonArray snapshot;
-    for (const CensusView& view : census_) {
-        QJsonObject row;
-        if (view.item) {
-            row = snapshotCounters(*view.item, view.kind);
-            const auto ancestors = shownChain(*view.item);
-            row.insert("shown", std::all_of(ancestors.cbegin(), ancestors.cend(), [](const auto& value) {
-                return value.toBool();
-            }));
-        }
-        row.insert("view", view.id);
-        row.insert("kind", view.kind);
-        snapshot.append(row);
-    }
+    for (const CensusView& view : census_) snapshot.append(snapshotRow(view));
     EDI_UI_TRACE(event, {{"views", snapshot}});
+}
+
+void SeriesViewObserver::beginHiddenInterval() {
+    if (phase_ != Phase::Setup || census_.isEmpty()) return;
+    writeSnapshot("hidden-before");
+    phase_ = Phase::Hidden;
+}
+
+void SeriesViewObserver::finishHiddenInterval() {
+    if (phase_ != Phase::Hidden) return;
+    writeSnapshot("hidden-after");
+    for (const CensusView& view : census_) {
+        if (view.id == QLatin1String("evolution")) evolution_.hidden_end = snapshotRow(view);
+    }
+    phase_ = Phase::Showing;
+}
+
+void SeriesViewObserver::recordEvolutionInvalidation(qint64 index_end) {
+    if (phase_ != Phase::Hidden || results_generation_ == 0 || last_changed_index_end_ != index_end ||
+        evolution_.wanted_generation == results_generation_) return;
+    for (const CensusView& view : census_) {
+        if (view.id != QLatin1String("evolution") || snapshotRow(view).value("shown") != false) continue;
+        evolution_.wanted_generation = results_generation_;
+        evolution_.wanted_index_end = index_end;
+        EDI_UI_TRACE("invalidate", {{"view", view.id}, {"generation", results_generation_},
+                                    {"after_hash", QString::fromLatin1(index_digest_.toHex())}});
+        break;
+    }
+}
+
+void SeriesViewObserver::observeVisibleViews() {
+    for (const CensusView& view : census_) {
+        if (view.id != QLatin1String("evolution") || !view.item) continue;
+        const auto* model = view.item->property("evolution").value<EvolutionViewModel*>();
+        if (!model) return;
+        // The model's receipt verifies the actual native layers uploaded the accepted result as a single view.
+        const QJsonObject consumed = model->traceConsumedWork();
+        const qint64 upload = consumed.value("generation").toInteger();
+        if (upload > evolution_.last_upload) {
+            evolution_.last_upload = upload;
+            ++evolution_.uploads;
+            if (model->traceViewState().value("index_end").toInteger() == evolution_.wanted_index_end)
+                evolution_.consumed_generation = evolution_.wanted_generation;
+        }
+
+        if (phase_ != Phase::Showing || evolution_.wanted_generation == 0 || evolution_.after_show ||
+            evolution_.hidden_end.value("shown") != false) return;
+        QJsonObject row = snapshotRow(view);
+        if (!evolution_.before_show) {
+            if (row.value("shown") != false || row.value("refreshes") != evolution_.hidden_end.value("refreshes") ||
+                row.value("uploads") != evolution_.hidden_end.value("uploads")) return;
+            EDI_UI_TRACE("shown-before", row);
+            evolution_.before_show = true;
+            return;
+        }
+        if (row.value("shown") != true || evolution_.consumed_generation != evolution_.wanted_generation ||
+            row.value("refreshes").toInteger() != evolution_.hidden_end.value("refreshes").toInteger() + 1 ||
+            row.value("uploads").toInteger() != evolution_.hidden_end.value("uploads").toInteger() + 1) return;
+        row.insert("wanted_generation", evolution_.wanted_generation);
+        EDI_UI_TRACE("shown-after", row);
+        evolution_.after_show = true;
+        return;
+    }
 }
 
 void SeriesViewObserver::observeModel(QAbstractItemModel& model, QQuickItem& item) {
@@ -272,12 +402,12 @@ void SeriesViewObserver::observeModel(QAbstractItemModel& model, QQuickItem& ite
         }));
     view.connections.append(connect(&model, &QAbstractItemModel::rowsInserted, this,
         [write, &model](const QModelIndex& parent, int first, int last) {
-            if (!parent.isValid()) write("rowsInserted", first, last, model.rowCount());
+            if (!parent.isValid()) write("insert", first, last, model.rowCount());
         }));
     view.connections.append(connect(&model, &QAbstractItemModel::rowsRemoved, this,
         [write, &model](const QModelIndex& parent, int first, int last) {
             // Qt's removal indices address the model as it was before the removal.
-            if (!parent.isValid()) write("rowsRemoved", first, last, model.rowCount() + last - first + 1);
+            if (!parent.isValid()) write("remove", first, last, model.rowCount() + last - first + 1);
         }));
 }
 
@@ -300,6 +430,7 @@ void SeriesViewObserver::applyRowDigest(int row, std::optional<quint64> digest) 
 void SeriesViewObserver::observeScanResults(ProjectViewModel& project) {
     if (!ui_trace_on()) return;
     disconnect(results_connection_);
+    disconnect(evolution_connection_);
     const auto* session = project.scanSession();
     auto* model = project.experiments();
     if (!session || !model || !session->index().error.empty() || !project.fit()) return;
@@ -321,11 +452,16 @@ void SeriesViewObserver::observeScanResults(ProjectViewModel& project) {
             const QByteArray before = index_digest_;
             for (int row = first.row(); row <= last.row(); ++row)
                 applyRowDigest(row, indexedRowDigest(current_rows[static_cast<std::size_t>(row)]));
-            if (before == index_digest_) return;
+            if (before == index_digest_ || phase_ != Phase::Hidden) return;
+            last_changed_index_end_ = current_session->index().end;
             EDI_UI_TRACE("data-change", {{"generation", ++results_generation_},
                                          {"before_hash", QString::fromLatin1(before.toHex())},
                                          {"after_hash", QString::fromLatin1(index_digest_.toHex())}});
         });
+    if (auto* evolution = project.evolution()) {
+        evolution_connection_ = connect(evolution, &EvolutionViewModel::traceIndexInvalidated,
+                                        this, &SeriesViewObserver::recordEvolutionInvalidation);
+    }
 }
 
 }  // namespace edi_app

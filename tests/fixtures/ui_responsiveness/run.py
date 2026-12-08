@@ -40,6 +40,37 @@ def scenario_trace(folder, key, status):
     return trace
 
 
+def save_tab_report(app, project, folder):
+    """Populate Report Info with a real saved-report record."""
+    settings = folder / 'settings'
+    settings.mkdir(parents=True)
+    env = {
+        **os.environ,
+        'XDG_CONFIG_HOME': str(settings),
+        'XDG_DATA_HOME': str(settings),
+        'OMP_NUM_THREADS': '1',
+        'EDI_UI_TRACE': '0',
+        'EDI_DEMO_SCAN_PROJECT': str(project),
+    }
+    log = folder / 'app.log'
+    with log.open('w') as stream:
+        result = subprocess.run(
+            [str(app), '--demo', str(folder / 'images'), '--demo-only', 'save-watchdog-report'],
+            env=env,
+            stdout=stream,
+            stderr=subprocess.STDOUT,
+            check=False,
+            timeout=180,
+        )
+    if result.returncode:
+        diagnostics = '\n'.join(log.read_text().splitlines()[-20:])
+        raise RuntimeError(
+            f'Could not save the staged report (exit {result.returncode}):\n{diagnostics}'
+        )
+    if '_report_file.' not in (project / 'reports' / 'report.edi').read_text():
+        raise ValueError('The App did not register the staged Report Info record')
+
+
 def collect(app, output, scan, series, *, archive=None):
     """Run the declared scenarios and their GUI-blocking controls separately."""
     app = app.resolve()
@@ -70,6 +101,9 @@ def collect(app, output, scan, series, *, archive=None):
     }
     manifest['tab_content_expectations'] = content_expectations(manifest['tab_inventory'], ROOT)
     for name in scenario_steps(ROOT):
+        if name == SCENARIO:
+            # Both measured tab runs open the same saved-report records.
+            save_tab_report(app, fitted_scan, output / 'tab-report')
         project = {'e58-series': series, SCENARIO: fitted_scan}.get(name, scan)
         for control in (False, True):
             key = name + ('-control' if control else '')

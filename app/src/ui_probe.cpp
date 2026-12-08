@@ -19,6 +19,7 @@ namespace {
 constexpr int kTickMs = 10;
 std::atomic<bool> g_on{false};
 std::atomic<bool> g_tab_payloads{false};
+std::atomic<bool> g_series_work{false};
 std::atomic<qint64> g_frames{0};
 std::mutex g_write;
 
@@ -37,6 +38,10 @@ bool ui_trace_on() { return g_on.load(std::memory_order_relaxed); }
 
 bool ui_trace_tab_payloads() {
     return g_tab_payloads.load(std::memory_order_relaxed);
+}
+
+bool ui_trace_series_work() {
+    return g_series_work.load(std::memory_order_relaxed);
 }
 
 double ui_trace_ms() {
@@ -90,6 +95,7 @@ void install_ui_probe(QCoreApplication& app) {
     const QStringList arguments = QCoreApplication::arguments();
     const qsizetype demo = arguments.indexOf(QStringLiteral("--demo-only"));
     g_tab_payloads = demo >= 0 && arguments.value(demo + 1) == QLatin1String("e58-tabs");
+    g_series_work = demo >= 0 && arguments.value(demo + 1) == QLatin1String("e58-series");
     g_on = true;
     ui_trace("clock", {{"clock", "monotonic"}, {"unit", "ms"}, {"tick_ms", kTickMs}, {"gui_thread", ui_trace_thread()}});
     auto* timer = new QTimer(&app);

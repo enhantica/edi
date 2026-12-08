@@ -1511,6 +1511,11 @@ void FitViewModel::scanEnded(const ScanEnding& ending, const QString& projection
                     {"source_generation", static_cast<qint64>(experiment->patternGeneration())},
                     {"experiment", static_cast<qint64>(experiment->tracePlace())}};
                 EDI_UI_TRACE("fit-completion", trace_scan_completion_);
+                if (ui_trace_series_work()) {
+                    QJsonObject fitted = trace_scan_completion_;
+                    fitted.insert("run", attempt);
+                    EDI_UI_TRACE("fit-finished", fitted);
+                }
             }
         }
     }
