@@ -1174,6 +1174,23 @@ void ScatteringLengthListModel::remove(int row) {
     editor_.apply(edi::Edit::erase_scattering_length(structure, symbol), false);
 }
 
+RotationalModeListModel::RotationalModeListModel(const edi::Structure& structure, QObject* parent)
+    : RowTableModel({QStringLiteral("modeNumber"), QStringLiteral("modeLabel"), QStringLiteral("amplitudeText")},
+                    parent),
+      structure_(structure) {
+    sync();
+}
+
+void RotationalModeListModel::sync() {
+    QList<Row> rows;
+    std::size_t key = 1;
+    for (const auto& [id, label, value] : rotational_modes_of(structure_)) {
+        rows.append({reinterpret_cast<const void*>(key++),
+                     {QString::fromStdString(id), QString::fromStdString(label), QString::fromStdString(value)}});
+    }
+    setTableRows(rows);
+}
+
 // ---- StructureViewModel -------------------------------------------------------------------------
 
 StructureViewModel::StructureViewModel(const SavedFile& saved, edi::Structure& structure, ProjectEditor& editor,
@@ -1193,6 +1210,7 @@ StructureViewModel::StructureViewModel(const SavedFile& saved, edi::Structure& s
       displacive_modes_(new DistortionModeListModel(structure, editor, QStringLiteral("displacive"), this)),
       occupancy_modes_(new DistortionModeListModel(structure, editor, QStringLiteral("occupancy"), this)),
       strain_modes_(new DistortionModeListModel(structure, editor, QStringLiteral("strain"), this)),
+      rotational_modes_(new RotationalModeListModel(structure, this)),
       scattering_lengths_(new ScatteringLengthListModel(structure, editor, this)),
       categories_(new CategoryListModel(this)),
       text_(new BlockText([saved, &structure] { return saved(std::filesystem::path(edi::entity_path("", "structure", structure.name)).generic_string()); }, this,
@@ -1305,16 +1323,6 @@ QStringList StructureViewModel::magneticGroupNamesBns() {
 }
 
 bool StructureViewModel::magnetic() const { return edi::structure_magnetic(structure_); }
-
-QVariantList StructureViewModel::rotationalModes() const {
-    QVariantList out;
-    for (const auto& [id, label, value] : rotational_modes_of(structure_)) {
-        out.append(QVariantMap{{QStringLiteral("number"), QString::fromStdString(id)},
-                               {QStringLiteral("label"), QString::fromStdString(label)},
-                               {QStringLiteral("value"), QString::fromStdString(value)}});
-    }
-    return out;
-}
 
 bool StructureViewModel::modeBased() const { return edi::structure_mode_based(structure_); }
 
@@ -1593,11 +1601,11 @@ void StructureViewModel::sync() {
     displacive_modes_->sync();
     occupancy_modes_->sync();
     strain_modes_->sync();
+    rotational_modes_->sync();
     scattering_lengths_->sync();
     emit magneticChanged();
     emit modeBasedChanged();
     emit modeFamiliesChanged();
-    emit rotationalModesChanged();
     emit derivedPropagationVectorChanged();
     emit propagationNotDerivedChanged();
     emit magneticSettingsChanged();

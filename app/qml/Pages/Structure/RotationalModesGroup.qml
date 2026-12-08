@@ -19,7 +19,7 @@ Column {
     DataTable {
         objectName: "rotationalModes.list"
         defaultInfoText: qsTr("No rotational mode")
-        sourceModel: group.structure ? group.structure.rotationalModes : []
+        sourceModel: group.structure ? group.structure.rotationalModes : null
 
         columnKinds: ["index", "name", "value"]
 
@@ -41,27 +41,29 @@ Column {
         delegate: TableRow {
             id: row
 
-            required property var modelData
-            readonly property real amplitude: modelData.value.trim() ? Number(modelData.value) : NaN
+            required property string modeNumber
+            required property string modeLabel
+            required property string amplitudeText
+            readonly property real amplitude: amplitudeText.trim() ? Number(amplitudeText) : NaN
 
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignHCenter
                 marksCurrentRow: true
-                text: row.index + 1
+                text: row.modeNumber !== "" ? row.modeNumber : String(row.index + 1)
             }
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignLeft
                 objectName: `rotationalMode.label.${row.index}`
-                text: row.modelData.label
+                text: row.modeLabel
                 ToolTip.text: qsTr("Listed as the file gives it: a rotational mode is not fitted")
             }
             NumberLabel {
                 horizontalAlignment: Text.AlignRight
                 objectName: `rotationalMode.value.${row.index}`
-                number: isFinite(row.amplitude) ? NumberText.parameter(row.amplitude, 0, 5) : row.modelData.value
-                full: row.modelData.value
+                number: isFinite(row.amplitude) ? NumberText.parameter(row.amplitude, 0, 5) : row.amplitudeText
+                full: row.amplitudeText
             }
         }
     }
