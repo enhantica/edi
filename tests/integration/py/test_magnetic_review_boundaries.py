@@ -9,7 +9,7 @@ import pytest
 
 from tests.fixtures.magnetic_pnma import commensurate as cases
 from tests.fixtures.magnetic_pnma import reference as ref
-from tests.fixtures.magnetic_pnma.parent_setting import child_document
+from tests.fixtures.magnetic_pnma.parent_setting import child_document, quotient_child
 
 
 def project(root, text=None):
@@ -427,3 +427,71 @@ def test_recorded_origin_checks_explicit_identity(tmp_path, route, native, name,
     else:
         with pytest.raises((ValueError, RuntimeError), match=r'(?i)parent|setting'):
             read_recorded_child(tmp_path, source, route, native=native)
+
+
+@pytest.mark.parametrize('route', ['text', 'path', 'project'])
+@pytest.mark.parametrize(
+    'written', ['1/26,0,0', '1/2,0,0', None], ids=['short', 'half', 'omitted']
+)
+def test_long_primitive_cell_requires_an_explicit_wave(tmp_path, route, written):
+    source = quotient_child('long-primitive', written=written)
+    if written is None:
+        with pytest.raises((ValueError, RuntimeError), match=r'propagation vectors?') as caught:
+            read_recorded_child(tmp_path, source, route)
+        message = str(caught.value)
+        assert '1/26' in message, 'The ambiguity names the admissible denominator-26 class'
+        assert '1/2' in message, 'The ambiguity also names the distinct half-order class'
+    else:
+        child = read_recorded_child(tmp_path, source, route)
+        waves = [row.kxkykz for row in child.parent_propagation_vector.values()]
+        assert waves == [written], 'Either explicit odd wave is admitted without ambiguity'
+
+
+@pytest.mark.parametrize('route', ['text', 'path', 'project'])
+@pytest.mark.parametrize('shear', [False, True], ids=['primitive', 'sheared'])
+@pytest.mark.parametrize('written', [True, False], ids=['written', 'omitted'])
+def test_face_centred_primitive_cell_infers_a_quarter_wave(tmp_path, route, written, shear):
+    reference = (Fraction(-1, 4), Fraction(1, 4), Fraction(1, 4))
+    source = quotient_child(
+        'face-centred', written='-1/4,1/4,1/4' if written else None, shear=shear
+    )
+    child = read_recorded_child(tmp_path, source, route)
+    waves = list(child.parent_propagation_vector.values())
+    assert len(waves) == 1, 'The four primitive cells yield one reciprocal class up to sign'
+    wave = tuple(Fraction(value) for value in waves[0].kxkykz.split(','))
+
+    def equivalent(sign):
+        difference = [a - sign * b for a, b in zip(wave, reference, strict=True)]
+        return (
+            all(d.denominator == 1 for d in difference)
+            and len({d.numerator % 2 for d in difference}) == 1
+        )
+
+    assert equivalent(1) or equivalent(-1), (
+        'Adding any F reciprocal vector preserves the quarter wave in the parent primitive basis'
+    )
+    assert (wave[1] + wave[2]) % 1 == Fraction(1, 2), (
+        'The half-child translation is 2e1 and reverses the inferred wave'
+    )
+
+
+@pytest.mark.parametrize('route', ['text', 'path', 'project'])
+@pytest.mark.parametrize('alias', [False, True], ids=['canonical', 'alias'])
+@pytest.mark.parametrize('record', [False, True], ids=['named', 'recorded'])
+@pytest.mark.parametrize('written', [True, False], ids=['written', 'omitted'])
+def test_half_wave_inference_uses_the_effective_child_transform(
+    tmp_path, route, alias, record, written
+):
+    source = quotient_child(
+        'half-primitive',
+        alias=alias,
+        record=record,
+        written='1/2,0,0' if written else None,
+    )
+    child = read_recorded_child(tmp_path, source, route)
+    waves = list(child.parent_propagation_vector.values())
+    assert len(waves) == 1, 'The declared doubled child has one reversing class'
+    wave = tuple(Fraction(value) for value in waves[0].kxkykz.split(','))
+    assert tuple(value % 1 for value in wave) == (Fraction(1, 2), 0, 0), (
+        'The documented child transform puts the reversing translation on the parent a axis'
+    )

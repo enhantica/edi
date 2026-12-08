@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-08T10:34:11Z
+# measured_utc = 2026-12-08T10:34:19Z
 #
-# Recorded from: Linux replay of charged CIF sites and recorded magnetic parent readers
-# Collected tests: 276303; with a reported duration: 94933
+# Recorded from: isolated CIF reciprocal lattice controls on the frozen Linux replay
+# Collected tests: 276348; with a reported duration: 94957
 # Module-scoped fixture costs recorded: 245
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 276276
+# inventory_python = 276321
 # inventory_cpp = 27
-# inventory_measured = 197149
-# inventory_unmeasured = 79154
+# inventory_measured = 197173
+# inventory_unmeasured = 79175
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94368
+# inventory_pr_python = 94413
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -189486,12 +189486,57 @@ UNMEASURED:over-tier-bound-in-r110-python-replay	tests/integration/py/test_magne
 0.000	tests/integration/py/test_magnetic_review_boundaries.py::test_complete_operator_grammar_refuses[x+nan-operation-project]
 0.000	tests/integration/py/test_magnetic_review_boundaries.py::test_crystal_cif_bridge_preserves_known_parent_values[fixed]
 0.000	tests/integration/py/test_magnetic_review_boundaries.py::test_crystal_cif_bridge_preserves_known_parent_values[uncertain]
+UNMEASURED:expected-product-red-at-r120	tests/integration/py/test_magnetic_review_boundaries.py::test_face_centred_primitive_cell_infers_a_quarter_wave[omitted-primitive-path]
+UNMEASURED:expected-product-red-at-r120	tests/integration/py/test_magnetic_review_boundaries.py::test_face_centred_primitive_cell_infers_a_quarter_wave[omitted-primitive-project]
+UNMEASURED:expected-product-red-at-r120	tests/integration/py/test_magnetic_review_boundaries.py::test_face_centred_primitive_cell_infers_a_quarter_wave[omitted-primitive-text]
+UNMEASURED:expected-product-red-at-r120	tests/integration/py/test_magnetic_review_boundaries.py::test_face_centred_primitive_cell_infers_a_quarter_wave[omitted-sheared-path]
+UNMEASURED:expected-product-red-at-r120	tests/integration/py/test_magnetic_review_boundaries.py::test_face_centred_primitive_cell_infers_a_quarter_wave[omitted-sheared-project]
+UNMEASURED:expected-product-red-at-r120	tests/integration/py/test_magnetic_review_boundaries.py::test_face_centred_primitive_cell_infers_a_quarter_wave[omitted-sheared-text]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_face_centred_primitive_cell_infers_a_quarter_wave[written-primitive-path]
+0.030	tests/integration/py/test_magnetic_review_boundaries.py::test_face_centred_primitive_cell_infers_a_quarter_wave[written-primitive-project]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_face_centred_primitive_cell_infers_a_quarter_wave[written-primitive-text]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_face_centred_primitive_cell_infers_a_quarter_wave[written-sheared-path]
+0.030	tests/integration/py/test_magnetic_review_boundaries.py::test_face_centred_primitive_cell_infers_a_quarter_wave[written-sheared-project]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_face_centred_primitive_cell_infers_a_quarter_wave[written-sheared-text]
+UNMEASURED:expected-product-red-at-r120	tests/integration/py/test_magnetic_review_boundaries.py::test_half_wave_inference_uses_the_effective_child_transform[omitted-named-alias-path]
+UNMEASURED:expected-product-red-at-r120	tests/integration/py/test_magnetic_review_boundaries.py::test_half_wave_inference_uses_the_effective_child_transform[omitted-named-alias-project]
+UNMEASURED:expected-product-red-at-r120	tests/integration/py/test_magnetic_review_boundaries.py::test_half_wave_inference_uses_the_effective_child_transform[omitted-named-alias-text]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_half_wave_inference_uses_the_effective_child_transform[omitted-named-canonical-path]
+0.030	tests/integration/py/test_magnetic_review_boundaries.py::test_half_wave_inference_uses_the_effective_child_transform[omitted-named-canonical-project]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_half_wave_inference_uses_the_effective_child_transform[omitted-named-canonical-text]
+UNMEASURED:expected-product-red-at-r120	tests/integration/py/test_magnetic_review_boundaries.py::test_half_wave_inference_uses_the_effective_child_transform[omitted-recorded-alias-path]
+UNMEASURED:expected-product-red-at-r120	tests/integration/py/test_magnetic_review_boundaries.py::test_half_wave_inference_uses_the_effective_child_transform[omitted-recorded-alias-project]
+UNMEASURED:expected-product-red-at-r120	tests/integration/py/test_magnetic_review_boundaries.py::test_half_wave_inference_uses_the_effective_child_transform[omitted-recorded-alias-text]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_half_wave_inference_uses_the_effective_child_transform[omitted-recorded-canonical-path]
+0.050	tests/integration/py/test_magnetic_review_boundaries.py::test_half_wave_inference_uses_the_effective_child_transform[omitted-recorded-canonical-project]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_half_wave_inference_uses_the_effective_child_transform[omitted-recorded-canonical-text]
+UNMEASURED:expected-product-red-at-r120	tests/integration/py/test_magnetic_review_boundaries.py::test_half_wave_inference_uses_the_effective_child_transform[written-named-alias-path]
+UNMEASURED:expected-product-red-at-r120	tests/integration/py/test_magnetic_review_boundaries.py::test_half_wave_inference_uses_the_effective_child_transform[written-named-alias-project]
+UNMEASURED:expected-product-red-at-r120	tests/integration/py/test_magnetic_review_boundaries.py::test_half_wave_inference_uses_the_effective_child_transform[written-named-alias-text]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_half_wave_inference_uses_the_effective_child_transform[written-named-canonical-path]
+0.030	tests/integration/py/test_magnetic_review_boundaries.py::test_half_wave_inference_uses_the_effective_child_transform[written-named-canonical-project]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_half_wave_inference_uses_the_effective_child_transform[written-named-canonical-text]
+UNMEASURED:expected-product-red-at-r120	tests/integration/py/test_magnetic_review_boundaries.py::test_half_wave_inference_uses_the_effective_child_transform[written-recorded-alias-path]
+UNMEASURED:expected-product-red-at-r120	tests/integration/py/test_magnetic_review_boundaries.py::test_half_wave_inference_uses_the_effective_child_transform[written-recorded-alias-project]
+UNMEASURED:expected-product-red-at-r120	tests/integration/py/test_magnetic_review_boundaries.py::test_half_wave_inference_uses_the_effective_child_transform[written-recorded-alias-text]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_half_wave_inference_uses_the_effective_child_transform[written-recorded-canonical-path]
+0.030	tests/integration/py/test_magnetic_review_boundaries.py::test_half_wave_inference_uses_the_effective_child_transform[written-recorded-canonical-project]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_half_wave_inference_uses_the_effective_child_transform[written-recorded-canonical-text]
 0.030	tests/integration/py/test_magnetic_review_boundaries.py::test_load_validates_the_embedded_parent_document[magcif-factory-path]
 0.030	tests/integration/py/test_magnetic_review_boundaries.py::test_load_validates_the_embedded_parent_document[magcif-factory-text]
 0.290	tests/integration/py/test_magnetic_review_boundaries.py::test_load_validates_the_embedded_parent_document[magcif-project]
 0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_load_validates_the_embedded_parent_document[native-factory-path]
 0.030	tests/integration/py/test_magnetic_review_boundaries.py::test_load_validates_the_embedded_parent_document[native-factory-text]
 0.260	tests/integration/py/test_magnetic_review_boundaries.py::test_load_validates_the_embedded_parent_document[native-project]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_long_primitive_cell_requires_an_explicit_wave[half-path]
+0.030	tests/integration/py/test_magnetic_review_boundaries.py::test_long_primitive_cell_requires_an_explicit_wave[half-project]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_long_primitive_cell_requires_an_explicit_wave[half-text]
+UNMEASURED:expected-product-red-at-r120	tests/integration/py/test_magnetic_review_boundaries.py::test_long_primitive_cell_requires_an_explicit_wave[omitted-path]
+UNMEASURED:expected-product-red-at-r120	tests/integration/py/test_magnetic_review_boundaries.py::test_long_primitive_cell_requires_an_explicit_wave[omitted-project]
+UNMEASURED:expected-product-red-at-r120	tests/integration/py/test_magnetic_review_boundaries.py::test_long_primitive_cell_requires_an_explicit_wave[omitted-text]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_long_primitive_cell_requires_an_explicit_wave[short-path]
+0.030	tests/integration/py/test_magnetic_review_boundaries.py::test_long_primitive_cell_requires_an_explicit_wave[short-project]
+0.050	tests/integration/py/test_magnetic_review_boundaries.py::test_long_primitive_cell_requires_an_explicit_wave[short-text]
 0.240	tests/integration/py/test_magnetic_review_boundaries.py::test_multiphase_magnetic_correspondence_and_relations[across]
 0.180	tests/integration/py/test_magnetic_review_boundaries.py::test_multiphase_magnetic_correspondence_and_relations[coefficient]
 0.170	tests/integration/py/test_magnetic_review_boundaries.py::test_multiphase_magnetic_correspondence_and_relations[moment]
