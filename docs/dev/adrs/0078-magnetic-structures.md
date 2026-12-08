@@ -119,7 +119,9 @@ without computing any of them itself.
   whether to add non-zero starting moments. crysta finds the magnetic groups k allows off the GUI thread; the popup
   draws them as rows of maximal groups and their subgroups with the covering edges, each node with its BNS symbol and
   number, `#n` for a second embedding, its type, FM when a net moment is allowed, and the allowed moment components
-  of each split site. Greyed nodes (groups without moments, unidentified classes) cannot be selected. **Add** makes
+  of each split site. The edges run from the bottom midpoint of the source card to the left midpoint of the child.
+  Where rows wrap, the edge descends through the column gutter to keep the cards clear.
+  Greyed nodes (groups without moments, unidentified classes) cannot be selected. **Add** makes
   one structure per selected group, named `<parent>_<BNS>` (a second embedding `_2`), and, as one undoable change,
   links each to every powder experiment linking the parent at scale S/N² (N parent cells), only the first enabled,
   keeps the parent's link disabled, and carries a March-Dollase texture row with its axis in the child's basis. A
