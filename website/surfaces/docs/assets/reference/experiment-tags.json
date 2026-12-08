@@ -108,7 +108,8 @@
         "tone": "structure",
         "anchor": "displacive-modes",
         "icon": "",
-        "glyph": ""
+        "glyph": "",
+        "default": true
       },
       "occ": {
         "label": "occ",
@@ -116,7 +117,8 @@
         "tone": "structure",
         "anchor": "occupancy-modes",
         "icon": "",
-        "glyph": ""
+        "glyph": "",
+        "default": true
       },
       "strain": {
         "label": "strain",
@@ -124,7 +126,8 @@
         "tone": "structure",
         "anchor": "strain-modes",
         "icon": "",
-        "glyph": ""
+        "glyph": "",
+        "default": true
       },
       "mag": {
         "label": "mag",
@@ -132,7 +135,8 @@
         "tone": "structure",
         "anchor": "magnetic-modes",
         "icon": "",
-        "glyph": ""
+        "glyph": "",
+        "default": true
       }
     },
     "sampleForm": {
