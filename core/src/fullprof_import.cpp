@@ -19,6 +19,7 @@
 #include <sstream>
 #include <string_view>
 
+#include "edi/magnetic_cell.hpp"
 #include "edi/categories.hpp"
 #include "edi/edit.hpp"
 #include "edi/parameter_walk.hpp"
@@ -2388,20 +2389,15 @@ ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::s
         }
         pcr.fail("FullProf mode vector names unknown atom " + id, line);
     };
-    const auto& parent = structure.magnetic->parent;
-    const std::string parent_name = [&] {
-        std::string name;
-        for (const char c : parent.name_h_m_alt) {
-            if (c != ' ') name += c;
-        }
-        return name.empty() ? std::string("P1") : name;
-    }();
-    const std::string point_k = fullprof_mode_k(parent.child_transform_pp_abc);
+    const auto parent = magnetic_parent_setting(structure);
+    std::string parent_name = parent ? parent->name_h_m : "P1";
+    std::erase(parent_name, ' ');
+    const std::string point_k = fullprof_mode_k(structure.magnetic->parent.child_transform_pp_abc);
     const auto label_of = [&](const FullProfMode& mode, const std::string& kind, std::size_t number) {
         std::string irrep = mode.irrep;
         const std::string bare = irrep.starts_with('m') ? irrep.substr(1) : irrep;
         std::string k = bare.starts_with("GM") ? "0,0,0" : point_k;
-        if (k.empty() && kind != "mag" && parent.name_h_m_alt.empty()) {
+        if (k.empty() && kind != "mag" && !parent) {
             // A nuclear mode phase gives no parent or transform: its labels name the k point by the irrep's letter.
             for (const char c : bare) {
                 if (std::isalpha(static_cast<unsigned char>(c)) == 0) break;
