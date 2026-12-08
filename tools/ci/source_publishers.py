@@ -37,6 +37,13 @@ REVIEWED = {
 QUIET = {(SETUP_PIXI, 'pin')}
 # What jobs without the source publish: how, the artifact or cache key itself, and its path.
 PUBLISHERS = {
+    'focused-app-replay.yml/app': {
+        (
+            'artifact',
+            'edi-app-replay-linux-${{ github.run_attempt }}',
+            'build/edi-app-replay-artifact',
+        )
+    },
     'ci.yml/system-time': {('artifact', 'system-time', '${{ runner.temp }}/system-time/')},
     'ci.yml/system-durations': {
         (
@@ -116,6 +123,8 @@ CRYSTA_PYTHON_FULL = {
 }
 CACHES = {
     **dict.fromkeys([f'ci.yml/{job}' for job in ('audit', 'notebooks', 'docs')], CORE),
+    'focused-replay.yml/replay': {'~/.cache/edi-ccache': APP['~/.cache/edi-ccache']},
+    'focused-app-replay.yml/app': {'~/.cache/edi-ccache': APP['~/.cache/edi-ccache']},
     # Windows keeps separate native and app compiler caches for the next build.
     'ci.yml/build-windows': {
         **CORE,

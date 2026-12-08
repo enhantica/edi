@@ -1,0 +1,166 @@
+name: Focused Linux App replay
+
+on:
+  workflow_call:
+    inputs:
+      head:
+        type: string
+        required: true
+      nodes:
+        type: string
+        required: true
+      native:
+        type: boolean
+        required: true
+      dev_run:
+        type: string
+        required: true
+      app_run:
+        type: string
+        default: ''
+      no_conftest:
+        type: boolean
+        default: false
+      cold:
+        type: boolean
+        default: false
+      seed:
+        type: boolean
+        default: false
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  app:
+    if: github.repository == 'enhantica/edi'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    env:
+      APP_PLATFORM: Linux
+      CMAKE_BUILD_PARALLEL_LEVEL: '4'
+      EDI_APP_TARGETS: edi_app edi_app_tests edi_assistant_ui_tests
+      EDI_WERROR: 'ON'
+      QT_QPA_PLATFORM: offscreen
+      QT_QUICK_BACKEND: software
+      OMP_NUM_THREADS: '2'
+      CRYSTA_SDK_ARCHIVES: ${{ github.workspace }}/crysta-sdk-archives
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Keep the replay drivers while checking out the requested head
+        run: cp tools/ci/{focused_replay.py,app_replay_artifact.py} "$RUNNER_TEMP/"
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.head }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the producers and the requested head
+        id: producer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SDK_RUN: ${{ inputs.dev_run }}
+          APP_RUN: ${{ inputs.app_run }}
+          RESTORE: ${{ !inputs.native || !inputs.cold }}
+          SEED: ${{ inputs.seed }}
+          NATIVE: ${{ inputs.native }}
+          COLD: ${{ inputs.cold }}
+        run: |
+          [[ "$SDK_RUN" =~ ^[0-9]+$ ]]
+          [[ "$SEED" != true || ( "$NATIVE" == true && "$COLD" == true ) ]]
+          [[ "$NATIVE" == true || "$COLD" != true ]]
+          route="repos/$GITHUB_REPOSITORY/actions/runs"
+          sdk=$(gh api "$route/$SDK_RUN")
+          jq -e 'select(.head_repository.full_name == .repository.full_name and
+            .path == ".github/workflows/ci.yml" and .head_branch == "dev" and .status == "completed")' \
+            <<<"$sdk" >/dev/null
+          if [[ "$RESTORE" == true ]]; then
+            [[ "$APP_RUN" =~ ^[0-9]+$ ]]
+            producer=$(gh api "$route/$APP_RUN")
+            app_attempt=$(jq -er 'select(.head_repository.full_name == .repository.full_name and
+              .status == "completed" and
+              ((.path == ".github/workflows/ci.yml" and .head_branch == "dev") or
+              (.path == ".github/workflows/dev-nightly.yml" and .event == "workflow_dispatch"))) |
+              .run_attempt' <<<"$producer")
+            printf 'app_run=%s\napp_attempt=%s\n' "$APP_RUN" "$app_attempt" >> "$GITHUB_OUTPUT"
+          fi
+          printf 'head=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          sha=$(python3 tools/ci/crysta_sdk.py pins pixi.toml)
+          printf 'CRYSTA_SOURCE_SHA=%s\n' "$sha" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/setup-pixi
+        with:
+          environments: app
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.dev_run }}
+          name: edi-crysta-sdk-linux-64
+          path: crysta-sdk-archives
+      - name: Check and acquire the pinned App SDK
+        run: |
+          (cd "$CRYSTA_SDK_ARCHIVES" && sha256sum --check ./*.sha256)
+          pixi run -e app --skip-deps bash tools/ci/build-crysta.sh
+          pixi run -e app --skip-deps python tools/ci/crysta_sdk.py check --sdk build/crysta-prefix-app --platform linux-64
+      - id: ccache
+        if: inputs.native && !inputs.cold
+        run: pixi run -e app --skip-deps python tools/ci/compiler_cache.py 1G
+      - name: Restore the App compiler cache
+        if: inputs.native && !inputs.cold
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/edi-ccache
+          key: ccache2-app-${{ steps.ccache.outputs.key-prefix }}${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ccache2-app-${{ steps.ccache.outputs.key-prefix }}${{ github.ref_name }}-
+            ccache2-app-${{ steps.ccache.outputs.key-prefix }}dev-
+            ccache2-app-${{ steps.ccache.outputs.key-prefix }}
+      - uses: actions/download-artifact@v4
+        if: ${{ !inputs.native || !inputs.cold }}
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.producer.outputs.app_run }}
+          name: edi-app-replay-linux-${{ steps.producer.outputs.app_attempt }}
+          path: build/earlier-app-replay
+      - name: Restore the App build before switching to the requested head
+        if: ${{ !inputs.native || !inputs.cold }}
+        env:
+          APP_RUN: ${{ steps.producer.outputs.app_run }}
+          APP_ATTEMPT: ${{ steps.producer.outputs.app_attempt }}
+          EDI_REPLAY_HEAD: ${{ steps.producer.outputs.head }}
+          NATIVE: ${{ inputs.native }}
+        run: |
+          base=$(jq -er '.source | select(test("^[0-9a-f]{40}$"))' build/earlier-app-replay/manifest.json)
+          git merge-base --is-ancestor "$base" "$EDI_REPLAY_HEAD"
+          git diff --quiet "$base" "$EDI_REPLAY_HEAD" -- pixi.lock pixi.toml pyproject.toml
+          if [[ "$NATIVE" != true ]]; then
+            EDI_REPLAY_BASE="$base" python3 "$RUNNER_TEMP/focused_replay.py" validate-tests
+          fi
+          git switch --detach "$base"
+          pixi run -e app --skip-deps python "$RUNNER_TEMP/app_replay_artifact.py" restore \
+            --folder build/earlier-app-replay --run "$APP_RUN" --attempt "$APP_ATTEMPT"
+          git switch --detach "$EDI_REPLAY_HEAD"
+      - name: Build the App at the requested head
+        if: inputs.native
+        run: |
+          time pixi run -e app --skip-deps app-build
+          pixi run -e app --skip-deps python "$RUNNER_TEMP/app_replay_artifact.py" prove
+      - name: Pack the App build for another replay
+        if: inputs.seed
+        run: |
+          pixi run -e app --skip-deps python "$RUNNER_TEMP/app_replay_artifact.py" pack \
+            --out build/edi-app-replay-artifact --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT"
+      - uses: actions/upload-artifact@v4
+        if: inputs.seed
+        with:
+          name: edi-app-replay-linux-${{ github.run_attempt }}
+          path: build/edi-app-replay-artifact
+          retention-days: 7
+          if-no-files-found: error
+      - name: Run the selected App tests
+        env:
+          EDI_REPLAY_NODES: ${{ inputs.nodes }}
+          EDI_REPLAY_NO_CONFTEST: ${{ inputs.no_conftest }}
+          EDI_APP_TEST_RUNNER: ${{ github.workspace }}/build/app/app/edi_app_tests
+        run: pixi run -e app --skip-deps python "$RUNNER_TEMP/focused_replay.py" app-test

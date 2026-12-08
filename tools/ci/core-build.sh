@@ -70,7 +70,9 @@ export EDI_PRODUCER_LOCK_HELD="$$.$RANDOM.$RANDOM"; printf '%s\n' "$EDI_PRODUCER
 # CRYSTA_SDK_DIR's candidate. Needs the crysta link deps in the env (eigen/sleef/openmp) — see pixi.toml.
 bash tools/ci/build-crysta.sh
 # The linked commit's corpus and reference source for edi's tests (fetched, never built).
-bash tools/ci/crysta-src.sh
+if [ "${EDI_CORE_WITHOUT_CRYSTA_SOURCE:-}" != 1 ]; then
+  bash tools/ci/crysta-src.sh
+fi
 # A consumer job restores the artifact `native · <platform>` built once for this run, each bound field
 # and every restored byte checked against it, and compiles nothing.
 if [ "${EDI_NATIVE_ARTIFACT:-}" = 1 ]; then
