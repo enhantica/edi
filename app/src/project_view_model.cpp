@@ -6222,7 +6222,8 @@ QString ProjectViewModel::scanRefusal() const {
 }
 
 int ProjectViewModel::templateIndex() const {
-    return scan_ ? scan_session_->place(scanTemplateOrModel().sequential_fit.template_file) : -1;
+    // A scan that names no start dataset starts from its first, as the fit does.
+    return scan_ ? scan_session_->place(edi::effective_scan_template_file(scanTemplateOrModel(), scan_session_->datasets())) : -1;
 }
 
 int ProjectViewModel::scanFittedCount(int count) const {
@@ -6243,7 +6244,7 @@ ExperimentListModel::Dataset ProjectViewModel::datasetRow(int index) const {
     dataset.file = QString::fromStdString(files[static_cast<std::size_t>(index)]);
     // A scan's dataset is named by its file's stem (T005 for T005.dat).
     dataset.name = QFileInfo(dataset.file).completeBaseName();
-    dataset.is_template = files[static_cast<std::size_t>(index)] == scanTemplateOrModel().sequential_fit.template_file;
+    dataset.is_template = files[static_cast<std::size_t>(index)] == edi::effective_scan_template_file(scanTemplateOrModel(), scan_session_->datasets());
     dataset.outcome = scan_session_->outcome(index);
     // A fitted dataset's χ² from its results row, as a single fit's reliability shows it.
     const auto& results = scan_session_->index().rows;
