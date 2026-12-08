@@ -611,8 +611,9 @@ TEST_CASE("Fixed mode uncertainties propagate through conversion and project reo
                         "Decomposing the physical targets gives this family a positive s.u.");
         const auto original_id = (*first)->id.value();
         const auto original_coefficient = (*first)->value.value.get();
+        const auto original_su = (*first)->value.uncertainty.get();
         if (family == "strain") {
-            CHECK_MESSAGE(std::abs(*(*first)->value.uncertainty.get() - predicted_su) < 1e-10,
+            CHECK_MESSAGE(std::abs(*original_su - predicted_su) < 1e-10,
                           "The authored cell s.u. follows the independent cubic derivative");
         }
         (*first)->value.start_value = original_coefficient + 0.25;
@@ -620,28 +621,22 @@ TEST_CASE("Fixed mode uncertainties propagate through conversion and project reo
 
         select_family(child, family, false);
         select_family(child, family, true);
-        const auto moved = informed(child);
-        REQUIRE_MESSAGE(moved != child.mode_amplitudes.end(),
-                        "Reactivation preserves the propagated fixed uncertainty");
-        const auto id = (*moved)->id.value();
-        const auto sigma = *(*moved)->value.uncertainty.get();
-        if (family == "strain") {
-            CHECK_MESSAGE((id == original_id &&
-                           std::abs((*moved)->value.value.get() - original_coefficient) < 1e-10),
-                          "Reactivating the held strain preserves its signed coefficient and row");
-            CHECK_MESSAGE(std::abs(sigma - predicted_su) < 1e-10,
-                          "The held strain keeps the independent cubic derivative of the authored input");
-        }
-        CHECK_MESSAGE((!(*moved)->value.free.get() && !starts((*moved)->value).first &&
-                       !starts((*moved)->value).second && sigma < 0.8),
+        const auto& moved = amplitude(child, original_id);
+        CHECK_MESSAGE(std::abs(moved.value.get() - original_coefficient) < 1e-10,
+                      "An unchanged inverse restores the same signed coefficient in every family");
+        const auto sigma = moved.uncertainty.get();
+        CHECK_MESSAGE(sigma == original_su,
+                      "An unchanged inverse restores the same optional coefficient s.u.");
+        CHECK_MESSAGE((!moved.free.get() && !starts(moved).first && !starts(moved).second &&
+                       sigma.value_or(0.8) < 0.8),
                       "The reactivated fixed amplitude has current s.u. and no old fit start");
         project.calculate();
         const auto output = scratch.root / family;
         edi::save_project(project, output.string());
         auto reopened = edi::load_project(output.string());
         auto& saved = reopened.structure();
-        const auto& fixed = amplitude(saved, id);
-        CHECK_MESSAGE((fixed.uncertainty.get().value_or(0) == sigma && !fixed.free.get() &&
+        const auto& fixed = amplitude(saved, original_id);
+        CHECK_MESSAGE((fixed.uncertainty.get() == sigma && !fixed.free.get() &&
                        !starts(fixed).first && !starts(fixed).second),
                       "The saved fixed amplitude restores the fresh positive s.u. and no fit start");
         select_family(saved, family, false);

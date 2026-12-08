@@ -652,4 +652,60 @@ TestCase {
         checkFamilyTables(["strain"]);
         compare(modeState(), before, "One Edit Undo restores the suspended state, basis and sibling");
     }
+
+    function test_w_text_admits_fixed_cell_uncertainty_companions() {
+        openInput("parent-record");
+        applyFamilies(["strain"]);
+        const coefficient = () => modeRows().find(row => row.path.endsWith("iso_strainmode[1].value")).parameter;
+        const signed = -.0125;
+        coefficient().value = signed;
+        tryCompare(coefficient(), "value", signed, 2000, "The active strain accepts a signed coefficient");
+        applyFamilies([]);
+
+        const currentText = () => Session.project.currentStructure.text;
+        const before = currentText().text;
+        const records = [["length_a", "lengthA", .03125], ["length_b", "lengthB", 0], ["length_c", "lengthC", 0], ["angle_alpha", "angleAlpha", 0], ["angle_beta", "angleBeta", 0], ["angle_gamma", "angleGamma", 0]];
+        let edited = before;
+        for (const [name, member, sigma] of records) {
+            const tag = "_edi_cell." + name + "_uncertainty";
+            const line = new RegExp("^" + tag.replace(".", "\\.") + "[ \\t]+.*$", "mi");
+            edited = line.test(edited) ? edited.replace(line, tag + " " + sigma) : edited + "\n" + tag + " " + sigma + "\n";
+        }
+        const file = currentText().file;
+        const refused = Session.project.applyText(file, before + "\n_unknown_category.value 17\n");
+        verify(/unknown_category/.test(refused), "The unrelated undeclared item still receives its own Text refusal");
+        compare(currentText().text, before, "Refused Text leaves the suspended structure unchanged");
+        compare(Session.project.applyText(file, edited), "", "Production Text Apply admits all registered fixed cell companions");
+        checkFamilyTables([]);
+
+        const checkCell = () => {
+            const cell = Session.project.currentStructure.cell;
+            for (const [name, member, sigma] of records) {
+                const parameter = cell[member];
+                verify(parameter.hasUncertainty && !parameter.free, "The imported " + name + " retains a reported fixed uncertainty");
+                compare(parameter.uncertainty, sigma, "The " + name + " companion retains its authored zero or positive value");
+            }
+        };
+        checkCell();
+
+        const lines = currentText().text.split("\n");
+        const adp = lines.findIndex(line => line.trim() === "_atom_site.adp_iso");
+        verify(adp >= 0, "The real Text view writes the unrelated displacement parameter");
+        let start = adp;
+        while (lines[start - 1].trim().startsWith("_"))
+            --start;
+        let row = adp + 1;
+        while (lines[row].trim().startsWith("_"))
+            ++row;
+        const tokens = lines[row].trim().split(/\s+/);
+        compare(tokens[0], "C1", "The independent parent fixture starts with the named carbon site");
+        tokens[adp - start] = (Number(tokens[adp - start]) + .01).toString();
+        lines[row] = tokens.join(" ");
+        compare(Session.project.applyText(file, lines.join("\n")), "", "An unrelated displacement edit keeps the returned fixed cell companions");
+        checkCell();
+
+        applyFamilies(["strain"]);
+        fuzzyCompare(coefficient().value, signed, 1e-10, "Reactivation keeps the signed strain in its held basis");
+        verify(coefficient().hasUncertainty && coefficient().uncertainty > 0, "Reactivation projects the edited fixed cell uncertainty into the held strain");
+    }
 }

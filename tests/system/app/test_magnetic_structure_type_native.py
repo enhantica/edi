@@ -33,6 +33,7 @@ CASES = [
     't_structure_text_admits_saved_family_metadata',
     'u_text_family_inverse_retains_signed_amplitude',
     'v_text_resumes_held_reference_with_one_undo',
+    'w_text_admits_fixed_cell_uncertainty_companions',
 ]
 NATIVE_FILE = 'tst_magnetic_structure_type.qml'
 NATIVE_SELECTORS = {
