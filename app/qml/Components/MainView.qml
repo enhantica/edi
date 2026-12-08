@@ -444,6 +444,7 @@ EaComponents.MainContent {
         blocksTextRole: experiments ? "name" : "label"
         blockKind: experiments ? "experiment" : "structure"
         // Each experiment's ×N chip after its name, as its Datasets cell shows it.
+        project: view.project
         chipFor: experiments && view.project ? (index => view.project.experimentGroups.tagsAt(index, "datasetsTag")[0] ?? null) : null
         outcomeRole: experiments ? "fitOutcome" : ""
         currentOutcome: experiments && view.project && view.project.currentExperiment ? view.project.currentExperiment.fitOutcome : ""

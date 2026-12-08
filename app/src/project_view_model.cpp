@@ -129,8 +129,19 @@ void StructureListModel::setStructures(const QList<StructureViewModel*>& structu
     setTableRows(rows);
 }
 
+namespace {
+// Whether a dataset's outcome is a fit's result: converged or ended at a limit. Not fitted, stopped, skipped,
+// superseded, failed or refused leave it unfitted.
+bool dataset_fitted(const QString& outcome) {
+    static const QStringList unfitted{QString(), QStringLiteral("stopped"), QStringLiteral("skipped"), QStringLiteral("superseded"),
+                                      QStringLiteral("failed"), QStringLiteral("refused")};
+    return !unfitted.contains(outcome);
+}
+
+}  // namespace
+
 ExperimentListModel::ExperimentListModel(QObject* parent)
-    : RowTableModel({"name", "label", "experiment", "fitOutcome", "file", "extracted", "isTemplate", "block"}, parent) {}
+    : RowTableModel({"name", "label", "experiment", "fitOutcome", "file", "extracted", "isTemplate", "block", "fileLabel", "fitted"}, parent) {}
 
 void ExperimentListModel::setExperiments(const QList<ExperimentViewModel*>& experiments, const edi::Project& project,
                                          const QList<int>& blocks) {
@@ -158,6 +169,7 @@ void ExperimentListModel::setExperiments(const QList<ExperimentViewModel*>& expe
         // Data held in the project are in the experiment's own file, which the selector line names too.
         const QString file = saved == file_of.end() ? experiment->name() + QStringLiteral(".edi")
                                                     : QString::fromStdString(saved->second) + QStringLiteral(".edi");
+        const QString data_file = experiment->dataFile().isEmpty() ? file : experiment->dataFile();
         QString label = saved == file_of.end() ? block_label(experiment->name(), QStringLiteral("experiment"))
                                                : experiment->name() + QStringLiteral(" · ") + file;
         if (!reliability.empty()) {
@@ -166,8 +178,7 @@ void ExperimentListModel::setExperiments(const QList<ExperimentViewModel*>& expe
         rows.append({experiment,
                      {experiment->name(), label,
                       QVariant::fromValue<QObject*>(experiment), experiment->fitOutcome(),
-                      experiment->dataFile().isEmpty() ? file : experiment->dataFile(),
-                      QStringList(), false, i}});
+                      data_file, QStringList(), false, i, data_file, dataset_fitted(experiment->fitOutcome())}});
     }
     setTableRows(rows);
 }
@@ -181,7 +192,7 @@ void ExperimentListModel::setColumns(const QStringList& columns) {
 
 namespace {
 
-QList<QVariant> dataset_values(ExperimentViewModel* experiment, const ExperimentListModel::Dataset& dataset) {
+QList<QVariant> dataset_values(ExperimentViewModel* experiment, const ExperimentListModel::Dataset& dataset, int block) {
     const QString name = !dataset.name.isEmpty() ? dataset.name : experiment != nullptr ? experiment->name() : QString();
     QString label = name + QStringLiteral(" · ") + dataset.file;
     for (const QString& value : dataset.extracted) {
@@ -192,8 +203,12 @@ QList<QVariant> dataset_values(ExperimentViewModel* experiment, const Experiment
     if (!dataset.reliability.isEmpty()) {
         label += QStringLiteral(" · ") + dataset.reliability;
     }
+    const QFileInfo file(dataset.file);
+    const QString suffix = file.suffix();
+    const QString file_label = !suffix.isEmpty() && file.completeBaseName() == name ? QLatin1Char('.') + suffix
+                                                                                  : dataset.file;
     return {name, label, QVariant::fromValue<QObject*>(experiment), dataset.outcome, dataset.file, dataset.extracted,
-            dataset.is_template};
+            dataset.is_template, block, file_label, dataset_fitted(dataset.outcome)};
 }
 
 }  // namespace
@@ -224,22 +239,11 @@ void ExperimentListModel::showDatasetsOf(ExperimentViewModel* experiment) {
 
 QList<QVariant> ExperimentListModel::rowValues(int row) const {
     if (!dataset_row_) return RowTableModel::rowValues(row);
-    QList<QVariant> values = dataset_values(dataset_experiment_.data(), dataset_row_(row));
-    values.append(row);
-    return values;
+    return dataset_values(dataset_experiment_.data(), dataset_row_(row), row);
 }
 
 namespace {
-// The Datasets cell's chip: ×N with its fitting mode's icon and colour (tags.json `fittingMode`), outlined unless the
-// mode is the default one.
-// Whether a dataset's outcome is a fit's result: converged or ended at a limit. Not fitted, stopped, skipped,
-// superseded, failed or refused leave it unfitted.
-bool dataset_fitted(const QString& outcome) {
-    static const QStringList unfitted{QString(), QStringLiteral("stopped"), QStringLiteral("skipped"), QStringLiteral("superseded"),
-                                      QStringLiteral("failed"), QStringLiteral("refused")};
-    return !unfitted.contains(outcome);
-}
-
+// The fitting mode supplies the chip's icon and colour.
 QVariantMap datasets_tag(const QString& mode, int count) {
     TagChip chip = tagChip(QStringLiteral("fittingMode"), mode, mode);
     chip.label = QStringLiteral("×%1").arg(count);
@@ -347,6 +351,9 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
     const SavedFile saved = savedFileFunction();
     analysis_ = new AnalysisViewModel(*project_, *this, saved, this);
     analysis_->fitStart()->setRegistry(registry_);
+    connect(analysis_, &AnalysisViewModel::fittingModeChanged, this, [this] {
+        if (scan_) syncExperimentGroups();
+    });
     (void)model;
     metadata_text_ = new BlockText([this] { return savedFile("project.edi"); }, this, [] { return std::string("project.edi"); },
                                    {}, [this] { return discoveredFile("project.edi"); });
@@ -6331,7 +6338,7 @@ void ProjectViewModel::syncExperimentGroups() {
         const int count = static_cast<int>(scan_session_->datasets().files.size());
         rows.append({series() ? seriesName() : experiment != nullptr ? experiment->name() : QString(), experiment,
                      experiment != nullptr ? experiment->fitOutcome() : QString(), count, type_tags(experiment), 0, {},
-                     QString::fromStdString(edi::effective_fitting_mode(*project_)), 0, scanFittedCount(count)});
+                     QString::fromStdString(edi::effective_fitting_mode(scanTemplateOrModel())), 0, scanFittedCount(count)});
         current_group_ = 0;
         dataset_list_->setColumns(scan_columns_);
         if (!dataset_list_->showsDatasets(experiment, count)) {

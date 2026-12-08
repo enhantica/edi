@@ -468,7 +468,8 @@ Item {
                         textColor: hoverTip.dataset >= 0 && layer.coloursRevision >= 0 ? layer.colourOf(hoverTip.dataset) : chart.colors.themeForeground
                         segments: [
                             {
-                                "icon": "ed:experiment"
+                                "icon": "ed:experiment",
+                                "color": AppColors.dataset(hoverTip.dataset, Session.project)
                             },
                             {
                                 "text": hoverTip.dataset >= 0 && chart.scan !== null && chart.scan.rowTextsRevision >= 0 ? chart.scan.rowText(hoverTip.dataset) : ""
@@ -557,7 +558,8 @@ Item {
             textColor: chart.mode === "stacked" ? stackedColour : marked ? EaStyle.Colors.themeAccent : colour
             segments: [
                 {
-                    "icon": "ed:experiment"
+                    "icon": "ed:experiment",
+                    "color": AppColors.dataset(dataset, Session.project)
                 },
                 {
                     "text": rowText,
@@ -613,7 +615,8 @@ Item {
         textColor: EaStyle.Colors.themeAccent
         segments: [
             {
-                "icon": "ed:experiment"
+                "icon": "ed:experiment",
+                "color": AppColors.dataset(dataset, Session.project)
             },
             {
                 "text": dataset >= 0 && chart.scan !== null && chart.scan.rowTextsRevision >= 0 ? chart.scan.rowText(dataset) : "",

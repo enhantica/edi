@@ -131,7 +131,7 @@ Item {
                 text: isIcon ? resolvedIcon.text : mark !== "" || modelData.chip !== undefined ? "" : factors ? FactorText.rich(modelData.text) : modelData.text ?? ""
                 // A text not cut keeps its own width (undefined resets it to the implicit width), so a piece changed
                 // in place never reads its own layout while it is laid out again.
-                width: elided ? Math.max(0, Math.min(implicitWidth, line.maximumWidth - line.otherWidth + line.dropped.width)) : line.fixedWidth(modelData)
+                width: elided ? Math.max(0, Math.min(modelData.fixed ?? implicitWidth, line.maximumWidth - line.otherWidth + line.dropped.width)) : line.fixedWidth(modelData)
                 visible: isIcon ? index >= line.dropped.count : !line.iconsOnly
                 elide: elided ? line.elide : Text.ElideNone
                 // Rich text (Rwp's subscript, a factor's superscript) is never elided by Qt: the cut piece is clipped
@@ -159,7 +159,7 @@ Item {
                     radius: diameter / 2
                     color: "transparent"
                     border.color: piece.color
-                    border.width: Math.max(1, diameter / 8)
+                    border.width: 1
                 }
 
                 Rectangle {

@@ -36,7 +36,7 @@ SideBarGroup {
     readonly property bool scan: project !== null && project.scan
     readonly property bool series: project !== null && project.series
     // The Fitted column: its header or its widest mark, a half circle and "fitted/total" for the most datasets.
-    readonly property real fitColumnWidth: Math.ceil(Math.max(fitTitle.advanceWidth, EaStyle.Sizes.mediumIconPixelSize * 1.25 + EaStyle.Sizes.fontPixelSize * 0.25 + progressMetrics.advanceWidth)) + AppSizes.tableCellMargin * 2
+    readonly property real fitColumnWidth: Math.ceil(Math.max(fitTitle.advanceWidth, EaStyle.Sizes.fontPixelSize * 1.15 + EaStyle.Sizes.fontPixelSize * 0.5 + progressMetrics.advanceWidth)) + AppSizes.tableCellMargin * 2
 
     objectName: "group.experiments"
     title: qsTr("Experiments (%1)").arg(project ? project.experimentGroups.count : 0)
@@ -55,7 +55,7 @@ SideBarGroup {
         id: progressMetrics
         font.family: EaStyle.Fonts.fontFamily
         font.pixelSize: EaStyle.Sizes.fontPixelSize
-        readonly property int most: group.project ? group.project.experiments.count : 0
+        readonly property int most: group.project ? Math.max(group.project.experiments.count, group.project.datasets.count) : 0
         text: most > 1 ? `${most}/${most}` : ""
     }
 
@@ -127,6 +127,8 @@ SideBarGroup {
                     horizontalAlignment: Text.AlignHCenter
                 }
                 EaComponents.ListViewLabel {
+                    objectName: "experiments.header.fitted"
+                    readonly property bool keepsAlignment: true
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignHCenter
                     text: qsTr("Fitted")
@@ -192,40 +194,12 @@ SideBarGroup {
                 }
                 // Fitted: a status, never a control. One dataset, or all or none of several fitted: the round mark its
                 // datasets show. Some of several: a half circle and "fitted/total" (the owner, 2026-12-08).
-                Item {
-                    id: fittedCell
+                IconCell {
                     objectName: `experiments.fit.${row.index}`
-                    property int horizontalAlignment: Text.AlignHCenter
-                    readonly property bool partial: row.datasetCount > 1 && row.fittedCount > 0 && row.fittedCount < row.datasetCount
-                    readonly property string copyText: partial ? `${row.fittedCount}/${row.datasetCount}` : FitOutcomes.word(row.fitOutcome)
-                    height: parent ? parent.height : 0
-                    IconLine {
-                        anchors.centerIn: parent
-                        segments: fittedCell.partial ? [
-                            {
-                                "icon": "fa-solid:adjust",
-                                "color": String(FitOutcomes.color("success"))
-                            },
-                            {
-                                "text": `${row.fittedCount}/${row.datasetCount}`,
-                                "color": String(FitOutcomes.color("success"))
-                            }
-                        ] : [
-                            {
-                                "icon": FitOutcomes.icon(row.fitOutcome),
-                                "color": String(FitOutcomes.color(row.fitOutcome)),
-                                "ring": FitOutcomes.ring(row.fitOutcome),
-                                "slot": FitOutcomes.ring(row.fitOutcome)
-                            }
-                        ]
-                    }
-                    HoverHandler {
-                        id: fittedHover
-                    }
-                    EaElements.ToolTip {
-                        text: row.loadsData ? qsTr("Load data to include this experiment in the fit") : fittedCell.partial ? qsTr("%1 of %2 datasets fitted").arg(row.fittedCount).arg(row.datasetCount) : FitOutcomes.word(row.fitOutcome)
-                        requested: fittedHover.hovered
-                    }
+                    segments: FitOutcomes.experimentMark(row.fittedCount, row.datasetCount)
+                    readonly property bool partial: row.fittedCount > 0 && row.fittedCount < row.datasetCount
+                    copyText: partial ? `${row.fittedCount}/${row.datasetCount}` : FitOutcomes.word(row.fitOutcome)
+                    toolTip: row.loadsData ? qsTr("Load data to include this experiment in the fit") : partial ? qsTr("%1 of %2 datasets fitted").arg(row.fittedCount).arg(row.datasetCount) : FitOutcomes.word(row.fitOutcome)
                 }
                 // The experiment's name; one dataset's is its block's, and renaming it renames the block.
                 TextCell {

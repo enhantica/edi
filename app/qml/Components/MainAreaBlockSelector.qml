@@ -20,6 +20,7 @@ Item {
     property alias chipFor: selector.chipFor
     // edi ADR-0129: an experiment with several datasets has a second selector, of its datasets, beside the experiment's
     // (the owner, 2026-12-07). Its rows are told to `rowWatcher` (a scan's values are read for the rows its list draws).
+    property ProjectViewModel project: null
     property var datasets: null
     property int datasetIndex: -1
     property alias rowWatcher: datasetSelector.rowWatcher
@@ -90,6 +91,7 @@ Item {
         id: selector
         objectName: "mainArea.blocks"
         width: placement.selectorWidth
+        project: placement.project
         backgroundColor: EaStyle.Colors.chartBackground
         onBlockActivated: index => placement.blockActivated(index)
     }
@@ -99,6 +101,7 @@ Item {
         visible: placement.showsDatasets
         x: placement.selectorWidth + placement.groupGap
         width: placement.selectorWidth
+        project: placement.project
         backgroundColor: EaStyle.Colors.chartBackground
         blocks: placement.showsDatasets ? placement.datasets : null
         blocksTextRole: "label"

@@ -40,24 +40,27 @@ SideBarGroup {
     }
     property int selectedRow: -1
     property real tableViewportHeight: 0
-    // The free column fits its title and the arrow after it, with a table column's padding (the owner, 2026-10-11). Its
-    // title and check boxes stand at the table's right edge, and the gap before it is the table's spacing between any two
-    // columns, as between Change and Max (the owner, 2026-11-17).
     readonly property real freeGap: 0.25 * EaStyle.Sizes.fontPixelSize
-    // The arrow ends where the right-aligned check boxes do: a check box's own padding before the column's edge, the
-    // last column adding no spacing after it (DataTable.padForFiller; the owner, 2026-11-21).
-    readonly property real freeInset: 0.5 * EaStyle.Sizes.fontPixelSize
+    readonly property real freeInset: checkboxProbe.rightPadding
+    function checkColumnWidth(titleWidth: real): real {
+        return Math.ceil(Math.max(checkboxProbe.implicitWidth, titleWidth + freeGap + freeArrowText.advanceWidth + freeInset));
+    }
+
+    EaComponents.ListViewCheckBox {
+        id: checkboxProbe
+        visible: false
+    }
     // The free title's word and arrow share one colour, each with the labels' own colour transition.
     property bool freeTitleHovered: false
     readonly property color freeTitleColor: !measured ? EaStyle.Colors.themeForegroundMinor : freeTitleHovered ? EaStyle.Colors.themeAccent : EaStyle.Colors.themeForeground
     // A cell's margin on the left, so "Max" and "Free" are an em apart (T1).
-    readonly property real freeColumnWidth: Math.ceil(AppSizes.tableCellMargin + freeTitleText.advanceWidth + freeGap + freeArrowText.advanceWidth + freeInset)
+    readonly property real freeColumnWidth: checkColumnWidth(freeTitleText.advanceWidth)
     // Shared (edi ADR-0116): one value for every dataset of the scan or for every experiment, in a Joint fit.
     // Shown in that mode only, beside Free, and independent of it: a shared parameter has one value for every dataset,
     // fixed or free (owner, 2026-11-26).
     readonly property bool sharedShown: measured && project !== null && project.analysis !== null && project.analysis.fittingMode === "joint"
     // Sized by Free's rule: a cell margin, the title, the gap, the arrow and the inset.
-    readonly property real sharedColumnWidth: sharedShown ? Math.ceil(AppSizes.tableCellMargin + sharedTitleText.advanceWidth + freeGap + freeArrowText.advanceWidth + freeInset) : 0
+    readonly property real sharedColumnWidth: sharedShown ? checkColumnWidth(sharedTitleText.advanceWidth) : 0
     property bool sharedTitleHovered: false
     readonly property color sharedTitleColor: !measured ? EaStyle.Colors.themeForegroundMinor : sharedTitleHovered ? EaStyle.Colors.themeAccent : EaStyle.Colors.themeForeground
     // Read again whenever the relation rows change.
@@ -480,7 +483,7 @@ SideBarGroup {
             readonly property real typicalUncertainty: Math.ceil(unitMetrics.advanceWidth("0.00000")) + 2 * AppSizes.tableCellMargin
             // The word an undefined s.u. reads and its warning icon before it, with a cell's margins.
             readonly property real undefinedSuWidth: Math.ceil(unitMetrics.advanceWidth(qsTr("undefined")) + EaStyle.Sizes.mediumIconPixelSize + EaStyle.Sizes.fontPixelSize * 0.3) + 2 * AppSizes.tableCellMargin
-            readonly property real typicalChange: Math.ceil(unitMetrics.advanceWidth("100.0% \u2191")) + 2 * AppSizes.tableCellMargin
+            readonly property real typicalChange: Math.ceil(unitMetrics.advanceWidth("+100.0%")) + 2 * AppSizes.tableCellMargin
             FontMetrics {
                 id: boldMetrics
                 font.family: EaStyle.Fonts.fontFamily
