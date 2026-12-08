@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "edi/display.hpp"
-#include "identity_bridge.hpp"
 
 // crysta's SDK carries the dictionary from this pin on; drop the guard when the pin moves.
 #if __has_include("crysta/dictionary_items.hpp")
