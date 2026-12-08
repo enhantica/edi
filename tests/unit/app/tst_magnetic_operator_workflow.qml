@@ -1101,6 +1101,15 @@ O1 O a ${oxygen} 1 .2 Biso
                         cif,
                         uncertainty
                     });
+        for (const route of ["tools", "structure_kind"])
+            for (const uncertainty of [false, true])
+                rows.push({
+                    tag: route + (uncertainty ? "_standalone_uncertain" : "_standalone_fixed"),
+                    route,
+                    cif: true,
+                    uncertainty,
+                    standalone: true
+                });
         return rows;
     }
 
@@ -1159,6 +1168,23 @@ O1 O a ${oxygen} 1 .2 Biso
         verify(distance(values(Session.project.currentStructure)) <= 1e-9, "The original Crystal starts with the authored values");
         if (data.ionic)
             compare(ironType(Session.project.currentStructure), "Fe3+", "The source Crystal carries the native ionic scattering type");
+        const report = Session.project.report;
+        const directory = Session.projectDirectoryUrl(Session.projectLocation);
+        const writeCif = () => {
+            report.writesHtml = false;
+            report.writesPdf = false;
+            report.writesCif = true;
+            report.prepareSave();
+            report.saveReport("");
+            const saved = report.savedReports.find(row => row.format === "cif");
+            verify(saved, "The application saves the actual CIF report");
+            return SettingsProof.text(directory, "reports/" + saved.name);
+        };
+        let standaloneParent;
+        if (data.standalone) {
+            compare(Session.project.structures.count, 1, "The standalone report has the original parent alone");
+            standaloneParent = reportStructureBlock(writeCif(), "parent");
+        }
         wave("1/2,0,0");
         const graph = popup().found;
         const candidate = graph.nodes.findIndex(row => row.bns === "1.3" && row.momentAllowed);
@@ -1169,17 +1195,8 @@ O1 O a ${oxygen} 1 .2 Biso
         const originalParent = Session.project.structureIndex("parent");
         compare(Session.project.magneticAnalysisInput(generatedIndex).parent, originalParent, "The exact original parent matches the newly recorded child");
         const nativeChild = generated.text.text;
-        const report = Session.project.report;
-        const directory = Session.projectDirectoryUrl(Session.projectLocation);
-        report.writesHtml = false;
-        report.writesPdf = false;
-        report.writesCif = true;
-        report.prepareSave();
-        report.saveReport("");
-        const saved = report.savedReports.find(row => row.format === "cif");
-        verify(saved, "The application exports the parent and child in the same actual report");
-        const text = SettingsProof.text(directory, "reports/" + saved.name);
-        const parentCif = reportStructureBlock(text, "parent");
+        const text = writeCif();
+        const parentCif = data.standalone ? standaloneParent : reportStructureBlock(text, "parent");
         let childText = data.cif ? reportStructureBlock(text, generated.name) : nativeChild;
         if (data.numericParent) {
             const parentName = /^_parent_space_group\.name_H-M_alt[ \t]+[^\n]+\n/im;
@@ -1206,6 +1223,7 @@ O1 O a ${oxygen} 1 .2 Biso
         const decoys = {
             wrong_coordinate: original.replace(written(parentX, 37), "0.288123456"),
             wrong_occupancy: original.replace(written(occupancy, 37), "0.912345678"),
+            wrong_cell: original.replace("_cell.length_a " + written(a, 37), "_cell.length_a 4.223456789"),
             wrong_group: original.replace("'P 1'", "'P -1'").replace(/^(Fe\d|O1)( \w+) a /gm, "$1$2 i ")
         };
         if (data.ionic) {

@@ -33,11 +33,11 @@ def test_coupled_support(streamed_actor):
 
 
 @pytest.mark.parametrize('route', ROUTES)
-def test_magnetic_mode_round_trip(streamed_actor, route):
-    streamed_actor.run(NATIVE_SELECTORS[f'test_magnetic_mode_round_trip[{route}]'])
-
-
-@pytest.mark.parametrize('route', ROUTES)
 @pytest.mark.parametrize('parent', ['named', 'numeric'])
 def test_recordless_parent_handoff(streamed_actor, parent, route):
     streamed_actor.run(NATIVE_SELECTORS[f'test_recordless_parent_handoff[{parent}-{route}]'])
+
+
+@pytest.mark.parametrize('route', ROUTES)
+def test_magnetic_mode_round_trip(streamed_actor, route):
+    streamed_actor.run(NATIVE_SELECTORS[f'test_magnetic_mode_round_trip[{route}]'])

@@ -616,3 +616,163 @@ def test_qualified_setting_alone_declares_parent(tmp_path, route, written):
     assert [row.kxkykz for row in child.parent_propagation_vector.values()] == ['1/2,0,0'], (
         'The qualified setting alone supplies the independently specified reversing class'
     )
+
+
+def _save_magnetic_report(model, _root, path):
+    model.report.save_cif(path)
+    return path
+
+
+def _generated_magnetic_block(tmp_path, source, route):
+    root = ref.project(tmp_path / 'input', source)
+    model = api.Project.load(root)
+    if route == 'native':
+        model.save()
+        return (root / 'structures/cosio.edi').read_text()
+    report = _save_magnetic_report(model, root, tmp_path / 'report.mcif')
+    block = gemmi.cif.read_file(str(report)).find_block('cosio')
+    assert block is not None, 'The actual report contains the magnetic structure'
+    return block.as_string()
+
+
+@pytest.mark.parametrize('route', ['text', 'path'])
+@pytest.mark.parametrize('tag', ['name_H-M_alt', 'IT_number'])
+@pytest.mark.parametrize('marker', ['?', '.'], ids=['unknown', 'inapplicable'])
+def test_report_reopens_legacy_native_parent_declarations(tmp_path, route, tag, marker):
+    source = child_document('primitive', native=True).split('_edi_parent_identity.record')[0]
+    key = f'_parent_space_group.{tag}'
+    source, count = re.subn(rf'(?mi)^{re.escape(key)}[^\n]*', f"{key} '{marker}'", source)
+    assert count == 1, 'The native fixture belongs to the selected declaration'
+    native = _generated_magnetic_block(tmp_path / 'native', source, 'native')
+    held = gemmi.cif.read_string(native).sole_block().find_value(key)
+    assert held not in {None, '?', '.'}, 'Native save keeps the legacy marker quoted'
+    assert gemmi.cif.as_string(held) == marker, 'Native save keeps the same marker value'
+    assert [
+        row.kxkykz
+        for row in read_recorded_child(
+            tmp_path / 'saved', native, route, native=True
+        ).parent_propagation_vector.values()
+    ] == ['1/2,0,0'], 'Native reopen keeps the signed half-wave'
+
+    cif = _generated_magnetic_block(tmp_path / 'export', native, 'report')
+    # A hand-authored CIF literal still makes an invalid typed claim.
+    explicit = re.sub(rf'(?mi)^{re.escape(key)}[^\n]*\n', '', cif)
+    explicit += f"\n{key} '{marker}'\n"
+    with pytest.raises((ValueError, RuntimeError), match=r'(?i)parent|hermann|number'):
+        read_recorded_child(tmp_path / 'invalid', explicit, route)
+
+    child = read_recorded_child(tmp_path / 'report-reopen', cif, route)
+    typed_key = 'it_number' if tag == 'name_H-M_alt' else 'name_h_m_alt'
+    expected = '1' if tag == 'name_H-M_alt' else 'P1'
+    assert child.parent_space_group[typed_key].replace(' ', '') == expected, (
+        'Report reopen preserves the one supplied typed parent claim'
+    )
+    assert [row.kxkykz for row in child.parent_propagation_vector.values()] == ['1/2,0,0'], (
+        'The supplied half-wave survives the report in the same parent frame'
+    )
+
+
+@pytest.mark.parametrize('route', ['text', 'path'])
+@pytest.mark.parametrize('case', ['parentless', 'identity', 'doubled', 'reversing', 'written'])
+def test_report_infers_waves_from_the_signed_parent_lattice(tmp_path, route, case):
+    reversing = case in {'reversing', 'written'}
+    operations = ('x,y,z,+1', 'x,y,z+1/2,-1') if reversing else ('x,y,z,+1',)
+    source = cases.structure(vectors=('0,0,1/2',), operations=operations, moment='0 0 1')
+    source = source.replace('1a,b,c;0,0,0', 'a,b,c;0,0,0')
+    if case != 'identity':
+        source = source.replace('_cell.length_c 6', '_cell.length_c 12')
+        source = source.replace(
+            '_parent_space_group.child_transform_Pp_abc "a,b,c;',
+            '_parent_space_group.child_transform_Pp_abc "a,b,2c;',
+        )
+    if case != 'written':
+        source = source.replace(
+            'loop_\n_parent_propagation_vector.id\n_parent_propagation_vector.kxkykz\n1 0,0,1/2\n',
+            '',
+        )
+    if case == 'parentless':
+        source = re.sub(r'(?m)^_parent_space_group\.[^\n]*\n', '', source)
+    native = _generated_magnetic_block(tmp_path / 'native', source, 'native')
+    original = read_recorded_child(tmp_path / 'native-reopen', native, route, native=True)
+    expect_written = ['0,0,1/2'] if case == 'written' else []
+    assert [row.kxkykz for row in original.parent_propagation_vector.values()] == expect_written, (
+        'Native reopen keeps the authored presence or absence of wave rows'
+    )
+
+    cif = _generated_magnetic_block(tmp_path / 'export', native, 'report')
+    child = read_recorded_child(tmp_path / 'report-reopen', cif, route)
+    # External CIF omission calls for inference. A report preserves the source's
+    # declared emptiness even when the same physical cell would permit inference.
+    external = read_recorded_child(tmp_path / 'external', cases.magnetic_cif(source), route)
+    inferred = ['0,0,1/2'] if reversing else ['0,0,0'] if case == 'identity' else []
+    assert [row.kxkykz for row in external.parent_propagation_vector.values()] == inferred, (
+        'External CIF inference follows the exact signed translations and parent lattice'
+    )
+    waves = [row.kxkykz for row in child.parent_propagation_vector.values()]
+    assert child.cell.length_c.value == (6 if case == 'identity' else 12), (
+        'Report reopen keeps the authored parent-to-child period'
+    )
+    assert child.atom_site_moment[0].crystalaxis_z.value == 1, (
+        'Report reopen keeps the independently authored axial moment'
+    )
+    assert waves == expect_written, 'The generated report keeps the declared wave rows'
+
+
+@pytest.mark.parametrize('uncertain', [False, True], ids=['fixed', 'uncertain'])
+def test_standalone_crystal_report_keeps_the_recorded_parent_precision(tmp_path, uncertain):
+    target = (0.378123456, 0.812345678, 4.123456789)
+    x, occupancy, length = target
+    suffix = '(1234)' if uncertain else ''
+    signed = child_document('primitive', native=True)
+    identity = signed.split('data_parent_identity\n', 1)[1].split('\n;\n', 1)[0]
+    identity = identity.replace('_cell.length_a 4', f'_cell.length_a {length}')
+    identity = identity.replace(
+        'A Co a 0 0 0 1 .17 Biso', f'A Co a {x} .23 .31 {occupancy} .17 Biso'
+    )
+    assert f'{x} .23 .31 {occupancy}' in identity, (
+        'The independently authored site values appear in the child record'
+    )
+    parent = (
+        ('data_cosio\n' + identity + '\n')
+        .replace(f'_cell.length_a {length}', f'_cell.length_a {length}{suffix}')
+        .replace(f'{x} .23 .31 {occupancy}', f'{x}{suffix} .23 .31 {occupancy}{suffix}')
+    )
+    signed = (
+        signed.split('data_parent_identity\n', 1)[0]
+        + 'data_parent_identity\n'
+        + identity
+        + '\n;\n'
+    )
+    signed = signed.replace('data_cosio', 'data_child', 1)
+    signed = signed.replace('_cell.length_a 8', f'_cell.length_a {2 * length}')
+    signed = signed.replace(
+        'A Co a 0 0 0 1 .17 Biso', f'A Co a {x / 2} .23 .31 {occupancy} .17 Biso'
+    )
+
+    observations = []
+
+    def observe(structure):
+        site = structure.atom_sites[0]
+        observations.append((
+            site.fract_x.value,
+            site.occupancy.value,
+            structure.cell.length_a.value,
+        ))
+
+    for together in (False, True):
+        sample = tmp_path / ('joint' if together else 'standalone')
+        root = ref.project(sample / 'project', parent)
+        if together:
+            (root / 'structures/child.edi').write_text(signed)
+        model = api.Project.load(root)
+        observe(model.structures['cosio'])
+        report = _save_magnetic_report(model, root, sample / 'parent.cif')
+        block = gemmi.cif.read_file(str(report)).find_block('cosio')
+        assert block is not None, 'The actual report contains the original Crystal'
+        separate = sample / 'crystal.cif'
+        separate.write_text(block.as_string())
+        observe(api.StructureFactory.from_cif_str(block.as_string()))
+        observe(api.StructureFactory.from_cif_path(separate))
+    assert np.asarray(observations) == pytest.approx(
+        np.broadcast_to(target, (6, 3)), rel=0, abs=1e-9
+    ), 'Both readers keep the standalone and joint report values within the child tolerance'
