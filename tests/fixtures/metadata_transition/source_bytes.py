@@ -4,6 +4,7 @@ import functools
 import hashlib
 import io
 import json
+import re
 import zipfile
 from pathlib import Path
 
@@ -37,7 +38,31 @@ def historical_source_archive():
     return zipfile.ZipFile(io.BytesIO((HERE / 'sources.zip').read_bytes()))
 
 
+@functools.cache
+def example_descriptions():
+    rows = json.loads((HERE / 'example-descriptions.json').read_text())
+    return {row['after']: row for row in rows.values()}
+
+
+def previous_example_description(data):
+    """Recover the exact prior project bytes for the historical source checks."""
+    row = example_descriptions().get(hashlib.sha256(data).hexdigest())
+    if row is None:
+        return data
+    description = row['description'].encode()
+    prior, count = re.subn(
+        rb'(?m)^(_metadata\.description[ \t]+")[^"\r\n]*(")$',
+        lambda match: match[1] + description + match[2],
+        data,
+    )
+    assert count == 1 and hashlib.sha256(prior).hexdigest() == row['before'], (
+        'Only the example description may differ from the prior project'
+    )
+    return prior
+
+
 def previous_bytes(name, data):
+    data = previous_example_description(data)
     data = d20_background.previous_bytes(name, data)
     data = shared_taurine.previous_bytes(name, data)
     data = uncertainties(repository_key(name), data)
@@ -77,6 +102,7 @@ def archived_content_pairs():
 
 
 def previous_content(data):
+    data = previous_example_description(data)
     data = d20_background.previous_content(data)
     data = source_uncertainties.previous_content(data)
     data = example_inputs.previous_content(data)

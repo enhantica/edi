@@ -99,7 +99,7 @@
     "error": "",
     "example": "sc-neut-cwl_tb2ti2o7-heidi",
     "fixture": {
-        "detail": "Single crystal · Anisotropic displacements and extinction from a rough start",
+        "detail": "Terbium titanate crystal · Neutron data · Atom motion and extinction",
         "id": "sc-neut-cwl_tb2ti2o7-heidi",
         "origin": "HEiDi @ MLZ (FRM II)",
         "samples": [
@@ -108,7 +108,7 @@
         "searchAliases": [
             "sc-neut-cwl_tb2ti2o7-heidi",
             "Tb₂Ti₂O₇ [Fd-3m] · HEiDi @ MLZ (FRM II)",
-            "Single crystal · Anisotropic displacements and extinction from a rough start"
+            "Terbium titanate crystal · Neutron data · Atom motion and extinction"
         ],
         "sources": [
             "docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi/project/project.edi",

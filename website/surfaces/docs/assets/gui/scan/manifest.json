@@ -1447,7 +1447,7 @@
     "error": "",
     "example": "pd-neut-cwl_cosio-d20_scan-213f",
     "fixture": {
-        "detail": "Cooling scan · 213 patterns from 497.4 to 2.3 K, fitted from 2.3 K up with the magnetic structure",
+        "detail": "Olivine · 213 cooling patterns · Magnetic fit in sequence",
         "id": "pd-neut-cwl_cosio-d20_scan-213f",
         "origin": "D20 @ ILL",
         "samples": [
@@ -1456,7 +1456,7 @@
         "searchAliases": [
             "pd-neut-cwl_cosio-d20_scan-213f",
             "Co₂SiO₄ [Pnma.1] · D20 @ ILL",
-            "Cooling scan · 213 patterns from 497.4 to 2.3 K, fitted from 2.3 K up with the magnetic structure"
+            "Olivine · 213 cooling patterns · Magnetic fit in sequence"
         ],
         "sources": [
             "docs/user/cli/pd-neut-cwl_cosio-d20_scan-213f/project/project.edi",

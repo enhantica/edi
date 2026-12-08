@@ -485,7 +485,7 @@
                 20
             ],
             "enabled": true,
-            "label": "Olivine at 2.3 K · Magnetic structure, k = 0",
+            "label": "Olivine at 2.3 K · Neutron powder data · Magnetic structure fit",
             "visible_bounds": [
                 183.4,
                 284.6,

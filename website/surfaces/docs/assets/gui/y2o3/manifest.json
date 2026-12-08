@@ -29,7 +29,7 @@
             "scene": "03-project-details"
         },
         {
-            "action": "fill:createProject.description=Anisotropic β tensors tied by site symmetry · Coordinates, profile and background",
+            "action": "fill:createProject.description=Yttrium oxide · Neutron powder data · Directional atom motion fit",
             "scene": "03-project-details"
         },
         {
@@ -1623,7 +1623,7 @@
     "error": "",
     "example": "pd-neut-cwl_y2o3-spodi",
     "fixture": {
-        "detail": "Anisotropic β tensors tied by site symmetry · Coordinates, profile and background",
+        "detail": "Yttrium oxide · Neutron powder data · Directional atom motion fit",
         "id": "pd-neut-cwl_y2o3-spodi",
         "origin": "SPODI @ FRM II",
         "samples": [
@@ -1632,7 +1632,7 @@
         "searchAliases": [
             "pd-neut-cwl_y2o3-spodi",
             "Y₂O₃ [Ia-3] · SPODI @ FRM II",
-            "Anisotropic β tensors tied by site symmetry · Coordinates, profile and background"
+            "Yttrium oxide · Neutron powder data · Directional atom motion fit"
         ],
         "sources": [
             "docs/user/cli/pd-neut-cwl_y2o3-spodi/project/project.edi",

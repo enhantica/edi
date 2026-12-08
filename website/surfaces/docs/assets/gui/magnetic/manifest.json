@@ -179,7 +179,7 @@
     "error": "",
     "example": "pd-neut-cwl_cosio-d20_2k",
     "fixture": {
-        "detail": "Olivine at 2.3 K · Magnetic structure, k = 0",
+        "detail": "Olivine at 2.3 K · Neutron powder data · Magnetic structure fit",
         "id": "pd-neut-cwl_cosio-d20_2k",
         "origin": "D20 @ ILL",
         "samples": [
@@ -188,7 +188,7 @@
         "searchAliases": [
             "pd-neut-cwl_cosio-d20_2k",
             "Co₂SiO₄ [Pnma.1] · D20 @ ILL",
-            "Olivine at 2.3 K · Magnetic structure, k = 0"
+            "Olivine at 2.3 K · Neutron powder data · Magnetic structure fit"
         ],
         "sources": [
             "docs/user/cli/pd-neut-cwl_cosio-d20_2k/project/project.edi",

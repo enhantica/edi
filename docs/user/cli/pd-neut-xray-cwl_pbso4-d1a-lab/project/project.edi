@@ -2,5 +2,5 @@ _edi.schema_version 3
 
 _metadata.name pd-neut-xray-cwl_pbso4-d1a-lab
 _metadata.title "PbSO₄ [Pnma] · D1A @ ILL and laboratory X-ray"
-_metadata.description "Rietveld round-robin data · Neutron and X-ray patterns fitted jointly"
+_metadata.description "Lead sulfate · Neutron and X-ray data · Joint structure fit"
 _metadata.authors .
