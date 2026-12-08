@@ -85,7 +85,7 @@
         },
         {
           "title": "Close the fit results",
-          "text": "Close the results with **OK** in the dialog.",
+          "text": "Close the results with **OK** in the dialog. Compare the measured and calculated patterns.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -152,7 +152,7 @@
         },
         {
           "title": "Close the fit results",
-          "text": "Close the results with **OK** in the dialog.",
+          "text": "Close the results with **OK** in the dialog. Compare the measured and calculated patterns using Stephens strain.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -259,7 +259,7 @@
         },
         {
           "title": "Close the fit results",
-          "text": "Close the results with **OK** in the dialog.",
+          "text": "Close the results with **OK** in the dialog. Inspect the fitted pattern before reading the sizes per reflection.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"

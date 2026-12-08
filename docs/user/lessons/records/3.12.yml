@@ -192,22 +192,22 @@ steps:
   - python
   - cli
   page: analysis
-  python: 'result = project.analysis.fit()
-
+  python: |-
+    result = project.analysis.fit()
     project.display.fit.results()
-
-    print(f''reduced χ² {result.reduced_chi_square:.2f}, Rwp {result.rwp:.2%}'')
-
+    project.display.pattern('pattern')
+    print(f'reduced χ² {result.reduced_chi_square:.2f}, Rwp {result.rwp:.2%}')
     print(broadening.size_lorentz)
-
-    print(broadening.strain_lorentz)'
-  cli: 'python -m edi fit lamn
+    print(broadening.strain_lorentz)
+  cli: |-
+    python -m edi fit lamn
 
     # The saved reduced χ²
+    grep '^_fit_result.reduced_chi_square' lamn/analysis/analysis.edi
+    awk -f sample.awk -v get='size_lorentz strain_lorentz' lamn/experiments/pattern.edi
 
-    grep ''^_fit_result.reduced_chi_square'' lamn/analysis/analysis.edi
-
-    awk -f sample.awk -v get=''size_lorentz strain_lorentz'' lamn/experiments/pattern.edi'
+    # Open lamn-isotropic.html to see the fitted pattern and residual.
+    python -m edi report lamn --offline --output lamn-isotropic.html
   callouts:
   - title: Fit
     text: Press **Fit** in the status bar.
@@ -223,6 +223,7 @@ steps:
     target: fit.results.list
   - title: Close the fit results
     text: Close the results with **OK** in the dialog.
+      Compare the measured and calculated patterns.
     page: analysis
     target: fit.results.ok
     check: results-closed
@@ -316,15 +317,22 @@ steps:
   - python
   - cli
   page: analysis
-  python: "result = project.analysis.fit()\nproject.display.fit.results()\nprint(f'reduced χ² {result.reduced_chi_square:.2f},\
-    \ Rwp {result.rwp:.2%}')\nfor coefficient in experiment.microstructure_strain_coefficients:\n    print(coefficient.basis_label, coefficient.value)"
-  cli: 'python -m edi fit lamn
+  python: |-
+    result = project.analysis.fit()
+    project.display.fit.results()
+    project.display.pattern('pattern')
+    print(f'reduced χ² {result.reduced_chi_square:.2f}, Rwp {result.rwp:.2%}')
+    for coefficient in experiment.microstructure_strain_coefficients:
+        print(coefficient.basis_label, coefficient.value)
+  cli: |-
+    python -m edi fit lamn
 
     # The saved reduced χ²
+    grep '^_fit_result.reduced_chi_square' lamn/analysis/analysis.edi
+    grep '^LaMnO3 S040' lamn/experiments/pattern.edi
 
-    grep ''^_fit_result.reduced_chi_square'' lamn/analysis/analysis.edi
-
-    grep ''^LaMnO3 S040'' lamn/experiments/pattern.edi'
+    # Open lamn-stephens.html to see the fitted pattern and residual.
+    python -m edi report lamn --offline --output lamn-stephens.html
   callouts:
   - title: Fit
     text: Press **Fit** in the status bar.
@@ -339,6 +347,7 @@ steps:
     target: fit.results.list
   - title: Close the fit results
     text: Close the results with **OK** in the dialog.
+      Compare the measured and calculated patterns using Stephens strain.
     page: analysis
     target: fit.results.ok
     check: results-closed
@@ -458,18 +467,26 @@ steps:
   - python
   - cli
   page: analysis
-  python: "result = project.analysis.fit()\nproject.display.fit.results()\nprint(f'reduced χ² {result.reduced_chi_square:.2f},\
-    \ Rwp {result.rwp:.2%}')\nprint(shape.length_1)\nprint(shape.length_2)\nprint(shape.length_3)\nfor coefficient\
-    \ in experiment.microstructure_strain_coefficients:\n    print(coefficient.basis_label, coefficient.value)"
-  cli: 'python -m edi fit lamn
+  python: |-
+    result = project.analysis.fit()
+    project.display.fit.results()
+    project.display.pattern('pattern')
+    print(f'reduced χ² {result.reduced_chi_square:.2f}, Rwp {result.rwp:.2%}')
+    print(shape.length_1)
+    print(shape.length_2)
+    print(shape.length_3)
+    for coefficient in experiment.microstructure_strain_coefficients:
+        print(coefficient.basis_label, coefficient.value)
+  cli: |-
+    python -m edi fit lamn
 
     # The saved reduced χ²
+    grep '^_fit_result.reduced_chi_square' lamn/analysis/analysis.edi
+    awk -f sample.awk -v get='length_1 length_2 length_3' lamn/experiments/pattern.edi
+    grep '^LaMnO3 S040' lamn/experiments/pattern.edi
 
-    grep ''^_fit_result.reduced_chi_square'' lamn/analysis/analysis.edi
-
-    awk -f sample.awk -v get=''length_1 length_2 length_3'' lamn/experiments/pattern.edi
-
-    grep ''^LaMnO3 S040'' lamn/experiments/pattern.edi'
+    # Open lamn-shape.html to see the fitted pattern and residual.
+    python -m edi report lamn --offline --output lamn-shape.html
   callouts:
   - title: Fit
     text: Press **Fit** in the status bar.
@@ -484,6 +501,7 @@ steps:
     target: fit.results.list
   - title: Close the fit results
     text: Close the results with **OK** in the dialog.
+      Inspect the fitted pattern before reading the sizes per reflection.
     page: analysis
     target: fit.results.ok
     check: results-closed

@@ -52,6 +52,7 @@ broadening.strain_lorentz.free = True
 # %%
 result = project.analysis.fit()
 project.display.fit.results()
+project.display.pattern('pattern')
 print(f'reduced χ² {result.reduced_chi_square:.2f}, Rwp {result.rwp:.2%}')
 print(broadening.size_lorentz)
 print(broadening.strain_lorentz)
@@ -83,6 +84,7 @@ for coefficient in experiment.microstructure_strain_coefficients:
 # %%
 result = project.analysis.fit()
 project.display.fit.results()
+project.display.pattern('pattern')
 print(f'reduced χ² {result.reduced_chi_square:.2f}, Rwp {result.rwp:.2%}')
 for coefficient in experiment.microstructure_strain_coefficients:
     print(coefficient.basis_label, coefficient.value)
@@ -103,12 +105,16 @@ broadening.size_lorentz.free = False
 broadening.size_model = 'shape'
 shape = experiment.microstructure_shape['LaMnO3']
 shape.shape = 'ellipsoid'
+shape.length_1 = 50
+shape.length_2 = 80
+shape.length_3 = 120
 for length in (shape.length_1, shape.length_2, shape.length_3):
     length.free = True
 
 # %%
 result = project.analysis.fit()
 project.display.fit.results()
+project.display.pattern('pattern')
 print(f'reduced χ² {result.reduced_chi_square:.2f}, Rwp {result.rwp:.2%}')
 
 # %%
