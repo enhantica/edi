@@ -2786,6 +2786,10 @@ private slots:
         QTRY_VERIFY(findItem("experiments.createDialog.create"));
         QVERIFY2(click("experiments.createDialog.create"), qPrintable(diagnostic));
         QTRY_VERIFY(project.currentExperiment());
+        // The dialog's modal overlay takes clicks until it has closed.
+        auto* createDialog = root->findChild<QObject*>("experiments.createDialog");
+        QVERIFY(createDialog);
+        QTRY_VERIFY(!createDialog->property("visible").toBool());
         auto* group = root->findChild<QQuickItem*>("group.experiments");
         QVERIFY(group);
         group->setProperty("collapsed", true);
