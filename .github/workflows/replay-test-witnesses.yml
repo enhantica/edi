@@ -39,6 +39,7 @@ jobs:
           tests/integration/py/test_e09_t75_native_workflow.py::test_d6_explicit_restore_runs_between_exact_download_and_first_native_use[system-linux-64]
           tests/integration/py/test_e09_t75_native_workflow.py::test_d6_explicit_restore_runs_between_exact_download_and_first_native_use[system-osx-arm64]
           tests/integration/py/test_c34_t25_fullprof_layout.py::test_no_unaccounted_project_homes_or_invented_instruments
+          tests/integration/py/test_e04_t1_app_contract.py::test_frozen_oracle_inputs_are_the_committed_fixture_bytes
       - run: >-
           python -m pytest --noconftest -o addopts= -q
           tests/unit/py/test_operation_entry_census.py
