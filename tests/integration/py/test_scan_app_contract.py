@@ -248,8 +248,13 @@ def evaluate(expression, context=''):
 
 
 def require_availability(text):
-    enabled = property_value(object_id(text, 'loadDataButton'), 'enabled')
-    more_visible = property_value(object_id(text, 'moreButton'), 'visible')
+    load_button = item(text, 'experiments.loadData.${row.index}')
+    datasets_cell = item(text, 'experiments.datasets.${row.index}')
+    loads_data = property_value(object_id(text, 'row'), 'loadsData')
+    load_visible = property_value(load_button, 'visible')
+    load_enabled = property_value(load_button, 'enabled')
+    datasets_visible = property_value(datasets_cell, 'visible')
+    datasets_editable = property_value(datasets_cell, 'editable')
     created_empty = {'canLoadData': True, 'calculationOnly': True}
     created_loaded = {'canLoadData': True, 'calculationOnly': False}
     imported_empty = {'canLoadData': False, 'calculationOnly': True}
@@ -281,15 +286,21 @@ def require_availability(text):
         'const groups=' + json.dumps(groups) + ';'
         'const observed=groups.map(group=>{'
         'const row={experiment:group.project?group.project.currentExperiment:null};'
-        'return [Boolean(' + enabled + '),Boolean(' + more_visible + ')];});'
+        f'row.loadsData=({loads_data});'
+        f'return [Boolean(({load_visible}) && ({load_enabled})),'
+        f'Boolean(({datasets_visible}) && ({datasets_editable}))];}});'
         'console.log(JSON.stringify(observed));'
     )
     assert javascript(program) == [
-        [expected, not scan and expected] for scan, *_, expected in contexts
+        [
+            admitted and not scan and experiment['calculationOnly'],
+            admitted and (scan or not experiment['calculationOnly']),
+        ]
+        for scan, experiment, _, _, admitted in contexts
     ], (
-        'Load data availability: both empty and measured selected experiments follow '
-        'their admitted type in ordinary and scan projects; scan replacement is confirmed '
-        'after selection, while an empty selection requires explicit creation'
+        'Load data availability: an admitted empty ordinary experiment uses Load; an admitted '
+        'measured or scan experiment uses the Datasets chip; imported or missing targets '
+        'cannot open either action'
     )
 
 

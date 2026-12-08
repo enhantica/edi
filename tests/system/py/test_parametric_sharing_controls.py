@@ -5,7 +5,16 @@ import re
 import pytest
 
 from tests.integration.app import native_actor
-from tests.integration.py.test_scan_app_contract import APP, lexical_mask
+from tests.integration.py.test_scan_app_contract import (
+    APP,
+    block,
+    control_type,
+    item,
+    lexical_mask,
+    object_id,
+    property_value,
+    source,
+)
 
 CASES = (
     'bulk_shared_is_one_undo',
@@ -60,7 +69,7 @@ def _unbadged_reads(qml):
         yield read.start()
     for binding in _VALUE_BINDING.finditer(qml):
         expression = re.split(r'\n\s*\w[\w.]*\s*:\s+|;', qml[binding.end() :], maxsplit=1)[0]
-        # A slider's handle uses the live number as a position. Its value tooltip is text.
+        # A slider's handle uses the live number as a position.
         if re.fullmatch(r'\s*sliderRow\.selected\s*\?\s*Math\.min\(.*\)\s*:\s*0\s*', expression):
             continue
         if re.search(raw_value, uncertainty.sub('', expression)) or (
@@ -68,6 +77,36 @@ def _unbadged_reads(qml):
             and re.match(rf'{item}\s*$', expression)
         ):
             yield binding.start()
+
+
+def _mask_badged_slider_tooltip(qml):
+    slider_name = 'parameters.slider'
+    slider = item(qml, slider_name)
+    assert control_type(qml, slider_name) == 'EaElements.Slider', (
+        'The Analysis value tooltip must use the shared slider'
+    )
+    assert property_value(slider, 'badgeItem') == 'sliderRow.selected', (
+        'The slider badge must follow the parameter whose value is displayed'
+    )
+    value = property_value(slider, 'toolTipText')
+    assert value == 'sliderRow.selected ? sliderRow.selected.fileValue : ""', (
+        'The value tooltip must display the selected parameter and clear when selection is empty'
+    )
+    tooltip = object_id(source('qml/Base/Gui/Elements/Slider.qml'), 'toolTip')
+    badge = block(tooltip, 'ValueBadge {')
+    assert (
+        property_value(tooltip, 'reason') == '!control.enabled && control.T.ToolTip.text !== ""'
+        and property_value(tooltip, 'text')
+        == 'reason ? control.T.ToolTip.text : control.toolTipText'
+    ), 'The shared tooltip must display the supplied value and keep the disabled reason separate'
+    assert (
+        property_value(badge, 'item') == 'toolTip.reason ? null : control.badgeItem'
+        and property_value(badge, 'parent') == 'toolTip.background'
+    ), 'The shared ValueBadge must render the parameter in the value tooltip only'
+    pattern = r'(?m)^([ \t]*toolTipText:[ \t]*)' + re.escape(value) + r'[ \t]*$'
+    masked, count = re.subn(pattern, r'\1""', slider)
+    assert count == 1, 'Exclude only the verified slider value binding from the badge scan'
+    return qml.replace(slider, masked, 1)
 
 
 def test_current_parameter_values_use_the_status_badge_renderers():
@@ -103,6 +142,8 @@ def test_current_parameter_values_use_the_status_badge_renderers():
         )
         if relative in _PARAMETER_EDITORS | _EDITOR_BASES:
             continue
+        if relative == 'Pages/Analysis/ParametersGroup.qml':
+            qml = _mask_badged_slider_tooltip(qml)
         problems.extend(
             f'{relative}:{qml.count(chr(10), 0, read) + 1} bypasses the badge-bearing renderer'
             for read in _unbadged_reads(qml)
