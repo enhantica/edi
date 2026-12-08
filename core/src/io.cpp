@@ -1146,6 +1146,14 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
                 std::all_of(std::begin(specs), std::end(specs), [&](const ParameterSpec* s) { return marker(s->edi_names[0]); }) &&
                 std::all_of(std::begin(spherical_specs), std::end(spherical_specs),
                             [&](const ParameterSpec* s) { return loop->column(s->edi_names[0]) >= 0 && !marker(s->edi_names[0]); });
+            for (std::size_t k = 0; k < 3; ++k) {
+                const auto* tag = specs[k]->edi_names[0];
+                if ((spherical || loop->column(tag) < 0 || marker(tag)) &&
+                    !given(*loop, row, reported_su[k]).empty()) {
+                    fail_schema(where + ": site '" + moment.id.value() + "' " + reported_su[k],
+                                "invalid-fixed-moment-uncertainty", "reported s.u. requires a crystal-axis component");
+                }
+            }
             if (spherical) {
                 moment.spherical_form = true;
                 const std::vector<Parameter*> values = moment.spherical_parameters();
