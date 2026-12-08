@@ -240,7 +240,7 @@ Rectangle {
                             segments: [
                                 {
                                     "icon": ParameterNames.blockIcon("experiment"),
-                                    "color": group.datasetCount === 1 ? AppColors.experiment(group.colorIndex) : EaStyle.Colors.themeForegroundDisabled
+                                    "color": AppColors.dataset(group.colorIndex, tab.project)
                                 },
                                 {
                                     "text": group.name

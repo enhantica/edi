@@ -129,8 +129,19 @@ void StructureListModel::setStructures(const QList<StructureViewModel*>& structu
     setTableRows(rows);
 }
 
+namespace {
+// Whether a dataset's outcome is a fit's result: converged or ended at a limit. Not fitted, stopped, skipped,
+// superseded, failed or refused leave it unfitted.
+bool dataset_fitted(const QString& outcome) {
+    static const QStringList unfitted{QString(), QStringLiteral("stopped"), QStringLiteral("skipped"), QStringLiteral("superseded"),
+                                      QStringLiteral("failed"), QStringLiteral("refused")};
+    return !unfitted.contains(outcome);
+}
+
+}  // namespace
+
 ExperimentListModel::ExperimentListModel(QObject* parent)
-    : RowTableModel({"name", "label", "experiment", "fitOutcome", "file", "extracted", "isTemplate", "block"}, parent) {}
+    : RowTableModel({"name", "label", "experiment", "fitOutcome", "file", "extracted", "isTemplate", "block", "fileLabel", "fitted"}, parent) {}
 
 void ExperimentListModel::setExperiments(const QList<ExperimentViewModel*>& experiments, const edi::Project& project,
                                          const QList<int>& blocks) {
@@ -158,6 +169,7 @@ void ExperimentListModel::setExperiments(const QList<ExperimentViewModel*>& expe
         // Data held in the project are in the experiment's own file, which the selector line names too.
         const QString file = saved == file_of.end() ? experiment->name() + QStringLiteral(".edi")
                                                     : QString::fromStdString(saved->second) + QStringLiteral(".edi");
+        const QString data_file = experiment->dataFile().isEmpty() ? file : experiment->dataFile();
         QString label = saved == file_of.end() ? block_label(experiment->name(), QStringLiteral("experiment"))
                                                : experiment->name() + QStringLiteral(" · ") + file;
         if (!reliability.empty()) {
@@ -166,8 +178,7 @@ void ExperimentListModel::setExperiments(const QList<ExperimentViewModel*>& expe
         rows.append({experiment,
                      {experiment->name(), label,
                       QVariant::fromValue<QObject*>(experiment), experiment->fitOutcome(),
-                      experiment->dataFile().isEmpty() ? file : experiment->dataFile(),
-                      QStringList(), false, i}});
+                      data_file, QStringList(), false, i, data_file, dataset_fitted(experiment->fitOutcome())}});
     }
     setTableRows(rows);
 }
@@ -181,7 +192,7 @@ void ExperimentListModel::setColumns(const QStringList& columns) {
 
 namespace {
 
-QList<QVariant> dataset_values(ExperimentViewModel* experiment, const ExperimentListModel::Dataset& dataset) {
+QList<QVariant> dataset_values(ExperimentViewModel* experiment, const ExperimentListModel::Dataset& dataset, int block) {
     const QString name = !dataset.name.isEmpty() ? dataset.name : experiment != nullptr ? experiment->name() : QString();
     QString label = name + QStringLiteral(" · ") + dataset.file;
     for (const QString& value : dataset.extracted) {
@@ -192,8 +203,12 @@ QList<QVariant> dataset_values(ExperimentViewModel* experiment, const Experiment
     if (!dataset.reliability.isEmpty()) {
         label += QStringLiteral(" · ") + dataset.reliability;
     }
+    const QFileInfo file(dataset.file);
+    const QString suffix = file.suffix();
+    const QString file_label = !suffix.isEmpty() && file.completeBaseName() == name ? QLatin1Char('.') + suffix
+                                                                                  : dataset.file;
     return {name, label, QVariant::fromValue<QObject*>(experiment), dataset.outcome, dataset.file, dataset.extracted,
-            dataset.is_template};
+            dataset.is_template, block, file_label, dataset_fitted(dataset.outcome)};
 }
 
 }  // namespace
@@ -224,22 +239,11 @@ void ExperimentListModel::showDatasetsOf(ExperimentViewModel* experiment) {
 
 QList<QVariant> ExperimentListModel::rowValues(int row) const {
     if (!dataset_row_) return RowTableModel::rowValues(row);
-    QList<QVariant> values = dataset_values(dataset_experiment_.data(), dataset_row_(row));
-    values.append(row);
-    return values;
+    return dataset_values(dataset_experiment_.data(), dataset_row_(row), row);
 }
 
 namespace {
-// The Datasets cell's chip: ×N with its fitting mode's icon and colour (tags.json `fittingMode`), outlined unless the
-// mode is the default one.
-// Whether a dataset's outcome is a fit's result: converged or ended at a limit. Not fitted, stopped, skipped,
-// superseded, failed or refused leave it unfitted.
-bool dataset_fitted(const QString& outcome) {
-    static const QStringList unfitted{QString(), QStringLiteral("stopped"), QStringLiteral("skipped"), QStringLiteral("superseded"),
-                                      QStringLiteral("failed"), QStringLiteral("refused")};
-    return !unfitted.contains(outcome);
-}
-
+// The fitting mode supplies the chip's icon and colour.
 QVariantMap datasets_tag(const QString& mode, int count) {
     TagChip chip = tagChip(QStringLiteral("fittingMode"), mode, mode);
     chip.label = QStringLiteral("×%1").arg(count);
@@ -347,6 +351,9 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
     const SavedFile saved = savedFileFunction();
     analysis_ = new AnalysisViewModel(*project_, *this, saved, this);
     analysis_->fitStart()->setRegistry(registry_);
+    connect(analysis_, &AnalysisViewModel::fittingModeChanged, this, [this] {
+        if (scan_) syncExperimentGroups();
+    });
     (void)model;
     metadata_text_ = new BlockText([this] { return savedFile("project.edi"); }, this, [] { return std::string("project.edi"); },
                                    {}, [this] { return discoveredFile("project.edi"); });
@@ -493,15 +500,14 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
         }
     });
     connect(fit_, &FitViewModel::outOfDateChanged, this, [this] { evolution_->setOutOfDate(fit_->outOfDate()); });
-    // A single fit on a scan dataset makes its result the template, and that dataset the template dataset
-    // (`_sequential_fit.template_file`; edi ADR-0017 §19): the shown state is the template from now on. The
-    // designation before it is kept for the fit's Undo.
+    // A single fit updates the seed values without moving the start of the scan (edi ADR-0017 §19).
     connect(fit_, &FitViewModel::runningChanged, this, [this] {
         // A series of joint fits has no template file (crysta refuses one), so a point fit never names one.
         if (scan_ && fit_->running() && !fit_->scanning() && !scan_session_->datasets().joint()) {
             fit_template_before_ = TemplateState{scanTemplateOrModel().sequential_fit.template_file, scan_template_, std::nullopt,
                                                  false, {}, {}, {}};
             fit_template_before_->run_file_known = scan_session_->runFile(*project_, fit_template_before_->run_file);
+            fit_template_before_->run = scan_session_->run();
             if (projected_dataset_ >= 0) {
                 const std::string& file = scan_session_->datasets().files[static_cast<std::size_t>(projected_dataset_)];
                 fit_template_before_->pairs_file = file;
@@ -521,12 +527,18 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
         }
         fit_template_undo_ = std::move(fit_template_before_);
         fit_template_before_.reset();
-        scan_template_.reset();
-        project_->sequential_fit.template_file =
-            scan_session_->datasets().files[static_cast<std::size_t>(projected_dataset_)];
-        // The fit's correlations are this dataset's now, shown and saved as its own; the other datasets keep theirs,
-        // shared from the record as it was, and rows read with one keep their ids (ADR-0034 I7).
-        const std::string& file = project_->sequential_fit.template_file;
+        const std::string& file = scan_session_->datasets().files[static_cast<std::size_t>(projected_dataset_)];
+        project_->sequential_fit.template_file = fit_template_undo_->template_file;
+        // The fit used the shown file. Keep the start file's measured pattern when saving the new seed.
+        if (fit_template_undo_->stash && projected_dataset_ != templateIndex()) {
+            const auto& base = fit_template_undo_->stash->experiment();
+            scan_template_ = *project_;
+            scan_template_->experiment().data = base.data;
+            scan_template_->experiment().calculation_only = base.calculation_only;
+        } else {
+            scan_template_.reset();
+        }
+        // Keep the new correlations under the file the fit actually measured.
         std::vector<edi::FitParameterCorrelation> rows;
         for (const auto& row : project_->fit_result.correlations) {
             if (row->file_path.empty()) {
@@ -537,15 +549,18 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
         project_->fit_result.scan_results = fit_template_undo_->results;
         project_->fit_result.scan_results.erase(file);
         edi::hold_template_rows(project_->fit_result, rows, fit_template_undo_->rows, file);
-        syncCorrelations();
-        // The last run is this fit now: a reopened project shows its record, not the scan's summary.
+        if (scan_template_)
+            scan_template_->fit_result = project_->fit_result;
+        ScanSession::Run run = scan_session_->run();
+        run.last_single = true;
+        run.single_file = file;
         if (scanProcessed()) {
-            ScanSession::Run run = scan_session_->run();
-            run.last_single = true;
-            if (const QString refusal = scan_session_->writeRun(*project_, run); !refusal.isEmpty()) {
+            if (const QString refusal = scan_session_->writeRun(*project_, run); !refusal.isEmpty())
                 setLastError(refusal);
-            }
+        } else {
+            scan_session_->rememberRun(std::move(run));
         }
+        syncCorrelations();
         publishTemplate();
     });
     connect(fit_, &FitViewModel::canUndoChanged, this, [this] { syncUndo(); });
@@ -2355,8 +2370,7 @@ bool ProjectViewModel::useAsTemplate(int dataset) {
     auto before = std::make_shared<const edi::Project>(stashed ? *scan_template_ : *project_);
     edi::Project next(*before);
     if (stashed && projected_dataset_ == dataset && view_applied_ == view_request_) {
-        // The chosen dataset is shown: it becomes the template as shown, its values and its data, as a single fit of a
-        // shown dataset makes it (fit_template_undo_).
+        // The chosen dataset is shown: its values and data become the scan template.
         next = *project_;
         next.sequential_fit.template_file = file;
     } else {
@@ -6253,8 +6267,11 @@ ExperimentListModel::Dataset ProjectViewModel::datasetRow(int index) const {
                               QString::fromStdString(edi::shown_text(
                                   "fit_result.reduced_chi_square", results[static_cast<std::size_t>(index)].reduced_chi_square));
     }
-    // A single fit on the template dataset with no scan row gives it that fit's outcome.
-    if (dataset.outcome.isEmpty() && dataset.is_template && scanTemplateOrModel().fit_result.held()) {
+    // Older projects stored a single fit on their start file without naming it in the run record.
+    const std::string& fitted_file = scan_session_->run().single_file;
+    if (scanTemplateOrModel().fit_result.held() &&
+        (fitted_file.empty() ? dataset.outcome.isEmpty() && dataset.is_template
+                             : files[static_cast<std::size_t>(index)] == fitted_file)) {
         dataset.outcome = recorded_outcome(scanTemplateOrModel().fit_result);
     }
     if (const std::vector<std::string>* values = scan_session_->extracted(index)) {
@@ -6331,7 +6348,7 @@ void ProjectViewModel::syncExperimentGroups() {
         const int count = static_cast<int>(scan_session_->datasets().files.size());
         rows.append({series() ? seriesName() : experiment != nullptr ? experiment->name() : QString(), experiment,
                      experiment != nullptr ? experiment->fitOutcome() : QString(), count, type_tags(experiment), 0, {},
-                     QString::fromStdString(edi::effective_fitting_mode(*project_)), 0, scanFittedCount(count)});
+                     QString::fromStdString(edi::effective_fitting_mode(scanTemplateOrModel())), 0, scanFittedCount(count)});
         current_group_ = 0;
         dataset_list_->setColumns(scan_columns_);
         if (!dataset_list_->showsDatasets(experiment, count)) {
@@ -9329,6 +9346,7 @@ void ProjectViewModel::undo() {
                 stash->report_files = project_->report_files;
             }
             scan_template_ = std::move(fit_template_undo_->stash);
+            scan_session_->rememberRun(std::move(fit_template_undo_->run));
             syncCorrelations();
             fit_template_undo_.reset();
             publishTemplate();
@@ -9641,14 +9659,16 @@ QString ProjectViewModel::stageScan(const QString& directory, const edi::Project
         return {};
     }
     settleHeld();
-    // A processed scan's results are part of what a save writes: written into a staged save's folder before it is
-    // published, so taking the save afterwards writes nothing.
-    if (scanProcessed() && !scan_session_->run().identity.empty()) {
+    // Save the run record with its result, including a single dataset fit before any scan ran.
+    ScanSession::Run run = scan_session_->run();
+    if (!run.single_file.empty() && run.identity.empty())
+        run.identity = templateIdentityOf(staged);
+    if ((scanProcessed() || !run.single_file.empty()) && !run.identity.empty()) {
         edi::Project shown = *project_;
         shown.path = directory.toStdString();
         shown.metadata.path = shown.path;
         shown.scan_data_root.clear();
-        if (const QString refusal = scan_session_->writeRun(shown, scan_session_->run()); !refusal.isEmpty()) {
+        if (const QString refusal = scan_session_->writeRun(shown, run); !refusal.isEmpty()) {
             return refusal;
         }
         scan.wroteRun = true;

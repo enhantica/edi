@@ -1533,6 +1533,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::string pairs_file;
         std::map<std::string, std::shared_ptr<const edi::ScanFileResult>> results;
         std::vector<edi::FitParameterCorrelation> rows;
+        ScanSession::Run run{};
     };
     std::optional<TemplateState> fit_template_before_, fit_template_undo_;
     std::vector<UndoRecord> undo_history_;

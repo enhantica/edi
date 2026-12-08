@@ -59,3 +59,10 @@ Experiment sets (ADR-0087) tie parameters across experiments of a series point; 
 | A folder per experiment, a file per dataset | Rejected by the owner: more files with nothing gained over blocks in one file. |
 | A CIF 2.0 list of datasets per experiment | Rejected by the owner: still a membership list, and CIF 1 readers cannot read it. |
 | Reuse experiment sets (ADR-0087) for the grouping | Rejected: a set ties parameters through a template; a setup's datasets need no shared values. |
+
+The dataset selector opens a list with the table's column order and fixed widths for its
+number, icon, Fitted, name, data file, Start and extracted values. A file whose stem is
+already shown uses its extension in the data file column. Scan flasks share the app’s blue. Other dataset flasks use their measured pattern colours. The
+Experiments table's composite flask is grey. The experiment selector and table share the
+Fitted mark and the fitting-mode chip. The mark uses the dataset count, and the chip uses
+the declared fitting mode.

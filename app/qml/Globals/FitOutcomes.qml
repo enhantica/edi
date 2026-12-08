@@ -13,6 +13,41 @@ import EasyApplication.Gui.Style as EaStyle
 // experiment the last fit did not take part in (an empty key) is "Not fitted": a hollow circle in the minor colour,
 // drawn rather than taken from the icon font, whose solid face has no hollow circle (`ring`).
 QtObject {
+    function datasetMark(fitted: bool): var {
+        return {
+            "icon": fitted ? icon("success") : "",
+            "color": fitted ? color("success") : EaStyle.Colors.themeForegroundDisabled,
+            "ring": !fitted,
+            "slot": true
+        };
+    }
+
+    function experimentMark(fitted: int, total: int): var {
+        if (fitted <= 0 || total <= 0)
+            return [datasetMark(false)];
+        const green = color("success");
+        if (fitted >= total)
+            return [
+                {
+                    "icon": "fa-solid:check",
+                    "color": green,
+                    "slot": true
+                }
+            ];
+        return [
+            {
+                "icon": "fa-solid:adjust",
+                "color": green,
+                "slot": true
+            },
+            {
+                "text": `${fitted}/${total}`,
+                "color": green,
+                "fitCount": true
+            }
+        ];
+    }
+
     // The separator between the fit area's items, inside and beside the progress bar.
     readonly property string separator: " · "
 

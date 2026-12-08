@@ -72,16 +72,6 @@ SideBarGroup {
         font.pixelSize: EaStyle.Sizes.fontPixelSize
         text: qsTr("Fitted")
     }
-    // A row's data file as its cell shows it: a scan file named after its dataset by its extension alone (the owner,
-    // 2026-12-08), any other whole.
-    function shownFile(index: int): string {
-        if (!project)
-            return "";
-        const file = project.datasets.text(index, "file");
-        const base = file.split(/[\\/]/).pop();
-        const dot = base.lastIndexOf(".");
-        return scan && dot > 0 && base.slice(0, dot) === project.datasets.text(index, "name") ? base.slice(dot) : file;
-    }
     function openDataMenu(experiment, anchor, replacing) {
         if (menus)
             menus.openDataMenu(experiment, anchor, replacing);
@@ -136,12 +126,13 @@ SideBarGroup {
             // each end and the ellipsis, or whole.
             function widestText(role: string, title: string, cut: bool): real {
                 let widest = modelRevision >= 0 ? advance(title) : 0;
-                for (let row = 0; row < Math.min(count, measuredAtOnce); ++row) {
-                    const text = role === "file" ? group.shownFile(row) : group.project ? group.project.datasets.text(row, role) : "";
+                const rows = role === "file" && group.scan ? count : Math.min(count, measuredAtOnce);
+                for (let row = 0; row < rows; ++row) {
+                    const text = role === "file" ? group.project.datasets.text(row, "fileLabel") : group.project ? group.project.datasets.text(row, role) : "";
                     const whole = advance(text);
-                    const shown = cut && text.length > 12 ? Math.min(whole, advance(text.slice(0, 6) + "…" + text.slice(-6))) : whole;
+                    const shown = cut && text.length > 12 && !(role === "file" && text.startsWith(".")) ? Math.min(whole, advance(text.slice(0, 6) + "…" + text.slice(-6))) : whole;
                     // A file's ▾ after it, less the gap round its box, or the button that loads one.
-                    const tail = role === "name" ? 0 : EaStyle.Sizes.fontPixelSize * 0.5 + EaStyle.Sizes.tableRowHeight - 2;
+                    const tail = role === "name" ? 0 : EaStyle.Sizes.fontPixelSize * 0.5 + EaStyle.Sizes.tableRowHeight;
                     widest = Math.max(widest, role === "file" && table.empty(row) ? advance(qsTr("Load data…")) + EaStyle.Sizes.fontPixelSize * 1.2 : shown + tail);
                 }
                 return Math.ceil(widest) + 2 * AppSizes.tableCellMargin;
@@ -169,11 +160,11 @@ SideBarGroup {
                 if (values > 1)
                     gap = Math.max(EaStyle.Sizes.tableColumnSpacing, gap - Math.ceil(over() / (values - 1)));
                 const shortest = EaStyle.Sizes.fontPixelSize * 3;
-                file = Math.max(Math.min(file, shortest), file - over());
+                file = Math.max(group.scan ? fileLeast : Math.min(file, shortest), file - over());
                 name = Math.max(Math.min(name, shortest), name - over());
                 if (values > 0)
                     value = Math.max(0, value - Math.ceil(over() / values));
-                file = Math.max(0, file - over());
+                file = Math.max(group.scan ? fileLeast : 0, file - over());
                 return {
                     "name": name,
                     "file": file,
@@ -192,7 +183,7 @@ SideBarGroup {
             autoColumnPadding: 0
             // Datablock as wide as its widest name (ADR-0103 T5): a narrow row cuts the data file, never the datablock, and
             // the room goes to the data file and the scan values.
-            columns: [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, nameColumnWidth, group.scanColumns.length ? fileColumnWidth : -1, group.scan && !group.series ? group.startColumnWidth : 0.001, group.scanColumns.length ? -1 : 0.001, group.scan ? 0.001 : controlColumnWidth]
+            columns: [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, nameColumnWidth, group.scan ? fileColumnWidth : -1, group.scan && !group.series ? group.startColumnWidth : 0.001, group.scanColumns.length ? -1 : 0.001, group.scan ? 0.001 : controlColumnWidth]
             // No column is measured from its rows, so a scan's rows changing one by one never measure rows again (ADR-0103
             // rule 4); the data file's long paths elide.
             columnTypes: ["", "", "", "", "", "", "", ""]
@@ -207,6 +198,8 @@ SideBarGroup {
                     horizontalAlignment: Text.AlignHCenter
                 }
                 EaComponents.ListViewLabel {
+                    objectName: "datasets.header.fitted"
+                    readonly property bool keepsAlignment: true
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignHCenter
                     text: qsTr("Fitted")
@@ -298,7 +291,9 @@ SideBarGroup {
                 required property string name
                 required property ExperimentViewModel experiment
                 required property string fitOutcome
+                required property bool fitted
                 required property string file
+                required property string fileLabel
                 required property var extracted
                 required property bool isTemplate
                 required property int block
@@ -314,11 +309,8 @@ SideBarGroup {
                 IconCell {
                     horizontalAlignment: Text.AlignHCenter
                     objectName: `datasets.color.${row.index}`
-                    // A scan's or a series' rows too, each in its colour as the selectors show it (the owner, 2026-11-17).
-                    // By the dataset's place, as the selector colours it: the experiments' colours stopped at the
-                    // first of a scan's datasets and drew the rest grey (the owner, 2026-12-08).
                     icon: "ed:experiment"
-                    iconColor: AppColors.block("dataset", row.index)
+                    iconColor: AppColors.dataset(row.block, group.project)
                     toolTip: qsTr("Measured pattern color")
                 }
                 // Fitted: how the project's last fit ended on this dataset, the round mark the selector draws before its
@@ -328,9 +320,11 @@ SideBarGroup {
                 IconCell {
                     objectName: `datasets.fit.${row.index}`
                     horizontalAlignment: Text.AlignHCenter
-                    icon: FitOutcomes.icon(row.fitOutcome)
-                    iconColor: FitOutcomes.color(row.fitOutcome)
-                    ring: FitOutcomes.ring(row.fitOutcome)
+                    readonly property var mark: FitOutcomes.datasetMark(row.fitted)
+                    icon: mark.icon
+                    iconColor: mark.color
+                    ring: mark.ring
+                    segments: [mark]
                     toolTip: fileCell.empty ? qsTr("Load data to include this experiment in the fit") : FitOutcomes.word(row.fitOutcome)
                 }
                 // The datablock name, editable outside a scan: a refused rename returns the cell to the stored name and shows why.
@@ -366,14 +360,14 @@ SideBarGroup {
 
                         EaComponents.ListViewLabel {
                             objectName: `datasets.file.${row.index}`
-                            width: Math.min(implicitWidth, fileCell.width - 2 * AppSizes.tableCellMargin - (moreButton.visible ? moreButton.width + parent.spacing : 0))
+                            width: Math.max(0, Math.min(implicitWidth, fileCell.width - 2 * AppSizes.tableCellMargin - (moreButton.visible ? moreButton.width + parent.spacing : 0)))
                             height: parent.height
                             horizontalAlignment: Text.AlignLeft
                             // A long file name keeps its distinguishing end, its number and extension (the owner, 2026-11-17).
                             elide: Text.ElideMiddle
                             // A scan row named after its file shows only the extension, not the name again (the owner,
                             // 2026-12-08); the tooltip keeps the whole name.
-                            text: row.file !== undefined && row.name !== undefined ? group.shownFile(row.index) : ""
+                            text: row.fileLabel
                             ToolTip.text: row.file
                         }
                         // ▾: replace the data with another file, folder or collection entry (the owner, 2026-12-07). A scan's

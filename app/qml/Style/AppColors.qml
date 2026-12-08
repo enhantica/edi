@@ -57,8 +57,20 @@ QtObject {
         return ApplicationInfo.appColour(2, index, dark, undefined);
     }
 
+    // Scan files share a colour. Other dataset icons follow their measured curves.
+    function dataset(index: int, project: ProjectViewModel): color {
+        if (project && !project.scan) {
+            const own = project.experimentColourPositions;
+            if (index >= 0 && index < own.length)
+                return experiment(index);
+        }
+        return EaStyle.Colors.blue;
+    }
+
     // A block's colour by its kind ("structure" or "experiment") and place.
     function block(kind, index) {
+        if (kind === "dataset" || kind === "run")
+            return dataset(index, Session.project);
         return ApplicationInfo.appColour(3, kind, index, undefined);
     }
 
