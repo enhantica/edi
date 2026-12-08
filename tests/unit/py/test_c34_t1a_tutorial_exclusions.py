@@ -46,6 +46,7 @@ EXPECTED = {
     'pd-neut-tof_ceo2-pearl': 'tutorial-runner',
     'pd-neut-tof_lbco-si-mcstas': 'tutorial-runner',
     'pd-neut-tof_ncaf-wish': 'tutorial-runner',
+    'pd-neut-tof_ho2bacuo5-wish': 'tutorial-runner',
     'pd-neut-tof_ferrite-austenite-beer': 'tutorial-runner',
     'pd-xray-cwl_pbso4-lab': 'tutorial-runner',
     'pd-xray-cwl_lam7o3-p021': 'tutorial-runner',

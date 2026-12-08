@@ -101,15 +101,22 @@ def dispatch(tmp_path, program, owed):
 
 
 def require_parallel_browser_phases(browser_steps):
-    phases = ('--ci-timing-only', '--ci-functional-only', '--ci-one-worker-only')
-    for phase in phases:
+    phases = {
+        '--ci-timing-only': True,
+        '--ci-functional-only': True,
+        '--ci-one-worker-only': True,
+        '--thread-observers': True,
+        '--simd-observers': True,
+        '--project-open-click-only': False,
+    }
+    for phase, nightly in phases.items():
         steps = [step for step in browser_steps if phase in step.get('run', '').split()]
         assert len(steps) == 1, f'The hosted browser job must schedule {phase} exactly once'
-        step = steps[0]
+        [step] = steps
         assert not step.get('continue-on-error', False), f'The hosted phase {phase} is blocking'
-        for event, mode, outcome, cancelled in product(
+        for event, cadence, outcome, cancelled in product(
             ('pull_request', 'push', 'schedule', 'workflow_dispatch'),
-            ('full', 'fast', 'core', 'replay'),
+            ('pr', 'night'),
             ('success', 'failure', 'skipped'),
             (False, True),
         ):
@@ -117,11 +124,11 @@ def require_parallel_browser_phases(browser_steps):
                 step,
                 event,
                 outputs={('site', 'outcome'): outcome},
-                bindings={'needs.changes.outputs.mode': mode},
+                bindings={'needs.changes.outputs.test_cadence': cadence},
                 cancelled=cancelled,
-            ) == (outcome == 'success' and mode == 'full' and not cancelled), (
-                f'{phase} needs a successful site and an uncancelled full matrix'
-            )
+            ) == (
+                outcome == 'success' and (not nightly or cadence == 'night') and not cancelled
+            ), f'{phase} needs a successful site, its declared cadence and an uncancelled run'
 
 
 def test_required_linux_wasm_compile_routes_through_sdk_build_and_exclusion_check(tmp_path):

@@ -248,7 +248,14 @@ var frozen = {
     "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project/analysis/analysis.edi": "1e59c0da22d1a5246a031013c7dc61ac906ee4aa6c1cc4c72b321be27c9480d3",
     "docs/user/cli/pd-neut-tof_si-sepd_ikeda-carpenter/project/structures/si.edi": "a873319a522398a2c26fbd3b155bb8974a9af54f4fe381277f66f72777f448bc",
     "docs/user/cli/pd-neut-tof_si-sepd_ikeda-carpenter/project/experiments/sepd.edi": "d975bf8819c28c82594637840368eee15522b899d1a37917bc68c59ea5af613e",
-    "docs/user/cli/pd-neut-tof_si-sepd_ikeda-carpenter/project/analysis/analysis.edi": "1e59c0da22d1a5246a031013c7dc61ac906ee4aa6c1cc4c72b321be27c9480d3"
+    "docs/user/cli/pd-neut-tof_si-sepd_ikeda-carpenter/project/analysis/analysis.edi": "1e59c0da22d1a5246a031013c7dc61ac906ee4aa6c1cc4c72b321be27c9480d3",
+    "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/structures/Ho2BaCuO5.edi": "3f99490d74a513dfe461729e72d22c4a10dd27a0013d4634e3b215aced859d9c",
+    "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/structures/Ho2O3.edi": "5d732395acfaa13509fe90607be4314c5754a5525035288555416ee16380c7d6",
+    "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/experiments/wish_2_9.edi": "5222ab75cad9e7d721f6c696d3ad9939c5030d4369ec90694efe1655ac7b5836",
+    "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/experiments/wish_3_8.edi": "4e46f658807902cc92f6066dff3314514fafc9726eb407f4bdc31498f3fe7e70",
+    "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/experiments/wish_4_7.edi": "8099d10997a4da7da305f2ade7bb54eda9c7a8e8d962bc22ede64cede5cd4f45",
+    "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/experiments/wish_5_6.edi": "e3d28bd7dedc5d6d99291aad36e0ec053705a46bf54f1a2053dd79eeaa6a494c",
+    "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/analysis/analysis.edi": "5d2c1e889caecdc19b729a950b41412d66f1f5853ba36c5d84aa004e78c5cb53"
   },
   "cases": [
     {
@@ -10188,6 +10195,326 @@ var frozen = {
     {
       "tag": "docs/user/cli/pd-neut-tof_si-sepd_ikeda-carpenter/project:engines",
       "path": "docs/user/cli/pd-neut-tof_si-sepd_ikeda-carpenter/project",
+      "page": "analysis",
+      "tier": "extras",
+      "group": "engines",
+      "selection": null,
+      "fields": [
+        [
+          "statusBar.calculator",
+          "crysta",
+          "label"
+        ],
+        [
+          "statusBar.minimizer",
+          "crysta",
+          "label"
+        ]
+      ]
+    },
+    {
+      "tag": "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project:space_group:Ho2BaCuO5",
+      "path": "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project",
+      "page": "structure",
+      "tier": "basic",
+      "group": "space_group",
+      "selection": "Ho2BaCuO5",
+      "fields": [
+        [
+          "spaceGroup.crystalSystem",
+          "monoclinic",
+          "readonly"
+        ],
+        [
+          "spaceGroup.itNumber",
+          "14",
+          "text"
+        ],
+        [
+          "spaceGroup.nameHM",
+          "P 1 21/c 1",
+          "text"
+        ],
+        [
+          "spaceGroup.coordSystemCode",
+          "b1",
+          "text"
+        ]
+      ]
+    },
+    {
+      "tag": "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project:space_group:Ho2O3",
+      "path": "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project",
+      "page": "structure",
+      "tier": "basic",
+      "group": "space_group",
+      "selection": "Ho2O3",
+      "fields": [
+        [
+          "spaceGroup.crystalSystem",
+          "cubic",
+          "readonly"
+        ],
+        [
+          "spaceGroup.itNumber",
+          "206",
+          "text"
+        ],
+        [
+          "spaceGroup.nameHM",
+          "I a -3",
+          "text"
+        ],
+        [
+          "spaceGroup.coordSystemCode",
+          "1",
+          "text"
+        ]
+      ]
+    },
+    {
+      "tag": "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project:experiment_type:wish_2_9",
+      "path": "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project",
+      "page": "experiment",
+      "tier": "basic",
+      "group": "experiment_type",
+      "selection": "wish_2_9",
+      "fields": [
+        [
+          "experimentType.sampleForm",
+          "powder",
+          "disabled"
+        ],
+        [
+          "experimentType.beamMode",
+          "time-of-flight",
+          "disabled"
+        ],
+        [
+          "experimentType.radiationProbe",
+          "neutron",
+          "disabled"
+        ],
+        [
+          "experimentType.scatteringType",
+          "bragg",
+          "disabled"
+        ]
+      ]
+    },
+    {
+      "tag": "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project:data:wish_2_9",
+      "path": "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project",
+      "page": "experiment",
+      "tier": "extras",
+      "group": "data",
+      "selection": "wish_2_9",
+      "fields": [
+        [
+          "range.minimum",
+          6061.67816,
+          "number"
+        ],
+        [
+          "range.maximum",
+          135614.77415,
+          "number"
+        ],
+        [
+          "range.step",
+          "4.5\u2013201",
+          "readonly"
+        ],
+        [
+          "range.points",
+          4187,
+          "number"
+        ]
+      ]
+    },
+    {
+      "tag": "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project:experiment_type:wish_3_8",
+      "path": "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project",
+      "page": "experiment",
+      "tier": "basic",
+      "group": "experiment_type",
+      "selection": "wish_3_8",
+      "fields": [
+        [
+          "experimentType.sampleForm",
+          "powder",
+          "disabled"
+        ],
+        [
+          "experimentType.beamMode",
+          "time-of-flight",
+          "disabled"
+        ],
+        [
+          "experimentType.radiationProbe",
+          "neutron",
+          "disabled"
+        ],
+        [
+          "experimentType.scatteringType",
+          "bragg",
+          "disabled"
+        ]
+      ]
+    },
+    {
+      "tag": "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project:data:wish_3_8",
+      "path": "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project",
+      "page": "experiment",
+      "tier": "extras",
+      "group": "data",
+      "selection": "wish_3_8",
+      "fields": [
+        [
+          "range.minimum",
+          7549.53656,
+          "number"
+        ],
+        [
+          "range.maximum",
+          117086.19199,
+          "number"
+        ],
+        [
+          "range.step",
+          "5.21\u201380.8",
+          "readonly"
+        ],
+        [
+          "range.points",
+          3972,
+          "number"
+        ]
+      ]
+    },
+    {
+      "tag": "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project:experiment_type:wish_4_7",
+      "path": "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project",
+      "page": "experiment",
+      "tier": "basic",
+      "group": "experiment_type",
+      "selection": "wish_4_7",
+      "fields": [
+        [
+          "experimentType.sampleForm",
+          "powder",
+          "disabled"
+        ],
+        [
+          "experimentType.beamMode",
+          "time-of-flight",
+          "disabled"
+        ],
+        [
+          "experimentType.radiationProbe",
+          "neutron",
+          "disabled"
+        ],
+        [
+          "experimentType.scatteringType",
+          "bragg",
+          "disabled"
+        ]
+      ]
+    },
+    {
+      "tag": "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project:data:wish_4_7",
+      "path": "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project",
+      "page": "experiment",
+      "tier": "extras",
+      "group": "data",
+      "selection": "wish_4_7",
+      "fields": [
+        [
+          "range.minimum",
+          7463.46356,
+          "number"
+        ],
+        [
+          "range.maximum",
+          109083.48535,
+          "number"
+        ],
+        [
+          "range.step",
+          "4.95\u201372.3",
+          "readonly"
+        ],
+        [
+          "range.points",
+          4044,
+          "number"
+        ]
+      ]
+    },
+    {
+      "tag": "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project:experiment_type:wish_5_6",
+      "path": "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project",
+      "page": "experiment",
+      "tier": "basic",
+      "group": "experiment_type",
+      "selection": "wish_5_6",
+      "fields": [
+        [
+          "experimentType.sampleForm",
+          "powder",
+          "disabled"
+        ],
+        [
+          "experimentType.beamMode",
+          "time-of-flight",
+          "disabled"
+        ],
+        [
+          "experimentType.radiationProbe",
+          "neutron",
+          "disabled"
+        ],
+        [
+          "experimentType.scatteringType",
+          "bragg",
+          "disabled"
+        ]
+      ]
+    },
+    {
+      "tag": "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project:data:wish_5_6",
+      "path": "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project",
+      "page": "experiment",
+      "tier": "extras",
+      "group": "data",
+      "selection": "wish_5_6",
+      "fields": [
+        [
+          "range.minimum",
+          7295.71962,
+          "number"
+        ],
+        [
+          "range.maximum",
+          103417.67253,
+          "number"
+        ],
+        [
+          "range.step",
+          "4.7\u201366.6",
+          "readonly"
+        ],
+        [
+          "range.points",
+          4116,
+          "number"
+        ]
+      ]
+    },
+    {
+      "tag": "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project:engines",
+      "path": "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project",
       "page": "analysis",
       "tier": "extras",
       "group": "engines",

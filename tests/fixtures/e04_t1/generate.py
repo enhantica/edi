@@ -20,9 +20,14 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import gemmi
 import yaml
 
-from tests.fixtures.example_catalogue.current_selection import NIO_TYPE_IV, public_case_ids
+from tests.fixtures.example_catalogue.current_selection import (
+    NIO_TYPE_IV,
+    WISH_MODE_FIT,
+    public_case_ids,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 REFERENCE = ROOT / 'tests/fixtures/report_units/iucr_reference.py'
@@ -118,6 +123,24 @@ def scalars(path):
             if len(tokens) == 2:
                 result[tokens[0]] = numeric(tokens[1])
     return result
+
+
+def structure_scalars(path):
+    if path.name != 'Ho2BaCuO5.edi' or WISH_MODE_FIT not in path.parts:
+        return scalars(path)
+    block = gemmi.cif.read_file(str(path)).sole_block()
+    values = {
+        tag: numeric(gemmi.cif.as_string(value))
+        for item in block
+        if item.pair
+        for tag, value in [item.pair]
+    }
+    # The published WISH FullProf project names BNS 14.77, P2_1'/c.
+    # Its conventional non-magnetic family has ITA number 14 and setting b1.
+    if block.find_value('_space_group_magn.number_BNS') != '14.77':
+        raise ValueError(f'The WISH symmetry reference requires BNS 14.77: {path}')
+    values['_space_group.name_h_m'] = 'P 1 21/c 1'
+    return values
 
 
 def tables(path, extra=()):
@@ -345,7 +368,7 @@ def profile_fixtures():
 
 
 def report_cell(file):
-    values = scalars(file)
+    values = structure_scalars(file)
     fields = ('length_a', 'length_b', 'length_c', 'angle_alpha', 'angle_beta', 'angle_gamma')
     shown = [
         IUCR.rounded_pair(values['_cell.' + key]['value'], values['_cell.' + key]['uncertainty'])[
@@ -371,7 +394,7 @@ def app_only_ids(registry):
 
 def atom_count(file):
     loops = tables(file)
-    fields = scalars(file)
+    fields = structure_scalars(file)
     method = fields.get('_structure.calc_method', fields.get('_edi_structure.calc_method'))
     if method in {'le_bail', 'pawley'}:
         return len(loops.get('atom_site', []))
@@ -405,11 +428,11 @@ def generate(  # noqa: PLR0912, PLR0914, PLR0915 - one input capture retains old
             {
                 'name': file.stem,
                 'atoms': atom_count(file),
-                'cellA': scalars(file)['_cell.length_a']['value'],
+                'cellA': structure_scalars(file)['_cell.length_a']['value'],
                 'displayCell': report_cell(file),
-                'spaceGroup': scalars(file)['_space_group.name_h_m'],
+                'spaceGroup': structure_scalars(file)['_space_group.name_h_m'],
                 'cell': [
-                    scalars(file)['_cell.' + field]['value']
+                    structure_scalars(file)['_cell.' + field]['value']
                     for field in (
                         'length_a',
                         'length_b',
@@ -624,11 +647,12 @@ def generate(  # noqa: PLR0912, PLR0914, PLR0915 - one input capture retains old
             if any(row['id'] in new_ids for row in retained['projects']):
                 raise ValueError('Project addition cannot replace a committed oracle row')
         by_id = {row['id']: row for row in [*retained['projects'], *projects]}
-        # NiO has its own input oracle in the app contract.
-        expected_ids = {entry['id'] for entry in registry} - {NIO_TYPE_IV}
-        if set(by_id) != expected_ids:
+        included = [
+            entry['id'] for entry in registry if entry['id'] != NIO_TYPE_IV or NIO_TYPE_IV in by_id
+        ]
+        if set(by_id) != set(included):
             raise ValueError('Project addition cannot omit or introduce another registry identity')
-        retained['projects'] = [by_id[entry['id']] for entry in registry if entry['id'] in by_id]
+        retained['projects'] = [by_id[identity] for identity in included]
         retained['corpus'].extend(corpus)
         retained['profiles'].update({
             row['peakType']: PROFILES[row['peakType']] for row in corpus if row['peakType']
@@ -643,7 +667,7 @@ def generate(  # noqa: PLR0912, PLR0914, PLR0915 - one input capture retains old
             (ROOT / 'tests/fixtures/example_catalogue/catalogue-selection.json').read_text()
         )['cases']
     ]
-    if current_catalogue:
+    if current_catalogue or WISH_MODE_FIT in new_ids:
         catalogue_ids = [case for case in public_case_ids() if case != NIO_TYPE_IV]
         data['catalogue_ids'] = catalogue_ids
     data['app_only_ids'] = app_only

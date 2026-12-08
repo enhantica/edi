@@ -715,6 +715,16 @@
           "proof": null,
           "overloads": 1
         },
+        "lastMagneticAddedFullOrder": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "magneticArms": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
         "magneticPresets": {
           "domain": "read-only query",
           "proof": null,
@@ -733,7 +743,7 @@
         "addMagneticCandidates": {
           "domain": "model-publication",
           "proof": "tests/system/py/test_operation_contracts.py",
-          "overloads": 1
+          "overloads": 2
         },
         "clearKMarks": {
           "domain": "model-publication",
