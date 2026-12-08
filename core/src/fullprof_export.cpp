@@ -7,6 +7,8 @@
 #include "edi/symmetry.hpp"
 #include "fullprof_project_io.hpp"
 #include "import_symmetry.hpp"
+#include "crysta/magnetic.hpp"
+#include "crysta/symmetry.hpp"
 
 #include <algorithm>
 #include <array>
@@ -600,12 +602,19 @@ void write_magnetic_group(std::ostream& out, const Structure& structure) {
     } else {
         out << group << " number: " << magnetic.group.number_bns << " <--Magnetic Space Group Symbol\n";
     }
+    const auto& parent = magnetic.parent;
+    std::string parent_name = parent.name_h_m_alt;
+    std::string parent_number = parent.it_number;
+    if (!parent.reference_structure.empty()) {
+        const auto group = crysta::magnetic_parent_reference_group(parent);
+        parent_name = group.name_h_m;
+        parent_number = std::to_string(group.it_number);
+    } else {
+        if (parent_name.empty() && parent_number.empty()) parent_name = structure.space_group.name_h_m.value();
+        if (parent_number.empty()) parent_number = std::to_string(space_group_it_number(structure.space_group));
+    }
     out << "Transform to standard: " << setting << '\n'
-        << "Parent Space Group: "
-        << (magnetic.parent.name_h_m_alt.empty() && magnetic.parent.it_number.empty()
-                ? structure.space_group.name_h_m.value() : magnetic.parent.name_h_m_alt)
-        << " IT_number: " << (magnetic.parent.it_number.empty() ? std::to_string(space_group_it_number(structure.space_group))
-                                                               : magnetic.parent.it_number)
+        << "Parent Space Group: " << parent_name << " IT_number: " << parent_number
         << "\nTransform from Parent: " << (magnetic.parent.child_transform_pp_abc.empty() ? "a,b,c;0,0,0"
                                                                                          : magnetic.parent.child_transform_pp_abc)
         << "\n! Nsym Cen N_Clat N_Ant\n" << symmetry.operators.size() << ' '

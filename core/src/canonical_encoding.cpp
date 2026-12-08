@@ -387,6 +387,10 @@ void put_magnetic(Output& out, const MagneticDescription& magnetic) {
     put_text(out, magnetic.parent.it_number);
     put_text(out, magnetic.parent.transform_pp_abc);
     put_text(out, magnetic.parent.child_transform_pp_abc);
+    if (!magnetic.parent.reference_structure.empty()) {
+        put_text(out, "parent_identity");
+        put_text(out, magnetic.parent.reference_structure);
+    }
     if (!magnetic.k_selection.empty() || !magnetic.irrep_rows.empty()) {
         put_text(out, "k_selection");
         put_text(out, magnetic.k_selection.admits);

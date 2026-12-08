@@ -1576,6 +1576,21 @@ ParentGroupView StructureViewModel::parentGroup() const {
         std::erase(text, ' ');
         return text.empty() || text == "a,b,c;0,0,0" || text == "a,b,c";
     };
+    if (!parent.reference_structure.empty()) {
+        try {
+            const auto group = crysta::magnetic_parent_reference_group(parent);
+            const auto standard = edi::space_group_setting_for_number(group.it_number);
+            const bool differs = !identity(parent.transform_pp_abc) ||
+                                 group.it_number != edi::space_group_it_number(structure_.space_group) ||
+                                 group.coord_system_code != structure_.space_group.coord_system_code.value();
+            return ParentGroupView{QString::fromStdString(group.name_h_m), QString::number(group.it_number),
+                                   QString::fromStdString(parent.transform_pp_abc), differs,
+                                   standard && standard->coord_system_code == group.coord_system_code};
+        } catch (const std::invalid_argument&) {
+            return ParentGroupView{QString::fromStdString(parent.name_h_m_alt), QString::fromStdString(parent.it_number),
+                                   QString::fromStdString(parent.transform_pp_abc), true, false};
+        }
+    }
     std::string own = structure_.space_group.name_h_m.value();
     std::string named = parent.name_h_m_alt;
     std::erase(own, ' ');
