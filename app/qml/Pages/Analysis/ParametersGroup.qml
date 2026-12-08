@@ -973,38 +973,27 @@ SideBarGroup {
 
                     ToolTip.text: row.parameter ? row.parameter.suReason : ""
                 }
-                // The change in % right-aligned on its last digit, then its direction as an arrow icon of a fixed
-                // width, as the report and notebook tables draw it.
+                // The signed change in %, "+3.4%" or "−78.6%" with a true minus, right-aligned on its last digit; no arrow (the
+                // owner, 2026-12-08).
                 Item {
                     objectName: `parameters.change.${row.index}`
                     visible: table.shows(6)
                     property int horizontalAlignment: Text.AlignRight
                     readonly property bool keepsAlignment: true
-                    readonly property real gap: EaStyle.Sizes.fontPixelSize * 0.25
-                    implicitWidth: changePercent.implicitWidth + gap + changeArrow.width + AppSizes.tableCellMargin
+                    readonly property int direction: row.parameter ? row.parameter.changeDirection : 0
+                    implicitWidth: changePercent.implicitWidth + 2 * AppSizes.tableCellMargin
                     height: parent.height
                     clip: true
 
-                    EaElements.Label {
-                        id: changeArrow
+                    // The room of the cell, so a change too long for the column is fitted, in full on hover.
+                    NumberLabel {
+                        id: changePercent
                         anchors.right: parent.right
                         anchors.rightMargin: AppSizes.tableCellMargin
                         anchors.verticalCenter: parent.verticalCenter
-                        width: EaStyle.Sizes.mediumIconPixelSize
-                        horizontalAlignment: Text.AlignHCenter
-                        font.family: EaStyle.Fonts.iconsFamily
-                        font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
-                        text: !row.parameter || row.parameter.changeDirection === 0 ? "" : row.parameter.changeDirection > 0 ? "arrow-up" : "arrow-down"
-                    }
-                    // The room left of the arrow, so a change too long for the column is fitted, in full on hover.
-                    NumberLabel {
-                        id: changePercent
-                        anchors.right: changeArrow.left
-                        anchors.rightMargin: parent.gap
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: Math.max(0, parent.width - AppSizes.tableCellMargin - parent.gap - changeArrow.width)
+                        width: Math.max(0, parent.width - 2 * AppSizes.tableCellMargin)
                         horizontalAlignment: Text.AlignRight
-                        number: row.parameter ? row.parameter.changeText : ""
+                        number: !row.parameter || row.parameter.changeText === "" ? "" : (parent.direction > 0 ? "+" : parent.direction < 0 ? "\u2212" : "") + row.parameter.changeText
                     }
                 }
                 // Right-aligned like its header, an infinite bound included.
