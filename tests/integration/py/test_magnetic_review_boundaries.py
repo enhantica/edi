@@ -1,6 +1,7 @@
 """Magnetic fit and input boundaries against grammar and differential invariants."""
 
 import edi as api
+import gemmi
 import numpy as np
 import pytest
 
@@ -306,3 +307,51 @@ Fe1 Fe {coordinate}{suffix} .23 .31 {occupancy}{suffix} .2
     assert (iron.fract_x.value, iron.occupancy.value, parent.cell.length_a.value) == pytest.approx(
         (coordinate, occupancy, length), rel=0, abs=1e-9
     ), 'The direct Crystal CIF bridge preserves the three values required by the child record'
+
+
+def test_report_bridge_keeps_ionic_crystal_site_type(tmp_path):
+    parent_text = """data_ion
+_edi.schema_version 3
+_space_group.name_h_m 'P 1'
+_cell.length_a 4
+_cell.length_b 5
+_cell.length_c 6
+_cell.angle_alpha 90
+_cell.angle_beta 90
+_cell.angle_gamma 90
+loop_
+_atom_site.id
+_atom_site.type_symbol
+_atom_site.wyckoff_letter
+_atom_site.fract_x
+_atom_site.fract_y
+_atom_site.fract_z
+_atom_site.occupancy
+_atom_site.adp_iso
+_atom_site.adp_type
+Fe1 Fe3+ a .188123456 .23 .31 1 .17 Biso
+"""
+    parent = api.StructureFactory.from_cif_str(parent_text)
+    assert parent.atom_sites[0].type_symbol == 'Fe3+', (
+        'The independently authored native Crystal retains the ionic scattering key'
+    )
+    model = api.Project(name='ionic')
+    model.structures.add(parent)
+    path = tmp_path / 'ionic.cif'
+    model.report.save_cif(path)
+    crystal = gemmi.cif.read_file(str(path)).find_block('ion')
+    assert crystal is not None, 'The actual report contains the original Crystal block'
+    site_types = list(crystal.find_values('_atom_site_type_symbol')) or list(
+        crystal.find_values('_atom_site.type_symbol')
+    )
+    assert [gemmi.cif.as_string(value) for value in site_types] == ['Fe3+'], (
+        'Gemmi reads the independently authored ionic type in the actual report'
+    )
+    path.write_text(crystal.as_string())
+    for loaded in (
+        api.StructureFactory.from_cif_str(crystal.as_string()),
+        api.StructureFactory.from_cif_path(path),
+    ):
+        assert loaded.atom_sites[0].type_symbol == 'Fe3+', (
+            'The public CIF bridge preserves the same ionic type through text and path'
+        )

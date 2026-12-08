@@ -1137,11 +1137,48 @@ O1 O a ${oxygen} 1 .2 Biso
     }
 
     function test_stored_parent_cif_precision(data) {
+        exerciseReportedParent(data);
+    }
+
+    function recordedParentFileCases(kind) {
+        const cases = [];
+        for (const route of ["tools", "structure_kind"])
+            for (const cif of [false, true])
+                cases.push({
+                    tag: route + (cif ? "_magcif" : "_native"),
+                    route,
+                    cif,
+                    ionic: kind === "ion",
+                    numericParent: kind === "numeric"
+                });
+        return cases;
+    }
+
+    function test_recorded_ionic_parent_data() {
+        return recordedParentFileCases("ion");
+    }
+
+    function test_recorded_ionic_parent(data) {
+        exerciseReportedParent(data);
+    }
+
+    function test_recorded_numeric_parent_data() {
+        return recordedParentFileCases("numeric");
+    }
+
+    function test_recorded_numeric_parent(data) {
+        exerciseReportedParent(data);
+    }
+
+    function exerciseReportedParent(data) {
         const parentX = 0.188123456;
         const occupancy = 0.812345678;
         const a = 4.123456789;
         const written = (value, u) => String(value) + (data.uncertainty ? "(" + u + ")" : "");
-        const original = recordedParentText("parent", written(parentX, 37) + " .23 .31", ".41 .37 .53", ".19 .43 .61").replace("_cell.length_a 4", "_cell.length_a " + written(a, 37)).replace(" .23 .31 1 .2 Biso", " .23 .31 " + written(occupancy, 37) + " .2 Biso");
+        let original = recordedParentText("parent", written(parentX, 37) + " .23 .31", ".41 .37 .53", ".19 .43 .61").replace("_cell.length_a 4", "_cell.length_a " + written(a, 37)).replace(" .23 .31 1 .2 Biso", " .23 .31 " + written(occupancy, 37) + " .2 Biso");
+        if (data.ionic)
+            original = original.replace("Fe1 Fe a ", "Fe1 Fe3+ a ");
+        const ironType = structure => Probe.rows(structure.atomSites).find(row => row.label === "Fe1")?.typeSymbol;
         const values = structure => {
             const iron = Probe.rows(structure.atomSites).find(row => row.label === "Fe1");
             verify(iron, "The parent keeps the independently specified Fe1 site");
@@ -1152,6 +1189,8 @@ O1 O a ${oxygen} 1 .2 Biso
             verify(SettingsProof.write(directory, "structures/parent.edi", original), "The original Crystal records three independent high-precision values");
         });
         verify(distance(values(Session.project.currentStructure)) <= 1e-9, "The original Crystal starts with the authored values");
+        if (data.ionic)
+            compare(ironType(Session.project.currentStructure), "Fe3+", "The source Crystal carries the native ionic scattering type");
         wave("1/2,0,0");
         const graph = popup().found;
         const candidate = graph.nodes.findIndex(row => row.bns === "1.3" && row.momentAllowed);
@@ -1173,7 +1212,12 @@ O1 O a ${oxygen} 1 .2 Biso
         verify(saved, "The application exports the parent and child in the same actual report");
         const text = SettingsProof.text(directory, "reports/" + saved.name);
         const parentCif = reportStructureBlock(text, "parent");
-        const childText = data.cif ? reportStructureBlock(text, generated.name) : nativeChild;
+        let childText = data.cif ? reportStructureBlock(text, generated.name) : nativeChild;
+        if (data.numericParent) {
+            const parentName = /^_parent_space_group\.name_H-M_alt[ \t]+[^\n]+\n/im;
+            verify(parentName.test(childText), "The valid original file supplies the outer parent H–M tag");
+            childText = childText.replace(parentName, "");
+        }
         const childName = data.cif ? "recorded.mcif" : "recorded.edi";
 
         Session.closeProject();
@@ -1186,6 +1230,7 @@ O1 O a ${oxygen} 1 .2 Biso
         verify(Session.project.loadStructure(Qt.resolvedUrl(root + "/parent.cif")), "The real Crystal CIF loader accepts the reported parent");
         const parentIndex = Session.project.structureIndex("parent");
         const actual = values(Session.project.structureAt(parentIndex));
+        const actualType = ironType(Session.project.structureAt(parentIndex));
         const ordered = ["1/2,0,0"];
         const child = loadMagneticChild(Qt.resolvedUrl(root + "/" + childName), ordered);
         const implicit = Session.project.magneticAnalysisInput(child).parent;
@@ -1195,6 +1240,10 @@ O1 O a ${oxygen} 1 .2 Biso
             wrong_occupancy: original.replace(written(occupancy, 37), "0.912345678"),
             wrong_group: original.replace("'P 1'", "'P -1'").replace(/^(Fe\d|O1)( \w+) a /gm, "$1$2 i ")
         };
+        if (data.ionic) {
+            decoys.neutral_iron = original.replace("Fe1 Fe3+ a ", "Fe1 Fe a ");
+            decoys.cobalt = original.replace("Fe1 Fe3+ a ", "Fe1 Co3+ a ");
+        }
         for (const [name, candidateText] of Object.entries(decoys)) {
             const file = name + ".edi";
             verify(SettingsProof.write(Qt.resolvedUrl(root), file, candidateText.replace("data_parent", "data_" + name)), "The alternate parent differs in only one tested property");
@@ -1203,6 +1252,8 @@ O1 O a ${oxygen} 1 .2 Biso
             compare(Session.project.confirmedMagneticAnalysisInput(child, candidateIndex).parent, -1, "The exact record excludes " + name);
         }
         Session.project.currentStructureIndex = child;
+        if (data.ionic)
+            compare(actualType, "Fe3+", "Loading the actual report preserves the ionic type in the matching Crystal");
         verify(distance(actual) <= 1e-9 && implicit === parentIndex && explicit === parentIndex, "The CIF report and import preserve the parent coordinate, occupancy and metric for both matching doors. " + JSON.stringify({
             values: actual,
             discovered: implicit,
