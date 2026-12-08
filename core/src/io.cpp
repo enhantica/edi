@@ -830,6 +830,8 @@ const std::set<std::string>& known_covered_tags() {
         // _atom_site_moment (the magnetic sites' moments)
         "_atom_site_moment.label", "_atom_site_moment.crystalaxis_x",
         "_atom_site_moment.crystalaxis_y", "_atom_site_moment.crystalaxis_z",
+        "_atom_site_moment.crystalaxis_x_uncertainty", "_atom_site_moment.crystalaxis_y_uncertainty",
+        "_atom_site_moment.crystalaxis_z_uncertainty",
         "_atom_site_moment.symmform",
         // The spherical form crysta's writer adds: derived beside numeric components, the parameters beside `.` ones.
         "_atom_site_moment.spherical_modulus", "_atom_site_moment.spherical_polar",
@@ -1122,6 +1124,10 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
         const ParameterSpec* const specs[3] = {&spec::atom_site_moment_crystalaxis_x,
                                                &spec::atom_site_moment_crystalaxis_y,
                                                &spec::atom_site_moment_crystalaxis_z};
+        constexpr std::array<const char*, 3> reported_su{
+            "_atom_site_moment.crystalaxis_x_uncertainty",
+            "_atom_site_moment.crystalaxis_y_uncertainty",
+            "_atom_site_moment.crystalaxis_z_uncertainty"};
         for (const auto& row : loop->rows) {
             AtomSiteMoment moment;
             moment.id = key(*loop, row, "_atom_site_moment.label");
@@ -1156,6 +1162,14 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
                 std::string at = where;
                 at.append(": site '").append(moment.id.value()).append("' ").append(tag);
                 read_into(*components[k], parse_parameter(loop_cell(*loop, row, tag, where), at), at);
+                const std::string uncertainty = given(*loop, row, reported_su[k]);
+                if (!uncertainty.empty()) {
+                    const double su = parse_edi_double(uncertainty, where + ": " + reported_su[k]);
+                    if (su < 0.0 || components[k]->free.get()) {
+                        fail_schema(at, "invalid-fixed-moment-uncertainty", "reported s.u. requires a fixed moment and a nonnegative value");
+                    }
+                    components[k]->uncertainty = su;
+                }
             }
             moment.symmform = given(*loop, row, "_atom_site_moment.symmform");
             const bool named =
