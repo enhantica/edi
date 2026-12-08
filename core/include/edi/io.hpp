@@ -169,16 +169,23 @@ std::string entity_path(const std::string& directory, const std::string& kind,
 // Every file a save writes, in the loader's read order (project, structures, experiments,
 // analysis), each as its path relative to the project directory and its text.
 std::vector<std::pair<std::string, std::string>> project_edi_files(const Project& project);
+struct ModeFamilyTextResult {
+    bool consumed_reference = false;
+    std::vector<std::string> rebased;
+};
+
 // A Text tab's edit read as opening a project reads it (edi ADR-0017 §7): the project saved to a scratch
 // folder, its file at `relative` replaced by `text`, and the folder loaded, every check of an open run on it.
 // The project is not touched; the copy keeps its path. Throws the loader's refusal.
 Project project_with_file_text(const Project& project, const std::string& relative, const std::string& text,
                                const WarningSink& on_warning = {},
-                               std::vector<std::string>* changed_modes = nullptr);
+                               std::vector<std::string>* changed_modes = nullptr,
+                               ModeFamilyTextResult* mode_families = nullptr);
 // The same, each warning with its source file, so the caller can tell the applied file's warnings from others'.
 Project project_with_file_text(const Project& project, const std::string& relative, const std::string& text,
                                const SourcedWarningSink& on_warning,
-                               std::vector<std::string>* changed_modes = nullptr);
+                               std::vector<std::string>* changed_modes = nullptr,
+                               ModeFamilyTextResult* mode_families = nullptr);
 
 // The crystal system of a space-group setting, named by crysta (its resolver and
 // per-setting freedom map); throws what crysta's resolver throws for an unknown setting.
@@ -303,7 +310,8 @@ struct UnappliedItems {
     std::vector<std::string> repeated;
 };
 UnappliedItems unapplied_items(const Project& read, const std::string& relative, const std::string& text,
-                               const std::string& current);
+                               const std::string& current,
+                               const ModeFamilyTextResult& mode_families = {});
 
 // A report setting's value checked by crysta's rules, as a file states it (ADR-0036 §7): `tag` is `_report.<item>`,
 // `_correlation_chart.threshold` or `_pattern_chart.x_axis`, `value` its text. Throws std::invalid_argument naming the

@@ -1259,7 +1259,14 @@ void refuse_superspace(const Block& block, const std::string& where) {
     }
 }
 
-Structure structure_from_block(const Block& block, const std::string& where) {
+struct StructureTextEdit {
+    const Structure& live;
+    const Structure& saved;
+    ModeFamilyTextResult* mode_families;
+};
+
+Structure structure_from_block(const Block& block, const std::string& where,
+                               const WarningSink& on_warning = {}, const StructureTextEdit* edit = nullptr) {
     require_edi_schema(block, where);
     refuse_superspace(block, where);
     validate_known_tags(block, where);
@@ -1494,16 +1501,31 @@ Structure structure_from_block(const Block& block, const std::string& where) {
     }
     // A displacive, occupancy or strain family in the `_iso_` text gives the structure its amplitude rows.
     try {
-        if (const auto* selection = block.find(kModeFamiliesKey)) {
+        const auto* selection = block.find(kModeFamiliesKey);
+        if (selection || block.find(detail::kModeReferenceKey)) {
             std::vector<std::string> listed;
-            if (!(*selection == "." && block.bare_markers.contains(kModeFamiliesKey))) {
+            if (!selection) {
+                listed = detail::infer_mode_families(structure);
+            } else if (!(*selection == "." && block.bare_markers.contains(kModeFamiliesKey))) {
                 std::istringstream input(*selection);
                 for (std::string token; input >> token;) listed.push_back(std::move(token));
             }
-            detail::restore_mode_families(structure, std::move(listed));
+            if (edit) detail::suspend_text_mode_families(structure, edit->live, edit->saved, listed);
+            auto result = detail::restore_mode_families(structure, listed);
+            if (edit) {
+                if (edit->mode_families) {
+                    *edit->mode_families = {result.consumed_reference, std::move(result.rebased)};
+                }
+            } else if (on_warning) {
+                for (const auto& family : result.rebased) {
+                    on_warning("The structure changed while " + family +
+                               " modes were off. The edited structure is now their reference.");
+                }
+            }
         } else {
             if (structure_magnetic(structure)) (void)check_mode_family(structure);
             sync_mode_amplitudes(structure);
+            if (edit) detail::suspend_text_mode_families(structure, edit->live, edit->saved, structure.mode_families);
         }
     } catch (const std::invalid_argument& error) {
         fail_schema(where, "mode-family-refused", std::string(kModeFamiliesKey) + ": " + error.what());
@@ -3903,7 +3925,8 @@ static Structure named_for_saving(Structure structure, const WarningSink& on_war
 
 Structure structure_from_edi_text(const std::string& text, const std::string& where,
                                   const WarningSink& on_warning) {
-    return named_for_saving(structure_from_block(edi_text_block(text, where, false, on_warning), where), on_warning);
+    return named_for_saving(
+        structure_from_block(edi_text_block(text, where, false, on_warning), where, on_warning), on_warning);
 }
 
 BraggPdExperiment experiment_from_edi_text(const std::string& text, const std::string& where,
@@ -4085,7 +4108,7 @@ static Structure load_structure_as_named(const std::string& path, const WarningS
     return reading_file(path, [&] {
         const Block block = edi_text_block(read_file(path), path, false, on_warning);
         require_edi_schema(block, path);
-        return structure_from_block(block, path);
+        return structure_from_block(block, path, on_warning);
     });
 }
 
@@ -4498,9 +4521,14 @@ class SourcedWarningsScope {
 static Structure load_structure_as_named(const std::string& path, const WarningSink& on_warning);
 static void link_savable_names(BraggPdExperiment& experiment);
 static void rename_for_saving(Project& project, const WarningSink& on_warning);
+struct PreparedStructureFile {
+    const std::string& relative;
+    const Structure& structure;
+};
+
 static Project load_project_folder(const std::string& directory, const WarningSink& on_warning,
                                    ProjectLoadPolicy policy=ProjectLoadPolicy::Complete, bool assistant_result=false,
-                                   const std::string& data_root = {}) {
+                                   const std::string& data_root = {}, const PreparedStructureFile* prepared = nullptr) {
     const bool whole=policy==ProjectLoadPolicy::Complete;
     // A parametric fit's publication a crash interrupted is settled before the results are read; a folder that
     // cannot be written is read as it is.
@@ -4557,7 +4585,8 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     for (const std::string& path : structure_files) {
         const fs::path file(path);
         source = relative_to_root(path);
-        Structure structure = load_structure_as_named(file.string(), file_warning);
+        Structure structure = prepared && prepared->relative == source
+            ? prepared->structure : load_structure_as_named(file.string(), file_warning);
         structure_source[datablock_key(structure.name, "structure")] = source;
         if (std::any_of(project.structures.begin(), project.structures.end(),
                         [&](const std::shared_ptr<Structure>& held) {
@@ -6714,7 +6743,8 @@ class ScratchSave {
 
     // The saved project with the file at `relative` holding `text`, read back as an open reads it. The
     // report's settings file may be one the save did not write, as the project stated none yet.
-    Project load_with(const std::string& relative, const std::string& text, const WarningSink& on_warning) const {
+    Project load_with(const std::string& relative, const std::string& text, const WarningSink& on_warning,
+                      const PreparedStructureFile* prepared) const {
         const fs::path path = root_ / "project" / relative;
         fs::create_directories(path.parent_path());
         detail::replace_file((root_ / "project").string(), path.string(), text);
@@ -6741,7 +6771,7 @@ class ScratchSave {
                         on_warning(local(warning));
                     }
                 },
-                whole_ ? ProjectLoadPolicy::Complete : ProjectLoadPolicy::Construction, false, data_root_);
+                whole_ ? ProjectLoadPolicy::Complete : ProjectLoadPolicy::Construction, false, data_root_, prepared);
         } catch (const std::exception& refusal) {
             throw IoError(local(refusal.what()));
         }
@@ -6790,7 +6820,7 @@ std::vector<std::string> given_item_names(const std::string& text, bool every_na
 }  // namespace
 
 UnappliedItems unapplied_items(const Project& read, const std::string& relative, const std::string& text,
-                               const std::string& current) {
+                               const std::string& current, const ModeFamilyTextResult& mode_families) {
     const bool block = relative.starts_with("structures/") || relative.starts_with("experiments/");
     const std::string written =
         relative == "reports/report.edi" ? report_settings_text(read) : ScratchSave(read).text(relative);
@@ -6812,7 +6842,8 @@ UnappliedItems unapplied_items(const Project& read, const std::string& relative,
         // An output the file holds now is kept as it is, though a read nobody calculated writes none; any other item
         // must be one the read writes back.
         const bool output = category_is_output(name.substr(1, name.find('.') - 1));
-        if (!among(kept, name) && !(output && among(held, name))) {
+        const bool consumed = mode_families.consumed_reference && name == detail::kModeReferenceKey;
+        if (!consumed && !among(kept, name) && !(output && among(held, name))) {
             refused.unknown.push_back(name);
         }
     }
@@ -6831,20 +6862,24 @@ std::string block_edi_text(const Project& project, BlockKind kind, const std::st
 }
 
 Project project_with_file_text(const Project& project, const std::string& relative, const std::string& text,
-                               const SourcedWarningSink& on_warning, std::vector<std::string>* changed_modes) {
+                               const SourcedWarningSink& on_warning, std::vector<std::string>* changed_modes,
+                               ModeFamilyTextResult* mode_families) {
     // Every warning of this read goes to the sourced sink (the scratch read takes its folder out of the text).
     const SourcedWarningsScope scope(&on_warning);
-    return project_with_file_text(project, relative, text, WarningSink{}, changed_modes);
+    return project_with_file_text(project, relative, text, WarningSink{}, changed_modes, mode_families);
 }
 
 Project project_with_file_text(const Project& project, const std::string& relative, const std::string& text,
-                               const WarningSink& on_warning, std::vector<std::string>* changed_modes) {
+                               const WarningSink& on_warning, std::vector<std::string>* changed_modes,
+                               ModeFamilyTextResult* mode_families) {
     const std::vector<std::string> files = saved_file_order(project);
     if (std::find(files.begin(), files.end(), relative) == files.end()) {
         throw IoError("the project has no file " + relative);
     }
     const ScratchSave save(project);
     std::optional<Project> without_obsolete_state;
+    std::optional<Structure> edited;
+    ModeFamilyTextResult mode_result;
     std::vector<std::string> replaced;
     if (relative.starts_with("structures/")) {
         const auto held = std::ranges::find_if(project.structures, [&](const auto& structure) {
@@ -6854,8 +6889,14 @@ Project project_with_file_text(const Project& project, const std::string& relati
             const auto saved = save.text(relative);
             if (saved != text) {
                 const auto before = structure_from_edi_text(saved, relative);
-                const auto after = structure_from_edi_text(text, relative);
-                replaced = detail::changed_mode_bases(before, after);
+                const StructureTextEdit edit{**held, before, &mode_result};
+                const auto warn = [&](const std::string& message) {
+                    if (sourced_warnings) (*sourced_warnings)(relative, message);
+                    else if (on_warning) on_warning(message);
+                };
+                const auto block = edi_text_block(text, relative, false, warn);
+                edited.emplace(structure_from_block(block, relative, warn, &edit));
+                replaced = detail::changed_mode_bases(before, *edited);
             }
             // Old relations and fit IDs can prevent opening the candidate if a column was removed.
             if (!replaced.empty()) {
@@ -6869,8 +6910,11 @@ Project project_with_file_text(const Project& project, const std::string& relati
             }
         }
     }
-    Project read = without_obsolete_state ? ScratchSave(*without_obsolete_state).load_with(relative, text, on_warning)
-                                          : save.load_with(relative, text, on_warning);
+    const auto prepared = edited ? std::optional<PreparedStructureFile>{{relative, *edited}} : std::nullopt;
+    const auto* file = prepared ? &*prepared : nullptr;
+    Project read = without_obsolete_state
+        ? ScratchSave(*without_obsolete_state).load_with(relative, text, on_warning, file)
+        : save.load_with(relative, text, on_warning, file);
     // The scratch loader orders saved files by name. Text keeps the visible order of the open project.
     const auto keep_order = [](const auto& live, auto& loaded) {
         using Collection = std::remove_reference_t<decltype(loaded)>;
@@ -6888,6 +6932,7 @@ Project project_with_file_text(const Project& project, const std::string& relati
     keep_order(project.structures, read.structures);
     keep_order(project.experiments, read.experiments);
     if (changed_modes) *changed_modes = std::move(replaced);
+    if (mode_families) *mode_families = std::move(mode_result);
     // The copy lives where the project does, so a later save writes back to it, and keeps what the scratch save
     // stamped: the project's record is the project's unless the edit is of it, and its times always are.
     read.path = project.path;

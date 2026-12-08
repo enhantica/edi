@@ -28,7 +28,14 @@ void discard_mode_relations(Structure& structure, const std::string& family,
                             bool remove_magnetic_rows = false);
 void discard_mode_starts(Structure& structure, const std::string& family);
 std::vector<std::string> changed_mode_bases(const Structure& before, const Structure& after);
-void restore_mode_families(Structure& structure, std::vector<std::string> listed);
+struct ModeFamilyRead {
+    bool consumed_reference = false;
+    std::vector<std::string> rebased;
+};
+std::vector<std::string> infer_mode_families(const Structure& structure);
+void suspend_text_mode_families(Structure& incoming, const Structure& live, const Structure& saved,
+                               const std::vector<std::string>& listed);
+ModeFamilyRead restore_mode_families(Structure& structure, const std::vector<std::string>& listed);
 crysta::KeptDeclaration saved_mode_families(const Structure& structure);
 
 

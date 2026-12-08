@@ -170,8 +170,10 @@ without computing any of them itself.
   its zone-centre modes. Clearing a family saves its basis and signed coefficients in inactive
   ISO loops. The structure keeps a signature of the inputs to that basis in
   `_edi_structure.mode_reference`. With those inputs unchanged, reactivating the family restores
-  the same basis and signed amplitudes across save and reopen. An edit to the inputs while the
-  family is off gives it a new reference and a message explains the change.
+  the same basis, signed amplitudes and uncertainties across save and reopen. The popup and Text
+  Apply use the same transition. Text and file readers consume the signature when that family is
+  reactivated. An edit to the inputs while the family is off gives it a new reference and a
+  message explains the change.
   Magnetic conversion uses the zero-moment reference. Unchecking a family keeps the physical values its amplitudes gave. For magnetic modes,
   the current crystal-axis moment components become the per-atom inputs. Applying the whole selection is one
   edit. If any requested family has no modes or the decomposition is refused, the existing selection, basis
