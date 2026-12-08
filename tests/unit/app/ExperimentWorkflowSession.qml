@@ -9,7 +9,6 @@ import OnboardingAcceptance 1.0
 import EdiOnlineHttpFixture 1.0
 import "UiInteraction.js" as Ui
 import "RenderedTable.js" as Render
-import "MeasuredLoad.js" as MeasuredLoad
 
 PopupContractSession {
     function workflowFile(name) { return Qt.resolvedUrl("../../fixtures/experiment_workflow/" + name); }
@@ -43,15 +42,35 @@ PopupContractSession {
             result[key] = normalized(experiment[key]);
         return result;
     }
+    function loadWithoutAdjusting(project, start) {
+        const previous = project.startedDataLoad();
+        const settlements = [];
+        const record = (id, loaded) => settlements.push([id, loaded]);
+        project.askDataLoadOptions = true;
+        project.dataLoadSettled.connect(record);
+        try {
+            start();
+            tryVerify(() => project.startedDataLoad() > previous && project.dataLoadQuestion.active,
+                      5000, "The requested observations reach the load options");
+            const load = project.startedDataLoad();
+            const essentials = project.dataLoadQuestion.essentials
+                .filter(value => value.source === "" && value.present)
+                .map(value => project.dataLoadAnswer(value.item, value.value));
+            verify(project.applyDataLoad(essentials, false, false, false),
+                   "Keep the experiment inputs while accepting the observations");
+            tryVerify(() => settlements.length > 0, 5000,
+                      "The data request reports its terminal outcome");
+            compare(settlements, [[load, true]], "The requested observations are published");
+        } finally {
+            project.dataLoadSettled.disconnect(record);
+        }
+    }
     function admitFirstObservations(project, file) {
         const experiment = project.currentExperiment;
-        project.askDataLoadOptions = true;
         experiment.instrument.parameterNamed("setup_wavelength").value = 1.54;
-        const options = experiment.sampleFormToken === "powder"
-            ? {uncheck: ["excludedRegions", "background", "scale"]} : {};
-        MeasuredLoad.run(this, app, project, () =>
+        loadWithoutAdjusting(project, () =>
             verify(project.loadDataInto(experiment, file),
-                   "The new row accepts its first measurement request"), options);
+                   "The new row accepts its first measurement request"));
         tryVerify(() => !experiment.calculationOnly && !project.loadingData, 5000,
                   "The first measurements publish before inspecting the measured row");
     }
@@ -76,8 +95,9 @@ PopupContractSession {
         const rowAction = Ui.find(pageItem(), "experiments.loadData.0", true);
         compare(Boolean(rowAction && rowAction.enabled), data.tag === "empty",
                 "Only a new experiment offers initial measurement loading");
-        verify(Ui.find(pageItem(), "experiments.dataMore.0", true) === null,
-               "Measured rows have no replacement menu");
+        const replacement = Ui.find(pageItem(), "experiments.dataMore.0", true);
+        compare(Boolean(replacement && replacement.enabled), data.tag === "loaded",
+                "Only a measured experiment offers the replacement menu");
     }
     function check_default_creation() {
         resetProject(false);
@@ -108,7 +128,7 @@ PopupContractSession {
         verify(!Render.descendants(pageItem()).some(item => typeof item.text === "string" && item.text === "New experiment type" && Ui.exposed(item)),
                "The retired New experiment type heading is absent from the actual page");
     }
-    function check_replace_model() {
+    function prepareReplacement() {
         resetProject(false);
         const project = Session.project;
         verify(project.loadStructure(fixture({file:"easydiffraction/structures/lbco.cif"})), "Replacement inputs use the retained independent LBCO structure");
@@ -127,13 +147,12 @@ PopupContractSession {
         compare(wavelength.value, 1.79, "The retained target uses a non-default wavelength before replacement");
         compare(broadening.value, 0.231, "The retained target uses a non-default profile parameter before replacement");
         verify(project.currentExperimentIndex > 0, "Replacement exercises a selected experiment after another row");
-        const before = {index:project.currentExperimentIndex, count:project.experiments.count,
-                        old:measured(held), type:typeOf(held), parameters:parameters(held),
-                        input:held.text.inputText};
-        MeasuredLoad.run(this, app, project, () =>
-            verify(project.loadDataInto(held, workflowFile("replacement.xye")),
-                   "The selected measured row accepts replacement data"),
-            {uncheck: ["excludedRegions", "background", "scale"]});
+        return {index:project.currentExperimentIndex, count:project.experiments.count,
+                old:measured(held), type:typeOf(held), parameters:parameters(held),
+                input:held.text.inputText, reference:reference};
+    }
+    function proveReplacement(before) {
+        const project = Session.project;
         tryVerify(() => !project.calculating && Probe.datasetReady(project), 5000,
                   "The selected row publishes its replacement data and projection");
         const current = project.currentExperiment;
@@ -142,13 +161,78 @@ PopupContractSession {
         compare(current.name, "held-experiment", "Replacement retains the experiment name");
         compare(typeOf(current), before.type, "Replacement retains all type axes");
         compare(parameters(current), before.parameters, "Replacement keeps the numerical inputs");
-        compare(measured(current), reference, "Replacement matches the independent first load");
+        compare(measured(current), before.reference, "Replacement matches the independent first load");
         project.undo();
         compare(project.experiments.count, before.count, "Undo retains both experiments");
         compare(typeOf(project.currentExperiment), before.type, "Undo restores the type");
         compare(parameters(project.currentExperiment), before.parameters, "Undo restores the numerical inputs");
         compare(measured(project.currentExperiment), before.old, "One Undo restores all previous observations");
         compare(project.currentExperiment.text.inputText, before.input, "Undo restores the saved experiment body");
+    }
+    function check_replace_model() {
+        const before = prepareReplacement();
+        const project = Session.project;
+        loadWithoutAdjusting(project, () =>
+            verify(project.loadDataInto(project.currentExperiment, workflowFile("replacement.xye")),
+                   "The selected measured row accepts replacement data"));
+        proveReplacement(before);
+    }
+    function replacementAction(index, actionName) {
+        openPage({page:AppState.Page.Experiment, group:"experiments"});
+        click(pageControl("experiments.dataMore." + index));
+        const menu = findChild(pageItem(), "experiments.load.dataMenu");
+        verify(menu !== null, "The measured row opens its own data menu");
+        tryCompare(menu, "opened", true, 3000, "The replacement menu opens from the row ellipsis");
+        const items = Array.from({length:menu.count}, (_, i) => menu.itemAt(i));
+        verify(items.some(item => item.text === "Replace measured data"),
+               "The measured row labels the action as replacement");
+        const action = items.find(item => item.objectName === "experiments.load." + actionName);
+        verify(action && action.enabled, "The replacement menu offers " + actionName);
+        return action;
+    }
+    function check_replace_ui_data() { return ["file", "web"].map(tag => ({tag:tag})); }
+    function check_replace_ui(data) {
+        const before = prepareReplacement();
+        const project = Session.project;
+        if (data.tag === "web") {
+            click(replacementAction(before.index, "dataWeb"));
+            onlineDialog = findChild(pageItem(), "onlineLoad");
+            verify(onlineDialog !== null, "The row opens the actual online dialog");
+            tryCompare(onlineDialog, "opened", true, 3000, "The online replacement dialog opens");
+            const search = Session.onlineSearch;
+            verify(OnlineHttpFixture.attach(search), "Only the online transport is substituted");
+            OnlineHttpFixture.clear();
+            Session.onlineSources.add();
+            Session.onlineSources.setKinds("new-source", ["data"]);
+            Session.onlineSources.setUrl("new-source", "https://popup.invalid/" + (++sourceSerial));
+            search.sourceId = "new-source";
+            const entry = sourceDocument().entries.find(row => row.kind === "data");
+            entry.id = "replacement-data";
+            entry.files = [{path:"data/replacement.xye", format:"xye"}];
+            OnlineHttpFixture.enqueue(200, JSON.stringify({schema:"edi-data-index/1", entries:[entry]}));
+            search.setField("id", entry.id);
+            search.search();
+            tryCompare(search, "busy", false, 3000, "The replacement index search finishes");
+            compare(Probe.rows(search.results).map(row => row.id), [entry.id],
+                    "The rendered web result identifies the independent replacement file");
+            verify(OnlineHttpFixture.enqueueFile(200, workflowFile("replacement.xye")),
+                   "The web action receives the independently authored observations");
+            loadWithoutAdjusting(project, () => loadResult(0));
+            tryCompare(search, "busy", false, 3000, "The web replacement callback completes");
+        } else {
+            click(replacementAction(before.index, "dataFile"));
+            let choosers;
+            tryVerify(() => {
+                choosers = Array.from(SettingsProof.projectFileDialogs(app, false));
+                return choosers.length === 1;
+            }, 3000, "Replace From file opens exactly one actual chooser");
+            const chooser = choosers[0];
+            loadWithoutAdjusting(project, () =>
+                verify(SettingsProof.chooseProjectLocation(chooser, workflowFile("replacement.xye"), false),
+                       "The actual chooser accepts the independently authored observations"));
+            tryCompare(chooser, "visible", false, 3000, "The accepted file closes the chooser");
+        }
+        proveReplacement(before);
     }
     function check_wrong_type_data() { return ["powder-target", "single-crystal-target"].map(tag => ({tag:tag})); }
     function check_wrong_type(data) {
