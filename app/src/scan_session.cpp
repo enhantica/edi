@@ -3,7 +3,6 @@
 #include "scan_view_model.hpp"
 
 #include <QCoreApplication>
-#include <QCryptographicHash>
 #include <QFuture>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -221,8 +220,7 @@ void ScanSession::migrateRunIdentity(const edi::Project& project, std::string cu
         return;
     }
     try {
-        const auto original = edi::legacy_scan_template_files(project);
-        if (!original.empty() && templateIdentity(original) == run_.identity) {
+        if (edi::legacy_scan_template_identity(project) == run_.identity) {
             migrated_run_.emplace(MigratedRunIdentity{run_.identity, std::move(current)});
             run_.identity = migrated_run_->after;
         }
@@ -243,15 +241,6 @@ void ScanSession::migrateRunBytes(std::optional<std::string>& bytes) const {
         document.setObject(record);
         *bytes = document.toJson().toStdString();
     }
-}
-
-ScanSession::Run ScanSession::runForSave(const edi::Project& source, const edi::Project& staged) const {
-    Run saved = run_;
-    if (migrated_run_ && saved.identity == migrated_run_->after &&
-        saved.identity == templateIdentity(source)) {
-        saved.identity = templateIdentity(staged);
-    }
-    return saved;
 }
 
 QString ScanSession::decodeRun(const std::optional<std::string>& bytes, Run& run) {
@@ -557,76 +546,11 @@ QString ScanSession::writeRun(const edi::Project& project, const Run& run) {
 }
 
 std::string ScanSession::templateIdentity(const edi::Project& project) {
-    // The name, title and description (project.edi), the fitting mode and the report's settings (reports/report.edi
-    // and analysis.edi's two chart items) are not the template: changing them leaves the results current. Neither are the fits' parameter correlations, a scan's own included (the
-    // `_fit_parameter_correlation` loop, its last category), nor its results (`_fit_result`, `_fit_result_bank`,
-    // `_fit_parameter`). The minimizer's settings are part of it: rows fitted under
-    // another bound or descent are another generation.
-    // Hashed from a copy, which is never calculated: a save of a calculated project adds its computed columns and
-    // categories (and a newer schema version), so the same inputs would hash differently before and after a
-    // calculation, e.g. the shown model at a scan's start against the template copy at its end.
-    const edi::Project inputs = project;  // NOLINT(performance-unnecessary-copy-initialization): see above.
-    return templateIdentity(edi::project_edi_files(inputs));
+    return edi::scan_template_identity(project);
 }
 
 std::string ScanSession::templateIdentity(const std::vector<std::pair<std::string, std::string>>& files) {
-    QCryptographicHash hash(QCryptographicHash::Sha256);
-    const auto add = [&hash](std::string_view line) {
-        hash.addData(QByteArrayView(line.data(), static_cast<qsizetype>(line.size())));
-        hash.addData(QByteArrayView("\n", 1));
-    };
-    for (const auto& [path, body] : files) {
-        if (path == "project.edi" || path == "reports/report.edi") {
-            continue;
-        }
-        hash.addData(QByteArrayView(path.data(), static_cast<qsizetype>(path.size())));
-        hash.addData(QByteArrayView("\0", 1));
-        std::size_t start = 0;
-        bool correlations = false;
-        // Blank lines and a `loop_` line wait for the next line: the correlation loop takes them with it.
-        std::vector<std::string_view> pending;
-        while (start < body.size()) {
-            const std::size_t end = std::min(body.find('\n', start), body.size());
-            const std::string_view line(body.data() + start, end - start);
-            start = end + 1;
-            // A fit's results (its summary, its banks, the start values it began from) are what a run writes, not
-            // the template it ran from: a finished scan leaves its results current.
-            // Nor is the Shared list (ADR-0116 decision 13): sharing changes how the next fit continues, not which
-            // results are current, so it never removes the rows a next fit continues from.
-            if (line.starts_with("_fit_parameter_correlation.") || line.starts_with("_fit_parameter.") ||
-                line.starts_with("_fit_result.") || line.starts_with("_fit_result_bank.") ||
-                line.starts_with("_parametric_fit_shared.")) {
-                correlations = true;
-                pending.clear();
-                continue;
-            }
-            // A chart item takes the blank lines before it along, so a project hashes as it did without one.
-            if (line.starts_with("_correlation_chart.") || line.starts_with("_pattern_chart.") ||
-                line.starts_with("_evolution_chart.")) {
-                pending.clear();
-                continue;
-            }
-            if (correlations && !line.empty()) {
-                continue;
-            }
-            correlations = false;
-            if (line.empty() || line == "loop_") {
-                pending.push_back(line);
-                continue;
-            }
-            for (const std::string_view held : pending) {
-                add(held);
-            }
-            pending.clear();
-            if (!line.starts_with("_fitting_mode.")) {
-                add(line);
-            }
-        }
-        for (const std::string_view held : pending) {
-            add(held);
-        }
-    }
-    return hash.result().toHex().toStdString();
+    return edi::scan_template_identity(files);
 }
 
 namespace {

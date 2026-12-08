@@ -169,8 +169,11 @@ std::string entity_path(const std::string& directory, const std::string& kind,
 // Every file a save writes, in the loader's read order (project, structures, experiments,
 // analysis), each as its path relative to the project directory and its text.
 std::vector<std::pair<std::string, std::string>> project_edi_files(const Project& project);
-/// Saved template texts in writer order, available for a project with an older experiment schema.
-std::vector<std::pair<std::string, std::string>> legacy_scan_template_files(const Project& project);
+/// The App's scan-run fingerprint of the persisted fit inputs.
+std::string scan_template_identity(const Project& project);
+std::string scan_template_identity(const std::vector<std::pair<std::string, std::string>>& files);
+/// Fingerprint of the original saved texts when an experiment predates the current schema.
+std::string legacy_scan_template_identity(const Project& project);
 // A Text tab's edit read as opening a project reads it (edi ADR-0017 §7): the project saved to a scratch
 // folder, its file at `relative` replaced by `text`, and the folder loaded, every check of an open run on it.
 // The project is not touched; the copy keeps its path. Throws the loader's refusal.
@@ -279,9 +282,11 @@ bool adopt_saved_project(Project& project, const std::string& directory);
 // The delegated write — converts the model and calls crysta::save_project. Implemented in
 // the adapter (the one crysta-touching TU); edi-only signature (ADR-0003). With `source`, the
 // project's files are carried from that folder instead of its own, and no scan data with them.
+using ProjectSaveFinalizer = std::function<void(const std::filesystem::path&, std::vector<std::string>&)>;
 void save_project_via_crysta(const Project& project, const std::string& directory,
                              const std::string* source = nullptr,
-                             std::vector<std::string>* migrated_results = nullptr);
+                             std::vector<std::string>* migrated_results = nullptr,
+                             const ProjectSaveFinalizer& finalize = {});
 void remember_saved_scan_names(Project& project);
 std::string canonical_scan_csv(const crysta::SavedScanNames& saved, bool by_bank,
                                 const std::string& text);

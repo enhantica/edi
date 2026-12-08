@@ -104,7 +104,6 @@ class ScanSession : public QObject {
     QString writeRun(const edi::Project& project, const Run& run);
     // Called at open, while the model still represents the saved template.
     void migrateRunIdentity(const edi::Project& project, std::string current);
-    Run runForSave(const edi::Project& source, const edi::Project& staged) const;
     // Results without a provenance file are taken as the template's they were opened with (kept in memory; a
     // save writes it).
     void assumeIdentity(std::string identity) { run_.identity = std::move(identity); }

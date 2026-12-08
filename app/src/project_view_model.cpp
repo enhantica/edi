@@ -9413,22 +9413,17 @@ QString ProjectViewModel::stageScan(const edi::Project& staged, StagedScan& scan
     }
     settleHeld();
     scan.listing = std::make_shared<ScanSession>(nullptr);
-    // A processed scan's results are part of what a save writes: written into a staged save's folder before it is
-    // published, so taking the save afterwards writes nothing.
-    if (scanProcessed() && !scan_session_->run().identity.empty()) {
-        try {
-            const auto run = scan_session_->runForSave(scanTemplateOrModel(), staged);
-            if (const QString refusal = scan.listing->writeRun(staged, run); !refusal.isEmpty()) {
-                return refusal;
-            }
-        } catch (const std::exception& refusal) {
-            return QString::fromUtf8(refusal.what());
-        }
-        scan.wroteRun = true;
-    }
     // What the project will read there, read now: the folder's listing, and the shown dataset's values over the
     // staged copy, which is what the template takes.
     scan.refusal = scan.listing->load(staged);
+    // The writer carries recorded runs. A scan that had no record can still have an identity held by the App.
+    if (scanProcessed() && !scan_session_->run().identity.empty() &&
+        !scan.listing->run().invalid && scan.listing->run().identity.empty()) {
+        if (const QString refusal = scan.listing->writeRun(staged, scan_session_->run()); !refusal.isEmpty()) {
+            return refusal;
+        }
+        scan.wroteRun = true;
+    }
     if (scan_template_ && current_dataset_ >= 0 && project_->experiment().data && scan.refusal.isEmpty()) {
         try {
             const int start = startDataset(staged, scan.listing->index(), current_dataset_);

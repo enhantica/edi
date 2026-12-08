@@ -6887,11 +6887,11 @@ std::string canonical_scan_csv(const crysta::SavedScanNames& saved, bool by_bank
 }
 
 void save_project_via_crysta(const Project& model, const std::string& directory, const std::string* source,
-                             std::vector<std::string>* migrated_results) {
+                             std::vector<std::string>* migrated_results, const ProjectSaveFinalizer& finalize) {
     // crysta::save_project does the write: staging, atomic publish and fail-closed validation are its own.
     with_saved_project(
         model,
-        [&directory, migrated_results](crysta::Project& project) {
+        [&directory, migrated_results, &finalize](crysta::Project& project) {
             // A magnetic structure writes no `_space_group`: its magnetic space group stands in its place (edi
             // ADR-0078). Its symmetry was settled before, so only the written file changes.
             // Only a structure whose BNS number names its family drops the declaration: without one the declared
@@ -6912,11 +6912,9 @@ void save_project_via_crysta(const Project& model, const std::string& directory,
                 }
             }
             try {
-                if (migrated_results != nullptr) {
-                    crysta::save_project(project, directory, *migrated_results);
-                } else {
-                    crysta::save_project(project, directory);
-                }
+                std::vector<std::string> ignored;
+                crysta::save_project(project, directory, migrated_results != nullptr ? *migrated_results : ignored,
+                                     finalize);
             } catch (const std::exception& error) {
                 raise_coded(error);
                 throw;
