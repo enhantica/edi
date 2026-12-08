@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: BSD-3-Clause
 #pragma once
 
 // The magnetic popup's engine calls (edi ADR-0078, "The magnetic popup"): the preset
