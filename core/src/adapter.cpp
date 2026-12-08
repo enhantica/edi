@@ -8382,14 +8382,27 @@ std::string fit_reason(FitBlocker blocker) {
 }
 
 namespace {
-// A Pawley structure's intensities are always fitted (edi ADR-0114 §5): every row of one is free in the project a fit
-// runs, a saved row without a free mark included, and the fit's write-back keeps them free. Every "anything to fit?"
+// A Pawley structure's intensities are fitted (edi ADR-0114 §5): every row of one is free in the project a fit runs, a
+// saved row without a free mark included, and the fit's write-back keeps them free. When every row of the structure in
+// an experiment is held, they stay held and the link's scale is fitted instead. Every "anything to fit?"
 // question asks it of the same project, so a check never refuses what the fit itself would run.
 void free_pawley_intensities(crysta::Project& project) {
     for (const crysta::Structure& structure : project.structures) {
         if (crysta::calc_method_of(structure) != crysta::CalcMethod::Pawley) continue;
         const std::string id = crysta::structure_link_id(structure);
         for (crysta::BraggPdExperiment& experiment : project.experiments) {
+            // Rows that are all held stay held: fixed relative intensities, as FullProf's Jbt=3 gives them.
+            bool any_row = false;
+            bool all_held = true;
+            for (const crysta::ExtractedIntensity& row : experiment.extracted_intensities) {
+                if (crysta::same_structure_id(row.structure_id.get(), id)) {
+                    any_row = true;
+                    all_held = all_held && !row.f_squared.free();
+                }
+            }
+            if (any_row && all_held) {
+                continue;
+            }
             for (crysta::ExtractedIntensity& row : experiment.extracted_intensities) {
                 if (crysta::same_structure_id(row.structure_id.get(), id) && !row.f_squared.free()) {
                     row.f_squared.set_free(true);
@@ -10551,7 +10564,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
             }
             return build_crysta_project(structure(), experiment());
         }();
-        free_pawley_intensities(project);  // always fitted (edi ADR-0114 §5)
+        free_pawley_intensities(project);  // edi ADR-0114 §5
         fill_crysta_relations(*this, project);
         // The atom-site rule on exactly this fit's participants: the selected bank's enabled phases.
         detail::require_populated_participants(project, "edi fit");
@@ -11219,7 +11232,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
             }
             return build_crysta_project(structure(), experiment());
         }();
-        free_pawley_intensities(cproject);  // always fitted (edi ADR-0114 §5)
+        free_pawley_intensities(cproject);  // edi ADR-0114 §5
         detail::require_populated_participants(cproject, "edi fit_sequential");
         fill_crysta_relations(*this, cproject);
         if (!joint) {
@@ -11656,7 +11669,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
             }
             return crysta::Project(to_crysta_structure(structure()), experiment_list(built));
         }();
-        free_pawley_intensities(project);  // always fitted (edi ADR-0114 §5)
+        free_pawley_intensities(project);  // edi ADR-0114 §5
         fill_crysta_relations(*this, project);
         append_shared_ties(*this, project);  // ADR-0116: shared across the experiments, for this fit only
         // The atom-site rule on exactly this fit's participants: every bank's enabled phases.
