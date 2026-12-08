@@ -6346,9 +6346,17 @@ void ProjectViewModel::syncExperimentGroups() {
         groups_.clear();
         ExperimentViewModel* experiment = experiment_models_.value(0);
         const int count = static_cast<int>(scan_session_->datasets().files.size());
+        QString group_mode = QString::fromStdString(edi::effective_fitting_mode(*project_));
+        // Single fits only the selected dataset. The chip describes how the group fits together.
+        if (group_mode == QStringLiteral("single")) {
+            if (group_list_->count() == 1 && group_list_->text(0, QStringLiteral("datasetCount")).toInt() == count)
+                group_mode = group_list_->text(0, QStringLiteral("fittingMode"));
+            if (group_mode.isEmpty() || group_mode == QStringLiteral("single"))
+                group_mode = series() ? QStringLiteral("joint") : QStringLiteral("sequential");
+        }
         rows.append({series() ? seriesName() : experiment != nullptr ? experiment->name() : QString(), experiment,
                      experiment != nullptr ? experiment->fitOutcome() : QString(), count, type_tags(experiment), 0, {},
-                     QString::fromStdString(edi::effective_fitting_mode(*project_)), 0, scanFittedCount(count)});
+                     group_mode, 0, scanFittedCount(count)});
         current_group_ = 0;
         dataset_list_->setColumns(scan_columns_);
         if (!dataset_list_->showsDatasets(experiment, count)) {
