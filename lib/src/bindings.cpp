@@ -4379,17 +4379,7 @@ NB_MODULE(_edi, m) {
                 return out;
             },
             [](edi::ExperimentBase& self, std::optional<edi::PdDataBase> incoming) {
-                // A replaced data node has not been calculated here, so neither its computed
-                // columns (another experiment's, when copied from one) nor this experiment's
-                // reflections survive the replacement.
-                if (incoming) {
-                    if (!incoming->intensity_meas.get().empty()) {
-                        self.calculation_only = false;
-                    }
-                    incoming->clear_computed();
-                }
-                self.data = std::move(incoming);
-                self.refln.clear();
+                self.replace_powder_data(std::move(incoming));
             },
             nb::for_getter(nb::keep_alive<0, 1>()))
         // The reflections crysta computed, as the leaf matching the beam mode. The getter itself

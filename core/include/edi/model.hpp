@@ -4749,6 +4749,12 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     // presence: the `_data` loop is written iff this field is engaged.
     std::optional<PdDataBase> data;
 
+    /// Replace the powder observations with project-owned data.
+    void replace_powder_data(std::optional<PdDataBase> incoming);
+
+    /// Stop reading observations from an external source, retaining its display filename.
+    void detach_data_source() noexcept;
+
     // True iff the source declared a `_data_range.<axis>_min/_max/_step` calculation grid instead
     // of measured data (the project's own contents select calculate vs fit). `data` then holds
     // the generated axis with EMPTY intensity vectors, the fit entry points refuse, and the

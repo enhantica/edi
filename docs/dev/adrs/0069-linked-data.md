@@ -36,6 +36,8 @@ load several files at once and to keep large data where it is. crysta now lets a
    when the project is saved elsewhere.
    An experiment can load a measurement in the App or receive an embedded powder pattern from Python.
    Writing measured intensities through Python changes a calculation grid into observations for Save.
+   Editing a linked powder pattern's axis, intensities or uncertainties in Python embeds the edited observations
+   on Save. Assigning a whole powder pattern does the same. The source file stays where it is.
    Set up an experiment from an instrument file before loading its observations (ADR-0129).
 4. A project whose linked folder or file is missing still opens. The Experiment page shows "Data not found" with the
    folder and Locate folder…, or the selected experiment's file and Locate file…, which points it at the new place as

@@ -4221,9 +4221,7 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
     PlainDataLoad load{BraggPdExperiment(experiment), std::filesystem::path(source_path).filename().string()};
     // New data from this file, reflections or a pattern: an earlier link of the experiment's data no longer holds. A
     // caller that links the new file says so itself.
-    load.experiment.data_path.clear();
-    load.experiment.collection_id.clear();
-    load.experiment.data_digest.clear();
+    load.experiment.detach_data_source();
     // New data starts with an unknown facility and instrument, which the user chooses (ADR-0054); the previous
     // data's description does not carry over.
     load.experiment.description_chosen = true;
@@ -7748,13 +7746,39 @@ PdDataBase* live_source(const PdDataBase& object) noexcept {
 
 }  // namespace
 
+void ExperimentBase::detach_data_source() noexcept {
+    data_path.clear();
+    collection_id.clear();
+    data_digest.clear();
+}
+
+void ExperimentBase::replace_powder_data(std::optional<PdDataBase> incoming) {
+    if (incoming) {
+        if (!incoming->intensity_meas.get().empty()) {
+            calculation_only = false;
+        }
+        incoming->clear_computed();
+        incoming->epoch = detail::Epoch();
+    }
+    data = std::move(incoming);
+    refln.clear();
+    if (!reflections) {
+        detach_data_source();
+    }
+}
+
 void PdDataBase::write_column(detail::Written<std::vector<double>> PdDataBase::* column,
                               std::vector<double> values) {
     if (PdDataBase* node = live_source(*this); node != nullptr && node != this) {
+        ExperimentBase& experiment = *source.experiment();
+        const bool changed = (node->*column).get() != values;
         node->*column = values;
         node->written = detail::Epoch();
+        if (changed) {
+            experiment.detach_data_source();
+        }
         if (column == &PdDataBase::intensity_meas && !values.empty()) {
-            source.experiment()->calculation_only = false;
+            experiment.calculation_only = false;
         }
     }
     this->*column = std::move(values);
@@ -7766,8 +7790,12 @@ void PdDataBase::write_axis(
     detail::Written<std::optional<std::vector<double>>> PdDataBase::* axis,
     std::optional<std::vector<double>> values) {
     if (PdDataBase* node = live_source(*this); node != nullptr && node != this) {
+        const bool changed = (node->*axis).get() != values;
         node->*axis = values;
         node->written = detail::Epoch();
+        if (changed) {
+            source.experiment()->detach_data_source();
+        }
     }
     this->*axis = std::move(values);
     clear_computed();
