@@ -4614,6 +4614,11 @@
       "category": "_structure"
     },
     {
+      "member": "Structure::fixed_target_uncertainty_companions",
+      "type": "std::set<std::string>",
+      "not_storage": "the cell and site uncertainty items declared by the file, including blank entries; presence metadata kept with those categories (ADR-0078)"
+    },
+    {
       "member": "Structure::table_row",
       "type": "detail::CategoryRow",
       "part": "the row token of the object's non-loop categories"
