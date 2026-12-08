@@ -112,3 +112,27 @@ TEST_CASE("The published coupled magnetic mode names both arms") {
     CHECK_MESSAGE(modes[0].k == "1/2,1/2,0 + 1/2,-1/2,0",
                   "The mode role joins both written propagation arms with a plus sign");
 }
+
+TEST_CASE("Deposited magnetic children match their complete Crystal parents") {
+    const auto files = std::filesystem::path(__FILE__).parent_path() /
+                       "../../fixtures/magnetic_k_set/published_same_star";
+    const auto la = edi::load_structure_file((files / "2.42_LaSrFeO4.mcif").string());
+    const auto la_parent = edi::load_structure_file((files / "2.42_LaSrFeO4_parent.cif").string());
+    CHECK_MESSAGE(edi::magnetic_child_matches_parent(la, la_parent),
+                  "The transformed LaSrFeO4 child has the same occupied sites as its parent");
+
+    const auto ho = edi::load_structure_file((files / "parents/honio3.mcif").string());
+    const auto ho_parent =
+        edi::load_structure_file((files / "parents/honio3-parent.cif").string());
+    CHECK_MESSAGE(edi::magnetic_child_matches_parent(ho, ho_parent),
+                  "The published HoNiO3 child matches its nonstandard monoclinic parent");
+}
+
+TEST_CASE("An equal metric and chemistry cannot substitute another iron orbit") {
+    const auto files = std::filesystem::path(__FILE__).parent_path() /
+                       "../../fixtures/magnetic_k_set/published_same_star";
+    const auto child = edi::load_structure_file((files / "2.42_LaSrFeO4.mcif").string());
+    const auto decoy = edi::load_structure_file((files / "parents/lasr-decoy.cif").string());
+    CHECK_MESSAGE(!edi::magnetic_child_matches_parent(child, decoy),
+                  "The child excludes the Crystal with Fe at 2b instead of 2a");
+}

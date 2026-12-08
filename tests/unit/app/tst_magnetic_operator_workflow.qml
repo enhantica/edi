@@ -556,7 +556,7 @@ Co1 Co a .13 .23 .31 1 .17 Biso
     // MAGNDATA 2.42 lists these arms in this order in the I-centred parent.
     readonly property var laWaves: ["1/2,1/2,0", "1/2,-1/2,0"]
 
-    function openLaParent() {
+    function openLaModeParent() {
         openInput("unlinked", true, directory => {
             // The orthogonal a+b,-a+b,c child has basal lengths sqrt(2) times the parent's.
             const cif = `data_parent
@@ -587,17 +587,22 @@ Fe1 Fe a 0 0 0 1 .3 Biso
         compare(Probe.rows(parent.propagationVectors).map(row => row.vector), [], "The Crystal parent starts without propagation vectors of its own");
     }
 
-    function launchLaAnalysis(route) {
+    function launchMagneticAnalysis(route, parentName = "parent", available = true) {
         if (route === "tools") {
             Ui.click(test, Probe, app, "sideBar.tab.tools");
             Ui.expandGroup(test, Probe, app, "group.magnetic_analysis");
             const action = findChild(Ui.page(app), "spaceGroup.magneticAnalysis");
-            verify(action && action.visible && action.enabled, "Structure Tools can analyse the declared Crystal parent of the selected structure");
+            verify(action && action.visible, "The Structure Tools analysis control is rendered");
+            compare(action.enabled, available, "Tools requires a geometrically matching Crystal parent");
+            if (!available) {
+                verify(!popup(), "A false Crystal parent cannot open magnetic analysis from Tools");
+                return;
+            }
             press(action);
         } else {
             Ui.click(test, Probe, app, "sideBar.tab.basic");
             const table = findChild(Ui.page(app), "structures.list");
-            const index = Session.project.structureIndex("parent");
+            const index = Session.project.structureIndex(parentName);
             table.positionViewAtIndex(index, ListView.Contain);
             table.forceLayout();
             const parent = table.itemAtIndex(index);
@@ -606,31 +611,136 @@ Fe1 Fe a 0 0 0 1 .3 Biso
             choose(kind, "Magnetic");
         }
         tryVerify(() => !!popup(), 3000, "The desktop launch opens analysis over the Structure page");
-        compare(popup().structureIndex, Session.project.structureIndex("parent"), "The graph is built for the declared nuclear parent");
+        compare(popup().structureIndex, Session.project.structureIndex(parentName), "The analysis uses the intended Crystal row");
+    }
+
+    readonly property string parentFiles: "tests/fixtures/magnetic_k_set/published_same_star/"
+
+    function openFileParent(first, name = "parent") {
+        openInput("unlinked", true, directory => {
+            const parent = SettingsProof.repoText(parentFiles + first);
+            verify(SettingsProof.write(directory, "structures/parent.edi", parent.replace(/^data_[^\n]+/, "data_" + name)), "The copied project receives the complete independently specified Crystal parent");
+        });
+        const parent = Session.project.structureAt(Session.project.structureIndex(name));
+        verify(parent && !parent.magnetic, "The project opens a Crystal row with the requested identity");
+        compare(Probe.rows(parent.propagationVectors).map(row => row.vector), [], "The Crystal parent starts without stored propagation vectors");
+    }
+
+    function loadMagneticChild(input, expectedWaves) {
+        verify(Session.project.loadStructure(input), "The app loads the independent magnetic CIF child");
+        const child = Session.project.currentStructure;
+        verify(child && child.magnetic, "The loaded magnetic child becomes current");
+        compare(Probe.rows(child.propagationVectors).map(row => row.vector), expectedWaves, "The loaded magnetic child keeps its written propagation order");
+        return Session.project.currentStructureIndex;
+    }
+
+    function comparePopupMembers(waves) {
+        compare(popup().members, waves, "The analysis has the expected ordered propagation vectors");
+        verify(pcontrol("magnetic.k").displayText.replace(/\s/g, "").includes(waves[0]), "The first expected arm appears in the primary k selector");
+        if (waves.length > 1)
+            verify(pcontrol("magnetic.kChip.1").displayText.replace(/\s/g, "").includes(waves[1]), "The second expected arm appears in its own k selector");
     }
 
     function test_magcif_child_analysis_data() {
         return [
             {
-                tag: "tools"
+                tag: "tools",
+                route: "tools",
+                parent: "2.42_LaSrFeO4_parent.cif",
+                child: "2.42_LaSrFeO4.mcif",
+                waves: laWaves
             },
             {
-                tag: "structure_kind"
+                tag: "structure_kind",
+                route: "structure_kind",
+                parent: "2.42_LaSrFeO4_parent.cif",
+                child: "2.42_LaSrFeO4.mcif",
+                waves: laWaves
+            },
+            {
+                tag: "honio3_tools",
+                route: "tools",
+                parent: "parents/honio3-parent.cif",
+                child: "parents/honio3.mcif",
+                waves: ["1/2,0,1/2", "0,0,0"]
+            },
+            {
+                tag: "honio3_structure_kind",
+                route: "structure_kind",
+                parent: "parents/honio3-parent.cif",
+                child: "parents/honio3.mcif",
+                waves: ["1/2,0,1/2", "0,0,0"]
             }
         ];
     }
 
     function test_magcif_child_analysis(data) {
-        openLaParent();
-        const input = Probe.repoUrl("tests/fixtures/magnetic_k_set/published_same_star/2.42_LaSrFeO4.mcif");
-        verify(Session.project.loadStructure(input), "The application imports the real multi-arm MAGNDATA file");
-        const child = Session.project.currentStructure;
-        verify(child.magnetic && child.name !== "parent", "The imported magnetic child is current when analysis is requested");
-        compare(Probe.rows(child.propagationVectors).map(row => row.vector), laWaves, "The real magnetic file loads both propagation vectors in its written order");
-        launchLaAnalysis(data.tag);
-        compare(popup().members, laWaves, "Both ordered propagation vectors come from the imported magnetic child");
-        verify(pcontrol("magnetic.k").displayText.replace(/\s/g, "").includes(laWaves[0]), "The first written arm is visible in the primary k selector");
-        verify(pcontrol("magnetic.kChip.1").displayText.replace(/\s/g, "").includes(laWaves[1]), "The second written arm is visible in its own k selector");
+        openFileParent(data.parent);
+        loadMagneticChild(Probe.repoUrl(parentFiles + data.child), data.waves);
+        launchMagneticAnalysis(data.route);
+        comparePopupMembers(data.waves);
+    }
+
+    function test_magnetic_parent_identity_data() {
+        const cases = [];
+        for (const route of ["tools", "structure_kind"])
+            for (const scenario of ["false_only", "with_decoy", "different_orders"])
+                cases.push({
+                    tag: scenario + "_" + route,
+                    route,
+                    scenario
+                });
+        return cases;
+    }
+
+    function test_magnetic_parent_identity(data) {
+        const input = Probe.repoUrl(parentFiles + "2.42_LaSrFeO4.mcif");
+        if (data.scenario === "false_only") {
+            openFileParent("parents/lasr-decoy.cif", "decoy");
+            loadMagneticChild(input, laWaves);
+            launchMagneticAnalysis(data.route, "decoy", false);
+            if (data.route === "structure_kind")
+                comparePopupMembers(["0,0,0"]);
+            return;
+        }
+
+        if (data.scenario === "with_decoy") {
+            openFileParent("parents/lasr-decoy.cif", "decoy");
+            verify(Session.project.loadStructure(Probe.repoUrl(parentFiles + "2.42_LaSrFeO4_parent.cif")), "The same-metric decoy precedes the independently matched Crystal parent");
+            const child = loadMagneticChild(input, laWaves);
+            launchMagneticAnalysis(data.route);
+            comparePopupMembers(laWaves);
+            if (data.route === "structure_kind") {
+                popup().close();
+                tryVerify(() => !popup(), 2000, "The true parent's popup closes before trying the decoy row");
+                Session.project.currentStructureIndex = child;
+                launchMagneticAnalysis(data.route, "decoy");
+                comparePopupMembers(["0,0,0"]);
+            }
+            return;
+        }
+
+        openFileParent("2.42_LaSrFeO4_parent.cif");
+        const nativeChild = loadMagneticChild(input, laWaves);
+        const text = SettingsProof.repoText(parentFiles + "2.42_LaSrFeO4.mcif");
+        const rows = /(^k1 \[1\/2 1\/2 0\])\n(^k2 \[1\/2 -1\/2 0\])/m;
+        verify(rows.test(text), "The published block contains the two independent rows to reorder");
+        const reversed = text.replace(/^data_[^\n]+/m, "data_lasr_reverse").replace(rows, "$2\n$1");
+        const directory = Session.projectDirectoryUrl(Session.projectLocation);
+        const name = "reversed-child.mcif";
+        verify(SettingsProof.write(directory, name, reversed), "The private second child changes only the block name and the row order");
+        const reverseWaves = laWaves.slice().reverse();
+        const reverseChild = loadMagneticChild(Qt.resolvedUrl(directory.toString() + "/" + name), reverseWaves);
+        for (const [index, order] of [[reverseChild, reverseWaves], [nativeChild, laWaves]]) {
+            Session.project.currentStructureIndex = index;
+            launchMagneticAnalysis(data.route);
+            comparePopupMembers(order);
+            popup().close();
+            tryVerify(() => !popup(), 2000, "The selection closes before analysing the other child");
+        }
+        Session.project.currentStructureIndex = Session.project.structureIndex("parent");
+        launchMagneticAnalysis(data.route);
+        comparePopupMembers(["0,0,0"]);
     }
 
     function laModeTable(expectedValue, expectedFree, selectedWaves) {
@@ -691,8 +801,8 @@ Fe1 Fe a 0 0 0 1 .3 Biso
     function test_magnetic_mode_support_round_trip(data) {
         keyboardWindow();
         // Set the arms by pointer input so the mode workflow can run independently of file handoff.
-        openLaParent();
-        launchLaAnalysis(data.tag);
+        openLaModeParent();
+        launchMagneticAnalysis(data.tag);
         enterWave(laWaves[0]);
         const arms = pcontrol("magnetic.arms");
         tryCompare(arms, "enabled", true, 18000, "The selected X arm finishes analysis before choosing its peers");

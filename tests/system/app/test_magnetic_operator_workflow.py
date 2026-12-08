@@ -23,6 +23,14 @@ CASES = sorted([
     'a_setting_presets',
     'magcif_child_analysis:tools',
     'magcif_child_analysis:structure_kind',
+    'magcif_child_analysis:honio3_tools',
+    'magcif_child_analysis:honio3_structure_kind',
+    'magnetic_parent_identity:false_only_tools',
+    'magnetic_parent_identity:false_only_structure_kind',
+    'magnetic_parent_identity:with_decoy_tools',
+    'magnetic_parent_identity:with_decoy_structure_kind',
+    'magnetic_parent_identity:different_orders_tools',
+    'magnetic_parent_identity:different_orders_structure_kind',
     'magnetic_mode_support_round_trip:tools',
     'magnetic_mode_support_round_trip:structure_kind',
     'a10_refusal_ignores_renamed_and_reused_parent_name',
@@ -66,7 +74,11 @@ def test_magnetic_workflow_in_the_real_qt_application(case, tmp_path):
         tmp_path,
         NATIVE_FILE,
         [selected],
-        timeout=55 if case.startswith('magnetic_mode_support_round_trip:') else 20,
+        timeout=55
+        if case.startswith(('magnetic_mode_support_round_trip:', 'magnetic_parent_identity:'))
+        else 30
+        if case.startswith('magcif_child_analysis:')
+        else 20,
     )
     try:
         actor.run(selected)
