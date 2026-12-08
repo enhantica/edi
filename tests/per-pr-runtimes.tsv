@@ -10,9 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-08T09:54:17Z
+# measured_utc = 2026-12-08T09:55:15Z
 #
-# Recorded from: focused Qt magnetic mode rows on the stamped C18-T6 join
+# Recorded from: focused Qt host with magnetic mode-family editing
 # Collected tests: 276303; with a reported duration: 94918
 # Module-scoped fixture costs recorded: 245
 #
