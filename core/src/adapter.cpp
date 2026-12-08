@@ -12774,7 +12774,7 @@ FractionalPoint affine_point(const std::array<Scalar, 9>& basis, FractionalPoint
     return image;
 }
 
-struct OccupiedPosition {
+struct SiteImage {
     std::string species;
     double occupancy;
     FractionalPoint position;
@@ -12804,8 +12804,8 @@ std::vector<FractionalPoint> lattice_offsets(const std::array<double, 9>& basis,
     return offsets;
 }
 
-bool same_occupied_images(const std::vector<OccupiedPosition>& parent,
-                          const std::vector<OccupiedPosition>& child) {
+bool same_site_images(const std::vector<SiteImage>& parent,
+                      const std::vector<SiteImage>& child, bool compare_occupancy) {
     if (parent.size() != child.size()) return false;
     const auto unmatched = parent.size();
     std::vector<std::vector<std::size_t>> candidates(parent.size());
@@ -12814,7 +12814,8 @@ bool same_occupied_images(const std::vector<OccupiedPosition>& parent,
         for (std::size_t j = 0; j < child.size(); ++j) {
             const auto& other = child[j];
             if (image.species == other.species &&
-                std::abs(image.occupancy - other.occupancy) <= kParentOccupancyTolerance &&
+                (!compare_occupancy ||
+                 std::abs(image.occupancy - other.occupancy) <= kParentOccupancyTolerance) &&
                 same_fractional_point(image.position, other.position, kParentPositionTolerance)) {
                 candidates[i].push_back(j);
             }
@@ -12844,13 +12845,13 @@ bool same_occupied_images(const std::vector<OccupiedPosition>& parent,
 }
 
 bool parent_atoms_match(const crysta::Structure& parent, const crysta::Structure& child,
-                        const crysta::MagneticSettingTransform& transform) {
+                        const crysta::MagneticSettingTransform& transform, bool compare_occupancy) {
     const auto parent_images = crysta::site_image_positions(parent);
     const auto child_images = crysta::site_image_positions(child);
-    std::vector<OccupiedPosition> child_atoms;
+    std::vector<SiteImage> child_atoms;
     for (std::size_t i = 0; i < child_images.size(); ++i) {
         const auto& site = child.atom_sites[i];
-        if (site.occupancy.value() <= 0) continue;
+        if (compare_occupancy && site.occupancy.value() <= 0) continue;
         for (const auto& image : child_images[i]) {
             child_atoms.push_back({site.type_symbol.get(), site.occupancy.value(), image});
         }
@@ -12859,7 +12860,9 @@ bool parent_atoms_match(const crysta::Structure& parent, const crysta::Structure
 
     std::size_t parent_count = 0;
     for (std::size_t i = 0; i < parent_images.size(); ++i) {
-        if (parent.atom_sites[i].occupancy.value() > 0) parent_count += parent_images[i].size();
+        if (!compare_occupancy || parent.atom_sites[i].occupancy.value() > 0) {
+            parent_count += parent_images[i].size();
+        }
     }
     const auto& p = transform.basis;
     std::array<double, 9> inverse{};
@@ -12885,10 +12888,10 @@ bool parent_atoms_match(const crysta::Structure& parent, const crysta::Structure
     FractionalPoint origin = transform.origin;
     for (double& component : origin) component = -component;
     const auto offset = affine_point(inverse, {}, origin);
-    std::vector<OccupiedPosition> carried;
+    std::vector<SiteImage> carried;
     for (std::size_t i = 0; i < parent_images.size(); ++i) {
         const auto& site = parent.atom_sites[i];
-        if (site.occupancy.value() <= 0) continue;
+        if (compare_occupancy && site.occupancy.value() <= 0) continue;
         std::vector<FractionalPoint> representatives;
         for (const auto& position : parent_images[i]) {
             const bool alias = std::ranges::any_of(representatives, [&](const auto& previous) {
@@ -12910,38 +12913,11 @@ bool parent_atoms_match(const crysta::Structure& parent, const crysta::Structure
             }
         }
     }
-    return same_occupied_images(carried, child_atoms);
+    return same_site_images(carried, child_atoms, compare_occupancy);
 }
 
-}  // namespace
-
-bool magnetic_child_matches_parent(const Structure& child, const Structure& parent) {
-    const auto& declared = child.magnetic->parent;
-    if (!structure_magnetic(child) || structure_magnetic(parent) || declared.derived == "true" ||
-        declared.name_h_m_alt.empty() || child.magnetic->propagation_vectors.empty()) {
-        return false;
-    }
-    const auto transform = crysta::parse_setting_transform(
-        declared.child_transform_pp_abc.empty() ? "a,b,c;0,0,0" : declared.child_transform_pp_abc);
-    if (!transform) return false;
-    const auto child_model = to_crysta_structure(child, StructureModes::None);
-    const auto setting = crysta::parent_group_of(child_model);
-    const auto candidate = resolve_group(parent);
-    if (setting.it_number != candidate.it_number ||
-        setting.coord_system_code != candidate.coord_system_code ||
-        (!declared.it_number.empty() &&
-         declared.it_number != std::to_string(candidate.it_number))) {
-        return false;
-    }
-    const auto elements = [](const Structure& structure) {
-        std::set<std::string> types;
-        for (const auto& site : structure.atom_sites) {
-            if (site->occupancy.value.get() > 0) types.insert(site->type_symbol.value());
-        }
-        return types;
-    };
-    if (elements(child) != elements(parent)) return false;
-
+bool parent_metric_matches(const Structure& parent, const Structure& child,
+                           const crysta::MagneticSettingTransform& transform) {
     const auto tensor = [](const Structure& structure) {
         const auto metric = crysta::CellMetric::from_cell(completed_cell(structure));
         const auto [a, b, c] = metric.lengths();
@@ -12959,8 +12935,8 @@ bool magnetic_child_matches_parent(const Structure& child, const Structure& pare
             double carried = 0;
             for (std::size_t m = 0; m < 3; ++m) {
                 for (std::size_t n = 0; n < 3; ++n) {
-                    carried += transform->basis[3 * m + i] * parent_metric[3 * m + n] *
-                               transform->basis[3 * n + j];
+                    carried += transform.basis[3 * m + i] * parent_metric[3 * m + n] *
+                               transform.basis[3 * n + j];
                 }
             }
             // Compare against the lengths of both child axes so a rounded right angle has the same
@@ -12970,7 +12946,45 @@ bool magnetic_child_matches_parent(const Structure& child, const Structure& pare
                 return false;
         }
     }
-    return parent_atoms_match(to_crysta_structure(parent, StructureModes::None), child_model, *transform);
+    return true;
+}
+
+MagneticParentMatch match_parent(const Structure& child, const Structure& parent, bool allow_confirmation) {
+    const auto& declared = child.magnetic->parent;
+    if (!structure_magnetic(child) || structure_magnetic(parent) || declared.derived == "true" ||
+        declared.name_h_m_alt.empty() || child.magnetic->propagation_vectors.empty()) {
+        return MagneticParentMatch::None;
+    }
+    const auto transform = crysta::parse_setting_transform(
+        declared.child_transform_pp_abc.empty() ? "a,b,c;0,0,0" : declared.child_transform_pp_abc);
+    if (!transform) return MagneticParentMatch::None;
+    const auto child_model = to_crysta_structure(child, StructureModes::None);
+    const auto setting = crysta::parent_group_of(child_model);
+    const auto parent_model = to_crysta_structure(parent, StructureModes::None);
+    const auto& candidate = crysta::symmetry_group(parent_model);
+    if (setting.it_number != candidate.it_number ||
+        setting.coord_system_code != candidate.coord_system_code ||
+        (!declared.it_number.empty() && declared.it_number != std::to_string(candidate.it_number))) {
+        return MagneticParentMatch::None;
+    }
+    if (parent_metric_matches(parent, child, *transform) &&
+        parent_atoms_match(parent_model, child_model, *transform, true)) {
+        return MagneticParentMatch::Exact;
+    }
+    if (allow_confirmation && parent_atoms_match(parent_model, child_model, *transform, false)) {
+        return MagneticParentMatch::Topology;
+    }
+    return MagneticParentMatch::None;
+}
+
+}  // namespace
+
+MagneticParentMatch magnetic_parent_match(const Structure& child, const Structure& parent) {
+    return match_parent(child, parent, true);
+}
+
+bool magnetic_child_matches_parent(const Structure& child, const Structure& parent) {
+    return match_parent(child, parent, false) == MagneticParentMatch::Exact;
 }
 
 std::vector<SymmetryModeRow> symmetry_modes(const Structure& structure) {

@@ -89,7 +89,12 @@ MagneticCandidateGraph magnetic_candidate_graph(const Structure& parent, const s
 /// Throws std::invalid_argument with crysta's message for a k it does not read.
 std::vector<std::string> magnetic_star_arms(const Structure& parent, const std::string& k);
 
-/// Whether a loaded magnetic child names this crystal's setting and its transformed cell.
+/// A file-to-parent handoff. Topology keeps the same declared setting and transformed site
+/// arrangement, with differences in the cell or occupancies that need user confirmation.
+enum class MagneticParentMatch { None, Topology, Exact };
+MagneticParentMatch magnetic_parent_match(const Structure& child, const Structure& parent);
+
+/// The strict match used for automatic discovery.
 bool magnetic_child_matches_parent(const Structure& child, const Structure& parent);
 
 /// One symmetry mode of a Magnetic structure (ADR-0078), its amplitude derived from the current
