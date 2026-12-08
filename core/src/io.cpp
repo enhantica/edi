@@ -1034,11 +1034,11 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
                 const std::string value = given(*loop, row, tag);
                 return value.empty() ? value : representable(value, tag);
             };
-            magnetic.irrep_rows.emplace_back(
-                key(*loop, row, "_irrep_id"),
-                crysta::IrrepRow{cell("_irrep_dimension"), cell("_irrep_small_dimension"),
-                                 cell("_irrep_direction_type"), cell("_irrep_action"),
-                                 cell("_irrep_modes_number"), cell("_irrep_presence"), cell("_irrep_direction")});
+            magnetic.irrep_rows.push_back({key(*loop, row, "_irrep_id"),
+                                           {cell("_irrep_dimension"), cell("_irrep_small_dimension"),
+                                            cell("_irrep_direction_type"), cell("_irrep_action"),
+                                            cell("_irrep_modes_number"), cell("_irrep_presence"),
+                                            cell("_irrep_direction")}});
         }
     }
     if (const Loop* loop = block.loop_with("_space_group_magn_transforms.id")) {
