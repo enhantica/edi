@@ -3654,11 +3654,12 @@ void refuse_held_mode_alias(const Project& project, const std::string& name, con
         }
         const auto held = detail::held_magnetic_mode_ids(*structure);
         if (std::ranges::find(held, id) != held.end()) {
+            std::string message = "alias '";
+            message.append(alias).append("' names mode ").append(id);
+            message.append(" of structure '").append(structure->name.value());
+            message.append("', which its listed order parameters hold at 0 (selection_held_binding)");
             throw DomainValidationError({Diagnostic{
-                "crysta.domain.selection_held_binding", Severity::Error, where,
-                "alias '" + alias + "' names mode " + id + " of structure '" + structure->name.value() +
-                    "', which its listed order parameters hold at 0 (selection_held_binding)",
-                {}, "crysta"}});
+                "crysta.domain.selection_held_binding", Severity::Error, where, std::move(message), {}, "crysta"}});
         }
     }
 }
