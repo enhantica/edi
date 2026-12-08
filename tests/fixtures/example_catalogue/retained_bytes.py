@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 
+from tests.fixtures.metadata_transition import schema_six_inputs
 from tests.fixtures.metadata_transition.source_bytes import previous_bytes
 from tests.fixtures.path_keys import repository_key
 
@@ -12,6 +13,7 @@ HERE = Path(__file__).parent
 
 def retained_bytes(relative, data):
     try:
+        data = schema_six_inputs.previous_bytes(relative, data, require_current=True)
         data = previous_bytes(relative, data)
     except ValueError as error:
         raise AssertionError(
