@@ -66,6 +66,14 @@ SideBarGroup {
             currentRow: group.project ? group.project.currentExperimentGroup : -1
             onRowActivated: row => group.project.selectExperimentGroup(row)
 
+            // Advances when a row's values change in place (a new type or dataset count), which leaves the count as it is.
+            property int rowsRevision: 0
+            Connections {
+                target: group.project ? group.project.experimentGroups : null
+                function onDataChanged() {
+                    table.rowsRevision++;
+                }
+            }
             // The chips' widths, as TagChip draws them: icon, gap, label, margins; fieldSpacing / 2 between chips.
             function chipsWidth(tags: var): real {
                 let width = 0;
@@ -75,7 +83,7 @@ SideBarGroup {
             }
             function widestRole(role: string, title: string, extra: real): real {
                 let widest = advance(title);
-                for (let row = 0; row < count && modelRevision >= 0; ++row) {
+                for (let row = 0; row < count && modelRevision >= 0 && rowsRevision >= 0; ++row) {
                     const rows = group.project.experimentGroups;
                     widest = Math.max(widest, role === "name" ? advance(rows.text(row, role)) : role === "datasetsTag" && table.loadsData(row) ? advance(qsTr("Load…")) + EaStyle.Sizes.fontPixelSize * 1.6 : chipsWidth(rows.tagsAt(row, role)) + extra);
                 }
