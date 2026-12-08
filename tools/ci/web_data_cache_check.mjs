@@ -414,13 +414,17 @@ try {
     await close(u);
   });
 
-  await check('a stage of a closed tab is swept at the next start; one of a live tab is not', async () => {
+  await check('a stage and the holds of a closed tab are swept at the next start; those of a live tab are not', async () => {
     const m = await open();
-    const lock = await ev(m, `const lock = await owned(); await writeOpfs('edi-tab:deadbeef.1-77', 'f0', 'partial'); await writeOpfs(lock + '-88', 'f0', 'live'); return lock;`);
+    const lock = await ev(m, `const lock = await owned(); await writeOpfs('edi-tab:deadbeef.1-77', 'f0', 'partial'); await writeOpfs(lock + '-88', 'f0', 'live');
+      await store('holds', 'readwrite', s => s.put({ tab: 'deadbeef', lock: 'edi-tab:deadbeef.1', digests: ['${D1}'] })); return lock;`);
     const n = await open();
     const names = await ev(n, `await owned(); for (let i = 0; i < 100; ++i) { const names = await folderNames(); if (!names.includes('edi-tab:deadbeef.1-77')) return names; await new Promise(r => setTimeout(r, 25)); } return folderNames();`);
     assert.equal(names.includes('edi-tab:deadbeef.1-77'), false);
     assert.equal(names.includes(`${lock}-88`), true);
+    const tabs = await ev(n, `return store('holds', 'readonly', s => new Promise(r => { const g = s.getAll(); g.onsuccess = () => r(g.result.map(h => h.tab)); }));`);
+    assert.equal(tabs.includes('deadbeef'), false);
+    assert.equal(tabs.includes(await ev(m, `return ediDataCache.tab;`)), true);
     await close(n);
     await close(m);
   });

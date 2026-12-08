@@ -216,6 +216,12 @@ EM_JS(void, edi_data_cache_run, (int job, const char* op_utf8, const char* args_
             const removed = garbage.filter(g => !named.has(g.folder)).map(g => g.folder);
             if (removed.length)
                 await C.tx([ "garbage" ], "readwrite", t => { for (const folder of removed) t.objectStore("garbage").delete(folder); });
+            // And the holds of tabs that are gone, one record per page load otherwise.
+            if (held !== null)
+                await C.tx([ "holds" ], "readwrite", async t => {
+                    for (const record of await C.request(t.objectStore("holds").getAll()))
+                        if (record.tab !== C.tab && !held.has(record.lock)) t.objectStore("holds").delete(record.tab);
+                });
         };
         // The entry the core checked for one link, read now and checked again against that link: a file under its
         // name hashing to the link's digest and its block table hashing to the table's digest, or a folder's list
