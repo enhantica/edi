@@ -1,0 +1,62 @@
+name: Replay App responsiveness witnesses
+
+on:
+  push:
+    branches: [fix-kr-app]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  replay:
+    name: Tab content and hidden views · Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    env:
+      CRYSTA_SDK_ARCHIVES: ${{ github.workspace }}/crysta-sdk-archives
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup-pixi
+        with:
+          environments: app
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: '47917083556'
+          name: edi-crysta-sdk-linux-64
+          path: crysta-sdk-archives
+      - name: Build App and command line
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: '4'
+          EDI_APP_TARGETS: edi_app easydiffraction
+          EDI_WERROR: 'ON'
+        run: pixi run -e app --skip-deps app-build
+      - name: Prepare current App traces
+        run: pixi run -e app --skip-deps app-watchdog --prepare-only
+      - name: Count native witness records
+        run: |
+          pixi run -e app --skip-deps python - <<'PY'
+          import json
+          from collections import Counter
+          from pathlib import Path
+
+          base = Path('build/app/watchdog/runs')
+          for scenario in ('e58-tabs', 'e58-tabs-control', 'e58-series', 'e58-series-control'):
+              with (base / scenario / 'trace.jsonl').open() as trace:
+                  rows = [json.loads(line) for line in trace]
+              count = Counter(row['event'] for row in rows)
+              print(scenario, {key: count[key] for key in ('action', 'content-selected', 'content-shown', 'content-hidden', 'hierarchy')})
+              for row in rows:
+                  if row['event'] == 'hierarchy':
+                      print('Views', Counter(item['type'] for item in row['objects']))
+          PY
+      - name: Run both responsiveness cases unmasked
+        env:
+          EDI_UI_EVIDENCE: ${{ github.workspace }}/build/app/watchdog/runs
+        run: |
+          PYTHONPATH="$PWD" pixi run -e app --skip-deps python -m pytest -o addopts= \
+            -p no:tools.ci.known_reds -vv --tb=line --show-capture=no \
+            --basetemp "$RUNNER_TEMP/pytest-witnesses" \
+            'tests/system/app/test_ui_responsiveness.py::test_actual_watchdog_and_blocking_control[e58-tabs]' \
+            'tests/system/app/test_ui_responsiveness.py::test_hidden_views_catch_up_once_and_deliver_newest_snapshots'
