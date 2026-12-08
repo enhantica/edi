@@ -1112,7 +1112,9 @@ _iso_occupancymodematrix_value
     }
 }
 
-TEST_CASE("Fixed amplitude uncertainties distinguish absent zero and positive across Edi save") {
+namespace {
+
+void check_fixed_amplitude_uncertainties() {
     const Scratch scratch;
     for (bool magnetic : {false, true}) {
         CAPTURE(magnetic);
@@ -1165,6 +1167,174 @@ TEST_CASE("Fixed amplitude uncertainties distinguish absent zero and positive ac
                               "An all-absent fixed mode s.u. structure is byte-stable on resave");
             }
         }
+    }
+}
+
+void check_fixed_companions_without_modes() {
+    const Scratch scratch;
+    const auto structure_file = edi::entity_path("", "structure", "companions");
+    const auto input = [&](const std::string& name, bool raw, bool reported) {
+        const auto directory = scratch.root / name;
+        std::filesystem::create_directories(directory / "structures");
+        std::ofstream(directory / "project.edi")
+            << "_edi.schema_version 3\n_metadata.name Companions\n";
+        std::ofstream structure(directory / structure_file);
+        structure << "data_companions\n";
+        if (raw) {
+            structure << R"(_space_group_name_H-M_alt 'P 1'
+_cell_length_a 4
+_cell_length_b 5
+_cell_length_c 6
+_cell_angle_alpha 90
+_cell_angle_beta 90
+_cell_angle_gamma 90
+_edi_cell.length_a_uncertainty .0125
+_edi_cell.length_b_uncertainty 0
+loop_
+_atom_site_label
+_atom_site_type_symbol
+_atom_site_fract_x
+_atom_site_fract_y
+_atom_site_fract_z
+_atom_site_occupancy
+_atom_site_U_iso_or_equiv
+_edi_atom_site.fract_x_uncertainty
+_edi_atom_site.occupancy_uncertainty
+C1 C .21 .22 .23 .8 .01 .0025 .0625
+O1 O .31 .32 .33 .9 .01 0 0
+O2 O .41 .42 .43 .95 .01 . .
+)";
+        } else {
+            structure << R"(_edi.schema_version 3
+_space_group.name_h_m 'P 1'
+_cell.length_a 4
+_cell.length_b 5
+_cell.length_c 6
+_cell.angle_alpha 90
+_cell.angle_beta 90
+_cell.angle_gamma 90
+)";
+            if (reported) {
+                structure << "_edi_cell.length_a_uncertainty .0125\n"
+                             "_edi_cell.length_b_uncertainty 0\n";
+            }
+            structure << R"(loop_
+_atom_site.id
+_atom_site.type_symbol
+_atom_site.fract_x
+_atom_site.fract_y
+_atom_site.fract_z
+_atom_site.occupancy
+_atom_site.adp_iso
+_atom_site.adp_type
+)";
+            if (reported) {
+                structure << "_edi_atom_site.occupancy_uncertainty\n"
+                             "_edi_atom_site.fract_x_uncertainty\n";
+            }
+            structure << "C1 C .21 .22 .23 .8 .01 Uiso" << (reported ? " .0625 .0025\n" : "\n")
+                      << "O1 O .31 .32 .33 .9 .01 Uiso" << (reported ? " 0 0\n" : "\n")
+                      << "O2 O .41 .42 .43 .95 .01 Uiso" << (reported ? " . .\n" : "\n");
+        }
+        if (reported) structure << "_edi_structure.mode_families .\n";
+        return directory;
+    };
+    const auto check_companions = [](edi::Project& project, bool reported) {
+        const auto& structure = project.structure();
+        CHECK_MESSAGE((structure.mode_families.empty() && structure.mode_amplitudes.empty()),
+                      "The project stays atom-based without an active or held basis");
+        CHECK_MESSAGE(
+            (structure.cell.length_a.uncertainty.get() ==
+                 (reported ? std::optional<double>{0.0125} : std::nullopt) &&
+             structure.cell.length_b.uncertainty.get() ==
+                 (reported ? std::optional<double>{0.0} : std::nullopt) &&
+             !structure.cell.length_a.free.get() && !structure.cell.length_b.free.get()),
+            "Fixed scalar cell companions preserve independent positive and zero values");
+        const std::array expected_values{0.8, 0.9, 0.95};
+        const std::array<std::optional<double>, 3> expected_su{0.0625, 0.0, std::nullopt};
+        const std::array<std::optional<double>, 3> coordinate_su{0.0025, 0.0, std::nullopt};
+        REQUIRE_MESSAGE(structure.atom_sites.size() == expected_values.size(),
+                        "The project retains all three independently authored sites");
+        for (std::size_t i = 0; i < expected_values.size(); ++i) {
+            CAPTURE(i);
+            const auto& site = *structure.atom_sites[i];
+            const auto& parameter = site.occupancy;
+            CHECK_MESSAGE(
+                (!site.fract_x.free.get() &&
+                 site.fract_x.uncertainty.get() == (reported ? coordinate_su[i] : std::nullopt)),
+                "Fixed coordinate companions preserve independent positive, zero and absent "
+                "values");
+            CHECK_MESSAGE((parameter.value.get() == expected_values[i] && !parameter.free.get()),
+                          "The authored occupancy and its fixed state survive the route");
+            CHECK_MESSAGE(
+                parameter.uncertainty.get() == (reported ? expected_su[i] : std::nullopt),
+                "Positive, explicit zero and absent fixed occupancies stay distinct");
+        }
+    };
+    const auto companion = "_edi_atom_site.occupancy_uncertainty";
+    for (const bool raw : {false, true}) {
+        const std::string format = raw ? "raw" : "native";
+        CAPTURE(format);
+        const auto source = input(format, raw, true);
+        auto opened = edi::load_project(source.string());
+        check_companions(opened, true);
+
+        edi::save_project(opened, source.string());
+        const auto ordinary_text = read(source / structure_file);
+        CHECK_MESSAGE(ordinary_text.find(companion) != std::string::npos,
+                      "Ordinary Save writes the admitted fixed companion column");
+        auto ordinary = edi::load_project(source.string());
+        check_companions(ordinary, true);
+
+        const auto destination = scratch.root / (format + "-save-as");
+        edi::save_project_as(opened, destination.string());
+        CHECK_MESSAGE(std::filesystem::path(opened.path) == destination,
+                      "Save As adopts the distinct destination");
+        CHECK_MESSAGE(read(destination / structure_file).find(companion) != std::string::npos,
+                      "Save As writes the admitted fixed companion column");
+        auto copied = edi::load_project(destination.string());
+        check_companions(copied, true);
+
+        std::string text = edi::block_edi_text(opened, edi::BlockKind::STRUCTURE, "companions");
+        CHECK_MESSAGE(text.find(companion) != std::string::npos,
+                      "Text readback includes the admitted fixed companions before editing");
+        const auto length_tag = text.find("_cell.length_c ");
+        REQUIRE_MESSAGE(length_tag != std::string::npos,
+                        "The editable structure writes its independent cell length");
+        text.replace(length_tag, text.find('\n', length_tag) - length_tag, "_cell.length_c 6.125");
+        auto edited = edi::project_with_file_text(opened, structure_file, text);
+        edi::Edit::replace_project(opened, std::move(edited))();
+        CHECK_MESSAGE(opened.structure().cell.length_c.value.get() == 6.125,
+                      "An unrelated Text edit installs the new cell length");
+        check_companions(opened, true);
+        edi::save_project(opened, destination.string());
+        auto edited_reopen = edi::load_project(destination.string());
+        check_companions(edited_reopen, true);
+    }
+
+    const auto unreported = input("unreported", false, false);
+    auto control = edi::load_project(unreported.string());
+    edi::save_project(control, unreported.string());
+    const auto first = read(unreported / structure_file);
+    CHECK_MESSAGE(
+        first.find(companion) == std::string::npos,
+        "An ordinary atom-based structure without reported s.u. emits no companion column");
+    auto reopened = edi::load_project(unreported.string());
+    check_companions(reopened, false);
+    const auto repeat = scratch.root / "unreported-repeat";
+    edi::save_project_as(reopened, repeat.string());
+    CHECK_MESSAGE(read(repeat / structure_file) == first,
+                  "The no-companion atom-based structure remains byte-stable on resave");
+}
+
+}  // namespace
+
+TEST_CASE("Fixed amplitude uncertainties distinguish absent zero and positive across Edi save") {
+    SUBCASE("Active amplitudes keep reported uncertainties") {
+        check_fixed_amplitude_uncertainties();
+    }
+    SUBCASE("Inactive families keep physical companions") {
+        check_fixed_companions_without_modes();
     }
 }
 
