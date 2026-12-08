@@ -90,7 +90,7 @@ SideBarGroup {
                 let widest = advance(title);
                 const rows = group.project ? group.project.experimentGroups : null;
                 for (let row = 0; rows && rowsRevision >= 0 && modelRevision >= 0 && row < rows.count; ++row) {
-                    widest = Math.max(widest, role === "name" ? advance(rows.text(row, role)) : role === "datasetsTag" && table.loadsData(row) ? advance(qsTr("Load…")) + EaStyle.Sizes.fontPixelSize * 1.6 : chipsWidth(rows.tagsAt(row, role)) + extra);
+                    widest = Math.max(widest, role === "name" ? advance(rows.text(row, role)) : role === "datasetsTag" && table.loadsData(row) ? advance(qsTr("Load…")) + EaStyle.Sizes.fontPixelSize * 1.6 : chipsWidth(rows.tagsAt(row, role)) + extra + (role === "datasetsTag" && table.replacesData(row) ? AppSizes.tableControlWidth : 0));
                 }
                 return Math.ceil(widest) + 2 * AppSizes.tableCellMargin;
             }
@@ -98,6 +98,12 @@ SideBarGroup {
             function loadsData(row: int): bool {
                 const experiment = group.project ? group.project.experimentGroups.item(row, "experiment") as ExperimentViewModel : null;
                 return !group.scan && experiment !== null && experiment.calculationOnly;
+            }
+            // A measured experiment with one dataset has no Datasets group, so its data is replaced from its row.
+            function replacesData(row: int): bool {
+                const rows = group.project ? group.project.experimentGroups : null;
+                const experiment = rows ? rows.item(row, "experiment") as ExperimentViewModel : null;
+                return !group.scan && experiment !== null && !experiment.calculationOnly && experiment.canLoadData && Number(rows.text(row, "datasetCount")) === 1;
             }
             readonly property real caretWidth: EaStyle.Sizes.fontPixelSize * 1.2
             insetButtons: true
@@ -226,7 +232,8 @@ SideBarGroup {
                     height: parent ? parent.height : 0
                     TypeTagsCell {
                         objectName: `experiments.datasets.${row.index}`
-                        anchors.fill: parent
+                        width: parent.width - (moreButton.visible ? moreButton.width : 0)
+                        height: parent.height
                         visible: !row.loadsData
                         tags: [row.datasetsTag]
                         editable: false
@@ -239,6 +246,18 @@ SideBarGroup {
                         enabled: row.experiment !== null && row.experiment.canLoadData
                         toolTip: qsTr("Load measured data into %1 from a file, a folder of a series or the web").arg(row.name)
                         onClicked: anchor => group.openDataMenu(row.experiment, anchor, false)
+                    }
+                    // ⋯: replace the data of a measured experiment with one dataset, which has no Datasets group.
+                    EaComponents.ListViewButton {
+                        id: moreButton
+                        objectName: `experiments.dataMore.${row.index}`
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: AppSizes.tableControlWidth
+                        visible: !group.scan && !row.loadsData && row.datasetCount === 1 && row.experiment !== null && row.experiment.canLoadData
+                        fontIcon: "ed:more-actions"
+                        ToolTip.text: qsTr("Replace the measured data")
+                        onClicked: group.openDataMenu(row.experiment, moreButton, true)
                     }
                 }
                 // The instrument resolution file, once one is loaded; Load… ▾ before. A later version adds what it holds.
