@@ -6387,6 +6387,27 @@ void ProjectViewModel::ensureNewStructureOptions() {
                                                        "rietveld");
 }
 
+void ProjectViewModel::recountScanFitted() {
+    const int count = static_cast<int>(scan_session_->datasets().files.size());
+    scan_fitted_.assign(static_cast<std::size_t>(count), 0);
+    scan_fitted_total_ = 0;
+    for (int index = 0; index < count; ++index)
+        if (dataset_fitted(datasetRow(index).outcome)) {
+            scan_fitted_[static_cast<std::size_t>(index)] = 1;
+            ++scan_fitted_total_;
+        }
+}
+
+ExperimentGroupListModel::Group ProjectViewModel::scanGroup() {
+    ExperimentViewModel* experiment = experiment_models_.value(0);
+    const int count = static_cast<int>(scan_session_->datasets().files.size());
+    // The chip follows the fitting mode as set, on every page and after any fit (the owner, 2026-12-08).
+    const QString group_mode = QString::fromStdString(edi::effective_fitting_mode(*project_));
+    return {series() ? seriesName() : experiment != nullptr ? experiment->name() : QString(), experiment,
+            experiment != nullptr ? experiment->fitOutcome() : QString(), count, type_tags(experiment), 0, {},
+            group_mode, 0, scan_fitted_total_};
+}
+
 void ProjectViewModel::syncExperimentGroups() {
     QList<ExperimentGroupListModel::Group> rows;
     QList<ExperimentViewModel*> datasets;
@@ -6396,11 +6417,8 @@ void ProjectViewModel::syncExperimentGroups() {
         groups_.clear();
         ExperimentViewModel* experiment = experiment_models_.value(0);
         const int count = static_cast<int>(scan_session_->datasets().files.size());
-        // The chip follows the fitting mode as set, on every page and after any fit (the owner, 2026-12-08).
-        const QString group_mode = QString::fromStdString(edi::effective_fitting_mode(*project_));
-        rows.append({series() ? seriesName() : experiment != nullptr ? experiment->name() : QString(), experiment,
-                     experiment != nullptr ? experiment->fitOutcome() : QString(), count, type_tags(experiment), 0, {},
-                     group_mode, 0, scanFittedCount(count)});
+        recountScanFitted();
+        rows.append(scanGroup());
         current_group_ = 0;
         dataset_list_->setColumns(scan_columns_);
         if (!dataset_list_->showsDatasets(experiment, count)) {
@@ -6644,15 +6662,28 @@ void ProjectViewModel::syncDataset(int index) {
     }
     experiment_list_->datasetChanged(index);
     if (dataset_list_->count() > index) dataset_list_->datasetChanged(index);
-    // The experiment's fitted count follows its rows: once per turn of the event loop, as results come in batches.
+    // The experiment's fitted count follows its rows, kept one result at a time; its one row is listed again at most
+    // once per turn of the event loop, as results come in batches. The datasets' own rows are not listed again.
+    const std::size_t files = scan_session_->datasets().files.size();
+    bool recount = scan_fitted_.size() != files;
+    if (!recount) {
+        const char now = dataset_fitted(datasetRow(index).outcome) ? 1 : 0;
+        char& held = scan_fitted_[static_cast<std::size_t>(index)];
+        if (now != held) {
+            scan_fitted_total_ += now ? 1 : -1;
+            held = now;
+        } else {
+            recount = false;
+        }
+    }
     if (!group_fit_refresh_pending_) {
         group_fit_refresh_pending_ = true;
-        QMetaObject::invokeMethod(this, [this] {
+        QMetaObject::invokeMethod(this, [this, recount] {
             group_fit_refresh_pending_ = false;
-            if (!retired_ && scan_ && scan_session_ != nullptr && group_list_->count() > 0 &&
-                group_list_->text(0, QStringLiteral("fittedCount")).toInt() !=
-                    scanFittedCount(static_cast<int>(scan_session_->datasets().files.size())))
-                syncExperimentGroups();
+            if (retired_ || !scan_ || scan_session_ == nullptr || group_list_->count() == 0) return;
+            if (recount || scan_fitted_.size() != scan_session_->datasets().files.size()) recountScanFitted();
+            if (group_list_->text(0, QStringLiteral("fittedCount")).toInt() != scan_fitted_total_)
+                group_list_->setGroups({scanGroup()});
         }, Qt::QueuedConnection);
     }
     if (series()) {

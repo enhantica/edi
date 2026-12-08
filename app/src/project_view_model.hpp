@@ -1737,6 +1737,12 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     ExperimentListModel::Dataset datasetRow(int index) const;
     // How many of the scan's `count` datasets the last fit fitted, each read as its Datasets row reads it.
     int scanFittedCount(int count) const;
+    // A scan's fitted datasets, one flag per file, and their count: counted in full when the groups are listed, then
+    // kept one result at a time, so a fit of thousands of files never walks every file per result.
+    std::vector<char> scan_fitted_;
+    int scan_fitted_total_ = 0;
+    void recountScanFitted();
+    ExperimentGroupListModel::Group scanGroup();
     // The template, or the model when no dataset view holds one apart.
     const edi::Project& scanTemplateOrModel() const { return scan_template_ ? *scan_template_ : *project_; }
     // The results' outdated state, from their provenance against the template.
