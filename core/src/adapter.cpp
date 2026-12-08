@@ -4663,20 +4663,6 @@ bool has_scan_conditions(const std::vector<std::string>& header) {
 // other column is a parameter value with its `.uncertainty` beside it somewhere. A name twice is refused.
 bool is_scan_factor_column(const std::string& name) { return name.starts_with("fit_result.r_"); }
 
-// How many agreement-factor columns a results_experiments.csv written before them lacks: the count when `header` is
-// `expected` without its trailing factor columns, else 0. Its rows read with those cells empty.
-std::size_t missing_factor_columns(const std::vector<std::string>& header, const std::vector<std::string>& expected) {
-    std::size_t factors = 0;
-    while (factors < expected.size() && is_scan_factor_column(expected[expected.size() - 1 - factors])) {
-        ++factors;
-    }
-    if (factors == 0 || header.size() + factors != expected.size() ||
-        !std::equal(header.begin(), header.end(), expected.begin())) {
-        return 0;
-    }
-    return factors;
-}
-
 void check_scan_header(const Project& project, ScanResultIndex& index) {
     const auto refuse = [](const std::string& why) {
         throw std::invalid_argument("analysis/results.csv: " + why);
@@ -4725,11 +4711,25 @@ void check_scan_header(const Project& project, ScanResultIndex& index) {
             taken.insert(i);
         }
     }
+    std::vector<std::string> fitted;
+    std::vector<std::string> current;
+    for (const NamedSlot& slot : named_slots(const_cast<Project&>(project))) {
+        const std::string name = scan_results_column(slot.unique_name);
+        current.push_back(name);
+        if (slot.parameter->free) {
+            fitted.push_back(name);
+        }
+    }
+    std::set<std::string> migrated;
     // The fixed inputs a fit used, values without an s.u. column.
     index.inputs.clear();
     for (std::size_t i = 0; i < header.size(); ++i) {
         if (!taken.contains(i) && header[i].starts_with("input.")) {
-            index.inputs.push_back({header[i].substr(6), i});
+            const std::string name = crysta::saved_result_column(header[i], current);
+            if (!migrated.insert(name).second) {
+                refuse("more than one saved column names '" + name + "'");
+            }
+            index.inputs.push_back({name.substr(6), i});
             taken.insert(i);
         }
     }
@@ -4742,7 +4742,14 @@ void check_scan_header(const Project& project, ScanResultIndex& index) {
         if (uncertainty == column.end()) {
             refuse("the parameter column '" + header[i] + "' has no '.uncertainty' column");
         }
-        index.parameters.push_back({header[i], i, uncertainty->second});
+        std::string name = crysta::saved_result_column(header[i], fitted, false, true);
+        if (name.empty()) {
+            name = crysta::saved_result_column(header[i], current);
+        }
+        if (!migrated.insert(name).second) {
+            refuse("more than one saved column names '" + name + "'");
+        }
+        index.parameters.push_back({std::move(name), i, uncertainty->second});
     }
     for (std::size_t i = 0; i < header.size(); ++i) {
         if (header[i].ends_with(".uncertainty") && !taken.contains(i) &&
@@ -5079,15 +5086,11 @@ void check_series_bank_rows(const Project& project, const ScanDatasets& datasets
         }
         return;
     }
-    std::vector<std::string> header = split_scan_row(line);
-    // The driver's own rule for this project (crysta's): its header, and each recorded point's rows below.
+    const std::vector<std::string> header = split_scan_row(line);
+    // The same layout migration and row rule the driver uses before a refit.
     const SeriesBankRule rule(project);
-    const std::size_t missing = missing_factor_columns(header, rule.header());
-    if (header != rule.header() && missing == 0) {
-        refuse("its header is not the one a fit of this project writes");
-    }
+    const auto align = rule.align_columns(header);
     const std::size_t written_width = header.size();
-    header = rule.header();
     std::map<std::string, std::set<std::string>> rows_of;
     std::size_t number = 1;
     while (std::getline(input, line)) {
@@ -5105,7 +5108,6 @@ void check_series_bank_rows(const Project& project, const ScanDatasets& datasets
             refuse(where + " has " + std::to_string(cells.size()) + " cells for " + std::to_string(written_width) +
                    " columns");
         }
-        cells.resize(header.size());  // an older file's factor cells are empty
         const auto place = places.find(cells[0]);
         if (place == places.end() || place->second >= datasets.point_files.size()) {
             refuse(where + " names " + cells[0] + ", which is not a point of the series");
@@ -5120,7 +5122,7 @@ void check_series_bank_rows(const Project& project, const ScanDatasets& datasets
         const bool recorded = place->second < index.rows.size() && index.rows[place->second].offset >= 0;
         if (recorded) {
             if (const std::string why =
-                    rule.refusal(cells, datasets.point_files[place->second], index.rows[place->second].converged);
+                    rule.refusal(align(cells), datasets.point_files[place->second], index.rows[place->second].converged);
                 !why.empty()) {
                 std::string message = where;
                 message.append(" ").append(why);
@@ -5644,13 +5646,10 @@ std::map<std::string, std::map<std::string, double>> point_experiment_cells(cons
         refuse("is recorded in results.csv but has rows for " + std::to_string(rows.size()) + " of its " +
                std::to_string(project.experiments.size()) + " experiments");
     }
-    const std::size_t missing = missing_factor_columns(header, check.rule.header());
-    if (header != check.rule.header() && missing == 0) {
-        refuse("cannot be read: the file's header is not the one a fit of this project writes");
-    }
+    const auto align = check.rule.align_columns(header);
     header = check.rule.header();
-    for (auto [experiment, cells] : rows) {
-        cells.resize(cells.size() + missing);  // an older file's factor cells are empty
+    for (const auto& [experiment, stored] : rows) {
+        const auto cells = align(stored);
         if (const std::string why = check.rule.refusal(cells, check.files, check.succeeded); !why.empty()) {
             std::string message = "'s row for " + experiment;
             message.append(" ").append(why);
@@ -6023,7 +6022,11 @@ std::vector<std::string> evolution_experiment_parameters(const Project& project)
     if (!std::getline(input, line)) {
         return names;
     }
-    const std::vector<std::string> header = split_scan_row(line);
+    const std::vector<std::string> stored = split_scan_row(line);
+    const std::set<std::string> stored_names(stored.begin(), stored.end());
+    const SeriesBankRule rule(project);
+    static_cast<void>(rule.align_columns(stored));
+    const auto& header = rule.header();
     const std::set<std::string> cells(header.begin(), header.end());
     // Each experiment's χ², then the value columns after the fixed ones, each with its `.uncertainty`, and the
     // agreement factors.
@@ -6032,7 +6035,7 @@ std::vector<std::string> evolution_experiment_parameters(const Project& project)
     for (std::size_t i = kFixed; i < header.size(); ++i) {
         if (names_hidden_structure(project, header[i])) continue;
         if ((!header[i].ends_with(".uncertainty") && cells.contains(header[i] + ".uncertainty")) ||
-            is_scan_factor_column(header[i])) {
+            (is_scan_factor_column(header[i]) && stored_names.contains(header[i]))) {
             names.push_back(header[i]);
         }
     }
@@ -12236,6 +12239,16 @@ SeriesBankRule::SeriesBankRule(const Project& project) {
 const std::vector<std::string>& SeriesBankRule::header() const {
     static const std::vector<std::string> none;
     return rule_ ? rule_->rule.header() : none;
+}
+
+std::function<std::vector<std::string>(const std::vector<std::string>&)> SeriesBankRule::align_columns(
+    const std::vector<std::string>& stored_header) const {
+    if (!rule_) {
+        throw std::invalid_argument("analysis/results_experiments.csv cannot be checked: no series rule");
+    }
+    return [columns = rule_->rule.columns(stored_header)](const std::vector<std::string>& row) {
+        return columns.align(row);
+    };
 }
 
 std::string SeriesBankRule::refusal(const std::vector<std::string>& row, const std::vector<std::string>& point_files,
