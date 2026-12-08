@@ -256,10 +256,12 @@ def test_experiment_data_header_and_link_are_declared():
         'const observations=[[930,[]],[360,[]],[930,["T","P","H"]],'
         '[520,["T","P","H"]]].map(([width,scanColumns])=>{'
         'const group={scan:scanColumns.length>0,scanColumns,'
-        'fitColumnWidth:35,startColumnWidth:31};'
+        'fitColumnWidth:35,startColumnWidth:31,project:{experiments:{item:()=>'
+        '({holdsInstrument:true,instrumentFile:"lab.irf"})}}};'
+        'const count=1,measuredAtOnce=5,modelRevision=1;'
         'const numberColumnWidth=20,controlColumnWidth=25,rowPadding=3,contentGap=14;'
         'const AppSizes={tableControlWidth:25,tableCellMargin:5};'
-        'const EaStyle={Sizes:{fontPixelSize:14,tableColumnSpacing:4}};'
+        'const EaStyle={Sizes:{fontPixelSize:14,tableColumnSpacing:4,smallIconPixelSize:12}};'
         'const advance=text=>8*text.length;'
         'const widestText=(role,title,cut)=>role==="name"&&title==="Datablock"&&cut?110:'
         'role==="file"&&title==="Data file"?(cut?90:140):-999;'
@@ -279,14 +281,15 @@ def test_experiment_data_header_and_link_are_declared():
         'The production Experiments column declarations must evaluate: ' + result.stderr
     )
     assert json.loads(result.stdout) == [
-        [[20, 0.001, 25, 35, 300, -1, 0.001, 25], 5, 0, 0],
-        [[20, 0.001, 25, 35, 139, -1, 0.001, 25], 5, 0, 0],
-        [[20, 31, 25, 35, 300, 187, -1, 0.001], 6, 80, 278],
-        [[20, 31, 25, 35, 131, 90, -1, 0.001], 6, 40, 158],
+        [[20, 0.001, 25, 35, 300, 130, -1, 0.001, 25], 6, 0, 0],
+        [[20, 0.001, 25, 35, 53, 130, -1, 0.001, 25], 6, 0, 0],
+        [[20, 31, 25, 35, 300, 0.001, 187, -1, 0.001], 7, 80, 278],
+        [[20, 31, 25, 35, 131, 0.001, 90, -1, 0.001], 7, 40, 158],
     ], (
         'Datablock uses the natural width of its names and title when roomy '
-        'and the space after its neighbours at minimum width. Scan values yield first '
-        'and hold the spare in scans. Data file holds the spare in ordinary lists.'
+        'and the space after its neighbours at minimum width. The measured Instrument file '
+        'column reserves space in ordinary lists, where Data file holds the spare. '
+        'Scan values yield first and hold the spare in scans.'
     )
 
 

@@ -519,6 +519,7 @@ def test_view_model_names_each_outcome_from_owner_table(key, word, icon, color):
 def experiment_column_bindings(table):
     bindings = []
     for name in (
+        'instrumentColumnWidth',
         'sharedRoom',
         'nameLeast',
         'fileLeast',
@@ -528,6 +529,8 @@ def experiment_column_bindings(table):
         'fileColumnWidth',
     ):
         expression = property_value(table, name)
+        # The fixture already supplies the ExperimentViewModel fields as JS objects.
+        expression = expression.replace(' as ExperimentViewModel', '')
         if expression.startswith('{'):
             expression = f'(function(){expression})()'
         bindings.append(f'const {name}=({expression});')
@@ -1010,6 +1013,7 @@ def test_data_free_experiment_type_has_a_write_boundary(axis):
     control = item(text, 'experimentType.' + axis)
     enabled = property_value(control, 'enabled')
     editable = property_value(text, 'editable')
+    calibrated = property_value(text, 'calibrated')
     availability = block(text, 'function canChoose(')
     require(
         control,
@@ -1023,17 +1027,22 @@ def test_data_free_experiment_type_has_a_write_boundary(axis):
 const row={experimentIndex:3,project:{setExperimentType:(...args)=>calls.push(args)}};
 function canChoose(options, token) AVAILABILITY
 row.canChoose=canChoose;
-const empty={calculationOnly:true}, measured={calculationOnly:false};
+const empty={canLoadData:true,instrumentLock:'unlocked',instrumentFile:'',resolutionTable:false};
+const measured=Object.assign({},empty,{canLoadData:false});
 const states=[
     [empty, [true], 1],
     [empty, [true, false], 1],
     [empty, [true, true], 2],
     [measured, [true, true], 2],
+    [Object.assign({},empty,{instrumentLock:'locked'}), [true, true], 2],
+    [Object.assign({},empty,{instrumentFile:'standard.irf'}), [true, true], 2],
+    [Object.assign({},empty,{resolutionTable:true}), [true, true], 2],
     [null, [true, true], 2],
     [empty, null, 0],
     [empty, [true, true], 0],
 ];
 const availability=states.map(([experiment, choices, revision])=>{
+    const calibrated=(CALIBRATED);
     row.editable=(EDITABLE);
     const token='old';
     const tokens=['old','chosen'];
@@ -1045,13 +1054,14 @@ const options={revision:0,isEnabled:()=>true,tokenAt:index=>['old','chosen','oth
                indexOf:value=>['old','chosen','other'].indexOf(value)};
 const editorLife={alive:true}; let activation=null;
 const selector={token:'old',options,get activation(){return activation}};
-const token=selector.token; let currentIndex=0; let refusal='';
+const token=selector.token; let currentIndex=1; let refusal='';
 const Session={project:{lastError:''}};
 CHOOSER
 const selected=token=>choose(AXIS,token);
 (ACTIVATION)(1);
 console.log(JSON.stringify([availability,calls,currentIndex]));"""
         .replace('AVAILABILITY', availability[availability.index('{') :])
+        .replace('CALIBRATED', calibrated)
         .replace('EDITABLE', editable)
         .replace('ENABLED', enabled)
         .replace('CHOOSER', chooser)
@@ -1059,9 +1069,10 @@ console.log(JSON.stringify([availability,calls,currentIndex]));"""
         .replace('ACTIVATION', activation)
     )
     observed, calls, current_index = javascript(program)
-    assert observed == [False, False, True, False, False, False, False], (
+    assert observed == [False, False, True, False, False, False, False, False, False, False], (
         'ADR-0054: a data-free selector enables only with an available alternative in a ready '
-        'option model, and measured data locks the selector'
+        'option model. Measured data, an instrument lock or source, and a resolution table '
+        'each fix the experiment type.'
     )
     assert [calls, current_index] == [[[3, axis, 'chosen']], 0], (
         'Type wiring: activation forwards the selected experiment, axis '

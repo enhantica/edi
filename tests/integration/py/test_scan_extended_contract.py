@@ -220,29 +220,35 @@ def test_selector_moves_to_main_tab_bar_once():
 
 
 def assert_scan_start_header(qml, header):
-    labels = re.findall(r'text:\s*qsTr\("([^\"]+)"\)', header)
-    assert labels == ['Start', 'Fit', 'Datablock', 'Data file'], (
-        'The dataset list declares Start immediately before the other named headers'
-    )
-    start_headers = [
-        header[a:b]
-        for a, b in spans(header)
-        if 'text: qsTr("Start")' in header[a:b] and header[a:b].count('text:') == 1
-    ]
-    assert len(start_headers) == 1, 'One declared header owns the Start label'
-    start_header = start_headers[0]
-    start_label = property_value(start_header, 'visible')
+    labels = []
+    declaration = 'EaComponents.ListViewLabel {'
+    for match in re.finditer(re.escape(declaration), header):
+        label = block(header[match.start() :], declaration)
+        caption = re.search(r'text:\s*qsTr\("([^\"]+)"\)', label)
+        if caption:
+            visible = (
+                property_value(label, 'visible')
+                if re.search(r'(?m)^\s*visible:', label)
+                else 'true'
+            )
+            labels.append(f'[{json.dumps(caption[1])},({visible})]')
     start_radio = property_value(item(qml, 'experiments.start.${row.index}'), 'visible')
+    visible_labels = f'[{",".join(labels)}].filter(([,shown])=>shown).map(([label])=>label)'
     observed_start = javascript(
         'const states=[{scan:false,series:false},{scan:true,series:false},'
         '{scan:true,series:true}];console.log(JSON.stringify(states.map(group=>['
-        + start_label
+        + visible_labels
         + ','
         + start_radio
         + '])));'
     )
-    assert observed_start == [[False, False], [True, True], [False, False]], (
-        'Start headers and row radio controls appear together only for a scan template'
+    assert observed_start == [
+        [['Fit', 'Datablock', 'Instrument file', 'Data file'], False],
+        [['Start', 'Fit', 'Datablock', 'Data file'], True],
+        [['Fit', 'Datablock', 'Data file'], False],
+    ], (
+        'Visible headers keep their declared order, including Instrument file only for ordinary '
+        'experiments and Start together with its row radio only for a scan template'
     )
 
 
