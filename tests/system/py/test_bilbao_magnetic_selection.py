@@ -1,6 +1,8 @@
 """Compare magnetic selections and their returned files with signed Bilbao domains."""
 
+import re
 from collections import Counter, defaultdict
+from fractions import Fraction
 from itertools import starmap
 from pathlib import Path
 
@@ -8,7 +10,7 @@ import edi
 import gemmi
 
 from tests.fixtures.magnetic_pnma import reference
-from tests.system.py.test_published_same_star import item, key, signed_keys
+from tests.system.py.test_published_same_star import bns_transform, item, key, signed_keys
 
 ROOT = Path(__file__).resolve().parents[2] / 'fixtures/magnetic_k_set/bilbao'
 WAVES = ['1/2,0,1/2', '-1/2,0,1/2']
@@ -137,17 +139,8 @@ Ni1 Ni a 0 0 0 1 0 Biso
     )
 
 
-def test_bilbao_cubic_sigma_one_arm_reaches_edi_graph_and_report(tmp_path):
-    waves = ['1/3,1/3,0']
-    file = 'cubic-sigma-one-arm.tsv'
-    table = (ROOT / file).read_text()
-    assert '# graph comparison vectors: 1/3,1/3,0\n' in table, (
-        'The Bilbao reference is bound to the named arm'
-    )
-    assert '# whole star: false\n' in table, 'The capture covers the single-arm option'
-    captured = captured_graph(file)
-    assert len(captured) == 51, 'The complete capture has 51 conjugacy classes'
-    text = """data_cosio
+def cubic_sigma_parent(species):
+    return f"""data_cosio
 _edi.schema_version 3
 _space_group.name_h_m 'P m -3 m'
 _cell.length_a 4
@@ -166,12 +159,25 @@ _atom_site.fract_z
 _atom_site.occupancy
 _atom_site.adp_iso
 _atom_site.adp_type
-Ni1 Ni a 0 0 0 1 0 Biso
+site {species} a 0 0 0 1 0 Biso
 """
+
+
+def test_bilbao_cubic_sigma_one_arm_reaches_edi_graph_and_report(tmp_path):
+    waves = ['1/3,1/3,0']
+    file = 'cubic-sigma-one-arm.tsv'
+    table = (ROOT / file).read_text()
+    assert '# graph comparison vectors: 1/3,1/3,0\n' in table, (
+        'The Bilbao reference is bound to the named arm'
+    )
+    assert '# whole star: false\n' in table, 'The capture covers the single-arm option'
+    captured = captured_graph(file)
+    assert len(captured) == 51, 'The complete capture has 51 conjugacy classes'
+
     model = edi.Project(name='sigma')
-    model.structures.add(edi.StructureFactory.from_cif_str(text))
+    model.structures.add(edi.StructureFactory.from_cif_str(cubic_sigma_parent('Ni')))
     graph = edi.magnetic_candidate_graph(
-        model, 'cosio', waves, ['Ni1'], with_zero_moment_groups=True
+        model, 'cosio', waves, ['site'], with_zero_moment_groups=True
     )
     assert graph.parent_cells == 9, (
         'The graph keeps the nine conventional cells of the working basis'
@@ -240,4 +246,78 @@ Ni1 1 0 0
     child = edi.StructureFactory.from_cif_str(magnetic.as_string())
     assert [row.kxkykz for row in child.parent_propagation_vector.values()] == waves, (
         'The saved child still carries the single queried wave'
+    )
+
+
+def sigma_primitive_basis(transform):
+    # Bilbao 51.1 gives primitive a-b,a+2b,c in parent axes. The graph axes are 3a,3b,c.
+    # Resolve each BNS basis vector in that independently captured primitive basis.
+    basis, origin = transform.split(';')
+    assert all(Fraction(value) % 1 == 0 for value in origin.split(',')), (
+        'The selected domain keeps the captured zero origin modulo a working-cell translation'
+    )
+    vectors = []
+    for expression in basis.split(','):
+        terms = re.findall(r'([+-]?)([0-9]*(?:/[0-9]+)?)([abc])', expression)
+        assert ''.join(sign + factor + axis for sign, factor, axis in terms) == expression, (
+            'Each reported direction is an exact linear combination of the working axes'
+        )
+        coefficients = dict.fromkeys('abc', Fraction(0))
+        for sign, factor, axis in terms:
+            coefficients[axis] += (-1 if sign == '-' else 1) * Fraction(factor or '1')
+        x, y, z = coefficients.values()
+        vectors.append((2 * x - y, x + y, z))
+    assert len(vectors) == 3, 'The BNS transform gives the full primitive basis'
+    assert all(value.denominator == 1 for row in vectors for value in row), (
+        'Each reported BNS axis belongs to the captured primitive lattice'
+    )
+    first, second, third = vectors
+    determinant = sum(
+        first[axis]
+        * (
+            second[(axis + 1) % 3] * third[(axis + 2) % 3]
+            - second[(axis + 2) % 3] * third[(axis + 1) % 3]
+        )
+        for axis in range(3)
+    )
+    assert abs(determinant) == 1, 'The reported BNS axes span that complete lattice'
+
+
+def test_selected_bilbao_sigma_card_publishes_its_signed_domain(tmp_path):
+    waves = ['1/3,1/3,0']
+    captured = captured_graph('cubic-sigma-one-arm.tsv')
+    # One oxygen origin site supplies the same crystallographic orbit and independent subgroup.
+    # The complete graph and report control above also exercises an ordered-moment scatterer.
+    model = edi.Project(name='sigma')
+    model.structures.add(edi.StructureFactory.from_cif_str(cubic_sigma_parent('O')))
+    graph = edi.magnetic_candidate_graph(
+        model, 'cosio', waves, ['site'], with_zero_moment_groups=True
+    )
+    compare_cards(graph, captured)
+    assert graph.cell == '3a,3b,c;0,0,0', 'The graph keeps the captured working basis'
+    [selected] = [index for index, row in enumerate(graph.nodes) if row['bns'] == '1.1']
+    sigma_primitive_basis(graph.nodes[selected]['transform_to_bns'])
+    [name] = edi.add_magnetic_candidates(model, 'cosio', graph, [selected], False)['added']
+    assert name != 'cosio', 'Add publishes a new structure from the selected card'
+    assert [
+        row.kxkykz for row in model.structures[name].parent_propagation_vector.values()
+    ] == waves, 'The newly published magnetic structure holds the selected propagation wave'
+
+    report = tmp_path / 'selected.mcif'
+    model.report.save_cif(report)
+    magnetic = gemmi.cif.read_file(str(report)).find_block(name)
+    assert magnetic is not None, 'The actual report contains the child published by Add'
+    assert item(magnetic, '_space_group_magn.number_BNS') == '1.1', (
+        'The added child writes the independently captured BNS identity'
+    )
+    [(expected_bns, expected_ops)] = captured['51']
+    assert expected_bns == '1.1', 'Bilbao identifies the selected P1 domain as class 51.1'
+    assert signed_keys(magnetic) == expected_ops, 'Add writes the exact signed Bilbao domain'
+    assert item(magnetic, '_parent_space_group.child_transform_Pp_abc') == '3a,3b,c;0,0,0', (
+        'The published child keeps the selected parent-to-child transform'
+    )
+    sigma_primitive_basis(bns_transform(magnetic))
+    child = edi.StructureFactory.from_cif_str(magnetic.as_string())
+    assert [row.kxkykz for row in child.parent_propagation_vector.values()] == waves, (
+        'The actual added child reopens with the one queried arm'
     )
