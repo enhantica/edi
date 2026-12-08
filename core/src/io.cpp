@@ -30,6 +30,7 @@
 #include "edi/worker.hpp"
 #include "assistant_project_io.hpp"
 #include "identity_bridge.hpp"  // Crysta's identity rules, via the adapter
+#include "import_symmetry.hpp"
 #include "number_token.hpp"
 
 #include <algorithm>
@@ -1350,13 +1351,18 @@ Structure structure_from_block(const Block& block, const std::string& where) {
     // A site keeps the type its file declares (ADR-0027): `adp_iso` is read in that type,
     // and a file that declares none is Biso. An unknown type refuses.
     const int adp_type_column = loop != nullptr ? loop->column("_atom_site.adp_type") : -1;
+    const int wyckoff = loop != nullptr ? loop->column("_atom_site.wyckoff_letter") : -1;
+    std::vector<std::size_t> sites_without_letter;
     for (const auto& row : loop != nullptr ? loop->rows : std::vector<std::vector<std::string>>{}) {
         AtomSite site;
         site.id = loop_cell(*loop, row, "_atom_site.id", where);
         site.type_symbol = loop_cell(*loop, row, "_atom_site.type_symbol", where);
-        const int wyckoff = loop->column("_atom_site.wyckoff_letter");
         if (wyckoff >= 0) {
             site.wyckoff_letter = row[static_cast<std::size_t>(wyckoff)];
+        }
+        const std::size_t index = structure.atom_sites.size();
+        if (wyckoff < 0 || loop->bare_markers.contains({index, static_cast<std::size_t>(wyckoff)})) {
+            sites_without_letter.push_back(index);
         }
         // A type IV site's saved symmetry, restored as written.
         if (const int symmetry = loop->column("_atom_site.signed_site_symmetry"); symmetry >= 0) {
@@ -1453,6 +1459,12 @@ Structure structure_from_block(const Block& block, const std::string& where) {
     if (!bns_transform_consistent(structure.magnetic)) {
         fail_domain(where, "inconsistent-bns-transform",
                     "the BNS transform does not map the BNS standard setting onto the magnetic operations");
+    }
+    if (structure.magnetic->operations.empty()) {
+        for (const std::size_t index : sites_without_letter) {
+            AtomSite& site = *structure.atom_sites[index];
+            site.wyckoff_letter = detail::inferred_wyckoff_letter(structure, site);
+        }
     }
     // An anisotropic site without a tensor row gets the tensor of its isotropic value, and every tensor loads as
     // its resolved site symmetry ties it, with adp_iso its equivalent (ADR 0027).
