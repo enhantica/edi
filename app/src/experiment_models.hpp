@@ -483,7 +483,7 @@ class MicrostructureTableModel : public RowTableModel {
     QML_UNCREATABLE("Belongs to an experiment")
     Q_PROPERTY(QStringList columns READ columns NOTIFY columnsChanged)
     // The selectors any row has, by item name (a `<item>_options` entry lists what `<item>` may be set to, not a column).
-    Q_PROPERTY(QStringList choiceColumns READ choiceColumns NOTIFY columnsChanged)
+    Q_PROPERTY(QStringList choiceColumns READ choiceColumns NOTIFY choiceColumnsChanged)
 
    public:
     struct Line {
@@ -500,6 +500,7 @@ class MicrostructureTableModel : public RowTableModel {
 
    signals:
     void columnsChanged();
+    void choiceColumnsChanged();
 
    private:
     std::function<std::vector<Line>()> source_;

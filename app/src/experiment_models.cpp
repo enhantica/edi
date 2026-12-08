@@ -1042,11 +1042,12 @@ void MicrostructureTableModel::sync() {
         rows.append({line.key, {line.phase, line.color, line.choices, cells}});
     }
     // The columns change before the rows, so a row never reads a cell its header lacks.
-    if (columns != columns_ || choice_columns != choice_columns_) {
-        columns_ = columns;
-        choice_columns_ = choice_columns;
-        emit columnsChanged();
-    }
+    const bool columns_changed = columns != columns_;
+    const bool choice_columns_changed = choice_columns != choice_columns_;
+    columns_ = std::move(columns);
+    choice_columns_ = std::move(choice_columns);
+    if (columns_changed) emit columnsChanged();
+    if (choice_columns_changed) emit choiceColumnsChanged();
     setTableRows(rows);
 }
 
