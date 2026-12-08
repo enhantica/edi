@@ -143,7 +143,8 @@ without computing any of them itself.
 - **Magnetic analysis toolbar.** The first line holds the structure and sites, a read-only cell field for the
   selected vectors, and the arms selector and vector fields together with Remove and Add at the end. A single
   vector uses `k`. A set names its fields `k1`, `k2`, and so on. Every special-point field includes its star
-  letter. The second line holds the levels, net moment, isotropy and starting-moment controls, followed by the
+  letter. The first field shows a committed custom vector while the graph is calculated and after a refusal.
+  The second line holds the levels, net moment, isotropy and starting-moment controls, followed by the
   graph/list toggle. The parent grey group card shows two lines.
   The Symmetry modes table shows each mode's Fourier support in its k column, beside the site and amplitude.
 - **The irreps on the cards** (2026-11-30, the owner's direction of the same day). Every card of the magnetic popup
