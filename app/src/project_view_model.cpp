@@ -3916,6 +3916,8 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
                 if (!reply.ok) reply.error = "it could not be read";
                 return reply;
             });
+            // The first plot and the scan read a private view of exactly the kept, checked members.
+            folder = edi::online::verified_view(link, folder);
         } catch (const std::exception& problem) {
             return refuse(tr("The files of %1 could not be kept in the data cache: %2")
                               .arg(oneFolder ? webFolder : entry, QString::fromUtf8(problem.what())));

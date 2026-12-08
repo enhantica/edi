@@ -6478,8 +6478,11 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
     }
     // The template experiment holds the template dataset's data once its file is here, as a copied scan's does. The
     // folder counts as ready only once that read succeeded, so a failed read is tried again next time.
+    // Every reader of the scan's files (the listing, a view, the fit and crysta's own folder readers) reads a private
+    // view of exactly the verified members, never the shared cache entry.
+    const std::string view = online::verified_view(link, *folder);
     const std::string before = project.linked_scan_folder;
-    project.linked_scan_folder = *folder;
+    project.linked_scan_folder = view;
     const std::string chosen = project.sequential_fit.template_file;
     try {
         if (!chosen.empty() && project.experiments.size() == 1 && !holds_measured_data(*linked))
@@ -6488,7 +6491,7 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
         project.linked_scan_folder = before;
         throw;
     }
-    return *folder;
+    return view;
 }
 
 void check_scan_template_file(const Project& project, const std::string& file) {

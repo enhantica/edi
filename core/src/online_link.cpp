@@ -2,6 +2,7 @@
 #include "edi/online_link.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -760,6 +761,54 @@ std::optional<std::string> cached_files(const DataLink& link) {
         for (std::size_t i = at; i < count; ++i) pick[i] = pick[i - 1] + 1;
     }
     return std::nullopt;
+}
+
+std::string verified_view(const DataLink& link, const std::string& folder) {
+    const std::string wanted = lower(link.digest);
+    std::ifstream in(fs::path(folder + ".files"), std::ios::binary);
+    if (!in) throw std::invalid_argument(folder + " has no checked file list");
+    std::ostringstream text;
+    text << in.rdbuf();
+    if (sha256_hex(text.str()) != wanted) throw std::invalid_argument("the file list of " + folder + " is damaged");
+    const fs::path views = fs::path(cache_root()) / "views";
+    std::error_code ec;
+    fs::create_directories(views, ec);
+    // Views of this entry from earlier runs, once nothing can still be reading them.
+    const auto stale = fs::file_time_type::clock::now() - std::chrono::hours(24);
+    for (fs::directory_iterator it(views, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code ignored;
+        if (it->path().filename().string().rfind(wanted + "-", 0) == 0 && fs::last_write_time(it->path(), ignored) < stale)
+            fs::remove_all(it->path(), ignored);
+    }
+    static std::atomic<std::uint64_t> made{0};
+    fs::path view;
+    do {
+        view = views / (wanted + "-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "-" +
+                        std::to_string(++made));
+    } while (fs::exists(view, ec));
+    fs::create_directories(view);
+    std::istringstream lines(text.str());
+    long long count = 0;
+    for (std::string line; std::getline(lines, line); ++count) {
+        const std::size_t tab = line.find('\t');
+        const std::string name = tab == std::string::npos ? std::string() : line.substr(0, tab);
+        if (!admitted_name(name)) throw std::invalid_argument("the file list of " + folder + " names '" + name + "'");
+        const fs::path from = fs::path(folder) / name;
+        const fs::path to = view / name;
+        fs::create_hard_link(from, to, ec);
+        if (ec) fs::copy_file(from, to);
+        if (file_sha256(to.string()) != line.substr(tab + 1)) {
+            fs::remove_all(view, ec);
+            throw std::invalid_argument(name + " in the downloaded copy of the linked folder does not match its "
+                                        "checked file list: download the project's linked data again");
+        }
+    }
+    if (count != link.file_count) {
+        fs::remove_all(view, ec);
+        throw std::invalid_argument("the file list of " + folder + " names " + std::to_string(count) + " files, not the " +
+                                    std::to_string(link.file_count) + " the link records");
+    }
+    return view.string();
 }
 
 std::optional<std::string> listed_member_digest(const std::string& directory, const std::string& file) {
