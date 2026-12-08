@@ -959,12 +959,16 @@ void check_magnetic_acceptance(const Structure& structure) {
     crysta::check_magnetic_acceptance(to_crysta_structure(structure));
 }
 
-std::optional<std::string> check_mode_family(Structure& structure, bool infer_families) {
+static std::optional<std::string> check_saved_mode_basis(Structure& structure, bool infer_families) {
     if (structure.magnetic->kept_iso.empty()) return std::nullopt;
     crysta::Structure built = to_crysta_structure(structure, false, infer_families);
     std::optional<std::string> why = crysta::type_kept_symmetry_mode_family(built);
     structure.magnetic.modify([&why](MagneticDescription& magnetic) { magnetic.mode_family_refused = why.has_value(); });
     return why;
+}
+
+std::optional<std::string> check_mode_family(Structure& structure) {
+    return check_saved_mode_basis(structure, true);
 }
 
 // The fields crysta's completion owns (coordinates, letters, moments and their forms, tensors), copied from a completed
@@ -2545,12 +2549,16 @@ const std::vector<std::string>& distortion_mode_types() {
     return kTypes;
 }
 
-void sync_mode_amplitudes(Structure& s, bool infer_families) {
+static void read_mode_amplitude_rows(Structure& s, bool infer_families) {
     if (!s.magnetic->kept_iso.empty() || !s.mode_amplitudes.empty()) {
         s.mode_amplitudes.clear();
         adopt_amplitude_rows(s, to_crysta_structure(s, true, infer_families));
     }
     sync_mode_family_selection(s);
+}
+
+void sync_mode_amplitudes(Structure& s) {
+    read_mode_amplitude_rows(s, true);
 }
 
 bool follow_mode_amplitudes(Structure& s) {
@@ -2827,8 +2835,8 @@ void set_structure_mode_families(Structure& s, const std::vector<std::string>& f
 void detail::restore_mode_families(Structure& s, std::vector<std::string> listed) {
     // Use the explicit list while reading the saved bases, including an empty selection.
     s.mode_families = listed;
-    (void)check_mode_family(s, false);
-    sync_mode_amplitudes(s, false);
+    (void)check_saved_mode_basis(s, false);
+    read_mode_amplitude_rows(s, false);
     for (const auto& family : kModeFamilies) {
         if (std::ranges::find(s.mode_families, family.token) != s.mode_families.end() ||
             std::ranges::find(listed, family.token) == listed.end()) continue;
