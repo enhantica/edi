@@ -33,8 +33,11 @@ describes the equivalent manual construction through normal project actions.
    segment coverage and represent a jump with adjacent single-precision positions. Rebase
    the active coefficients when native knots move. Emit each pattern's interpolation points
    and exclusions consecutively, which is the positional order read by FullProf. Resolve each
-   contributing phase's profile selector against its pattern's default. Use a shared profile
-   when the effective profiles agree. Keep the explicit FullProf `:R` axes as the native
+   contributing phase's profile selector against its pattern's default. Within one profile
+   family, keep differing fixed coefficients on the linked phase so calculation, fitting and
+   native Save use those values. Identical coefficients with the same refinement code share
+   the bank's parameter. A coefficient that varies independently in several phases still needs
+   manual conversion. Keep the explicit FullProf `:R` axes as the native
    rhombohedral setting with a factor of nine on the nuclear powder scale. For substitutional
    occupancies, check the normalization plateau across the co-occupants of each
    crystallographic orbit. Two equal filled orbits and an ATZ matching the unnormalized atom
@@ -137,7 +140,7 @@ Each item is future work for crysta as a general feature, never a FullProf-only 
   forms, TOF `Npr` other than the supported back-to-back forms, the FCJ profile `Npr=7`
   with FCJ terms written in the PCR, Bérar–Baldinozzi asymmetry with a profile other than
   pseudo-Voigt or together with FCJ, anisotropic size models, size terms on non-TCH
-  profiles, per-phase profiles or profile families within one pattern.
+  profiles, or different profile families within one pattern.
 - Instrument: resolution models other than `Res=1` CW polynomial and the TOF polynomial
   with `NPROF 9`, the IRF directives and records it does not know, extra CW instrument
   terms (secondary absorption, wavelength terms), X-ray doublet or polarization

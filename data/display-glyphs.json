@@ -684,6 +684,7 @@
    "font": "Edi Sans",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
+    "app/data/labels.tsv",
     "app/qml/Components/SingleCrystalTable.qml",
     "app/src/irrep_label.hpp"
    ],
