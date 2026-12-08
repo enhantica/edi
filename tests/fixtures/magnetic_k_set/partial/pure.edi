@@ -32,9 +32,9 @@ loop_
 _irrep_id
 _irrep_action
 _irrep_direction
-'mGM~1(g)' primary '(a)'
-'m[1/2,0,0]~1(x)' primary '(a)'
-'m[0,1/2,0]~1(y)' primary '(a)'
+'mGM1(g)' primary '(a)'
+'mX1(x)' primary '(a)'
+'mY1(y)' primary '(a)'
 loop_
 _atom_site.id
 _atom_site.type_symbol

@@ -6,6 +6,20 @@ from tests.integration.app.native_actor import NativeActor
 
 CASES = sorted([
     'f_cubic_presets',
+    'fitted_parent_handoff:unchanged_native',
+    'fitted_parent_handoff:fitted_native',
+    'fitted_parent_handoff:fitted_magcif',
+    'first_arm_draft:find_k',
+    'first_arm_draft:structure_kind',
+    'first_arm_draft:tools',
+    'positional_parent_handoff:positional_start_edi_structure_kind',
+    'positional_parent_handoff:positional_start_edi_tools',
+    'positional_parent_handoff:positional_fitted_edi_structure_kind',
+    'positional_parent_handoff:positional_fitted_edi_tools',
+    'positional_parent_handoff:positional_fitted_mcif_structure_kind',
+    'positional_parent_handoff:positional_fitted_mcif_tools',
+    'custom_label_survives_graph:admitted',
+    'custom_label_survives_graph:refused',
     'rendered_bns_number_refusal',
     'rendered_bns_name_refusal',
     'equivalent_signed_rows_retain_derived_identity',
@@ -73,6 +87,11 @@ def test_magnetic_workflow_in_the_real_qt_application(case, tmp_path):
     timeout = {
         # Two graph searches, a measured edit and a full project reopen.
         'magnetic_mode_support_round_trip': 210,
+        'fitted_parent_handoff': 210,
+        'first_arm_draft': 150,
+        'positional_parent_handoff': 85,
+        'find_k_table_analyse_add_stays_on_pattern': 75,
+        'custom_label_survives_graph': 55,
         'magnetic_parent_identity': 55,
         'magcif_child_analysis': 30,
     }.get(case.partition(':')[0], 20)

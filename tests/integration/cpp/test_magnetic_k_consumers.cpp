@@ -136,3 +136,33 @@ TEST_CASE("An equal metric and chemistry cannot substitute another iron orbit") 
     CHECK_MESSAGE(!edi::magnetic_child_matches_parent(child, decoy),
                   "The child excludes the Crystal with Fe at 2b instead of 2a");
 }
+
+TEST_CASE("Magnetic parent matching counts retained images at a special position") {
+    const auto files = std::filesystem::path(__FILE__).parent_path() /
+                       "../../fixtures/magnetic_k_set/published_same_star/parents";
+    const auto load = [&](const char* name) {
+        return edi::load_structure_file((files / name).string());
+    };
+    const auto parent = load("orbit_parent.edi");
+    const auto special = load("orbit_special.edi");
+    // Inversion and the half-cell translation give two images only for the true special site.
+    CHECK_MESSAGE(edi::magnetic_child_matches_parent(special, parent),
+                  "The true inversion-centre orbit maps to the special Crystal parent");
+    for (const char* name : {"orbit_coincident.edi", "orbit_close.edi"}) {
+        CAPTURE(std::string(name));
+        const auto general = load(name);
+        REQUIRE_MESSAGE(general.atom_sites[0]->signed_site_symmetry.value() == "x,y,z,+1",
+                        "The fitted general site retains its authored identity stabiliser");
+        CHECK_MESSAGE(!edi::magnetic_child_matches_parent(general, parent),
+                      "Four admitted images cannot be substituted for two special images");
+    }
+}
+
+TEST_CASE("Magnetic parent matching folds body centring in a primitive child basis") {
+    const auto files = std::filesystem::path(__FILE__).parent_path() /
+                       "../../fixtures/magnetic_k_set/published_same_star/parents";
+    const auto parent = edi::load_structure_file((files / "primitive_parent.edi").string());
+    const auto child = edi::load_structure_file((files / "primitive_child.edi").string());
+    CHECK_MESSAGE(edi::magnetic_child_matches_parent(child, parent),
+                  "Two conventional origin images fold to the one primitive image");
+}
