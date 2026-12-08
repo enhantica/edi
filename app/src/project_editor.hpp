@@ -66,6 +66,8 @@ class ProjectEditor {
     virtual const edi::Parameter* parameter_shared_leader(const edi::Parameter&) const { return nullptr; }
     // Why the parameter cannot be shared, empty when it can (edi ADR-0116).
     virtual QString parameter_share_refusal(const edi::Parameter&) const { return {}; }
+    // How many values one shared value stands for: its copies in a joint fit, a scan's datasets; 0 when not shared.
+    virtual int parameter_share_count(const edi::Parameter&) const { return 0; }
     virtual QString assign_parameter_shared(edi::Parameter&, bool) {
         return QStringLiteral("Sharing is unavailable for this editor");
     }

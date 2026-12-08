@@ -38,10 +38,7 @@ QtObject {
     readonly property color textLoopColumn: EaStyle.Colors.isDarkPalette ? "#82C886" : "#2B7A30"
     readonly property color textLoop: EaStyle.Colors.isDarkPalette ? "#A6A6A6" : "#6E6E6E"
 
-    // A value a user constraint computes, on every page that shows it (the Analysis page hides it): magenta, apart from
-    // the orange that marks structures, phases and warnings.
-    readonly property color constrained: EaStyle.Colors.isDarkPalette ? "#F48FB1" : "#C2185B"
-    // Shared (edi ADR-0116): its check boxes and its values on every page and popup, indigo.
+    // Shared (edi ADR-0116): its check boxes, its values and their badges on every page and popup, indigo.
     readonly property color shared: EaStyle.Colors.isDarkPalette ? "#9FA8DA" : "#3949AB"
 
     // A block's colour from the figure palette (edi ADR-0038): the palette's colour at the block's position, which the

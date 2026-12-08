@@ -8385,6 +8385,15 @@ const edi::Parameter* ProjectViewModel::parameter_shared_leader(const edi::Param
     return edi::shared_leader(*project_, parameter);
 }
 
+int ProjectViewModel::parameter_share_count(const edi::Parameter& parameter) const {
+    if (!edi::parametric_shared(*project_, parameter)) return 0;
+    // shared_group only lists the copies; nothing is written.
+    const auto copies = edi::shared_group(const_cast<edi::Project&>(*project_), const_cast<edi::Parameter&>(parameter)).size();
+    // A scan's shared value is one value for every dataset of the scan.
+    if (copies <= 1 && scan_session_ != nullptr) return static_cast<int>(scan_session_->datasets().files.size());
+    return static_cast<int>(copies);
+}
+
 QString ProjectViewModel::parameter_share_refusal(const edi::Parameter& parameter) const {
     return QString::fromStdString(edi::share_refusal(*project_, parameter));
 }

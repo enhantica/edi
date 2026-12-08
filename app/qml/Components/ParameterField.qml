@@ -40,9 +40,20 @@ EaElements.ParamTextField {
     readonly property string warningText: refusal !== "" ? refusal : outsideRange ? qsTr("Outside its range, %1 to %2").arg(item.minimum).arg(item.maximum) : item !== null ? item.domainWarning : ""
 
     // A free value is in the status bar's green, the one green token (EaStyle.Colors.green; the owner, 2026-10-22).
-    // A value a user constraint computes is in the constrained colour, a shared one in Shared's, read-only or not (owner
-    // record 2026-11-26).
-    color: warned ? EaStyle.Colors.red : item && item.fitGroup === 3 ? AppColors.constrained : item && item.shared ? AppColors.shared : !enabled || readOnly ? EaStyle.Colors.themeForegroundMinor : item && item.free && canFit ? EaStyle.Colors.green : EaStyle.Colors.themeForeground
+    // A value a user constraint computes is grey, a shared one indigo, read-only or not, each after its badge (edi
+    // ADR-0116; the owner, 2026-12-08).
+    color: warned ? EaStyle.Colors.red : item && item.fitGroup === 3 ? EaStyle.Colors.themeForegroundMinor : item && item.shared ? AppColors.shared : !enabled || readOnly ? EaStyle.Colors.themeForegroundMinor : item && item.free && canFit ? EaStyle.Colors.green : EaStyle.Colors.themeForeground
+
+    // The badge before a constrained or shared value, just left of the text, in the room leftPadding keeps for it.
+    leftPadding: padding + valueBadge.space
+    ValueBadge {
+        id: valueBadge
+        item: field.item
+        // Read again whenever the text moves: its first character's box, which positionToRectangle does not track.
+        readonly property rect first: field.text, field.width, field.contentWidth, field.horizontalAlignment, field.font.pixelSize, field.leftPadding, field.positionToRectangle(0)
+        x: Math.max(0, first.x - space)
+        y: Math.round(first.y + (first.height - height) / 2)
+    }
 
     enabled: refinable
     // The value and its uncertainty as the project file and the Text tab spell them (edi ADR-0051); a parameter the

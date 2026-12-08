@@ -132,9 +132,20 @@ EaComponents.ListViewParameter {
     }
     onTextChanged: ApplicationInfo.editorTextChanged()
     // A free value is in the status bar's green, the one green token (EaStyle.Colors.green; the owner, 2026-10-22).
-    // A value a user constraint computes is in the constrained colour, a shared one in Shared's, read-only or not (owner
-    // record 2026-11-26).
-    color: warned ? EaStyle.Colors.red : item && item.fitGroup === 3 ? AppColors.constrained : item && item.shared ? AppColors.shared : !enabled || readOnly ? EaStyle.Colors.themeForegroundMinor : item && item.free && canFit ? EaStyle.Colors.green : EaStyle.Colors.themeForeground
+    // A value a user constraint computes is grey, a shared one indigo, read-only or not, each after its badge (edi
+    // ADR-0116; the owner, 2026-12-08).
+    color: warned ? EaStyle.Colors.red : item && item.fitGroup === 3 ? EaStyle.Colors.themeForegroundMinor : item && item.shared ? AppColors.shared : !enabled || readOnly ? EaStyle.Colors.themeForegroundMinor : item && item.free && canFit ? EaStyle.Colors.green : EaStyle.Colors.themeForeground
+
+    // The badge before a constrained or shared value, just left of the text, in the room leftPadding keeps for it.
+    leftPadding: padding + valueBadge.space
+    ValueBadge {
+        id: valueBadge
+        item: cell.item
+        // Read again whenever the text moves: its first character's box, which positionToRectangle does not track.
+        readonly property rect first: cell.text, cell.width, cell.contentWidth, cell.horizontalAlignment, cell.font.pixelSize, cell.leftPadding, cell.positionToRectangle(0)
+        x: Math.max(0, first.x - space)
+        y: Math.round(first.y + (first.height - height) / 2)
+    }
 
     // The menu opens under the cell, where the tooltips would cover it.
     readonly property bool popupOpen: contextMenu?.visible ?? false
