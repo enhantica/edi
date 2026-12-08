@@ -97,9 +97,12 @@ Python, command line and importers.
 8. **Command line.** No new flag: `edi fit` reads the method from the project (ADR-0007) and saves the extracted rows
    with it.
 9. **Importers and exporters.** FullProf (ADR-0096): a phase with `Jbt=2` imports as Le Bail, with its atoms when it
-   gives any; an `Irf=2` intensity file is not read and is listed as a gap; `Jbt=-2` and `±3` stay refused. Export
-   writes `Jbt=2` and `Irf=0` for a Le Bail structure, with its atoms, which FullProf uses to start its first run,
-   and refuses a Pawley structure, since FullProf has no Pawley mode. A magnetic Le Bail structure is written as
+   gives any. Its `Irf=2` intensity file is listed as an import gap. For a constant-wavelength neutron pattern
+   with `Ilo=0`, `Jbt=3` and `Irf=2` import as a Pawley phase with all intensities held. The importer divides
+   the file's integrated intensities by the listed multiplicity and the Lorentz factor at the starting cell
+   to recover each orbit's squared structure factor. `Jbt=-2` and `Jbt=-3` stay refused.
+   Export writes `Jbt=2` and `Irf=0` for a Le Bail structure, with its atoms, which FullProf uses to start its
+   first run. Pawley export is unsupported. A magnetic Le Bail structure is written as
    `Jbt=2`, `Isy=0` and `Irf=1` in its magnetic cell, under its family space group and without atoms, with its
    reflections in `project<n>_<pattern>.hkl`, the name FullProf reads in the multi-pattern format: FullProf's profile
    matching generates reflections from an ordinary space group, which drops the magnetic reflections that group
