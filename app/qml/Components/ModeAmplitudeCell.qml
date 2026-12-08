@@ -2,7 +2,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 
 import edi.app
 
@@ -43,10 +42,9 @@ Loader {
             uid: cell.uid
             fittable: false
             shortName: cell.shortName
-            derivedName: cell.shortName === "" ? qsTr("total amplitude") : Session.label(cell.uid)
+            derivedName: Session.label(cell.uid)
             derivedUnits: cell.units
             columnAlignment: cell.columnAlignment
-            ToolTip.text: cell.shortName === "" ? qsTr("The root of the sum of the squared amplitudes of this irrep's modes") : ""
         }
     }
 }

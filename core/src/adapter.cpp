@@ -2693,32 +2693,51 @@ bool follow_mode_amplitudes(Structure& s) {
     return changed || before != s.magnetic->kept_iso;
 }
 
-namespace {
-// ISODISTORT's mode label, `Pm-3m[1/2,0,1/2]M5+(a)[O1:d]d1(a)` or `Pm-3m[0,0,0]GM3+(a,0)strain(a)`: the parent, the k
-// point in brackets, the irrep, its direction in parentheses, the site in brackets (none for strain), the short name.
-// A label of another shape keeps the whole label as its short name.
-template <class Row>
-void split_mode_label(Row& row) {
-    row.short_name = row.label;
-    const std::size_t k_end = row.label.find(']');
-    const std::size_t open = k_end == std::string::npos ? k_end : row.label.find('(', k_end);
-    if (open == std::string::npos) return;
+ModeLabelParts split_mode_label(std::string_view label) {
+    ModeLabelParts parts;
+    parts.mode = label;
+    const auto k_start = label.find('[');
+    const auto k_end = label.find(']');
+    if (k_start == std::string_view::npos || k_end == std::string_view::npos || k_end < k_start) return parts;
+    const auto open = label.find('(', k_end);
+    if (open == std::string_view::npos || open == k_end + 1) return parts;
     std::size_t close = open;
-    for (int depth = 0; close < row.label.size(); ++close) {
-        depth += row.label[close] == '(' ? 1 : row.label[close] == ')' ? -1 : 0;
+    for (int depth = 0; close < label.size(); ++close) {
+        depth += label[close] == '(' ? 1 : label[close] == ')' ? -1 : 0;
         if (depth == 0) break;
     }
-    if (close >= row.label.size()) return;
+    if (close == label.size()) return parts;
     std::size_t rest = close + 1;
-    if (rest < row.label.size() && row.label[rest] == '[') {
-        const std::size_t site_end = row.label.find(']', rest);
-        if (site_end == std::string::npos) return;
+    if (rest < label.size() && label[rest] == '[') {
+        const auto site_end = label.find(']', rest);
+        if (site_end == std::string_view::npos || site_end + 1 == label.size()) return parts;
+        const auto site = label.substr(rest + 1, site_end - rest - 1);
+        const auto colon = site.find(':');
+        parts.site = site.substr(0, colon);
+        if (colon != std::string_view::npos) {
+            const auto details = site.substr(colon + 1);
+            parts.wyckoff = details.substr(0, details.find(':'));
+        }
         rest = site_end + 1;
     }
-    if (rest >= row.label.size()) return;
-    row.irrep = row.label.substr(k_end + 1, open - k_end - 1);
-    row.direction = row.label.substr(open, close - open + 1);
-    row.short_name = row.label.substr(rest);
+    if (rest == label.size()) return parts;
+    parts.parent = label.substr(0, k_start);
+    parts.k = label.substr(k_start + 1, k_end - k_start - 1);
+    parts.irrep = label.substr(k_end + 1, open - k_end - 1);
+    parts.direction = label.substr(open, close - open + 1);
+    parts.mode = label.substr(rest);
+    return parts;
+}
+
+namespace {
+template <class Row>
+void read_mode_label(Row& row) {
+    ModeLabelParts parts = split_mode_label(row.label);
+    if (!parts.irrep.empty()) {
+        row.irrep = std::move(parts.irrep);
+        row.direction = std::move(parts.direction);
+    }
+    row.short_name = std::move(parts.mode);
 }
 }  // namespace
 
@@ -2736,7 +2755,7 @@ std::vector<DistortionModeRow> distortion_mode_rows(const Structure& s) {
             row.number = std::to_string(p + 1);
             row.id = type + "." + row.number;
             row.label = p < labels.size() ? labels[p].second.label : std::string();
-            split_mode_label(row);
+            read_mode_label(row);
             for (std::size_t t = 0; t < family.targets.size() && t < family.columns[p].size(); ++t) {
                 const std::string& site = family.targets[t].first;
                 if (site.empty() || std::abs(family.columns[p][t]) < 1e-12) continue;
@@ -13231,7 +13250,7 @@ std::vector<MagneticModeLabel> magnetic_mode_labels(const Structure& structure) 
             MagneticModeLabel row;
             row.number = crysta::kept_token_value(cells.at(id_column)).value;
             row.label = crysta::kept_token_value(cells.at(label_column)).value;
-            split_mode_label(row);
+            read_mode_label(row);
             out.push_back(std::move(row));
         }
         break;
@@ -13253,7 +13272,7 @@ std::vector<SymmetryModeRow> symmetry_modes(const Structure& structure) {
         label.label = mode.name;
         label.irrep = mode.irrep;
         label.direction = mode.direction;
-        split_mode_label(label);
+        read_mode_label(label);
         out.push_back({mode.name, std::move(label.irrep), std::move(label.direction), k,
                        mode.orbit, mode.primary, mode.amplitude_as, mode.amplitude_ap,
                        mode.uncertainty_as, mode.norm, std::move(label.short_name)});

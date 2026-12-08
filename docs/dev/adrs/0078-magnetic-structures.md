@@ -147,12 +147,12 @@ without computing any of them itself.
   so a refusal there greys the irrep lines and disables the filter, the reason on their tooltips. The dialog shows
   labels with Greek letters and superscript signs and keeps ISODISTORT's ASCII spelling (`mGM1+`) in files and
   comparisons; a label with `~` is crysta's own numbering, not yet aligned with ISODISTORT.
-- **Symmetry modes.** A structure with an admitted magnetic mode family shows **Symmetry modes** on Main.
-  Each irrep row shows the order-parameter direction and the total amplitude. Its mode rows show the short
-  name, type, site, amplitude As and its s.u. The tooltip carries the full ISODISTORT name. Editing or fitting
-  an amplitude moves the moments through the basis, and the 3D view follows them. A structure built from the
-  magnetic dialog carries crysta's canonical basis. An imported ISODISTORT file keeps its own when crysta accepts it.
-  Structure and Analysis both take the irrep, direction and short name from the mode label in that basis.
+- **Mode tables.** Each row represents one mode from the CIF loop. The label supplies the irrep and
+  its order-parameter direction, the short mode name, k, and, for site modes, Site and WP. The family
+  group names the type and shows the parent group once. The Irrep cell's tooltip shows the total
+  amplitude for its irrep, direction and k. Editing or fitting a magnetic amplitude moves the
+  moments through the basis, and the 3D view follows them. The magnetic dialog uses crysta's
+  canonical basis. An imported ISODISTORT file keeps its own basis when crysta accepts it.
 - **Partial magnetic mode selections.** Edi loads and saves `_edi_k_selection.admits` and the `_irrep` rows with
   the magnetic structure. Crysta uses those declarations to classify the family and adapt mixed columns
   (Crysta ADR-0143). Edi publishes the resulting amplitude parameters by mode ID. Held columns stay in the saved
@@ -162,8 +162,8 @@ without computing any of them itself.
   the parameters driven by its amplitudes are greyed as derived values. Other families keep their usual controls.
   The basis stays in the structure's `_iso_` text and each mode's amplitude is a parameter row (`iso_<type>mode`, by
   mode number). Structure and Analysis use the same parameter and popup, so both show and edit its Free state.
-  In Analysis, repeated short names within an irrep and direction include the site qualifier from the ISODISTORT
-  label. The full label distinguishes modes when they also share a site qualifier.
+  Analysis names each amplitude as Irrep · Site · Mode, omitting Site for strain.
+  When those parts repeat, the structure, family and mode number distinguish the names.
   Every calculation, fit and save takes the values the amplitudes give. The structure's coordinates,
   occupancies and cell follow them after an
   edit in the mode group and after a fit, with the family text rewritten to match, so the two never disagree when

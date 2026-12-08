@@ -360,7 +360,7 @@ class PropagationVectorListModel : public RowTableModel {
     QString refusal_;
 };
 
-// Magnetic modes grouped by irrep and direction, with the total above its amplitude parameters (ADR-0078).
+// One row per magnetic mode in the file (ADR-0078).
 class SymmetryModeListModel : public RowTableModel {
     Q_OBJECT
     QML_ELEMENT
@@ -372,7 +372,7 @@ class SymmetryModeListModel : public RowTableModel {
     SymmetryModeListModel(edi::Structure& structure, ParameterRegistry& registry, QObject* parent);
     void sync();
     QString refusal() const { return refusal_; }
-    int modeCount() const { return static_cast<int>(modes_.size()); }
+    int modeCount() const { return count(); }
 
    signals:
     void refusalChanged();
@@ -381,7 +381,6 @@ class SymmetryModeListModel : public RowTableModel {
    private:
     edi::Structure& structure_;
     ParameterRegistry& registry_;
-    std::vector<edi::SymmetryModeRow> modes_;
     QString refusal_;
 };
 

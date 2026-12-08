@@ -14,6 +14,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -171,6 +172,12 @@ void sync_mode_amplitudes(Structure& structure);
 // The moments, coordinates, occupancies and cell set to what the amplitudes give, and the family text rewritten to
 // match, so the structure shows what a calculation uses. Returns whether anything changed.
 bool follow_mode_amplitudes(Structure& structure);
+// The fields in an ISODISTORT label. An unrecognised label stays whole in mode.
+struct ModeLabelParts {
+    std::string parent, k, irrep, direction, site, wyckoff, mode;
+};
+ModeLabelParts split_mode_label(std::string_view label);
+
 // One mode of a Mode-based structure, in mode order: its row id, type, number and ISODISTORT label, the label's
 // parts (the irrep, its order-parameter direction, the short name after the site), the sites it moves (empty for
 // strain) and its amplitude parameter.
