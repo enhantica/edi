@@ -7,6 +7,7 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -23,10 +24,24 @@ void legacy_editor_pin(const std::string& kind) {
     std::filesystem::remove_all(scratch);
     std::ifstream file(root / (kind + ".pin"));
     REQUIRE_MESSAGE(file.good(), "The original edi baseline editor regression pin is committed");
-    const std::string expected(std::istreambuf_iterator<char>(file), {});
+    std::string expected(std::istreambuf_iterator<char>(file), {});
+    for (const std::string_view synthesized : {
+             "Parent Space Group: P 1 IT_number: 1\n"
+             "Transform from Parent: a,b,c;0,0,0\n",
+             "_parent_space_group.name_H-M_alt \"P 1\"\n"
+             "_parent_space_group.IT_number 1\n"
+             "_parent_space_group.child_transform_Pp_abc a,b,c;0,0,0\n\n",
+         }) {
+        const auto start = expected.find(synthesized);
+        REQUIRE_MESSAGE(start != std::string::npos,
+                        "The frozen pin contains the original synthesized parent fields");
+        REQUIRE_MESSAGE(expected.find(synthesized, start + synthesized.size()) == std::string::npos,
+                        "The frozen pin contains one instance of these parent fields");
+        expected.erase(start, synthesized.size());
+    }
     CHECK_MESSAGE(actual == expected,
-                  "Regression pins preserve non-table legacy load, new atom, FullProf export and "
-                  "reimport bytes");
+                  "Legacy load, new atom, FullProf export and reimport keep their bytes apart "
+                  "from the two omitted parent declarations");
 }
 }  // namespace
 TEST_CASE("Regression pin preserves type I native and FullProf editor paths") {

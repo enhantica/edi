@@ -78,6 +78,8 @@ phase
 0 0 1 1 0 0 0
 P1 <--Magnetic Space Group Symbol
 Transform to standard: a,b,c;0,0,0
+Parent Space Group: P 1 IT_number: 1
+Transform from Parent: a,b,c;0,0,0
 2 1 0 0
 1 x,y,z,+1
 2 -x+1/2,-y,-z,-1
@@ -102,6 +104,10 @@ _space_group_magn_transforms.id
 _space_group_magn_transforms.Pp_abc
 _space_group_magn_transforms.source
 1 a,b,c;0,0,0 BNS
+
+_parent_space_group.name_H-M_alt "P 1"
+_parent_space_group.IT_number 1
+_parent_space_group.child_transform_Pp_abc a,b,c;0,0,0
 
 _cell.length_a 4
 _cell.length_b 5
