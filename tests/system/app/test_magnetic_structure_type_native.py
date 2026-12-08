@@ -29,6 +29,8 @@ CASES = [
     'p_each_family_set_and_clear_has_one_undo',
     'q_invalid_family_selection_preserves_the_previous_edit',
     'r_no_modes_refuses_a_mixed_list_atomically',
+    's_created_general_site_is_its_own_reference',
+    't_structure_text_admits_saved_family_metadata',
 ]
 NATIVE_FILE = 'tst_magnetic_structure_type.qml'
 NATIVE_SELECTORS = {

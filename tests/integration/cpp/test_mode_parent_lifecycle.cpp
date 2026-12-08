@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cctype>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -432,7 +433,7 @@ auto moment_components(const edi::Structure& structure) {
 
 }  // namespace
 
-TEST_CASE("WISH refuses a parent-record basis outside its placement bound atomically") {
+TEST_CASE("WISH reactivates all distortion families from its authored reference after reopen") {
     const Scratch scratch;
     const auto input = fixtures / "symmetry_mode_fitting/wish";
     auto project = edi::import_project((input / "source/Ho2BaCuO5_1p5K_modes.pcr").string());
@@ -475,46 +476,56 @@ TEST_CASE("WISH refuses a parent-record basis outside its placement bound atomic
         project.aliases.push_back(std::move(alias));
     }
     const auto wish_with_fit = edi::capture_structure_edit(project);
-    select_family(child, "displacive", false);
-    REQUIRE_MESSAGE(count_family(child, "displacive") == 0,
-                    "The cleared FullProf position family has no amplitude rows");
-    for (const auto* token : {"displ", "occ", "strain"}) {
-        CAPTURE(token);
-        check_refusal(child, {token}, "fixed position in its parent space group");
-        CHECK_MESSAGE(magnetic_amplitudes(child) == fitted,
-                      "A failed list leaves the magnetic basis and fit state intact after staged removal");
+    const auto fitted_geometry = geometry(child);
+    set_families(child, {"mag"});
+    CHECK_MESSAGE(magnetic_amplitudes(child) == fitted,
+                  "Clearing all nuclear families keeps the fitted magnetic amplitudes and flags");
+    for (const auto* family : families) {
+        CAPTURE(family);
+        CHECK_MESSAGE(count_family(child, family) == 0,
+                      "The complete list clears every nuclear family before saving");
     }
-    edi::Edit::restore_structures(project, wish_with_fit)();
-    auto& restored_wish = named_structure(project, "Ho2BaCuO5");
-    CHECK_MESSAGE(count_family(restored_wish, "displacive") == 54,
-                  "Edit Undo restores the independently imported FullProf positional basis");
-    project.calculate();
-    const auto restored_moments = moment_components(restored_wish);
-    REQUIRE_MESSAGE(restored_moments.size() == moments.size(),
-                    "Restoring nuclear mode families preserves the WISH moment sites");
-    for (const auto& [id, components] : moments) {
-        REQUIRE_MESSAGE(restored_moments.contains(id), "The same magnetic site is still present");
-        for (std::size_t axis = 0; axis < components.size(); ++axis) {
-            CAPTURE(id);
-            CAPTURE(axis);
-            CHECK_MESSAGE(std::abs(components[axis] - restored_moments.at(id)[axis]) < 1e-8,
-                          "The recalculated WISH moment component stays at its fitted value");
-        }
-    }
-    const auto output = scratch.root / "wish";
+    const auto output = scratch.root / "wish-cleared";
     edi::save_project(project, output.string());
     auto reopened = edi::load_project(output.string());
     auto& saved = named_structure(reopened, "Ho2BaCuO5");
-    CHECK_MESSAGE(count_family(saved, "displacive") == 54,
-                  "The restored FullProf displacement basis survives reopen");
-    CHECK_MESSAGE(starts(amplitude(saved, "magnetic.2")) == magnetic_start,
-                  "The WISH magnetic fit history survives reopen with all restored families");
+    REQUIRE_MESSAGE(starts(amplitude(saved, "magnetic.2")) == magnetic_start,
+                    "The real magnetic fit history survives the cleared structure's save and reopen");
+    const auto reopened_magnetic = magnetic_amplitudes(saved);
+    const auto reopened_geometry = geometry(saved);
+    // The full orthogonal Cartesian, occupancy and monoclinic-cell dimensions
+    // of the captured 18-site child are 54, 18 and 4 respectively.
+    constexpr std::array<std::size_t, 3> sizes{54, 18, 4};
+    for (std::size_t i = 0; i < families.size(); ++i) {
+        CAPTURE(families[i]);
+        REQUIRE_NOTHROW_MESSAGE(select_family(saved, families[i], true),
+                                "The reopened WISH structure reactivates this family from its authored reference");
+        CHECK_MESSAGE(count_family(saved, families[i]) == sizes[i],
+                      "The reactivated family spans the independently counted physical directions");
+        CHECK_MESSAGE(magnetic_amplitudes(saved) == reopened_magnetic,
+                      "Reactivating one nuclear family preserves magnetic values, flags, s.u. and fit starts");
+        check_geometry(saved, reopened_geometry);
+    }
+    reopened.calculate();
+    const auto restored_moments = moment_components(saved);
+    REQUIRE_MESSAGE(restored_moments.size() == moments.size(),
+                    "Reactivation preserves the independently identified WISH moment sites");
+    for (const auto& [id, components] : moments) {
+        CAPTURE(id);
+        REQUIRE_MESSAGE(restored_moments.contains(id), "The original magnetic site survives reactivation");
+        for (std::size_t axis = 0; axis < components.size(); ++axis) {
+            CAPTURE(axis);
+            CHECK_MESSAGE(std::abs(components[axis] - restored_moments.at(id)[axis]) < 2 * print_half_step,
+                          "The fitted moment component survives the WISH file precision and all three reactivations");
+        }
+    }
     CHECK_MESSAGE(!edi::undo_fit(reopened).was_no_op, "Fit Undo uses the surviving magnetic start");
     CHECK_MESSAGE(std::abs(amplitude(saved, "magnetic.2").value.get() - *magnetic_start.first) <
                       1e-8, "Fit Undo restores the original magnetic amplitude");
 
     edi::Edit::restore_structures(project, wish_with_fit)();
     auto& mixed = named_structure(project, "Ho2BaCuO5");
+    check_geometry(mixed, fitted_geometry);
     const auto positions = geometry(mixed);
     const auto before_kind = state(mixed);
     REQUIRE_MESSAGE((count_family(mixed, "magnetic") == 18 && count_family(mixed, "displacive") > 0),
@@ -1177,4 +1188,150 @@ TEST_CASE("The saved family key and external ISO loops select the same families"
                   "A reduced external loop activates only its ten independent columns");
     CHECK_MESSAGE(count_family(legacy.structure(), "rotational") == 0,
                   "Held rotations remain outside the list's fittable families");
+}
+
+namespace {
+
+std::vector<std::string> active_tokens(const edi::Structure& structure) {
+    auto tokens = structure.mode_families;
+    std::ranges::sort(tokens);
+    return tokens;
+}
+
+void check_selection(const edi::Structure& structure, const std::vector<std::string>& expected) {
+    CHECK_MESSAGE(active_tokens(structure) == expected, "The active list follows the file selection exactly");
+    for (const std::string_view family : {"displacive", "occupancy", "strain", "magnetic"}) {
+        CAPTURE(family);
+        const auto token = mode_token(family);
+        const bool selected = std::ranges::find(expected, token) != expected.end();
+        CHECK_MESSAGE((count_family(structure, std::string(family)) != 0) == selected,
+                      "Only the selected families own fittable amplitude rows");
+    }
+}
+
+}  // namespace
+
+TEST_CASE("Explicit family metadata overrides legacy loops through native Edi and raw CIF entry points") {
+    const auto captured = read(fixtures / "symmetry_mode_fitting/cosio-isodistort-child.cif");
+    const std::array<std::pair<std::string, std::vector<std::string>>, 6> choices{{
+        {"", {"displ", "occ", "strain"}},
+        {"''", {}},
+        {".", {}},
+        {"'displ occ strain'", {"displ", "occ", "strain"}},
+        {"'occ strain'", {"occ", "strain"}},
+        {"occ", {"occ"}},
+    }};
+    for (std::size_t n = 0; n < choices.size(); ++n) {
+        const auto& [spelling, expected] = choices[n];
+        const auto scenario = spelling.empty() ? std::string("absent") : spelling;
+        SUBCASE(scenario.c_str()) {
+            const Scratch scratch;
+            CAPTURE(spelling);
+            const std::string key = spelling.empty() ? "" : "\n_edi_structure.mode_families " + spelling + "\n";
+            auto project = measured_child(scratch, "cosio-isodistort-child.cif", "isodistort-output", key);
+            check_selection(project.structure(), expected);
+            const auto output = scratch.root / "selection";
+            edi::save_project(project, output.string());
+            auto reopened = edi::load_project(output.string());
+            check_selection(reopened.structure(), expected);
+
+            const auto raw = scratch.root / "input.cif";
+            std::ofstream(raw) << captured << key;
+            auto raw_structure = edi::load_structure_file(raw.string());
+            check_selection(raw_structure, expected);
+
+            auto legacy = measured_child(scratch);
+            auto structure_text = edi::block_edi_text(legacy, edi::BlockKind::STRUCTURE, "isodistort-output");
+            const auto declared = structure_text.find("_edi_structure.mode_families");
+            REQUIRE_MESSAGE(declared != std::string::npos, "A saved legacy import writes its inferred family selection");
+            structure_text.erase(declared, structure_text.find('\n', declared) - declared + 1);
+            auto applied = edi::project_with_file_text(
+                legacy, "structures/isodistort-output.edi", structure_text + key);
+            edi::Edit::replace_project(legacy, std::move(applied))();
+            check_selection(legacy.structure(), expected);
+        }
+    }
+    const Scratch scratch;
+    auto no_basis = parent_record_project(scratch, "\n_edi_structure.mode_families occ\n");
+    check_selection(no_basis.structure(), {"occ"});
+    const auto output = scratch.root / "basis-generated";
+    edi::save_project(no_basis, output.string());
+    auto reopened = edi::load_project(output.string());
+    check_selection(reopened.structure(), {"occ"});
+}
+
+TEST_CASE("Mixed-case structure mode metadata survives raw CIF without an unread warning") {
+    for (const auto* tag : {"_edi_structure.mode_families", "_EdI_Structure.Mode_Families"}) {
+        CAPTURE(tag);
+        const Scratch scratch;
+        const auto path = scratch.root / "raw.cif";
+        std::ofstream(path)
+            << read(fixtures / "symmetry_mode_fitting/parent-record.cif")
+            << "\n" << tag << " occ\n";
+        std::vector<std::string> warnings;
+        auto structure = edi::load_structure_file(path.string(), [&](const std::string& message) {
+            auto folded = message;
+            std::ranges::transform(folded, folded.begin(), [](unsigned char ch) {
+                return static_cast<char>(std::tolower(ch));
+            });
+            if (folded.find("mode_families") != std::string::npos) warnings.push_back(message);
+        });
+        check_selection(structure, {"occ"});
+        CHECK_MESSAGE(warnings.empty(), "The recognized mixed-case structure key produces no unread-item warning");
+    }
+}
+
+TEST_CASE("Raw authored CoSiO uses its own general positions without a separate parent record") {
+    const Scratch scratch;
+    auto captured = read(fixtures / "symmetry_mode_fitting/cosio-isodistort-child.cif");
+    const auto modes = captured.find("_iso_displacivemode_number");
+    REQUIRE_MESSAGE(modes != std::string::npos, "The published child separates its coordinates from the ISO loops");
+    captured.erase(modes);
+    const auto input = scratch.root / "authored.cif";
+    std::ofstream(input) << captured;
+    auto authored = edi::load_structure_file(input.string());
+    REQUIRE_MESSAGE(authored.magnetic->parent.empty(),
+                    "The atom-based raw structure has its own frame and no separate parent record");
+
+    auto project = measured_child(scratch);
+    project.structures.clear();
+    project.structures.push_back(std::move(authored));
+    auto& child = project.structure();
+    const auto original = geometry(child);
+    const std::vector<std::string> tokens{"displ", "occ", "strain"};
+    REQUIRE_NOTHROW_MESSAGE(set_families(child, tokens),
+                            "General authored positions are their own identity-frame reference");
+    check_selection(child, tokens);
+    for (const auto& row : child.mode_amplitudes) {
+        CAPTURE(row->id.value());
+        CHECK_MESSAGE(std::abs(row->value.value.get()) < 1e-10,
+                      "The first decomposition about the authored structure starts at zero");
+    }
+    check_geometry(child, original);
+    auto& occupancy = amplitude(child, "occupancy.4");
+    occupancy.value = -0.02;
+    project.calculate();
+    const auto physical = geometry(child);
+    CHECK_MESSAGE(original != physical, "The selected occupancy amplitude can change its authored site");
+    set_families(child, {});
+    check_geometry(child, physical);
+    const auto output = scratch.root / "authored-cleared";
+    edi::save_project(project, output.string());
+    auto reopened = edi::load_project(output.string());
+    auto& saved = reopened.structure();
+    const auto at_reopen = geometry(saved);
+    check_selection(saved, {});
+    for (const auto* family : families) select_family(saved, family, true);
+    check_selection(saved, tokens);
+    check_geometry(saved, at_reopen);
+
+    // A P1 parent cannot supply the spatial operations of the published Pnma child.
+    auto incompatible = saved;
+    set_families(incompatible, {});
+    incompatible.magnetic.modify([](edi::MagneticDescription& description) {
+        description.parent.name_h_m_alt = "P 1";
+        description.parent.it_number = "1";
+        description.parent.child_transform_pp_abc = "a,b,c;0,0,0";
+    });
+    check_refusal(incompatible, {"occ"}, "not an operation of the parent");
 }

@@ -485,6 +485,9 @@ TestCase {
         checkFamilyTables([]);
         checkHeldRotationTable(false);
         saveHeldRotations();
+        applyFamilies(["displ", "occ", "strain"]);
+        checkHeldRotationTable(true);
+        saveHeldRotations();
     }
 
     function test_o_parent_record_converts_all_families() {
@@ -550,5 +553,55 @@ TestCase {
         Session.project.undo();
         checkFamilyTables([]);
         compare(modeState(), atom, "One Undo of the prior selection confirms the refused list wrote no history");
+    }
+
+    function test_s_created_general_site_is_its_own_reference() {
+        openInput("crystal");
+        Ui.click(test, Probe, app, "structures.create");
+        const created = Session.project.currentStructure;
+        created.atomSites.append();
+        const sites = Probe.rows(created.atomSites);
+        verify(sites.length > 0, "The created crystal has an authored atom site");
+        sites[0].fractX.value = .173;
+        sites[0].fractY.value = .311;
+        sites[0].fractZ.value = .427;
+        compare(sites[0].fractX.value, .173, "Create accepts a general-position coordinate");
+        const phase = created.name;
+        const tokens = ["displ", "occ", "strain"];
+        applyFamilies(tokens);
+        applyFamilies([]);
+        const saved = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "created-reference");
+        verify(Session.saveAs(saved), "The authored structure saves after clearing its families");
+        Session.closeProject();
+        openProject(saved);
+        selectStructure(phase);
+        checkFamilyTables([]);
+        applyFamilies(tokens);
+        const site = Probe.rows(Session.project.currentStructure.atomSites)[0];
+        fuzzyCompare(site.fractX.value, .173, 1e-8, "Reactivation preserves the authored general position");
+    }
+
+    function test_t_structure_text_admits_saved_family_metadata() {
+        openInput("mixed");
+        selectStructure(mixedChild);
+        const structure = Session.project.currentStructure;
+        const item = /^(_edi_structure\.mode_families)[ \t]+.*$/mi;
+        let edited = structure.text.text;
+        verify(item.test(edited), "The real structure Text view publishes the saved family key");
+        edited = edited.replace(item, "$1 occ");
+        compare(Session.project.applyText(structure.text.file, edited), "", "Production Text Apply accepts the explicit family item alongside the retained ISO loops");
+        checkFamilyTables(["occ"]);
+
+        const retained = Session.project.currentStructure;
+        const before = retained.cell.lengthA.value;
+        const record = /^(_cell\.length_a)[ \t]+.*$/mi;
+        edited = retained.text.text;
+        verify(record.test(edited) && item.test(edited), "A normal structure Text edit retains its mode metadata");
+        edited = edited.replace(record, "$1 " + (before + .02));
+        compare(Session.project.applyText(retained.text.file, edited), "", "Production Text Apply admits a scientific structure edit with its mode key present");
+        fuzzyCompare(Session.project.currentStructure.cell.lengthA.value, before + .02, 1e-8, "Text Apply installs the independent length change");
+        checkFamilyTables(["occ"]);
+        const unexpected = Session.project.currentStructure.text.text + "\n_unknown_category.value 17\n";
+        verify(Session.project.applyText(retained.text.file, unexpected) !== "", "Admitting the family item leaves ordinary unknown-category refusal in force");
     }
 }
