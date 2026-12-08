@@ -375,7 +375,14 @@ PreparedData prepare_linked_data(Project& project, const CollectionReader& files
         std::optional<std::string> path;
         if (!name.empty() && admitted_name(name)) path = cached_file(experiment.data_digest, name, experiment.data_digest);
         if (!path && !web) path = adopt_legacy(experiment.data_digest, admitted_name(name) ? name : std::string());
-        if (!path && held && !series) continue;
+        if (!path && held && !series) {
+            // The copy it was read from failed its check and was deleted: the data in memory was checked when it was
+            // read, so it is kept, and the user hears why the copy has gone.
+            if (held_before && admitted_name(name))
+                prepared.warnings.push_back("experiment '" + experiment.name + "': " + std::string(kDamaged) +
+                                            "it was deleted; the experiment keeps the data it already holds");
+            continue;
+        }
         // A series with a block table is read by range from its web address, or from its collection file's.
         std::string range_url;
         if (!path && series && ranges && !experiment.data_blocks_digest.empty()) {

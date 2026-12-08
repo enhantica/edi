@@ -2941,6 +2941,7 @@ QString ProjectViewModel::applyPreparedData(const std::vector<std::pair<const ed
     served_series_ = prepared.served ? prepared.series_file : std::string();
     // Held while this project is open, so cache upkeep and Clear in Preferences keep what it reads from.
     holdCacheEntries();
+    for (const std::string& warning : prepared.warnings) emit message(QString::fromStdString(warning));
     for (edi::Project* held : {&target, project_.get()}) {
         held->linked_series_file = prepared.series_file;
         held->linked_series_serving = prepared.series_serving;

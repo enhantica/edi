@@ -2881,8 +2881,11 @@ NB_MODULE(_edi, m) {
         }
         // A series read in blocks stays served for this project until its next fill or until the project goes (the
         // project holds the serving), so the fit that follows reads its points and a closed project serves nothing.
-        project.linked_series_hold =
-            edi::online::fill_linked_data(project, sources, python_transport(transport), range_transport).serving;
+        edi::online::PreparedData prepared =
+            edi::online::fill_linked_data(project, sources, python_transport(transport), range_transport);
+        project.linked_series_hold = std::move(prepared.serving);
+        for (const std::string& warning : prepared.warnings)
+            nb::module_::import_("warnings").attr("warn")(warning, nb::module_::import_("builtins").attr("UserWarning"));
     }, "project"_a, "sources"_a, "transport"_a, "ranges"_a = nb::none());
     m.def("_sha256_hex", [](const nb::bytes& bytes) { return edi::online::sha256_hex(std::string_view(bytes.c_str(), bytes.size())); },
           "bytes"_a);

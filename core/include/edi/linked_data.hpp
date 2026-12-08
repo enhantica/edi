@@ -61,6 +61,9 @@ struct PreparedData {
     bool served = false;
     std::shared_ptr<const void> serving;  // keeps a series read in blocks served; hold it while reading its points
     std::uint64_t series_serving = 0;      // that registration's id (nexus::serving_id), also kept in the project
+    // What the user should hear though nothing failed: a damaged cache copy deleted while the experiment kept the
+    // data it already held.
+    std::vector<std::string> warnings;
 };
 
 /// The one way linked data reaches a fit, a view, a load or a copy (ADR-0130), whatever the interface: every call
