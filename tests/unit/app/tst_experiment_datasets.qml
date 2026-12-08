@@ -91,6 +91,20 @@ TestCase {
         return row;
     }
 
+    function unfittedMark(row, name) {
+        const cell = exposed(row, name);
+        const items = Render.descendants(cell);
+        verify(items.some(item => item instanceof Rectangle && item.visible && item.width > 0 &&
+            item.width === item.height && item.radius === item.width / 2 &&
+            item.border.width > 0 && item.color.a === 0),
+            "An unfitted row shows a hollow circle in the Fitted column: " + name);
+        verify(items.every(item => !(item instanceof T.AbstractButton) &&
+            (!(item instanceof MouseArea) || item.acceptedButtons === Qt.NoButton) &&
+            Array.from(item.data || []).every(handler => !(handler instanceof TapHandler) || !handler.enabled)),
+            "The Fitted mark does not accept clicks: " + name);
+        return cell;
+    }
+
     function caption(text) {
         return text.replace(/\s*[…▾]+\s*$/u, "").trim();
     }
@@ -130,19 +144,18 @@ TestCase {
     function test_experiment_table(data) {
         const page = open(data.source, "experiment");
         const table = exposed(page, "experiments.list");
-        compare(headers(table), ["Fit", "Name", "Type", "Datasets", "Resolution"], "Experiment headers are separate and follow the approved column order");
+        compare(headers(table), ["Fitted", "Name", "Type", "Datasets", "Resolution"], "Experiment headers are separate and follow the approved column order");
         compare(table.count, data.rows, "There is one Experiments row per measurement setup");
         for (let index = 0; index < data.rows; ++index) {
             const row = rowAt(table, index);
             const rendered = Render.texts(row);
             const number = rendered.find(item => item.text === String(index + 1));
             verify(number, "Each Experiment row starts with its number");
-            const fit = Render.descendants(row).find(item => item instanceof T.CheckBox && item.visible);
-            verify(fit, "Each Experiment row exposes a real Fit checkbox");
+            const fit = unfittedMark(row, "experiments.fit." + index);
             const count = chips(row).find(item => item.label === data.counts[index]);
             verify(count, "Each setup displays its own dataset count chip");
             const positions = [number, exposed(row, "experiments.color." + index), fit, exposed(row, "experiments.name." + index), exposed(row, "experiments.type." + index), count, exposed(row, "experiments.remove." + index)].map(item => item.mapToItem(row, 0, 0).x);
-            verify(positions.every((x, i) => i === 0 || x > positions[i - 1]), "The rendered row keeps number, colour, Fit, Name, Type, Datasets and remove in column order");
+            verify(positions.every((x, i) => i === 0 || x > positions[i - 1]), "The rendered row keeps number, colour, Fitted, Name, Type, Datasets and remove in column order");
         }
         compare(exposed(page, "experiments.load").text, "Load experiment", "The experiment group names what it loads");
         if (data.tag === "single") {
@@ -177,12 +190,12 @@ TestCase {
     function assertDatasetGroup(page, names, count) {
         const group = datasetGroup(page);
         const table = datasetTable(group);
-        compare(headers(table).slice(0, 3), ["Fit", "Name", "Data file"], "Dataset headers cover fit, name and a file menu in that order");
+        compare(headers(table).slice(0, 3), ["Fitted", "Name", "Data file"], "Dataset headers cover Fitted, Name and Data file in that order");
         compare(table.count, count, "The Datasets table is scoped to the current experiment");
         names.forEach((name, index) => {
             const row = rowAt(table, index);
             verify(Render.texts(row).some(item => item.text === name), "The dataset retains its own authored name: " + name);
-            verify(Render.descendants(row).some(item => item instanceof T.CheckBox && item.visible), "Each dataset has its own real Fit checkbox");
+            unfittedMark(row, "datasets.fit." + index);
             verify(caret(row) !== undefined, "Each dataset file exposes the dropdown caret");
         });
         const tableItems = new Set(Render.descendants(table));
@@ -257,6 +270,17 @@ TestCase {
     })
     readonly property color experimentTypeInk: "#0168a6"
 
+    function assertChipStyle(chip, ink, isDefault, context) {
+        // The dark chip base is a regression pin for light-text contrast.
+        const base = Style.Colors.isDarkPalette ? "#262626" : "#ffffff";
+        const border = Qt.rgba(ink.r, ink.g, ink.b, 0.35);
+        const fill = isDefault ? Qt.tint(base, Qt.rgba(ink.r, ink.g, ink.b, 0.13)) : base;
+        compare(chip.border.width, 1, "Every chip has a one-pixel border: " + context);
+        compare(chip.border.color, border, "The chip border uses its label colour at 35% opacity: " + context);
+        compare(chip.color, fill, (isDefault ? "A default chip tints its opaque base with 13% label colour: " :
+                                             "An alternate chip keeps its opaque base colour: ") + context);
+    }
+
     function optionTag(root, field, token, optionText, index = -1) {
         const context = field.label + " / " + token;
         const name = field.objectName + (index < 0 ? ".tag" : ".option." + index + ".tag");
@@ -271,10 +295,6 @@ TestCase {
             compare(tag.label, fixedExperimentTags[field.label.replace(/^Neutron Polarisation$/i, "Polarisation")], "A fixed choice uses its approved tag: " + context);
         const tagText = Render.texts(tag).find(item => item.text === tag.label);
         const defaultLabels = ["pd", "neut", "cwl", "Bragg", "1d", "unpol"];
-        if (defaultLabels.includes(tag.label))
-            verify(tag.border.width === 0 && tag.color.a > 0, "A default option uses a tinted chip: " + context);
-        else
-            verify(tag.border.width > 0 && tag.border.color === tagText.color, "An alternate option uses an outline in its tag colour: " + context);
         const tagItems = Render.descendants(tag);
         const caption = Render.texts(index < 0 ? field.contentItem : root).find(item => !tagItems.includes(item) && item.text.replace(/<\/?font\b[^>]*>/g, "") === optionText);
         verify(caption, "The tag is accompanied by separate visible option text: " + context);
@@ -293,6 +313,7 @@ TestCase {
             }
             tryCompare(tagText, "color", disabledInk, 1500, "A disabled selector uses the same disabled colour for its tag label: " + context);
         }
+        assertChipStyle(tag, tagText.color, defaultLabels.includes(tag.label), context);
         return tag;
     }
 
@@ -660,8 +681,6 @@ TestCase {
                 return "name";
             if (item.text === tail)
                 return "tail";
-            if (item.text === name + " · " + tail)
-                return "name tail";
             return "";
         }
         const pieces = Render.texts(line).filter(rendered).map(item => ({
@@ -680,9 +699,8 @@ TestCase {
 
     function assertDropOrder(selector, name, tail, afterDrops) {
         const line = selectorLine(selector);
+        verify(Render.texts(line).every(item => !item.text.includes("·")), "Selector pieces are spaced without separator dots");
         compare(selectorPieces(line, name, tail), "number icon fit name tail", "The full selector repeats the table's number, colour, Fit, name and tail");
-        const dots = Render.texts(line).filter(item => item.text === "·");
-        verify(dots.length > 0 && dots.every(item => item.color === Style.Colors.themeForegroundDisabled), "The selector separates parts using dots in the disabled colour");
         const observed = [];
         const start = Math.ceil(selector.width);
         const step = Math.max(1, Math.floor(Style.Sizes.fontPixelSize / 4));
@@ -758,10 +776,7 @@ TestCase {
         if (light && hue) {
             compare(String(swatch.color), hue, "The label uses its page group's approved light colour: " + chip.label);
             const defaults = ["pd", "neut", "cwl", "Bragg", "crystal", "Rietveld", "none", "fitting", "single", "×1"];
-            if (defaults.includes(chip.label))
-                verify(chip.color.a > 0 && chip.border.width === 0, "The default label is a tint: " + chip.label);
-            else
-                verify(chip.border.width > 0 && chip.border.color === swatch.color, "An alternate label is an outline in the same colour: " + chip.label);
+            assertChipStyle(chip, swatch.color, defaults.includes(chip.label), chip.label);
         }
         const background = overlay(chip.color, rowColor);
         const a = luminance(overlay(swatch.color, background));
