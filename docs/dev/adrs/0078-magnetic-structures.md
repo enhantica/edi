@@ -162,7 +162,9 @@ without computing any of them itself.
   The Structures table's Modes column opens **Symmetry modes**. The popup selects displacive, occupancy, strain
   and magnetic families for that structure. The structure block stores its selection in
   `_edi_structure.mode_families` as a space-separated list in the order `displ occ strain mag`.
-  An absent item or `.` adds no families. Importing an admitted mode basis enables its family.
+  An absent item takes the selection from the admitted mode loops in an older file. A bare dot
+  selects no families. With any explicit list, unselected loops stay in the file and only the
+  selected families supply amplitudes for calculation and fitting.
   Magnetic modes require a magnetic structure. Checking a distortion family uses the authored sites in
   the declared parent frame. With no parent record, the structure's group and identity transform give
   its zone-centre modes. After clearing a family, a later activation uses the sites and cell the user

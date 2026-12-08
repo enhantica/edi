@@ -93,7 +93,7 @@ void check_magnetic_acceptance(const Structure& structure);
 // Checks a read structure's symmetry-mode family once against the file's moments, as crysta's read
 // does, and records the verdict: an accepted family is the mode basis from then on. Returns why a
 // refused family was refused.
-std::optional<std::string> check_mode_family(Structure& structure);
+std::optional<std::string> check_mode_family(Structure& structure, bool infer_families = true);
 
 // The moments as crysta's load completes them (its acceptance rule): each component the site
 // symmetry ties or fixes set from the free ones, and the symmetry form crysta derives; crysta
@@ -167,7 +167,7 @@ bool structure_magnetic(const Structure& structure);
 bool structure_mode_based(const Structure& structure);
 // The amplitude rows made to match the families the structure's `_iso_` text holds: one per mode, a magnetic mode's
 // valued as its moments give it, a displacive, occupancy or strain mode's as the text gives it. A file read calls it.
-void sync_mode_amplitudes(Structure& structure);
+void sync_mode_amplitudes(Structure& structure, bool infer_families = true);
 // The moments, coordinates, occupancies and cell set to what the amplitudes give, and the family text rewritten to
 // match, so the structure shows what a calculation uses. Returns whether anything changed.
 bool follow_mode_amplitudes(Structure& structure);

@@ -1454,8 +1454,6 @@ Structure structure_from_block(const Block& block, const std::string& where) {
             // Tied components as crysta's load sets them; a type IV site with a saved letter is restored
             // from it.
             complete_atom_site_moments(structure, true);
-            // The mode family, checked once against the moments the file gives.
-            (void)check_mode_family(structure);
         } catch (const std::invalid_argument& error) {
             fail_schema(where, "magnetic-refused", error.what());
         }
@@ -1472,14 +1470,17 @@ Structure structure_from_block(const Block& block, const std::string& where) {
     }
     // A displacive, occupancy or strain family in the `_iso_` text gives the structure its amplitude rows.
     try {
-        sync_mode_amplitudes(structure);
-        if (const auto* selection = block.find(kModeFamiliesKey); selection != nullptr &&
-            !(*selection == "." && block.bare_markers.contains(kModeFamiliesKey))) {
-            std::istringstream input(*selection);
+        if (const auto* selection = block.find(kModeFamiliesKey)) {
             std::vector<std::string> listed;
-            for (std::string token; input >> token;) listed.push_back(std::move(token));
-            if (listed.empty()) throw std::invalid_argument("give one or more mode families, or use .");
+            if (!(*selection == "." && block.bare_markers.contains(kModeFamiliesKey))) {
+                std::istringstream input(*selection);
+                for (std::string token; input >> token;) listed.push_back(std::move(token));
+                if (listed.empty()) throw std::invalid_argument("give one or more mode families, or use .");
+            }
             detail::restore_mode_families(structure, std::move(listed));
+        } else {
+            if (structure_magnetic(structure)) (void)check_mode_family(structure);
+            sync_mode_amplitudes(structure);
         }
     } catch (const std::invalid_argument& error) {
         fail_schema(where, "mode-family-refused", std::string(kModeFamiliesKey) + ": " + error.what());
@@ -3231,6 +3232,9 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
 // files and the Python factories all parse through this one boundary, so an experiment naming more than one source
 // for its data is refused whichever way it arrives (crysta's linked-data ADR).
 BraggPdExperiment experiment_from_block(const Block& block, const std::string& where, bool embedded_only = false) {
+    if (block.find(kModeFamiliesKey) || block.loop_with(kModeFamiliesKey)) {
+        fail_schema(where, "structure-metadata-in-experiment", std::string(kModeFamiliesKey) + " belongs to a structure");
+    }
     BraggPdExperiment experiment = parse_experiment_block(block, where, embedded_only);
     if (const std::string ambiguous = ambiguous_data_source(experiment); !ambiguous.empty())
         throw IoError(where + ": experiment '" + experiment.name + "' " + ambiguous);
@@ -3616,6 +3620,7 @@ void refuse_older_correlation_name(const std::string& name) {
 }  // namespace
 
 crysta::KeptDeclaration detail::saved_mode_families(const Structure& structure) {
+    if (structure.mode_families.empty()) return {{kModeFamiliesKey}, {{"."}}, false};
     std::string text = structure.mode_families.front();
     for (std::size_t n = 1; n < structure.mode_families.size(); ++n) {
         text += ' ';
@@ -3860,19 +3865,7 @@ static Block edi_text_block(const std::string& text, const std::string& where, b
             throw IoError(error.what());
         }
         report_notes(notes, on_warning);
-        Block converted = parse_block(written, where, true, true);
-        // The CIF builder supplies the scientific structure. Keep the front end's selection too.
-        if (!experiment && std::ranges::find(tags, kModeFamiliesKey) != tags.end()) {
-            const Block original = parse_block(text, where, true, false);
-            if (original.loop_with(kModeFamiliesKey) != nullptr) {
-                fail_schema(where, "scalar-item-in-loop", std::string(kModeFamiliesKey) + " is a scalar item, not a loop column");
-            }
-            if (const auto* selection = original.find(kModeFamiliesKey)) {
-                if (converted.find(kModeFamiliesKey) == nullptr) converted.items.emplace_back(kModeFamiliesKey, *selection);
-                if (original.bare_markers.contains(kModeFamiliesKey)) converted.bare_markers.insert(kModeFamiliesKey);
-            }
-        }
-        return converted;
+        return parse_block(written, where, true, true);
     }
     if (std::any_of(tags.begin(), tags.end(), [](const std::string& tag) { return !detail::name_variants(tag).empty(); })) {
         refuse_adp_spellings(parse_block(text, where, true, false), where);
