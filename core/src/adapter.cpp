@@ -4252,11 +4252,6 @@ std::shared_ptr<const crysta::ScanPoints> hdf5_series_points(const Project& proj
     return points;
 }
 
-void read_series_points(const Project& project, std::size_t* next) {
-    const std::shared_ptr<const crysta::ScanPoints> points = hdf5_series_points(project);
-    for (; *next < points->keys.size(); ++*next) points->read(points->keys[*next]);
-}
-
 void prepare_hdf5_series(Project& project) {
     check_linked_scan_declaration(project);
     BraggPdExperiment* series = nullptr;

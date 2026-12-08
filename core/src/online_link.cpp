@@ -20,6 +20,14 @@
 #include "edi/online_fetch.hpp"
 #include "edi/safe_names.hpp"
 
+#if defined(_WIN32)
+#include <windows.h>
+#else
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
+#endif
+
 namespace edi::online {
 namespace {
 namespace fs = std::filesystem;
@@ -177,6 +185,166 @@ bool kept(const std::string& name, const std::vector<std::string>& keep) {
     const std::lock_guard guard(held_lock());
     return std::any_of(held_entries().begin(), held_entries().end(),
                        [&](const auto& owner) { return owner.second.count(name) != 0; });
+}
+
+// ---- Views: what a reader of linked data reads, never the shared cache entry ----------------------------------------
+//
+// A view is a checked, read-only copy in `views/<process>/<digest>/`, made once per digest and process and shared by
+// every reader in it. The process folder belongs to the process holding `views/<process>.lock` (an OS lock, released
+// when the process ends however it ends): a sweep removes only folders whose lock nobody holds, never by age.
+
+#if defined(_WIN32)
+using LockHandle = HANDLE;
+const LockHandle kNoLock = INVALID_HANDLE_VALUE;
+LockHandle take_lock(const fs::path& path) {
+    return CreateFileW(path.wstring().c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS,
+                       FILE_ATTRIBUTE_NORMAL, nullptr);
+}
+void drop_lock(LockHandle lock) { CloseHandle(lock); }
+#else
+using LockHandle = int;
+const LockHandle kNoLock = -1;
+LockHandle take_lock(const fs::path& path) {
+    const int fd = ::open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+    if (fd < 0) return kNoLock;
+    if (::flock(fd, LOCK_EX | LOCK_NB) != 0) {
+        ::close(fd);
+        return kNoLock;
+    }
+    return fd;
+}
+void drop_lock(LockHandle lock) { ::close(lock); }
+#endif
+
+// Removes a view folder, its read-only files included.
+void remove_view(const fs::path& folder) {
+    std::error_code ec;
+    for (fs::recursive_directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code ignored;
+        fs::permissions(it->path(), fs::perms::owner_write, fs::perm_options::add, ignored);
+    }
+    remove_cached(folder, ec, true);
+}
+
+struct ViewOwner {
+    std::mutex lock;
+    std::string root;  // the cache root the folder below is in
+    fs::path folder;   // views/<process>
+    LockHandle held = kNoLock;
+    ~ViewOwner() {
+        if (held == kNoLock) return;
+        remove_view(folder);
+        drop_lock(held);
+        std::error_code ignored;
+        fs::remove(fs::path(folder.string() + ".lock"), ignored);
+    }
+};
+ViewOwner& view_owner() {
+    static ViewOwner owner;
+    return owner;
+}
+
+// Removes the views of every process that has ended; called with the owner's lock held.
+void sweep_views(const ViewOwner& owner) {
+    const fs::path views = fs::path(owner.root) / "views";
+    std::error_code ec;
+    std::vector<fs::path> folders;
+    for (fs::directory_iterator it(views, ec), end; !ec && it != end; it.increment(ec))
+        if (std::error_code kind; it->is_directory(kind) && it->path() != owner.folder) folders.push_back(it->path());
+    for (const fs::path& folder : folders) {
+        const fs::path lockfile(folder.string() + ".lock");
+        const LockHandle probe = take_lock(lockfile);
+        if (probe == kNoLock) continue;  // its process is alive
+        remove_view(folder);
+        drop_lock(probe);
+        std::error_code ignored;
+        fs::remove(lockfile, ignored);
+    }
+}
+
+// This process's views folder, made and locked on first use; called with the owner's lock held. Throws when the cache
+// has no root or the lock cannot be taken.
+const fs::path& own_views(ViewOwner& owner) {
+    const std::string root = cache_root();
+    if (root.empty()) throw std::invalid_argument("no cache folder: set EDI_CACHE_DIR");
+    if (owner.held != kNoLock && owner.root == root) return owner.folder;
+    if (owner.held != kNoLock) {  // the cache moved (tests set a root each): the old views go with it
+        remove_view(owner.folder);
+        drop_lock(owner.held);
+        owner.held = kNoLock;
+    }
+    owner.root = root;
+    make_cache_folder(fs::path(root) / "views");
+    std::random_device random;
+    for (int attempt = 0; attempt < 8 && owner.held == kNoLock; ++attempt) {
+        const std::string name = std::to_string(random()) + std::to_string(random());
+        owner.folder = fs::path(root) / "views" / name;
+        if (fs::exists(owner.folder)) continue;
+        owner.held = take_lock(fs::path(owner.folder.string() + ".lock"));
+    }
+    if (owner.held == kNoLock) throw std::invalid_argument("the data cache's views could not be locked");
+    make_cache_folder(owner.folder);
+    sweep_views(owner);
+    return owner.folder;
+}
+
+// Copies `from` to `to` and checks the copy against `sha256` (lower case), then makes it read-only. False when the copy
+// does not match; nothing stays then.
+bool checked_copy(const fs::path& from, const fs::path& to, const std::string& sha256) {
+    std::error_code ec;
+    fs::copy_file(from, to, fs::copy_options::overwrite_existing, ec);
+    bool good = !ec;
+    if (good) {
+        try {
+            good = file_sha256(to.string()) == sha256;
+        } catch (const std::invalid_argument&) {
+            good = false;
+        }
+    }
+    if (!good) {
+        fs::remove(to, ec);
+        return false;
+    }
+    fs::permissions(to, fs::perms::owner_read | fs::perms::group_read | fs::perms::others_read, ec);
+    return true;
+}
+
+// Builds view `digest` (the files `make` copies into a fresh folder) unless this process has it already, and answers
+// its folder. The folder appears whole or not at all: it is built aside and renamed into place.
+fs::path make_view(const std::string& digest, const std::function<void(const fs::path&)>& make) {
+    ViewOwner& owner = view_owner();
+    const std::lock_guard<std::mutex> held(owner.lock);
+    const fs::path folder = own_views(owner) / digest;
+    std::error_code ec;
+    if (fs::is_directory(fs::symlink_status(folder, ec))) return folder;
+    const fs::path aside = owner.folder / (digest + ".part");
+    remove_view(aside);
+    make_cache_folder(aside);
+    try {
+        make(aside);
+    } catch (...) {
+        remove_view(aside);
+        throw;
+    }
+    fs::rename(aside, folder, ec);
+    if (ec) {
+        remove_view(aside);
+        throw std::invalid_argument("the view of " + digest + " could not be kept: " + ec.message());
+    }
+    return folder;
+}
+
+// Removes this process's views of digests neither `keep` nor an open project names (evict, Clear).
+void release_views(const std::vector<std::string>& keep) {
+    ViewOwner& owner = view_owner();
+    const std::lock_guard<std::mutex> held(owner.lock);
+    if (owner.held == kNoLock || owner.root != cache_root()) return;
+    sweep_views(owner);
+    std::error_code ec;
+    std::vector<fs::path> gone;
+    for (fs::directory_iterator it(owner.folder, ec), end; !ec && it != end; it.increment(ec))
+        if (!kept(it->path().filename().string(), keep)) gone.push_back(it->path());
+    for (const fs::path& folder : gone) remove_view(folder);
 }
 
 std::string join_names(const std::vector<std::string>& names) {
@@ -550,7 +718,7 @@ std::optional<std::string> adopt_legacy(const std::string& sha256, const std::st
 std::uint64_t cache_size() {
     const std::string root = cache_root();
     if (root.empty()) return 0;
-    return folder_size(fs::path(root) / "data");
+    return folder_size(fs::path(root) / "data") + folder_size(fs::path(root) / "views");
 }
 
 void hold_cache_entries(const void* owner, const std::vector<std::string>& digests) {
@@ -584,8 +752,13 @@ std::uint64_t evict(std::uint64_t limit, const std::vector<std::string>& keep) {
         if (kept(it->path().filename().string(), keep)) continue;
         entries.push_back({it->path(), fs::last_write_time(it->path(), entry_ec), size});
     }
+    // Views count against the limit: those of ended processes and of digests nothing keeps go first.
+    const std::uint64_t viewed = folder_size(fs::path(root) / "views");
+    release_views(keep);
+    const std::uint64_t left = folder_size(fs::path(root) / "views");
+    std::uint64_t freed = viewed - std::min(viewed, left);
+    total += viewed;
     std::sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) { return a.used < b.used; });
-    std::uint64_t freed = 0;
     for (const auto& entry : entries) {
         if (total - freed <= limit) break;
         std::error_code remove_ec;
@@ -609,6 +782,7 @@ void clear_cache(const std::vector<std::string>& keep) {
         remove_cached(it->path(), remove_ec, true);
     }
     remove_cached(fs::path(root) / "collection", ec, true);
+    release_views(keep);
 }
 
 std::vector<std::string> damaged_members(const DataLink& link) {
@@ -765,81 +939,42 @@ std::optional<std::string> cached_files(const DataLink& link) {
 
 std::string verified_view(const DataLink& link, const std::string& folder) {
     const std::string wanted = lower(link.digest);
+    if (!is_digest(wanted)) throw std::invalid_argument("not a SHA-256 digest: " + shown_name(link.digest));
     std::ifstream in(fs::path(folder + ".files"), std::ios::binary);
     if (!in) throw std::invalid_argument(folder + " has no checked file list");
     std::ostringstream text;
     text << in.rdbuf();
     if (sha256_hex(text.str()) != wanted) throw std::invalid_argument("the file list of " + folder + " is damaged");
-    const fs::path views = fs::path(cache_root()) / "views";
-    std::error_code ec;
-    fs::create_directories(views, ec);
-    // Views of this entry from earlier runs, once nothing can still be reading them.
-    const auto stale = fs::file_time_type::clock::now() - std::chrono::hours(24);
-    for (fs::directory_iterator it(views, ec), end; !ec && it != end; it.increment(ec)) {
-        std::error_code ignored;
-        if (it->path().filename().string().rfind(wanted + "-", 0) == 0 && fs::last_write_time(it->path(), ignored) < stale)
-            fs::remove_all(it->path(), ignored);
-    }
-    static std::atomic<std::uint64_t> made{0};
-    fs::path view;
-    do {
-        view = views / (wanted + "-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "-" +
-                        std::to_string(++made));
-    } while (fs::exists(view, ec));
-    fs::create_directories(view);
-    std::istringstream lines(text.str());
-    long long count = 0;
-    for (std::string line; std::getline(lines, line); ++count) {
-        const std::size_t tab = line.find('\t');
-        const std::string name = tab == std::string::npos ? std::string() : line.substr(0, tab);
-        if (!admitted_name(name)) throw std::invalid_argument("the file list of " + folder + " names '" + name + "'");
-        const fs::path from = fs::path(folder) / name;
-        const fs::path to = view / name;
-        fs::create_hard_link(from, to, ec);
-        if (ec) fs::copy_file(from, to);
-        if (file_sha256(to.string()) != line.substr(tab + 1)) {
-            fs::remove_all(view, ec);
-            throw std::invalid_argument(name + " in the downloaded copy of the linked folder does not match its "
-                                        "checked file list: download the project's linked data again");
+    const fs::path view = make_view(wanted, [&](const fs::path& into) {
+        std::istringstream lines(text.str());
+        long long count = 0;
+        for (std::string line; std::getline(lines, line); ++count) {
+            const std::size_t tab = line.find('\t');
+            const std::string name = tab == std::string::npos ? std::string() : line.substr(0, tab);
+            if (!admitted_name(name)) throw std::invalid_argument("the file list of " + folder + " names '" + name + "'");
+            if (!checked_copy(fs::path(folder) / name, into / name, line.substr(tab + 1)))
+                throw std::invalid_argument(name + " in the downloaded copy of the linked folder does not match its "
+                                            "checked file list: download the project's linked data again");
         }
-    }
-    if (count != link.file_count) {
-        fs::remove_all(view, ec);
-        throw std::invalid_argument("the file list of " + folder + " names " + std::to_string(count) + " files, not the " +
-                                    std::to_string(link.file_count) + " the link records");
-    }
+        if (count != link.file_count)
+            throw std::invalid_argument("the file list of " + folder + " names " + std::to_string(count) +
+                                        " files, not the " + std::to_string(link.file_count) + " the link records");
+    });
     return view.string();
 }
 
 std::string verified_file_view(const std::string& digest, const std::string& path) {
     const std::string wanted = lower(digest);
-    const fs::path views = fs::path(cache_root()) / "views";
-    std::error_code ec;
-    fs::create_directories(views, ec);
-    const auto stale = fs::file_time_type::clock::now() - std::chrono::hours(24);
-    for (fs::directory_iterator it(views, ec), end; !ec && it != end; it.increment(ec)) {
-        std::error_code ignored;
-        if (it->path().filename().string().rfind(wanted + "-", 0) == 0 && fs::last_write_time(it->path(), ignored) < stale)
-            fs::remove_all(it->path(), ignored);
-    }
-    static std::atomic<std::uint64_t> made{0};
-    fs::path view;
-    do {
-        view = views / (wanted + "-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "-" +
-                        std::to_string(++made));
-    } while (fs::exists(view, ec));
-    fs::create_directories(view);
-    const fs::path to = view / fs::path(path).filename();
-    fs::create_hard_link(path, to, ec);
-    // A link is the verified file itself; a copy is checked as it would be on download.
-    if (ec) {
-        fs::copy_file(path, to);
-        if (file_sha256(to.string()) != wanted) {
-            fs::remove_all(view, ec);
+    if (!is_digest(wanted)) throw std::invalid_argument("not a SHA-256 digest: " + shown_name(digest));
+    const std::string name = fs::path(path).filename().string();
+    const fs::path view = make_view(wanted, [&](const fs::path& into) {
+        if (!checked_copy(path, into / name, wanted))
             throw std::invalid_argument(path + " does not match the SHA-256 checksum the project saved");
-        }
-    }
-    return to.string();
+    });
+    // A view made earlier in this process for the same bytes may name its file differently.
+    std::error_code ec;
+    for (fs::directory_iterator it(view, ec), end; !ec && it != end; it.increment(ec)) return it->path().string();
+    throw std::invalid_argument("the view of " + path + " is empty");
 }
 
 std::optional<std::string> listed_member_digest(const std::string& directory, const std::string& file) {

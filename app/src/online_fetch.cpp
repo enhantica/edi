@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "edi/online_fetch.hpp"
+#include "web_fetch.hpp"
 
 namespace edi_app {
 namespace {
@@ -232,6 +233,29 @@ void fetch_url(QObject* owner, QNetworkAccessManager*& manager, const QUrl& url,
         });
         return;
     }
+#if defined(__EMSCRIPTEN__)
+    // The browser's own fetch, bounded as the body arrives: Qt's reply here would hold the whole body first.
+    web_fetch(url.toString(), {}, limit, kErrorBytes, progress,
+              [done, url, longer, receiver = QPointer<QObject>(owner)](const WebAnswer& answer) {
+        if (!receiver) return;
+        if (answer.over) {
+            qCWarning(lcOnline, "%s", qPrintable(longer(url.toString())));
+            done({}, longer(url.toString()), false);
+            return;
+        }
+        if (!answer.error.isEmpty() || !success(answer.status)) {
+            const QString what =
+                answer.status > 0
+                    ? QCoreApplication::translate("OnlineSearch", "%1 answered %2").arg(url.toString()).arg(answer.status)
+                    : QCoreApplication::translate("OnlineSearch", "%1: %2").arg(url.toString(), answer.error);
+            qCWarning(lcOnline, "%s", qPrintable(what));
+            done({}, what, answer.status == 0 || answer.status >= 500);
+            return;
+        }
+        done(answer.bytes, {}, false);
+    });
+    return;
+#endif
     if (manager == nullptr) {
         // The system's proxy (on Linux the http_proxy environment) and a transfer timeout, so a request behind a proxy
         // neither bypasses it nor hangs without a word.
