@@ -174,8 +174,10 @@ without computing any of them itself.
   Apply use the same transition. Text and file readers consume the signature when that family is
   reactivated. An edit to the inputs while the family is off gives it a new reference and a
   message explains the change.
-  Magnetic conversion uses the zero-moment reference. Unchecking a family keeps the physical values its amplitudes gave. For magnetic modes,
-  the current crystal-axis moment components become the per-atom inputs. Applying the whole selection is one
+  Magnetic conversion uses the zero-moment reference. The magnetic directions use the cell and
+  positions given by the active strain and displacive families. Unchecking a family keeps the
+  physical values its amplitudes gave. For magnetic modes, the current crystal-axis moment
+  components become the per-atom inputs. Applying the whole selection is one
   edit. If any requested family has no modes or the decomposition is refused, the existing selection, basis
   and fit state stay in place.
   Changing a family's basis gives its new amplitudes their own parameter rows with the uncertainties propagated

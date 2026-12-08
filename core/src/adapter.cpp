@@ -196,8 +196,7 @@ void type_magnetic_amplitudes(const Structure& s, crysta::Structure& built) {
     }
 }
 
-void type_mode_amplitudes(const Structure& s, crysta::Structure& built) {
-    type_magnetic_amplitudes(s, built);
+void type_distortion_amplitudes(const Structure& s, crysta::Structure& built) {
     if (built.kept_iso.empty()) return;
     const crysta::Structure before = built;
     try {
@@ -413,13 +412,15 @@ crysta::Structure to_crysta_structure(const Structure& s, bool type_mode_family 
                                  }
                                  if (!stated.empty()) built.kept_sites = std::move(stated);
                                  crysta::keep_type_iv_symmetry(built);
-                                 // The mode family accepted when the file was read is typed here, so the
-                                 // modes shown, an amplitude edit and a save all use the file's basis,
-                                 // whatever the moments are now. A refused family stays text.
-                                 if (type_mode_family && !s.magnetic->mode_family_refused) {
-                                     (void)crysta::type_kept_symmetry_mode_family(built, false);
+                                 if (type_mode_family) {
+                                     // Apply strain and displacement before interpreting magnetic directions
+                                     // in the resulting cell and site positions.
+                                     type_distortion_amplitudes(s, built);
+                                     if (!s.magnetic->mode_family_refused) {
+                                         (void)crysta::type_kept_symmetry_mode_family(built, false);
+                                     }
+                                     type_magnetic_amplitudes(s, built);
                                  }
-                                 if (type_mode_family) type_mode_amplitudes(s, built);
                              });
 }
 
