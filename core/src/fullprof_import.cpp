@@ -19,6 +19,7 @@
 #include <sstream>
 #include <string_view>
 
+#include "crysta/magnetic.hpp"
 #include "edi/magnetic_cell.hpp"
 #include "edi/categories.hpp"
 #include "edi/edit.hpp"
@@ -1866,6 +1867,7 @@ struct MagneticGroupLines {
     std::string bns;
     std::string bns_transform = "a,b,c;0,0,0";
     crysta::ParentSpaceGroup parent;
+    std::vector<std::pair<std::string, std::string>> waves;
 };
 
 MagneticGroupLines magnetic_group_lines(const PCR& pcr, std::size_t start, std::size_t end) {
@@ -1874,6 +1876,22 @@ MagneticGroupLines magnetic_group_lines(const PCR& pcr, std::size_t start, std::
     std::string& bns_transform = out.bns_transform;
     crysta::ParentSpaceGroup& parent = out.parent;
     for (std::size_t i = start; i < end; ++i) {
+        const std::string_view comment = pcr.lines[i].original_comment;
+        if (comment.starts_with(fullprof_wave_marker)) {
+            std::istringstream input{std::string(comment.substr(fullprof_wave_marker.size()))};
+            std::string id, wave;
+            if (!(input >> std::quoted(id) >> std::quoted(wave)) || id.empty() ||
+                !(input >> std::ws).eof() ||
+                std::ranges::any_of(out.waves, [&](const auto& row) { return row.first == id; })) {
+                pcr.fail("Invalid or repeated Edi propagation vector", i);
+            }
+            try {
+                (void)crysta::read_propagation_vector(wave, id);
+            } catch (const std::invalid_argument& error) {
+                pcr.fail(error.what(), i);
+            }
+            out.waves.emplace_back(std::move(id), std::move(wave));
+        }
         const auto& line = pcr.lines[i].text;
         const auto marker = lower(line).find("number:");
         if (marker != std::string::npos && !lower(line).starts_with("parent")) {
@@ -1943,6 +1961,7 @@ void database_magnetic_symmetry(const PCR& pcr, Structure& structure, std::size_
     declare_magnetic_group(pcr, structure, magnetic, lines.bns, start);
     magnetic.transforms.push_back({"1", {lines.bns_transform, "BNS"}});
     magnetic.parent = lines.parent;
+    magnetic.propagation_vectors = lines.waves;
     magnetic.centerings.emplace_back("1", "x,y,z,+1");
     try {
         for (const std::string& operation : fullprof_magnetic_operations(lines.bns, lines.bns_transform)) {
@@ -1971,6 +1990,7 @@ void combined_magnetic_symmetry(const PCR& pcr, Structure& structure, std::size_
     declare_magnetic_group(pcr, structure, magnetic, lines.bns, start);
     magnetic.transforms.push_back({"1", {bns_transform, "BNS"}});
     magnetic.parent = lines.parent;
+    magnetic.propagation_vectors = lines.waves;
     magnetic.centerings.emplace_back("1", "x,y,z,+1");
     auto row = pcr.next(counts_line + 1, end);
     for (int i = 0; i < centering + anti_centering; ++i) {

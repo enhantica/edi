@@ -623,17 +623,20 @@ void write_magnetic_group(std::ostream& out, const Structure& structure) {
     } else {
         out << group << " number: " << magnetic.group.number_bns << " <--Magnetic Space Group Symbol\n";
     }
-    const auto parent = magnetic_parent_setting(structure);
-    // Keep the child's own group on the FullProf record when no parent is declared.
-    const std::string parent_name =
-        parent ? fullprof_symbol(parent->name_h_m, parent->coord_system_code, structure.name.value())
-               : structure.space_group.name_h_m.value();
-    const int parent_number = parent ? parent->it_number : space_group_it_number(structure.space_group);
-    out << "Transform to standard: " << setting << '\n'
-        << "Parent Space Group: " << parent_name << " IT_number: " << parent_number
-        << "\nTransform from Parent: " << (magnetic.parent.child_transform_pp_abc.empty() ? "a,b,c;0,0,0"
-                                                                                         : magnetic.parent.child_transform_pp_abc)
-        << "\n! Nsym Cen N_Clat N_Ant\n" << symmetry.operators.size() << ' '
+    out << "Transform to standard: " << setting << '\n';
+    if (const auto parent = magnetic_parent_setting(structure)) {
+        const auto name = fullprof_symbol(parent->name_h_m, parent->coord_system_code,
+                                         structure.name.value());
+        out << "Parent Space Group: " << name << " IT_number: " << parent->it_number << '\n';
+    }
+    if (!magnetic.parent.child_transform_pp_abc.empty()) {
+        out << "Transform from Parent: " << magnetic.parent.child_transform_pp_abc << '\n';
+    }
+    // The exported magnetic cell already contains the order. FullProf's Nvk stays zero.
+    for (const auto& [id, wave] : magnetic.propagation_vectors) {
+        out << "! " << detail::fullprof_wave_marker << std::quoted(id) << ' ' << std::quoted(wave) << '\n';
+    }
+    out << "! Nsym Cen N_Clat N_Ant\n" << symmetry.operators.size() << ' '
         << (symmetry.centrosymmetric ? 2 : 1) << ' ' << symmetry.centerings.size() << ' '
         << symmetry.anti_centerings.size() << '\n';
     const auto write_centerings = [&](const auto& centerings, std::string_view heading) {

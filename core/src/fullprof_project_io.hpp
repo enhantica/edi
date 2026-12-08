@@ -56,6 +56,7 @@ FullProfMagneticOperators fullprof_magnetic_operators(const Structure& structure
 std::vector<int> fullprof_orbit_multiplicities(const Structure& structure, const std::vector<std::array<int, 3>>& hkls);
 // Leads the comment lines that carry a magnetic Le Bail phase's magnetic group beside its
 // reflection list (Irf=1). FullProf skips them; the import rebuilds the group from them.
+inline constexpr std::string_view fullprof_wave_marker = "Edi propagation vector ";
 inline constexpr std::string_view fullprof_listed_group_marker =
     "Magnetic group of the reflection list:";
 crysta::MagneticGroupName fullprof_magnetic_group(const std::string& bns);

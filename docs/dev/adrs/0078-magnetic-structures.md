@@ -220,6 +220,8 @@ without computing any of them itself.
   otherwise the refusal says to run the magnetic symmetry analysis again from the crystal structure it came from.
 - **Identity.** The magnetic description and the moments are inputs of the structure's geometry and of every
   calculation it takes part in; a structure without them keeps its identity and its saved bytes.
+  A PCR without a parent declaration keeps it absent. Edi preserves its propagation-vector
+  rows in PCR comments. FullProf fits the exported magnetic cell with `Nvk = 0`.
 
 ## Consequences
 
