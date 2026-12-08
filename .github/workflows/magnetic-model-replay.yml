@@ -41,6 +41,24 @@ jobs:
           pixi run --locked core-build
       - name: Check the Python surface
         run: pixi run --locked --skip-deps python-surface-check
+      - name: Inspect the saved ISODISTORT counts
+        run: |
+          pixi run --locked --skip-deps python - <<'PY'
+          import re
+          import tempfile
+          from pathlib import Path
+          import edi
+
+          fixture = Path("tests/fixtures/magnetic_pnma/cosio/isodistort.mcif")
+          project = edi.Project(name="isodistort")
+          project.structures.add(edi.StructureFactory.from_cif_path(fixture))
+          with tempfile.TemporaryDirectory() as temporary:
+              output = Path(temporary) / "project"
+              project.save_as(str(output))
+              structure, = (output / "structures").glob("*.edi")
+              for item in re.findall(r"^_iso_\w*mode_number\s+\d+", structure.read_text(), re.M):
+                  print("Saved count:", repr(item))
+          PY
       - name: Replay the SDK-backed regression cases
         if: ${{ !cancelled() }}
         run: |
