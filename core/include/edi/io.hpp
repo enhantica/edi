@@ -172,6 +172,7 @@ std::vector<std::pair<std::string, std::string>> project_edi_files(const Project
 struct ModeFamilyTextResult {
     bool consumed_reference = false;
     std::vector<std::string> rebased;
+    std::vector<std::string> consumed_uncertainties;
 };
 
 // A Text tab's edit read as opening a project reads it (edi ADR-0017 §7): the project saved to a scratch

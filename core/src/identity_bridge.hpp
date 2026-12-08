@@ -31,6 +31,7 @@ std::vector<std::string> changed_mode_bases(const Structure& before, const Struc
 struct ModeFamilyRead {
     bool consumed_reference = false;
     std::vector<std::string> rebased;
+    std::vector<std::string> activated;
 };
 std::vector<std::string> infer_mode_families(const Structure& structure);
 void suspend_text_mode_families(Structure& incoming, const Structure& live, const Structure& saved,

@@ -1581,7 +1581,26 @@ Structure structure_from_block(const Block& block, const std::string& where,
             auto result = detail::restore_mode_families(structure, listed);
             if (edit) {
                 if (edit->mode_families) {
-                    *edit->mode_families = {result.consumed_reference, std::move(result.rebased)};
+                    auto& report = *edit->mode_families;
+                    report.consumed_reference = result.consumed_reference;
+                    report.rebased = std::move(result.rebased);
+                    // A conversion can write these uncertainties on the amplitudes instead.
+                    const auto activated = [&result](std::string_view family) {
+                        return std::ranges::find(result.activated, family) != result.activated.end();
+                    };
+                    if (activated("strain")) {
+                        for (const char* tag : kCellTargetUncertainties) {
+                            if (block.find(tag)) report.consumed_uncertainties.emplace_back(tag);
+                        }
+                    }
+                    if (loop) {
+                        for (const char* tag : kSiteTargetUncertainties) {
+                            const bool occupancy = tag == std::string_view(kSiteTargetUncertainties.back());
+                            if (activated(occupancy ? "occ" : "displ") && loop->column(tag) >= 0) {
+                                report.consumed_uncertainties.emplace_back(tag);
+                            }
+                        }
+                    }
                 }
             } else {
                 for (const auto& family : result.rebased) {
@@ -6954,7 +6973,8 @@ UnappliedItems unapplied_items(const Project& read, const std::string& relative,
         // An output the file holds now is kept as it is, though a read nobody calculated writes none; any other item
         // must be one the read writes back.
         const bool output = category_is_output(name.substr(1, name.find('.') - 1));
-        const bool consumed = mode_families.consumed_reference && name == detail::kModeReferenceKey;
+        const bool consumed = (mode_families.consumed_reference && name == detail::kModeReferenceKey) ||
+                              among(mode_families.consumed_uncertainties, name);
         if (!consumed && !among(kept, name) && !(output && among(held, name))) {
             refused.unknown.push_back(name);
         }

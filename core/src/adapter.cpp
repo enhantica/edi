@@ -3022,6 +3022,11 @@ detail::ModeFamilyRead detail::restore_mode_families(Structure& s, const std::ve
     result.consumed_reference = std::ranges::any_of(listed, [&](const auto& token) {
         return references.contains(token);
     });
+    for (const auto& token : listed) {
+        if (std::ranges::find(s.mode_families, token) == s.mode_families.end()) {
+            result.activated.push_back(token);
+        }
+    }
     set_structure_mode_families(s, listed, &result.rebased);
     return result;
 }
