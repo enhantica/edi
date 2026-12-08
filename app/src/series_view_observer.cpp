@@ -232,14 +232,14 @@ void SeriesViewObserver::observeScanResults(ProjectViewModel& project) {
         [this, project = QPointer<ProjectViewModel>(&project)](const QModelIndex& first, const QModelIndex& last) {
             if (!project || !project->fit() || !project->fit()->running() || !first.isValid() || !last.isValid() ||
                 first.parent().isValid() || last.parent().isValid()) return;
-            const auto* session = project->scanSession();
-            if (!session || !session->index().error.empty()) return;
-            const auto& rows = session->index().rows;
-            if (rows.size() != row_digests_.size() || first.row() < 0 ||
-                last.row() < first.row() || static_cast<std::size_t>(last.row()) >= rows.size()) return;
+            const auto* current_session = project->scanSession();
+            if (!current_session || !current_session->index().error.empty()) return;
+            const auto& current_rows = current_session->index().rows;
+            if (current_rows.size() != row_digests_.size() || first.row() < 0 ||
+                last.row() < first.row() || static_cast<std::size_t>(last.row()) >= current_rows.size()) return;
             const QByteArray before = index_digest_;
             for (int row = first.row(); row <= last.row(); ++row)
-                applyRowDigest(row, indexedRowDigest(rows[static_cast<std::size_t>(row)]));
+                applyRowDigest(row, indexedRowDigest(current_rows[static_cast<std::size_t>(row)]));
             if (before == index_digest_) return;
             EDI_UI_TRACE("data-change", {{"generation", ++results_generation_},
                                          {"before_hash", QString::fromLatin1(before.toHex())},
