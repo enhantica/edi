@@ -556,7 +556,7 @@ void require_structure(const Structure& structure, bool atoms_needed = true) {
 std::string magnetic_label(const Structure& structure, const AtomSite& site) {
     const auto factor = std::find_if(structure.magnetic_form_factors.begin(), structure.magnetic_form_factors.end(),
                                     [&](const auto& row) { return row->id.value() == site.type_symbol.value(); });
-    std::string ion = site.type_symbol.value();
+    std::string ion = crysta::magnetic_type_ion(site.type_symbol.value());
     if (factor != structure.magnetic_form_factors.end()) {
         if ((*factor)->approximation.value() != "j0") {
             unsupported("non-j0 magnetic form factor for " + site.type_symbol.value());
@@ -565,7 +565,10 @@ std::string magnetic_label(const Structure& structure, const AtomSite& site) {
             ion = (*factor)->ion.value();
         }
     }
-    if (!ion.empty() && ion.back() == '+') {
+    if (ion.empty()) {
+        unsupported("no magnetic form factor for " + site.type_symbol.value());
+    }
+    if (ion.back() == '+') {
         ion.pop_back();
     }
     if (ion.empty() || !std::isdigit(static_cast<unsigned char>(ion.back()))) {

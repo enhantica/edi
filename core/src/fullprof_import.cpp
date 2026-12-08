@@ -1733,7 +1733,8 @@ MagneticType magnetic_type(const PCR& pcr, std::string label, std::size_t source
     if (tail == std::string::npos || tail + 1 != label.size()) {
         pcr.fail("Expected a FullProf magnetic ion charge in " + label, source);
     }
-    return {label.substr(0, tail), label + (label.back() == '0' ? "" : "+"), radial};
+    const std::string symbol = label.substr(0, tail);
+    return {symbol, label.back() == '0' ? symbol : label + "+", radial};
 }
 
 void magnetic_moment(const PCR& pcr, Structure& phase, const AtomSite& site, const MagneticType& type,

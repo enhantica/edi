@@ -52,7 +52,9 @@ describes the equivalent manual construction through normal project actions.
    the moment operation is a signed axial copy of the spatial operation. The legacy body-centered
    form supplies an additional spatial centering. Sites in a recognized magnetic table setting
    can carry beta tensors and moments in the same phase. For the archived rare-earth ion labels, keep the
-   FullProf radial coefficients in the native magnetic table and recognize them on export. Preserve
+   FullProf radial coefficients in the native magnetic table and recognize them on export. Use
+   the same default ion as the native model on export. A FullProf zero-charge suffix reads as
+   the neutral element in the native form-factor table. Preserve
    difference-pattern phases with zero nuclear scattering and export them with the FullProf
    `mag_only` phase qualifier.
 7. Report unsupported source terms and missing data before adopting the project. Verification uses
