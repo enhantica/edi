@@ -388,7 +388,7 @@
                 20
             ],
             "enabled": true,
-            "label": "Cooling scan · 213 patterns from 497.4 to 2.3 K, fitted from 2.3 K up with the magnetic structure",
+            "label": "Olivine · 213 cooling patterns · Magnetic fit in sequence",
             "visible_bounds": [
                 183.4,
                 284.6,

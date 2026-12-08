@@ -20,7 +20,11 @@ import gemmi
 
 from tests.fixtures import wish_banks
 from tests.fixtures.metadata_transition import retired_source_fields
-from tests.fixtures.metadata_transition.source_bytes import previous_bytes, previous_content
+from tests.fixtures.metadata_transition.source_bytes import (
+    previous_bytes,
+    previous_content,
+    previous_example_description,
+)
 from tests.fixtures.project_categories.historical_bytes import units
 from tests.fixtures.table_display.source_uncertainties import previous_bytes as uncertainties
 
@@ -261,6 +265,7 @@ _DESCRIPTION_INPUTS = {
 
 def pre_description_bytes(name, data):
     """Reverse only individually source-proven, complete metadata migrations."""
+    data = previous_example_description(data)
     data = uncertainties(name, data)
     data = retired_source_fields.previous_bytes(name, data)
     row = _DESCRIPTION_INPUTS.get(name)

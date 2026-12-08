@@ -103,7 +103,7 @@ def pd_neut_cwl_hs_hrpt() -> dict[str, str]:
         'project.edi': project_record(
             'pd-neut-cwl_hs-hrpt',
             'ZnCu₃(OD)₆Cl₂ [R-3m] · HRPT @ PSI',
-            'Herbertsmithite · Deuterated kagome antiferromagnet · Bérar-Baldinozzi asymmetry',
+            'Herbertsmithite · Neutron powder data · Peak asymmetry fit',
             instrument='HRPT',
             facility='PSI',
         ),
@@ -299,7 +299,7 @@ def pd_xray_cwl_lam7o3_p021() -> dict[str, str]:
         'project.edi': project_record(
             'pd-xray-cwl_lam7o3-p021',
             'La(Ti,Cr,Mn,Fe,Co,Ni,Cu)O₃ [Pnma] · P02.1 @ PETRA III',
-            'High-entropy perovskite · Seven cations on one site · Synchrotron X-ray',
+            '7 metals share 1 site · Synchrotron X-rays · Fit of atom positions',
             instrument='P02.1',
             facility='PETRA III',
             neutron=False,
@@ -383,7 +383,7 @@ def pd_neut_tof_lbco_si_mcstas() -> dict[str, str]:
         'project.edi': project_record(
             'pd-neut-tof_lbco-si-mcstas',
             'La₀.₅Ba₀.₅CoO₃ [Pm-3m] / Silicon [Fd-3m] · McStas simulation',
-            '2 phases · Simulated TOF pattern · Jorgensen profile',
+            'Perovskite and silicon · Simulated time-of-flight data · 2-phase fit',
             instrument='McStas',
         ),
         'analysis/analysis.edi': text(
