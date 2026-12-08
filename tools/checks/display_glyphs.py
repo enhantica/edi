@@ -747,10 +747,12 @@ def icon_size_findings() -> list[str]:
                 title = title or (
                     path.name == 'AppPreferencesDialog.qml' and 'groupTitle.icon' in body
                 )
+                title = title or (path.name == 'IconLink.qml' and 'link.fontIcon' in body)
                 if title and size[1].strip() != 'EaStyle.Sizes.mediumIconPixelSize':
                     line = text.count('\n', 0, match.start()) + 1
                     findings.append(
-                        f'{path.relative_to(ROOT)}:{line}: use Medium for a group title icon'
+                        f'{path.relative_to(ROOT)}:{line}: use Medium for '
+                        + ('a link icon' if path.name == 'IconLink.qml' else 'a group title icon')
                     )
                 elif (
                     path.name == 'TagChip.qml'
