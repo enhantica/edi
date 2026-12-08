@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Public Python observation and instrument admission, and the CLI command surface."""
 
+import hashlib
 import inspect
 import re
 import subprocess
@@ -288,36 +289,83 @@ def test_public_python_measured_columns_are_atomic(tmp_path, axis, kind, field, 
     )
 
 
-@pytest.mark.parametrize('field', ['two_theta', 'intensity_meas', 'intensity_meas_su'])
-def test_public_python_linked_observations_remain_authoritative(tmp_path, field):
+@pytest.mark.parametrize('tof', [False, True], ids=['cw', 'tof'])
+@pytest.mark.parametrize('field', ['axis', 'intensity_meas', 'intensity_meas_su', 'data'])
+def test_public_python_linked_observation_edits_survive_reopen(tmp_path, tof, field):
     folder = tmp_path / 'linked'
-    initial().save_as(folder)
+    initial(tof=tof).save_as(folder)
     path = folder / 'experiments/bank.edi'
     data_file = folder / 'patterns/bank.xye'
     data_file.parent.mkdir()
-    external = '58 70 1\n61 72 3\n63 69 2\n'
-    data_file.write_text(external)
+    axis, kind = ('time_of_flight', edi.PdTofData) if tof else ('two_theta', edi.PdCwlData)
+    inputs = observations(axis)
+    external = ''.join(
+        f'{x:g} {count:g} {sigma:g}\n' for x, count, sigma in zip(*inputs.values(), strict=True)
+    ).encode()
+    data_file.write_bytes(external)
     text = re.sub(r'(?m)^_data_range\.[^\n]+\n', '', path.read_text())
     path.write_text(text + '\n_data_source.path patterns/bank.xye\n')
     project = edi.Project.load(folder)
-    data = project.experiment.data
-    before = tuple(tuple(values) for values in observations('two_theta').values())
-    assert columns(project.experiment) == before, (
-        'The fixture reads the independent linked pattern'
+    bank = project.experiment
+    assert columns(bank) == tuple(map(tuple, inputs.values())), (
+        'The fixture reads the independent linked pattern before editing'
     )
-    values = getattr(data, field)
-    values[0] += 5
-    setattr(data, field, values)
-    expected = observations('two_theta') | {field: values}
-    assert columns(project.experiment) == tuple(map(tuple, expected.values())), (
-        'The Python setter updates the linked observations in memory'
+
+    changed = {name: [values[0] + 1, *values[1:]] for name, values in inputs.items()}
+    if field == 'data':
+        bank.data = kind(**changed)
+        expected = changed
+    else:
+        field = axis if field == 'axis' else field
+        setattr(bank.data, field, changed[field])
+        expected = inputs | {field: changed[field]}
+    edited = tuple(map(tuple, expected.values()))
+    assert columns(bank) == edited, (
+        'The write changes the requested observations and preserves the other columns'
     )
+
     project.save()
-    assert data_file.read_text() == external, (
-        'Keeping linked data on Save preserves the independent source bytes'
+    assert data_file.read_bytes() == external, (
+        'Saving edited observations preserves the linked source bytes'
     )
-    assert columns(edi.Project.load(folder).experiment) == before, (
-        'Reopening a saved link reads the external observations'
+    data_file.unlink()
+    assert columns(edi.Project.load(folder).experiment) == edited, (
+        'The project reopens with its edited observations even when the linked source is absent'
+    )
+
+
+@pytest.mark.parametrize('tof', [False, True], ids=['cw', 'tof'])
+def test_public_python_whole_pattern_replaces_collection_source(tmp_path, tof):
+    folder = tmp_path / 'collection-linked'
+    initial(tof=tof).save_as(folder)
+    path = folder / 'experiments/bank.edi'
+    axis, kind = ('time_of_flight', edi.PdTofData) if tof else ('two_theta', edi.PdCwlData)
+    source = observations(axis)
+    external = ''.join(
+        f'{x:g} {count:g} {sigma:g}\n' for x, count, sigma in zip(*source.values(), strict=True)
+    ).encode()
+    digest = hashlib.sha256(external).hexdigest()
+    text = re.sub(r'(?m)^_data_range\.[^\n]+\n', '', path.read_text())
+    path.write_text(
+        text + f'\n_data_source.collection_id independent-bank\n_data_source.digest {digest}\n'
+    )
+
+    project = edi.Project.load(folder)
+    project.save()
+    linked = proof.native_block(folder, 'bank')
+    assert linked.find_value('_data_source.collection_id') == 'independent-bank' and (
+        linked.find_value('_data_source.digest') == digest
+    ), 'An unedited project retains the independently declared collection entry and digest'
+
+    edited = {name: [values[0] + 1, *values[1:]] for name, values in source.items()}
+    project.experiment.data = kind(**edited)
+    project.save()
+    saved = proof.native_block(folder, 'bank')
+    assert not any(
+        saved.find_value('_data_source.' + tag) for tag in ('collection_id', 'digest')
+    ), 'Whole-pattern assignment clears the external collection declaration on Save'
+    assert columns(edi.Project.load(folder).experiment) == tuple(map(tuple, edited.values())), (
+        'The replacement observations reopen directly from the project without collection access'
     )
 
 

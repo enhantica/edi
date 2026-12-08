@@ -213,21 +213,18 @@ def test_load_data_click_and_result_reach_the_initiating_row(browser, scenario):
 @pytest.mark.parametrize('damage', ['always-disabled', 'always-enabled', 'simulation-only'])
 def test_availability_observer_rejects_retired_or_overbroad_rules(damage):
     text = source(PATH)
-    require_availability(text)
-    control = by_id(text, 'loadDataButton')
-    property_name = 'enabled'
-    replacement = (
-        'row.experiment !== null && row.experiment.calculationOnly'
-        if damage == 'simulation-only'
-        else 'false'
-        if damage == 'always-disabled'
-        else 'true'
-    )
-    original = property_value(control, property_name)
-    changed = text.replace(control, control.replace(original, replacement, 1), 1)
-    assert changed != text, 'Load data availability escape: change the effective property'
-    with pytest.raises(AssertionError, match='Load data availability'):
-        require_availability(changed)
+    replacement = {
+        'simulation-only': 'row.experiment !== null && row.experiment.calculationOnly',
+        'always-disabled': 'false',
+        'always-enabled': 'true',
+    }[damage]
+    for name, binding in [('loadDataButton', 'enabled'), ('moreButton', 'visible')]:
+        control = by_id(text, name)
+        original = property_value(control, binding)
+        changed = text.replace(control, control.replace(original, replacement, 1), 1)
+        assert changed != text, 'Load data availability escape: change the effective property'
+        with pytest.raises(AssertionError, match='Load data availability'):
+            require_availability(changed)
 
 
 @pytest.fixture(scope='module')

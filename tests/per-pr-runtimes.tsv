@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-08T13:36:17Z
+# measured_utc = 2026-12-08T21:48:15Z
 #
-# Carried banked runtimes and measured the E04-T77 FCJ, observation and background gates on the r162 replay
-# Restored banked observations and App witness records from Edi dev 91d3ed43a
+# Recorded from: measured test run (15 node(s) measured once, 198103 banked, 3 stale row(s) dropped)
+# Collected tests: 277479; with a reported duration: 95830
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -28,12 +28,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 277472
+# inventory_python = 277479
 # inventory_cpp = 22
-# inventory_measured = 198111
+# inventory_measured = 198118
 # inventory_unmeasured = 79383
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 95564
+# inventory_pr_python = 95571
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -190942,9 +190942,14 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_maud_asymmetry.py::test_
 0.020	tests/integration/py/test_measured_experiment_protection.py::test_public_python_experiment_edit_inventory[cw]
 0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_experiment_edit_inventory[tof]
 0.030	tests/integration/py/test_measured_experiment_protection.py::test_public_python_first_live_observations_roundtrip
-0.040	tests/integration/py/test_measured_experiment_protection.py::test_public_python_linked_observations_remain_authoritative[intensity_meas]
-0.040	tests/integration/py/test_measured_experiment_protection.py::test_public_python_linked_observations_remain_authoritative[intensity_meas_su]
-0.040	tests/integration/py/test_measured_experiment_protection.py::test_public_python_linked_observations_remain_authoritative[two_theta]
+0.060	tests/integration/py/test_measured_experiment_protection.py::test_public_python_linked_observation_edits_survive_reopen[axis-cw]
+0.030	tests/integration/py/test_measured_experiment_protection.py::test_public_python_linked_observation_edits_survive_reopen[axis-tof]
+0.030	tests/integration/py/test_measured_experiment_protection.py::test_public_python_linked_observation_edits_survive_reopen[data-cw]
+0.030	tests/integration/py/test_measured_experiment_protection.py::test_public_python_linked_observation_edits_survive_reopen[data-tof]
+0.030	tests/integration/py/test_measured_experiment_protection.py::test_public_python_linked_observation_edits_survive_reopen[intensity_meas-cw]
+0.030	tests/integration/py/test_measured_experiment_protection.py::test_public_python_linked_observation_edits_survive_reopen[intensity_meas-tof]
+0.050	tests/integration/py/test_measured_experiment_protection.py::test_public_python_linked_observation_edits_survive_reopen[intensity_meas_su-cw]
+0.030	tests/integration/py/test_measured_experiment_protection.py::test_public_python_linked_observation_edits_survive_reopen[intensity_meas_su-tof]
 0.030	tests/integration/py/test_measured_experiment_protection.py::test_public_python_measured_columns_are_atomic[change-axis-time_of_flight-PdTofData]
 0.250	tests/integration/py/test_measured_experiment_protection.py::test_public_python_measured_columns_are_atomic[change-axis-two_theta-PdCwlData]
 0.030	tests/integration/py/test_measured_experiment_protection.py::test_public_python_measured_columns_are_atomic[change-data-time_of_flight-PdTofData]
@@ -190961,6 +190966,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_maud_asymmetry.py::test_
 0.030	tests/integration/py/test_measured_experiment_protection.py::test_public_python_measured_columns_are_atomic[clear-intensity_meas-two_theta-PdCwlData]
 0.030	tests/integration/py/test_measured_experiment_protection.py::test_public_python_measured_columns_are_atomic[clear-intensity_meas_su-time_of_flight-PdTofData]
 0.030	tests/integration/py/test_measured_experiment_protection.py::test_public_python_measured_columns_are_atomic[clear-intensity_meas_su-two_theta-PdCwlData]
+0.040	tests/integration/py/test_measured_experiment_protection.py::test_public_python_whole_pattern_replaces_collection_source[cw]
+0.110	tests/integration/py/test_measured_experiment_protection.py::test_public_python_whole_pattern_replaces_collection_source[tof]
 0.000	tests/integration/py/test_metadata_transition_path_spelling.py::test_retained_seed_identity_and_byte_refusal_are_independent_of_host_paths[posix-cosio-d20-s1]
 0.000	tests/integration/py/test_metadata_transition_path_spelling.py::test_retained_seed_identity_and_byte_refusal_are_independent_of_host_paths[posix-cosio-d20-s4]
 0.000	tests/integration/py/test_metadata_transition_path_spelling.py::test_retained_seed_identity_and_byte_refusal_are_independent_of_host_paths[posix-cosio-d20-scan-3f]
@@ -191794,10 +191801,10 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_phase_scan_class_boundar
 0.440	tests/integration/py/test_plain_data_build.py::test_timeout_stops_the_build_descendant_and_preserves_output[False]
 0.430	tests/integration/py/test_plain_data_build.py::test_timeout_stops_the_build_descendant_and_preserves_output[True]
 0.000	tests/integration/py/test_plain_data_build.py::test_unset_budget_uses_detected_cores
-0.710	tests/integration/py/test_plain_data_picker.py::test_availability_observer_rejects_retired_or_overbroad_rules[always-disabled]
-0.720	tests/integration/py/test_plain_data_picker.py::test_availability_observer_rejects_retired_or_overbroad_rules[always-enabled]
-0.750	tests/integration/py/test_plain_data_picker.py::test_availability_observer_rejects_retired_or_overbroad_rules[simulation-only]
-0.370	tests/integration/py/test_plain_data_picker.py::test_load_data_availability_uses_ownership_after_first_load
+0.890	tests/integration/py/test_plain_data_picker.py::test_availability_observer_rejects_retired_or_overbroad_rules[always-disabled]
+0.810	tests/integration/py/test_plain_data_picker.py::test_availability_observer_rejects_retired_or_overbroad_rules[always-enabled]
+0.820	tests/integration/py/test_plain_data_picker.py::test_availability_observer_rejects_retired_or_overbroad_rules[simulation-only]
+0.510	tests/integration/py/test_plain_data_picker.py::test_load_data_availability_uses_ownership_after_first_load
 0.620	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[False-accepted]
 0.460	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[False-closed-project]
 0.470	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[False-create-target]
@@ -192712,7 +192719,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_report_storage.py::test_
 0.170	tests/integration/py/test_scan_app_contract.py::test_data_free_experiment_type_has_a_write_boundary[radiationProbe]
 0.130	tests/integration/py/test_scan_app_contract.py::test_data_free_experiment_type_has_a_write_boundary[sampleForm]
 0.150	tests/integration/py/test_scan_app_contract.py::test_data_free_experiment_type_has_a_write_boundary[scatteringType]
-0.380	tests/integration/py/test_scan_app_contract.py::test_disabled_placeholders_and_load_data_are_present
+0.400	tests/integration/py/test_scan_app_contract.py::test_disabled_placeholders_and_load_data_are_present
 0.160	tests/integration/py/test_scan_app_contract.py::test_effective_consumers_reject_wrong_branches_and_disconnected_search[block-delegate]
 0.670	tests/integration/py/test_scan_app_contract.py::test_effective_consumers_reject_wrong_branches_and_disconnected_search[outcome-color]
 0.600	tests/integration/py/test_scan_app_contract.py::test_effective_consumers_reject_wrong_branches_and_disconnected_search[outcome-icon]

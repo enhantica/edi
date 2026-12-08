@@ -249,29 +249,30 @@ def require_availability(text):
     control = object_id(text, 'loadDataButton')
     enabled = property_value(control, 'enabled')
     visible = property_value(control, 'visible')
+    replacement = property_value(object_id(text, 'moreButton'), 'visible')
     cell = object_id(text, 'fileCell')
     empty = property_value(cell, 'empty')
     cases = [
-        (False, {'canLoadData': True, 'calculationOnly': True}, True),
-        (False, {'canLoadData': True, 'calculationOnly': False}, False),
-        (False, {'canLoadData': False, 'calculationOnly': True}, False),
-        (False, {'canLoadData': False, 'calculationOnly': False}, False),
-        (False, None, False),
-        (True, {'canLoadData': True, 'calculationOnly': True}, False),
+        (False, {'canLoadData': True, 'calculationOnly': True}, [True, False]),
+        (False, {'canLoadData': True, 'calculationOnly': False}, [False, True]),
+        (False, {'canLoadData': False, 'calculationOnly': True}, [False, False]),
+        (False, {'canLoadData': False, 'calculationOnly': False}, [False, False]),
+        (False, None, [False, False]),
+        (True, {'canLoadData': True, 'calculationOnly': True}, [False, False]),
+        (True, {'canLoadData': True, 'calculationOnly': False}, [False, False]),
     ]
     program = (
         'const cases=' + json.dumps(cases) + ';'
         'const observed=cases.map(([scan,experiment])=>{'
         'const group={scan};const row={experiment};'
         'const fileCell={empty:Boolean(' + empty + ')};'
-        'return Boolean((' + enabled + ')&&(' + visible + '));});'
+        'return [Boolean((' + enabled + ')&&(' + visible + ')),'
+        'Boolean(!fileCell.empty&&(' + replacement + '))];});'
         'console.log(JSON.stringify(observed));'
     )
     assert javascript(program) == [expected for *_, expected in cases], (
-        'Load data availability: only an eligible empty row may offer an initial measurement.'
-    )
-    assert not re.search(r'objectName:\s*`experiments\.dataMore\.', text), (
-        'A measured row must not offer a data replacement menu.'
+        'Load data availability: an eligible ordinary row offers initial load when empty '
+        'and replacement when measured.'
     )
 
 
