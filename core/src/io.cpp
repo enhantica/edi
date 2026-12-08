@@ -1412,7 +1412,10 @@ Structure structure_from_block(const Block& block, const std::string& where,
     const int adp_type_column = loop != nullptr ? loop->column("_atom_site.adp_type") : -1;
     const int wyckoff = loop != nullptr ? loop->column("_atom_site.wyckoff_letter") : -1;
     std::vector<std::size_t> sites_without_letter;
-    for (const auto& row : loop != nullptr ? loop->rows : std::vector<std::vector<std::string>>{}) {
+    const std::vector<std::vector<std::string>> no_sites;
+    const auto& site_rows = loop != nullptr ? loop->rows : no_sites;
+    for (std::size_t row_index = 0; row_index < site_rows.size(); ++row_index) {
+        const auto& row = site_rows[row_index];
         AtomSite site;
         site.id = loop_cell(*loop, row, "_atom_site.id", where);
         site.type_symbol = loop_cell(*loop, row, "_atom_site.type_symbol", where);
@@ -1445,7 +1448,6 @@ Structure structure_from_block(const Block& block, const std::string& where,
                       loop_cell(*loop, row, spec::atom_site_occupancy.edi_names[0], where), where),
                   where);
         const std::array targets{&site.fract_x, &site.fract_y, &site.fract_z, &site.occupancy};
-        const auto row_index = static_cast<std::size_t>(&row - loop->rows.data());
         for (std::size_t k = 0; k < targets.size(); ++k) {
             const char* tag = kSiteTargetUncertainties[k];
             const int column = loop->column(tag);
