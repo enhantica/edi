@@ -151,6 +151,7 @@ class DemoDriver : public QObject {
     void wait_scan_then(const std::function<void()>& next, const QString& mode, int waited_ms = 0);
     // The frame's layout faults to the sweep summary (check-layout).
     void check_layout(const QString& frame);
+    void check_badges(const QString& frame);
     bool scan_read_once_ = false;  // a scan wait saw everything read once
     QHash<QString, double> sidebar_widths_;  // note-sidebar's widths, by key
     QHash<QString, QString> column_widths_;

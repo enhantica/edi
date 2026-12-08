@@ -6363,6 +6363,11 @@ bool DemoDriver::perform(const QString& action) {
         check_layout(steps_[current_].image);
         return true;
     }
+    // `check-badges`: every shown value, its badge and its unit lie side by side, none over another.
+    if (action == QLatin1String("check-badges")) {
+        check_badges(steps_[current_].image);
+        return true;
+    }
     if (action == QLatin1String("check-assistant-panel")) {
         check_assistant_panel();
         return true;
@@ -7825,6 +7830,72 @@ QString contract_rule(const QString& kind, const QString& path, const QString& t
     return QString();
 }
 }  // namespace
+
+// A value's text, its badge (a shared or constrained value's) and its unit, in the window: the unit is the value
+// cell's own placeholder in a field, the row's units cell in the parameter table. Any two that overlap fail the run.
+void DemoDriver::check_badges(const QString& frame) {
+    const QRectF window(0, 0, window_.width(), window_.height());
+    QStringList overlaps;
+    int checked = 0;
+    const auto shown = [](const QQuickItem* item) {
+        for (const QQuickItem* at = item; at != nullptr; at = at->parentItem())
+            if (!at->isVisible() || at->opacity() <= 0.0) return false;
+        return true;
+    };
+    const std::function<QQuickItem*(QQuickItem*, const QString&)> named = [&named](QQuickItem* at, const QString& name) -> QQuickItem* {
+        for (QQuickItem* child : at->childItems()) {
+            if (child->objectName() == name) return child;
+            if (QQuickItem* deeper = named(child, name)) return deeper;
+        }
+        return nullptr;
+    };
+    const auto textRect = [](QQuickItem* host) {
+        QRectF first;
+        QRectF last;
+        const int length = host->property("length").toInt();
+        QMetaObject::invokeMethod(host, "positionToRectangle", Q_RETURN_ARG(QRectF, first), Q_ARG(int, 0));
+        QMetaObject::invokeMethod(host, "positionToRectangle", Q_RETURN_ARG(QRectF, last), Q_ARG(int, length));
+        return host->mapRectToScene(QRectF(first.x(), first.y(), last.x() - first.x(), first.height()));
+    };
+    const auto meets = [](const QRectF& a, const QRectF& b) {
+        const QRectF both = a.intersected(b);
+        return both.width() > 0.5 && both.height() > 0.5;
+    };
+    const std::function<void(QQuickItem*)> walk = [&](QQuickItem* at) {
+        for (QQuickItem* child : at->childItems()) {
+            walk(child);
+            if (!child->property("badgeSpace").isValid() || !child->property("length").isValid() || !shown(child)) continue;
+            if (child->property("length").toInt() == 0) continue;
+            const QRectF value = textRect(child);
+            if (!value.intersects(window)) continue;
+            std::vector<std::pair<QString, QRectF>> parts{{QStringLiteral("value"), value}};
+            for (QQuickItem* inner : child->childItems()) {
+                if (inner->objectName().startsWith(QLatin1String("valueBadge.")) && inner->isVisible())
+                    parts.emplace_back(QStringLiteral("badge"), inner->mapRectToScene(QRectF(0, 0, inner->width(), inner->height())));
+                const QString className = QString::fromLatin1(inner->metaObject()->className());
+                if (className.contains(QLatin1String("PlaceholderText")) && inner->isVisible() && !inner->property("text").toString().isEmpty()) {
+                    const double left = inner->property("leftPadding").toDouble();
+                    parts.emplace_back(QStringLiteral("unit"), inner->mapRectToScene(QRectF(left, 0, inner->property("contentWidth").toDouble(), inner->height())));
+                }
+            }
+            const QString name = child->objectName();
+            if (name.startsWith(QLatin1String("parameters.value."))) {
+                const QString units = QStringLiteral("parameters.units.") + name.mid(17);
+                if (QQuickItem* unit = child->parentItem() != nullptr ? named(child->parentItem(), units) : nullptr;
+                    unit != nullptr && shown(unit) && !unit->property("text").toString().isEmpty())
+                    parts.emplace_back(QStringLiteral("unit"), unit->mapRectToScene(QRectF(unit->property("leftPadding").toDouble(), 0, unit->property("contentWidth").toDouble(), unit->height())));
+            }
+            ++checked;
+            for (std::size_t i = 0; i < parts.size(); ++i)
+                for (std::size_t j = i + 1; j < parts.size(); ++j)
+                    if (meets(parts[i].second, parts[j].second))
+                        overlaps << QStringLiteral("%1 '%2': %3 over %4").arg(item_path(child), child->property("text").toString(), parts[i].first, parts[j].first);
+        }
+    };
+    walk(window_.contentItem());
+    qInfo().noquote() << QStringLiteral("badge check at %1: %2 value(s), %3 overlap(s)").arg(frame).arg(checked).arg(overlaps.size());
+    if (!overlaps.isEmpty()) fail(QStringLiteral("badge check at %1: %2").arg(frame, overlaps.join(QStringLiteral("; "))));
+}
 
 void DemoDriver::check_layout(const QString& frame) {
     // No summary asked for: an ordinary demo run. One asked for but not writable fails the run, so a check that wrote
