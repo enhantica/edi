@@ -352,7 +352,7 @@ SideBarGroup {
                     onCommitted: text => row.experiment.name = text
                 }
                 // The data's file: the experiment's own `.edi`, which holds its data, or a scan dataset's file with
-                // "template" after the template's; Load data… ▾ without data, the file and ⋯ to replace it with data
+                // "template" after the template's; Load data… ▾ without data, the file and ▾ to replace it with data
                 // (the owner, 2026-11-16). A series' row: its summary.
                 Item {
                     id: fileCell
@@ -388,12 +388,12 @@ SideBarGroup {
                             color: EaStyle.Colors.themeAccent
                             text: qsTr("Start")
                         }
-                        // ⋯: replace the data with another file, folder or collection entry.
+                        // ▾: replace the data with another file, folder or collection entry (the owner, 2026-12-07).
                         EaComponents.ListViewButton {
                             id: moreButton
                             objectName: `datasets.dataMore.${row.index}`
                             visible: !group.scan && row.experiment !== null && row.experiment.canLoadData
-                            fontIcon: "ed:more-actions"
+                            fontIcon: "fa-solid:caret-down"
                             ToolTip.text: qsTr("Replace the measured data")
                             onClicked: group.openDataMenu(row.experiment, moreButton, true)
                         }

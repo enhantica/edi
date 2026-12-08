@@ -87,6 +87,13 @@ Item {
     readonly property real selectorWidth: Math.floor((width - (parts - 1) * groupGap) / parts)
 
     BlockSelector {
+        id: selector
+        objectName: "mainArea.blocks"
+        width: placement.selectorWidth
+        backgroundColor: EaStyle.Colors.chartBackground
+        onBlockActivated: index => placement.blockActivated(index)
+    }
+    BlockSelector {
         id: datasetSelector
         objectName: "mainArea.datasets"
         visible: placement.showsDatasets
@@ -100,13 +107,6 @@ Item {
         currentOutcome: Session.project && Session.project.currentExperiment ? Session.project.currentExperiment.fitOutcome : ""
         blockIndex: placement.datasetIndex
         onBlockActivated: index => placement.datasetActivated(index)
-    }
-    BlockSelector {
-        id: selector
-        objectName: "mainArea.blocks"
-        width: placement.selectorWidth
-        backgroundColor: EaStyle.Colors.chartBackground
-        onBlockActivated: index => placement.blockActivated(index)
     }
     SeriesSelectors {
         objectName: "mainArea.series"

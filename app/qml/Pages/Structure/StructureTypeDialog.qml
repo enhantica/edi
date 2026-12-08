@@ -200,11 +200,13 @@ AppDialog {
                     enabled: allowed
 
                     EaElements.Label {
+                        objectName: `structures.typeDialog.modes.${family.modelData.type}.title`
                         color: EaStyle.Colors.themeForegroundMinor
                         text: family.modelData.title
                     }
                     Rectangle {
                         id: box
+                        objectName: `structures.typeDialog.modes.${family.modelData.type}.field`
                         width: parent.width
                         height: EaStyle.Sizes.comboBoxHeight
                         color: EaStyle.Colors.themeBackground
@@ -233,6 +235,7 @@ AppDialog {
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: EaStyle.Sizes.fontPixelSize * 0.6
                             TagChip {
+                                objectName: `structures.typeDialog.modes.${family.modelData.type}.tag`
                                 readonly property var tag: Session.tag("modes", family.modelData.type)
                                 anchors.verticalCenter: parent.verticalCenter
                                 ink: !family.allowed ? EaStyle.Colors.themeForegroundDisabled : (EaStyle.Colors.isDarkPalette ? tag.dark : tag.light) || EaStyle.Colors.themeForeground
@@ -240,6 +243,7 @@ AppDialog {
                                 label: tag.label ?? ""
                             }
                             EaElements.Label {
+                                objectName: `structures.typeDialog.modes.${family.modelData.type}.text`
                                 anchors.verticalCenter: parent.verticalCenter
                                 color: family.allowed ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundDisabled
                                 text: family.modelData.text
