@@ -895,6 +895,16 @@
             "start_value: crysta::Column<std::optional<double>>",
             "start_uncertainty: crysta::Column<std::optional<double>>"
           ]
+        },
+        {
+          "member": "LinkedStructure::fixed_peak_profile",
+          "type": "detail::Written<std::string>",
+          "items": [
+            "fixed_peak_profile"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
         }
       ],
       "row": "LinkedStructure",
@@ -5314,6 +5324,11 @@
     {
       "member": "LinkedStructure::extinction",
       "type": "Parameter",
+      "category": "_linked_structure"
+    },
+    {
+      "member": "LinkedStructure::fixed_peak_profile",
+      "type": "detail::Written<std::string>",
       "category": "_linked_structure"
     },
     {

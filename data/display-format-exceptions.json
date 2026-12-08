@@ -413,6 +413,16 @@
    "reason": "the single-crystal chart's plotted quantity, the squared structure-factor amplitude, not a Le Bail or Pawley extracted intensity"
   },
   {
+   "file": "app/qml/Components/KVectorPopup.qml",
+   "literal": "single",
+   "reason": "the search mode that ranks one propagation vector per row"
+  },
+  {
+   "file": "app/qml/Pages/Structure/MagneticPopup.qml",
+   "literal": "all",
+   "reason": "the selector choice that searches every arm of the propagation-vector star"
+  },
+  {
    "file": "app/qml/Components/AppPreferencesDialog.qml",
    "literal": "Calculation",
    "reason": "the Performance tab's group of this computer's calculation threads, not a structure's calculation method"

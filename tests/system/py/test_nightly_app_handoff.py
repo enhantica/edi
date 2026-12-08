@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -95,7 +96,11 @@ def test_qt_diagnostic_capture_preserves_the_child_status_and_valid_receipt(
     marker = b'PASS   : completed-case'
     run = subprocess.run
 
-    def launch_fixture(_command, **kwargs):
+    def launch_fixture(command, **kwargs):
+        if actor == 'single-crystal-views':
+            assert command[-3] == 'SingleCrystalViews::test_chart_table_and_sidebar', (
+                'Each single-crystal receipt comes from its own Qt function'
+            )
         return run(
             [
                 sys.executable,
@@ -112,7 +117,9 @@ def test_qt_diagnostic_capture_preserves_the_child_status_and_valid_receipt(
         result = project_actor.run_projects(object(), sys.executable, str(tmp_path))
     else:
         monkeypatch.setenv('EDI_APP_TEST_RUNNER', sys.executable)
-        result = inspect.unwrap(app_result)()
+        monkeypatch.delenv('EDI_SINGLE_CRYSTAL_FUNCTIONS', raising=False)
+        request = SimpleNamespace(session=SimpleNamespace(items=[]))
+        result = inspect.unwrap(app_result)(request)('test_chart_table_and_sidebar')
     assert result.returncode == 17 and marker.decode() in result.stdout, (
         'The native actor preserves child failure and complete Qt receipt lines when output is cut'
     )

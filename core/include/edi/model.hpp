@@ -4062,6 +4062,7 @@ struct LinkedStructure : std::enable_shared_from_this<LinkedStructure> {
     detail::Written<bool> enabled{true};
     // A time-of-flight phase's Sabine extinction; 0 and fixed is none.
     Parameter extinction{0.0};
+    detail::Written<std::string> fixed_peak_profile;
     // This phase's agreement in its experiment at the project's last fit (`_fit_result_phase`, keyed by the
     // experiment and the structure; crysta's LinkedStructure carries the same): R_Bragg and R_F as fractions.
     // Absent when the project holds no fit result.
@@ -4356,8 +4357,8 @@ template <>
 struct RowSchema<edi::LinkedStructure> {
     static constexpr const char* name = "_linked_structure";
     static constexpr auto fields = std::tuple{&edi::LinkedStructure::structure_id, &edi::LinkedStructure::scale, &edi::LinkedStructure::enabled,
-                                              &edi::LinkedStructure::extinction};
-    static constexpr std::array items{"structure_id", "scale", "enabled", "extinction"};
+                                              &edi::LinkedStructure::extinction, &edi::LinkedStructure::fixed_peak_profile};
+    static constexpr std::array items{"structure_id", "scale", "enabled", "extinction", "fixed_peak_profile"};
     static constexpr std::array legacy{"_easydiffraction_sc_crystal_block", "_sc_crystal_block", "_pd_phase_block"};
 };
 }  // namespace crysta
