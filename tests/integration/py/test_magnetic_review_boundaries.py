@@ -310,11 +310,18 @@ _atom_site_occupancy
 _atom_site_B_iso_or_equiv
 Fe1 Fe {coordinate}{suffix} .23 .31 {occupancy}{suffix} .2
 """
-    parent = api.StructureFactory.from_cif_str(source)
+    # Ordinary external CIFs settle the cell to the native writer's six significant digits.
+    # The standalone report cases below check the marked report's exact cell precision.
+    settled_length = float(f'{length:.6g}')
+    with pytest.warns(UserWarning, match=r'_cell_length_a .*the written model differs'):
+        parent = api.StructureFactory.from_cif_str(source)
     iron = parent.atom_sites[0]
-    assert (iron.fract_x.value, iron.occupancy.value, parent.cell.length_a.value) == pytest.approx(
-        (coordinate, occupancy, length), rel=0, abs=1e-9
-    ), 'The direct Crystal CIF bridge preserves the three values required by the child record'
+    assert (iron.fract_x.value, iron.occupancy.value) == pytest.approx(
+        (coordinate, occupancy), rel=0, abs=1e-9
+    ), 'The direct Crystal CIF bridge keeps the exact site values used by the child record'
+    assert parent.cell.length_a.value == settled_length, (
+        'An ordinary external Crystal CIF takes the cell from the first native document'
+    )
 
 
 def test_report_bridge_keeps_ionic_crystal_site_type(tmp_path):
