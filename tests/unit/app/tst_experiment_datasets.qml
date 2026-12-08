@@ -650,30 +650,32 @@ TestCase {
     }
 
     function selectorPieces(line, name, tail) {
-        const text = Render.texts(line).filter(item => item.opacity > 0);
+        const rendered = item => item.opacity > 0 && Ui.rendered(item);
         function identify(item) {
             if (item.text === "1")
                 return "number";
+            if (item.text === Style.Fonts.icon("ed:experiment").text)
+                return "icon";
             if (item.text === name)
                 return "name";
             if (item.text === tail)
                 return "tail";
-            if (item.text === Style.Fonts.icon("ed:experiment").text)
-                return "icon";
+            if (item.text === name + " · " + tail)
+                return "name tail";
             return "";
         }
-        const result = text.map(item => ({
+        const pieces = Render.texts(line).filter(rendered).map(item => ({
                     item: item,
-                    piece: identify(item)
-                })).filter(entry => entry.piece);
-        const fit = Render.descendants(line).find(item => item.visible && item.opacity > 0 && item.width > 0 && item instanceof T.CheckBox);
+                    label: identify(item)
+                })).filter(entry => entry.label);
+        // WISH has no saved fit. Its selector paints the Fit outcome as a hollow ring.
+        const fit = Render.descendants(line).find(item => rendered(item) && item.modelData?.slot === true &&
+            item.children.some(child => child instanceof Rectangle && rendered(child) &&
+                child.width === child.height && child.radius > 0 && child.border.width > 0 && child.color.a === 0));
         if (fit)
-            result.push({
-                item: fit,
-                piece: "fit"
-            });
-        result.sort((left, right) => left.item.mapToItem(line, 0, 0).x - right.item.mapToItem(line, 0, 0).x);
-        return result.map(entry => entry.piece).join(" ");
+            pieces.push({item: fit, label: "fit"});
+        pieces.sort((left, right) => left.item.mapToItem(line, 0, 0).x - right.item.mapToItem(line, 0, 0).x);
+        return pieces.map(entry => entry.label).join(" ");
     }
 
     function assertDropOrder(selector, name, tail, afterDrops) {
@@ -705,18 +707,18 @@ TestCase {
         const boxes = blockSelectors(band);
         compare(boxes.map(item => item.blockKind), ["experiment", "dataset"], "The WISH setup and its current dataset have separate chart selectors");
         const dataRow = rowAt(datasetTable(datasetGroup(page)), 0);
-        const experimentName = Session.project.currentExperiment.name;
-        const file = Render.texts(dataRow).find(item => /\.(xye|edi)$/i.test(item.text));
-        verify(file !== undefined, "The selected dataset has a visible file name");
+        const file = exposed(dataRow, "datasets.file.0").text;
+        verify(/\.edi$/i.test(file), "The selected dataset row has a visible EDI file name");
         const closedWidth = boxes[0].width;
-        assertDropOrder(boxes[0], experimentName, "×5", ["number icon fit name", "number icon name", "number name"]);
+        assertDropOrder(boxes[0], "wish", "×5", ["number icon fit name", "number icon name", "number name"]);
         verify(closedWidth > boxes[0].width, "The drop-order witness reached an actually shorter width");
         clickItem(Render.descendants(boxes[0]).find(item => item.objectName === boxes[0].objectName + ".box"));
         tryCompare(boxes[0].popup, "opened", true, 1500, "The experiment selector opens its real list");
         verify(boxes[0].popup.width > boxes[0].width && boxes[0].popup.width <= app.width, "The open selector widens beyond the shortened control while staying in the window");
         verify(chips(boxes[0].popup.contentItem).some(item => item.label === "×5"), "The wider open list restores the row's full dataset chip");
         keyClick(Qt.Key_Escape);
-        assertDropOrder(boxes[1], banks[0], file.text, ["number icon name tail", "number icon name", "number name"]);
+        assertDropOrder(boxes[1], banks[0], "wish.edi", ["number icon name tail", "number icon name", "number name"]);
+        compare(file, "wish.edi", "The dataset row names the same experiment file as its selector");
     }
 
     function test_open_experiment_selector_aligns_the_dataset_count_column() {
