@@ -12779,6 +12779,7 @@ struct SiteImage {
     double occupancy;
     FractionalPoint position;
     const crysta::WyckoffPosition* orbit = nullptr;
+    bool position_can_change = false;
 };
 
 constexpr double kLatticeTolerance = 1e-9;
@@ -12855,8 +12856,15 @@ bool parent_atoms_match(const crysta::Structure& parent, const crysta::Structure
     for (std::size_t i = 0; i < child_images.size(); ++i) {
         const auto& site = child.atom_sites[i];
         if (compare_occupancy && site.occupancy.value() <= 0) continue;
+        const bool position_can_change =
+            !compare_occupancy &&
+            (!child.admitted_orbits->empty() ||
+             std::ranges::any_of(site.fract, [](const crysta::Parameter& coordinate) {
+                 return coordinate.free() || coordinate.uncertainty().value_or(0.0) > 0.0;
+             }));
         for (const auto& image : child_images[i]) {
-            child_atoms.push_back({site.type_symbol.get(), site.occupancy.value(), image});
+            child_atoms.push_back({site.type_symbol.get(), site.occupancy.value(), image, nullptr,
+                                   position_can_change});
         }
     }
     if (child_atoms.empty()) return false;
@@ -12941,7 +12949,7 @@ bool parent_atoms_match(const crysta::Structure& parent, const crysta::Structure
                                   kParentPositionTolerance)) {
             return true;
         }
-        if (image.orbit == nullptr) return false;
+        if (image.orbit == nullptr || !child_atoms[j].position_can_change) return false;
         const auto [entry, added] = orbit_members.try_emplace(image.orbit);
         if (added) {
             for (const SiteImage& atom : child_atoms) {
