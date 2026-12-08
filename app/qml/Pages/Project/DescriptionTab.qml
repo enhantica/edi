@@ -26,11 +26,11 @@ Rectangle {
         const rows = project ? project.experimentGroups : null;
         let widest = 0;
         for (let i = 0; rows && i < rows.count; ++i)
-            widest = Math.max(widest, nameMetrics.advanceWidth(rows.text(i, "name")));
+            widest = Math.max(widest, experimentNameMetrics.advanceWidth(rows.text(i, "name")));
         return Math.ceil(widest);
     }
     FontMetrics {
-        id: nameMetrics
+        id: experimentNameMetrics
         font.family: EaStyle.Fonts.fontFamily
         font.pixelSize: EaStyle.Sizes.fontPixelSize
     }
