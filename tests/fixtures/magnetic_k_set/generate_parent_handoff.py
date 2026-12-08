@@ -125,7 +125,7 @@ _space_group_symop_magn_centering.xyz
             rows.append(row.replace(key, names.get(key, key.replace('.', '_', 1)), 1))
         else:
             rows.append(
-                row.removesuffix(" 'x,y,z,+1'").replace('0.2500001 0 0', '0.2500001 0.001 0')
+                row.removesuffix(" 'x,y,z,+1'").replace('0.2500001 0 0', '0.2500001(3) 0.001 0')
                 if row.startswith('Fe1 ')
                 else row
             )
