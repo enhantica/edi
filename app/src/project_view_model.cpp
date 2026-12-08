@@ -6346,14 +6346,8 @@ void ProjectViewModel::syncExperimentGroups() {
         groups_.clear();
         ExperimentViewModel* experiment = experiment_models_.value(0);
         const int count = static_cast<int>(scan_session_->datasets().files.size());
-        QString group_mode = QString::fromStdString(edi::effective_fitting_mode(*project_));
-        // Single fits only the selected dataset. The chip describes how the group fits together.
-        if (group_mode == QStringLiteral("single")) {
-            if (group_list_->count() == 1 && group_list_->text(0, QStringLiteral("datasetCount")).toInt() == count)
-                group_mode = group_list_->text(0, QStringLiteral("fittingMode"));
-            if (group_mode.isEmpty() || group_mode == QStringLiteral("single"))
-                group_mode = series() ? QStringLiteral("joint") : QStringLiteral("sequential");
-        }
+        // The chip follows the fitting mode as set, on every page and after any fit (the owner, 2026-12-08).
+        const QString group_mode = QString::fromStdString(edi::effective_fitting_mode(*project_));
         rows.append({series() ? seriesName() : experiment != nullptr ? experiment->name() : QString(), experiment,
                      experiment != nullptr ? experiment->fitOutcome() : QString(), count, type_tags(experiment), 0, {},
                      group_mode, 0, scanFittedCount(count)});
@@ -8558,8 +8552,6 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyEdit(const edi::Edit& chang
                 // Written outside the template's own editor: what was made of it before is made again.
                 identityMemoFor(&*scan_template_).reset();
                 template_snapshot_.reset();
-                // The ×N chip reads the template's fitting mode, which only now has the new one.
-                syncExperimentGroups();
             } else if (scan_template_ && adjusting_ && !structural) {
                 // A drag step: the template takes the shown values once, on release (edi ADR-0070).
                 template_promotion_held_ = true;
