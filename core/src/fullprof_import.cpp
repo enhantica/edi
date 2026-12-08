@@ -1540,11 +1540,6 @@ void cw_profile(const PCR& pcr, const Pattern& pattern, BraggPdExperiment& exp,
     const bool beba = nonzero(2) || nonzero(3) || nonzero(4) || nonzero(5);
     const auto base = pattern.cw_resolution.value_or(CwResolution{});
     const bool fcj_from_pcr = shape.values.size() >= 8 && shape.codes.size() >= 8 && (nonzero(6) || nonzero(7));
-    pcr.zero(width.values, 8, width.values.size(), "CWL width row");
-    if (pattern.profile != 7) {
-        pcr.zero(width.values, 5, 7, "non-TCH size coefficients");
-        pcr.zero(width.codes, 5, 6, "non-TCH size refinement");
-    }
     const bool fcj = fcj_from_pcr || base.asymmetry[0] != 0. || base.asymmetry[1] != 0.;
     if (beba && (pattern.profile != 5 || fcj)) {
         pcr.fail("Unsupported FullProf combination of CW peak profile and Bérar–Baldinozzi asymmetry");
@@ -3740,6 +3735,11 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
             }
         } else {
             const auto width = pair_after(pcr, pcr.require("u ", begin, limit), limit, 7);
+            pcr.zero(width.values, 8, width.values.size(), "CWL width row");
+            if (pattern.profile != 7) {
+                pcr.zero(width.values, 5, 7, "non-TCH size coefficients");
+                pcr.zero(width.codes, 5, 6, "non-TCH size refinement");
+            }
             CodedRow shared = cw_instrument_part(width);
             if (pattern.profile == 7) {
                 // TCH X and Y are the phase's Lorentzian strain and size, so phases may differ in them.
