@@ -3749,19 +3749,6 @@ void ProjectMetadata::update_last_modified() {
         star_timestamp_format(stored.has_value() && now <= *stored ? *stored + 1 : now);
 }
 
-// The bare element symbol from a CIF `_atom_site_type_symbol`, dropping any oxidation-state
-// suffix so a CIF structure's scattering species matches the
-// `.edi` twin's plain element symbol. Falls back to the raw token when there is no leading
-// alphabetic run.
-std::string element_from_type_symbol(const std::string& type_symbol) {
-    std::size_t end = 0;
-    while (end < type_symbol.size() &&
-           std::isalpha(static_cast<unsigned char>(type_symbol[end])) != 0) {
-        ++end;
-    }
-    return end == 0 ? type_symbol : type_symbol.substr(0, end);
-}
-
 // ---- One way in for structure and experiment files ------------------------------------------
 //
 // Every structure text and every experiment text edi reads goes through edi_text_block, and
