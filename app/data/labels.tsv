@@ -236,6 +236,8 @@ crash.popup	The last session ended unexpectedly
 crash.report	Send to developers		paper-plane
 create.error	The project was not saved		
 createProject.replace	Replace project?		
+crystal_identity	Crystal identity		cube
+crystal_identity.preserve	Preserve		
 data	Measured data		arrows-alt-h
 data.calc_status	Status		
 data.calc_status=excl	Excluded		
@@ -501,6 +503,7 @@ header.h_k_l	h k l
 header.id	ID		
 header.indexed	Indexed		
 header.irrep	Irrep		
+header.k_support	k support		
 header.last_modified	Last modified		
 header.level	Level		
 header.licence	Licence		
@@ -618,6 +621,7 @@ magnetic.cancel	Cancel		times
 magnetic.clear	Clear		eraser
 magnetic.parentHeader	Parent grey group		
 magnetic.selectAll	Select all		check-double
+magneticParent.confirm	Choose Crystal parent		
 magneticSpaceGroup.nameBns	Name BNS		
 magneticSpaceGroup.numberBns	Number BNS		
 magneticSpaceGroup.setting	Setting		
