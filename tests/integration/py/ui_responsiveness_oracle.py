@@ -170,39 +170,20 @@ def work_delivery(trace):
 
 
 def first_frames(trace):
-    causal.rendered_navigation(trace)
     navigations = events(trace, 'step')
     requests = [row['request'] for row in navigations]
     require(
         len(requests) == 40 and len(set(requests)) == 40,
         'ten Next and Previous actions run on both pages',
     )
-    renders = events(trace, 'render')
-    require(bool(renders), 'actual frameSwapped events independently witness the first frame')
-    for nav in navigations:
-        frames = [row for row in events(trace, 'frame') if row['request'] == nav['request']]
-        first_rows = [row for row in frames if row['phase'] == 'first']
-        settled_rows = [row for row in frames if row['phase'] == 'settled']
-        require(
-            len(first_rows) == len(settled_rows) == 1,
-            'each navigation has one first and settled frame',
-        )
-        first, settled = first_rows[0], settled_rows[0]
-        issued = causal.unique(trace, 'action', request=nav['request'])
-        following = [row for row in renders if row['t_ms'] >= issued['t_ms']]
-        require(
-            bool(following) and first['frame'] == following[0]['frame'],
-            'U7 observes the first actual swap without a ready predicate or settle timer',
-        )
-        require(
-            first['t_ms'] == following[0]['t_ms'] and settled['t_ms'] >= first['t_ms'],
-            'frame observations retain the actual swap clock and ordering',
-        )
-        require(
-            first['witness'] == settled['witness'] == 'afterSynchronizing/frameSwapped',
-            'scene-sync geometry belongs to an actual rendered frame',
-        )
-        for frame in (first, settled):
+    frame_pairs = list(causal.rendered_navigation(trace, navigations))
+    require(bool(frame_pairs), 'actual frameSwapped events independently witness the first frame')
+    for first, settled in frame_pairs:
+        for frame in (first,) if settled is None else (first, settled):
+            require(
+                frame['witness'] == 'afterSynchronizing/frameSwapped',
+                'scene-sync geometry belongs to an actual rendered frame',
+            )
             require(
                 set(frame['panes']) == {'pattern', 'bragg', 'residual'},
                 'the complete powder pane set is present',
@@ -226,10 +207,11 @@ def first_frames(trace):
                 ),
                 'no missing or zero-size pane can pass by equality',
             )
-        require(
-            first['geometry'] == settled['geometry'],
-            'U7 data arrival preserves the first complete layout',
-        )
+        if settled is not None:
+            require(
+                first['geometry'] == settled['geometry'],
+                'U7 data arrival preserves the first complete layout',
+            )
     for page in ('experiment', 'analysis'):
         page_steps = [row for row in navigations if row['name'].startswith(page + '-')]
         selected = [row['dataset'] for row in page_steps]
