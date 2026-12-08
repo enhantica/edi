@@ -4235,7 +4235,7 @@
     },
     {
       "member": "ProjectLink::saved_scan_names",
-      "type": "std::shared_ptr<const crysta::SavedScanNames>",
+      "type": "std::shared_ptr<const SavedScanNames>",
       "not_storage": "the revocable record through which nested collections reach their project"
     },
     {

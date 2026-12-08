@@ -446,7 +446,7 @@ std::optional<std::vector<PhaseMember>> phase_group(const Project& project, cons
     static const std::array<Parameter SampleBroadening::*, 4> kTerms{
         &SampleBroadening::broad_gauss_size, &SampleBroadening::broad_gauss_strain,
         &SampleBroadening::broad_lorentz_size, &SampleBroadening::broad_lorentz_strain};
-    if (name.find("." + std::string(crysta::microstructure::kCategory) + ".") == std::string::npos) return std::nullopt;
+    if (name.find("." + std::string(edi::microstructure::kCategory) + ".") == std::string::npos) return std::nullopt;
     std::vector<NamedParameter> all = named_parameters(project);
     const std::size_t independents = all.size();
     for (NamedParameter& dependent : named_dependents(project)) all.push_back(std::move(dependent));

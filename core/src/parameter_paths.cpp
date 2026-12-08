@@ -10,7 +10,7 @@
 #include <utility>
 #include <vector>
 
-#include "crysta/magnetic.hpp"
+#include "identity_bridge.hpp"
 #include "edi/categories.hpp"
 #include "edi/model.hpp"
 #include "edi/parameter_walk.hpp"
@@ -67,7 +67,7 @@ std::optional<std::size_t> cell_path_slot(const std::string& path) {
 // structure's row of that category, `microstructure[<structure>].<item>` and so on.
 std::optional<ResolvedParameter> resolve_broadening_label(ExperimentBase& experiment, const std::string& key,
                                                           const std::string& rest, const std::string& root) {
-    namespace names = crysta::microstructure;
+    namespace names = edi::microstructure;
     const std::size_t dot = rest.find('.');
     if (dot == std::string::npos) return std::nullopt;
     const std::string category = rest.substr(0, dot);
@@ -101,7 +101,7 @@ std::optional<ResolvedParameter> resolve_broadening_label(ExperimentBase& experi
 
 // Whether `label` is a broadening label: its first part names one of the microstructure categories.
 bool is_broadening_label(const std::string& label) {
-    namespace names = crysta::microstructure;
+    namespace names = edi::microstructure;
     const std::string category = label.substr(0, label.find('.'));
     return label.find('.') != std::string::npos &&
            (category == names::kCategory || category == names::kShapeCategory ||
@@ -699,7 +699,7 @@ std::vector<ParameterEntry> parameter_entries(Project& project) {
                     const MagneticFormFactor& row = *structure->magnetic_form_factors[i / 3];
                     std::size_t used = 3;
                     try {
-                        used = crysta::magnetic_coefficients_used(row.approximation.value());
+                        used = detail::magnetic_coefficients_used(row.approximation.value());
                     } catch (const std::invalid_argument&) {
                         // an approximation crysta refuses is reported where it is used; its coefficients stay listed
                     }
@@ -769,7 +769,7 @@ std::vector<ParameterEntry> parameter_entries(Project& project) {
                 } else if (detail::is_broadening_label(category.id + ".")) {
                     // ADR-0129: a field of a structure's microstructure or shape row, or one of its
                     // coefficients, named by the structure, and a coefficient by its label.
-                    namespace names = crysta::microstructure;
+                    namespace names = edi::microstructure;
                     std::string structure;
                     std::string leaf = field.name;
                     const auto find_row = [&](const auto& rows) {
@@ -885,7 +885,7 @@ std::vector<DescriptorEntry> model_descriptors(Project& project) {
             add("preferred_orientation", row->structure_id.value(), "index_l", row->index_l.get());
         }
         for (const auto& row : experiment->sample_broadening) {
-            const std::string category(crysta::microstructure::kCategory);
+            const std::string category(edi::microstructure::kCategory);
             add(category, row->structure_id.value(), "size_index_h", row->axis_h.get());
             add(category, row->structure_id.value(), "size_index_k", row->axis_k.get());
             add(category, row->structure_id.value(), "size_index_l", row->axis_l.get());

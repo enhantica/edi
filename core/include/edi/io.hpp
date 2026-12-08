@@ -284,8 +284,10 @@ void save_project_via_crysta(const Project& project, const std::string& director
                              const std::string* source = nullptr,
                              std::vector<std::string>* migrated_results = nullptr);
 void remember_saved_scan_names(Project& project);
-std::string canonical_scan_csv(const crysta::SavedScanNames& saved, bool by_bank,
-                                const std::string& text);
+enum class SavedScanFile { Other, PointResults, BankResults };
+// Write a staged file, translating the headers of retained result tables when needed.
+bool write_staged_scan_file(const Project& project, const std::filesystem::path& path,
+                            const std::string& text, SavedScanFile kind);
 // The fit's agreement records (each bank's, its phases' and every bank's together) recomputed by crysta from the
 // project's values, with due background estimates deferred, as a save that adopted rounded values keeps them. A project
 // holding no fit result, or one crysta cannot calculate, is left as it is.

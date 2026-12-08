@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #pragma once
 
+#include <cstddef>
+#include <functional>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -14,6 +17,13 @@
 namespace crysta {
 struct KeptDeclaration;
 }
+
+namespace edi {
+struct ExperimentBase;
+struct LinkedStructure;
+struct Structure;
+class Project;
+}  // namespace edi
 
 namespace edi::detail {
 
@@ -39,6 +49,7 @@ std::string microstructure_category_of(const std::string& term);
 
 // The mode columns the structure's declared order parameters hold at zero.
 std::vector<std::string> held_magnetic_mode_ids(const Structure& structure);
+std::size_t magnetic_coefficients_used(const std::string& approximation);
 
 // The category a loop column's identity names, or nullptr when `tag` is not an identity column.
 const char* identity_category(const std::string& tag);
@@ -60,6 +71,27 @@ std::string wavelength_domain_message(double wavelength);
 // The current `.edi` name `tag` reads as by crysta's dictionary: an older `.edi` spelling's, and with `every_name` (a
 // structure or experiment block) any name an item lists, `.edi` or CIF, in either notation; else `tag` itself.
 std::string current_edi_name(const std::string& tag, bool every_name);
+
+// Versioned `.edi` spellings and fit references share the native loader's migration table.
+int experiment_schema_version(std::string_view token);
+int current_experiment_schema_version();
+bool has_legacy_experiment_widths(std::string_view version);
+struct ProjectItemSpelling {
+    std::string name;
+    bool retired;
+};
+ProjectItemSpelling project_item_spelling(const std::string& tag, int version, bool every_name);
+std::string project_item_value(std::string_view tag, std::string_view value, int version);
+std::vector<std::pair<std::string, std::string>> legacy_isotropic_terms(int version);
+using LegacyWidthTerms = std::map<std::string, std::vector<std::pair<std::string, std::string>>>;
+const LinkedStructure& legacy_width_owner(const ExperimentBase& experiment);
+std::map<std::string, std::string> legacy_isotropic_names(const Project& project, const LegacyWidthTerms& legacy,
+                                                        bool slot_ids);
+std::string current_parameter_reference(const std::map<std::string, std::string>& legacy,
+                                        const std::map<std::string, int>& versions, const std::string& name);
+std::string project_constraint_expression(const std::string& expression,
+                                          const std::function<std::string(const std::string&)>& resolve);
+std::string saved_result_profile(std::string_view value);
 
 // Why `value` cannot be the `_structure_view` item `item` by crysta's dictionary (its tokens, a flag, a number in the
 // range the view draws), or empty when it can.
@@ -103,10 +135,6 @@ std::vector<std::string> project_structure_files(const std::string& folder,
 std::vector<std::string> project_experiment_files(const std::string& folder);
 
 }  // namespace edi::detail
-
-namespace edi {
-class Project;
-}  // namespace edi
 
 namespace edi::detail {
 

@@ -541,7 +541,7 @@ std::string physical_check(Project& accepted, Project& candidate) {
         if (entry.category == "cell") changed_cells.insert(entry.block_name);
         // Anything a width reads: the profile, every size and strain term (shape, coefficients, the isotropic terms)
         // and the beam. A cell move reaches the widths through d and the direction, below.
-        if (entry.category == "peak_profile" || entry.category == "instrument_profile" || entry.category.starts_with(crysta::microstructure::kCategory) ||
+        if (entry.category == "peak_profile" || entry.category == "instrument_profile" || entry.category.starts_with(edi::microstructure::kCategory) ||
             (entry.category == "instrument" &&
             (entry.name.starts_with("calib_") || entry.name.starts_with("setup_wavelength"))))
             changed_profiles.insert(entry.block_name);

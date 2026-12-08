@@ -34,7 +34,6 @@
 #include "crysta/anchors.hpp"
 #include "crysta/column.hpp"
 #include "crysta/magnetic_types.hpp"
-#include "crysta/microstructure_names.hpp"
 #include "crysta/schema.hpp"
 #include "crysta/stamped.hpp"
 
@@ -45,11 +44,18 @@
 
 #include "edi/parameter_spec.hpp"
 
-namespace crysta {
-struct SavedScanNames;
-}
-
 namespace edi {
+
+struct SavedScanNames;
+
+// The engine's file and presentation vocabulary, exposed without an engine header.
+namespace microstructure {
+extern const std::string_view kCategory;
+extern const std::string_view kShapeCategory;
+extern const std::string_view kSizeCoefficientCategory;
+extern const std::string_view kStrainCoefficientCategory;
+std::string label(std::string_view item);
+}  // namespace microstructure
 
 struct ExperimentBase;
 struct BraggPdExperiment;
@@ -1478,7 +1484,7 @@ namespace detail {
 // outlives its project, or has left it, reads none (edi ADR-0024).
 struct ProjectLink {
     Project* project = nullptr;
-    std::shared_ptr<const crysta::SavedScanNames> saved_scan_names;
+    std::shared_ptr<const SavedScanNames> saved_scan_names;
 };
 
 // The project being built on this thread, from its first base to its last member.
@@ -4595,8 +4601,6 @@ struct RowSchema<edi::MicrostructureShape> {
     static constexpr std::array items{"structure_id", "shape",   "shape_axis", "length_1", "length_2",
                                       "length_3",     "angle_1", "angle_2",    "angle_3",  "size_tau"};
 };
-static_assert(std::string_view(RowSchema<edi::SampleBroadening>::name) == microstructure::kLoop);
-static_assert(std::string_view(RowSchema<edi::MicrostructureShape>::name) == microstructure::kShapeLoop);
 template <>
 struct RowSchema<edi::SizeCoefficient> {
     static constexpr const char* name = "_microstructure_size_coefficient";

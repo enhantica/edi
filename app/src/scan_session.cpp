@@ -716,14 +716,10 @@ QString ScanSession::putFiles(const edi::Project& project, const Files& files, b
             if (const std::optional<std::string>& text = *slot(wanted, which)) {
                 const fs::path path = directory / (std::string(kResultFiles[which]) + ".edi-staged");
                 staged.push_back(which);
-                const auto& saved = project.link()->saved_scan_names;
-                const bool point = which == 0;
-                const bool bank = which == 4;
-                const bool written = saved && (point || bank)
-                                         ? crysta::output::write_temporary_file(
-                                               path, edi::canonical_scan_csv(*saved, bank, *text))
-                                         : crysta::output::write_temporary_file(path, *text);
-                if (!written) {
+                edi::SavedScanFile kind = edi::SavedScanFile::Other;
+                if (which == 0) kind = edi::SavedScanFile::PointResults;
+                if (which == 4) kind = edi::SavedScanFile::BankResults;
+                if (!edi::write_staged_scan_file(project, path, *text, kind)) {
                     throw std::runtime_error("cannot write " + path.string());
                 }
             }

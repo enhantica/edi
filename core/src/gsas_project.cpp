@@ -19,7 +19,6 @@
 #include "edi/symmetry.hpp"
 #include "gpx_project.hpp"
 #include "gpx_records.hpp"
-#include "crysta/broadening_bases.hpp"
 #include "import_symmetry.hpp"
 
 namespace edi {
@@ -427,10 +426,10 @@ void tof_profile(BraggPdExperiment& experiment, const Value& instrument) {
 
 // GSAS-II's generalized mustrain terms for its Laue symbol, each a form in (h, k, l), as
 // GSASIIspc.MustrainNames and MustrainCoeff give them (factors 3, 2 and 4 included).
-std::vector<std::pair<std::string, std::vector<crysta::HklTerm>>> mustrain_terms(const std::string& laue,
+std::vector<std::pair<std::string, std::vector<detail::HklTerm>>> mustrain_terms(const std::string& laue,
                                                                                  const std::string& unique) {
-    using Terms = std::vector<crysta::HklTerm>;
-    const auto m = [](double c, int h, int k, int l) { return crysta::HklTerm{{h, k, l}, c}; };
+    using Terms = std::vector<detail::HklTerm>;
+    const auto m = [](double c, int h, int k, int l) { return detail::HklTerm{{h, k, l}, c}; };
     const Terms hexagonal{m(1, 4, 0, 0), m(1, 0, 4, 0), m(2, 3, 1, 0), m(2, 1, 3, 0), m(3, 2, 2, 0)};
     const Terms mixed_l{m(3, 2, 0, 2), m(3, 0, 2, 2), m(3, 1, 1, 2)};
     const std::vector<std::pair<std::string, Terms>> axes{
@@ -515,7 +514,7 @@ void phase_broadening(BraggPdExperiment& experiment, const Structure& structure,
         target.value = values[2];
         target.free = refine[2];
     };
-    const auto refusal = [&](const char* what, const crysta::NativeForm& form) {
+    const auto refusal = [&](const char* what, const detail::NativeForm& form) {
         const auto hkl = [](const std::array<int, 3>& h) {
             return "(" + std::to_string(h[0]) + " " + std::to_string(h[1]) + " " + std::to_string(h[2]) + ")";
         };
@@ -540,7 +539,7 @@ void phase_broadening(BraggPdExperiment& experiment, const Structure& structure,
                                "Gaussian and Lorentzian size terms cannot repeat; refine both or neither in GSAS-II");
             const double wavelength =
                 experiment.instrument.setup_wavelength ? experiment.instrument.setup_wavelength->value.get() : 0.;
-            const auto terms = crysta::isotropic_size_terms(
+            const auto terms = detail::isotropic_size_terms(
                 values[0], xi, tof, tof ? experiment.instrument.calib_d_to_tof_linear.value.get() : 0., wavelength);
             const bool free = size_free || xi_free;
             row->size_model = "isotropic";
@@ -619,7 +618,7 @@ void phase_broadening(BraggPdExperiment& experiment, const Structure& structure,
             if ((mu_free && !xi_free && xi > 0 && xi < 1) || (xi_free && !mu_free))
                 refuse(where + ": GSAS-II refines only one of the microstrain and its mx, which the isotropic "
                                "Gaussian and Lorentzian strain terms cannot repeat; refine both or neither in GSAS-II");
-            const auto terms = crysta::isotropic_strain_terms(
+            const auto terms = detail::isotropic_strain_terms(
                 tof ? values[0] : values[0] / 2, xi, tof,
                 tof ? experiment.instrument.calib_d_to_tof_linear.value.get() : 0.);
             const bool free = mu_free || xi_free;
@@ -642,9 +641,9 @@ void phase_broadening(BraggPdExperiment& experiment, const Structure& structure,
             const auto terms_refine = flags(strain, "terms_refine");
             require(terms.size() == names.size() && terms_refine.size() == names.size(),
                     where + ": the generalized mustrain does not match its Laue class");
-            std::vector<crysta::HklTerm> polynomial;
+            std::vector<detail::HklTerm> polynomial;
             for (std::size_t i = 0; i < names.size(); ++i) {
-                for (crysta::HklTerm term : names[i].second) {
+                for (detail::HklTerm term : names[i].second) {
                     term.coefficient *= terms[i] * scale;
                     polynomial.push_back(term);
                 }

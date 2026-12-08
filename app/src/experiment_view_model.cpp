@@ -312,7 +312,7 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
             },
             registry, this);
     }
-    namespace names = crysta::microstructure;
+    namespace names = edi::microstructure;
     size_model_options_->setItemOptions(names::label("size_model"), option_tokens(names::label("size_model")), "none");
     strain_model_options_->setItemOptions(names::label("strain_model"), option_tokens(names::label("strain_model")),
                                           "none");
@@ -417,7 +417,7 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
                 if (size_model == "shape" && shape != nullptr && structure != nullptr) {
                     // Only the shapes the phase's Laue class has, each asked of crysta.
                     QStringList shapes;
-                    for (const std::string& token : option_tokens(crysta::microstructure::label("shape"))) {
+                    for (const std::string& token : option_tokens(edi::microstructure::label("shape"))) {
                         try {
                             edi::crystallite_shape_fields(*structure, token);
                             shapes.append(QString::fromStdString(token));
@@ -522,7 +522,7 @@ void ExperimentViewModel::syncBroadening() {
     // Only the shapes the phase's Laue class has (a cubic phase has no cylinder), each asked of crysta.
     std::vector<std::string> shapes;
     std::array<int, 2> counts{3, 3};
-    for (const std::string& shape : option_tokens(crysta::microstructure::label("shape"))) {
+    for (const std::string& shape : option_tokens(edi::microstructure::label("shape"))) {
         try {
             const std::array<int, 2> fields =
                 structure != nullptr ? edi::crystallite_shape_fields(*structure, shape) : counts;
@@ -531,7 +531,7 @@ void ExperimentViewModel::syncBroadening() {
         } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch) — not this class's shape
         }
     }
-    crystallite_shape_options_->setItemOptions(crysta::microstructure::label("shape"), shapes, "ellipsoid");
+    crystallite_shape_options_->setItemOptions(edi::microstructure::label("shape"), shapes, "ellipsoid");
     const bool shaped = size_model_ == QLatin1String("shape");
     shows_shape_axis_ = shaped && crystallite_shape_ == QLatin1String("cylinder") && structure != nullptr &&
                         edi::crystal_system_name(structure->space_group) == "orthorhombic";
@@ -609,7 +609,7 @@ std::vector<edi::CategoryField> ExperimentViewModel::line_fields(const std::stri
             }
         }
     };
-    const std::string broadening(crysta::microstructure::kCategory);
+    const std::string broadening(edi::microstructure::kCategory);
     if (model == QLatin1String("isotropic")) {
         own(broadening, row, sizeof(edi::SampleBroadening), [size](const std::string& name) {
             return size ? name == "size_gauss" || name == "size_lorentz"
@@ -626,7 +626,7 @@ std::vector<edi::CategoryField> ExperimentViewModel::line_fields(const std::stri
             if (structure != nullptr) counts = edi::crystallite_shape_fields(*structure, shape->shape.value());
         } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch) — the calculation names it
         }
-        own(std::string(crysta::microstructure::kShapeCategory), shape, sizeof(edi::MicrostructureShape),
+        own(std::string(edi::microstructure::kShapeCategory), shape, sizeof(edi::MicrostructureShape),
             [&counts](const std::string& name) {
                 if (name == "length_2") return counts[0] == 3;
                 if (name == "length_3") return counts[0] >= 2;
@@ -747,8 +747,8 @@ edi::Category ExperimentViewModel::category(const char* id) const {
         return extinction;
     }
     if (std::string_view(id) == "peak_profile" || std::string_view(id) == "instrument_profile" ||
-        std::string_view(id) == crysta::microstructure::kCategory ||
-        std::string_view(id) == crysta::microstructure::kShapeCategory) {
+        std::string_view(id) == edi::microstructure::kCategory ||
+        std::string_view(id) == edi::microstructure::kShapeCategory) {
         for (const edi::Category& each : edi::experiment_categories(experiment_)) {
             if (each.id == id) return each;
         }
@@ -1427,7 +1427,7 @@ void ExperimentViewModel::syncCategories() {
     }
     // A powder's Peak profile · Microstructure group shows while it links a phase, before any phase has a size or strain row:
     // choosing a model makes one.
-    const std::string microstructure(crysta::microstructure::kCategory);
+    const std::string microstructure(edi::microstructure::kCategory);
     const bool sampled =
         std::any_of(categories.begin(), categories.end(),
                     [&microstructure](const edi::Category& category) { return category.id == microstructure; });

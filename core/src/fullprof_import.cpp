@@ -27,8 +27,6 @@
 #include "edi/selectors.hpp"
 #include "edi/symmetry.hpp"
 #include "fullprof_broadening.hpp"
-#include "crysta/broadening_bases.hpp"
-#include "crysta/pattern.hpp"
 #include "identity_bridge.hpp"
 #include "import_symmetry.hpp"
 
@@ -1916,14 +1914,14 @@ void stephens_strain(const PCR& pcr, Pattern& pattern, Refinement& refine, const
     if (heading_lines.empty()) pcr.fail("Missing FullProf S_HKL block", begin);
     const auto header = heading_lines.front();
     std::vector<std::string> names;
-    std::vector<crysta::HklTerm> form;
+    std::vector<detail::HklTerm> form;
     std::vector<Coded> values;
     for (const auto line : heading_lines) {
         std::vector<std::string> here;
         for (const auto& word : words(pcr.lines[line].original_comment)) {
             const std::string digits = shkl(word);
             if (digits.empty()) pcr.fail("Unexpected FullProf S_HKL heading '" + word + "'", line);
-            crysta::HklTerm term;
+            detail::HklTerm term;
             for (std::size_t i = 0; i < 3; ++i) term.powers[i] = digits[i] - '0';
             here.push_back("S" + digits);
             form.push_back(term);
@@ -1937,7 +1935,7 @@ void stephens_strain(const PCR& pcr, Pattern& pattern, Refinement& refine, const
     // Each S_HKL is CrysFML's sum over the class's index permutations (h and k in the tetragonal classes, all three
     // in the cubic ones), one plain monomial in the others.
     const auto term_of = [&](std::size_t i, double coefficient) {
-        std::vector<crysta::HklTerm> out;
+        std::vector<detail::HklTerm> out;
         for (const auto& powers : fullprof_broadening::stephens_monomials(laue, names[i])) {
             out.push_back({powers, coefficient});
         }
@@ -1947,7 +1945,7 @@ void stephens_strain(const PCR& pcr, Pattern& pattern, Refinement& refine, const
     for (std::size_t i = 0; i < names.size(); ++i) {
         for (const auto& term : term_of(i, values[i].value * scale)) form.push_back(term);
     }
-    const crysta::NativeForm native = detail::native_broadening_form(structure, 4, form);
+    const detail::NativeForm native = detail::native_broadening_form(structure, 4, form);
     if (!native.invariant) {
         pcr.fail("FullProf strain term " + native.outside + " of phase '" + structure.name.value() +
                      "' is not invariant in its Laue class " + native.laue_class,
@@ -2030,7 +2028,7 @@ void quadratic_size(const PCR& pcr, Pattern& pattern, Refinement& refine, const 
     }
     static const std::array<std::array<int, 3>, 6> kPowers{{{2, 0, 0}, {0, 2, 0}, {0, 0, 2}, {0, 1, 1}, {1, 0, 1}, {1, 1, 0}}};
     std::vector<std::string> names;
-    std::vector<std::vector<crysta::HklTerm>> unit;  // each source term's form per unit of its value
+    std::vector<std::vector<detail::HklTerm>> unit;  // each source term's form per unit of its value
     std::vector<Coded> coded;
     for (std::size_t i = 0; i < 6; ++i) {
         names.push_back("SZ" + std::to_string(i + 1));
@@ -2055,14 +2053,14 @@ void quadratic_size(const PCR& pcr, Pattern& pattern, Refinement& refine, const 
         refine.set(y, Coded{y->value.get() + isotropic.value, isotropic.code, isotropic.multiplier});
         pattern.instrument_y_phase = structure.name.value();
     }
-    std::vector<crysta::HklTerm> form;
+    std::vector<detail::HklTerm> form;
     for (std::size_t i = 0; i < names.size(); ++i) {
         for (auto term : unit[i]) {
             term.coefficient *= coded[i].value;
             form.push_back(term);
         }
     }
-    const crysta::NativeForm native = detail::native_broadening_form(structure, 2, form);
+    const detail::NativeForm native = detail::native_broadening_form(structure, 2, form);
     if (!native.invariant) {
         pcr.fail("FullProf size term " + native.outside + " of phase '" + structure.name.value() +
                      "' is not invariant in its Laue class " + native.laue_class,
@@ -2092,7 +2090,7 @@ void quadratic_size(const PCR& pcr, Pattern& pattern, Refinement& refine, const 
             named.push_back(names[i]);
             at = groups.end() - 1;
         }
-        std::vector<crysta::HklTerm> step = unit[i];
+        std::vector<detail::HklTerm> step = unit[i];
         for (auto& term : step) term.coefficient *= shift;
         const auto add = detail::monomial_vector(2, step);
         auto& direction = source[static_cast<std::size_t>(at - groups.begin())];
@@ -4394,7 +4392,7 @@ double fullprof_range_tolerance(double value) {
 static double tof_window_padding(double cutoff) {
     // Measure the Hann ramp's lost Lorentzian tail area as a width at the peak's unit height.
     // The ramp averages one half, and the unit-height, unit-FWHM Lorentzian integrates to atan(2x)/2.
-    const double core = (1.0 - crysta::kPeakTaperFraction) * cutoff;
+    const double core = detail::peak_window_core(cutoff);
     return 0.25 * (std::atan(2.0 * cutoff) - std::atan(2.0 * core));
 }
 

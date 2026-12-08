@@ -52,6 +52,7 @@
 #include "crysta/broadening_bases.hpp"
 #include "import_symmetry.hpp"
 #include "crysta/expression.hpp"
+#include "crysta/project_spelling.hpp"
 #include "identity_bridge.hpp"  // The loader's reach into crysta's identity rules
 #include "crysta/derived_values.hpp"
 #include "crysta/magnetic.hpp"
@@ -83,6 +84,7 @@
 #include "crysta/scale_estimate.hpp"
 #include "crysta/scan_intensities.hpp"
 #include "crysta/partype.hpp"
+#include "crysta/microstructure_names.hpp"
 #include "crysta/pattern.hpp"
 #include "crysta/peak.hpp"
 #include "crysta/project_record.hpp"
@@ -137,6 +139,24 @@
 // here is exactly what must hold a crysta:: type.
 
 namespace edi {
+
+struct SavedScanNames {
+    std::shared_ptr<const crysta::SavedScanNames> native;
+};
+
+static_assert(std::string_view(crysta::RowSchema<SampleBroadening>::name) == crysta::microstructure::kLoop);
+static_assert(std::string_view(crysta::RowSchema<MicrostructureShape>::name) == crysta::microstructure::kShapeLoop);
+static_assert(std::string_view(crysta::RowSchema<SizeCoefficient>::name) == crysta::microstructure::kSizeCoefficientLoop);
+static_assert(std::string_view(crysta::RowSchema<StrainCoefficient>::name) == crysta::microstructure::kStrainCoefficientLoop);
+
+namespace microstructure {
+constinit const std::string_view kCategory = crysta::microstructure::kCategory;
+constinit const std::string_view kShapeCategory = crysta::microstructure::kShapeCategory;
+constinit const std::string_view kSizeCoefficientCategory = crysta::microstructure::kSizeCoefficientCategory;
+constinit const std::string_view kStrainCoefficientCategory = crysta::microstructure::kStrainCoefficientCategory;
+std::string label(std::string_view item) { return crysta::microstructure::label(item); }
+}  // namespace microstructure
+
 namespace {
 
 // A start value nobody set (edi ADR-0126) crosses as the item crysta declares unknown and writes as `?`: the
@@ -1376,15 +1396,36 @@ crysta::WyckoffMatch native_wyckoff_match(const Structure& structure, const Atom
 }
 }  // namespace
 
-crysta::NativeForm detail::native_broadening_form(const Structure& structure, int degree,
-                                                  const std::vector<crysta::HklTerm>& form) {
-    return crysta::native_form(to_crysta_structure(structure), degree, form);
+namespace {
+detail::NativeForm from_engine(crysta::NativeForm form) {
+    return {std::move(form.labels), std::move(form.coefficients), form.invariant,
+            std::move(form.laue_class), std::move(form.outside), form.reflection, form.equivalent};
+}
+}  // namespace
+
+detail::NativeForm detail::native_broadening_form(const Structure& structure, int degree,
+                                                const std::vector<HklTerm>& form) {
+    std::vector<crysta::HklTerm> native;
+    native.reserve(form.size());
+    for (const HklTerm& term : form) native.push_back({term.powers, term.coefficient});
+    return from_engine(crysta::native_form(to_crysta_structure(structure), degree, native));
 }
 
-crysta::NativeForm detail::native_broadening_tensor(const Structure& structure,
-                                                    const std::array<double, 6>& tensor) {
-    return crysta::native_tensor(to_crysta_structure(structure), tensor);
+detail::NativeForm detail::native_broadening_tensor(const Structure& structure,
+                                                  const std::array<double, 6>& tensor) {
+    return from_engine(crysta::native_tensor(to_crysta_structure(structure), tensor));
 }
+
+std::array<double, 2> detail::isotropic_size_terms(double size, double mixing, bool tof, double difc,
+                                                 double wavelength) {
+    return crysta::isotropic_size_terms(size, mixing, tof, difc, wavelength);
+}
+
+std::array<double, 2> detail::isotropic_strain_terms(double strain, double mixing, bool tof, double difc) {
+    return crysta::isotropic_strain_terms(strain, mixing, tof, difc);
+}
+
+double detail::peak_window_core(double cutoff) { return (1.0 - crysta::kPeakTaperFraction) * cutoff; }
 
 std::vector<std::array<double, 6>> detail::native_broadening_tensor_basis(const Structure& structure) {
     return crysta::native_tensor_basis(to_crysta_structure(structure));
@@ -1503,9 +1544,9 @@ detail::NativeFree detail::native_free_set(const std::vector<std::vector<double>
     return out;
 }
 
-std::vector<double> detail::monomial_vector(int degree, const std::vector<crysta::HklTerm>& form) {
+std::vector<double> detail::monomial_vector(int degree, const std::vector<HklTerm>& form) {
     std::vector<double> out(static_cast<std::size_t>((degree + 1) * (degree + 2) / 2), 0.0);
-    for (const crysta::HklTerm& term : form) {
+    for (const HklTerm& term : form) {
         // Index of (i, j, m) with i + j + m = degree, by i descending then j descending.
         const int i = term.powers[0], j = term.powers[1];
         std::size_t index = 0;
@@ -1563,9 +1604,13 @@ double detail::fullprof_harmonic_turn(const Structure& structure) {
     return crysta::fullprof_harmonic_turn(to_crysta_structure(structure));
 }
 
-std::vector<crysta::HklTerm> detail::engine_broadening_form(const Structure& structure, int degree,
-                                                            const std::vector<double>& native) {
-    return crysta::engine_form(to_crysta_structure(structure), degree, native);
+std::vector<detail::HklTerm> detail::engine_broadening_form(const Structure& structure, int degree,
+                                                        const std::vector<double>& native) {
+    const auto form = crysta::engine_form(to_crysta_structure(structure), degree, native);
+    std::vector<HklTerm> terms;
+    terms.reserve(form.size());
+    for (const auto& term : form) terms.push_back({term.powers, term.coefficient});
+    return terms;
 }
 
 std::string detail::inferred_wyckoff_letter(const Structure& structure, const AtomSite& site) {
@@ -6760,7 +6805,8 @@ void with_saved_project(const Project& model, const std::function<void(crysta::P
     cproject.path = model.path.empty() ? model.scan_data_root : model.path;
     // Scan data read in place (a temporary copy of a read-only project) are carried into the saved one.
     cproject.scan_data_root = model.scan_data_root;
-    cproject.set_saved_scan_names(model.link()->saved_scan_names);
+    const auto& saved = model.link()->saved_scan_names;
+    cproject.set_saved_scan_names(saved ? saved->native : nullptr);
     // A save that carries its files from another folder (a scratch save writing texts) carries no scan data.
     if (source != nullptr) {
         cproject.path = *source;
@@ -6938,14 +6984,21 @@ void refresh_agreement_records(Project& project) {
 void remember_saved_scan_names(Project& model) {
     if (crysta::has_legacy_saved_result_names(model.path)) {
         with_saved_project(model, [&model](const crysta::Project& project) {
-            model.link()->saved_scan_names = crysta::load_saved_scan_names(project);
+            auto names = crysta::load_saved_scan_names(project);
+            model.link()->saved_scan_names = names ? std::make_shared<SavedScanNames>(SavedScanNames{std::move(names)})
+                                                  : nullptr;
         });
     }
 }
 
-std::string canonical_scan_csv(const crysta::SavedScanNames& saved, bool by_bank,
-                                const std::string& text) {
-    return crysta::canonical_saved_scan_csv(saved, by_bank, text);
+bool write_staged_scan_file(const Project& model, const std::filesystem::path& path,
+                            const std::string& text, SavedScanFile kind) {
+    const auto& saved = model.link()->saved_scan_names;
+    if (saved && kind != SavedScanFile::Other) {
+        return crysta::output::write_temporary_file(
+            path, crysta::canonical_saved_scan_csv(*saved->native, kind == SavedScanFile::BankResults, text));
+    }
+    return crysta::output::write_temporary_file(path, text);
 }
 
 void save_project_via_crysta(const Project& model, const std::string& directory, const std::string* source,
@@ -7111,6 +7164,92 @@ void check_propagation_vector(const std::string& text, const std::string& id) {
 
 bool is_structure_view_item(const std::string& item) {
     return std::ranges::find(crysta::StructureViewCategory::items, item) != crysta::StructureViewCategory::items.end();
+}
+
+int experiment_schema_version(std::string_view token) { return crysta::experiment_schema_version(token); }
+
+int current_experiment_schema_version() { return crysta::current_experiment_schema; }
+
+bool has_legacy_experiment_widths(std::string_view version) {
+    return experiment_schema_version(version) < 5;
+}
+
+ProjectItemSpelling project_item_spelling(const std::string& tag, int version, bool every_name) {
+    const std::string_view moved = crysta::project_item_name(tag, version);
+    if (moved != tag) return {std::string(moved), false};
+    const bool retired = version != 0 && crysta::project_item_is_legacy(tag);
+    return {retired ? tag : current_edi_name(tag, every_name), retired};
+}
+
+std::string project_item_value(std::string_view tag, std::string_view value, int version) {
+    return std::string(crysta::project_value(tag, value, version));
+}
+
+std::vector<std::pair<std::string, std::string>> legacy_isotropic_terms(int version) {
+    std::vector<std::pair<std::string, std::string>> terms;
+    const std::string prefix = std::string(crysta::microstructure::kLoop) + ".";
+    for (const crysta::ProjectItemMove& move : crysta::project_item_moves) {
+        if (version >= move.first && version <= move.last && move.to.starts_with(prefix)) {
+            terms.emplace_back(move.from.substr(move.from.find('.') + 1),
+                               move.to.substr(move.to.find('.') + 1));
+        }
+    }
+    return terms;
+}
+
+// The link an older experiment's terms move to: the first enabled one, as the older fit moved only the phases taking
+// part, else the first.
+const LinkedStructure& legacy_width_owner(const ExperimentBase& experiment) {
+    for (const auto& link : experiment.linked_structures)
+        if (link->enabled.get()) return *link;
+    return *experiment.linked_structures.front();
+}
+
+// An older project's name of such a term and the name it now reads as, the lead phase's copy (the first enabled phase): the unique name
+// `<experiment>.peak.<term>`, or with `slot_ids` the `_fit_parameter.id` `<experiment>.<term>`. Only for the
+// experiments whose file declared the terms the older way.
+std::map<std::string, std::string> legacy_isotropic_names(const Project& project, const LegacyWidthTerms& legacy,
+                                                          bool slot_ids) {
+    std::map<std::string, std::string> out;
+    for (const auto& experiment : project.experiments) {
+        const auto terms = legacy.find(experiment->name.value());
+        if (terms == legacy.end() || experiment->linked_structures.empty()) {
+            continue;
+        }
+        const std::string key = datablock_key(experiment->name.value(), "experiment");
+        const std::string entry = datablock_key(legacy_width_owner(*experiment).structure_id.value(), "structure");
+        for (const auto& [old_term, new_term] : terms->second) {
+            if (slot_ids) {
+                out.emplace(key + "." + old_term, key + "." + entry + "." + new_term);
+            } else {
+                out.emplace(key + ".peak." + old_term,
+                            key + "." + microstructure_category() + "." + entry + "." + new_term);
+            }
+        }
+    }
+    return out;
+}
+
+std::string current_parameter_reference(const std::map<std::string, std::string>& legacy,
+                         const std::map<std::string, int>& versions, const std::string& name) {
+    if (const auto found = legacy.find(name); found != legacy.end()) {
+        return found->second;
+    }
+    const auto version = versions.find(name.substr(0, name.find('.')));
+    return version == versions.end() ? name : crysta::project_parameter_reference(name, version->second);
+}
+
+std::string project_constraint_expression(const std::string& expression,
+                                          const std::function<std::string(const std::string&)>& resolve) {
+    return crysta::project_constraint_expression(expression, resolve);
+}
+
+std::string saved_result_profile(std::string_view value) {
+    return project_item_value("_peak_profile.function", value, 5);
+}
+
+std::size_t magnetic_coefficients_used(const std::string& approximation) {
+    return crysta::magnetic_coefficients_used(approximation);
 }
 
 void replace_file(const std::string& root, const std::string& file, const std::string& text) {
@@ -12447,7 +12586,8 @@ SeriesBankRule::SeriesBankRule(const Project& project) {
     fill_crysta_sequential(self.sequential_fit, cproject.sequential_fit);
     cproject.path = project.path;
     cproject.scan_data_root = project.scan_data_root;
-    cproject.set_saved_scan_names(project.link()->saved_scan_names);
+    const auto& saved = project.link()->saved_scan_names;
+    cproject.set_saved_scan_names(saved ? saved->native : nullptr);
     rule_ = std::make_shared<const Rule>(Rule{crysta::SeriesRowRule(cproject)});
 }
 
@@ -12599,7 +12739,8 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         // under `path`, the scratch directory that receives what the fit writes.
         const std::filesystem::path data_root(scan_data_root.empty() ? working_root : scan_data_root);
         cproject.scan_data_root = scan_data_root;
-        cproject.set_saved_scan_names(link()->saved_scan_names);
+        const auto& saved = link()->saved_scan_names;
+        cproject.set_saved_scan_names(saved ? saved->native : nullptr);
         const std::filesystem::path csv_path = project_root / "analysis" / "results.csv";
         // The retained state is proven before anything is published: every state file the run reads, here and (for
         // a dry run that starts from the loaded project's results) there, is absent or a regular file.

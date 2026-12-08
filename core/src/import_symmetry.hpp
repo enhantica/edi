@@ -5,14 +5,6 @@
 
 #include "edi/io.hpp"
 
-// crysta's broadening forms, declared only: crysta's model headers name a member `slots`, which the app's Qt
-// sources (they include this header) read as a keyword. The core sources that call these include
-// crysta/broadening_bases.hpp themselves.
-namespace crysta {
-struct HklTerm;
-struct NativeForm;
-}  // namespace crysta
-
 namespace edi {
 struct Structure;
 struct AtomSite;
@@ -25,17 +17,33 @@ std::string inferred_wyckoff_letter(const Structure& structure,const AtomSite& s
 // File import dialects may use a known alternate spelling of one exact setting.
 std::optional<SpaceGroupSettingName> unambiguous_space_group_alias(const std::string& name);
 std::optional<double> import_atomic_mass(const std::string& type_symbol);
-// An engine's broadening form in the structure's native basis, and back (ADR-0129).
-crysta::NativeForm native_broadening_form(const Structure& structure, int degree,
-                                          const std::vector<crysta::HklTerm>& form);
-crysta::NativeForm native_broadening_tensor(const Structure& structure, const std::array<double, 6>& tensor);
+// A polynomial term and the engine's projection into the phase's native basis (ADR-0129).
+struct HklTerm {
+    std::array<int, 3> powers{};
+    double coefficient = 0.0;
+};
+struct NativeForm {
+    std::vector<std::string> labels;
+    std::vector<double> coefficients;
+    bool invariant;
+    std::string laue_class;
+    std::string outside;
+    std::array<int, 3> reflection;
+    std::array<int, 3> equivalent;
+};
+std::array<double, 2> isotropic_size_terms(double size, double mixing, bool tof, double difc, double wavelength);
+std::array<double, 2> isotropic_strain_terms(double strain, double mixing, bool tof, double difc);
+double peak_window_core(double cutoff);
+NativeForm native_broadening_form(const Structure& structure, int degree,
+                                          const std::vector<HklTerm>& form);
+NativeForm native_broadening_tensor(const Structure& structure, const std::array<double, 6>& tensor);
 // crysta's name of the structure's Laue class ("mmm", "m-3m", ...).
 std::string laue_class_name_of(const Structure& structure);
 // The turn about b from FullProf's monoclinic size-harmonic frame to the phase's (crysta::fullprof_harmonic_turn).
 double fullprof_harmonic_turn(const Structure& structure);
 // The size coefficient labels the structure's class gives `row`'s size model.
 std::vector<std::string> sample_broadening_size_labels(const Structure& structure, const SampleBroadening& row);
-std::vector<crysta::HklTerm> engine_broadening_form(const Structure& structure, int degree,
+std::vector<HklTerm> engine_broadening_form(const Structure& structure, int degree,
                                                     const std::vector<double>& native);
 // The general ellipsoid's native basis tensors, in label order.
 std::vector<std::array<double, 6>> native_broadening_tensor_basis(const Structure& structure);
@@ -52,6 +60,6 @@ NativeFree native_free_set(const std::vector<std::vector<double>>& source, const
                                   const std::vector<std::vector<double>>& native,
                                   const std::function<void(std::size_t)>& refuse);
 // A form as a vector over its monomials, h^i k^j l^m with i + j + m = degree, in a fixed order.
-std::vector<double> monomial_vector(int degree, const std::vector<crysta::HklTerm>& form);
+std::vector<double> monomial_vector(int degree, const std::vector<HklTerm>& form);
 }  // namespace detail
 }  // namespace edi

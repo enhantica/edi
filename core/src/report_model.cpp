@@ -821,9 +821,9 @@ ReportExperiment experiment_of(const BraggPdExperiment& experiment, const std::s
                 next.table.rows.push_back({row->structure_id.value(), value_of(row->march_r, rule).text,
                                            value_of(row->march_random_fract, rule).text});
             }
-        } else if (listed.id == crysta::microstructure::kCategory || listed.id == crysta::microstructure::kShapeCategory) {
+        } else if (listed.id == edi::microstructure::kCategory || listed.id == edi::microstructure::kShapeCategory) {
             // ADR-0129: one row per field a structure's models read, or a free one, as the page shows them.
-            namespace names = crysta::microstructure;
+            namespace names = edi::microstructure;
             const std::string category_id(listed.id);
             const bool shape = listed.id == names::kShapeCategory;
             next.table.columns = {header(category_id + ".structure_id"), "Parameter", "Value"};
@@ -852,8 +852,8 @@ ReportExperiment experiment_of(const BraggPdExperiment& experiment, const std::s
             };
             if (shape) fields(experiment.microstructure_shape);
             else fields(experiment.sample_broadening);
-        } else if (listed.id == crysta::microstructure::kSizeCoefficientCategory ||
-                   listed.id == crysta::microstructure::kStrainCoefficientCategory) {
+        } else if (listed.id == edi::microstructure::kSizeCoefficientCategory ||
+                   listed.id == edi::microstructure::kStrainCoefficientCategory) {
             const std::string category_id(listed.id);
             next.table.columns = {header(category_id + ".structure_id"), header(category_id + ".basis_label"),
                                   header(category_id + ".value")};
@@ -863,7 +863,7 @@ ReportExperiment experiment_of(const BraggPdExperiment& experiment, const std::s
                         {row->structure_id.value(), row->label.value(), value_of(row->value, rule).text});
                 }
             };
-            if (listed.id == crysta::microstructure::kSizeCoefficientCategory) rows(experiment.size_coefficients);
+            if (listed.id == edi::microstructure::kSizeCoefficientCategory) rows(experiment.size_coefficients);
             else rows(experiment.strain_coefficients);
         } else if (listed.id == "scattering_source") {
             const std::pair<const char*, const std::optional<std::string>*> sources[] = {

@@ -8,8 +8,6 @@
 // than a parity to prove.
 
 #include "edi/io.hpp"
-#include "crysta/dictionary_items.hpp"
-#include "crysta/project_spelling.hpp"
 #include "edi/data_load.hpp"
 
 #include "edi/project_import.hpp"
@@ -481,7 +479,7 @@ Block parse_block(const std::string& text, const std::string& where, bool requir
     int version = 0;
     for (std::size_t n = 0; n + 1 < tokens.size(); ++n) {
         if (is_tag(tokens[n]) && tokens[n].text == "_edi.schema_version" && !is_control(tokens[n + 1])) {
-            version = crysta::experiment_schema_version(tokens[n + 1].text);
+            version = detail::experiment_schema_version(tokens[n + 1].text);
             break;
         }
     }
@@ -495,12 +493,11 @@ Block parse_block(const std::string& text, const std::string& where, bool requir
     // The spelling each item was first given in, and a single item's value, by its lowercase current name.
     std::map<std::string, std::pair<std::string, std::optional<std::string>>> given;
     const auto current = [&where, &given, every_name, version](const std::string& tag, const std::optional<std::string>& value) {
-        const std::string_view moved = crysta::project_item_name(tag, version);
-        if (moved == tag && crysta::project_item_is_legacy(tag) && version != 0) {
+        auto [name, retired] = detail::project_item_spelling(tag, version, every_name);
+        if (retired) {
             fail_schema(where, "legacy-item-outside-version",
                         tag + " is not a name in experiment schema " + std::to_string(version));
         }
-        std::string name = moved != tag ? std::string(moved) : detail::current_edi_name(tag, every_name);
         std::string key = name;
         std::ranges::transform(key, key.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         const auto [first, added] = given.emplace(std::move(key), std::pair{tag, value});
@@ -511,7 +508,7 @@ Block parse_block(const std::string& text, const std::string& where, bool requir
         return name;
     };
     const auto current_value = [version](const std::string& tag, const std::string& value) {
-        return std::string(crysta::project_value(tag, value, version));
+        return detail::project_item_value(tag, value, version);
     };
     bool have_data = false;
     std::size_t index = 0;
@@ -779,10 +776,11 @@ std::optional<Parameter> find_spec_parameter(const Block& block, const Parameter
 
 void require_edi_schema(const Block& block, const std::string& where) {
     const std::string& version = block.require("_edi.schema_version", where);
-    if (crysta::experiment_schema_version(version) == 0) {
+    if (detail::experiment_schema_version(version) == 0) {
         fail_schema(where, "unsupported-schema-version",
                     "unsupported _edi.schema_version '" + version +
-                        "' (this build reads experiment schemas 1 to 6)");
+                        "' (this build reads experiment schemas 1 to " +
+                        std::to_string(detail::current_experiment_schema_version()) + ")");
     }
 }
 
@@ -1609,23 +1607,6 @@ const std::array<const char*, 4> kLegacyIsotropicTags{
     {"_microstructure.size_gauss", "_microstructure.strain_gauss", "_microstructure.size_lorentz", "_microstructure.strain_lorentz"}};
 std::array<Parameter SampleBroadening::*, 4> isotropic_members();
 
-// Per experiment, the older `_peak` terms its file declared that now are every linked phase's copies: each older term
-// name and the phase term it became. The older experiment-level size and strain terms keep their names; a TCH X and Y
-// become the Lorentzian strain and size terms (move_tch_lorentz).
-using LegacyTerms = std::map<std::string, std::vector<std::pair<std::string, std::string>>>;
-
-// The legacy terms of an older time-of-flight file's experiment-level size and strain terms.
-std::vector<std::pair<std::string, std::string>> legacy_isotropic_terms(int version) {
-    std::vector<std::pair<std::string, std::string>> terms;
-    for (const crysta::ProjectItemMove& move : crysta::project_item_moves) {
-        if (version >= move.first && version <= move.last && move.to.starts_with("_microstructure.")) {
-            terms.emplace_back(move.from.substr(move.from.find('.') + 1),
-                               move.to.substr(move.to.find('.') + 1));
-        }
-    }
-    return terms;
-}
-
 // The TCH X and Y reading `block` moved into the phases: set in the file, and 0 and fixed after reading.
 std::vector<std::pair<std::string, std::string>> moved_tch_terms(const Block& block, const ExperimentBase& experiment,
                                                                  const std::string& where) {
@@ -1636,7 +1617,7 @@ std::vector<std::pair<std::string, std::string>> moved_tch_terms(const Block& bl
     }};
     if (experiment.effective_beam_mode() != BeamModeEnum::CONSTANT_WAVELENGTH ||
         experiment.sample_broadening.empty() ||
-        crysta::experiment_schema_version(block.require("_edi.schema_version", where)) >= 5 ||
+        !detail::has_legacy_experiment_widths(block.require("_edi.schema_version", where)) ||
         block.loop_with(detail::microstructure_structure_id_tag()) != nullptr) {
         return out;
     }
@@ -1648,52 +1629,10 @@ std::vector<std::pair<std::string, std::string>> moved_tch_terms(const Block& bl
     return out;
 }
 
-// The link an older experiment's terms move to: the first enabled one, as the older fit moved only the phases taking
-// part, else the first.
-const LinkedStructure& lead_link(const ExperimentBase& experiment) {
-    for (const auto& link : experiment.linked_structures)
-        if (link->enabled.get()) return *link;
-    return *experiment.linked_structures.front();
-}
-
-// An older project's name of such a term and the name it now reads as, the lead phase's copy (lead_link): the unique name
-// `<experiment>.peak.<term>`, or with `slot_ids` the `_fit_parameter.id` `<experiment>.<term>`. Only for the
-// experiments whose file declared the terms the older way.
-std::map<std::string, std::string> legacy_isotropic_names(const Project& project, const LegacyTerms& legacy,
-                                                          bool slot_ids) {
-    std::map<std::string, std::string> out;
-    for (const auto& experiment : project.experiments) {
-        const auto terms = legacy.find(experiment->name.value());
-        if (terms == legacy.end() || experiment->linked_structures.empty()) {
-            continue;
-        }
-        const std::string key = datablock_key(experiment->name.value(), "experiment");
-        const std::string entry = datablock_key(lead_link(*experiment).structure_id.value(), "structure");
-        for (const auto& [old_term, new_term] : terms->second) {
-            if (slot_ids) {
-                out.emplace(key + "." + old_term, key + "." + entry + "." + new_term);
-            } else {
-                out.emplace(key + ".peak." + old_term,
-                            key + "." + detail::microstructure_category() + "." + entry + "." + new_term);
-            }
-        }
-    }
-    return out;
-}
-
-std::string current_name(const std::map<std::string, std::string>& legacy,
-                         const std::map<std::string, int>& versions, const std::string& name) {
-    if (const auto found = legacy.find(name); found != legacy.end()) {
-        return found->second;
-    }
-    const auto version = versions.find(name.substr(0, name.find('.')));
-    return version == versions.end() ? name : crysta::project_parameter_reference(name, version->second);
-}
-
 // ADR-0129, after the analysis is read: an older experiment's term, now every linked phase's copy, is one
-// shared group across its phases, named after the lead phase's copy (lead_link). A term a relation sets is not shared: its relation
+// shared group across its phases, named after the lead phase's copy (the first enabled phase). A term a relation sets is not shared: its relation
 // is repeated for each other phase, every source that was such a term reading that phase's copy.
-void group_legacy_isotropic(Project& project, const LegacyTerms& legacy) {
+void group_legacy_isotropic(Project& project, const detail::LegacyWidthTerms& legacy) {
     static const std::regex identifier("[A-Za-z_][A-Za-z0-9_]*");
     for (const auto& experiment : project.experiments) {
         const auto moved = legacy.find(experiment->name.value());
@@ -1706,7 +1645,7 @@ void group_legacy_isotropic(Project& project, const LegacyTerms& legacy) {
         };
         const std::string key = datablock_key(experiment->name.value(), "experiment");
         // The lead phase first: its copies carry the older names, the others follow it.
-        const LinkedStructure& lead = lead_link(*experiment);
+        const LinkedStructure& lead = detail::legacy_width_owner(*experiment);
         const bool follower_only_jvd = &lead != experiment->linked_structures.front().get() &&
                                        experiment->peak.type == "tof_jorgensen_von_dreele";
         std::vector<std::string> entries{datablock_key(lead.structure_id.value(), "structure")};
@@ -3088,7 +3027,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         read_spec_into(block, experiment.peak.broad_gauss_sigma_2, where);
         for (std::size_t i = 0; i < kLegacyIsotropicTags.size(); ++i) {
             if (const std::string* token = block.find(kLegacyIsotropicTags[i])) {
-                if (crysta::experiment_schema_version(block.require("_edi.schema_version", where)) >= 5) {
+                if (!detail::has_legacy_experiment_widths(block.require("_edi.schema_version", where))) {
                     fail_schema(where, "scalar-microstructure-item",
                                 std::string(kLegacyIsotropicTags[i]) + " must be in a phase loop");
                 }
@@ -3459,7 +3398,8 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         // An older file (below schema 5, with no _microstructure loop) had its TCH X and Y fitted to the sample, so
         // they become the phases' isotropic Lorentzian terms. A schema-5 file's X and Y are instrument terms and
         // stay, whether or not a phase has a model.
-        if (crysta::experiment_schema_version(block.require("_edi.schema_version", where)) < 5 && block.loop_with(sb + "structure_id") == nullptr) {
+        if (detail::has_legacy_experiment_widths(block.require("_edi.schema_version", where)) &&
+            block.loop_with(sb + "structure_id") == nullptr) {
             move_tch_lorentz(experiment, nullptr, [](const std::string&) {}, true);
         }
         try {
@@ -5150,7 +5090,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     // value, exactly as the minimizer below does, and the calculation runs with crysta. The category is
     // not modelled, so the value is not kept.
     std::set<std::string> warned_calculators;
-    LegacyTerms legacy_isotropic;  // ADR-0129
+    detail::LegacyWidthTerms legacy_isotropic;  // ADR-0129
     std::map<std::string, int> experiment_versions;
     // crysta's rule, as for structures.
     for (const std::string& path : experiment_files) {
@@ -5166,13 +5106,13 @@ static Project load_project_folder(const std::string& directory, const WarningSi
         }
         BraggPdExperiment experiment = reading_file(
             file.string(), [&] { return experiment_from_block(experiment_block, file.string(), assistant_result); });
-        const int version = crysta::experiment_schema_version(
+        const int version = detail::experiment_schema_version(
             experiment_block.require("_edi.schema_version", file.string()));
         experiment_versions.emplace(datablock_key(experiment.name.value(), "experiment"), version);
         if (experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT &&
             std::any_of(kLegacyIsotropicTags.begin(), kLegacyIsotropicTags.end(),
                         [&](const char* tag) { return experiment_block.find(tag) != nullptr; })) {
-            legacy_isotropic[experiment.name.value()] = legacy_isotropic_terms(version);
+            legacy_isotropic[experiment.name.value()] = detail::legacy_isotropic_terms(version);
         }
         if (auto moved = moved_tch_terms(experiment_block, experiment, file.string()); !moved.empty()) {
             legacy_isotropic[experiment.name.value()] = std::move(moved);
@@ -5272,8 +5212,8 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     const fs::path analysis_file = root / "analysis" / "analysis.edi";
     source = "analysis/analysis.edi";
     // An older project's names of the experiments' size and strain terms, read as the first phase's copies.
-    const std::map<std::string, std::string> legacy_names = legacy_isotropic_names(project, legacy_isotropic, false);
-    const std::map<std::string, std::string> legacy_ids = legacy_isotropic_names(project, legacy_isotropic, true);
+    const std::map<std::string, std::string> legacy_names = detail::legacy_isotropic_names(project, legacy_isotropic, false);
+    const std::map<std::string, std::string> legacy_ids = detail::legacy_isotropic_names(project, legacy_isotropic, true);
     if (fs::is_regular_file(analysis_file)) {
         const ReadingScope reading(analysis_file.string());  // its reading and every check of its values
         const Block block = parse_block(read_file(analysis_file.string()), analysis_file.string(), false);
@@ -5505,7 +5445,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
         if (const Loop* shared = block.loop_with("_parametric_fit_shared.parameter_unique_name")) {
             for (const auto& row : shared->rows) {
                 ParametricSharedParameter parameter;
-                parameter.parameter_unique_name = current_name(
+                parameter.parameter_unique_name = detail::current_parameter_reference(
                     legacy_names, experiment_versions,
                     loop_cell(*shared, row, "_parametric_fit_shared.parameter_unique_name", analysis_file.string()));
                 project.sequential_fit.shared.push_back(parameter);
@@ -5533,7 +5473,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             for (const auto& row : aliases->rows) {
                 ParameterAlias alias;
                 alias.id = loop_cell(*aliases, row, "_alias.id", analysis_file.string());
-                const std::string name = current_name(
+                const std::string name = detail::current_parameter_reference(
                     legacy_names, experiment_versions,
                     loop_cell(*aliases, row, "_alias.parameter_unique_name", analysis_file.string()));
                 if (!check_saved_parameter_name(project, name)) {
@@ -5547,10 +5487,10 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             const bool has_id = constraints->column("_constraint.id") >= 0;
             for (const auto& row : constraints->rows) {
                 ParameterConstraint constraint;
-                constraint.expression = crysta::project_constraint_expression(
+                constraint.expression = detail::project_constraint_expression(
                     loop_cell(*constraints, row, "_constraint.expression", analysis_file.string()),
                     [&](const std::string& name) {
-                        return current_name(legacy_names, experiment_versions, name);
+                        return detail::current_parameter_reference(legacy_names, experiment_versions, name);
                     });
                 // An omitted id is the text left of the '=', as diffraction-lib and crysta read it;
                 // crysta then checks the whole constraint (refresh_relations below).
@@ -5669,7 +5609,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             result.prof_wr_expected = factor("_fit_result.prof_wr_expected");
             result.prof_cr_factor = factor("_fit_result.prof_cr_factor");
             result.prof_cwr_factor = factor("_fit_result.prof_cwr_factor");
-            result.profile_function = std::string(crysta::project_value("_peak_profile.function", text("_fit_result.profile_function"), 5));
+            result.profile_function = detail::saved_result_profile(text("_fit_result.profile_function"));
             result.background_function = text("_fit_result.background_function");
             result.descent = text("_fit_result.descent");
             result.stopping_rule = text("_fit_result.stopping_rule");
@@ -5763,9 +5703,9 @@ static Project load_project_folder(const std::string& directory, const WarningSi
                 auto pair = std::make_shared<FitParameterCorrelation>();
                 pair->id = loop_cell(*correlations, row, "_fit_parameter_correlation.id", where);
                 pair->source_kind = loop_cell(*correlations, row, "_fit_parameter_correlation.source_kind", where);
-                pair->parameter_unique_name_i = current_name(
+                pair->parameter_unique_name_i = detail::current_parameter_reference(
                     legacy_names, experiment_versions, loop_cell(*correlations, row, "_fit_parameter_correlation.parameter_unique_name_i", where));
-                pair->parameter_unique_name_j = current_name(
+                pair->parameter_unique_name_j = detail::current_parameter_reference(
                     legacy_names, experiment_versions, loop_cell(*correlations, row, "_fit_parameter_correlation.parameter_unique_name_j", where));
                 refuse_older_correlation_name(pair->parameter_unique_name_i.value());
                 refuse_older_correlation_name(pair->parameter_unique_name_j.value());
@@ -5811,7 +5751,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             std::vector<std::pair<Parameter*, std::optional<std::string>>> tied_rows;
             for (const auto& row : fit_rows->rows) {
                 // An older file's position name is refused, never guessed.
-                const std::string id = current_name(
+                const std::string id = detail::current_parameter_reference(
                     legacy_ids, experiment_versions,
                     loop_cell(*fit_rows, row, "_fit_parameter.id", analysis_file.string()));
                 check_saved_parameter_name(project, id);
