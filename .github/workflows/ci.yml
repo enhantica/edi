@@ -1438,9 +1438,7 @@ jobs:
         env:
           # Name every test over a second, so a slow one shows in the log.
           PYTEST_ADDOPTS: --durations=0 --durations-min=1
-          # The nightly-only group's files (tests/test-groups.json) run on the nightly schedule and on a full manual
-          # run, so a branch can show the nightly before it merges.
-          EDI_RUN_NIGHTLY_ONLY: ${{ needs.changes.outputs.mode == 'full' }}
+          EDI_RUN_NIGHTLY_ONLY: ${{ needs.changes.outputs.test_cadence == 'night' }}
       - name: Seeded series (slow cadence)
         if: ${{ !cancelled() && matrix.part == 1 && (needs.changes.outputs.mode == 'full') }}
         run: pixi run slow-seeded-series
@@ -2527,28 +2525,33 @@ jobs:
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
-    steps: &replay-app-steps
-      - name: Require a dev replay
+    steps:
+      - &require-dev-replay
+        name: Require a dev replay
         shell: bash
         run: test "$GITHUB_REF" = refs/heads/dev
       - *windows-git
       - *native-checkout
-      - uses: ./.github/actions/setup-pixi
-      - name: Select the qualified earlier app producer
+      - &setup-replay-pixi
+        uses: ./.github/actions/setup-pixi
+      - &select-replay-producer
+        name: Select the qualified earlier app producer
         id: producer
         env:
           GH_TOKEN: ${{ github.token }}
           REPLAY_SOURCE: ${{ inputs.replay_app_from }}
         shell: bash
         run: python3 tools/ci/find_native_artifact.py --app "$APP_PLATFORM" --from-run "$REPLAY_SOURCE"
-      - name: Fetch the earlier app from its producer run
+      - &fetch-replay-app
+        name: Fetch the earlier app from its producer run
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
           run-id: ${{ steps.producer.outputs.run-id }}
           name: ${{ steps.producer.outputs.artifact }}
           path: build/earlier-app
-      - name: Fetch the producer run's Crysta SDK
+      - &fetch-replay-sdk
+        name: Fetch the producer run's Crysta SDK
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
@@ -2560,7 +2563,6 @@ jobs:
           APP_RUN: ${{ steps.producer.outputs.run-id }}
           APP_ATTEMPT: ${{ steps.producer.outputs.attempt }}
           CRYSTA_SDK_ARCHIVES: ${{ github.workspace }}/crysta-sdk-archives
-          QUALIFY_APP_CASES: ${{ inputs.qualify_app_cases }}
         shell: bash
         run: |
           if [ "$RUNNER_OS" = Windows ]; then
@@ -2568,37 +2570,10 @@ jobs:
             pixi run --manifest-path tools/installer/pixi.toml python tools/ci/windows_app_artifact.py \
               --artifact build/earlier-app --work build/app-windows --run "$APP_RUN" --attempt "$APP_ATTEMPT"
           else
-            if [ "$QUALIFY_APP_CASES" = true ]; then
-              pixi run -e app --skip-deps app-configure
-            else
-              pixi run -e app --skip-deps bash tools/ci/build-crysta.sh
-            fi
+            pixi run -e app --skip-deps bash tools/ci/build-crysta.sh
             pixi run -e app --skip-deps python tools/ci/app_test_artifact.py restore \
               --folder build/earlier-app --run "$APP_RUN" --attempt "$APP_ATTEMPT" --observer
           fi
-      - name: Fetch the producer run's native Edi build
-        if: inputs.qualify_app_cases == true
-        uses: ./.github/actions/edi-native
-        with:
-          platform: linux-64
-          run-id: ${{ steps.producer.outputs.run-id }}
-      - name: Fetch the pinned Crysta source for the selected cases
-        if: inputs.qualify_app_cases == true
-        uses: ./.github/actions/crysta-source
-        with:
-          sha: ${{ env.CRYSTA_SOURCE_SHA }}
-          app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.CRYSTA_READ_KEY }}
-      - name: Require each selected App case to pass
-        if: inputs.qualify_app_cases == true
-        env:
-          CRYSTA_SDK_ARCHIVES: ${{ github.workspace }}/crysta-sdk-archives
-          PYTEST_PLUGINS: ''
-          PYTEST_ADDOPTS: ''
-        run: |
-          pixi run --skip-deps crysta-sdk
-          pixi run --skip-deps python tools/ci/edi_native.py restore
-          pixi run -e app --skip-deps python -m tools.ci.app_case_qualification
 
   qualify-app-linux:
     name: Qualify App cases · Linux
@@ -2615,7 +2590,38 @@ jobs:
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
-    steps: *replay-app-steps
+    steps:
+      - *require-dev-replay
+      - *native-checkout
+      - *setup-replay-pixi
+      - *select-replay-producer
+      - *fetch-replay-app
+      - *fetch-replay-sdk
+      - name: Verify the earlier app and toolchain against this run
+        env:
+          APP_RUN: ${{ steps.producer.outputs.run-id }}
+          APP_ATTEMPT: ${{ steps.producer.outputs.attempt }}
+          CRYSTA_SDK_ARCHIVES: ${{ github.workspace }}/crysta-sdk-archives
+        shell: bash
+        run: |
+          pixi run -e app --skip-deps app-configure
+          pixi run -e app --skip-deps python tools/ci/app_test_artifact.py restore \
+            --folder build/earlier-app --run "$APP_RUN" --attempt "$APP_ATTEMPT" --observer
+      - name: Fetch the producer run's native Edi build
+        uses: ./.github/actions/edi-native
+        with:
+          platform: linux-64
+          run-id: ${{ steps.producer.outputs.run-id }}
+      - *crysta-source
+      - name: Require each selected App case to pass
+        env:
+          CRYSTA_SDK_ARCHIVES: ${{ github.workspace }}/crysta-sdk-archives
+          PYTEST_PLUGINS: ''
+          PYTEST_ADDOPTS: ''
+        run: |
+          pixi run --skip-deps crysta-sdk
+          pixi run --skip-deps python tools/ci/edi_native.py restore
+          pixi run -e app --skip-deps python -m tools.ci.app_case_qualification
 
   fast-gate:
     name: Fast gate
