@@ -12778,6 +12778,7 @@ struct SiteImage {
     std::string species;
     double occupancy;
     FractionalPoint position;
+    const crysta::WyckoffPosition* orbit = nullptr;
 };
 
 constexpr double kLatticeTolerance = 1e-9;
@@ -12804,8 +12805,9 @@ std::vector<FractionalPoint> lattice_offsets(const std::array<double, 9>& basis,
     return offsets;
 }
 
+template <class PositionMatches>
 bool same_site_images(const std::vector<SiteImage>& parent, const std::vector<SiteImage>& child,
-                      bool compare_occupancy) {
+                      bool compare_occupancy, PositionMatches position_matches) {
     if (parent.size() != child.size()) return false;
     const auto unmatched = parent.size();
     std::vector<std::vector<std::size_t>> candidates(parent.size());
@@ -12816,7 +12818,7 @@ bool same_site_images(const std::vector<SiteImage>& parent, const std::vector<Si
             if (image.species == other.species &&
                 (!compare_occupancy ||
                  std::abs(image.occupancy - other.occupancy) <= kParentOccupancyTolerance) &&
-                same_fractional_point(image.position, other.position, kParentPositionTolerance)) {
+                position_matches(image, j)) {
                 candidates[i].push_back(j);
             }
         }
@@ -12889,10 +12891,27 @@ bool parent_atoms_match(const crysta::Structure& parent, const crysta::Structure
     FractionalPoint origin = transform.origin;
     for (double& component : origin) component = -component;
     const auto offset = affine_point(inverse, {}, origin);
+    const auto& group = crysta::symmetry_group(parent);
+    constexpr FractionalPoint tolerance{kParentPositionTolerance, kParentPositionTolerance,
+                                        kParentPositionTolerance};
+    std::map<const crysta::WyckoffPosition*, std::vector<bool>> orbit_members;
     std::vector<SiteImage> carried;
     for (std::size_t i = 0; i < parent_images.size(); ++i) {
         const auto& site = parent.atom_sites[i];
         if (compare_occupancy && site.occupancy.value() <= 0) continue;
+        const crysta::WyckoffPosition* orbit = nullptr;
+        if (!compare_occupancy && !parent_images[i].empty()) {
+            const auto entry = group.wyckoff.find(site.wyckoff_letter.get());
+            if (entry != group.wyckoff.end()) {
+                const auto& position = entry->second;
+                if (position.n_free > 0 &&
+                    static_cast<std::size_t>(position.multiplicity) == parent_images[i].size() &&
+                    crysta::wyckoff_position_contains(group, position, parent_images[i].front(),
+                                                      tolerance)) {
+                    orbit = &position;
+                }
+            }
+        }
         std::vector<FractionalPoint> representatives;
         for (const auto& position : parent_images[i]) {
             const bool alias = std::ranges::any_of(representatives, [&](const auto& previous) {
@@ -12910,12 +12929,30 @@ bool parent_atoms_match(const crysta::Structure& parent, const crysta::Structure
             for (const auto& shift : shifts) {
                 const FractionalPoint image{base[0] + shift[0], base[1] + shift[1],
                                             base[2] + shift[2]};
-                carried.push_back({site.type_symbol.get(), site.occupancy.value(), image});
+                carried.push_back({site.type_symbol.get(), site.occupancy.value(), image, orbit});
                 if (carried.size() > child_atoms.size()) return false;
             }
         }
     }
-    return same_site_images(carried, child_atoms, compare_occupancy);
+    // Test a movable image in the declared parent's basis against its allowed Wyckoff
+    // coordinates. A fixed orbit still requires the transported position itself.
+    const auto position_matches = [&](const SiteImage& image, std::size_t j) {
+        if (same_fractional_point(image.position, child_atoms[j].position,
+                                  kParentPositionTolerance)) {
+            return true;
+        }
+        if (image.orbit == nullptr) return false;
+        const auto [entry, added] = orbit_members.try_emplace(image.orbit);
+        if (added) {
+            for (const SiteImage& atom : child_atoms) {
+                entry->second.push_back(crysta::wyckoff_position_contains(
+                    group, *image.orbit, affine_point(p, transform.origin, atom.position),
+                    tolerance));
+            }
+        }
+        return static_cast<bool>(entry->second[j]);
+    };
+    return same_site_images(carried, child_atoms, compare_occupancy, position_matches);
 }
 
 bool parent_metric_matches(const Structure& parent, const Structure& child,

@@ -90,7 +90,8 @@ MagneticCandidateGraph magnetic_candidate_graph(const Structure& parent, const s
 std::vector<std::string> magnetic_star_arms(const Structure& parent, const std::string& k);
 
 /// A file-to-parent handoff. Topology keeps the same declared setting and transformed site
-/// arrangement, with differences in the cell or occupancies that need user confirmation.
+/// image multiplicities. Confirmation allows changes in cell, occupancy and free Wyckoff
+/// coordinates.
 enum class MagneticParentMatch { None, Topology, Exact };
 MagneticParentMatch magnetic_parent_match(const Structure& child, const Structure& parent);
 
