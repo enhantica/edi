@@ -1,0 +1,134 @@
+name: Replay scan tabs and hidden views
+
+on:
+  push:
+    branches: [tests-readback-ci]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  viewport:
+    name: Tab content and hidden views · Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      CRYSTA_SDK_ARCHIVES: ${{ github.workspace }}/crysta-sdk-archives
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup-pixi
+        with:
+          environments: app
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: '47917083556'
+          name: edi-crysta-sdk-linux-64
+          path: crysta-sdk-archives
+      - name: Build App, command line and Python extension
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: '4'
+          EDI_APP_CONFIGURE_ONLY: '1'
+          EDI_WERROR: 'ON'
+        run: |
+          pixi run -e app --skip-deps app-build
+          pixi run -e app --skip-deps cmake -S . -B build/app -DEDI_BUILD_BINDINGS=ON
+          pixi run -e app --skip-deps cmake --build build/app --target edi_app easydiffraction -j 4
+          pixi run -e app --skip-deps cmake --build build/app --target _edi -j 4
+      - name: Prepare current tab and series traces
+        run: |
+          cat > "$RUNNER_TEMP/prepare-readback.sh" <<'BASH'
+          set -euo pipefail
+          out=build/app/watchdog
+          mkdir -p "$out/inputs"
+          export PYTHONPATH="$PWD:$PWD/lib"
+          scan=$(python tests/fixtures/ui_responsiveness/generate.py "$out/inputs/scan")
+          python -c "import sys; from pathlib import Path; from tests.fixtures.joint_series import ncaf; ncaf.prepare(Path(sys.argv[1]), points=100, descent='fast_descent')" "$out/inputs/series"
+          source tools/ci/app-platform.sh
+          EDI_CAPTURE_WIDTH=1480 EDI_CAPTURE_HEIGHT=800 app_capture_platform app-watchdog
+          python - "$scan" "${out}" <<'PYCODE'
+          import sys
+          from pathlib import Path
+          from tests.fixtures.ui_responsiveness import run
+
+          names = {'e58-tabs', 'e58-series'}
+          declared = run.scenario_steps(run.ROOT)
+          run.scenario_steps = lambda root: {name: steps for name, steps in declared.items() if name in names}
+          scan, out = map(Path, sys.argv[1:])
+          run.collect(Path('build/app/app/edi_app'), out / 'runs', scan, out / 'inputs/series')
+          PYCODE
+          BASH
+          pixi run -e app --skip-deps bash "$RUNNER_TEMP/prepare-readback.sh"
+      - name: Summarize native content and series evidence
+        run: |
+          pixi run -e app --skip-deps python - <<'PY'
+          import json
+          from collections import Counter
+          from pathlib import Path
+
+          base = Path('build/app/watchdog/runs')
+          names = {'content-selected', 'content-publication', 'hierarchy', 'census',
+                   'data-change', 'model-change', 'request', 'build', 'built', 'deliver',
+                   'discard', 'cancel', 'supersede', 'result-arrival'}
+          for scenario in ('e58-tabs', 'e58-tabs-control', 'e58-series', 'e58-series-control'):
+              with (base / scenario / 'trace.jsonl').open() as trace:
+                  rows = [json.loads(line) for line in trace]
+              print(scenario, Counter(row['event'] for row in rows if row['event'] in names))
+              if scenario.startswith('e58-tabs'):
+                  requests = {row['request'] for row in rows if row['event'] == 'action'}
+                  selected = [row for row in rows if row['event'] == 'content-selected']
+                  print('Requests with native selection', len(requests & {row['request'] for row in selected}),
+                        'of', len(requests))
+                  print('Selections with a source', sum(bool(row.get('source')) for row in selected),
+                        'of', len(selected))
+                  consumers = [item for row in rows if row['event'] == 'render' for item in row.get('contents', ())]
+                  print('Render consumers joined to a publication', sum(bool(item.get('publication')) for item in consumers),
+                        'of', len(consumers))
+                  patterns = next((row.get('patterns') for row in rows if row['event'] == 'input'), None)
+                  scans = [row for row in consumers if row.get('kind') == 'ScanViewChart']
+                  print('Requested input patterns and scan viewport demand, loaded, covered', patterns,
+                        sorted({(row.get('demanded'), row.get('loaded'), row.get('covered')) for row in scans}))
+              if scenario.startswith('e58-series'):
+                  hierarchy = next(row['objects'] for row in rows if row['event'] == 'hierarchy')
+                  census = next(row['views'] for row in rows if row['event'] == 'census')
+                  visual_ids = {row['view'] for row in hierarchy if row.get('initialized')}
+                  registered_ids = {row['view'] for row in census}
+                  print('Missing from census', [row for row in hierarchy if row['view'] in visual_ids - registered_ids])
+                  print('Missing from visual hierarchy', [row for row in census if row['view'] in registered_ids - visual_ids])
+              for event in ('hierarchy', 'census'):
+                  for row in rows:
+                      if row['event'] == event:
+                          print(event, Counter(item.get('type', item.get('kind'))
+                                               for item in row.get('objects', row.get('views', ()))))
+          PY
+      - name: Run viewport and series acceptance unmasked
+        env:
+          EDI_UI_EVIDENCE: ${{ github.workspace }}/build/app/watchdog/runs
+          EDI_EXTENSION_DIR: ${{ github.workspace }}/build/app/python/edi
+        run: |
+          cat > "$RUNNER_TEMP/viewport_selection.py" <<'PYCODE'
+          def pytest_configure():
+              from tests.system.app import test_ui_responsiveness as target
+
+              names = {'e58-tabs', 'e58-series'}
+              target.SCENARIOS = {key: value for key, value in target.SCENARIOS.items() if key in names}
+          PYCODE
+          PYTHONPATH="$RUNNER_TEMP:$PWD/lib:$PWD" pixi run -e app --skip-deps python -m pytest -p viewport_selection -o addopts= \
+            -p no:tools.ci.known_reds -vv --tb=line --show-capture=no --durations=0 \
+            --basetemp "$RUNNER_TEMP/pytest-witnesses" \
+            'tests/system/app/test_ui_responsiveness.py::test_actual_watchdog_and_blocking_control[e58-tabs]' \
+            'tests/system/app/test_ui_responsiveness.py::test_hidden_views_catch_up_once_and_deliver_newest_snapshots'
+      - name: Retain the focused trace evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scan-tabs-series-traces
+          path: |
+            build/app/watchdog/runs/manifest.json
+            build/app/watchdog/runs/e58-tabs*/trace.jsonl
+            build/app/watchdog/runs/e58-series*/trace.jsonl
+            build/app/watchdog/runs/e58-tabs*/stderr.log
+            build/app/watchdog/runs/e58-series*/stderr.log
+          if-no-files-found: warn
+          retention-days: 7
