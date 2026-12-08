@@ -9,6 +9,7 @@
 #include "edi/su_text.hpp"
 #include "edi/symmetry.hpp"
 #include "fullprof_project_io.hpp"
+#include "identity_bridge.hpp"
 #include "import_symmetry.hpp"
 
 #include <algorithm>
@@ -152,12 +153,15 @@ public:
                  {second * b.value, encode(code_ordinal(b.code), second * shift(b.code))}}};
     }
 
+    Field profile_correction(Field correction, Field base, const char* column) const {
+        // Keep the calibrated value in the IRF. A PCR correction on the same basis can carry its derivative.
+        base.value = 0.;
+        return profile_sum(correction, base, column);
+    }
+
     template<class P>
     Field profile_correction(const OptionalParameter& correction, const P& base, const char* column) {
-        // Keep the calibrated value in the IRF. A PCR correction on the same basis can carry its derivative.
-        Field offset = field(base);
-        offset.value = 0.;
-        return profile_sum(field(correction), offset, column);
+        return profile_correction(field(correction), field(base), column);
     }
 
     std::size_t count() const { return count_; }
@@ -644,32 +648,48 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
     const auto& peak = bank.model->peak;
     const auto* texture = texture_for(bank, structure);
     const auto field = [&codes](const auto& parameter) { return codes.field(parameter); };
+    const auto fixed_profile = detail::parse_fixed_peak_profile(link.fixed_peak_profile.get());
+    const auto peak_field = [&](const auto& parameter) {
+        const Parameter* coefficient = nullptr;
+        if constexpr (std::is_same_v<std::decay_t<decltype(parameter)>, Parameter>) {
+            coefficient = &parameter;
+        } else if (parameter) {
+            coefficient = &*parameter;
+        }
+        if (coefficient && coefficient->spec) {
+            const auto held = fixed_profile.find(detail::fullprof_phase_peak_key(*coefficient->spec));
+            if (held != fixed_profile.end()) {
+                return Field{held->second};
+            }
+        }
+        return field(parameter);
+    };
     out << "!-------> Profile Parameters for Pattern # " << index << " ----> Phase # " << phase << '\n';
     pair_rows(out, codes, bank.tof() ? "Scale Extinc Bov Str1 Str2 Str3 Strain-Model"
                              : "Scale Shape1 Bov Str1 Str2 Str3 Strain-Model",
               {codes.field(link.scale, bank.intensity_scale / detail::fullprof_powder_scale_in_native_units(structure)),
-               bank.tof() ? Field{0.} : field(peak.mixing_eta_0), {0.}, {0.}, {0.}, {0.}}, " 0");
+               bank.tof() ? Field{0.} : peak_field(peak.mixing_eta_0), {0.}, {0.}, {0.}, {0.}}, " 0");
     if (bank.tof()) {
         // FullProf adds the isotropic size and strain columns to the width rows (fp2k 8.50), so the rows carry the
         // instrument terms alone. Beside a resolution file the instrument terms are the file's, and the pcr's are their
         // corrections.
         const bool file = bank.res != 0;
         const auto term = [&](const OptionalParameter& correction, const Parameter& own, const char* column) {
-            if (!file) return field(own);
-            if (peak.resolution_kind == "table") return field(correction);
-            return codes.profile_correction(correction, own, column);
+            if (!file) return peak_field(own);
+            if (peak.resolution_kind == "table") return peak_field(correction);
+            return codes.profile_correction(peak_field(correction), peak_field(own), column);
         };
         pair_rows(out, codes, "Sigma-2 Sigma-1 Sigma-0 Sigma-Q Iso-GStrain Iso-GSize Ani-LSize Size-Model",
                   {term(peak.correction_broad_gauss_sigma_2, peak.broad_gauss_sigma_2, "Sigma-2"),
                    term(peak.correction_broad_gauss_sigma_1, peak.broad_gauss_sigma_1, "Sigma-1"),
                    term(peak.correction_broad_gauss_sigma_0, peak.broad_gauss_sigma_0, "Sigma-0"), {0.},
-                   field(peak.broad_gauss_strain), field(peak.broad_gauss_size), {0.}},
+                   peak_field(peak.broad_gauss_strain), peak_field(peak.broad_gauss_size), {0.}},
                   " 0");
         pair_rows(out, codes, "Gamma-2 Gamma-1 Gamma-0 Iso-LorStrain Iso-LorSize",
                   {term(peak.correction_broad_lorentz_gamma_2, peak.broad_lorentz_gamma_2, "Gamma-2"),
                    term(peak.correction_broad_lorentz_gamma_1, peak.broad_lorentz_gamma_1, "Gamma-1"),
                    term(peak.correction_broad_lorentz_gamma_0, peak.broad_lorentz_gamma_0, "Gamma-0"),
-                   field(peak.broad_lorentz_strain), field(peak.broad_lorentz_size)});
+                   peak_field(peak.broad_lorentz_strain), peak_field(peak.broad_lorentz_size)});
     } else {
         // FullProf's pcr U and X carry the strains and Y the Lorentzian size (the same laws), GauSiz the Gaussian
         // size. LorSiz is left at zero: beside a Res=4 table fp2k 8.50 does not compute it as Y/cosθ (measured
@@ -678,31 +698,32 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
         const bool file = bank.res != 0;
         const auto term = [&](const OptionalParameter& correction, const OptionalParameter& own, const char* column,
                               bool matching_basis) {
-            if (!file) return field(own);
-            return matching_basis ? codes.profile_correction(correction, own, column) : field(correction);
+            if (!file) return peak_field(own);
+            return matching_basis ? codes.profile_correction(peak_field(correction), peak_field(own), column)
+                                  : peak_field(correction);
         };
         const bool gauss_matches = bank.res == 1 || bank.res == 2;
         const bool lorentz_matches = bank.res == 1;
         const bool tch = bank.npr == 7;
         const auto u = tch ? codes.profile_sum(term(peak.correction_broad_gauss_u, peak.broad_gauss_u, "U", gauss_matches),
-                                                field(peak.broad_gauss_strain),
+                                                peak_field(peak.broad_gauss_strain),
                                                "U (instrument Gaussian width and sample Gaussian strain)")
-                           : field(peak.broad_gauss_u);
+                           : peak_field(peak.broad_gauss_u);
         const auto x = tch ? codes.profile_sum(term(peak.correction_broad_lorentz_x, peak.broad_lorentz_x, "X", lorentz_matches),
-                                                field(peak.broad_lorentz_strain),
+                                                peak_field(peak.broad_lorentz_strain),
                                                "X (instrument Lorentzian width and sample Lorentzian strain)")
-                           : peak.mixing_eta_1 ? field(peak.mixing_eta_1) : field(peak.broad_lorentz_x);
+                           : peak.mixing_eta_1 ? peak_field(peak.mixing_eta_1) : peak_field(peak.broad_lorentz_x);
         if (!tch && (value(peak.broad_gauss_size) != 0. || value(peak.broad_gauss_strain) != 0. ||
                      value(peak.broad_lorentz_size) != 0. || value(peak.broad_lorentz_strain) != 0.)) {
             unsupported(bank.model->name.value() + ": FullProf's size and strain columns need the TCH profile");
         }
         const auto y = tch ? codes.profile_sum(term(peak.correction_broad_lorentz_y, peak.broad_lorentz_y, "Y", lorentz_matches),
-                                                field(peak.broad_lorentz_size),
+                                                peak_field(peak.broad_lorentz_size),
                                                "Y (instrument Lorentzian width and sample Lorentzian size)")
-                           : field(peak.broad_lorentz_y);
+                           : peak_field(peak.broad_lorentz_y);
         std::vector<Field> widths{u, term(peak.correction_broad_gauss_v, peak.broad_gauss_v, "V", gauss_matches),
                                   term(peak.correction_broad_gauss_w, peak.broad_gauss_w, "W", gauss_matches), x, y,
-                                  tch ? field(peak.broad_gauss_size) : Field{0.}, {0.}};
+                                  tch ? peak_field(peak.broad_gauss_size) : Field{0.}, {0.}};
         pair_rows(out, codes, "U V W X Y GauSiz LorSiz Size-Model", widths, " 0");
     }
     std::vector<Field> cell;
@@ -715,9 +736,9 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
         // Npr 10's alph0..beta1 are the epithermal times, and LINE 31 the thermal ones.
         const auto rate = [&](const OptionalParameter& correction, const auto& own, const char* column) {
             if (bank.npr == 7) return Field{0.};
-            if (!file) return field(own);
-            if (peak.resolution_kind == "table") return field(correction);
-            return codes.profile_correction(correction, own, column);
+            if (!file) return peak_field(own);
+            if (peak.resolution_kind == "table") return peak_field(correction);
+            return codes.profile_correction(peak_field(correction), peak_field(own), column);
         };
         if (bank.npr == 10) {
             pair_rows(out, codes, "Pref1 Pref2 alph0 beta0 alph1 beta1 alphQ betaQ",
@@ -741,16 +762,16 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
         out << "!Absorption correction parameters\n" << absorption.value << ' ' << codes.emitted_code(absorption)
             << " 0 0 ABS: ABSCOR1 ABSCOR2\n";
     } else {
-        const auto low = codes.profile_pair(field(peak.asym_beba_a0), field(peak.asym_beba_b0), -1., 3., -1.);
-        const auto high = codes.profile_pair(field(peak.asym_beba_a1), field(peak.asym_beba_b1), -1., 3., -1.);
+        const auto low = codes.profile_pair(peak_field(peak.asym_beba_a0), peak_field(peak.asym_beba_b0), -1., 3., -1.);
+        const auto high = codes.profile_pair(peak_field(peak.asym_beba_a1), peak_field(peak.asym_beba_b1), -1., 3., -1.);
         std::vector<Field> shape{texture ? field(texture->march_r) : Field{bank.texture ? 1. : 0.},
                                  texture ? field(texture->march_random_fract) : Field{0.},
                                  low[0], low[1], high[0], high[1]};
         if (bank.npr == 7) {
             // A law IRF has ASYM. A Res=4 table leaves both apertures to the PCR.
             const bool pcr_fcj = peak.type == "cwl-tch-pseudo-voigt-fcj" && (bank.res == 0 || bank.res == 4);
-            const auto aperture_1 = pcr_fcj ? field(peak.asym_fcj_1) : Field{0.};
-            const auto aperture_2 = pcr_fcj ? field(peak.asym_fcj_2) : Field{0.};
+            const auto aperture_1 = pcr_fcj ? peak_field(peak.asym_fcj_1) : Field{0.};
+            const auto aperture_2 = pcr_fcj ? peak_field(peak.asym_fcj_2) : Field{0.};
             if ((aperture_1.value == 0.) != (aperture_2.value == 0.)) {
                 unsupported("FullProf interprets a single nonzero FCJ aperture as an equal-aperture model (S/L and D/L)");
             }

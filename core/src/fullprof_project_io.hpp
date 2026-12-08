@@ -12,6 +12,10 @@ Project import_fullprof_project(const std::string& path, const WarningSink& on_w
 double fullprof_range_tolerance(double value);
 double fullprof_powder_scale_in_native_units(const Structure& structure);
 
+inline std::string_view fullprof_phase_peak_key(const ParameterSpec& spec) {
+    return std::string_view(spec.category) == "peak_correction" ? spec.edi_names.front() : spec.name;
+}
+
 struct FullProfRelationDirection {
     const Parameter* target = nullptr;
     const Parameter* source = nullptr;
