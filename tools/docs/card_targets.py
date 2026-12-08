@@ -112,8 +112,16 @@ def card_problems(card: dict) -> list[str]:
         if target != expected:
             problems.append(f'point at {expected}, the control used by {kind}')
     if target and (
-        kind in {'saved-as', 'opened', 'structure-file', 'saved-structure', 'saved-experiment', 'instrument-exported',
-                 'instrument-file'}
+        kind
+        in {
+            'saved-as',
+            'opened',
+            'structure-file',
+            'saved-structure',
+            'saved-experiment',
+            'instrument-exported',
+            'instrument-file',
+        }
         or STANDALONE_CHOOSER.search(plain)
     ):
         problems.append('remove the App target from this file chooser card')
