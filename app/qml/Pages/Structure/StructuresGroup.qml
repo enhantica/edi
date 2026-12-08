@@ -36,7 +36,13 @@ SideBarGroup {
             sourceModel: group.project ? group.project.structures : null
             marksCurrentRow: true
             currentRow: group.project ? group.project.currentStructureIndex : -1
-            onRowActivated: row => ApplicationInfo.activateFormBlock(row, true)
+            onRowActivated: index => {
+                // Opening a Crystal row's magnetic analysis keeps the selected child available for its initial k set.
+                const kindFocused = table.Window.activeFocusItem?.objectName === `structures.kind.${index}`;
+                if (kindFocused && group.project?.currentStructure?.magnetic && group.project.structureAt(index)?.magnetic === false)
+                    return;
+                ApplicationInfo.activateFormBlock(index, true);
+            }
 
             // The Type column, right after the name, says how the structure is described. It is fixed by where the
             // structure comes from, so it is shown disabled (the owner, 2026-11-15): Mode-based for a structure whose
