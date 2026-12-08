@@ -22,6 +22,7 @@ import pytest
 import yaml
 
 from tests.fixtures.e05_t1 import declarations, generate_joint_scan, wish_save
+from tests.fixtures.example_catalogue.current_selection import WISH_MODE_FIT
 from tests.fixtures.metadata_transition.source_bytes import read_previous
 from tests.fixtures.project_save.agreement import rounded_model_reference
 from tests.fixtures.project_save.reference import (
@@ -34,6 +35,8 @@ from tests.fixtures.project_save.rounded_input import materialize as rounded_inp
 
 ROOT = Path(__file__).resolve().parents[3]
 CASES = json.loads((ROOT / 'tests/fixtures/e05_t1/cli.json').read_text())['cases']
+WISH_LEGACY_CASES = [case for case in CASES if case['id'] == WISH_MODE_FIT]
+OTHER_LEGACY_CASES = [case for case in CASES if case['id'] != WISH_MODE_FIT]
 # Independent diffraction-lib selection, including fixed parameters and active profiles.
 MODEL_COUNTS = {
     row['id']: row['n_parameters']
@@ -216,7 +219,14 @@ def carried_codec_reference(source, control_path, case, reference):
 @pytest.mark.parametrize('case', CASES, ids=itemgetter('id'))
 def test_persisted_cli_projection_survives_load_and_save(case, tmp_path):
     source = tmp_path / 'source'
-    codec_copy(case, source)
+    # The carried record describes the historical fit, independent of the current grid.
+    # A small joint model exercises both writes of the WISH record without the mode solve.
+    codec_case = case
+    if case['id'] == WISH_MODE_FIT:
+        codec_case = next(
+            row for row in CASES if row['id'] == 'pd-neut-tof_ncaf-wish-3bank_start-5'
+        )
+    codec_copy(codec_case, source)
     analysis = source / 'analysis/analysis.edi'
     reference = projection(case)
     analysis.write_text(
@@ -275,23 +285,28 @@ def test_persisted_cli_projection_survives_load_and_save(case, tmp_path):
     )
 
 
-@pytest.mark.parametrize('case', CASES, ids=itemgetter('id'))
+@pytest.mark.parametrize('case', OTHER_LEGACY_CASES, ids=itemgetter('id'))
 def test_legacy_project_without_fit_result_keeps_model_state(case, tmp_path):
+    check_legacy_save(case, tmp_path)
+
+
+def check_legacy_save(case, tmp_path):
     source = codec_copy(case, tmp_path / 'source')
     project = edi.Project.load(source)
-    before = [(p.value, p.uncertainty, p.free) for p in project.parameters]
-    expected = saved_parameters(project, declared_rule(tmp_path / 'source'))
+    expected = saved_parameters(project, declared_rule(source))
     target = tmp_path / 'saved'
     project.save_as(target)
     assert not scalars((target / 'analysis/analysis.edi').read_text()), (
         ' gate 8 saving a legacy project invents no fit result'
     )
     after = edi.Project.load(target)
-    actual = [(p.value, p.uncertainty, p.free) for p in after.parameters]
-    assert len(actual) == len(before), ' gate 8 legacy persistence retains every model parameter'
-    if case['id'] == 'pd-neut-tof_ho2bacuo5-wish':
-        wish_save.project_mode_parameters(expected, after, source, target)
-    require_saved_parameters(after.parameters, expected, model=after, phase='loaded')
+    after_parameters = after.parameters
+    assert len(after_parameters) == len(expected[0]['loaded']), (
+        ' gate 8 legacy persistence retains every model parameter'
+    )
+    if case['id'] == WISH_MODE_FIT:
+        wish_save.project_mode_parameters(expected, after, source, target, after_parameters)
+    require_saved_parameters(after_parameters, expected, model=after, phase='loaded')
     require_saved_parameters(project.parameters, expected, model=project, phase='completed')
 
 

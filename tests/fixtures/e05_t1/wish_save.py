@@ -38,11 +38,10 @@ def mode_values(original, written):
         yield from (mode_parameter(token) for token in original[prefix + 'value'])
 
 
-def project_mode_parameters(reference, project, source, saved):
+def project_mode_parameters(reference, project, source, saved, parameters):
     original = columns((source / 'structures/Ho2BaCuO5.edi').read_text())
     written = columns((saved / 'structures/Ho2BaCuO5.edi').read_text())
     stages, derived = reference[:2]
-    parameters = list(project.parameters)
     positions = {id(parameter): index for index, parameter in enumerate(parameters)}
     structure = project.structures['Ho2BaCuO5']
 
