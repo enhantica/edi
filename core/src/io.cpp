@@ -1367,6 +1367,7 @@ Structure structure_from_block(const Block& block, const std::string& where,
         const char* tag = kCellTargetUncertainties[k];
         if (const auto* value = block.find(tag); value && !block.bare_markers.contains(tag)) {
             read_fixed_target_uncertainty(*axes[k], *value, tag, where);
+            structure.has_fixed_target_uncertainty_companions = true;
         } else if (optional_target_uncertainties && !axes[k]->free.get()) {
             axes[k]->uncertainty = std::nullopt;
         }
@@ -1456,6 +1457,7 @@ Structure structure_from_block(const Block& block, const std::string& where,
             const int column = loop->column(tag);
             if (column >= 0 && !loop->bare_markers.contains({row_index, static_cast<std::size_t>(column)})) {
                 read_fixed_target_uncertainty(*targets[k], row[static_cast<std::size_t>(column)], tag, where);
+                structure.has_fixed_target_uncertainty_companions = true;
             } else if (optional_target_uncertainties && !targets[k]->free.get()) {
                 targets[k]->uncertainty = std::nullopt;
             }

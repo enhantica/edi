@@ -83,15 +83,16 @@ enum class Scope { Everything, CalculationInputs };
 // A bare number is never a parameter here: an implicit Parameter(double) temporary would carry a
 // fresh identity (detail::Epoch) on every call, so no two encodings could ever be equal.
 template<class Output>
-void put_parameter(Output& out, double value, Scope scope) = delete;
+void put_parameter(Output& out, double value, Scope scope, bool companion = false) = delete;
 
 template<class Output>
-void put_parameter(Output& out, const Parameter& parameter, Scope scope) {
+void put_parameter(Output& out, const Parameter& parameter, Scope scope, bool companion = false) {
     put_double(out, parameter.value);
     if (scope == Scope::CalculationInputs) {
         put_u64(out, parameter.epoch.value());  // review 9 F1: every admitted write
     }
     if (scope == Scope::Everything) {
+        if (companion) out += parameter.uncertainty.get().has_value() ? 'U' : '-';
         put_double(out, parameter.uncertainty.value_or(0.0));
         out += parameter.free ? '1' : '0';
     }
@@ -423,10 +424,12 @@ void put_structure(Output& out, const Structure& structure, Scope scope) {
     if (structure.space_group.it_number) {
         put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(*structure.space_group.it_number)));
     }
+    const bool companions = scope == Scope::Everything && structure.has_fixed_target_uncertainty_companions;
+    if (companions) out += 'U';
     for (const Parameter* cell :
          {&structure.cell.length_a, &structure.cell.length_b, &structure.cell.length_c,
           &structure.cell.angle_alpha, &structure.cell.angle_beta, &structure.cell.angle_gamma}) {
-        put_parameter(out, *cell, scope);
+        put_parameter(out, *cell, scope, companions);
     }
     put_u64(out, structure.atom_sites.size());
     for (const auto& site_item : structure.atom_sites) {
@@ -435,10 +438,10 @@ void put_structure(Output& out, const Structure& structure, Scope scope) {
         put_text(out, site.type_symbol);
         put_text(out, site.wyckoff_letter);
         put_text(out, site.adp_type);  // An input of F and the pattern
-        put_parameter(out, site.fract_x, scope);
-        put_parameter(out, site.fract_y, scope);
-        put_parameter(out, site.fract_z, scope);
-        put_parameter(out, site.occupancy, scope);
+        put_parameter(out, site.fract_x, scope, companions);
+        put_parameter(out, site.fract_y, scope, companions);
+        put_parameter(out, site.fract_z, scope, companions);
+        put_parameter(out, site.occupancy, scope, companions);
         put_parameter(out, site.adp_iso, scope);
     }
     // The anisotropic sites' tensors: an input of F and the pattern.
