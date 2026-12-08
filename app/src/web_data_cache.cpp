@@ -187,7 +187,8 @@ EM_JS(void, edi_data_cache_run, (int job, const char* op_utf8, const char* args_
             for (;;) {
                 const version = C.heldVersion;
                 const written = await C.locked("exclusive", () => C.tx([ "holds" ], "readwrite", t => {
-                    if (epoch !== C.epoch) return false;
+                    // A page that fell back to its memory cache writes no hold.
+                    if (epoch !== C.epoch || !C.enabled) return false;
                     t.objectStore("holds").put({tab : C.tab, lock : lock, digests : C.held.slice()});
                     return true;
                 }));
@@ -214,8 +215,8 @@ EM_JS(void, edi_data_cache_run, (int job, const char* op_utf8, const char* args_
                 }).catch(() => resolve(false));
             });
             if (!granted) return C.epoch === epoch ? C.fail() : undefined;
-            // Superseded before writing anything: this epoch's lock is named by no hold.
-            if (C.epoch !== epoch) return mine();
+            // Superseded, or fallen back to the memory cache, before writing anything: no hold names this lock.
+            if (C.epoch !== epoch || !C.enabled) return mine();
             C.release = mine;
             let written;
             try {
@@ -223,8 +224,9 @@ EM_JS(void, edi_data_cache_run, (int job, const char* op_utf8, const char* args_
             } catch (error) {
                 return C.epoch === epoch ? C.fail() : undefined;
             }
-            // Superseded meanwhile: the newer epoch lets this lock go after its own holds are written.
-            if (!written || C.epoch !== epoch || !C.enabled) return;
+            // Fallen back meanwhile: this lock goes too. Superseded: the newer epoch lets it go after its own holds.
+            if (!C.enabled) return mine();
+            if (!written || C.epoch !== epoch) return;
             C.lock = name;
             for (const release of C.older.splice(0)) release();
             C.owning = epoch;
@@ -252,10 +254,13 @@ EM_JS(void, edi_data_cache_run, (int job, const char* op_utf8, const char* args_
             const marked = await C.tx([ "garbage" ], "readwrite", t => C.mark(t, [ folder ])).then(() => true, () => false);
             await C.drop([ folder ]);
             if (marked) return;
+            // Kept for retry unless the folder is proven gone.
             try {
                 await (await C.folders(true)).getDirectoryHandle(folder);
-                C.leftovers.add(folder);
-            } catch (error) {}
+            } catch (error) {
+                if (error && error.name === "NotFoundError") return;
+            }
+            C.leftovers.add(folder);
         };
         // Called under the exclusive lock: every marked folder no record names, stages no record names whose
         // writer's tab lock is free (the writer is gone), and the holds of tabs that are gone.
@@ -299,8 +304,15 @@ EM_JS(void, edi_data_cache_run, (int job, const char* op_utf8, const char* args_
             const folder = root + "/data/" + wanted.digest;
             if (wanted.folder) {
                 const path = folder + ".files";
-                if (C.kind(path) !== "file" || C.size(path) > bound) return null;
-                const text = C.readMemory(path);
+                if (C.kind(path) !== "file") return null;
+                const listed = C.size(path);
+                if (listed > bound) return null;
+                let text;
+                try {
+                    text = C.readMemory(path, listed);  // at the size just admitted
+                } catch (error) {
+                    return null;
+                }
                 if (await C.sha(text) !== wanted.digest) return null;
                 const files = [ {name : "", ledger : true, path : path, sha : wanted.digest, size : text.length} ];
                 for (const line of new TextDecoder().decode(text).split("\n").filter(line => line.length)) {
@@ -319,10 +331,14 @@ EM_JS(void, edi_data_cache_run, (int job, const char* op_utf8, const char* args_
             if (C.kind(body) === "file") files.push({name : name, ledger : false, path : body, sha : wanted.digest, size : C.size(body)});
             // The block table is optional and checked on its own: a table that is not the one this link names (another
             // link's, under the same name) is left out, and the verified file is still kept.
-            if (wanted.blocks && C.kind(table) === "file" && C.size(table) <= bound) {
-                const bytes = C.readMemory(table);
-                if (await C.sha(bytes) === wanted.blocks)
-                    files.push({name : name + ".blocks", ledger : false, path : table, sha : wanted.blocks, size : bytes.length});
+            if (wanted.blocks && C.kind(table) === "file") {
+                const size = C.size(table);
+                let bytes = null;
+                try {
+                    if (size <= bound) bytes = C.readMemory(table, size);  // at the size just admitted
+                } catch (error) {}
+                if (bytes && await C.sha(bytes) === wanted.blocks)
+                    files.push({name : name + ".blocks", ledger : false, path : table, sha : wanted.blocks, size : size, optional : true});
             }
             return files.length ? {files : files, whole : files[0].sha === wanted.digest && !files[0].name.endsWith(".blocks")} : null;
         };
@@ -365,14 +381,13 @@ EM_JS(void, edi_data_cache_run, (int job, const char* op_utf8, const char* args_
                     const stage = await (await C.folders(true)).getDirectoryHandle(folder, {create : true});
                     for (let i = 0; i < plan.files.length && staged; ++i) {
                         const f = plan.files[i];
-                        let bytes;
+                        let bytes = null;
                         try {
                             bytes = C.readMemory(f.path, f.size);  // at most the admitted size
-                        } catch (error) {
-                            staged = false;
-                            break;
-                        }
-                        if (await C.sha(bytes) !== f.sha) {
+                        } catch (error) {}
+                        if (!bytes || await C.sha(bytes) !== f.sha) {
+                            // A block table replaced since planning (another link's) is left out; the file is kept.
+                            if (f.optional && record.files.length) continue;
                             staged = false;
                             break;
                         }
