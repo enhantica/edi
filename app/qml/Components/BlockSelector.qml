@@ -164,10 +164,12 @@ Row {
             // 2026-12-08); the chip and the file are each selector's own and go first.
             const namePiece = line.find(piece => piece.part === 0) ?? line.find(piece => piece.elides === true);
             // A line that fits whole keeps every piece; only a line short of room drops by the room.
-            const whole = lineWidth(line.concat(chip ? [{
-                        "chip": chip,
-                        "fixed": row.chipWidth(chip)
-                    }] : [])) <= room;
+            const whole = lineWidth(line.concat(chip ? [
+                {
+                    "chip": chip,
+                    "fixed": row.chipWidth(chip)
+                }
+            ] : [])) <= room;
             const baseFits = () => whole || lineWidth(line.filter(piece => (piece.part ?? 0) === 0).map(piece => piece === namePiece ? {
                         "fixed": EaStyle.Sizes.fontPixelSize * 6
                     } : piece)) <= room;
@@ -186,10 +188,12 @@ Row {
                         "chip": chip,
                         "fixed": row.chipWidth(chip)
                     });
-                } else if (baseFits() && lineWidth(line.concat([{
-                            "chip": chip,
-                            "fixed": row.chipWidth(chip)
-                        }])) <= room) {
+                } else if (baseFits() && lineWidth(line.concat([
+                    {
+                        "chip": chip,
+                        "fixed": row.chipWidth(chip)
+                    }
+                ])) <= room) {
                     line.push({
                         "chip": chip,
                         "fixed": row.chipWidth(chip)

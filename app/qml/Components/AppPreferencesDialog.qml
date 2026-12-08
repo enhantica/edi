@@ -954,9 +954,9 @@ AppDialog {
                             ToolTip.text: text + (sourceRow.status.length ? "\n" + sourceRow.status : "")
                         }
                         EaComponents.ListViewButton {
+                            id: sourceEnabled
                             // No box in a table row, only the icon or text (the owner, 2026-12-08).
                             background: Item {}
-                            id: sourceEnabled
                             objectName: "preferences.ai.source.enabled." + sourceRow.sourceId
                             fontIcon: sourceRow.model.enabled ? "ed:enable-an-item" : "ed:disable-an-item"
                             enabled: ApplicationInfo.assistantAvailable && sourceRow.original && !sourceRow.original.canCancel
