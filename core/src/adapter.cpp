@@ -12908,14 +12908,18 @@ bool parent_atoms_match(const crysta::Structure& parent, const crysta::Structure
         const auto& site = parent.atom_sites[i];
         if (compare_occupancy && site.occupancy.value() <= 0) continue;
         const crysta::WyckoffPosition* orbit = nullptr;
-        if (!compare_occupancy && !parent_images[i].empty()) {
-            const auto entry = group.wyckoff.find(site.wyckoff_letter.get());
+        if (!compare_occupancy && !parent_images[i].empty() && !group.wyckoff.empty()) {
+            const auto& point = parent_images[i].front();
+            auto entry = group.wyckoff.find(site.wyckoff_letter.get());
+            if (entry == group.wyckoff.end()) {
+                const auto match = crysta::wyckoff_position_of(group, point, tolerance);
+                entry = group.wyckoff.find(match.letter);
+            }
             if (entry != group.wyckoff.end()) {
                 const auto& position = entry->second;
                 if (position.n_free > 0 &&
                     static_cast<std::size_t>(position.multiplicity) == parent_images[i].size() &&
-                    crysta::wyckoff_position_contains(group, position, parent_images[i].front(),
-                                                      tolerance)) {
+                    crysta::wyckoff_position_contains(group, position, point, tolerance)) {
                     orbit = &position;
                 }
             }
