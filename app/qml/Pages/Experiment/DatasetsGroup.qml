@@ -70,7 +70,7 @@ SideBarGroup {
         id: fitTitle
         font.family: EaStyle.Fonts.fontFamily
         font.pixelSize: EaStyle.Sizes.fontPixelSize
-        text: qsTr("Fit")
+        text: qsTr("Fitted")
     }
     function openDataMenu(experiment, anchor, replacing) {
         if (menus)
@@ -197,8 +197,8 @@ SideBarGroup {
                 }
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
-                    horizontalAlignment: Text.AlignLeft
-                    text: qsTr("Fit")
+                    horizontalAlignment: Text.AlignHCenter
+                    text: qsTr("Fitted")
                 }
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
@@ -310,34 +310,17 @@ SideBarGroup {
                     iconColor: AppColors.block("dataset", row.index)
                     toolTip: qsTr("Measured pattern color")
                 }
-                // How the project's last fit ended on this experiment: the app's check box, ticked in the outcome's colour
-                // (green converged, orange a warning, red failed) and empty when it took no part (the owner, 2026-11-17).
-                // Nobody sets it: it takes no focus, no hover highlight, and its clicks go nowhere, but it keeps its
-                // colour, which a disabled check box would draw grey. An experiment without measured data cannot be
-                // fitted, so its box is drawn disabled and says why (the owner, 2026-11-17).
-                Item {
-                    property int horizontalAlignment: Text.AlignLeft
-                    height: parent ? parent.height : 0
-
-                    EaElements.CheckBox {
-                        id: fitBox
-                        objectName: `datasets.fit.${row.index}`
-                        anchors.left: parent.left
-                        anchors.leftMargin: AppSizes.tableCellMargin
-                        anchors.verticalCenter: parent.verticalCenter
-                        padding: 0
-                        focusPolicy: Qt.NoFocus
-                        hoverEnabled: false
-                        enabled: !fileCell.empty
-                        checked: row.fitOutcome !== "" && !FitOutcomes.ring(row.fitOutcome)
-                        color: FitOutcomes.color(row.fitOutcome)
-                        ToolTip.text: enabled ? FitOutcomes.word(row.fitOutcome) : qsTr("Load data to include this experiment in the fit")
-                    }
-                    // The outcome is read-only even when there are measured data.
-                    MouseArea {
-                        anchors.fill: fitBox
-                        acceptedButtons: Qt.AllButtons
-                    }
+                // Fitted: how the project's last fit ended on this dataset, the round mark the selector draws before its
+                // name (FitOutcomes: a check circle in the outcome's colour, a hollow ring when it took no part). A status,
+                // never a control: the square check box read like the Analysis page's "include in fit" (the owner,
+                // 2026-12-08). A dataset without measured data cannot be fitted, and its tooltip says why.
+                IconCell {
+                    objectName: `datasets.fit.${row.index}`
+                    horizontalAlignment: Text.AlignHCenter
+                    icon: FitOutcomes.icon(row.fitOutcome)
+                    iconColor: FitOutcomes.color(row.fitOutcome)
+                    ring: FitOutcomes.ring(row.fitOutcome)
+                    toolTip: fileCell.empty ? qsTr("Load data to include this experiment in the fit") : FitOutcomes.word(row.fitOutcome)
                 }
                 // The datablock name, editable: a refused rename returns the cell to the stored name and shows why.
                 // Editing a name also makes its row current, as a click on the row does.
