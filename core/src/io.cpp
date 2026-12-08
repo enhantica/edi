@@ -1017,6 +1017,11 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
         // A semicolon on its own line contributes a leading newline in this reader.
         magnetic.parent.reference_structure =
             record->starts_with('\n') ? record->substr(1) : *record;
+        constexpr const char* setting_tag = "_parent_space_group.transform_Pp_abc";
+        if (const auto* setting = block.find(setting_tag);
+            setting != nullptr && setting->empty() && !block.bare_markers.contains(setting_tag)) {
+            magnetic.parent.transform_pp_abc = "a,b,c;0,0,0";
+        }
         if (has_derived) magnetic.parent.derived = *derived;
         try {
             detail::check_magnetic_parent_record(magnetic.parent);
