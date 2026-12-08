@@ -157,22 +157,28 @@ they are needed.
 
 10. **The browser keeps its cache between page loads** (amended 2026-12-08; `app/src/web_data_cache.cpp`). The web
     app's core cache lives in the page's memory file system, as in point 6. After a preparation or a Download, each
-    entry the tab holds is copied whole into the origin private file system: a file with its block table, or a
-    folder's members with their list; a sparse copy never. Before the next preparation, the entries the project links
+    entry the project links is copied whole into the origin private file system, checked first against its link: a
+    file hashing to the link's digest with its block table hashing to the table's, or a folder's list hashing to the
+    digest with every member it names; a sparse copy or a folder without its list never. Before the next preparation, the entries the project links
     come back the same way and the core checks them as it checks any cached file.
     - **Visibility is a record.** An entry is visible only through its IndexedDB record (`edi-cache`, store
       `entries`): its folder, its files' names, sizes and SHA-256, the generation it was written under and when it was
       last used. A writer stages the files in a folder named after its tab lock, then writes the record under the
-      exclusive `edi-cache` Web Lock, only if the generation is still the one it staged under. The transaction's
-      completion is the commit: before it, the old record stands and the stage is removed; after it, the entry is
-      published, and an old folder that cannot be removed is left for the sweep.
+      exclusive `edi-cache` Web Lock, only if the generation is still the one it staged under and the record is still
+      the one it saw (a whole file may replace a table only). The transaction's completion is the commit: before it,
+      the old record stands and the stage is removed; after it, the entry is published, and the replaced folder is
+      listed for the sweep in the same transaction, so it goes even if removing it at once fails.
     - **Liveness is a Web Lock.** Each page holds `edi-tab:<tab>.<epoch>` while it lives and records its holds (store
       `holds`) under it. A record counts while its lock is held; when the browser cannot list locks, every record
       counts and nothing is evicted. A page acts in an epoch only once it holds that epoch's lock and has written its
-      holds; a page back from the back/forward cache starts a new epoch, and results from an older one are dropped.
+      holds; a page back from the back/forward cache starts a new epoch, and work from an older one does not act. A
+      page that cannot take its lock or write its holds keeps its cache in memory, and every call waiting on it
+      answers so. Closing a project writes the tab's new holds at once.
     - **Restore reserves before it reads.** Under the shared lock a restore reads one record, reserves its exact size
-      against the tab's full-read bound (edi ADR-0110, less what the tab has restored and still holds), reads only
-      that record's folder and checks every file against it, then renames the whole entry into the memory cache. An
+      plus its largest file once more (the bytes in flight) against the tab's full-read bound (edi ADR-0110, less
+      what the tab has restored and is still in its memory cache), proves each file's size before reading it and its
+      SHA-256 before writing it, then renames the whole entry into the memory cache, its list last; a step that
+      fails takes back what came before it. An
       entry that does not fit is not restored; a file that does not match is refused, its record and folder removed,
       and it is fetched again. A second restore of the same digest waits for the first and adds only its own names; a
       name the memory cache lacks gets its own copy, reserved too, since the core reads one regular file per name.
