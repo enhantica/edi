@@ -213,6 +213,7 @@ def test_optional_slots_do_not_cross_the_declared_experiment_family(family):
             instrument_profile=Record(),
             peak_profile=Record(),
             linked_structures=[],
+            special_reflections=[],
             extinction=None,
             instrument=Record(**entries),
             experiment_type=Record(
@@ -309,6 +310,7 @@ def test_optional_dependent_token_is_from_the_final_adopted_write(tmp_path):
             instrument_profile=Record(),
             peak_profile=Record(),
             linked_structures=[],
+            special_reflections=[],
             extinction=None,
             instrument=Record(**entries),
             experiment_type=Record(

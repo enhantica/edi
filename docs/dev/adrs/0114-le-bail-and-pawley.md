@@ -58,21 +58,21 @@ Python, command line and importers.
    Scale with crysta's fit mark, never a refusal of edi's own. In Reflections, a Le Bail or Pawley structure's rows show F² extracted
    (`_refln.f_squared_meas`) and, for Pawley, its s.u., in place of F calc, F² calc and |F_M⊥|²; the columns are
    declared (ADR-0105).
-5. **Analysis page.** Le Bail and Pawley intensities are always fitted and have no rows: every row of the table is one
+5. **Analysis page.** Le Bail and Pawley intensities have no rows: every row of the table is one
    parameter with one value and its slider (the owner, 2026-11-29). They show in the Experiment page's Reflections
    table, Pawley's with their s.u. The status bar's parameter count is the table's rows, free and fixed, and names the
    intensities after it ("27 in this fit (25 free, 2 fixed) + 247 intensities", "(extracted)" after a Le Bail count; the
    owner, 2026-11-29); the fit results window has an Extracted intensities row with the count and the method, and the
-   reduced χ² keeps the Pawley intensities in its degrees of freedom, as its tooltip says. A fit frees every Pawley row,
-   a saved row without a free mark included. Fixing every intensity at once is not offered. While a structure is Le Bail
+   reduced χ² keeps fitted Pawley intensities in its degrees of freedom, as its tooltip says. Pawley rows belonging to
+   the same structure and experiment stay held when every row is held, as with FullProf `Jbt=3`. The link's Scale
+   can then be fitted. If any row is free, the fit frees the remaining rows. While a structure is Le Bail
    or Pawley, the table and its datablock, category and parameter selectors leave out what crysta's method rule marks
-   idle: the structure's atom sites, coordinates, occupancies, displacements and moments, and its link's Scale (the
+   idle: the structure's atom sites, coordinates, occupancies, displacements and moments, and an idle link Scale (the
    owner, 2026-11-28). Their values and free flags stay in the model and the file and come back on the switch to
    Rietveld. The correlation chart has no intensity rows, since crysta writes none. `Project::free_parameters` leaves
    out what crysta's method rule leaves idle, and only when some structure is Le Bail or Pawley, so a Rietveld project
    lists what it listed before; the Fit button, its disabled reason and an independent fit's choice of experiments
-   also count intensities with nothing else free: crysta's `fits_intensities` asked of the project the fit runs, every
-   Pawley row free, so a Le Bail or Pawley structure linked to powder data always has something to fit.
+   also count intensities with nothing else free through crysta's `fits_intensities` on the same fit inputs.
 6. **Fits.** `fit_policy.cpp` refuses a structure without atom sites only when it is Rietveld; exports that need atoms
    keep refusing it. Single, joint, independent and sequential fits run through crysta as before, also with only
    intensities to fit. A sequential scan's per-point intensities are crysta's `analysis/results_intensities.csv`
@@ -97,9 +97,12 @@ Python, command line and importers.
 8. **Command line.** No new flag: `edi fit` reads the method from the project (ADR-0007) and saves the extracted rows
    with it.
 9. **Importers and exporters.** FullProf (ADR-0096): a phase with `Jbt=2` imports as Le Bail, with its atoms when it
-   gives any; an `Irf=2` intensity file is not read and is listed as a gap; `Jbt=-2` and `±3` stay refused. Export
-   writes `Jbt=2` and `Irf=0` for a Le Bail structure, with its atoms, which FullProf uses to start its first run,
-   and refuses a Pawley structure, since FullProf has no Pawley mode. A magnetic Le Bail structure is written as
+   gives any. Its `Irf=2` intensity file is listed as an import gap. For a constant-wavelength neutron pattern
+   with `Ilo=0`, `Jbt=3` and `Irf=2` import as a Pawley phase with all intensities held. The importer divides
+   the file's integrated intensities by the listed multiplicity and the Lorentz factor at the starting cell
+   to recover each orbit's squared structure factor. `Jbt=-2` and `Jbt=-3` stay refused.
+   Export writes `Jbt=2` and `Irf=0` for a Le Bail structure, with its atoms, which FullProf uses to start its
+   first run. Pawley export is unsupported. A magnetic Le Bail structure is written as
    `Jbt=2`, `Isy=0` and `Irf=1` in its magnetic cell, under its family space group and without atoms, with its
    reflections in `project<n>_<pattern>.hkl`, the name FullProf reads in the multi-pattern format: FullProf's profile
    matching generates reflections from an ordinary space group, which drops the magnetic reflections that group

@@ -112,7 +112,10 @@ def owned_model(field):
             name=name,
             instrument_profile=Record(),
             peak_profile=Record(),
-            linked_structures=[Record(structure_id='sample', scale=scale, enabled=True)],
+            linked_structures=[
+                Record(structure_id='sample', scale=scale, extinction=parameter(0), enabled=True)
+            ],
+            special_reflections=[],
             extinction=extinction if name == 'first' else None,
             experiment_type=Record(
                 beam_mode=Record(name='TIME_OF_FLIGHT'), radiation_probe=Record(name='NEUTRON')
