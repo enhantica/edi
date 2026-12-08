@@ -395,8 +395,15 @@ SideBarGroup {
                             objectName: `datasets.dataMore.${row.index}`
                             visible: row.experiment !== null && (group.scan || row.experiment.canLoadData)
                             enabled: !group.scan || loadData.enabled
-                            fontIcon: "fa-solid:caret-down"
                             background: Item {}
+                            // The combo box's caret: its glyph, size and colours (the owner, 2026-12-08).
+                            EaElements.Label {
+                                anchors.centerIn: parent
+                                font.family: EaStyle.Fonts.iconsFamily
+                                font.pixelSize: EaStyle.Sizes.smallIconPixelSize
+                                color: !moreButton.enabled ? EaStyle.Colors.themeForegroundDisabled : moreButton.hovered ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
+                                text: "\uf0d7"
+                            }
                             ToolTip.text: group.scan ? qsTr("Load more datasets") : qsTr("Replace the measured data")
                             onClicked: group.scan ? group.openDataMenu(group.project.currentExperiment, moreButton, false) : group.openDataMenu(row.experiment, moreButton, true)
                         }

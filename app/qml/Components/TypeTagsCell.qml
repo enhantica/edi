@@ -58,12 +58,11 @@ T.AbstractButton {
             visible: cell.editable
             anchors.verticalCenter: parent.verticalCenter
             leftPadding: EaStyle.Sizes.fontPixelSize * 0.5 - AppSizes.fieldSpacing / 2
-            readonly property var resolvedIcon: EaStyle.Fonts.icon("fa-solid:caret-down")
-            font.family: resolvedIcon.family
-            font.styleName: resolvedIcon.style
+            // The combo box's caret: its glyph, size and colours (the owner, 2026-12-08).
+            font.family: EaStyle.Fonts.iconsFamily
             font.pixelSize: EaStyle.Sizes.smallIconPixelSize
-            color: cell.hovered ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
-            text: resolvedIcon.text
+            color: !cell.enabled ? EaStyle.Colors.themeForegroundDisabled : cell.hovered ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
+            text: "\uf0d7"
         }
     }
     HoverHandler {
