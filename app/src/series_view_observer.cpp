@@ -11,6 +11,7 @@
 #include <QQmlListReference>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QSet>
 #include <QVariant>
 
 #include "fit_view_model.hpp"
@@ -163,14 +164,25 @@ void SeriesViewObserver::writeHierarchy(const QList<QPointer<QQuickItem>>& page_
     if (auto* root = window_.contentItem()) walk(walk, *root, {});
     EDI_UI_TRACE("hierarchy", {{"active_page", active_state.value("page")}, {"active_tab", active_state.value("tab")},
                                {"objects", objects}});
-    // The QObject ownership tree includes the data items the QML engine has initialized even when they are
-    // retained offscreen. Walk it independently of the hierarchy's visual-parent and tab traversal.
+    // A Loader can attach its item to the scene while another QObject owns it. Census membership includes both
+    // live visual attachments and window-owned instances, independent of the hierarchy's tab and visibility fields.
     QJsonArray initialized;
+    QSet<const QQuickItem*> counted;
+    const auto count = [&](QQuickItem& item) {
+        if (item.window() != &window_ || counted.contains(&item)) return;
+        const QString kind = viewKind(item);
+        if (kind.isEmpty()) return;
+        counted.insert(&item);
+        initialized.append(QJsonObject{{"view", viewFor(item).id}, {"kind", kind}});
+    };
     for (auto* item : window_.findChildren<QQuickItem*>()) {
-        if (item->window() != &window_) continue;
-        const QString kind = viewKind(*item);
-        if (!kind.isEmpty()) initialized.append(QJsonObject{{"view", viewFor(*item).id}, {"kind", kind}});
+        count(*item);
     }
+    const auto count_visual = [&](const auto& descend, QQuickItem& item) -> void {
+        count(item);
+        for (auto* child : item.childItems()) descend(descend, *child);
+    };
+    if (auto* root = window_.contentItem()) count_visual(count_visual, *root);
     EDI_UI_TRACE("census", {{"views", initialized}});
 }
 

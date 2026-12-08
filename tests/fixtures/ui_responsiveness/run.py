@@ -21,9 +21,31 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def scenario_trace(folder, key, status):
+    lines = (folder / 'app.log').read_text().splitlines()
+    prefix = CONTRACT['prefix']
+    records = [json.loads(line.split(prefix, 1)[1]) for line in lines if prefix in line]
+    trace = folder / 'trace.jsonl'
+    # Retain partial traces for diagnosis. Only successful runs enter the manifest.
+    if records:
+        trace.write_text(''.join(json.dumps(row) + '\n' for row in records))
+    if status:
+        diagnostics = '\n'.join([line for line in lines if prefix not in line][-20:])
+        raise RuntimeError(
+            f'The actual UI scenario failed: {key} (exit {status})\n'
+            f'{diagnostics or "No App diagnostics were recorded."}'
+        )
+    if not records:
+        raise RuntimeError('The actual app emitted no UI observations: ' + key)
+    return trace
+
+
 def collect(app, output, scan, series, *, archive=None):
     """Run the declared scenarios and their GUI-blocking controls separately."""
     app = app.resolve()
+    output = output.resolve()
+    scan = scan.resolve() if scan is not None else None
+    series = series.resolve()
     source = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
     markers = set(re.findall(rb'edi-build-commit:([0-9a-f]{40})([^\n]*)\n', app.read_bytes()))
     if markers != {(source.encode(), b'')}:
@@ -81,19 +103,7 @@ def collect(app, output, scan, series, *, archive=None):
                     timeout=1200,
                     check=False,
                 )
-            records = [
-                json.loads(line.split(CONTRACT['prefix'], 1)[1])
-                for line in (folder / 'app.log').read_text().splitlines()
-                if CONTRACT['prefix'] in line
-            ]
-            trace = folder / 'trace.jsonl'
-            # Retain partial traces for diagnosis. Only successful runs enter the manifest.
-            if records:
-                trace.write_text(''.join(json.dumps(row) + '\n' for row in records))
-            if result.returncode:
-                raise RuntimeError('The actual UI scenario failed: ' + key)
-            if not records:
-                raise RuntimeError('The actual app emitted no UI observations: ' + key)
+            trace = scenario_trace(folder, key, result.returncode)
             manifest['runs'][key] = {
                 'path': str(trace.relative_to(output)),
                 'sha256': digest(trace),
@@ -113,8 +123,8 @@ if __name__ == '__main__':
     options = parser.parse_args()
     collect(
         options.app,
-        options.output.resolve(),
-        options.scan.resolve() if options.scan else None,
-        options.series.resolve(),
+        options.output,
+        options.scan,
+        options.series,
         archive=options.archive,
     )

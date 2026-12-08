@@ -3155,8 +3155,10 @@ void DemoDriver::run_step() {
     const bool continuing = current_ > 0 && steps_[current_ - 1].navigation != 0;
     if (step.navigation != 0 && !continuing) {
         if (!navigation_wait_.isValid()) {
-            navigation_tab_ = find(QStringLiteral("appBar.tab.") + step.page, false);
             navigation_wait_.start();
+        }
+        if (!navigation_tab_ || navigation_tab_->objectName() != QStringLiteral("appBar.tab.") + step.page) {
+            navigation_tab_ = find(QStringLiteral("appBar.tab.") + step.page, false);
         }
         if (!navigation_item(step.actions.first(), true) && navigation_wait_.elapsed() < kFrameWaitMs) {
             QTimer::singleShot(20, this, &DemoDriver::run_step);
