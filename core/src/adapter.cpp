@@ -2024,7 +2024,7 @@ std::vector<int> family_numbers(const MagneticDescription& magnetic) {
         if (crysta::declares_magnetic_parent(magnetic.parent)) {
             const auto parent = crysta::parent_group_of(magnetic.parent);
             add(std::to_string(parent.it_number));
-        } else if (bns.empty()) {
+        } else if (bns.empty() && magnetic.parent.empty()) {
             numbers.push_back(1);
         }
     } catch (const std::invalid_argument&) {
