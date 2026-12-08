@@ -394,8 +394,8 @@ crysta::Structure to_crysta_structure(const Structure& s, bool type_mode_family 
                              [&s, type_mode_family, infer_families](crysta::Structure& built) {
                                  // Crysta proves a texture row's key against this identity
                                  built.name = s.name;
-                                 built.has_fixed_target_uncertainty_companions =
-                                     s.has_fixed_target_uncertainty_companions;
+                                 built.fixed_target_uncertainty_companions =
+                                     s.fixed_target_uncertainty_companions;
                                  // A calculation of this structure (a fit's quality) reads the declared
                                  // scattering lengths from it, as the fit reads them from select_scattering.
                                  built.scattering_lengths_fm = s.scattering_lengths_fm;

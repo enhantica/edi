@@ -3211,8 +3211,8 @@ struct Structure : std::enable_shared_from_this<Structure> {
     detail::WrittenText calc_method;
     // The enabled mode families, in popup and file order.
     std::vector<std::string> mode_families;
-    // The file supplied a fixed cell or site uncertainty in a companion item.
-    bool has_fixed_target_uncertainty_companions = false;
+    // The fixed target companion tags the file declared, including blank items.
+    std::set<std::string> fixed_target_uncertainty_companions;
     // ADR-0018: the row of the structure's own non-loop category (`_structure`).
     detail::CategoryRow table_row;
 
@@ -3267,7 +3267,7 @@ inline Structure::Structure(const Structure& other)
       view(other.view),
       calc_method(other.calc_method),
       mode_families(other.mode_families),
-      has_fixed_target_uncertainty_companions(other.has_fixed_target_uncertainty_companions),
+      fixed_target_uncertainty_companions(other.fixed_target_uncertainty_companions),
       epoch(other.epoch),
       geom(other.geom),
       geometry(other.geometry),

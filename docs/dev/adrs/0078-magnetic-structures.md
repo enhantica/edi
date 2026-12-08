@@ -185,8 +185,9 @@ without computing any of them itself.
   directions gives the family a new reference and a message explains the change. A declared dormant
   reference requires its family basis in the same file.
   A fixed cell, coordinate or occupancy uncertainty supplied in a companion item keeps its
-  optional value through Text edits and saves, including when every family is off. Saving keeps
-  an explicitly reported zero distinct from an omitted uncertainty.
+  optional value through Text edits and saves, including when every family is off. A declared
+  companion remains in the structure file when every entry is blank. Saving keeps an explicitly
+  reported zero distinct from an omitted uncertainty.
   Magnetic conversion uses the zero-moment reference. The magnetic directions use the cell and
   positions given by the active strain and displacive families. Unchecking a family keeps the
   physical values its amplitudes gave. For magnetic modes, the current crystal-axis moment

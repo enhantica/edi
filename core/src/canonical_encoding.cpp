@@ -424,8 +424,13 @@ void put_structure(Output& out, const Structure& structure, Scope scope) {
     if (structure.space_group.it_number) {
         put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(*structure.space_group.it_number)));
     }
-    const bool companions = scope == Scope::Everything && structure.has_fixed_target_uncertainty_companions;
-    if (companions) out += 'U';
+    const auto& declared_companions = structure.fixed_target_uncertainty_companions;
+    const bool companions = scope == Scope::Everything && !declared_companions.empty();
+    if (companions) {
+        out += 'U';
+        put_u64(out, declared_companions.size());
+        for (const auto& tag : declared_companions) put_text(out, tag);
+    }
     for (const Parameter* cell :
          {&structure.cell.length_a, &structure.cell.length_b, &structure.cell.length_c,
           &structure.cell.angle_alpha, &structure.cell.angle_beta, &structure.cell.angle_gamma}) {
