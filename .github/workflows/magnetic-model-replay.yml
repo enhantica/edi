@@ -1,0 +1,51 @@
+name: Magnetic model replay
+
+on:
+  push:
+    branches: [fix-kr-native-a]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: '4'
+      CRYSTA_SDK_DIR: ${{ runner.temp }}/crysta-sdk
+      EDI_USE_CONSUMER_BUILD: '1'
+      PYTHONPATH: lib
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup-pixi
+      - name: Download the Linux SDK for the committed pin
+        uses: actions/download-artifact@v5
+        with:
+          name: edi-crysta-sdk-linux-64
+          run-id: 47971552627
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/crysta-archive
+      - name: Verify the SDK and build the Python extension
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/crysta-archive"
+          pin=$(sed -nE 's/^CRYSTA_COMMIT = "([0-9a-f]{40})"$/\1/p' "$GITHUB_WORKSPACE/pixi.toml")
+          archive="crysta-sdk-$pin-linux-64.tar.gz"
+          sha256sum -c "$archive.sha256"
+          mkdir -p "$CRYSTA_SDK_DIR"
+          tar -xzf "$archive" -C "$CRYSTA_SDK_DIR"
+          cd "$GITHUB_WORKSPACE"
+          pixi run --locked --skip-deps python -c 'import json, os, sys; from pathlib import Path; sdk = Path(os.environ["CRYSTA_SDK_DIR"]); assert json.loads((sdk / "share/crysta-sdk/manifest.json").read_text())["source_sha"] == sys.argv[1]' "$pin"
+          pixi run --locked core-build
+      - name: Check the Python surface
+        run: pixi run --locked --skip-deps python-surface-check
+      - name: Replay the SDK-backed regression cases
+        if: ${{ !cancelled() }}
+        run: |
+          pixi run --locked --skip-deps python -m pytest -q --tb=no -r fE \
+            tests/unit/py/test_c11_t48_python_surface_necessity.py::test_c11_t48_necessity_manifest_is_total_and_refusal_controls_can_fail \
+            tests/integration/py/test_e04_t1_app_contract.py::test_shipped_view_model_api_is_typed \
+            'tests/integration/py/test_magnetic_commensurate.py::test_named_magnetic_cif_imports_preserve_moments_and_iso_loops[isodistort.mcif]' \
+            tests/integration/py/test_magnetic_returned_files.py::test_edi_relation_cannot_address_a_held_column
