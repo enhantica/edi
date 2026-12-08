@@ -3847,6 +3847,8 @@ struct CwlProfileSlots {
     bool mixing_eta = false;  // mixing_eta_0/1: the two pseudo-Voigts
     bool fcj = false;         // asym_fcj_1/2
     bool beba = false;        // asym_beba_a0/b0/a1/b1 and asym_beba_limit
+    bool gauss_sample = true;
+    bool lorentz_sample = true;
 };
 inline CwlProfileSlots cwl_profile_slots(const std::string& token) {
     CwlProfileSlots result;
@@ -3854,7 +3856,9 @@ inline CwlProfileSlots cwl_profile_slots(const std::string& token) {
     result.fcj = token == "cwl-tch-pseudo-voigt-fcj" || token == "cwl-pseudo-voigt-fcj";
     result.mixing_eta =
         result.beba || token == "cwl-pseudo-voigt" || token == "cwl-pseudo-voigt-fcj";
-    result.lorentz_xy = !result.mixing_eta && token != "cwl-gaussian" && token != "cwl-lorentzian";
+    result.gauss_sample = token != "cwl-lorentzian";
+    result.lorentz_sample = token != "cwl-gaussian";
+    result.lorentz_xy = !result.mixing_eta && result.gauss_sample && result.lorentz_sample;
     return result;
 }
 

@@ -3884,12 +3884,17 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
                     peak(name, &**asym);
                 }
             }
-            // ADR-0129: the trailing sample slots, then a TCH profile's Z (crysta's order), held together.
+            // ADR-0129: the sample pairs carried by this profile, in crysta's order.
             if (detail::cwl_trailing_slots_held(experiment.peak)) {
-                peak("broad_gauss_size", &experiment.peak.broad_gauss_size);
-                peak("broad_gauss_strain", &experiment.peak.broad_gauss_strain);
-                peak("broad_lorentz_size", &experiment.peak.broad_lorentz_size);
-                peak("broad_lorentz_strain", &experiment.peak.broad_lorentz_strain);
+                const CwlProfileSlots slots = cwl_profile_slots(effective_peak_type(experiment));
+                if (slots.gauss_sample) {
+                    peak("broad_gauss_size", &experiment.peak.broad_gauss_size);
+                    peak("broad_gauss_strain", &experiment.peak.broad_gauss_strain);
+                }
+                if (slots.lorentz_sample) {
+                    peak("broad_lorentz_size", &experiment.peak.broad_lorentz_size);
+                    peak("broad_lorentz_strain", &experiment.peak.broad_lorentz_strain);
+                }
                 if (experiment.peak.broad_lorentz_z) peak("broad_lorentz_z", &*experiment.peak.broad_lorentz_z);
             }
             if (experiment.instrument.calib_twotheta_offset) {

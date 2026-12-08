@@ -50,7 +50,7 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    instrument is a correction, added by crysta as FullProf adds pcr and IRF values, and exists only beside a file.
 5. **Adapter.** The adapter passes the instrument items, the laws, the table, the corrections, the crossover items
    and the instrument file record to crysta as they are, and the sample terms separately; it never adds one to
-   another.
+   another. A pure CW profile carries only its own Gaussian or Lorentzian sample pair.
 6. **App.** The experiment sidebar shows two groups, "Peak profile · Instrument" (the profile selector and the
    resolution terms; the group an instrument file fills and locks, with its name and Unlock) and "Peak profile ·
    Sample" (ADR-0128's per-phase size and strain models). The instrument group is a six-column grid with one row

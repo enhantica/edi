@@ -5487,6 +5487,16 @@
       "not_storage": "the peak slots a CW profile token carries, read from the token"
     },
     {
+      "member": "CwlProfileSlots::gauss_sample",
+      "type": "bool",
+      "not_storage": "the peak slots a CW profile token carries, read from the token"
+    },
+    {
+      "member": "CwlProfileSlots::lorentz_sample",
+      "type": "bool",
+      "not_storage": "the peak slots a CW profile token carries, read from the token"
+    },
+    {
       "member": "ExperimentType::sample_form",
       "type": "std::optional<SampleFormEnum>",
       "category": "_experiment_type"

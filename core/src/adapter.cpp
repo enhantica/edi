@@ -7420,13 +7420,16 @@ crysta::BraggPdExperiment to_crysta_cwl_experiment(const ExperimentBase& e, bool
         slot(e.peak.asym_beba_b1, "asym_beba_b1", 0.0);
         slot(e.peak.asym_beba_limit, "asym_beba_limit", 180.0);
     }
-    // ADR-0129: crysta's optional trailing CW slots, held together: the sample terms, then a TCH profile's Z (0
-    // when the model holds none).
+    // ADR-0129: the optional sample terms carried by the profile, then a TCH profile's Z.
     if (detail::cwl_trailing_slots_held(e.peak)) {
-        peak.push_back(param(e.peak.broad_gauss_size, crysta::PROFILE, "broad_gauss_size"));
-        peak.push_back(param(e.peak.broad_gauss_strain, crysta::PROFILE, "broad_gauss_strain"));
-        peak.push_back(param(e.peak.broad_lorentz_size, crysta::PROFILE, "broad_lorentz_size"));
-        peak.push_back(param(e.peak.broad_lorentz_strain, crysta::PROFILE, "broad_lorentz_strain"));
+        if (slots.gauss_sample) {
+            peak.push_back(param(e.peak.broad_gauss_size, crysta::PROFILE, "broad_gauss_size"));
+            peak.push_back(param(e.peak.broad_gauss_strain, crysta::PROFILE, "broad_gauss_strain"));
+        }
+        if (slots.lorentz_sample) {
+            peak.push_back(param(e.peak.broad_lorentz_size, crysta::PROFILE, "broad_lorentz_size"));
+            peak.push_back(param(e.peak.broad_lorentz_strain, crysta::PROFILE, "broad_lorentz_strain"));
+        }
         if (slots.lorentz_xy) {
             Parameter no_z;
             no_z.uncertainty = std::nullopt;
