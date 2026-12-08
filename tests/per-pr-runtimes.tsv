@@ -10,7 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-08T13:31:45Z
+# measured_utc = 2026-12-08T13:36:17Z
 #
 # Carried banked runtimes and measured the E04-T77 FCJ, observation and background gates on the r162 replay
 # Restored banked observations and App witness records from Edi dev 91d3ed43a
@@ -3390,7 +3390,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_c34_t27_structure_geomet
 0.040	tests/integration/py/test_calibration_transitions.py::test_crossover_export_keeps_or_names_thermal_offset[irf-python]
 0.170	tests/integration/py/test_calibration_transitions.py::test_initial_instrument_load_and_no_replacement[cli]
 0.000	tests/integration/py/test_calibration_transitions.py::test_initial_instrument_load_and_no_replacement[python]
-0.020	tests/integration/py/test_calibration_transitions.py::test_python_initial_observations_cannot_be_swapped
+0.390	tests/integration/py/test_calibration_transitions.py::test_python_initial_and_replaced_observations_roundtrip
 0.030	tests/integration/py/test_calibration_transitions.py::test_python_native_experiment_import_does_not_transfer_project_calibration_links
 0.140	tests/integration/py/test_case_pin_contract_controls.py::test_a_changed_start_fails_until_re_pinned_with_a_reason
 0.440	tests/integration/py/test_case_pin_contract_controls.py::test_changing_a_pin_cannot_reuse_old_source_provenance[tol_abs-committed]

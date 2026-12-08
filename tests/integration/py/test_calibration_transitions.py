@@ -90,7 +90,7 @@ def test_initial_instrument_load_and_no_replacement(tmp_path, surface):
     )
 
 
-def test_python_initial_observations_cannot_be_swapped(tmp_path):
+def test_python_initial_and_replaced_observations_roundtrip(tmp_path):
     project = native.make_project(
         native.cif_text(native.CW_LAW, {}), tof=False, grid=native.default_grid(tof=False)
     )
@@ -105,15 +105,24 @@ def test_python_initial_observations_cannot_be_swapped(tmp_path):
         intensity_meas=[23.0, 29.0, 19.0],
         intensity_meas_su=[2.0, 2.0, 2.0],
     )
-    bank.data = original
-    with pytest.raises(native.ERRORS, match='new experiment'):
-        bank.data = replacement
-    project.save_as(tmp_path / 'measured')
-    reopened = edi.Project.load(tmp_path / 'measured').experiment
-    assert list(reopened.data.two_theta) == [58.0, 59.0, 60.0], (
-        'Reopen the original measured axis.'
-    )
-    assert list(reopened.data.intensity_meas) == [70.0, 72.0, 69.0], 'Reopen the original counts.'
+    wavelength = bank.instrument.setup_wavelength.value
+    for label, observations in (('initial', original), ('replacement', replacement)):
+        bank.data = observations
+        folder = tmp_path / label
+        project.save_as(folder)
+        reopened = edi.Project.load(folder).experiment
+        assert list(reopened.data.two_theta) == list(observations.two_theta), (
+            f'Reopen the {label} measured axis'
+        )
+        assert list(reopened.data.intensity_meas) == list(observations.intensity_meas), (
+            f'Reopen the {label} counts'
+        )
+        assert list(reopened.data.intensity_meas_su) == list(observations.intensity_meas_su), (
+            f'Reopen the {label} standard uncertainties'
+        )
+        assert reopened.instrument.setup_wavelength.value == pytest.approx(wavelength), (
+            f'The {label} observations keep the instrument wavelength'
+        )
 
 
 def test_python_native_experiment_import_does_not_transfer_project_calibration_links(tmp_path):
