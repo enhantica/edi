@@ -45,7 +45,7 @@ int res_note(const std::string& text, const std::string& path) {
 // FullProf reads its numeric records free-format: a Fortran list-directed read (`read(line,*)`, as CrysFML's IRF
 // reader Pow_IRF.f90 reads THRG, TOFRG, ASYM and TWOTH). Values split by blanks, or by a comma or slash with blanks
 // around it; `r*c` is r copies of c; a slash ends the values; a null value (`,,` or `r*`) is no number. Each value is a
-// signed decimal with an optional E or D exponent. Rows and tables use the same grammar.
+// signed decimal with an optional exponent, with E, D or a sign alone. Rows and tables use the same grammar.
 struct Values {
     Row numbers;
     std::vector<std::string> spelled;  // each value as written, for an integer field

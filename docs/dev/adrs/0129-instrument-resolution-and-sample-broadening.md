@@ -118,7 +118,8 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    grammar does not parse (`instrument_text::scan_number`): CIF's numeric value for CIF, pdCIF and MAUD (a standard
    uncertainty in brackets); a Fortran real for FullProf, every numeric record split as a list-directed read splits
    it (blanks or a comma, `r*c` repeats, a slash ends the list, a null value refused). PCR, IRF and INT numbers
-   share the signed decimal grammar with optional `E` or `D` exponents, in either case. Python's `float` and `int` for GSAS-II's INSTPRM and GSAS
+   share the signed decimal grammar with optional exponents. `E` and `D` are case-insensitive, and a signed exponent
+   can omit the letter. Python's `float` and `int` for GSAS-II's INSTPRM and GSAS
    PRM (any script's decimal digits and Unicode white space at the ends, an underscore between digits, no quotes,
    uncertainty or empty value). An exponent may have any number of digits: a zero significand is zero, a value
    below a double's range is zero, and one above it is refused. Integer fields take the sign and digits alone. An

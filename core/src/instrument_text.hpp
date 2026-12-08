@@ -171,8 +171,11 @@ inline std::optional<Written> scan_number(std::string_view raw, Grammar grammar,
     bool down = false;
     if (!integer && at < text.size()) {
         const char letter = static_cast<char>(std::tolower(static_cast<unsigned char>(text[at])));
-        if (letter == 'e' || (grammar == Grammar::fortran && letter == 'd')) {
+        const bool marker = letter == 'e' || (grammar == Grammar::fortran && letter == 'd');
+        if (marker) {
             ++at;
+        }
+        if (marker || (grammar == Grammar::fortran && (letter == '+' || letter == '-'))) {
             down = at < text.size() && text[at] == '-';
             if (at < text.size() && (text[at] == '+' || text[at] == '-')) ++at;
             power = digits();
