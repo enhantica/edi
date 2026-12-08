@@ -12,6 +12,8 @@ import pytest
 import yaml
 
 from tests.fixtures.example_catalogue.current_selection import (
+    HEXAFERRITE,
+    NEW_PROJECTS,
     NIO_TYPE_IV,
     WISH_MODE_FIT,
     current_cases,
@@ -112,7 +114,7 @@ def test_exclusions_name_every_selected_notebook_and_its_runner():
     rows = yaml.safe_load((TUTORIALS / 'execution-exclusions.yml').read_text())['excluded']
     expected = {
         f'{case}.ipynb': 'sequential-scan-tutorial' if '_scan' in case else 'tutorial-runner'
-        for case in public_case_ids()
+        for case in [*public_case_ids(), HEXAFERRITE]
     }
     assert len(rows) == len(expected), 'Every selected tutorial must have exactly one exclusion'
     assert {row['notebook']: row['unblocked_by'] for row in rows} == expected, (
@@ -255,6 +257,7 @@ def test_magnetic_structure_membership_and_filter_counts_have_independent_expect
         'pd-neut-cwl_cosio-d20_scan-213f',
         'sc-neut-cwl_cosio-heidi',
         WISH_MODE_FIT,
+        *NEW_PROJECTS,
     }
     assert known <= examples.keys(), 'Every declared magnetic example appears in Examples'
     for name, row in examples.items():

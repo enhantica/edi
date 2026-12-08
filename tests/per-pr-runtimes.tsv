@@ -10,9 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-08T14:33:09Z
+# measured_utc = 2026-12-08T21:27:40Z
 #
-# Magnetic report acceptance rows measured on Linux.
+# Recorded from: focused catalogue verification
+# Collected tests: 276562; with a reported duration: 95123
+# Module-scoped fixture costs recorded: 245
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -29,8 +31,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 276535
 # inventory_cpp = 27
-# inventory_measured = 197346
-# inventory_unmeasured = 79216
+# inventory_measured = 197347
+# inventory_unmeasured = 79215
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 94627
 
@@ -3268,7 +3270,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_c34_t25_fullprof_layout.
 0.000	tests/integration/py/test_c34_t25_fullprof_layout.py::test_layout_escape_is_reached[profile-free]
 0.000	tests/integration/py/test_c34_t25_fullprof_layout.py::test_layout_escape_is_reached[second-pcr]
 0.000	tests/integration/py/test_c34_t25_fullprof_layout.py::test_layout_escape_is_reached[verification-free]
-0.000	tests/integration/py/test_c34_t25_fullprof_layout.py::test_no_unaccounted_project_homes_or_invented_instruments
+0.010	tests/integration/py/test_c34_t25_fullprof_layout.py::test_no_unaccounted_project_homes_or_invented_instruments
 0.000	tests/integration/py/test_c34_t25_fullprof_layout.py::test_occupancy_convention_on_materialized_source_even_before_move[pd-neut-cwl_lab6-11b-echidna_tch-fcj]
 0.000	tests/integration/py/test_c34_t25_fullprof_layout.py::test_occupancy_convention_on_materialized_source_even_before_move[pd-neut-cwl_lab6-echidna_11b]
 0.000	tests/integration/py/test_c34_t25_fullprof_layout.py::test_occupancy_convention_on_materialized_source_even_before_move[pd-neut-cwl_lab6-echidna_absorption]
@@ -3419,7 +3421,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_c34_t27_structure_geomet
 0.000	tests/integration/py/test_case_pin_contract_controls.py::test_only_the_declared_absolute_or_relative_tolerance_is_used[bounds0]
 0.000	tests/integration/py/test_case_pin_contract_controls.py::test_only_the_declared_absolute_or_relative_tolerance_is_used[bounds1]
 0.000	tests/integration/py/test_case_pin_contract_controls.py::test_only_the_declared_absolute_or_relative_tolerance_is_used[bounds2]
-0.710	tests/integration/py/test_catalogue_consumers.py::test_live_actors_request_only_bundled_example_ids
+0.760	tests/integration/py/test_catalogue_consumers.py::test_live_actors_request_only_bundled_example_ids
 0.000	tests/integration/py/test_catalogue_convention_seams.py::test_beba_map_is_exercised_at_the_nonzero_fitted_witness
 0.000	tests/integration/py/test_catalogue_convention_seams.py::test_constraints_share_fullprof_code_indices_with_the_correct_sign
 0.010	tests/integration/py/test_catalogue_convention_seams.py::test_line_background_interpolates_at_an_interior_point
@@ -187107,7 +187109,7 @@ UNMEASURED:not-completed-in-this-run	tests/integration/py/test_e04_t11_science_i
 0.000	tests/integration/py/test_e04_t1_app_contract.py::test_adr_records_the_decision_and_comparison_plan
 0.010	tests/integration/py/test_e04_t1_app_contract.py::test_app_reachability_observer_rejects_missing_group_or_checker[empty-checker]
 0.010	tests/integration/py/test_e04_t1_app_contract.py::test_app_reachability_observer_rejects_missing_group_or_checker[missing-edge]
-0.770	tests/integration/py/test_e04_t1_app_contract.py::test_existing_projects_oracle_covers_the_registry_without_filters
+0.940	tests/integration/py/test_e04_t1_app_contract.py::test_existing_projects_oracle_covers_the_registry_without_filters
 0.620	tests/integration/py/test_e04_t1_app_contract.py::test_frozen_oracle_inputs_are_the_committed_fixture_bytes
 0.000	tests/integration/py/test_e04_t1_app_contract.py::test_gui_pin_rejects_identity_digest_and_declaration_escapes[archive]
 0.000	tests/integration/py/test_e04_t1_app_contract.py::test_gui_pin_rejects_identity_digest_and_declaration_escapes[comment]
@@ -188155,7 +188157,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_e05_t1_physical_domain.p
 0.010	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[sc-neut-cwl_tb2ti2o7-heidi]
 0.000	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[sc-neut-cwl_tb2ti2o7-heidi_simulation]
 0.010	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[sc-neut-tof_taurine-senju]
-0.000	tests/integration/py/test_example_catalogue.py::test_exclusions_name_every_selected_notebook_and_its_runner
+0.010	tests/integration/py/test_example_catalogue.py::test_exclusions_name_every_selected_notebook_and_its_runner
 0.000	tests/integration/py/test_example_catalogue.py::test_magnetic_structure_membership_and_filter_counts_have_independent_expectations
 0.000	tests/integration/py/test_example_catalogue.py::test_magnetic_structure_tag_registry_defines_labels_icons_and_tones[crystal-Crystal structure]
 0.000	tests/integration/py/test_example_catalogue.py::test_magnetic_structure_tag_registry_defines_labels_icons_and_tones[magnetic-Magnetic structure]
@@ -188185,8 +188187,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_e05_t1_physical_domain.p
 0.070	tests/integration/py/test_example_catalogue.py::test_old_projects_keep_their_files_pins_and_execution[pd-xray-cwl_lif_single]
 0.030	tests/integration/py/test_example_catalogue.py::test_old_projects_keep_their_files_pins_and_execution[pd-xray-cwl_pbso4-lab_round-robin]
 0.000	tests/integration/py/test_example_catalogue.py::test_selected_cases_and_order_match_the_independent_owner_selection[cli-page]
-0.030	tests/integration/py/test_example_catalogue.py::test_selected_cases_and_order_match_the_independent_owner_selection[metadata]
-0.040	tests/integration/py/test_example_catalogue.py::test_selected_cases_and_order_match_the_independent_owner_selection[registry]
+0.050	tests/integration/py/test_example_catalogue.py::test_selected_cases_and_order_match_the_independent_owner_selection[metadata]
+0.020	tests/integration/py/test_example_catalogue.py::test_selected_cases_and_order_match_the_independent_owner_selection[registry]
 0.000	tests/integration/py/test_example_catalogue.py::test_selected_cases_and_order_match_the_independent_owner_selection[tutorial-page]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_excluded_serialization.py::test_excluded_writer_keeps_real_d_and_absent_derived_values[cw]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_excluded_serialization.py::test_excluded_writer_keeps_real_d_and_absent_derived_values[tof]
@@ -193649,7 +193651,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_case_records.py
 0.200	tests/integration/py/test_tutorial_case_records.py::test_each_record_carries_the_complete_ordered_tag_set[sc-neut-cwl_tb2ti2o7-heidi]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_case_records.py::test_each_record_carries_the_complete_ordered_tag_set[sc-neut-cwl_tb2ti2o7-heidi_simulation]
 0.160	tests/integration/py/test_tutorial_case_records.py::test_each_record_carries_the_complete_ordered_tag_set[sc-neut-tof_taurine-senju]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_case_records.py::test_owner_inventory_has_exactly_twenty_four_unique_case_records
+0.320	tests/integration/py/test_tutorial_case_records.py::test_owner_inventory_has_exactly_twenty_four_unique_case_records
 0.030	tests/integration/py/test_tutorial_case_records.py::test_tutorial_intro_retains_caveats_without_code_or_stage_content
 UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_docs_presentation.py::test_built_navigation_groups_short_titles_under_the_five_iconed_sections[Application]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_docs_presentation.py::test_built_navigation_groups_short_titles_under_the_five_iconed_sections[Command line]
@@ -274554,7 +274556,7 @@ UNMEASURED:failed-in-this-run	tests/unit/py/test_catalogue_agreement_factors.py:
 0.000	tests/unit/py/test_constraint_app_structure.py::test_excluded_regions_are_in_the_basic_category_tier
 0.000	tests/unit/py/test_constraint_app_structure.py::test_linked_structures_are_explicitly_moved_to_the_end_of_presentation_order
 0.000	tests/unit/py/test_constraint_app_structure.py::test_load_warnings_reach_the_app_message_model
-0.020	tests/unit/py/test_constraint_app_structure.py::test_preview_projects_cannot_be_bundled_as_application_resources
+0.030	tests/unit/py/test_constraint_app_structure.py::test_preview_projects_cannot_be_bundled_as_application_resources
 0.000	tests/unit/py/test_constraint_app_structure.py::test_relation_tables_expose_live_append_duplicate_and_remove_actions[AliasesGroup]
 0.000	tests/unit/py/test_constraint_app_structure.py::test_relation_tables_expose_live_append_duplicate_and_remove_actions[ConstraintsGroup]
 0.000	tests/unit/py/test_corpus_parameter_paths.py::test_corpus_identity_mapping_refuses_incomplete_input_rows

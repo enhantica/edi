@@ -1250,12 +1250,15 @@ def test_existing_projects_oracle_covers_the_registry_without_filters():
     registry = yaml.safe_load((ROOT / 'docs/user/cli/projects.yml').read_text())
     ids = [p['id'] for p in registry['projects']]
     from tests.fixtures.example_catalogue.current_selection import (  # noqa: PLC0415
+        NEW_PROJECTS,
         NIO_TYPE_IV,
         public_case_ids,
     )
 
     expected_app_ids = public_case_ids()
-    historic_app_ids = [case for case in expected_app_ids if case != NIO_TYPE_IV]
+    historic_app_ids = [
+        case for case in expected_app_ids if case not in {NIO_TYPE_IV, *NEW_PROJECTS}
+    ]
     app_only_ids = ['pd-neut-tof_ncaf-wish-5bank_synthetic-100p']
     assert oracle['app_only_ids'] == app_only_ids, (
         'The declared synthetic series is the sole app-only example beside the shared catalogue'
@@ -1280,7 +1283,7 @@ def test_existing_projects_oracle_covers_the_registry_without_filters():
         'App membership must agree with the independent catalogue; fixtures remain registered'
     )
     assert [p['id'] for p in oracle['projects']] == [
-        case for case in ids if case != NIO_TYPE_IV
+        case for case in ids if case not in {NIO_TYPE_IV, *NEW_PROJECTS}
     ], 'I19: the historical fixture follows registry order without executing/offline filters'
     assert set(ids) == {p.parent.name for p in (ROOT / 'docs/user/cli').glob('*/project')}, (
         'I19: every committed project directory is registered and exercised'
