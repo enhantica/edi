@@ -39,6 +39,7 @@ jobs:
           #include <cmath>
           #include <cstdint>
           #include <iostream>
+          #include <iomanip>
           #include <span>
           #include <string_view>
           #include "crysta/analysis.hpp"
@@ -62,10 +63,30 @@ jobs:
               std::cout << "  " << field << ": " << changed << " differences across " << edi.size() << " rows\n";
           }
           
+          namespace edi {
+          crysta::Structure inspect_structure(const Structure& structure);
+          }
+
+          void compare_structure(const crysta::Structure& a, const crysta::Structure& b) {
+              const auto ap = a.collect_parameters();
+              const auto bp = b.collect_parameters();
+              std::cout << "Structure " << a.name.value() << ": " << ap.size() << "/" << bp.size() << " parameters\n";
+              for (std::size_t k = 0; k < std::min(ap.size(), bp.size()); ++k) {
+                  if (ap[k]->value() == bp[k]->value()) continue;
+                  std::cout << "  " << k << " " << ap[k]->label().cif_tag << "/" << bp[k]->label().cif_tag
+                            << " " << std::setprecision(17) << ap[k]->value() << " " << bp[k]->value() << '\n';
+              }
+              std::cout << "  radial tables equal " << (a.magnetic_radial_coefficients.get() == b.magnetic_radial_coefficients.get()) << '\n';
+          }
+
           int main(int argc, char** argv) {
               if (argc != 2) return 2;
               auto left = edi::load_project(argv[1]);
               auto right = crysta::load_project(argv[1]);
+              for (std::size_t i = 0; i < left.structures.size(); ++i) {
+                  auto mapped = edi::inspect_structure(*left.structures[i]);
+                  compare_structure(mapped, right.structures[i]);
+              }
               left.refresh_calculated_pattern();
               crysta::calculate_project(right);
               for (std::size_t i = 0; i < left.experiments.size(); ++i) {
@@ -101,5 +122,34 @@ jobs:
               }
           }
           CPP
-          pixi run --skip-deps bash -c '"$CXX" -std=c++20 -O1 -Icore/include -Isdk/include -I"$CONDA_PREFIX/include/eigen3" "$RUNNER_TEMP/wish.cpp" build/ci/core/libedi_core.a sdk/lib/libcrysta_core.a -fopenmp -pthread -L"$CONDA_PREFIX/lib" -Wl,-rpath,"$CONDA_PREFIX/lib" -lsleef -o "$RUNNER_TEMP/wish"'
+          git apply --unidiff-zero <<'PATCH'
+          diff --git a/core/src/adapter.cpp b/core/src/adapter.cpp
+          index 002f48b4b..00bca6168 100644
+          --- a/core/src/adapter.cpp
+          +++ b/core/src/adapter.cpp
+          @@ -205,0 +206 @@ void type_mode_amplitudes(const Structure& s, crysta::Structure& built) {
+          +        bool edited = false;
+          @@ -211 +212,3 @@ void type_mode_amplitudes(const Structure& s, crysta::Structure& built) {
+          -                    row.value.set_value(item->value.value.get());
+          +                    const double value = item->value.value.get();
+          +                    edited = edited || value != row.value.value();
+          +                    row.value.set_value(value);
+          @@ -218 +221,2 @@ void type_mode_amplitudes(const Structure& s, crysta::Structure& built) {
+          -        crysta::apply_distortion_modes(built);
+          +        // Reapplying an unchanged mode basis can round the loaded coordinates a second time.
+          +        if (edited) crysta::apply_distortion_modes(built);
+          PATCH
+          sed -i 's/if (edited) crysta::apply_distortion_modes(built);/if (edited || std::getenv("REPLAY_BASELINE")) crysta::apply_distortion_modes(built);/' core/src/adapter.cpp
+          cat >> core/src/adapter.cpp <<'CPP'
+          namespace edi {
+          crysta::Structure inspect_structure(const Structure& structure) {
+              return to_crysta_structure(structure);
+          }
+          }
+          CPP
+          pixi run --skip-deps bash -c '"$CXX" -std=c++20 -O1 -DEDI_WORKER_OWNER_THREAD=0 -DMINIZ_NO_ZLIB_COMPATIBLE_NAMES -Icore/include -Icore/src -Isdk/include -I"$CONDA_PREFIX/include/eigen3" -fopenmp -c core/src/adapter.cpp -o "$RUNNER_TEMP/adapter.o"'
+          pixi run --skip-deps bash -c '"$CXX" -std=c++20 -O1 -Icore/include -Isdk/include -I"$CONDA_PREFIX/include/eigen3" "$RUNNER_TEMP/wish.cpp" "$RUNNER_TEMP/adapter.o" build/ci/core/libedi_core.a sdk/lib/libcrysta_core.a -fopenmp -pthread -L"$CONDA_PREFIX/lib" -Wl,-rpath,"$CONDA_PREFIX/lib" -lsleef -o "$RUNNER_TEMP/wish"'
+          printf '%s\n' 'Existing behavior'
+          REPLAY_BASELINE=1 pixi run --skip-deps "$RUNNER_TEMP/wish" docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project
+          printf '%s\n' 'Preserved mode values'
           pixi run --skip-deps "$RUNNER_TEMP/wish" docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project
