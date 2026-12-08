@@ -19,7 +19,7 @@ PROJECTS = (
 
 
 @pytest.fixture(scope='module')
-def app_result():
+def app_result(request):
     runner = Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))
     assert runner.is_file(), 'The single-crystal app gate requires the real production Qt runner'
     app_env = ROOT / '.pixi/envs/app'
@@ -70,6 +70,33 @@ def app_result():
         if isinstance(receipt, subprocess.TimeoutExpired):
             raise receipt
         return receipt
+
+    native_functions = {
+        'test_real_single_crystal_chart_table_and_sidebar': 'test_chart_table_and_sidebar',
+        'test_real_powder_view_retains_the_regression_pin': 'test_powder_view_unchanged',
+        'test_real_compound_examples_are_independent_fitting_exercises': (
+            'test_two_compound_fitting_examples'
+        ),
+        'test_real_created_experiment_selects_type_before_loading': (
+            'test_create_single_crystal_then_load_reflections'
+        ),
+        'test_real_single_crystal_report_chart_html_and_pdf': (
+            'test_single_crystal_report_chart_and_outputs'
+        ),
+        'test_real_single_crystal_report_reflections': (
+            'test_single_crystal_report_reflection_list'
+        ),
+    }
+    for item in request.session.items:
+        if (
+            'app_result' not in getattr(item, 'fixturenames', ())
+            or item.module is not request.module
+        ):
+            continue
+        function = native_functions.get(item.originalname)
+        if function is None:
+            function = 'test_' + item.callspec.params['case']
+        run(override or (f'SingleCrystalViews::{function}',))
 
     return result
 

@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -117,7 +118,8 @@ def test_qt_diagnostic_capture_preserves_the_child_status_and_valid_receipt(
     else:
         monkeypatch.setenv('EDI_APP_TEST_RUNNER', sys.executable)
         monkeypatch.delenv('EDI_SINGLE_CRYSTAL_FUNCTIONS', raising=False)
-        result = inspect.unwrap(app_result)()('test_chart_table_and_sidebar')
+        request = SimpleNamespace(session=SimpleNamespace(items=[]))
+        result = inspect.unwrap(app_result)(request)('test_chart_table_and_sidebar')
     assert result.returncode == 17 and marker.decode() in result.stdout, (
         'The native actor preserves child failure and complete Qt receipt lines when output is cut'
     )
