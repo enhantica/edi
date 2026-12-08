@@ -574,10 +574,6 @@ namespace {
 using cif_lexer::Token;
 using cif_lexer::tokenize;
 
-bool starts_with(const std::string& text, const std::string& prefix) {
-    return text.size() >= prefix.size() && text.compare(0, prefix.size(), prefix) == 0;
-}
-
 // CIF's reserved words are case-insensitive: `DATA_x` and `LOOP_` are `data_x` and `loop_`.
 bool starts_with_word(const std::string& text, std::string_view word) {
     if (text.size() < word.size()) return false;
@@ -3932,8 +3928,8 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
         }
         // ADR-0129: the corrections after absorption, each named by its own category so it never takes the name of
         // the item it corrects.
-        const auto corrections = [&](const auto& slots, auto& owner) {
-            for (const auto& slot : slots) {
+        const auto corrections = [&](const auto& resolution_slots, auto& owner) {
+            for (const auto& slot : resolution_slots) {
                 const bool correction = slot.family == detail::ResolutionFamily::CorrectionTof ||
                                         slot.family == detail::ResolutionFamily::CorrectionCwl ||
                                         slot.family == detail::ResolutionFamily::CorrectionCrossover;

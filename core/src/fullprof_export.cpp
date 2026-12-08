@@ -243,7 +243,7 @@ struct Bank {
     // The instrument file part, written as a FullProf `.irf` beside the pcr (ADR-0129): its Res and file name.
     int res = 0;
     bool irf_owns_wavelength = false;
-    std::string resolution_file;
+    std::string resolution_file{};
 
     // Whether the instrument file supplied this item: it is in the `.irf`, so the pcr carries only the correction.
     bool from_file(const char* tag) const {
