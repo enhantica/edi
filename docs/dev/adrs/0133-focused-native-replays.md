@@ -30,5 +30,6 @@ gh workflow run dev-nightly.yml -R enhantica/edi --ref dev \
   -f nodes="$(cat selected-nodes.txt)"
 ```
 
-In the node file, put one pytest node per line or use `doctest:unit:<case name>` or
-`doctest:integration:<case name>`. Set `native=false` for Python test and fixture edits.
+In the node file, put one pytest node per line or use `doctest:unit:<filter>` or
+`doctest:integration:<filter>`. Each doctest filter must select one case. Set `native=false` for Python test
+and fixture edits.

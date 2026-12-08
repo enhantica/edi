@@ -105,7 +105,7 @@ def replay_tests() -> None:
     for node in filter(None, map(str.strip, nodes)):
         if node.startswith('doctest:'):
             tier, sep, case = node.removeprefix('doctest:').partition(':')
-            if tier not in TEST_BINARIES or not sep or not case or any(c in case for c in ',*?'):
+            if tier not in TEST_BINARIES or not sep or not case or ',' in case:
                 raise ValueError('use doctest:unit:case name or doctest:integration:case name')
             doctest_nodes.append((tier, case))
         elif node.startswith(('tests/', 'lib/')) and '..' not in Path(node.split('::')[0]).parts:
@@ -130,7 +130,10 @@ def replay_tests() -> None:
             check=False,
         )
         print(result.stdout, end='', flush=True)
-        failed |= result.returncode != 0 or not re.search(r'test cases:\s+1\s*\|', result.stdout)
+        matched_one = bool(re.search(r'test cases:\s+1\s*\|', result.stdout))
+        if not matched_one:
+            print(f'Doctest selector must match exactly one {tier} case')
+        failed |= result.returncode != 0 or not matched_one
     raise SystemExit(int(failed))
 
 
