@@ -374,7 +374,13 @@ SideBarGroup {
                             horizontalAlignment: Text.AlignLeft
                             // A long file name keeps its distinguishing end, its number and extension (the owner, 2026-11-17).
                             elide: Text.ElideMiddle
-                            text: row.file
+                            // A scan row named after its file shows only the extension, not the name again (the owner,
+                            // 2026-12-08); the tooltip keeps the whole name.
+                            text: {
+                                const base = row.file.split(/[\\/]/).pop();
+                                const dot = base.lastIndexOf(".");
+                                return group.scan && dot > 0 && base.slice(0, dot) === row.name ? base.slice(dot) : row.file;
+                            }
                             ToolTip.text: row.file
                         }
                         EaComponents.ListViewLabel {
