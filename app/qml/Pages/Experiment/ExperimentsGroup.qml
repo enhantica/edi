@@ -66,11 +66,17 @@ SideBarGroup {
             currentRow: group.project ? group.project.currentExperimentGroup : -1
             onRowActivated: row => group.project.selectExperimentGroup(row)
 
-            // Advances when a row's values change in place (a new type or dataset count), which leaves the count as it is.
+            // Advances on every change to the rows, so the widths follow a load that replaces a row or changes it in place.
             property int rowsRevision: 0
             Connections {
                 target: group.project ? group.project.experimentGroups : null
                 function onDataChanged() {
+                    table.rowsRevision++;
+                }
+                function onRowsInserted() {
+                    table.rowsRevision++;
+                }
+                function onRowsRemoved() {
                     table.rowsRevision++;
                 }
             }
@@ -83,8 +89,8 @@ SideBarGroup {
             }
             function widestRole(role: string, title: string, extra: real): real {
                 let widest = advance(title);
-                for (let row = 0; row < count && modelRevision >= 0 && rowsRevision >= 0; ++row) {
-                    const rows = group.project.experimentGroups;
+                const rows = group.project ? group.project.experimentGroups : null;
+                for (let row = 0; rows && rowsRevision >= 0 && modelRevision >= 0 && row < rows.count; ++row) {
                     widest = Math.max(widest, role === "name" ? advance(rows.text(row, role)) : role === "datasetsTag" && table.loadsData(row) ? advance(qsTr("Load…")) + EaStyle.Sizes.fontPixelSize * 1.6 : chipsWidth(rows.tagsAt(row, role)) + extra);
                 }
                 return Math.ceil(widest) + 2 * AppSizes.tableCellMargin;
