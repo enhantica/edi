@@ -140,7 +140,7 @@ QtObject {
 
     // A ParameterItem's name as IconLine pieces (§10).
     function isModeAmplitude(item): bool {
-        return item !== null && item.category.startsWith("iso_") && item.category.endsWith("mode");
+        return !!item && item.category.startsWith("iso_") && item.category.endsWith("mode");
     }
 
     function boundText(item, value: real): string {
@@ -152,8 +152,8 @@ QtObject {
         if (!isModeAmplitude(item))
             return pieces;
         return pieces.map(piece => piece.elides ? Object.assign({}, piece, {
-                    color: EaStyle.Colors.sideBarButtonForeground
-                }) : piece);
+                color: EaStyle.Colors.sideBarButtonForeground
+            }) : piece);
     }
 
     // A picker's line: the name's pieces, a dot and the full name in the greyed text, which alone may be cut. The pieces

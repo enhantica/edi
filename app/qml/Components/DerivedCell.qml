@@ -24,7 +24,11 @@ EaComponents.ListViewParameter {
     // The name the popup shows: its `.edi` full name, where it is an item.
     property string derivedName: ""
     property string shortName: ""
-    nameSegments: shortName === "" ? [] : [{text: shortName}]
+    nameSegments: shortName === "" ? [] : [
+        {
+            text: shortName
+        }
+    ]
     // The item's `.edi` identity, `category.name`, for its documentation link.
     property string uid: ""
     property string derivedUnits: ""
