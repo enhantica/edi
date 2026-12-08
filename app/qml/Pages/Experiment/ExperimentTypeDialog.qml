@@ -30,10 +30,12 @@ AppDialog {
         experimentIndex = -1;
         open();
     }
+    // Follows the experiment at its slot: a type choice replaces the slot's view model, and the next choice must read
+    // and change the replacement, not the one the dialog opened with.
     function openType(experiment: ExperimentViewModel, index: int) {
         creating = false;
-        dialog.experiment = experiment;
         experimentIndex = index;
+        dialog.experiment = Qt.binding(() => dialog.project && dialog.project.currentExperimentIndex === dialog.experimentIndex && dialog.project.currentExperiment ? dialog.project.currentExperiment : experiment);
         open();
     }
 
