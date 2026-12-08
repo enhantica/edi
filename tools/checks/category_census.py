@@ -157,7 +157,9 @@ NOT_STORAGE = {
     'Project::linked_series_serving': (
         'the registration its series read in blocks is served by, in memory only: never saved'
     ),
-    'Project::linked_series_hold': 'what keeps that registration serving while the project lives: never saved',
+    'Project::linked_series_hold': (
+        'what keeps that registration serving while the project lives: never saved'
+    ),
     'FitResultRecord::scan_results': "a scan's results by file, shared, not saved (ADR-0034)",
     'FitResultRecord::start_adjustments': 'the starting values the fit moved off zero, not saved',
     'FitResultRecord::undefined_su': 'the free parameters without a computed s.u., not saved',
