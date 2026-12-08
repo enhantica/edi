@@ -5,6 +5,7 @@ import json
 import math
 import shutil
 
+import gemmi
 import pytest
 
 from tests.fixtures.online_links.project import (
@@ -120,6 +121,40 @@ def test_local_series_open_defers_template_key_validation_until_use(tmp_path, ke
             shutil.copyfile(FIXTURE / 'series.h5', exact)
         with pytest.raises((ValueError, RuntimeError), match=rf'(?<!\d){key}(?!\d)'):
             project.analysis.fit(verbosity='off')
+
+
+def test_linked_series_round_trip_keeps_member_and_block_table(tmp_path):
+    source = tmp_path / 'source'
+    scan_project(source, template=None)
+    series = (FIXTURE / 'series.h5').read_bytes()
+    checksum = digest(series)
+    member = '/entry/data/I'
+    table = f'edi-blocks/1\n{len(series)} {checksum} 4194304\n{checksum}\n'
+    table_digest = digest(table.encode())
+    link_experiment(
+        source,
+        url='https://example.invalid/series.h5',
+        digest=checksum,
+        bytes=len(series),
+        member=member,
+        blocks_digest=table_digest,
+    )
+    with (source / 'experiments/d20.edi').open('a', encoding='utf-8') as stream:
+        stream.write(f'_data_source.blocks\n;{table}\n;\n')
+
+    tags = ('member', 'blocks_digest', 'blocks')
+    for name in ('saved', 'reopened'):
+        destination = tmp_path / name
+        edi().Project.load(source).save_as(destination)
+        document = gemmi.cif.read_file(str(destination / 'experiments/d20.edi'))
+        experiment = document.sole_block()
+        observed = tuple(
+            gemmi.cif.as_string(experiment.find_value(f'_data_source.{tag}') or '') for tag in tags
+        )
+        assert observed == (member, table_digest, table), (
+            'The selected dataset, table digest and exact table text stay on the same saved link'
+        )
+        source = destination
 
 
 def test_nonnumeric_hdf5_template_key_is_refused_at_open(tmp_path):
