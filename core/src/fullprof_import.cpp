@@ -1728,13 +1728,41 @@ MagneticType magnetic_type(const PCR& pcr, std::string label, std::size_t source
     if (family != 'M' && !radial) {
         pcr.fail("Unsupported FullProf magnetic form factor " + label, source);
     }
-    label = element(label.substr(1));
-    const auto tail = label.find_first_of("0123456789");
-    if (tail == std::string::npos || tail + 1 != label.size()) {
+    const std::string symbol = element(label.substr(1, label.size() - 2));
+    const char charge = label.back();
+    if (symbol.empty() || symbol.size() > 2 || !std::isdigit(static_cast<unsigned char>(charge)) ||
+        !std::ranges::all_of(symbol, [](unsigned char c) { return std::isalpha(c); })) {
         pcr.fail("Expected a FullProf magnetic ion charge in " + label, source);
     }
-    const std::string symbol = label.substr(0, tail);
-    return {symbol, label.back() == '0' ? symbol : label + "+", radial};
+    return {symbol, charge == '0' ? symbol : symbol + charge + "+", radial};
+}
+
+struct NativeMagneticType {
+    std::string symbol;
+    FullProfIonDeclaration ion_declaration = FullProfIonDeclaration::Explicit;
+};
+
+std::optional<NativeMagneticType> native_magnetic_type(const PCR& pcr, std::size_t line) {
+    const std::string_view comment = pcr.lines[line].original_comment;
+    if (!comment.starts_with(fullprof_native_type_marker)) {
+        return std::nullopt;
+    }
+    std::istringstream input{std::string(comment.substr(fullprof_native_type_marker.size()))};
+    NativeMagneticType type;
+    if (!(input >> std::quoted(type.symbol)) || type.symbol.empty() ||
+        type.symbol.find_first_of(" \t\n\r!#") != std::string::npos) {
+        pcr.fail("Invalid native scattering type for the magnetic site", line);
+    }
+    std::string suffix;
+    if (input >> suffix) {
+        std::string extra;
+        if ((suffix != "default" && suffix != "default-ion") || input >> extra) {
+            pcr.fail("Invalid native scattering type for the magnetic site", line);
+        }
+        type.ion_declaration = suffix == "default" ? FullProfIonDeclaration::Omitted
+                                                    : FullProfIonDeclaration::Defaulted;
+    }
+    return type;
 }
 
 void magnetic_moment(const PCR& pcr, Structure& phase, const AtomSite& site, const MagneticType& type,
@@ -1876,9 +1904,29 @@ MagneticGroupLines magnetic_group_lines(const PCR& pcr, std::size_t start, std::
     std::string& bns = out.bns;
     std::string& bns_transform = out.bns_transform;
     crysta::ParentSpaceGroup& parent = out.parent;
+    bool record_started = false;
+    bool transform_seen = false;
     for (std::size_t i = start; i < end; ++i) {
         const std::string_view comment = pcr.lines[i].original_comment;
-        if (comment.starts_with(fullprof_wave_marker)) {
+        if (comment.starts_with(fullprof_parent_record_marker)) {
+            std::istringstream input{std::string(comment.substr(fullprof_parent_record_marker.size()))};
+            std::string line;
+            if (!(input >> std::quoted(line)) || !(input >> std::ws).eof()) {
+                pcr.fail("Invalid Edi magnetic parent record", i);
+            }
+            if (record_started) {
+                parent.reference_structure += '\n';
+            }
+            record_started = true;
+            parent.reference_structure += line;
+        } else if (comment.starts_with(fullprof_parent_transform_marker)) {
+            std::istringstream input{std::string(comment.substr(fullprof_parent_transform_marker.size()))};
+            if (transform_seen || !(input >> std::quoted(parent.transform_pp_abc)) ||
+                !(input >> std::ws).eof()) {
+                pcr.fail("Invalid or repeated Edi parent setting transform", i);
+            }
+            transform_seen = true;
+        } else if (comment.starts_with(fullprof_wave_marker)) {
             std::istringstream input{std::string(comment.substr(fullprof_wave_marker.size()))};
             std::string id, wave;
             if (!(input >> std::quoted(id) >> std::quoted(wave)) || id.empty() ||
@@ -1921,6 +1969,16 @@ MagneticGroupLines magnetic_group_lines(const PCR& pcr, std::size_t start, std::
                     parent.reference_setting = parent.it_number + ":" + setting->coord_system_code;
                 }
             }
+        }
+    }
+    if (record_started) {
+        if (parent.reference_structure.empty()) {
+            pcr.fail("Empty Edi magnetic parent record", start);
+        }
+        try {
+            crysta::validate_magnetic_parent_reference(parent);
+        } catch (const std::invalid_argument& error) {
+            pcr.fail(error.what(), start);
         }
     }
     return out;
@@ -2807,6 +2865,16 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
         }
         held_intensities(pcr, phase_file(i), *structure, patterns[i], phase);
     }
+    struct PendingMoment {
+        std::shared_ptr<AtomSite> site;
+        MagneticType type;
+        std::optional<NativeMagneticType> native;
+        CodedRow observation;
+        bool spherical;
+        std::size_t line;
+    };
+    std::vector<PendingMoment> moments;
+    std::map<std::string, std::set<std::string>> external_ions;
     auto atom_line = atom_header;
     std::vector<std::pair<std::shared_ptr<AtomSite>, Coded>> occupancies;
     double nominal_mass = 0.;
@@ -2816,6 +2884,7 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
     std::map<std::string, std::array<int, 9>> site_rotations;  // a site moved to its Wyckoff representative
     for (int i = 0; i < count; ++i) {
         atom_line = pcr.next(atom_line + 1, first_cell);
+        const auto atom_source = atom_line;
         const auto fields = words(pcr.lines[atom_line].text);
         if (fields.size() < (magnetic ? 11U : 10U)) {
             pcr.fail("Incomplete FullProf atom row", atom_line);
@@ -2840,9 +2909,14 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
             pcr.fail("Magnetic propagation vector needs a non-collinear conversion", atom_line);
         }
         MagneticType moment_type;
+        std::optional<NativeMagneticType> native_type;
         if (moment_present) {
-            moment_type = magnetic_type(pcr, fields[1], atom_line);
-            site->type_symbol = moment_type.element;
+            moment_type = magnetic_type(pcr, fields[1], atom_source);
+            native_type = native_magnetic_type(pcr, atom_source);
+            if (!native_type) {
+                external_ions[moment_type.element].insert(moment_type.ion);
+            }
+            site->type_symbol = native_type ? native_type->symbol : moment_type.element;
         } else {
             site->type_symbol = element(fields[1]);
         }
@@ -2884,12 +2958,12 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
             mass_known = false;
         }
         if (moment_present) {
-            const auto observation = pair_after(pcr, atom_line, first_cell, 7);
+            auto observation = pair_after(pcr, atom_line, first_cell, 7);
             pcr.zero(observation.values, 3, 7, "imaginary magnetic moments or phase");
             pcr.zero(observation.codes, 3, 7, "imaginary magnetic moment code or phase");
             atom_line = pcr.next(pcr.next(atom_line + 1, first_cell) + 1, first_cell);
-            magnetic_moment(pcr, *structure, *site, moment_type, refine, observation.values, observation.codes,
-                            spherical || atom_model < 0., atom_line);
+            moments.push_back({site, std::move(moment_type), std::move(native_type),
+                               std::move(observation), spherical || atom_model < 0., atom_source});
         }
         if (tensor_present) {
             auto tensor = std::make_shared<AtomSiteAniso>();
@@ -2918,6 +2992,33 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
             refine.set(site->adp_iso, {values[coordinate + 3], codes[3]});
         } else {
             pcr.fail("Unsupported FullProf atom model N_t=" + number_text(atom_model), atom_line);
+        }
+    }
+    std::map<std::string, FullProfIonDeclaration> ion_declarations;
+    for (const auto& moment : moments) {
+        if (!moment.native && external_ions.at(moment.type.element).size() > 1) {
+            // Different FullProf ions need different native type keys.
+            moment.site->type_symbol = moment.type.ion;
+        }
+        const auto& symbol = moment.site->type_symbol.value();
+        const auto declaration = moment.native ? moment.native->ion_declaration
+                                               : FullProfIonDeclaration::Explicit;
+        const auto [prior, inserted] = ion_declarations.emplace(symbol, declaration);
+        if ((!inserted && prior->second != declaration) ||
+            (declaration != FullProfIonDeclaration::Explicit &&
+             crysta::magnetic_type_ion(symbol) != moment.type.ion)) {
+            pcr.fail("Conflicting default magnetic form factor for " + symbol, moment.line);
+        }
+        magnetic_moment(pcr, *structure, *moment.site, moment.type, refine,
+                        moment.observation.values, moment.observation.codes, moment.spherical, moment.line);
+    }
+    for (std::size_t i = structure->magnetic_form_factors.size(); i > 0; --i) {
+        auto& factor = *structure->magnetic_form_factors[i - 1];
+        const auto declaration = ion_declarations.at(factor.id.value());
+        if (declaration == FullProfIonDeclaration::Omitted) {
+            structure->magnetic_form_factors.erase_at(i - 1);
+        } else if (declaration == FullProfIonDeclaration::Defaulted) {
+            factor.ion = "";
         }
     }
     double occupancy_factor = 1.;

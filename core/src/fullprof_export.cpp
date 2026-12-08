@@ -553,7 +553,13 @@ void require_structure(const Structure& structure, bool atoms_needed = true) {
     }
 }
 
-std::string magnetic_label(const Structure& structure, const AtomSite& site) {
+struct MagneticAtomLabel {
+    std::string pcr;
+    std::string element;
+    detail::FullProfIonDeclaration ion_declaration;
+};
+
+MagneticAtomLabel magnetic_label(const Structure& structure, const AtomSite& site) {
     const auto factor = std::find_if(structure.magnetic_form_factors.begin(), structure.magnetic_form_factors.end(),
                                     [&](const auto& row) { return row->id.value() == site.type_symbol.value(); });
     std::string ion = crysta::magnetic_type_ion(site.type_symbol.value());
@@ -574,6 +580,16 @@ std::string magnetic_label(const Structure& structure, const AtomSite& site) {
     if (ion.empty() || !std::isdigit(static_cast<unsigned char>(ion.back()))) {
         ion += '0';
     }
+    const std::string element = ion.substr(0, ion.size() - 1);
+    if (element.empty() || element.size() > 2 || !std::ranges::all_of(element, [](unsigned char c) {
+            return std::isalpha(c);
+        })) {
+        unsupported("FullProf cannot write magnetic ion " + ion + " for " + site.type_symbol.value());
+    }
+    const auto declaration = factor == structure.magnetic_form_factors.end()
+                                 ? detail::FullProfIonDeclaration::Omitted
+                                 : (*factor)->ion.empty() ? detail::FullProfIonDeclaration::Defaulted
+                                                          : detail::FullProfIonDeclaration::Explicit;
     for (char& c : ion) {
         c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
     }
@@ -581,13 +597,13 @@ std::string magnetic_label(const Structure& structure, const AtomSite& site) {
     const auto held = std::find_if(radial.begin(), radial.end(),
                                    [&](const auto& row) { return row.first == site.type_symbol.value(); });
     if (held == radial.end()) {
-        return "M" + ion;
+        return {"M" + ion, element, declaration};
     }
     const auto expected = detail::fullprof_magnetic_radial("J" + ion);
     if (!expected || expected->values != held->second.values) {
         unsupported("custom magnetic form factor for " + site.type_symbol.value());
     }
-    return "J" + ion;
+    return {"J" + ion, element, declaration};
 }
 
 std::string fullprof_symbol(std::string group, const std::string& code, const std::string& name) {
@@ -635,6 +651,22 @@ void write_magnetic_group(std::ostream& out, const Structure& structure) {
     if (!magnetic.parent.child_transform_pp_abc.empty()) {
         out << "Transform from Parent: " << magnetic.parent.child_transform_pp_abc << '\n';
     }
+    if (!magnetic.parent.transform_pp_abc.empty()) {
+        out << "! " << detail::fullprof_parent_transform_marker
+            << std::quoted(magnetic.parent.transform_pp_abc) << '\n';
+    }
+    const std::string_view record = magnetic.parent.reference_structure;
+    if (!record.empty()) {
+        for (std::size_t start = 0;;) {
+            const std::size_t end = record.find('\n', start);
+            out << "! " << detail::fullprof_parent_record_marker
+                << std::quoted(record.substr(start, end - start)) << '\n';
+            if (end == record.npos) {
+                break;
+            }
+            start = end + 1;
+        }
+    }
     // The exported magnetic cell already contains the order. FullProf's Nvk stays zero.
     for (const auto& [id, wave] : magnetic.propagation_vectors) {
         out << "! " << detail::fullprof_wave_marker << std::quoted(id) << ' ' << std::quoted(wave) << '\n';
@@ -679,15 +711,18 @@ void write_atoms(std::ostream& out, Structure& structure, Codes& codes, bool mag
     }
     for (const auto& site : structure.atom_sites) {
         const auto label = site->id.value();
-        auto type = detail::fullprof_scattering_type(site->type_symbol.value());
+        const std::string& native_type = site->type_symbol.value();
+        auto type = detail::fullprof_scattering_type(native_type);
         const auto adp = site->adp_type.value();
         const auto moment = std::find_if(structure.atom_site_moment.begin(), structure.atom_site_moment.end(),
                                          [&](const auto& row) { return row->id.value() == label; });
         const bool moment_present = magnetic && moment != structure.atom_site_moment.end();
+        std::optional<MagneticAtomLabel> magnetic_type;
         if (moment_present) {
-            type = magnetic_label(structure, *site);
+            magnetic_type = magnetic_label(structure, *site);
+            type = magnetic_type->pcr;
         }
-        if (!token_field(label) || label.size() > 6 || !token_field(type) ||
+        if (!token_field(label) || label.size() > 6 || !token_field(type) || !token_field(native_type) ||
             (adp != "Biso" && adp != "Uiso" && adp != "beta")) {
             unsupported(structure.name.value() + ": unsupported atom label, scattering type or ADP for " + label);
         }
@@ -720,7 +755,17 @@ void write_atoms(std::ostream& out, Structure& structure, Codes& codes, bool mag
         }
         values(out, row);
         if (magnetic) {
-            out << ' ' << static_cast<int>(moment_present) + 2 * static_cast<int>(tensor) << " 0\n";
+            out << ' ' << static_cast<int>(moment_present) + 2 * static_cast<int>(tensor) << " 0";
+            if (magnetic_type && (native_type != magnetic_type->element ||
+                                  magnetic_type->ion_declaration != detail::FullProfIonDeclaration::Explicit)) {
+                out << " ! " << detail::fullprof_native_type_marker << std::quoted(native_type);
+                if (magnetic_type->ion_declaration == detail::FullProfIonDeclaration::Omitted) {
+                    out << " default";
+                } else if (magnetic_type->ion_declaration == detail::FullProfIonDeclaration::Defaulted) {
+                    out << " default-ion";
+                }
+            }
+            out << '\n';
         } else {
             out << " 0 0 " << (tensor ? 2 : 0) << " 0\n";
         }
