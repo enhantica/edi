@@ -216,6 +216,7 @@ Item {
             const folder = StandardPaths.writableLocation(StandardPaths.TempLocation) + `/edi-scan-start-${Date.now()}`;
             const savedProject = Session.projectDirectoryUrl(folder);
             verify(Session.saveAs(savedProject), Session.lastError);
+            verify(project.canUndo, "Moving Save As keeps the shown fit undoable");
             Session.closeProject();
             open(savedProject);
             startIs(0);

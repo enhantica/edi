@@ -9718,7 +9718,13 @@ void ProjectViewModel::takeStaged(const QString& directory, const edi::Project& 
     // A shown dataset is the template with that dataset's values over it, as a view builds it: built again over the
     // template the save adopted.
     if (scan_template_ && scan.shown && !project_->experiments.empty()) {
-        if (const auto& shown_data = project_->experiment().data; shown_data) {
+        const bool shown_single_fit = current_dataset_ >= 0 && current_dataset_ == projected_dataset_ && scan.listing &&
+                                      scan.listing->place(scan_session_->run().single_file) == current_dataset_;
+        if (shown_single_fit) {
+            // A single fit's start values belong to the shown fit. A scan-row projection would erase them.
+            edi::adopt_values(*project_, staged);
+            project_->refresh_calculated_pattern(edi::DueEstimates::Defer);
+        } else if (const auto& shown_data = project_->experiment().data; shown_data) {
             edi::Edit::scan_view(*project_, project_->experiment(), std::move(*scan.shown), *shown_data,
                                  std::move(scan.shownIntensities))();
             project_->refresh_calculated_pattern(edi::DueEstimates::Defer);
