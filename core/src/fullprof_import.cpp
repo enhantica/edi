@@ -307,6 +307,7 @@ struct Pattern {
     double step = 0.;
     double scale_factor = 1.;
     std::vector<Row> profile_rows;
+    std::map<std::string, std::vector<Row>> phase_profile_rows;
     std::map<std::string, Coded> overall_displacements;
     std::vector<Coded> reflection_scales;
     std::vector<Coded> reflection_extinction;
@@ -1510,9 +1511,8 @@ void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
     }
 }
 
-void cw_profile(const PCR& pcr, Pattern& pattern, Refinement& refine, const CodedRow& scale,
-                const CodedRow& width, const CodedRow& shape) {
-    auto& exp = *pattern.model;
+void cw_profile(const PCR& pcr, const Pattern& pattern, BraggPdExperiment& exp,
+                Refinement& refine, const CodedRow& scale, const CodedRow& width, const CodedRow& shape) {
     auto& peak = exp.peak;
     const auto nonzero = [&](std::size_t i) { return shape.values[i] != 0. || shape.codes[i] != 0.; };
     const bool beba = nonzero(2) || nonzero(3) || nonzero(4) || nonzero(5);
@@ -1620,9 +1620,9 @@ void cw_profile(const PCR& pcr, Pattern& pattern, Refinement& refine, const Code
     }
 }
 
-void tof_profile(const PCR& pcr, Pattern& pattern, Refinement& refine, const CodedRow& sigma,
-                 const CodedRow& gamma, const CodedRow& shape, const CodedRow& absorption) {
-    auto& exp = *pattern.model;
+void tof_profile(const PCR& pcr, const Pattern& pattern, BraggPdExperiment& exp,
+                 Refinement& refine, const CodedRow& sigma, const CodedRow& gamma,
+                 const CodedRow& shape, const CodedRow& absorption) {
     std::string profile;
     switch (pattern.profile) {
         case 7: profile = "tof-pseudo-voigt"; break;
@@ -1710,8 +1710,71 @@ std::string element(std::string type) {
 }
 
 std::vector<Row> profile_signature(const CodedRow& width, const CodedRow& shape, const CodedRow& gamma) {
-    // Scale, orientation and absorption are handled separately from the bank's common profile.
-    return {width.values, width.codes, shape.values, shape.codes, gamma.values, gamma.codes};
+    // Preferred orientation and absorption are handled separately.
+    return {width.values, width.codes, Row(shape.values.begin() + 2, shape.values.end()),
+            Row(shape.codes.begin() + 2, shape.codes.end()), gamma.values, gamma.codes};
+}
+
+template <typename ReadPeak>
+void import_phase_peak(const PCR& pcr, Pattern& pattern, LinkedStructure& link, Refinement& refine,
+                       std::vector<Row> signature, std::size_t line, const ReadPeak& read_peak) {
+    pattern.phase_profile_rows.emplace(link.structure_id.value(), signature);
+    auto& experiment = *pattern.model;
+    if (pattern.profile_rows.empty()) {
+        read_peak(experiment, refine);
+        pattern.profile_rows = std::move(signature);
+        return;
+    }
+    if (pattern.profile_rows == signature) {
+        link.fixed_peak_profile = experiment.linked_structures.front()->fixed_peak_profile;
+        return;
+    }
+
+    BraggPdExperiment phase;
+    phase.name = experiment.name.value();
+    phase.experiment_type = experiment.experiment_type;
+    Refinement phase_refine;
+    phase_refine.converted_automatic_groups = refine.converted_automatic_groups;
+    read_peak(phase, phase_refine);
+    if (phase.peak.type != experiment.peak.type) {
+        pcr.fail("FullProf phases in one pattern use different peak profile families", line);
+    }
+    const auto source_code = [](const Refinement& source, Parameter* parameter) {
+        const auto found = source.codes.find(parameter);
+        return found == source.codes.end() ? Coded{parameter->value.get()} : found->second;
+    };
+    const auto shared = experiment.peak.parameters();
+    const auto own = phase.peak.parameters();
+    FixedPeakProfile overrides;
+    for (std::size_t i = 0; i < own.size(); ++i) {
+        const auto common = source_code(refine, shared[i]);
+        const auto specific = source_code(phase_refine, own[i]);
+        const auto* name = own[i]->spec->name;
+        if (specific.value == common.value && specific.code == common.code &&
+            specific.multiplier == common.multiplier) {
+            continue;
+        }
+        if (specific.code == 0.) {
+            overrides.emplace(name, specific.value);
+        } else if (common.code == 0.) {
+            // Keep the earlier phases fixed when this phase introduces a varying coefficient.
+            for (const auto& earlier : experiment.linked_structures) {
+                if (earlier.get() != &link) {
+                    auto profile = parse_fixed_peak_profile(earlier->fixed_peak_profile.get());
+                    profile.try_emplace(name, common.value);
+                    earlier->fixed_peak_profile = format_fixed_peak_profile(profile);
+                }
+            }
+            refine.set(*shared[i], specific);
+        } else {
+            pcr.fail("FullProf phases vary the same peak coefficient independently", line);
+        }
+    }
+    link.fixed_peak_profile = format_fixed_peak_profile(overrides);
+    refine.converted_automatic_groups = phase_refine.converted_automatic_groups;
+    refine.transformed_independent_pairs.insert(refine.transformed_independent_pairs.end(),
+                                                phase_refine.transformed_independent_pairs.begin(),
+                                                phase_refine.transformed_independent_pairs.end());
 }
 
 struct MagneticType {
@@ -3142,33 +3205,24 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
                 pattern.model->special_reflections.push_back(row);
                 ++special_line;
             }
-            if (pattern.profile_rows.empty()) {
-                tof_profile(pcr, pattern, refine, sigma, gamma, shape, absorption);
-                pattern.profile_rows = std::move(signature);
-            } else if (pattern.profile_rows != signature) {
-                // An experiment has one profile and one absorption. FullProf's WISH example gives its impurity
-                // phase its own values; they move that pattern by 0.005 % or less, and absorption shared with
-                // the main phase by 0.2 % or less.
-                note("FullProf profile and absorption values of phase '" + structure->name.value() +
-                     "' in experiment '" + pattern.model->name.value() +
-                     "' differ from the first phase's; the experiment's one profile and absorption are the "
-                     "first phase's, and this phase's own values are not applied");
+            const bool first = pattern.profile_rows.empty();
+            if (!first && pattern.profile_rows.back() != signature.back()) {
+                note("FullProf absorption of phase '" + structure->name.value() + "' in experiment '" +
+                     pattern.model->name.value() + "' differs from the first phase's absorption");
             }
+            import_phase_peak(pcr, pattern, *link, refine, std::move(signature), begin,
+                              [&](BraggPdExperiment& experiment, Refinement& profile_refine) {
+                                  tof_profile(pcr, pattern, experiment, profile_refine, sigma, gamma, shape,
+                                              first ? absorption : CodedRow{});
+                              });
         } else {
             const auto width = pair_after(pcr, pcr.require("u ", begin, limit), limit, 7);
             auto signature = profile_signature(width, shape, {});
             signature.push_back({scale.values[1], scale.codes[1]});
-            if (pattern.profile_rows.empty()) {
-                cw_profile(pcr, pattern, refine, scale, width, shape);
-                pattern.profile_rows = std::move(signature);
-            } else if (pattern.profile_rows != signature) {
-                // One profile per experiment, as for time of flight above. FullProf's D1B example holds its
-                // vanadium phase's U, V and W within 0.1 % of the main phase's.
-                note("FullProf profile values of phase '" + structure->name.value() + "' in experiment '" +
-                     pattern.model->name.value() +
-                     "' differ from the first phase's; the experiment's one profile is the first phase's, and "
-                     "this phase's own values are not applied");
-            }
+            import_phase_peak(pcr, pattern, *link, refine, std::move(signature), begin,
+                              [&](BraggPdExperiment& experiment, Refinement& profile_refine) {
+                                  cw_profile(pcr, pattern, experiment, profile_refine, scale, width, shape);
+                              });
         }
     }
     if (profile_number != profiles.size()) {
@@ -3203,9 +3257,6 @@ void classic_magnetic_overlay(const PCR& pcr, Project& project, Pattern& pattern
     const auto shape = pair_after(pcr, pcr.require("pref1 ", profile, end), end, 6);
     auto signature = profile_signature(width, shape, {});
     signature.push_back({scale.values[1], scale.codes[1]});
-    if (signature != pattern.profile_rows) {
-        pcr.fail("FullProf magnetic and nuclear overlays use different powder profiles", profile);
-    }
     pcr.zero(scale.values, 3, scale.values.size(), "magnetic overlay strain");
     pcr.zero(scale.codes, 3, scale.codes.size(), "magnetic overlay strain code");
     const auto bov = scale.at(2);
@@ -3245,6 +3296,9 @@ void classic_magnetic_overlay(const PCR& pcr, Project& project, Pattern& pattern
         pcr.fail("FullProf magnetic overlay has no nuclear phase with matching scale, cell and overall B", phase);
     }
     auto& structure = *matched;
+    if (signature != pattern.phase_profile_rows.at(structure.name.value())) {
+        pcr.fail("FullProf magnetic and nuclear overlays use different powder profiles", profile);
+    }
     const auto count_line = pcr.require("nsym cen laue magmat", phase + 1, atom_header);
     auto magnetic = classic_magnetic_operators(pcr, count_line, atom_header);
     struct SiteMoment {
