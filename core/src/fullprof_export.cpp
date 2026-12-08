@@ -606,9 +606,9 @@ void write_magnetic_group(std::ostream& out, const Structure& structure) {
     std::string parent_name = parent.name_h_m_alt;
     std::string parent_number = parent.it_number;
     if (!parent.reference_structure.empty()) {
-        const auto group = crysta::magnetic_parent_reference_group(parent);
-        parent_name = group.name_h_m;
-        parent_number = std::to_string(group.it_number);
+        const auto recorded = crysta::magnetic_parent_reference_group(parent);
+        parent_name = recorded.name_h_m;
+        parent_number = std::to_string(recorded.it_number);
     } else {
         if (parent_name.empty() && parent_number.empty()) parent_name = structure.space_group.name_h_m.value();
         if (parent_number.empty()) parent_number = std::to_string(space_group_it_number(structure.space_group));
