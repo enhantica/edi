@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-08T09:55:15Z
+# measured_utc = 2026-12-08T10:34:11Z
 #
-# Recorded from: focused Qt host with magnetic mode-family editing
-# Collected tests: 276303; with a reported duration: 94918
+# Recorded from: Linux replay of charged CIF sites and recorded magnetic parent readers
+# Collected tests: 276303; with a reported duration: 94933
 # Module-scoped fixture costs recorded: 245
 #
 # Breaches are decided PER TIER against the table
@@ -31,8 +31,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 276276
 # inventory_cpp = 27
-# inventory_measured = 197124
-# inventory_unmeasured = 79179
+# inventory_measured = 197149
+# inventory_unmeasured = 79154
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 94368
 
@@ -183780,8 +183780,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_cif_import_contract.py::
 UNMEASURED:failed-in-this-run	tests/integration/py/test_cif_import_contract.py::test_measured_brackets_are_point_uncertainties_and_must_agree[35-factory-path]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_cif_import_contract.py::test_measured_brackets_are_point_uncertainties_and_must_agree[35-factory-str]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_cif_import_contract.py::test_measured_brackets_are_point_uncertainties_and_must_agree[35-project]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_cif_import_contract.py::test_missing_wyckoff_is_inferred_but_a_supplied_charge_suffix_is_reported[.]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_cif_import_contract.py::test_missing_wyckoff_is_inferred_but_a_supplied_charge_suffix_is_reported[?]
+0.030	tests/integration/py/test_cif_import_contract.py::test_missing_wyckoff_is_inferred_and_supplied_charge_is_retained[.]
+0.030	tests/integration/py/test_cif_import_contract.py::test_missing_wyckoff_is_inferred_and_supplied_charge_is_retained[?]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_cif_import_contract.py::test_named_accounting_controls_observe_the_finished_model[empty-letter-collection-edi-path]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_cif_import_contract.py::test_named_accounting_controls_observe_the_finished_model[empty-letter-collection-path]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_cif_import_contract.py::test_named_accounting_controls_observe_the_finished_model[empty-letter-collection-str]
@@ -189529,18 +189529,18 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_review_boundari
 0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-correct-native-path]
 0.030	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-correct-native-project]
 0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-correct-native-text]
-UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-identity-magcif-path]
-UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-identity-magcif-project]
-UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-identity-magcif-text]
-UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-identity-native-path]
-UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-identity-native-project]
-UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-identity-native-text]
-UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-spaced-identity-magcif-path]
-UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-spaced-identity-magcif-project]
-UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-spaced-identity-magcif-text]
-UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-spaced-identity-native-path]
-UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-spaced-identity-native-project]
-UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-spaced-identity-native-text]
+0.000	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-identity-magcif-path]
+0.000	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-identity-magcif-project]
+0.000	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-identity-magcif-text]
+0.000	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-identity-native-path]
+0.000	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-identity-native-project]
+0.000	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-identity-native-text]
+0.000	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-spaced-identity-magcif-path]
+0.000	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-spaced-identity-magcif-project]
+0.000	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-spaced-identity-magcif-text]
+0.000	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-spaced-identity-native-path]
+0.000	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-spaced-identity-native-project]
+0.000	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-spaced-identity-native-text]
 0.000	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-wrong-shift-magcif-path]
 0.000	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-wrong-shift-magcif-project]
 0.000	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[alternate-wrong-shift-magcif-text]
@@ -189560,15 +189560,15 @@ UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_revie
 0.030	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[standard-identity-native-project]
 0.000	tests/integration/py/test_magnetic_review_boundaries.py::test_recorded_origin_checks_explicit_identity[standard-identity-native-text]
 0.030	tests/integration/py/test_magnetic_review_boundaries.py::test_report_bridge_keeps_ionic_crystal_site_type
-UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[inferred-centred-named-path]
-UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[inferred-centred-named-project]
-UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[inferred-centred-named-text]
-UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[inferred-centred-numeric-path]
-UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[inferred-centred-numeric-project]
-UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[inferred-centred-numeric-text]
-UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[inferred-centred-recordless-path]
-UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[inferred-centred-recordless-project]
-UNMEASURED:expected-product-red-at-r117	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[inferred-centred-recordless-text]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[inferred-centred-named-path]
+0.040	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[inferred-centred-named-project]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[inferred-centred-named-text]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[inferred-centred-numeric-path]
+0.040	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[inferred-centred-numeric-project]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[inferred-centred-numeric-text]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[inferred-centred-recordless-path]
+0.030	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[inferred-centred-recordless-project]
+0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[inferred-centred-recordless-text]
 0.020	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[inferred-primitive-path]
 0.050	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[inferred-primitive-project]
 0.020	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[inferred-primitive-text]
@@ -194792,8 +194792,8 @@ UNMEASURED:over-tier-bound-in-r114-desktop-replay	tests/system/app/test_magnetic
 UNMEASURED:over-tier-bound-in-r114-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[recorded_numeric_parent:structure_kind_native]
 UNMEASURED:over-tier-bound-in-r114-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[recorded_numeric_parent:tools_magcif]
 UNMEASURED:over-tier-bound-in-r114-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[recorded_numeric_parent:tools_native]
-UNMEASURED:expected-product-red-at-r117	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[recorded_origin_open:magcif]
-UNMEASURED:expected-product-red-at-r117	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[recorded_origin_open:native]
+4.710	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[recorded_origin_open:magcif]
+3.100	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[recorded_origin_open:native]
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[rendered_bns_name_refusal]
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[rendered_bns_number_refusal]
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[single_crystal_disabled_refuses]
@@ -274319,8 +274319,8 @@ UNMEASURED:failed-in-this-run	tests/unit/py/test_catalogue_agreement_factors.py:
 0.000	tests/unit/py/test_e02_t2_io_parity.py::test_e02_t2_line_segment_body_requires_both_columns_in_one_loop[split-loops]
 0.000	tests/unit/py/test_e02_t2_io_parity.py::test_e02_t2_non_finite_numeric_is_rejected_without_partial_model
 0.040	tests/unit/py/test_e02_t2_io_parity.py::test_e02_t2_project_load_matches_pinned_crysta_loader_parameter_sets
-0.000	tests/unit/py/test_e02_t2_io_parity.py::test_e02_t2_published_cod_structure_matches_hand_pinned_values[from_cif_path]
-0.000	tests/unit/py/test_e02_t2_io_parity.py::test_e02_t2_published_cod_structure_matches_hand_pinned_values[from_cif_str]
+0.010	tests/unit/py/test_e02_t2_io_parity.py::test_e02_t2_published_cod_structure_matches_hand_pinned_values[from_cif_path]
+0.010	tests/unit/py/test_e02_t2_io_parity.py::test_e02_t2_published_cod_structure_matches_hand_pinned_values[from_cif_str]
 0.040	tests/unit/py/test_e02_t2_io_parity.py::test_e02_t2_save_as_rejects_duplicate_experiment_names_before_writing
 0.040	tests/unit/py/test_e02_t2_io_parity.py::test_e02_t2_save_as_rejects_entity_path_traversal_without_escape[experiment]
 0.040	tests/unit/py/test_e02_t2_io_parity.py::test_e02_t2_save_as_rejects_entity_path_traversal_without_escape[structure]

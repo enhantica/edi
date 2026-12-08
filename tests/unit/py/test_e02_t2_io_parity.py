@@ -59,12 +59,12 @@ PUBLISHED_CELL = {
     'angle_gamma': (90.0, 0.0),
 }
 PUBLISHED_SITES = {
-    'Ca1': ('Ca', 'b', (0.4667, 0.0, 0.25), 1.0, (0.0078, 0.0091, 0.0078)),
-    'Al1': ('Al', 'a', (0.2482, 0.2482, 0.2482), 1.0, (0.0075, 0.0075, 0.0075)),
-    'Na1': ('Na', 'a', (0.0847, 0.0847, 0.0847), 1.0, (0.0273, 0.0273, 0.0273)),
-    'F1': ('F', 'c', (0.1387, 0.3062, 0.1206), 1.0, (0.0114, 0.0127, 0.0125)),
-    'F2': ('F', 'c', (0.3640, 0.3627, 0.1873), 1.0, (0.0131, 0.0147, 0.0154)),
-    'F3': ('F', 'a', (0.4614, 0.4614, 0.4614), 1.0, (0.0104, 0.0104, 0.0104)),
+    'Ca1': ('Ca2+', 'b', (0.4667, 0.0, 0.25), 1.0, (0.0078, 0.0091, 0.0078)),
+    'Al1': ('Al3+', 'a', (0.2482, 0.2482, 0.2482), 1.0, (0.0075, 0.0075, 0.0075)),
+    'Na1': ('Na1+', 'a', (0.0847, 0.0847, 0.0847), 1.0, (0.0273, 0.0273, 0.0273)),
+    'F1': ('F1-', 'c', (0.1387, 0.3062, 0.1206), 1.0, (0.0114, 0.0127, 0.0125)),
+    'F2': ('F1-', 'c', (0.3640, 0.3627, 0.1873), 1.0, (0.0131, 0.0147, 0.0154)),
+    'F3': ('F1-', 'a', (0.4614, 0.4614, 0.4614), 1.0, (0.0104, 0.0104, 0.0104)),
 }
 
 
@@ -390,9 +390,9 @@ def test_e02_t2_published_cod_structure_matches_hand_pinned_values(
     assert set(sites) == set(PUBLISHED_SITES), (
         'the parsed atom labels must equal the published COD 1000236 sites'
     )
-    for label, (element, wyckoff, coordinates, occupancy, u_diagonal) in PUBLISHED_SITES.items():
+    for label, (species, wyckoff, coordinates, occupancy, u_diagonal) in PUBLISHED_SITES.items():
         site = sites[label]
-        assert str(site.type_symbol) == element, ('published atom type mismatch', label)
+        assert str(site.type_symbol) == species, ('published atom type mismatch', label)
         assert str(site.wyckoff_letter) == wyckoff, ('published Wyckoff letter mismatch', label)
         actual_coordinates = tuple(
             float(getattr(site, name).value) for name in ('fract_x', 'fract_y', 'fract_z')
