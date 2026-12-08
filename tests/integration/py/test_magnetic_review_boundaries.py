@@ -348,10 +348,10 @@ Fe1 Fe3+ a .188123456 .23 .31 1 .17 Biso
         'Gemmi reads the independently authored ionic type in the actual report'
     )
     path.write_text(crystal.as_string())
-    for loaded in (
+    reopened = (
         api.StructureFactory.from_cif_str(crystal.as_string()),
         api.StructureFactory.from_cif_path(path),
-    ):
-        assert loaded.atom_sites[0].type_symbol == 'Fe3+', (
-            'The public CIF bridge preserves the same ionic type through text and path'
-        )
+    )
+    assert [loaded.atom_sites[0].type_symbol for loaded in reopened] == ['Fe3+', 'Fe3+'], (
+        'The public CIF bridge preserves the same ionic type through text and path'
+    )
