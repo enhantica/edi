@@ -175,7 +175,8 @@ def test_equal_write_stales_before_read_then_recalculates(tmp_path, route):
     check_computed(tmp_path / route / 'saved', edi)
     if route != 'parameter':
         np.testing.assert_array_equal(
-            data.intensity_calc, before,
+            data.intensity_calc,
+            before,
             err_msg='An equal measured write preserves the current result',
         )
     assert np.asarray(project.experiment.data.intensity_calc).size, (
@@ -213,7 +214,9 @@ def test_edited_category_reads_current_or_raises(tmp_path, route, category):
     observed = np.asarray(column(project, category))
     if route in {'measured', 'measured-su', 'data-replacement'}:
         np.testing.assert_array_equal(
-            observed, before, err_msg='A refused observation write leaves its computed column current'
+            observed,
+            before,
+            err_msg='A refused observation write leaves its computed column current',
         )
     assert observed.size, (
         ' an edited non-UI read computes current rows on this partly included grid'
