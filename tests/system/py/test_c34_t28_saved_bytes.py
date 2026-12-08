@@ -384,6 +384,21 @@ def assert_saved_projection(source, tmp_path, previous, case, record_property):
     )
 
 
+def assert_pbso4_replacement(source, tmp_path):
+    first, second = tmp_path / 'first', tmp_path / 'second'
+    once = REFERENCE.observe(source, first)
+    assert REFERENCE.observe(first, second) == once, (
+        'The replacement Npr5 PbSO4 model must reach a byte-exact save fixed point'
+    )
+    edi = __import__('edi')
+    profile = edi.Project.load(first).experiments[0].peak_profile
+    assert (
+        profile.function == edi.PeakProfileTypeEnum.CWL_PSEUDO_VOIGT_BERAR_BALDINOZZI
+        and profile.mixing_eta_0.value == 0.25
+        and profile.mixing_eta_0.free
+    ), 'The replacement Npr5 selector retains the authored free mixing value on its profile'
+
+
 @pytest.mark.parametrize('case', sorted(BASELINE['cases']))
 def test_save_matches_the_labelled_pre_move_regression_pin(tmp_path, case, record_property):
     source = restored_source(REFERENCE.inputs()[case], tmp_path)
@@ -447,14 +462,7 @@ def test_save_matches_the_labelled_pre_move_regression_pin(tmp_path, case, recor
         )
         return
     if case == 'repo:docs/user/cli/pd-neut-cwl_pbso4_beba-asymmetry/project':
-        first, second = tmp_path / 'first', tmp_path / 'second'
-        once = REFERENCE.observe(source, first)
-        assert REFERENCE.observe(first, second) == once, (
-            'The replacement Npr5 PbSO4 model must reach a byte-exact save fixed point'
-        )
-        assert hasattr(
-            __import__('edi').Project.load(first).experiments[0].instrument_profile, 'mixing_eta_0'
-        ), 'The retired TCH plus asymmetry byte subject is replaced by the declared Npr5 model'
+        assert_pbso4_replacement(source, tmp_path)
         return
     if case.startswith('repo:') and REFERENCE.hashes(source) != expected['input_sha256']:
         reviewed = json.loads(

@@ -4,10 +4,11 @@ from decimal import Decimal
 
 import numpy as np
 
+from tests.fixtures.project_save.reference import six_digits
 from tests.fixtures.saved_spelling.reference import VALUE_SU, saved_pair, spelling
 
 
-def half_step(token):
+def half_step(token, rule='iucr_19'):
     match = VALUE_SU.fullmatch(token.encode())
     assert match, 'A written-precision bound requires one complete value/uncertainty token'
     value, bracket = (part.decode() if part else '' for part in match.groups())
@@ -16,11 +17,12 @@ def half_step(token):
     step = Decimal(1).scaleb(Decimal(value).as_tuple().exponent)
     if '.' not in bracket and 'e' not in bracket.lower():
         digits = int(bracket)
-        while digits > 19 and digits % 10 == 0:
+        upper = 99 if rule == 'iucr_99' else 19
+        while digits > upper and digits % 10 == 0:
             digits //= 10
             step *= 10
-        assert 2 <= digits <= 19, (
-            'The default IUCr integer bracket must encode the declared two-to-nineteen digits'
+        assert 2 <= digits <= upper, (
+            'The written IUCr integer bracket must encode the declared digit bound'
         )
     return step / 2
 
@@ -31,19 +33,19 @@ def parameter_state(project):
     ]
 
 
-def written_pair(state):
+def written_pair(state, *, rule='iucr_19', round_plain=False):
     _name, value, su, free, dependent = state
     if (free or dependent) and su is not None and su > 0:
-        result = saved_pair(value, su)
-        radius = half_step(spelling(value, su))
+        result = saved_pair(value, su, rule)
+        radius = half_step(spelling(value, su, rule), rule)
         assert abs(Decimal(str(result[0])) - Decimal(str(value))) <= radius, (
             'The independently predicted written value must remain within half its last digit'
         )
         return result
-    return value, su
+    return (six_digits(value) if round_plain else value), su
 
 
-def assert_written_parameters(project, before):
+def assert_written_parameters(project, before, *, rule='iucr_19', round_plain=False):
     parameters = list(project.parameters)
     assert len(parameters) == len(before), (
         'A written-state calculation must retain the entire original parameter population'
@@ -53,7 +55,7 @@ def assert_written_parameters(project, before):
         assert parameter.name == name and parameter.free is free, (
             'Saving and reopening must retain every parameter identity, order and free flag'
         )
-        expected_value, expected_su = written_pair(state)
+        expected_value, expected_su = written_pair(state, rule=rule, round_plain=round_plain)
         assert parameter.value == expected_value, (
             'Every reopened value must match the independent IUCr or fixed-value prediction'
         )

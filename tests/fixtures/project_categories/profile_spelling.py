@@ -2,7 +2,10 @@
 
 import re
 
-_RENAMED_INSTRUMENT = {
+from tests.fixtures.cwl_family.historical import original_tokens
+from tests.fixtures.project_categories.legacy_cw_projection import restore_legacy_cw_widths
+
+ARCHIVED_INSTRUMENT_FIELDS = {
     'asym_fcj_sl': 'asym_fcj_1',
     'asym_fcj_dl': 'asym_fcj_2',
     'kind': 'resolution_kind',
@@ -84,7 +87,7 @@ def profile_schema_five(data):
         category, tag = match.groups()
         if category == b'_instrument_profile_table.':
             return b'_peak_table.' + tag
-        aliases = _RENAMED_PROFILE if category == b'_peak_profile.' else _RENAMED_INSTRUMENT
+        aliases = _RENAMED_PROFILE if category == b'_peak_profile.' else ARCHIVED_INSTRUMENT_FIELDS
         return b'_peak.' + aliases.get(tag.decode(), tag.decode()).encode()
 
     data = _PROFILE.sub(profile, _PROFILE_BLOCKS.sub(_merged_peak_block, data))
@@ -98,3 +101,30 @@ def profile_schema_five(data):
     data = _FIT_FUNCTION.sub(lambda m: m[1] + m[2].replace(b'_', b'-'), data)
     data = re.sub(rb'(?m)^(_peak\.(?:gauss|lorentz)_law\s+)tan_theta\b', rb'\1tan', data)
     return _EXPERIMENT_SCHEMA.sub(rb'\g<1>5', data)
+
+
+def historical_profile_candidates(data):
+    """Keep every payload while projecting to the archive's original experiment epoch."""
+    if not _EXPERIMENT_SCHEMA.search(data):
+        return (data,)
+    prior = profile_schema_five(data)
+    restored = restore_legacy_cw_widths(prior)
+    with_inactive_tof = restored
+    for kind, anchor in (('gauss', 'sigma'), ('lorentz', 'gamma')):
+        fields = (f'_peak.broad_{kind}_size 0\n_peak.broad_{kind}_strain 0\n').encode()
+        with_inactive_tof = re.sub(
+            rb'(?m)^_peak\.broad_' + kind.encode() + b'_' + anchor.encode() + rb'_2 [^\n]+\n',
+            lambda match, fields=fields: match[0] + fields,
+            with_inactive_tof,
+        )
+    return tuple(
+        original_tokens(
+            re.sub(
+                rb'(?m)^(_edi\.schema_version[ \t]+)5$',
+                lambda match, epoch=epoch: match[1] + epoch,
+                candidate,
+            )
+        )
+        for candidate in dict.fromkeys((restored, with_inactive_tof))
+        for epoch in (b'3', b'4')
+    )

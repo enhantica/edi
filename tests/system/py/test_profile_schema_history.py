@@ -9,6 +9,8 @@ import gemmi
 import numpy as np
 import pytest
 
+from tests.fixtures.cif_import_baseline.generate_readers import saved_columns
+from tests.fixtures.project_save.reference import declared_rule
 from tests.fixtures.saved_spelling.fit_state import assert_written_parameters, parameter_state
 from tools.testing.fit_policy import generated_project
 
@@ -105,14 +107,14 @@ def _check_profile_settings(project, settings):
 def _check_save(path, settings):
     for name, (function, cutoff) in settings.items():
         experiment = path / 'experiments' / f'{name}.edi'
-        block = gemmi.cif.read_file(str(experiment)).sole_block()
-        assert block.find_value('_edi.schema_version') == '6', (
+        columns = saved_columns(experiment.read_text())
+        assert columns['_edi_schema_version'] == ['6'], (
             'Saving any older instrument must emit schema 6'
         )
-        assert block.find_value('_peak_profile.function') == function, (
+        assert columns['_peak_profile_function'] == [function], (
             'The saved profile must carry the original function under its current selector'
         )
-        assert gemmi.cif.as_number(block.find_value('_peak_profile.cutoff_widths')) == cutoff, (
+        assert [float(value) for value in columns['_peak_profile_cutoff_widths']] == [cutoff], (
             'The saved profile must carry the original cutoff under its current setting'
         )
     for file in path.rglob('*.edi'):
@@ -163,17 +165,24 @@ def test_saved_profile_schema_preserves_values_fit_and_rewrites_names(tmp_path, 
     assert (
         sorted(experiment.name for experiment in project.experiments) == expected['experiments']
     ), 'Migration must preserve every original bank'
+    _check_profile_settings(project, settings)
+    _check_model(project, expected)
+    rule = declared_rule(source)
+    assert project.su_rule == rule, 'The loaded project uses the archived or default IUCr rule'
+    before_save = parameter_state(project)
     saved = tmp_path / 'saved'
     project.save_as(saved)
     _check_save(saved, settings)
-    _check_profile_settings(project, settings)
-    _check_model(project, expected)
     reopened = edi.Project.load(saved)
     _check_profile_settings(reopened, settings)
-    assert_written_parameters(reopened, parameter_state(project))
+    assert_written_parameters(reopened, before_save, rule=rule, round_plain=True)
     assert GENERATOR['relation_state'](reopened) == GENERATOR['relation_state'](project), (
         'The schema-six reopen must preserve all migrated aliases and constraints'
     )
+    # Save applies written precision to the live model. Replay the archived fit at
+    # its original precision through an independently loaded project.
+    project = edi.Project.load(source)
+    _check_model(project, expected)
     with np.load(FIXTURE / 'profiles.npz', allow_pickle=False) as profiles:
         project.analysis.calculate()
         _check_pattern(project, profiles, name)
