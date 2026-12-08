@@ -80,6 +80,7 @@ class JKQTMATHTEXT_LIB_EXPORT JKQTMathTextTextNode: public JKQTMathTextTextBaseN
             FMasDefinedOutline,   /*!< \brief use current font and draw as outline, e.g. used for simulating  blackboard fonts  */
             FMroman,   /*!< \brief use JKQTMathText::getFontRoman() */
             FMfallbackSymbol,   /*!< \brief use JKQTMathText::getFallbackFontSymbols() */
+            FMregularSymbol,   /*!< \brief use the regular bundled fallback face */
         };
         /** \copydoc JKQTMathTextNode::getSizeInternal() */
         virtual JKQTMathTextNodeSize getSizeInternal(QPainter& painter, JKQTMathTextEnvironment currentEv) const override;

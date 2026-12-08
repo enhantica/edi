@@ -145,38 +145,6 @@ QStringList SpaceGroupViewModel::names() const {
     return all;
 }
 
-namespace {
-// After an applied setting change: an explicit setting is a declared one, and a magnetic
-// structure takes its accepted state as crysta completes it (edi ADR-0078).
-void commit_setting(edi::Structure& structure) {
-    if (structure.magnetic->operations.empty()) {
-        return;
-    }
-    if (!structure.magnetic->space_group_declared) {
-        structure.magnetic.modify([](edi::MagneticDescription& magnetic) { magnetic.space_group_declared = true; });
-    }
-    edi::complete_atom_site_moments(structure);
-}
-
-// Whether crysta's acceptance rule refuses a magnetic structure's setting change (edi ADR-0078),
-// tried on a copy; the change is then not applied and the prior model stays.
-template <typename Change>
-bool setting_refused(const edi::Structure& structure, Change change) {
-    if (structure.magnetic->operations.empty()) {
-        return false;
-    }
-    edi::Structure trial = structure;
-    change(trial.space_group);
-    trial.magnetic.modify([](edi::MagneticDescription& magnetic) { magnetic.space_group_declared = true; });
-    try {
-        edi::check_magnetic_acceptance(trial);
-    } catch (const std::exception&) {
-        return true;
-    }
-    return false;
-}
-}  // namespace
-
 void SpaceGroupViewModel::setNameHM(const QString& name) {
     edi::SpaceGroup& group = structure_.space_group;
     const std::string typed = name.toStdString();
@@ -184,29 +152,17 @@ void SpaceGroupViewModel::setNameHM(const QString& name) {
         return;  // the same group: its code stays as chosen
     }
     const std::optional<edi::SpaceGroupSettingName> setting = edi::space_group_setting_for_name(typed);
-    if (setting_refused(structure_, [&](edi::SpaceGroup& trial) {
-            setting ? edi::assign_space_group_setting(trial, *setting, false) : void(trial.name_h_m = typed);
-        })) {
-        return;
-    }
-    editor_.apply_creation_control(setting ? edi::Edit::space_group_setting(group, *setting, false) : edi::Edit::assign(group.name_h_m, typed),
+    editor_.apply_creation_control(setting ? edi::Edit::space_group_setting(group, *setting, false) : edi::Edit::space_group_name(group, typed),
                   false,{ProjectEditor::CreationAction::Kind::SpaceGroupName,&structure_,{},name});
-    commit_setting(structure_);
 }
 
 void SpaceGroupViewModel::setCoordSystemCode(const QString& code) {
     edi::SpaceGroup& group = structure_.space_group;
     const std::string chosen = code.toStdString();
     const std::optional<edi::SpaceGroupSettingName> setting = edi::space_group_setting_for_code(it_number_, chosen);
-    if (setting_refused(structure_, [&](edi::SpaceGroup& trial) {
-            setting ? edi::assign_space_group_setting(trial, *setting, false) : void(trial.coord_system_code = chosen);
-        })) {
-        return;
-    }
     editor_.apply_creation_control(setting ? edi::Edit::space_group_setting(group, *setting, false)
-                          : edi::Edit::assign(group.coord_system_code, chosen),
+                          : edi::Edit::space_group_code(group, chosen),
                   false,{ProjectEditor::CreationAction::Kind::SpaceGroupSetting,&structure_,{},code});
-    commit_setting(structure_);
 }
 
 void SpaceGroupViewModel::setItNumber(int number) {
@@ -216,15 +172,9 @@ void SpaceGroupViewModel::setItNumber(int number) {
     edi::SpaceGroup& group = structure_.space_group;
     const std::optional<edi::SpaceGroupSettingName> setting =
         number > 0 ? edi::space_group_setting_for_number(number) : std::nullopt;
-    if (setting && setting_refused(structure_, [&](edi::SpaceGroup& trial) {
-            edi::assign_space_group_setting(trial, *setting, true);
-        })) {
-        return;
-    }
     editor_.apply_creation_control(setting ? edi::Edit::space_group_setting(group, *setting, true)
-                          : edi::Edit::assign(group.it_number, number > 0 ? std::optional<int>(number) : std::nullopt),
+                          : edi::Edit::space_group_number(group, number > 0 ? std::optional<int>(number) : std::nullopt),
                   false,{ProjectEditor::CreationAction::Kind::SpaceGroupNumber,&structure_,{},{},static_cast<double>(number)});
-    commit_setting(structure_);
 }
 
 void SpaceGroupViewModel::sync() {
@@ -428,7 +378,7 @@ bool AtomSiteListModel::setText(int row, const QString& role, const QString& val
     const std::string text = value.toStdString();
     const edi::Edit edit = label                                      ? edi::Edit::rename_atom_site(structure, *site, text)
                            : role == QLatin1String("typeSymbol")      ? edi::Edit::site_type(structure, *site, text)
-                           : role == QLatin1String("wyckoffLetter")   ? edi::Edit::assign(site->wyckoff_letter, text)
+                           : role == QLatin1String("wyckoffLetter")   ? edi::Edit::wyckoff_letter(structure, *site, text)
                                                                       : edi::Edit::adp_type(structure, *site, text);
     // A type change can add or remove a tensor row, which changes the parameter set.
     // A new element can drop a moment its ions cannot carry, which changes the parameter set too.
@@ -1347,6 +1297,23 @@ void ScatteringLengthListModel::remove(int row) {
     editor_.apply(edi::Edit::erase_scattering_length(structure, symbol), false);
 }
 
+RotationalModeListModel::RotationalModeListModel(const edi::Structure& structure, QObject* parent)
+    : RowTableModel({QStringLiteral("modeNumber"), QStringLiteral("modeLabel"), QStringLiteral("amplitudeText")},
+                    parent),
+      structure_(structure) {
+    sync();
+}
+
+void RotationalModeListModel::sync() {
+    QList<Row> rows;
+    std::size_t key = 1;
+    for (const auto& [id, label, value] : rotational_modes_of(structure_)) {
+        rows.append({reinterpret_cast<const void*>(key++),
+                     {QString::fromStdString(id), QString::fromStdString(label), QString::fromStdString(value)}});
+    }
+    setTableRows(rows);
+}
+
 // ---- StructureViewModel -------------------------------------------------------------------------
 
 StructureViewModel::StructureViewModel(const SavedFile& saved, edi::Structure& structure, ProjectEditor& editor,
@@ -1366,6 +1333,7 @@ StructureViewModel::StructureViewModel(const SavedFile& saved, edi::Structure& s
       displacive_modes_(new DistortionModeListModel(structure, editor, QStringLiteral("displacive"), this)),
       occupancy_modes_(new DistortionModeListModel(structure, editor, QStringLiteral("occupancy"), this)),
       strain_modes_(new DistortionModeListModel(structure, editor, QStringLiteral("strain"), this)),
+      rotational_modes_(new RotationalModeListModel(structure, this)),
       scattering_lengths_(new ScatteringLengthListModel(structure, editor, this)),
       categories_(new CategoryListModel(this)),
       text_(new BlockText([saved, &structure] { return saved(std::filesystem::path(edi::entity_path("", "structure", structure.name)).generic_string()); }, this,
@@ -1479,16 +1447,6 @@ QStringList StructureViewModel::magneticGroupNamesBns() {
 }
 
 bool StructureViewModel::magnetic() const { return edi::structure_magnetic(structure_); }
-
-QVariantList StructureViewModel::rotationalModes() const {
-    QVariantList out;
-    for (const auto& [id, label, value] : rotational_modes_of(structure_)) {
-        out.append(QVariantMap{{QStringLiteral("number"), QString::fromStdString(id)},
-                               {QStringLiteral("label"), QString::fromStdString(label)},
-                               {QStringLiteral("value"), QString::fromStdString(value)}});
-    }
-    return out;
-}
 
 bool StructureViewModel::modeBased() const { return edi::structure_mode_based(structure_); }
 
@@ -1767,11 +1725,11 @@ void StructureViewModel::sync() {
     displacive_modes_->sync();
     occupancy_modes_->sync();
     strain_modes_->sync();
+    rotational_modes_->sync();
     scattering_lengths_->sync();
     emit magneticChanged();
     emit modeBasedChanged();
     emit modeFamiliesChanged();
-    emit rotationalModesChanged();
     emit derivedPropagationVectorChanged();
     emit propagationNotDerivedChanged();
     emit magneticSettingsChanged();

@@ -41,9 +41,7 @@ def test_partial_family_survives_two_edi_reloads_without_held_handles(tmp_path, 
     previous = None
     for index in range(2):
         modes = [
-            parameter
-            for parameter in project.structure.parameters
-            if parameter._label.cif_tag == '_iso_magneticmode_value'
+            parameter for parameter in project.structure.parameters if parameter.name == 'value'
         ]
         assert len(modes) == 9, (
             'Edi exposes only the nine free columns of the square stored family'

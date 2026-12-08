@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 
 NIO_TYPE_IV = 'pd-neut-cwl_nio-d20_synthetic'
+WISH_MODE_FIT = 'pd-neut-tof_ho2bacuo5-wish'
 
 
 def current_cases():
@@ -32,4 +33,5 @@ def current_cases():
 def public_case_ids():
     result = [row['id'] for row in current_cases()]
     result.insert(result.index('pd-neut-cwl_cosio-d20_2k') + 1, NIO_TYPE_IV)
+    result.insert(result.index('pd-neut-tof_ncaf-wish') + 1, WISH_MODE_FIT)
     return result

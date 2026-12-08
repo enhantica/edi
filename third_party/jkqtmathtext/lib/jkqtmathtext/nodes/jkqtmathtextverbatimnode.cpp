@@ -88,9 +88,7 @@ double JKQTMathTextVerbatimNode::draw(QPainter &painter, double x, double y, JKQ
     transformEnvironment(currentEv);
     const LayoutInfo l=calcLayout(painter, currentEv);
     doDrawBoxes(painter, x, y, l);
-    QFont f=currentEv.getFont(parentMathText);
-    f.setStyleStrategy(static_cast<QFont::StyleStrategy>(f.styleStrategy()&(~QFont::StyleStrategy::NoFontMerging)));
-    f.setFixedPitch(true);
+    const QFont f=JKQTMathTextResolveFont(currentEv.getFont(parentMathText), painter.device());
     painter.save(); auto __finalpaint=JKQTPFinally([&painter]() {painter.restore();});
     painter.setFont(f);
     for (int i=0; i<l.lines.size(); i++) {
@@ -135,9 +133,7 @@ void JKQTMathTextVerbatimNode::transformEnvironment(JKQTMathTextEnvironment &cur
 JKQTMathTextVerbatimNode::LayoutInfo JKQTMathTextVerbatimNode::calcLayout(QPainter &painter, const JKQTMathTextEnvironment& currentEv) const
 {
     LayoutInfo l;
-    QFont f=currentEv.getFont(parentMathText);
-    f.setStyleStrategy(static_cast<QFont::StyleStrategy>(f.styleStrategy()&(~QFont::StyleStrategy::NoFontMerging)));
-    f.setFixedPitch(true);
+    const QFont f=JKQTMathTextResolveFont(currentEv.getFont(parentMathText), painter.device());
     const qreal fascent=JKQTMathTextGetFontAscent(f, painter.device());
     const double linespacing=JKQTMathTextGetFontLineSpacing(f, painter.device())*lineSpacingFactor;
     const double fleading=JKQTMathTextGetFontLeading(f, painter.device());
@@ -208,16 +204,14 @@ JKQTMathTextVerbatimNode::LayoutInfo JKQTMathTextVerbatimNode::calcLayout(QPaint
 
 QString JKQTMathTextVerbatimNode::textTransform(const QString &text, const JKQTMathTextEnvironment &currentEv) const
 {
-    QFont f=currentEv.getFont(parentMathText);
-    f.setStyleStrategy(QFont::PreferDefault);
-    const QFontMetricsF fm(f);
+    const QFont font=currentEv.getFont(parentMathText);
 
     QString spRep=QChar(0xB7);
-    if (!fm.inFont(spRep[0])) {
+    if (!JKQTMathTextFontCovers(font, spRep)) {
         spRep=QChar(0x2423);
     }
     QString tabRep=QString(tabSize,QChar(0x2192));
-    if (!fm.inFont(tabRep[0])) {
+    if (!JKQTMathTextFontCovers(font, QString(QChar(0x2192)))) {
         spRep=QString(tabSize,QChar(0xAC));
     }
 

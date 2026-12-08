@@ -731,7 +731,7 @@ void ProjectViewModel::setSuRule(const QString& rule) {
         return;
     }
     edi::Project& project = *project_;
-    apply_setting(edi::Edit::assign(project.su_rule, rule.toStdString()));
+    apply_setting(edi::Edit::standard_uncertainty_rule(project, rule.toStdString()));
 }
 
 void ProjectViewModel::setReportExcluded(const QString& keys) {
@@ -8328,7 +8328,7 @@ QString ProjectViewModel::assign_parameter_free(edi::Parameter& parameter, bool 
             return pending;
         }
         if (parameter.free.get() == free) return {};
-        const EditOutcome result = applyRecordedEdit(edi::shared_group(*project_, parameter).size() > 1 ? edi::Edit::group_free(*project_, parameter, free) : edi::Edit::assign(parameter.free, free), false);
+        const EditOutcome result = applyRecordedEdit(edi::Edit::group_free(*project_, parameter, free), false);
         if (!retired_ && !result.applied) setLastError(result.message);
         return result.applied ? QString{} : result.message;
     }
@@ -8338,7 +8338,7 @@ QString ProjectViewModel::assign_parameter_free(edi::Parameter& parameter, bool 
     widget_input_executing_ = true;
     const QPointer<ProjectViewModel> self(this);
     const auto release = qScopeGuard([self] { if (self) self->widget_input_executing_ = false; });
-    input->outcome = applyRecordedEdit(edi::shared_group(*project_, parameter).size() > 1 ? edi::Edit::group_free(*project_, parameter, free) : edi::Edit::assign(parameter.free, free), false);
+    input->outcome = applyRecordedEdit(edi::Edit::group_free(*project_, parameter, free), false);
     return input->outcome.applied ? QString{} : input->outcome.message;
 }
 

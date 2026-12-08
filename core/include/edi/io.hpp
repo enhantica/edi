@@ -346,6 +346,17 @@ bool apply_relations(Project& project);
 // geometry, calls it.
 void complete_relations(Project& project);
 
+namespace detail {
+bool has_magnetic_moments(const Project& project);
+// An edit can repair an incomplete graph, but it cannot write a moment outside its range.
+void complete_edit_relations(Project& candidate);
+bool has_magnetic_mode_families(const Project& project);
+// The completed candidate must preserve the admitted mode bases it changes (ADR-0078).
+void check_mode_amplitude_edit(const Project& before, const Project& candidate);
+void check_structure_mode_edit(const Structure& before, const Structure& candidate);
+void check_mode_amplitude_save(const Project& project);
+}  // namespace detail
+
 // The one check of a project's whole constraint graph (every alias resolves, no parameter has two writers, no
 // cycle, every value holds): empty when it holds, else crysta's message. A user's edit and the magnetic Add are judged
 // by it alike. The project is not changed.

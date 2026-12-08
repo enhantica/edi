@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "engine_setup.hpp"
+#include "app_info.hpp"
 #include "session.hpp"
 #include <QThread>
 #include <QJSEngine>
@@ -9,6 +10,8 @@
 #include <QFile>
 #include <QFont>
 #include <QFontDatabase>
+#include <QFontMetricsF>
+#include <QRawFont>
 #include <QGuiApplication>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -409,46 +412,25 @@ Session* Session::create(QQmlEngine* engine, QJSEngine* script_engine) {
     return binding->session;
 }
 
+QFont bundled_text_font(QFont font) {
+    font.setStyleStrategy(static_cast<QFont::StyleStrategy>(font.styleStrategy() | QFont::NoFontMerging));
+    // With merging off, Qt uses its first resolved engine for every script of this font.
+    (void)QFontMetricsF(font).height();
+    return font;
+}
+
 void use_design_font() {
-    // The application's default font, set before any QML loads: the base's design font, PT Sans
-    // (Style/Fonts.qml `fontFamily`), from the module resources. Without it Qt falls back to its generic
-    // "Sans Serif", which macOS lacks: Qt warns while populating family aliases, and the Qt Quick Test
-    // tier fails on that warning. One text pipeline on every platform (ADR-0015 §10): Qt Quick draws text
-    // from distance fields of the glyph outlines, its default, stated here so that no platform or
-    // environment default decides it.
     QQuickWindow::setTextRenderType(QQuickWindow::QtTextRendering);
-    const int id = QFontDatabase::addApplicationFont(
-        QStringLiteral(":/qt/qml/EasyApplication/Gui/Resources/Fonts/PT_Sans/PTSans-Regular.ttf"));
-    const QStringList families = QFontDatabase::applicationFontFamilies(id);
-    if (families.isEmpty()) {
-        qWarning("edi_app: the design font PT Sans is missing from the module resources");
+    const QString family = registered_family("PT_Sans/EdiSans-Regular.ttf");
+    if (family.isEmpty()) {
+        qWarning("edi_app: the design font Edi Sans is missing from the module resources");
         return;
     }
-    // One hinting on every platform: none, so glyphs keep the shapes and advances the font designs; left
-    // to the platform, Linux takes fontconfig's slight hinting (ADR-0015 §10).
-    QFont font(families.constFirst());
+    registered_family("PT_Mono/EdiMono-Regular.ttf");
+    // Both text families carry the fallback glyphs in the bundled faces (ADR-0015 §10).
+    QFont font(family);
     font.setHintingPreference(QFont::PreferNoHinting);
-    QGuiApplication::setFont(font);
-    // PT Sans and PT Mono lack some characters the pages render: the Greek letters and the subscripts ₀ and
-    // ₅ to ₉. Each family's are drawn from its bundled Noto counterpart, so none comes from the platform and
-    // monospace text stays monospace (ADR-0015 §10): Noto Sans behind PT Sans, Noto Sans Mono behind PT
-    // Mono. A substitution heads the fonts Qt tries for a glyph its family lacks, for every text in that
-    // family, also those whose QML sets `font.family`. Noto Sans Mono also follows Noto Sans behind PT Sans for
-    // the few symbols only it has, such as ⊥ and the angle brackets of ⟨j0⟩ in the dictionary's names.
-    const std::pair<const char*, const char*> fallbacks[] = {
-        {"PT_Sans/PTSans-Regular.ttf", "Noto_Sans/NotoSans-Regular.ttf"},
-        {"PT_Sans/PTSans-Regular.ttf", "Noto_Sans_Mono/NotoSansMono-Regular.ttf"},
-        {"PT_Mono/PTMono-Regular.ttf", "Noto_Sans_Mono/NotoSansMono-Regular.ttf"}};
-    for (const auto& [family_file, fallback_file] : fallbacks) {
-        const QString family = registered_family(family_file);
-        const QString fallback = registered_family(fallback_file);
-        if (family.isEmpty() || fallback.isEmpty()) {
-            qWarning("edi_app: %s or its fallback %s is missing from the module resources", family_file,
-                     fallback_file);
-            continue;
-        }
-        QFont::insertSubstitution(family, fallback);
-    }
+    QGuiApplication::setFont(bundled_text_font(font));
 }
 
 QString fresh_settings_dir() { return fresh_config_dir(); }
@@ -534,3 +516,20 @@ void require_freetype_engine() {
 }
 
 }  // namespace edi_app
+
+QFont ApplicationInfo::bundledFont(const QString& family, int pixels, const QString& style, int weight) const {
+    QFont font = QGuiApplication::font();
+    if (!family.isEmpty()) font.setFamily(family);
+    font.setPixelSize(pixels);
+    font.setWeight(static_cast<QFont::Weight>(weight));
+    font.setStyleName(style);
+    return edi_app::bundled_text_font(font);
+}
+
+bool ApplicationInfo::hasUncoveredText(const QString& text, const QFont& font) const {
+    const auto face = QRawFont::fromFont(font);
+    for (const auto code : text.toUcs4()) {
+        if (!face.supportsCharacter(code)) return true;
+    }
+    return false;
+}

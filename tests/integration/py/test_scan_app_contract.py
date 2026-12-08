@@ -1154,20 +1154,10 @@ def test_sidebar_tabs_have_requested_names():
     )
 
 
-def fit_tooltip(qml):
-    control = item(qml, 'experiments.fit.${row.index}')
-    start = qml.index(control)
-    begin, end = min(
-        ((a, b) for a, b in spans(qml) if a < start and b > start + len(control)),
-        key=lambda pair: pair[1] - pair[0],
-    )
-    return block(qml[begin:end], 'EaElements.ToolTip {')
-
-
 def assert_explorer_outcomes(qml):
     control = item(qml, 'experiments.fit.${row.index}')
-    expressions = [property_value(control, prop) for prop in ('checked', 'color')]
-    expressions.append(property_value(fit_tooltip(qml), 'text'))
+    enabled = property_value(control, 'enabled')
+    expressions = [property_value(control, prop) for prop in ('checked', 'color', 'ToolTip.text')]
     context = outcome_functions(source('qml/Globals/FitOutcomes.qml'))
     context += (
         '\nconst FitOutcomes={word,icon,color,textColor,ring}; const keys='
@@ -1176,7 +1166,11 @@ def assert_explorer_outcomes(qml):
     )
     actual = evaluate(
         '[false,true].map(empty=>keys.map(fitOutcome=>{const row={fitOutcome};'
-        'const fileCell={empty};return [' + ','.join(expressions) + '];}))',
+        'const fileCell={empty};const enabled=('
+        + enabled
+        + ');return ['
+        + ','.join(expressions)
+        + '];}))',
         context,
     )
     for empty, rows in zip((False, True), actual, strict=True):
@@ -1210,7 +1204,8 @@ def test_explorer_fit_column_has_outcome_model_roles():
 def test_explorer_observer_rejects_untaken_mapping_branches(prop, fallback):
     qml = source('qml/Pages/Experiment/ExperimentsGroup.qml')
     assert_explorer_outcomes(qml)
-    control = fit_tooltip(qml) if prop == 'text' else item(qml, 'experiments.fit.${row.index}')
+    control = item(qml, 'experiments.fit.${row.index}')
+    prop = 'ToolTip.text' if prop == 'text' else prop
     expression = property_value(control, prop)
     changed = control.replace(expression, 'false ? (' + expression + ') : ' + fallback, 1)
     assert changed != control, 'Fit lists wiring: the escape alters the actual cell expression'

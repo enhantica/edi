@@ -8,7 +8,7 @@ from test_table_about_and_scan_views import ROOT, run_view_phase
 
 
 @pytest.fixture(scope='module')
-def toolbar_receipts():
+def toolbar_receipts(tmp_path_factory):
     override = os.environ.get('EDI_APP_TEST_RUNNER')
     candidates = (
         [Path(override)]
@@ -20,9 +20,14 @@ def toolbar_receipts():
         'Toolbar acceptance requires the current native application test host'
     )
     receipts = {}
+    logs = tmp_path_factory.mktemp('toolbar') if os.name == 'nt' else None
     for state in ('on', 'off'):
         phase = 'StructureScanViews::test_structure_toolbar_toggle_and_saved_state:' + state
-        result = run_view_phase(binary, 'tst_structure_scan_views.qml', phase)
+        # Allow for project loading, rendered toggles, and a fresh engine in each phase.
+        receipt = logs / f'{state}.txt' if logs is not None else None
+        result = run_view_phase(
+            binary, 'tst_structure_scan_views.qml', phase, timeout=60, receipt=receipt
+        )
         print(f'Toolbar phase {state}: status={result.returncode}', flush=True)
         print(result.stdout + result.stderr, flush=True)
         receipts[state] = result
