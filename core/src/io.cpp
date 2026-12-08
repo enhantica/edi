@@ -6189,6 +6189,9 @@ static Project load_project_folder(const std::string& directory, const WarningSi
         warn("crysta.domain.unfittable_free_ignored: " + note);
     }
     rename_for_saving(project, on_warning);
+    if (relations_hold) {
+        remember_saved_scan_names(project);
+    }
     return project;
 }
 
@@ -6686,7 +6689,8 @@ void clear_fit_result(Project& project) {
     }
 }
 
-void save_project(const Project& project, const std::string& directory) {
+static void save_project_impl(const Project& project, const std::string& directory,
+                              std::vector<std::string>* migrated_results) {
     // Edi's writer body is RETIRED — edi does not write, it asks crysta to: every structure, every
     // validation, the staging and the atomic publish are crysta's writer's own.
     // Review r63 F-b: refuse a datablock name carrying a reserved fit-identity delimiter BEFORE
@@ -6709,7 +6713,7 @@ void save_project(const Project& project, const std::string& directory) {
     }
     try {
         detail::check_mode_amplitude_save(project);
-        save_project_via_crysta(project, directory);
+        save_project_via_crysta(project, directory, nullptr, migrated_results);
     } catch (const IoError&) {  // a coded refusal (a ValidationError) keeps its codes
         throw;
     } catch (const std::exception& error) {
@@ -6717,16 +6721,27 @@ void save_project(const Project& project, const std::string& directory) {
     }
 }
 
+void save_project(const Project& project, const std::string& directory) {
+    save_project_impl(project, directory, nullptr);
+}
+
 void save_project_as(Project& project, const std::string& directory) {
+    std::vector<std::string> migrated_results;
+    save_project_as(project, directory, migrated_results);
+}
+
+void save_project_as(Project& project, const std::string& directory,
+                     std::vector<std::string>& migrated_results) {
     const std::string previous = project.metadata.last_modified;
     project.metadata.update_last_modified();
     try {
-        save_project(project, directory);
+        save_project_impl(project, directory, &migrated_results);
     } catch (...) {
         project.metadata.last_modified = previous;
         throw;
     }
     adopt_save_location(project, directory);
+    project.link()->saved_scan_names.reset();
 }
 
 

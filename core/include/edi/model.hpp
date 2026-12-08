@@ -45,6 +45,10 @@
 
 #include "edi/parameter_spec.hpp"
 
+namespace crysta {
+struct SavedScanNames;
+}
+
 namespace edi {
 
 struct ExperimentBase;
@@ -1474,6 +1478,7 @@ namespace detail {
 // outlives its project, or has left it, reads none (edi ADR-0024).
 struct ProjectLink {
     Project* project = nullptr;
+    std::shared_ptr<const crysta::SavedScanNames> saved_scan_names;
 };
 
 // The project being built on this thread, from its first base to its last member.
@@ -1487,13 +1492,19 @@ class ProjectAnchor {
 
    protected:
     ProjectAnchor() { open(); }
-    ProjectAnchor(const ProjectAnchor& /*other*/) { open(); }
+    ProjectAnchor(const ProjectAnchor& other) { open(); link_->saved_scan_names = other.link_->saved_scan_names; }
     // NOLINTNEXTLINE(performance-noexcept-move-constructor): a move opens a fresh record, which allocates
-    ProjectAnchor(ProjectAnchor&& /*other*/) { open(); }
+    ProjectAnchor(ProjectAnchor&& other) { open(); link_->saved_scan_names = std::move(other.link_->saved_scan_names); }
     // NOLINTNEXTLINE(bugprone-unhandled-self-assignment,cert-oop54-cpp) — keeps its own record
-    ProjectAnchor& operator=(const ProjectAnchor& /*other*/) noexcept { return *this; }  // cppcheck-suppress operatorEqVarError ; keeps its own holder and links
+    ProjectAnchor& operator=(const ProjectAnchor& other) noexcept {
+        link_->saved_scan_names = other.link_->saved_scan_names;
+        return *this;
+    }
     // cppcheck-suppress operatorEqVarError ; the assignment copies values and keeps this object's own holder and links
-    ProjectAnchor& operator=(ProjectAnchor&& /*other*/) noexcept { return *this; }
+    ProjectAnchor& operator=(ProjectAnchor&& other) noexcept {
+        if (this != &other) link_->saved_scan_names = std::move(other.link_->saved_scan_names);
+        return *this;
+    }
     ~ProjectAnchor();
 
    private:

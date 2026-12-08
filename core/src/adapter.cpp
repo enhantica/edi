@@ -6698,6 +6698,7 @@ void with_saved_project(const Project& model, const std::function<void(crysta::P
     cproject.path = model.path.empty() ? model.scan_data_root : model.path;
     // Scan data read in place (a temporary copy of a read-only project) are carried into the saved one.
     cproject.scan_data_root = model.scan_data_root;
+    cproject.set_saved_scan_names(model.link()->saved_scan_names);
     // A save that carries its files from another folder (a scratch save writing texts) carries no scan data.
     if (source != nullptr) {
         cproject.path = *source;
@@ -6872,11 +6873,20 @@ void refresh_agreement_records(Project& project) {
     });
 }
 
-void save_project_via_crysta(const Project& model, const std::string& directory, const std::string* source) {
+void remember_saved_scan_names(Project& model) {
+    if (crysta::has_legacy_saved_result_names(model.path)) {
+        with_saved_project(model, [&model](const crysta::Project& project) {
+            model.link()->saved_scan_names = crysta::load_saved_scan_names(project);
+        });
+    }
+}
+
+void save_project_via_crysta(const Project& model, const std::string& directory, const std::string* source,
+                             std::vector<std::string>* migrated_results) {
     // crysta::save_project does the write: staging, atomic publish and fail-closed validation are its own.
     with_saved_project(
         model,
-        [&directory](crysta::Project& project) {
+        [&directory, migrated_results](crysta::Project& project) {
             // A magnetic structure writes no `_space_group`: its magnetic space group stands in its place (edi
             // ADR-0078). Its symmetry was settled before, so only the written file changes.
             // Only a structure whose BNS number names its family drops the declaration: without one the declared
@@ -6897,7 +6907,11 @@ void save_project_via_crysta(const Project& model, const std::string& directory,
                 }
             }
             try {
-                crysta::save_project(project, directory);
+                if (migrated_results != nullptr) {
+                    crysta::save_project(project, directory, *migrated_results);
+                } else {
+                    crysta::save_project(project, directory);
+                }
             } catch (const std::exception& error) {
                 raise_coded(error);
                 throw;
@@ -12325,6 +12339,7 @@ SeriesBankRule::SeriesBankRule(const Project& project) {
     fill_crysta_sequential(self.sequential_fit, cproject.sequential_fit);
     cproject.path = project.path;
     cproject.scan_data_root = project.scan_data_root;
+    cproject.set_saved_scan_names(project.link()->saved_scan_names);
     rule_ = std::make_shared<const Rule>(Rule{crysta::SeriesRowRule(cproject)});
 }
 
@@ -12476,6 +12491,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         // under `path`, the scratch directory that receives what the fit writes.
         const std::filesystem::path data_root(scan_data_root.empty() ? working_root : scan_data_root);
         cproject.scan_data_root = scan_data_root;
+        cproject.set_saved_scan_names(link()->saved_scan_names);
         const std::filesystem::path csv_path = project_root / "analysis" / "results.csv";
         // The retained state is proven before anything is published: every state file the run reads, here and (for
         // a dry run that starts from the loaded project's results) there, is absent or a regular file.

@@ -4214,6 +4214,11 @@
       "not_storage": "the revocable record through which nested collections reach their project"
     },
     {
+      "member": "ProjectLink::saved_scan_names",
+      "type": "std::shared_ptr<const crysta::SavedScanNames>",
+      "not_storage": "the revocable record through which nested collections reach their project"
+    },
+    {
       "member": "ProjectAnchor::link_",
       "type": "std::shared_ptr<ProjectLink>",
       "not_storage": "a project's own link record, made on construction, cleared on destruction"

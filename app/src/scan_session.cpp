@@ -22,6 +22,7 @@
 #include <stdexcept>
 
 #include "background.hpp"
+#include "crysta/analysis.hpp"
 #include "crysta/project_output.hpp"
 #include "crysta/results_publication.hpp"
 #include "edi/io.hpp"
@@ -747,7 +748,14 @@ QString ScanSession::putFiles(const edi::Project& project, const Files& files, b
             if (const std::optional<std::string>& text = *slot(wanted, which)) {
                 const fs::path path = directory / (std::string(kResultFiles[which]) + ".edi-staged");
                 staged.push_back(which);
-                if (!crysta::output::write_temporary_file(path, *text)) {
+                const auto& saved = project.link()->saved_scan_names;
+                const bool point = which == 0;
+                const bool bank = which == 4;
+                const bool written = saved && (point || bank)
+                                         ? crysta::output::write_temporary_file(
+                                               path, crysta::canonical_saved_scan_csv(*saved, bank, *text))
+                                         : crysta::output::write_temporary_file(path, *text);
+                if (!written) {
                     throw std::runtime_error("cannot write " + path.string());
                 }
             }

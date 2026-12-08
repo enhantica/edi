@@ -218,6 +218,8 @@ void save_project(const Project& project, const std::string& directory);
 // is restored if the write fails, and the directory is remembered only after it succeeds. The app's
 // Save and Save as go through it.
 void save_project_as(Project& project, const std::string& directory);
+void save_project_as(Project& project, const std::string& directory,
+                     std::vector<std::string>& migrated_results);
 
 /// Make `directory` the project's place after a save there succeeded: its path, metadata path and scan data base move
 /// together, and a linked scan folder takes the declaration the save wrote for it, so the next calculation and save
@@ -276,7 +278,9 @@ bool adopt_saved_project(Project& project, const std::string& directory);
 // the adapter (the one crysta-touching TU); edi-only signature (ADR-0003). With `source`, the
 // project's files are carried from that folder instead of its own, and no scan data with them.
 void save_project_via_crysta(const Project& project, const std::string& directory,
-                             const std::string* source = nullptr);
+                             const std::string* source = nullptr,
+                             std::vector<std::string>* migrated_results = nullptr);
+void remember_saved_scan_names(Project& project);
 // The fit's agreement records (each bank's, its phases' and every bank's together) recomputed by crysta from the
 // project's values, with due background estimates deferred, as a save that adopted rounded values keeps them. A project
 // holding no fit result, or one crysta cannot calculate, is left as it is.

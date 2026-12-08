@@ -1480,6 +1480,7 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
     }
     QString included;
     bool includedAny = false;
+    std::vector<std::string> migratedResults;
     try {
         staged.root = QString::fromStdString(parent.isEmpty()?edi::fresh_archive_directory(purpose):
             edi::detail::fresh_archive_directory_at(purpose,parent.toStdString()));
@@ -1495,7 +1496,7 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
                     copiedScratch=QDir(staged.folder).filePath(relative);
             }
         }
-        edi::save_project_as(*copy, staged.folder.toStdString());
+        edi::save_project_as(*copy, staged.folder.toStdString(), migratedResults);
         if(!copiedScratch.isEmpty() && QFileInfo::exists(copiedScratch) && !QDir().rmdir(copiedScratch))
             throw edi::IoError("cannot remove the native save's copied empty staging directory");
         // Linked data the save includes goes into the staged copy only (edi ADR-0069).
@@ -1517,6 +1518,14 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
     // The carried files are the bytes the save planned (its receipt), checked in the staged copy before it is published.
     // What the save wrote itself (a linked scan copied into scans/<name>) is not a carried file.
     QStringList written;
+    if (!migratedResults.empty() && !sameInputs(operation)) {
+        edi::remove_archive_directory(staged.root.toStdString());
+        setLastError(tr("The project's scan results changed while saving: save again."));
+        return false;
+    }
+    for (const auto& file : migratedResults) {
+        written << QString::fromStdString(file);
+    }
     if (!included.isEmpty() && staged.project) written << QString::fromStdString(staged.project->sequential_fit.data_dir);
     if (const QString changed = project_->carriedBytesDiffer(operation.inputs, staged.folder, written);
         !changed.isEmpty()) {
