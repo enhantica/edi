@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #pragma once
 
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -21,6 +22,9 @@ namespace edi::detail {
 // Whether a lone token is crysta's unknown or inapplicable marker (`?`, `.`) and not a literal; throws
 // std::invalid_argument for text that is no token on its own.
 bool is_kept_marker(const std::string& lexeme);
+using FixedPeakProfile = std::map<std::string, double, std::less<>>;
+FixedPeakProfile parse_fixed_peak_profile(std::string_view token);
+std::string format_fixed_peak_profile(const FixedPeakProfile& profile);
 
 // The `_iso_` declarations a magnetic text holds, kept as crysta reads them (edi ADR-0078); throws
 // std::invalid_argument for a loop that mixes them with other names.

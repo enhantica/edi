@@ -870,7 +870,8 @@ const std::set<std::string>& known_covered_tags() {
         "_background_estimate.smoothness", "_background_estimate.tolerance", "_background_estimate.use_model",
         "_background_estimate.width",
         // _linked_structure
-        "_linked_structure.enabled", "_linked_structure.extinction", "_linked_structure.scale",
+        "_linked_structure.enabled", "_linked_structure.extinction", "_linked_structure.fixed_peak_profile",
+        "_linked_structure.scale",
         "_linked_structure.structure_id",
         // The derived Hill-Howard weight fraction crysta's writer adds: never read back.
         "_linked_structure.weight_fraction",
@@ -2263,6 +2264,16 @@ std::vector<std::shared_ptr<LinkedStructure>> read_linked_structures(const Block
                             "_linked_structure.enabled is '" + token + "', expected true or false");
             }
             link->enabled = token == "true";
+        }
+        const std::string profile_tag = "_linked_structure.fixed_peak_profile";
+        if (linked->column(profile_tag) >= 0) {
+            try {
+                link->fixed_peak_profile =
+                    detail::format_fixed_peak_profile(
+                        detail::parse_fixed_peak_profile(loop_cell(*linked, row, profile_tag, where)));
+            } catch (const std::invalid_argument& error) {
+                fail_schema(where, "invalid-fixed-peak-profile", error.what());
+            }
         }
         // A time-of-flight phase's Sabine extinction; `.` or `?` declares none.
         if (linked->column(spec::linked_structure_extinction.edi_names[0]) >= 0) {

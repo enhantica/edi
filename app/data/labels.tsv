@@ -41,8 +41,8 @@ assistant.question.sending	Sending…
 assistant.reportPageUnavailable	Report page unavailable		
 assistant.send	Send		arrow-up
 assistant.sessionAccountSwitch	Switch account		
-assistant.sessionAccountSwitch.cancel	Cancel		
-assistant.sessionAccountSwitch.switch	Switch account		
+assistant.sessionAccountSwitch.cancel	Cancel		ed:close
+assistant.sessionAccountSwitch.switch	Switch account		ed:account
 assistant.sessions	Sessions		history
 assistant.sessionsDialog	Assistant sessions		
 assistant.showActions	Show actions		eye
@@ -491,9 +491,11 @@ header.component	Component
 header.data_file	Data file		
 header.datablock	Datablock		
 header.dataset	Dataset		
+header.description	Description		
 header.experiment	Experiment		
 header.fit	Fit		
 header.formula	Formula		
+header.free	Free		
 header.group	Group		
 header.h_k_l	h k l		
 header.id	ID		
@@ -505,9 +507,11 @@ header.licence	Licence
 header.magnetic_cell	Magnetic cell		
 header.max	Max		
 header.min	Min		
+header.mode	Mode		
 header.name	Name		
 header.name_description	Name / description		
 header.net_moment	Net moment		
+header.parent	Parent		
 header.residual	Residual		
 header.role	Role		
 header.s_u	s.u.		
@@ -550,6 +554,15 @@ instrument.setup_wavelength	Wavelength		radiation
 instrument.setup_wavelength@doublet	Wavelength 1		radiation
 instrument.setup_wavelength_2	Wavelength 2		radiation
 instrument.setup_wavelength_2_to_1_ratio	Intensity ratio 2/1		radiation
+irrep	Order parameters		long-arrow-alt-right
+irrep.action	Action		
+irrep.dimension	Dimension		
+irrep.direction	Direction		
+irrep.direction_type	Direction type		
+irrep.id	Irrep		
+irrep.modes_number	Modes		
+irrep.presence	Presence		
+irrep.small_dimension	Small dimension		
 iso_deltamoment	Deltamoments		wave-square
 iso_deltamoment.id	ID		
 iso_deltamoment.label	Component		
@@ -587,6 +600,8 @@ iso_strainmode.value	Amplitude
 joint_fit	Joint-fit weights		link
 joint_fit.weight	Weight		
 kSearch.findK	Find k		search
+k_selection	k selection		long-arrow-alt-right
+k_selection.admits	Admits		
 likes.no	Not really		thumbs-down
 likes.unsure	Not sure		question
 likes.yes	Yes		thumbs-up
@@ -595,6 +610,7 @@ linkedStructure.estimate	Estimate		magic
 linkedStructure.phaseRatiosShared	Share phase ratios		
 linked_structure	Linked structures		link
 linked_structure.enabled	Enabled		
+linked_structure.extinction	Extinction		
 linked_structure.scale	Scale		weight
 linked_structure.structure_id	Structure		
 linked_structure.weight_fraction	Weight fraction		
@@ -893,6 +909,14 @@ space_group_symop_magn_centering.xyz	Operation
 space_group_symop_magn_operation	Magnetic operators		sync-alt
 space_group_symop_magn_operation.id	ID		
 space_group_symop_magn_operation.xyz	Operation		
+special_reflection	Special reflections		shapes
+special_reflection.broad_gauss_sigma_0	Δσ₀²		
+special_reflection.broad_lorentz_gamma_0	Δγ₀		
+special_reflection.calib_d_to_tof_offset	Δ TOF		
+special_reflection.index_h	h		
+special_reflection.index_k	k		
+special_reflection.index_l	l		
+special_reflection.structure_id	Structure		
 structure	Calculation		calculator
 structure.appearance.axes	Axes		
 structure.appearance.bonds	Bonds		
