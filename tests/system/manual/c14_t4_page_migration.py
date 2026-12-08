@@ -58,7 +58,8 @@ if replacement:
         getattr(peak, name, None) is None for name in ('broad_lorentz_x', 'broad_lorentz_y')
     ), 'The replacement page must not reconstruct the retired TCH BeBa combination'
     assert all(
-        getattr(peak, name, None) is not None for name in ('mixing_eta_0', 'mixing_eta_1')
+        getattr(project.experiment.peak_profile, name) is not None
+        for name in ('mixing_eta_0', 'mixing_eta_1')
     ), 'The replacement page must carry both declared Npr5 mixing slots'
 else:
     assert observed == PIN['tolerances'], (

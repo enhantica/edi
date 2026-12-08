@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.fixtures.loop_parameter_ids.reference_paths import reference_paths
+from tests.fixtures.loop_parameter_ids.reference_paths import joint_fit_path, reference_paths
 
 ROOT = Path(__file__).resolve().parents[3]
 JOINT_ROOT = ROOT / 'tests/fixtures/c09_t6_ncaf_5bank_absorption'
@@ -79,7 +79,7 @@ def _experiment(project: Path) -> Path:
 
 def _replace_once(path: Path, old: str, new: str) -> None:
     text = path.read_text(encoding='utf-8')
-    assert text.count(old) == 1
+    assert text.count(old) == 1, 'The fixture edit must reach one declared source line'
     path.write_text(text.replace(old, new), encoding='utf-8')
 
 
@@ -89,39 +89,6 @@ def _single_path(label: str) -> str:
     background = re.fullmatch(r'background\[(\d+)\]', label)
     assert background is not None, f'unmapped single-bank oracle label {label!r}'
     return f'experiment.background[{background.group(1)}].intensity'
-
-
-def _joint_path(label: str, reference) -> str:
-    bank_match = re.fullmatch(r'([^.]*)\.(.*)', label)
-    if bank_match is not None and bank_match.group(1) in BANKS:
-        bank, field = bank_match.groups()
-        aliases = {
-            'calib_d_to_tof_offset': 'instrument.calib_d_to_tof_offset',
-            'calib_d_to_tof_linear': 'instrument.calib_d_to_tof_linear',
-            'calib_d_to_tof_quadratic': 'instrument.calib_d_to_tof_quadratic',
-            'scale': f'linked_structures[{reference[bank]["structure"]}].scale',
-            'abscor1': 'absorption.abscor1',
-        }
-        background = re.fullmatch(r'background\[(\d+)\]', field)
-        if background is not None:
-            identity = reference[bank]['background'][int(background.group(1))]
-            field = f'background[{identity}].intensity'
-        elif field in aliases:
-            field = aliases[field]
-        elif not field.startswith((
-            'peak.',
-            'instrument.',
-            'linked_structure.',
-            'absorption.',
-        )):
-            field = f'peak.{field}'  # profile leaves live under the peak category
-        return f'experiments[{bank}].{field}'
-    if label == 'cell_length_a':
-        return 'structure.cell.length_a'
-    site, field = label.split('.', maxsplit=1)
-    allowed = {'fract_x', 'fract_y', 'fract_z', 'adp_iso', 'occupancy'}
-    assert field in allowed, f'unmapped joint oracle label {label!r}'
-    return f'structure.atom_sites[{site}].{field}'
 
 
 def _assert_cli_value(
@@ -157,7 +124,7 @@ def test_c09_t8_joint_one_call_fit_reuses_the_full_value_set(
     for key, value in golden.items():
         if key.startswith('param.') and key.endswith('.value'):
             label = key.removeprefix('param.').removesuffix('.value')
-            expected[_joint_path(label, reference)] = {
+            expected[joint_fit_path(label, reference)] = {
                 'value': float(value),
                 'esd': float(golden[f'param.{label}.esd']),
             }
@@ -310,13 +277,15 @@ def test_c09_t8_missing_tof_column_fails_during_the_one_load_mode(
 def test_c09_t8_unknown_dictionary_covered_tag_is_rejected(tmp_path: Path) -> None:
     import edi
 
-    project = _copy_project(tmp_path)
+    project = tmp_path / 'canonical'
+    edi.Project.load(_single_project()).save_as(project)
+    selector = '_peak_profile.function tof_jorgensen_von_dreele'
     _replace_once(
         _experiment(project),
-        '_peak_profile.function tof_jorgensen_von_dreele\n',
-        '_peak_profile.function tof_jorgensen_von_dreele\n_peak.not_a_real_tag 1\n',
+        f'{selector}\n',
+        f'{selector}\n_instrument_profile.not_a_real_tag 1\n',
     )
-    with pytest.raises(edi.IoError, match=r'(?i)(unknown|peak).*not_a_real_tag'):
+    with pytest.raises(edi.IoError, match=r'(?i)(unknown|instrument_profile).*not_a_real_tag'):
         edi.Project.load(project)
 
 

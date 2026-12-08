@@ -177,8 +177,11 @@ def test_e02_factories_reject_nested_model_typos() -> None:
         edi.StructureFactory.from_dict({
             'atom_sites': [{'id': 'Na1', 'type_symbol': 'Na', 'biso': 1.25}]
         })
-    with pytest.raises(KeyError, match=r'peak.*sigam2'):
-        edi.ExperimentFactory.from_dict({'peak': {'sigam2': {'value': 14.2}}})
+    with pytest.raises(KeyError, match=r'instrument_profile.*sigam2'):
+        edi.ExperimentFactory.from_dict({
+            'peak_profile': {'function': 'tof_jorgensen'},
+            'instrument_profile': {'sigam2': {'value': 14.2}},
+        })
     with pytest.raises(KeyError, match=r'parameter spec.*essd'):
         edi.ExperimentFactory.from_dict({
             'instrument': {'calib_d_to_tof_linear': {'value': 20123.4, 'essd': 0.2}}

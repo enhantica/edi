@@ -23,6 +23,44 @@ PAGES = {
 }
 
 
+def disabled_profile(kind, text):
+    lines = text.splitlines()
+    if kind == 'tof':
+        before = '_peak_profile.function tof_pseudo_voigt'
+        replacement = [
+            '_peak_profile.function tof_jorgensen',
+            '_instrument_profile.rise_alpha_0 0.1',
+            '_instrument_profile.rise_alpha_1 0.0',
+            '_instrument_profile.decay_beta_0 0.1',
+            '_instrument_profile.decay_beta_1 0.0',
+        ]
+        removed = ('_instrument_profile.broad_lorentz_',)
+        expected_removed = 3
+    elif kind == 'beba':
+        limit = '_instrument_profile.asym_bb_limit '
+        matches = [line for line in lines if line.startswith(limit)]
+        assert len(matches) == 1, 'The BB escape reaches the original cutoff cell'
+        before = matches[0]
+        replacement = [limit + '0.0']
+        removed = ()
+        expected_removed = 0
+    else:
+        before = '_peak_profile.function cwl_tch_pseudo_voigt_fcj'
+        replacement = ['_peak_profile.function cwl_tch_pseudo_voigt']
+        removed = ('_instrument_profile.asym_fcj_',)
+        expected_removed = 2
+    assert lines.count(before) == 1 and before not in replacement, (
+        'Each escape changes exactly one original function or cutoff declaration'
+    )
+    index = lines.index(before)
+    lines[index : index + 1] = replacement
+    kept = [line for line in lines if not line.startswith(removed)]
+    assert len(lines) - len(kept) == expected_removed, (
+        'The escape removes exactly the coefficients owned by the disabled profile'
+    )
+    return '\n'.join(kept) + '\n'
+
+
 def exercise(kind):
     page = ROOT / 'docs/dev/verification' / f'{PAGES[kind]}.py'
     assert page.is_file(), f' missing capability: executable page {PAGES[kind]}'
@@ -33,50 +71,7 @@ def exercise(kind):
 
         def factory(text, *, disabled=disabled, state=state):
             if disabled:
-                #  pages now load project-file text. Mutate only peak
-                # fields; retain the declared scattering source and other data.
-                lines = text.splitlines()
-                data = {
-                    'peak': {
-                        line.split(None, 1)[0].removeprefix('_peak.'): line.split(None, 1)[1]
-                        for line in lines
-                        if line.startswith('_peak.')
-                    }
-                }
-                if kind == 'tof':
-                    data['peak'] = {
-                        key: value
-                        for key, value in data['peak'].items()
-                        if not key.startswith('broad_lorentz_')
-                    }
-                    data['peak'].update(
-                        type='tof_jorgensen',
-                        size_gauss=0.0,
-                        strain_gauss=0.0,
-                        rise_alpha_0=0.1,
-                        rise_alpha_1=0.0,
-                        decay_beta_0=0.1,
-                        decay_beta_1=0.0,
-                    )
-                elif kind == 'beba':
-                    # The page now assigns mapped coefficients before its first
-                    # assertion. Keep that typed interface and disable the
-                    # correction at every reflection through its zero cutoff.
-                    data['peak'] = {**data['peak'], 'asym_bb_limit': 0.0}
-                else:
-                    data['peak'] = {
-                        key: value
-                        for key, value in data['peak'].items()
-                        if not key.startswith('asym_')
-                    }
-                    data['peak']['type'] = 'cwl_tch_pseudo_voigt'
-                text = (
-                    '\n'.join(
-                        [line for line in lines if not line.startswith('_peak.')]
-                        + [f'_peak.{key} {value}' for key, value in data['peak'].items()]
-                    )
-                    + '\n'
-                )
+                text = disabled_profile(kind, text)
                 state['changed'] = True
             return original_factory(text)
 

@@ -346,8 +346,13 @@ def test_fullprof_tof_size_direction_offsets_the_base_width(tmp_path):
     copyfile(source / 'fixed.dat', tmp_path / 'fixed.dat')
 
     project = edi.Project.load(tmp_path / 'fixed.pcr')
-    peak = project.experiments[0].instrument_profile
-    width, size = peak.broad_gauss_sigma_2, peak.size_gauss
+    experiment = project.experiments[0]
+    assert len(experiment.linked_structures) == 1, (
+        'The SEPD size direction addresses the sole linked phase'
+    )
+    phase = experiment.linked_structures[0].structure_id
+    width = experiment.instrument_profile.broad_gauss_sigma_2
+    size = experiment.microstructure[phase].size_gauss
     assert [width.value, size.value] == pytest.approx([8.5, 1.5]), (
         'The FullProf TOF size direction preserves the coupled base-width relation.'
     )
@@ -355,7 +360,11 @@ def test_fullprof_tof_size_direction_offsets_the_base_width(tmp_path):
         'The FullProf TOF size direction preserves the coupled base-width relation.'
     )
     driver = width if width.free else size
-    driver.value += 0.25
+    new_value = driver.value + 0.25
+    driver.value = new_value
+    assert driver.value == pytest.approx(new_value), (
+        'The perturbation reaches the imported free TOF direction before calculation.'
+    )
     project.calculate()
     assert width.value + size.value == pytest.approx(10), (
         'The FullProf TOF size direction preserves the coupled base-width relation.'

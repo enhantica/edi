@@ -9,7 +9,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -19,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from tests.fixtures.engine_fit_records.records import record as engine_record
-from tests.fixtures.loop_parameter_ids.reference_paths import reference_paths
+from tests.fixtures.loop_parameter_ids.reference_paths import joint_fit_path, reference_paths
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / 'tests/fixtures/c09_t6_ncaf_5bank_absorption'
@@ -42,22 +41,6 @@ BANK_COUNTS = {
     'wish_4_7': 38,
     'wish_5_6': 37,
 }
-PROFILE_FIELDS = (
-    'peak.rise_alpha_0',
-    'peak.rise_alpha_1',
-    'peak.decay_beta_0',
-    'peak.decay_beta_1',
-    'peak.broad_gauss_sigma_0',
-    'peak.broad_gauss_sigma_1',
-    'peak.broad_gauss_sigma_2',
-    'peak.size_gauss',
-    'peak.strain_gauss',
-    'peak.broad_lorentz_gamma_0',
-    'peak.broad_lorentz_gamma_1',
-    'peak.broad_lorentz_gamma_2',
-    'peak.size_lorentz',
-    'peak.strain_lorentz',
-)
 
 
 def _sha256(path: Path) -> str:
@@ -66,39 +49,6 @@ def _sha256(path: Path) -> str:
 
 def _oracle() -> dict[str, Any]:
     return json.loads(ORACLE.read_text(encoding='utf-8'))
-
-
-def _edi_path(label: str, reference) -> str:
-    bank_match = re.fullmatch(r'([^.]*)\.(.*)', label)
-    if bank_match is not None and bank_match.group(1) in BANKS:
-        bank, field = bank_match.groups()
-        aliases = {
-            'calib_d_to_tof_offset': 'instrument.calib_d_to_tof_offset',
-            'calib_d_to_tof_linear': 'instrument.calib_d_to_tof_linear',
-            'calib_d_to_tof_quadratic': 'instrument.calib_d_to_tof_quadratic',
-            'scale': f'linked_structures[{reference[bank]["structure"]}].scale',
-            'abscor1': 'absorption.abscor1',
-        }
-        background = re.fullmatch(r'background\[(\d+)\]', field)
-        if background is not None:
-            identity = reference[bank]['background'][int(background.group(1))]
-            field = f'background[{identity}].intensity'
-        elif field in aliases:
-            field = aliases[field]
-        elif not field.startswith((
-            'peak.',
-            'instrument.',
-            'linked_structure.',
-            'absorption.',
-        )):
-            field = f'peak.{field}'  # profile leaves live under the peak category
-        return f'experiments[{bank}].{field}'
-    if label == 'cell_length_a':
-        return 'structure.cell.length_a'
-    site, field = label.split('.', maxsplit=1)
-    allowed = {'fract_x', 'fract_y', 'fract_z', 'adp_iso', 'occupancy'}
-    assert field in allowed, f'unmapped crysta structural label in frozen oracle: {label!r}'
-    return f'structure.atom_sites[{site}].{field}'
 
 
 def _outcome(result: Any) -> dict[str, tuple[float, float]]:
@@ -164,7 +114,7 @@ def _frec_expected() -> dict[str, dict[str, float]]:
     for key, value in record.items():
         if key.startswith('param.') and key.endswith('.value'):
             label = key.removeprefix('param.').removesuffix('.value')
-            expected[_edi_path(label, reference)] = {
+            expected[joint_fit_path(label, reference)] = {
                 'value': float(value),
                 'esd': float(record[f'param.{label}.esd']),
             }

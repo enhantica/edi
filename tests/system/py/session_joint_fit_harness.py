@@ -17,7 +17,11 @@ from pathlib import Path
 import edi
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from tests.fixtures.loop_parameter_ids.reference_paths import reference_paths
+from tests.fixtures.loop_parameter_ids.reference_paths import (
+    TOF_INSTRUMENT_FIELDS,
+    TOF_PHASE_FIELDS,
+    reference_paths,
+)
 
 
 def _model_parameters(project: object, source: Path) -> dict[str, list[float]]:
@@ -35,23 +39,17 @@ def _model_parameters(project: object, source: Path) -> dict[str, list[float]]:
             record(f'structure.atom_sites[{site.id}].{field}', getattr(site, field))
     for experiment in project.experiments:
         prefix = f'experiments[{experiment.name}]'
-        for field in (
-            'rise_alpha_0',
-            'rise_alpha_1',
-            'decay_beta_0',
-            'decay_beta_1',
-            'broad_gauss_sigma_0',
-            'broad_gauss_sigma_1',
-            'broad_gauss_sigma_2',
-            'size_gauss',
-            'strain_gauss',
-            'broad_lorentz_gamma_0',
-            'broad_lorentz_gamma_1',
-            'broad_lorentz_gamma_2',
-            'size_lorentz',
-            'strain_lorentz',
-        ):
-            record(f'{prefix}.peak.{field}', getattr(experiment.instrument_profile, field))
+        for field in TOF_INSTRUMENT_FIELDS:
+            record(
+                f'{prefix}.instrument_profile.{field}',
+                getattr(experiment.instrument_profile, field),
+            )
+        for row in experiment.microstructure:
+            assert row.structure_id == reference[experiment.name]['structure'], (
+                'The WISH microstructure row belongs to the independently declared phase'
+            )
+            for field in TOF_PHASE_FIELDS.values():
+                record(f'{prefix}.microstructure[{row.structure_id}].{field}', getattr(row, field))
         for field in (
             'calib_d_to_tof_offset',
             'calib_d_to_tof_linear',
@@ -86,6 +84,10 @@ def main() -> int:
         })
 
     outcome = project.fit_joint(on_iteration=on_iteration)
+    model_parameters = _model_parameters(project, Path(sys.argv[1]))
+    assert outcome.values.keys() <= model_parameters.keys(), (
+        'The post-fit model table must include every live joint result key'
+    )
     payload = {
         'status': str(outcome.status).rsplit('.', maxsplit=1)[-1].lower(),
         'converged': bool(outcome.converged),
@@ -104,7 +106,7 @@ def main() -> int:
             for bank in outcome.banks
         ],
         'callback_history': history,
-        'model_parameters': _model_parameters(project, Path(sys.argv[1])),
+        'model_parameters': model_parameters,
     }
     json.dump(payload, sys.stdout)
     return 0
