@@ -60,6 +60,11 @@ is fitted.
    beam of a constant-wavelength powder pattern) is added as an ordinary excluded region, editable and removable in
    the Excluded regions group like any other; it stands in place of the experiment's earlier regions when the popup's box is checked.
 
+8. **Structure fills on macOS.** When the pattern pane attaches a structure curve, it selects Qt Quick Shapes'
+   geometry renderer for the Qt Graphs area paths in that chart. The curve renderer can leave narrow interiors
+   blank on Metal while the outline still draws. The same paired edges remain attached to the graph, so the axis
+   and slider rules above still apply.
+
 ## Consequences
 
 - Any reader of a project file sees an excluded region as having no calculated pattern, which is true.

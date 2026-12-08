@@ -10282,6 +10282,18 @@ void ApplicationInfo::patternStructureReady() const {
     const auto f = panelUsageEngine(this); const auto main = panelUsageContextRead(f, "mainView");
     panelUsageMemberCall(f, main, "insertSeries", {QJSValue(0), assistantContextField(f, "area", "outline")});
     projectInvoke(f, "mainView", "insertSeries", {QJSValue(0), panelUsageContextRead(f, "area")});
+#ifdef Q_OS_MACOS
+    // Qt Graphs uses CurveRenderer for areas. It drops the scan's narrow structure fills on Metal.
+    if (const auto* view = qobject_cast<QQuickItem*>(main.toQObject())) {
+        for (auto* renderer : view->childItems()) {
+            if (!renderer->inherits("AreaRenderer")) continue;
+            for (auto* shape : renderer->childItems()) {
+                if (shape->inherits("QQuickShape"))
+                    shape->setProperty("preferredRendererType", QStringLiteral("GeometryRenderer"));
+            }
+        }
+    }
+#endif
     const auto controller = panelUsageContextRead(f, "controller");
     const QJSValueList values{assistantContextField(f, "area", "index"), assistantContextField(f, "area", "upperSeries"), assistantContextField(f, "area", "lowerSeries"), assistantContextField(f, "area", "outline")};
     panelUsageMemberCall(f, controller, "setStructureSeries", values);
