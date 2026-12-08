@@ -6594,6 +6594,17 @@ void ProjectViewModel::syncDataset(int index) {
     }
     experiment_list_->datasetChanged(index);
     if (dataset_list_->count() > index) dataset_list_->datasetChanged(index);
+    // The experiment's fitted count follows its rows: once per turn of the event loop, as results come in batches.
+    if (!group_fit_refresh_pending_) {
+        group_fit_refresh_pending_ = true;
+        QMetaObject::invokeMethod(this, [this] {
+            group_fit_refresh_pending_ = false;
+            if (!retired_ && scan_ && scan_session_ != nullptr && group_list_->count() > 0 &&
+                group_list_->text(0, QStringLiteral("fittedCount")).toInt() !=
+                    scanFittedCount(static_cast<int>(scan_session_->datasets().files.size())))
+                syncExperimentGroups();
+        }, Qt::QueuedConnection);
+    }
     if (series()) {
         ++series_revision_;
         emit seriesChanged();
