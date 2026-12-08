@@ -1,0 +1,90 @@
+name: Replay magnetic workflow
+
+on:
+  push:
+    branches: [fix-kr-mag]
+    paths:
+      - .github/workflows/replay-magnetic-workflow.yml
+      - app/**
+      - core/**
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  magnetic:
+    name: Magnetic workflow · Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CRYSTA_SDK_ARCHIVES: ${{ github.workspace }}/crysta-sdk-archives
+      QT_QPA_PLATFORM: xcb
+      QT_XCB_GL_INTEGRATION: xcb_egl
+      LIBGL_ALWAYS_SOFTWARE: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup-pixi
+        with:
+          environments: app
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: '47953136648'
+          name: edi-crysta-sdk-linux-64
+          path: crysta-sdk-archives
+      - name: Trace the popup controls and graph geometry
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          def trace(file, edits):
+              path = Path('app/qml') / file
+              text = path.read_text()
+              for before, after in edits:
+                  if text.count(before) != 1:
+                      raise ValueError(f'{path}: trace location is ambiguous: {before}')
+                  text = text.replace(before, after)
+              path.write_text(text)
+
+          trace('Components/KVectorPopup.qml', [
+              ('id: indexedHover', 'id: indexedHover\n            onHoveredChanged: console.debug("Magnetic replay Indexed hover", indexedCell.objectName, hovered, indexedCell.width, indexedCell.height)'),
+              ('data: true\n            text: indexedCell', 'data: true\n            onOpened: console.debug("Magnetic replay Indexed opened", objectName, text.length)\n            text: indexedCell'),
+          ])
+          trace('Pages/Structure/MagneticSubgroupGraph.qml', [
+              ('const to = positionOf(j);', 'const to = positionOf(j);\n        if (shownNode >= 0) console.debug("Magnetic replay route", shownNode, from, to, nodeWidth, nodeHeight);'),
+              ('property AppDialog detailsDialogItem: null', 'onShownNodeChanged: console.debug("Magnetic replay lineage", shownNode, hovered, pinned)\n    property AppDialog detailsDialogItem: null'),
+          ])
+          trace('Pages/Structure/MagneticPopup.qml', [
+              ('const count = popup.selected.length;', 'const count = popup.selected.length;\n                    console.debug("Magnetic replay Add", count, popup.found?.graphId, popup.selected, popup.startMoments, popup.chosenOrderOnly, popup.primaryChoice);'),
+              ('popup.refusal = popup.project.lastError;', 'popup.refusal = popup.project.lastError;\n                        console.debug("Magnetic replay Add refused", popup.refusal);'),
+          ])
+          PY
+      - name: Build Qt Quick Test host
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: '4'
+          EDI_APP_TARGETS: edi_app_tests
+          EDI_WERROR: 'ON'
+        run: pixi run -e app --skip-deps app-build
+      - name: Install Xvfb when absent
+        run: |
+          if ! command -v xvfb-run >/dev/null || ! command -v xauth >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y xvfb xauth
+          fi
+      - name: Run the magnetic workflow cases without known-red masking
+        run: |
+          suite='tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application'
+          if xvfb-run -a pixi run -e app --skip-deps python -m pytest --noconftest \
+            -o addopts= -p no:tools.ci.known_reds -vv --tb=no \
+            "${suite}[find_k_table_analyse_add_stays_on_pattern]" \
+            "${suite}[half_graph]" "${suite}[third_graph]" "${suite}[start_mn3o4_has_no_note]"; then
+            exit 0
+          fi
+          xvfb-run -a pixi run -e app --skip-deps bash tools/ci/app-test.sh \
+            -input tests/unit/app -o -,txt \
+            MagneticOperatorWorkflow::test_find_k_table_analyse_add_stays_on_pattern \
+            MagneticOperatorWorkflow::test_half_graph \
+            MagneticOperatorWorkflow::test_third_graph \
+            MagneticOperatorWorkflow::test_start_mn3o4_has_no_note || true
+          exit 1
