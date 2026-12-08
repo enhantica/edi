@@ -70,6 +70,12 @@ function(edi_hdf5_targets)
     set(CMAKE_COMPILE_WARNING_AS_ERROR OFF)
     set(CMAKE_SKIP_INSTALL_RULES ON)
     FetchContent_MakeAvailable(edi_hdf5 edi_highfive)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        # No plugins, so HDF5's dl calls go to stubs that fail and a consumer of the static core needs no libdl.
+        target_compile_definitions(hdf5-static PRIVATE
+            dlopen=edi_hdf5_dlopen dlsym=edi_hdf5_dlsym dlclose=edi_hdf5_dlclose dlerror=edi_hdf5_dlerror)
+        target_sources(hdf5-static PRIVATE ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/hdf5_no_plugins.c)
+    endif()
     add_library(edi_hdf5 INTERFACE)
     target_link_libraries(edi_hdf5 INTERFACE hdf5-static)
     target_include_directories(edi_hdf5 SYSTEM INTERFACE ${edi_highfive_SOURCE_DIR}/include)
