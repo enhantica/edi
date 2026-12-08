@@ -142,7 +142,8 @@ The decisions it rests on, unchanged here:
   - **Text** is the text of the same categories.
   - **Tools** holds groups that act on the project but are not one of its categories: Experiment's Background
     estimation and k-vector search, Structure's Magnetic symmetry analysis (a button that opens the symmetry popup
-    for the current Crystal structure), and Report's Export.
+    for the current Crystal structure). Report's Export sits on Main, below Contents (the owner, 2026-12-08), and
+    Report's Tools tab shows the empty-tab note.
   - **Settings** holds only the page's own settings: on Structure, the view's Appearance and Polyhedra; on Project,
     Save data, kept in the app's settings for the project rather than in its `.edi` text.
   - A button that acts on one category stays beside that category's data, in its group (Estimate in Linked
