@@ -156,7 +156,7 @@ other lesson links to its App page in the docs.
 - Adding a tutorial is adding an entry to the manifest; a step's target must be an object name that exists in the app.
 - The player that plays the steps by emulated actions reads the same entries.
 
-## Amendment, 2026-12: the tag vocabulary and colours (E04-T80)
+## Amendment, 2026-12: the tag vocabulary and colours
 
 Tags are short and lower case (fitting, simulation, single, joint, sequential, independent, crystal, magnetic, atom,
 mode, total, AI); people's names keep capitals (Bragg, Rietveld, Le Bail, Pawley). `tags.json` lists its families in page
