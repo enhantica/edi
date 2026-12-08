@@ -1,0 +1,105 @@
+name: Native presentation Linux probe
+on:
+  push:
+    branches: [fix-kr-native-b]
+    paths: [.github/workflows/native-presentation-probe.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      OMP_NUM_THREADS: 2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-pixi
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47971552627
+          name: edi-crysta-sdk-linux-64
+          path: sdk-archive
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47971552627
+          name: edi-native-linux-64
+          path: native-archive
+      - name: Compare WISH input, calculation and presentation
+        shell: bash
+        run: |
+          mkdir -p sdk
+          tar -xf sdk-archive/*.tar.gz -C sdk
+          tar -xf native-archive/edi-native.tar build/ci/core/libedi_core.a
+          cat > "$RUNNER_TEMP/wish.cpp" <<'CPP'
+          #include <array>
+          #include <bit>
+          #include <cmath>
+          #include <cstdint>
+          #include <iostream>
+          #include <span>
+          #include <string_view>
+          #include "crysta/analysis.hpp"
+          #include "edi/io.hpp"
+          #include "edi/presentation.hpp"
+          
+          void compare(std::string_view field, std::span<const double> edi, std::span<const double> crysta) {
+              if (edi.size() != crysta.size()) {
+                  std::cout << "  " << field << ": sizes " << edi.size() << "/" << crysta.size() << '\n';
+                  return;
+              }
+              std::size_t changed = 0;
+              for (std::size_t i = 0; i < edi.size(); ++i) {
+                  if (std::bit_cast<std::uint64_t>(edi[i]) == std::bit_cast<std::uint64_t>(crysta[i]) ||
+                      (std::isnan(edi[i]) && std::isnan(crysta[i]))) continue;
+                  if (changed++ == 0) {
+                      std::cout << "  " << field << " first difference at " << i << ": " << std::hexfloat
+                                << edi[i] << " / " << crysta[i] << std::defaultfloat << '\n';
+                  }
+              }
+              std::cout << "  " << field << ": " << changed << " differences across " << edi.size() << " rows\n";
+          }
+          
+          int main(int argc, char** argv) {
+              if (argc != 2) return 2;
+              auto left = edi::load_project(argv[1]);
+              auto right = crysta::load_project(argv[1]);
+              left.refresh_calculated_pattern();
+              crysta::calculate_project(right);
+              for (std::size_t i = 0; i < left.experiments.size(); ++i) {
+                  const auto source = edi::capture_pattern(left, i);
+                  const auto shown = edi::present_pattern(source, {});
+                  const auto found = std::find_if(right.experiments.begin(), right.experiments.end(), [&](const auto& exp) {
+                      return exp.name == left.experiments[i]->name;
+                  });
+                  if (found == right.experiments.end()) return 3;
+                  const auto data = crysta::data_snapshot(*found);
+                  std::cout << left.experiments[i]->name << '\n';
+                  const auto span_of = [](const edi::PatternSource::Column& col) -> std::span<const double> {
+                      return col ? std::span<const double>(*col) : std::span<const double>{};
+                  };
+                  compare("x", span_of(source.x), data.axis.values());
+                  compare("meas", span_of(source.meas), data.intensity_meas.values());
+                  compare("su", span_of(source.su), data.intensity_meas_su.values());
+                  compare("calc", span_of(source.calc), data.intensity_calc.values());
+                  compare("bkg", span_of(source.bkg), data.intensity_bkg.values());
+                  compare("residual", span_of(source.resid), data.residual.values());
+                  for (const auto& series : shown.series) {
+                      if (series.kind == edi::SeriesKind::StructureCurve || series.kind == edi::SeriesKind::BraggTicks) continue;
+                      const auto& column = series.id == "meas" ? data.intensity_meas : series.id == "calc" ? data.intensity_calc :
+                                           series.id == "bkg" ? data.intensity_bkg : data.residual;
+                      std::vector<double> points, expected;
+                      for (std::size_t k = 0; k < series.rows.size(); ++k) {
+                          if (series.rows[k] == edi::kNoRow) continue;
+                          points.push_back(series.points[k].y);
+                          expected.push_back(column.values()[series.rows[k]]);
+                      }
+                      compare(series.id, points, expected);
+                  }
+              }
+          }
+          CPP
+          pixi run --skip-deps bash -c '"$CXX" -std=c++20 -O1 -Icore/include -Isdk/include "$RUNNER_TEMP/wish.cpp" build/ci/core/libedi_core.a sdk/lib/libcrysta_core.a -fopenmp -pthread -o "$RUNNER_TEMP/wish"'
+          pixi run --skip-deps "$RUNNER_TEMP/wish" docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project
