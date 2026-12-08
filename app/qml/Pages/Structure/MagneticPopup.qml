@@ -115,6 +115,7 @@ AppDialog {
     // The chosen k's place in the list (a preset, or presets.length for Other): the one owner of the choice, which the
     // box shows, the fields follow and every search reads.
     property int kIndex: 0
+    property var customKComponents: ["0", "0", "0"]
     property bool customKCommitted: false
     // The propagation vectors after the first, in toolbar order.
     property var extraArms: []
@@ -125,7 +126,7 @@ AppDialog {
     readonly property var members: [k].concat(extraArms)
     // The arms of the first vector's star, with the selected vector first.
     readonly property var starArms: project !== null && structureIndex >= 0 ? project.magneticArms(structureIndex, k) : []
-    readonly property string k: kIndex >= 0 && kIndex < presets.length ? presets[kIndex].k : [0, 1, 2].map(i => kFields.itemAt(i) ? (kFields.itemAt(i) as EaElements.TextField).text : "0").join(",")
+    readonly property string k: kIndex >= 0 && kIndex < presets.length ? presets[kIndex].k : customKComponents.join(",")
 
     function vectorLabel(arm, equivalentArms) {
         const key = vectorKey(arm);
@@ -205,9 +206,7 @@ AppDialog {
             return;
         }
         kIndex = presets.length;
-        const parts = text.split(",");
-        for (let i = 0; i < 3; ++i)
-            (kFields.itemAt(i) as EaElements.TextField).text = parts[i];
+        customKComponents = text.split(",");
         customKCommitted = true;
     }
     function vectorKey(text) {
@@ -311,6 +310,11 @@ AppDialog {
     function editCustomK() {
         customKCommitted = false;
         invalidateGraph();
+    }
+    function setCustomKComponent(index, text) {
+        const parts = customKComponents.slice();
+        parts[index] = text;
+        customKComponents = parts;
     }
     // The project's Crystal structures, in the project's order, for the structure box: the analysis runs on one.
     readonly property var crystals: {
@@ -637,7 +641,6 @@ AppDialog {
                         visible: popup.kIndex === popup.presets.length
                         spacing: AppSizes.toolbarSpacing
                         Repeater {
-                            id: kFields
                             model: 3
                             delegate: EaElements.TextField {
                                 required property int index
@@ -645,9 +648,13 @@ AppDialog {
                                 width: Math.round(EaStyle.Sizes.fontPixelSize * 4)
                                 height: AppSizes.toolbarControlSize
                                 placeholderText: ["k₁", "k₂", "k₃"][index]
-                                text: "0"
-                                onTextEdited: popup.editCustomK()
+                                text: popup.customKComponents[index]
+                                onTextEdited: {
+                                    popup.setCustomKComponent(index, text);
+                                    popup.editCustomK();
+                                }
                                 onAccepted: {
+                                    popup.setCustomKComponent(index, text);
                                     popup.customKCommitted = true;
                                     popup.cleanPrimaryDuplicate();
                                     popup.find();
