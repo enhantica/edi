@@ -1298,13 +1298,15 @@ TEST_CASE("Raw authored CoSiO uses its own general positions without a separate 
     const Scratch scratch;
     auto captured = read(fixtures / "symmetry_mode_fitting/cosio-isodistort-child.cif");
     const auto modes = captured.find("_iso_displacivemode_number");
-    REQUIRE_MESSAGE(modes != std::string::npos, "The published child separates its coordinates from the ISO loops");
+    REQUIRE_MESSAGE(modes != std::string::npos,
+                    "The published child separates its coordinates from the ISO loops");
     captured.erase(modes);
     const auto input = scratch.root / "authored.cif";
     std::ofstream(input) << captured;
     auto authored = edi::load_structure_file(input.string());
-    REQUIRE_MESSAGE(authored.magnetic->parent.empty(),
-                    "The atom-based raw structure has its own frame and no separate parent record");
+    REQUIRE_MESSAGE(
+        authored.magnetic->parent.empty(),
+        "The atom-based raw structure has its own frame and no separate parent record");
 
     auto project = measured_child(scratch);
     project.structures.clear();
@@ -1321,11 +1323,37 @@ TEST_CASE("Raw authored CoSiO uses its own general positions without a separate 
                       "The first decomposition about the authored structure starts at zero");
     }
     check_geometry(child, original);
-    auto& occupancy = amplitude(child, "occupancy.4");
-    occupancy.value = -0.02;
+    constexpr std::array<std::pair<const char*, double>, 3> signed_coefficients{{
+        {"displacive.1", -0.01},
+        {"occupancy.4", -0.02},
+        {"strain.1", 0.004},
+    }};
+    for (const auto& [id, value] : signed_coefficients) amplitude(child, id).value = value;
     project.calculate();
     const auto physical = geometry(child);
-    CHECK_MESSAGE(original != physical, "The selected occupancy amplitude can change its authored site");
+    CHECK_MESSAGE(original != physical, "Signed coefficients change the authored sites and cell");
+
+    auto response = [](edi::Project& probe, const char* id) {
+        constexpr double perturbation = 0.006;
+        auto& coefficient = amplitude(probe.structure(), id);
+        const double value = coefficient.value.get();
+        const auto origin = geometry(probe.structure());
+        coefficient.value = value + perturbation;
+        probe.calculate();
+        auto changed = geometry(probe.structure());
+        for (std::size_t i = 0; i < changed.size(); ++i) changed[i] -= origin[i];
+        coefficient.value = value;
+        probe.calculate();
+        return changed;
+    };
+    std::map<std::string, std::vector<double>> original_response;
+    for (const auto& [id, value] : signed_coefficients) {
+        const auto column = response(project, id);
+        CHECK_MESSAGE(
+            std::ranges::any_of(column, [](double delta) { return std::abs(delta) > 1e-5; }),
+            "Each chosen signed coefficient drives a measurable physical direction");
+        original_response.emplace(id, column);
+    }
     set_families(child, {});
     check_geometry(child, physical);
     const auto output = scratch.root / "authored-cleared";
@@ -1337,6 +1365,43 @@ TEST_CASE("Raw authored CoSiO uses its own general positions without a separate 
     for (const auto* family : families) select_family(saved, family, true);
     check_selection(saved, tokens);
     check_geometry(saved, at_reopen);
+    for (const auto& [id, value] : signed_coefficients) {
+        CAPTURE(std::string(id));
+        CHECK_MESSAGE(std::abs(amplitude(saved, id).value.get() - value) < print_half_step,
+                      "An unchanged authored reference restores its original signed coefficient");
+        const auto column = response(reopened, id);
+        const auto& expected = original_response.at(id);
+        REQUIRE_MESSAGE(column.size() == expected.size(),
+                        "The same coefficient has the same targets");
+        for (std::size_t i = 0; i < column.size(); ++i) {
+            CAPTURE(i);
+            CHECK_MESSAGE(
+                std::abs(column[i] - expected[i]) < print_half_step,
+                "A signed coefficient perturbation still follows the original authored direction");
+        }
+    }
+
+    auto changed = edi::load_project(output.string());
+    auto& rebased = changed.structure();
+    auto& replacement = rebased.atom_sites.front()->occupancy;
+    replacement.value = replacement.value.get() - 0.03;
+    const auto authored_edit = geometry(rebased);
+    CHECK_MESSAGE(authored_edit != at_reopen,
+                  "A separate atom-based edit changes the occupancy reference");
+    const auto changed_path = scratch.root / "authored-edited-while-cleared";
+    edi::save_project(changed, changed_path.string());
+    auto changed_reopen = edi::load_project(changed_path.string());
+    auto& edited = changed_reopen.structure();
+    check_selection(edited, {});
+    const auto edited_geometry = geometry(edited);
+    select_family(edited, "occupancy", true);
+    check_selection(edited, {"occ"});
+    check_geometry(edited, edited_geometry);
+    for (const auto& row : edited.mode_amplitudes) {
+        CHECK_MESSAGE(std::abs(row->value.value.get()) < 1e-10,
+                      "A changed occupancy reference starts in its new zero basis without stale "
+                      "coefficients");
+    }
 
     // A P1 parent cannot supply the spatial operations of the published Pnma child.
     auto incompatible = saved;
