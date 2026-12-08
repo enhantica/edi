@@ -167,12 +167,16 @@ void ParameterItem::refreshFileText() {
         const edi::FileText text = edi::file_text(*parameter_, su_rule_, exact_);
         const double number = parameter_->value.get();
         const std::optional<double> uncertainty = parameter_->uncertainty.get();
-        edit = QString::fromStdString(text.value);
+        const bool mode_amplitude = category_.startsWith(QLatin1String("iso_")) &&
+                                    category_.endsWith(QLatin1String("mode"));
+        // A mode editor starts at the stored coefficient, even when its file spelling rounds to fewer digits.
+        edit = mode_amplitude ? QString::number(number, 'g', std::numeric_limits<double>::max_digits10)
+                              : QString::fromStdString(text.value);
         if (uncertainty.has_value() && *uncertainty != 0.0 && std::isfinite(*uncertainty)) {
             const auto [shown, shown_su] = edi::table_value_su(number, text.value, text.su, true);
             value = QString::fromStdString(shown);
             su = QString::fromStdString(shown_su);
-        } else if (category_.startsWith(QLatin1String("iso_")) && category_.endsWith(QLatin1String("mode"))) {
+        } else if (mode_amplitude) {
             // A mode amplitude by its display format, five decimals, as the Structure page's modes table shows it: the
             // file's six significant digits of a small amplitude would not fit the Value column at the table's size.
             value = QString::fromStdString(edi::table_number(number, edi::display_text(uid_.toStdString(), number), true));
