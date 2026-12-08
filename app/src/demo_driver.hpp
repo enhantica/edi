@@ -241,6 +241,11 @@ class DemoDriver : public QObject {
     };
     void trace_watch();
     QJsonObject trace_state();
+    QQuickItem* trace_page_item(const QQuickItem* button) const;
+    QString trace_item_id(QQuickItem* item);
+    void trace_hierarchy(const QJsonObject& state);
+    void trace_content(const QJsonObject& state);
+    void trace_content_selection(const Pending& pending, const QJsonObject& state);
     QJsonObject trace_fit_frame() const;
     QJsonObject trace_series_views() const;
     void trace_wait_series_view(const QString& view, int waited_ms, const std::function<void()>& next);
@@ -268,6 +273,16 @@ class DemoDriver : public QObject {
     QList<QPointer<QQuickItem>> page_tabs_, view_tabs_, side_tabs_;
     QPointer<QQuickItem> home_content_;
     QJsonObject rendered_content_;
+    struct ContentVisit {
+        QPointer<QQuickItem> root;
+        int visit = 0;
+        QString id;
+        QString kind;
+    };
+    QHash<QString, ContentVisit> content_visits_;  // current native content for each area, on the GUI thread
+    QHash<QQuickItem*, QString> trace_items_;
+    int next_trace_item_ = 0;
+    int next_content_visit_ = 0;
     // The main and sidebar tab buttons under `root` (a page as it is built), each found once.
     void trace_collect_tabs(QQuickItem* root);
     bool tab_inventory_sent_ = false;

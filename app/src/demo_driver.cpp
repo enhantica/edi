@@ -3191,6 +3191,7 @@ QImage DemoDriver::grab() {
 
 namespace {
 ProjectViewModel* open_project(QQuickWindow& window);  // below
+QList<QQuickItem*> visual_items(QQuickItem* root);
 }  // namespace
 
 #if EDI_UI_INSTRUMENTATION
@@ -3198,7 +3199,158 @@ namespace {
 QString trace_tab_key(const QString& object_name) {
     return object_name.section(QLatin1Char('.'), -1).toLower();
 }
+
+QString trace_item_kind(const QQuickItem* item, const QStringList& kinds) {
+    for (const auto* meta = item->metaObject(); meta; meta = meta->superClass()) {
+        const QString name = QString::fromLatin1(meta->className()).section(QLatin1Char('_'), 0, 0);
+        if (kinds.contains(name)) return name;
+    }
+    return {};
+}
+
+QQuickItem* trace_content_root(QQuickItem* container, const QStringList& kinds) {
+    if (!isItemShown(container)) return nullptr;
+    if (!trace_item_kind(container, kinds).isEmpty()) return container;
+    for (QQuickItem* child : container->childItems()) {
+        if (auto* content = trace_content_root(child, kinds)) return content;
+    }
+    return nullptr;
+}
+
+const QStringList kMainContentKinds{QStringLiteral("DescriptionTab"), QStringLiteral("ReportPreview"),
+    QStringLiteral("StructureView"), QStringLiteral("PatternChart"), QStringLiteral("MeasCalcChart"),
+    QStringLiteral("CorrelationChart"), QStringLiteral("ScanViewChart"), QStringLiteral("EvolutionChart")};
+const QStringList kSidebarContentKinds{QStringLiteral("TextTab"), QStringLiteral("SideBarColumn"), QStringLiteral("TabNote")};
+const QStringList kViewKinds{QStringLiteral("PatternChart"), QStringLiteral("MeasCalcChart"),
+    QStringLiteral("SingleCrystalChart"), QStringLiteral("ScanViewChart"), QStringLiteral("CorrelationChart"),
+    QStringLiteral("EvolutionChart"), QStringLiteral("StructureView"), QStringLiteral("DataTable"),
+    QStringLiteral("ParametersGroup"), QStringLiteral("ExperimentsGroup"), QStringLiteral("MeasuredRangeGroup"),
+    QStringLiteral("ReportPreview"), QStringLiteral("ReportTable"), QStringLiteral("Assistant")};
 }  // namespace
+
+QQuickItem* DemoDriver::trace_page_item(const QQuickItem* button) const {
+    const auto* loader = button->property("page").value<QQuickItem*>();
+    return loader ? loader->property("item").value<QQuickItem*>() : home_content_.data();
+}
+
+QString DemoDriver::trace_item_id(QQuickItem* item) {
+    auto it = trace_items_.constFind(item);
+    if (it != trace_items_.constEnd()) return it.value();
+    const QString id = QStringLiteral("item-%1").arg(++next_trace_item_);
+    trace_items_.insert(item, id);
+    connect(item, &QObject::destroyed, this, [this, item] { trace_items_.remove(item); });
+    return id;
+}
+
+void DemoDriver::trace_hierarchy(const QJsonObject& state) {
+    QJsonArray objects;
+    for (QQuickItem* item : visual_items(window_.contentItem())) {
+        const QString kind = trace_item_kind(item, kViewKinds);
+        if (kind.isEmpty()) continue;
+        QString page_name;
+        QString tab_name;
+        for (const auto& button : page_tabs_) {
+            if (!button) continue;
+            auto* page = trace_page_item(button);
+            if (!page || !page->isAncestorOf(item)) continue;
+            page_name = button->objectName().mid(11);
+            const auto* view = page->property("pageViewItem").value<QQuickItem*>();
+            auto* swipe = view ? view->property("pagesView").value<QQuickItem*>() : nullptr;
+            if (swipe && swipe->isAncestorOf(item)) {
+                const auto keys = view->property("allKeys").toStringList();
+                for (int index = 0; index < keys.size(); ++index) {
+                    QQuickItem* tab = nullptr;
+                    if (QMetaObject::invokeMethod(swipe, "itemAt", Qt::DirectConnection,
+                                                  Q_RETURN_ARG(QQuickItem*, tab), Q_ARG(int, index)) &&
+                        tab && (tab == item || tab->isAncestorOf(item))) {
+                        tab_name = keys[index];
+                        break;
+                    }
+                }
+            }
+            break;
+        }
+        bool ancestors_shown = item->isVisible();
+        for (auto* ancestor = item; ancestor && ancestors_shown; ancestor = ancestor->parentItem()) {
+            const QVariant shown = ancestor->property("shown");
+            ancestors_shown = ancestor->opacity() > 0 && (!shown.isValid() || shown.toBool());
+        }
+        objects.append(QJsonObject{{"view", trace_item_id(item)}, {"type", kind}, {"initialized", true},
+                                  {"page", page_name}, {"tab", tab_name}, {"ancestors_shown", ancestors_shown}});
+    }
+    EDI_UI_TRACE("hierarchy", {{"active_page", state.value("page")}, {"active_tab", state.value("tab")},
+                               {"objects", objects}});
+}
+
+void DemoDriver::trace_content(const QJsonObject& state) {
+    QQuickItem* page = nullptr;
+    for (const auto& button : page_tabs_) {
+        if (button && button->objectName() == QStringLiteral("appBar.tab.") + state.value("page").toString()) {
+            page = trace_page_item(button);
+            break;
+        }
+    }
+    const auto update = [this](const QString& area, QQuickItem* root, const QString& kind) {
+        auto current = content_visits_.find(area);
+        if (current != content_visits_.end()) {
+            if (current->root && current->root == root) return;
+            EDI_UI_TRACE("content-hidden", {{"root", current->id}, {"visit", current->visit}});
+            content_visits_.erase(current);
+        }
+        if (!root) return;
+        const ContentVisit visit{root, ++next_content_visit_, trace_item_id(root), kind};
+        content_visits_.insert(area, visit);
+        EDI_UI_TRACE("content-shown", {{"root", visit.id}, {"visit", visit.visit}});
+    };
+    auto* main = trace_content_root(page ? page->property("displayedMainItem").value<QQuickItem*>() : nullptr,
+                                    kMainContentKinds);
+    auto* sidebar = trace_content_root(page ? page->property("displayedSidebarItem").value<QQuickItem*>() : nullptr,
+                                       kSidebarContentKinds);
+    update(QStringLiteral("main"), main, main ? trace_item_kind(main, kMainContentKinds) : QString());
+    update(QStringLiteral("sidebar"), sidebar, sidebar ? trace_item_kind(sidebar, kSidebarContentKinds) : QString());
+    const QStringList home_kind{QStringLiteral("HomePage")};
+    auto* home = state.value("page") == QLatin1String("home") ? page : nullptr;
+    while (home && trace_item_kind(home, home_kind).isEmpty()) home = home->parentItem();
+    update(QStringLiteral("page"), home, home ? trace_item_kind(home, home_kind) : QString());
+}
+
+void DemoDriver::trace_content_selection(const Pending& pending, const QJsonObject& state) {
+    QQuickItem* page = nullptr;
+    for (const auto& button : page_tabs_) {
+        if (button && button->objectName() == QStringLiteral("appBar.tab.") + state.value("page").toString()) {
+            page = trace_page_item(button);
+            break;
+        }
+    }
+    const auto record = [this, &pending, page](const QString& area, const QString& key,
+                                               const QList<QPointer<QQuickItem>>& tabs) {
+        const auto visit = content_visits_.constFind(area);
+        if (visit == content_visits_.constEnd() || !visit->root) return;
+        QQuickItem* button = nullptr;
+        for (const auto& tab : tabs) {
+            if (page && tab && page->isAncestorOf(tab) && tab->property("checked").toBool() &&
+                trace_tab_key(tab->objectName()) == key && isItemShown(tab)) {
+                button = tab;
+                break;
+            }
+        }
+        QJsonObject selected{{"request", pending.request}, {"area", area}, {"key", key}, {"root", visit->id},
+            {"visit", visit->visit}, {"kind", visit->kind}, {"tab_object", button ? button->objectName() : QString()},
+            {"tab_enabled", button ? button->isEnabled() : pending.page == QLatin1String("home")},
+            {"tab_visible", button ? isItemShown(button) : pending.page == QLatin1String("home")},
+            {"witness", "native-selected-content"}};
+        if (!visit->root->objectName().isEmpty()) selected.insert("object", visit->root->objectName());
+        EDI_UI_TRACE("content-selected", selected);
+    };
+    if (pending.page == QLatin1String("home")) {
+        record(QStringLiteral("page"), pending.page, {});
+        return;
+    }
+    if (!pending.page.isEmpty() || pending.object.startsWith(QLatin1String("mainArea.")))
+        record(QStringLiteral("main"), state.value("tab").toString(), view_tabs_);
+    if (!pending.page.isEmpty() || pending.object.startsWith(QLatin1String("sideBar.")))
+        record(QStringLiteral("sidebar"), state.value("sidebar_tab").toString(), side_tabs_);
+}
 
 void DemoDriver::trace_collect_tabs(QQuickItem* root) {
     std::function<void(QQuickItem*)> walk = [&](QQuickItem* item) {
@@ -3269,6 +3421,7 @@ void DemoDriver::trace_step_begin(const Step& step) {
         trace_scenario_ = only_.section(QLatin1Char('-'), 0, 1);
         trace_watch();  // the observers are in place before the first input
         EDI_UI_TRACE("begin", {{"scenario", trace_scenario_}});
+        if (trace_scenario_ == QLatin1String("e58-series")) trace_hierarchy(trace_state());
     }
     // A step that only waits (a fit's progress) issues its wait as its action.
     if (step.navigation == 0 && !step.actions.isEmpty() && step.actions.first().startsWith(QLatin1String("wait-"))) {
@@ -3628,8 +3781,7 @@ QJsonObject DemoDriver::trace_state() {
     for (const QPointer<QQuickItem>& tab : page_tabs_) {
         if (!tab) continue;
         const QString name = tab->objectName().mid(11);
-        const auto* loader = tab->property("page").value<QQuickItem*>();
-        auto* item = loader ? loader->property("item").value<QQuickItem*>() : home_content_.data();
+        auto* item = trace_page_item(tab);
         const QRectF visible = visibleSceneRect(item);
         const qreal area = visible.width() * visible.height();
         if (area > largest) {
@@ -3773,6 +3925,7 @@ void DemoDriver::trace_wait_series_view(const QString& view, int waited_ms, cons
 
 void DemoDriver::trace_frame() {
     QJsonObject state = trace_state();
+    if (trace_scenario_ == QLatin1String("e58-tabs")) trace_content(state);
     if (trace_scenario_ == QLatin1String("e58-series")) {
         if (!series_evolution_ || !series_report_) {
             for (const QPointer<QQuickItem>& tab : page_tabs_) {
@@ -3881,6 +4034,7 @@ void DemoDriver::trace_frame() {
             publication.insert(QStringLiteral("run"), fit_runs_);
         }
         EDI_UI_TRACE("state", reached_state);
+        if (trace_scenario_ == QLatin1String("e58-tabs")) trace_content_selection(pending, reached_state);
         {
             const std::lock_guard lock(trace_mutex_);
             published_transitions_.append(transition);
