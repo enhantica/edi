@@ -1138,9 +1138,12 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
                                                              &spec::atom_site_moment_spherical_polar,
                                                              &spec::atom_site_moment_spherical_azimuthal};
             const auto marker = [&](const std::string& tag) {
-                if (loop->column(tag) < 0) return false;
-                const std::string& cell = loop_cell(*loop, row, tag, where);
-                return cell == "." || cell == "?";
+                const int column = loop->column(tag);
+                return column >= 0 && loop->bare_markers.contains({
+                    static_cast<std::size_t>(&row - loop->rows.data()), static_cast<std::size_t>(column)});
+            };
+            const auto reports_su = [&](std::size_t k) {
+                return loop->column(reported_su[k]) >= 0 && !marker(reported_su[k]);
             };
             const bool spherical =
                 std::all_of(std::begin(specs), std::end(specs), [&](const ParameterSpec* s) { return marker(s->edi_names[0]); }) &&
@@ -1148,8 +1151,7 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
                             [&](const ParameterSpec* s) { return loop->column(s->edi_names[0]) >= 0 && !marker(s->edi_names[0]); });
             for (std::size_t k = 0; k < 3; ++k) {
                 const auto* tag = specs[k]->edi_names[0];
-                if ((spherical || loop->column(tag) < 0 || marker(tag)) &&
-                    !given(*loop, row, reported_su[k]).empty()) {
+                if ((spherical || loop->column(tag) < 0 || marker(tag)) && reports_su(k)) {
                     fail_schema(where + ": site '" + moment.id.value() + "' " + reported_su[k],
                                 "invalid-fixed-moment-uncertainty", "reported s.u. requires a crystal-axis component");
                 }
@@ -1170,9 +1172,9 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
                 std::string at = where;
                 at.append(": site '").append(moment.id.value()).append("' ").append(tag);
                 read_into(*components[k], parse_parameter(loop_cell(*loop, row, tag, where), at), at);
-                const std::string uncertainty = given(*loop, row, reported_su[k]);
-                if (!uncertainty.empty()) {
-                    const double su = parse_edi_double(uncertainty, where + ": " + reported_su[k]);
+                if (reports_su(k)) {
+                    const double su = parse_edi_double(loop_cell(*loop, row, reported_su[k], where),
+                                                       where + ": " + reported_su[k]);
                     if (su < 0.0 || components[k]->free.get()) {
                         fail_schema(at, "invalid-fixed-moment-uncertainty", "reported s.u. requires a fixed moment and a nonnegative value");
                     }
