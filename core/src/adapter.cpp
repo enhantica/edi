@@ -2983,6 +2983,8 @@ void set_structure_magnetic(Structure& s, bool magnetic) {
         trial.space_group.coord_system_code = found->coord_system_code;
     }
     trial.magnetic.modify([](MagneticDescription& description) { description = MagneticDescription{}; });
+    // A crystal has no magnetic modes, so the family goes with the moments; Undo brings both back.
+    std::erase(trial.mode_families, std::string("mag"));
     while (!trial.atom_site_moment.empty()) trial.atom_site_moment.erase_at(trial.atom_site_moment.size() - 1);
     while (!trial.magnetic_form_factors.empty()) trial.magnetic_form_factors.erase_at(trial.magnetic_form_factors.size() - 1);
     detail::check_structure_mode_edit(s, trial);
@@ -6145,7 +6147,9 @@ void fill_crysta_relations(const Project& model, crysta::Project& converted) {
     for (const auto& member : model.experiment_set_members) {
         converted.experiment_set_members.push_back({member->experiment_id.value(), member->set_id.value()});
     }
-    // ADR-0129: crysta saves each dataset in its experiment's file; a dataset of no experiment keeps a file of its own.
+    // ADR-0129: crysta saves each dataset in its experiment's file; a dataset of no experiment keeps a file of its own,
+    // never one an experiment of several datasets is saved in.
+    require_distinct_experiment_files(model);
     std::map<std::string, std::string> file_of;
     for (const auto& member : model.experiment_datasets) {
         file_of[KeyTraits<BraggPdExperiment>::canonical(member->dataset_id.value())] = member->experiment_id.value();

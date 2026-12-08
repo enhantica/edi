@@ -18,7 +18,7 @@ SideBarGroup {
     id: group
 
     property ProjectViewModel project: null
-    signal dataMenuRequested(ExperimentViewModel experiment, Item anchor, bool replacing)
+    signal dataMenuRequested(ExperimentViewModel experiment, Item anchor, bool replacing, bool adding)
     property bool pageShown: false
     readonly property bool listShown: pageShown && !collapsed && visible
     function reportListShown(): void {
@@ -356,7 +356,7 @@ SideBarGroup {
                         enabled: caretVisible && (!group.scan || loadData.enabled)
                         labelObjectName: fileCell.empty ? "" : `datasets.file.${row.index}`
                         toolTip: fileCell.empty ? qsTr("Load measured data into %1 from a file, a folder of a series or the web").arg(row.name) : row.file
-                        onClicked: anchor => group.dataMenuRequested(group.scan ? group.project.currentExperiment : row.experiment, anchor, !group.scan && !fileCell.empty)
+                        onClicked: anchor => group.dataMenuRequested(group.scan ? group.project.currentExperiment : row.experiment, anchor, !group.scan && !fileCell.empty, false)
                     }
                 }
                 // The experiment a scan starts from (replaces Use as template; the owner, 2026-11-16): a scan's
@@ -444,7 +444,8 @@ SideBarGroup {
                 text: resolvedIcon.text
             }
             ToolTip.text: qsTr("Load measured data into this experiment from a file, a folder of a series or the web")
-            onClicked: group.dataMenuRequested(group.project.currentExperiment, loadData, false)
+            // More datasets for the experiment (ADR-0129): a scan's files join its scan as before.
+            onClicked: group.dataMenuRequested(group.project.currentExperiment, loadData, false, !group.scan)
         }
     }
 }

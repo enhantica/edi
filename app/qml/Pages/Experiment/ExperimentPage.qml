@@ -78,7 +78,7 @@ WorkflowPage {
             }
             DatasetsGroup {
                 project: page.project
-                onDataMenuRequested: (experiment, anchor, replacing) => experimentsGroup.openDataMenu(experiment, anchor, replacing)
+                onDataMenuRequested: (experiment, anchor, replacing, adding) => experimentsGroup.openDataMenu(experiment, anchor, replacing, adding)
                 pageShown: page.basicShown
             }
             Repeater {

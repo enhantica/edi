@@ -40,8 +40,14 @@ Experiment sets (ADR-0087) tie parameters across experiments of a series point; 
 4. **Reading is edi's, writing is crysta's** (ADR-0083): edi's reader cuts an experiment file at each `data_` header and
    records which file each block came from; crysta's saver writes each experiment's blocks into its one file.
 5. **Renames and removals follow the datasets**: renaming a dataset keeps it in its experiment; an experiment whose
-   datasets are all removed is gone.
-6. **Python**: `project.experiments` lists the experiments. A one-dataset experiment is its block, as before; a group is an
+   datasets are all removed is gone, and one left with a single dataset becomes that dataset's own file again. Load
+   data's replacement stays in the experiment. A dataset of no experiment never takes the name of an experiment of
+   several: rename, load and save refuse it, as the two would share one file.
+6. **Every route takes whole experiments.** Load experiment reads every block of a file as one experiment named by the
+   file, Duplicate experiment copies every dataset of the selected one under new names, and Python's
+   `add_from_edi_path` does the same. The Datasets group's Load data adds the chosen files to the experiment as new
+   datasets; a dataset's own ▾ replaces its data.
+7. **Python**: `project.experiments` lists the experiments. A one-dataset experiment is its block, as before; a group is an
    `ExperimentGroup` with `name`, `datasets` (its blocks, in order) and the attributes of its first dataset.
    `project.experiments['<dataset>']` still finds a block by its dataset name.
 

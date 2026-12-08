@@ -1534,10 +1534,14 @@ bool ProjectViewModel::loadExperiments(const QList<QUrl>& files) {
     edi::Project& project = *project_;
     // The files are read and checked as a batch first: a refused file adds nothing, and the batch is one edit.
     QString error;
+    std::size_t added = 0;
     try {
         const auto show = [this](const std::string& note) { emit message(QString::fromStdString(note)); };
-        auto loaded = edi::load_experiment_edi_files(project, paths, show);
-        error = apply(edi::Edit::add_experiments(project, std::move(loaded)), true);
+        // A file of several datasets brings them all, as one experiment (ADR-0129).
+        std::vector<edi::ExperimentDataset> members;
+        auto loaded = edi::load_experiment_edi_files(project, paths, show, &members);
+        added = loaded.size();
+        error = apply(edi::Edit::add_experiments(project, std::move(loaded), std::move(members)), true);
     } catch (const std::exception& refusal) {
         error = QString::fromUtf8(refusal.what());
         setLastError(error);
@@ -1546,7 +1550,7 @@ bool ProjectViewModel::loadExperiments(const QList<QUrl>& files) {
         announceRefused(error);
         return false;
     }
-    noteAddedExperiments(project.experiments.size() - paths.size());
+    noteAddedExperiments(project.experiments.size() - added);
     setCurrentExperimentIndex(static_cast<int>(experiment_models_.size()) - 1);
     return true;
 }
@@ -1605,9 +1609,10 @@ bool ProjectViewModel::loadExperimentWithStructures(const QUrl& file, const QLis
         if (error.isEmpty()) {
             const std::vector<std::string> paths{file.toLocalFile().toStdString()};
             attempt.reading(file.toLocalFile());
-            auto loaded = edi::load_experiment_edi_files(project, paths, show);
+            std::vector<edi::ExperimentDataset> members;
+            auto loaded = edi::load_experiment_edi_files(project, paths, show, &members);
             attempt.read();
-            error = apply(edi::Edit::add_experiments(project, std::move(loaded)), true);
+            error = apply(edi::Edit::add_experiments(project, std::move(loaded), std::move(members)), true);
         }
     } catch (const std::exception& refusal) {
         error = QString::fromUtf8(refusal.what());
@@ -3216,15 +3221,34 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             return refuse(QString::fromUtf8(problem.what()));
         }
         plan.files = std::move(sources);
-        plan.publish = [this, self, refuse, count](const LoadPlan& done, const LoadNotes& notes) {
+        // Added to the chosen experiment, the files are datasets of it (ADR-0129); otherwise experiments of their own.
+        const QPointer<ExperimentViewModel> join = data_join_ == experiment ? experiment : nullptr;
+        data_join_.clear();
+        plan.publish = [this, self, refuse, count, join](const LoadPlan& done, const LoadNotes& notes) {
             edi::Project& live = *project_;
             std::vector<edi::BraggPdExperiment> prepared;
             for (const std::size_t at : done.produced)
                 if (at < done.next->experiments.size()) prepared.emplace_back(*done.next->experiments[at]);
             const std::size_t before = live.experiments.size();
+            std::vector<edi::ExperimentDataset> members;
+            if (const qsizetype target = join ? experiment_models_.indexOf(join.data()) : -1; target >= 0) {
+                const std::vector<edi::ExperimentGroup> groups = edi::experiment_groups(live);
+                const int group = edi::experiment_group_of(groups, static_cast<std::size_t>(target));
+                const std::string block = live.experiments[static_cast<std::size_t>(target)]->name.value();
+                const bool lone = group < 0 || groups[static_cast<std::size_t>(group)].datasets.size() < 2;
+                const std::string name = lone ? block : groups[static_cast<std::size_t>(group)].name;
+                const auto row = [&members, &name](const std::string& dataset) {
+                    edi::ExperimentDataset member;
+                    member.dataset_id = dataset;
+                    member.experiment_id = name;
+                    members.push_back(member);
+                };
+                if (lone) row(block);
+                for (const auto& dataset : prepared) row(dataset.name.value());
+            }
             QString error;
             try {
-                error = apply(edi::Edit::add_experiments(live, std::move(prepared)), true);
+                error = apply(edi::Edit::add_experiments(live, std::move(prepared), std::move(members)), true);
             } catch (const std::exception& problem) {
                 error = QString::fromUtf8(problem.what());
             }
@@ -3609,9 +3633,20 @@ bool ProjectViewModel::duplicateExperiment() {
         return false;
     }
     QString error;
+    std::size_t copied = 1;
     try {
-        const edi::BraggPdExperiment& source = *project.experiments[static_cast<std::size_t>(current_experiment_)];
-        error = apply(edi::Edit::create_experiment(project, edi::experiment_copy(project, source)), true);
+        // The whole experiment the dataset belongs to, every dataset of it (ADR-0129).
+        const std::vector<edi::ExperimentGroup> groups = edi::experiment_groups(project);
+        const int group = edi::experiment_group_of(groups, static_cast<std::size_t>(current_experiment_));
+        const std::vector<std::size_t> datasets =
+            group < 0 ? std::vector<std::size_t>{static_cast<std::size_t>(current_experiment_)}
+                      : groups[static_cast<std::size_t>(group)].datasets;
+        std::vector<edi::ExperimentDataset> members;
+        auto copies = edi::experiment_copies(project, datasets, members);
+        copied = copies.size();
+        error = datasets.size() == 1
+                    ? apply(edi::Edit::create_experiment(project, std::move(copies.front())), true)
+                    : apply(edi::Edit::add_experiments(project, std::move(copies), std::move(members)), true);
     } catch (const std::exception& refusal) {
         error = QString::fromUtf8(refusal.what());
         setLastError(error);
@@ -3621,8 +3656,8 @@ bool ProjectViewModel::duplicateExperiment() {
         return false;
     }
     syncLoadState();
-    noteAddedExperiments(project.experiments.size() - 1);
-    setCurrentExperimentIndex(static_cast<int>(experiment_models_.size()) - 1);
+    noteAddedExperiments(project.experiments.size() - copied);
+    setCurrentExperimentIndex(static_cast<int>(experiment_models_.size()) - static_cast<int>(copied));
     return true;
 }
 
@@ -4042,7 +4077,8 @@ bool ProjectViewModel::loadDataInto(ExperimentViewModel* experiment, const QUrl&
     // assistant's pre-armed input is loaded in this call, for a scan as for any other experiment.
     const bool scan = project_->sequential_fit.declared();
     if (widget_file_input_) return scan ? loadDatasetsNow(experiment, {file}, false, true, {}) : loadDataNow(index, file);
-    if (scan) return loadDatasets(experiment, {file}, false, true);
+    // One file added to the experiment, as a dataset of its own (ADR-0129).
+    if (scan || (data_join_ != nullptr && data_join_ == experiment)) return loadDatasets(experiment, {file}, false, true);
     return loadData(index, file);
 }
 

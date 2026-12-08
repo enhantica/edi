@@ -1781,6 +1781,18 @@ static void def_collection_views(nb::module_& m) {
     experiments_view.def(
         "add_from_edi_path",
         [](ExperimentsView& self, const std::filesystem::path& edi_path) {
+            // A file of several datasets adds them all, as one experiment named by the file (ADR-0129).
+            std::vector<edi::ExperimentDataset> members;
+            auto several = edi::load_experiment_edi_files(*self.owner, {edi_path.string()}, {}, &members);
+            if (several.size() > 1) {
+                for (edi::BraggPdExperiment& dataset : several) {
+                    auto item = std::make_shared<edi::BraggPdExperiment>(std::move(dataset));
+                    const std::string key = self.key_of(*item);
+                    self.set_item(key, std::move(item));
+                }
+                for (const edi::ExperimentDataset& member : members) self.owner->experiment_datasets.push_back(member);
+                return;
+            }
             nb::object built = nb::module_::import_("edi").attr("ExperimentFactory").attr(
                 "from_cif_path")(edi_path);
             auto item = nb::cast<std::shared_ptr<edi::BraggPdExperiment>>(built);

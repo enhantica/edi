@@ -4151,8 +4151,15 @@ BraggPdExperiment load_experiment_file(const std::string& path, const WarningSin
     return reading_file(path, [&] { return load_experiment_file_unrecorded(path, on_warning); });
 }
 
+static BraggPdExperiment load_experiment_text(const std::string& path, const std::string& text,
+                                              const WarningSink& on_warning);
+
 static BraggPdExperiment load_experiment_file_unrecorded(const std::string& path, const WarningSink& on_warning) {
-    const std::string text = read_file(path);
+    return load_experiment_text(path, read_file(path), on_warning);
+}
+
+static BraggPdExperiment load_experiment_text(const std::string& path, const std::string& text,
+                                              const WarningSink& on_warning) {
     const Block block = edi_text_block(text, path, true, on_warning);
     require_edi_schema(block, path);
     // An edi file must say what it is: all four type axes, read from the block itself, because the
@@ -4216,23 +4223,50 @@ static void settle_extracted_intensities(const Project& project, ExperimentBase&
 
 std::vector<BraggPdExperiment> load_experiment_edi_files(const Project& project,
                                                          const std::vector<std::string>& paths,
-                                                         const WarningSink& on_warning) {
+                                                         const WarningSink& on_warning,
+                                                         std::vector<ExperimentDataset>* members) {
     std::vector<BraggPdExperiment> loaded;
     std::set<std::string> names;
     for (const auto& item : project.experiments) {
         names.insert(KeyTraits<BraggPdExperiment>::canonical(item->name));
     }
-    for (const std::string& path : paths) {
-        BraggPdExperiment experiment = load_experiment_file(path, on_warning);
-        link_savable_names(experiment);
-        require_held_links(project, experiment, path + ": ");
-        settle_extracted_intensities(project, experiment, path + ": ", on_warning);
-        if (!names.insert(KeyTraits<BraggPdExperiment>::canonical(experiment.name)).second) {
-            throw IoError(path + ": an experiment named '" +
-                          detail::printable_id(experiment.name) + "' is already " +
-                          (holds_experiment(project, experiment.name) ? "in the project" : "in this load"));
+    for (const auto& member : project.experiment_datasets) {
+        names.insert(KeyTraits<BraggPdExperiment>::canonical(member->experiment_id.value()));
+    }
+    const auto taken = [&](const std::string& path, const std::string& name) {
+        if (!names.insert(KeyTraits<BraggPdExperiment>::canonical(name)).second) {
+            const bool held = holds_experiment(project, name) ||
+                              std::ranges::any_of(project.experiment_datasets, [&name](const auto& member) {
+                                  return KeyTraits<BraggPdExperiment>::canonical(member->experiment_id.value()) ==
+                                         KeyTraits<BraggPdExperiment>::canonical(name);
+                              });
+            throw IoError(path + ": an experiment named '" + detail::printable_id(name) + "' is already " +
+                          (held ? "in the project" : "in this load"));
         }
-        loaded.push_back(std::move(experiment));
+    };
+    for (const std::string& path : paths) {
+        const std::vector<std::string> texts =
+            reading_file(path, [&] { return data_block_texts(read_file(path)); });
+        if (texts.size() > 1 && members == nullptr) {
+            throw IoError(path + ": an experiment of several datasets cannot be added here");
+        }
+        const std::string group = std::filesystem::path(path).stem().string();
+        if (texts.size() > 1) taken(path, group);
+        for (const std::string& text : texts) {
+            BraggPdExperiment experiment =
+                reading_file(path, [&] { return load_experiment_text(path, text, on_warning); });
+            link_savable_names(experiment);
+            require_held_links(project, experiment, path + ": ");
+            settle_extracted_intensities(project, experiment, path + ": ", on_warning);
+            taken(path, experiment.name);
+            if (texts.size() > 1) {
+                ExperimentDataset member;
+                member.dataset_id = experiment.name.value();
+                member.experiment_id = group;
+                members->push_back(member);
+            }
+            loaded.push_back(std::move(experiment));
+        }
     }
     return loaded;
 }
@@ -4362,6 +4396,13 @@ void add_loaded_experiment(Project& project, BraggPdExperiment experiment) {
         throw IoError("an experiment named '" + detail::printable_id(experiment.name) +
                       "' is already in the project");
     }
+    for (const auto& member : project.experiment_datasets) {
+        if (KeyTraits<BraggPdExperiment>::canonical(member->experiment_id.value()) ==
+            KeyTraits<BraggPdExperiment>::canonical(experiment.name)) {
+            throw IoError("an experiment named '" + detail::printable_id(experiment.name) +
+                          "' is already in the project");
+        }
+    }
     require_held_links(project, experiment);
     project.experiments.push_back(std::move(experiment));
 }
@@ -4377,13 +4418,90 @@ std::vector<ExperimentGroup> experiment_groups(const Project& project) {
     for (const auto& experiment : project.experiments) {
         const auto found = owner.find(KeyTraits<BraggPdExperiment>::canonical(experiment->name));
         const std::string name = found == owner.end() ? experiment->name.value() : found->second;
-        const auto [place, fresh] = at.try_emplace(name, groups.size());
+        // A lone block never joins an experiment of the same name: it keeps an entry of its own.
+        const std::string key = (found == owner.end() ? "block:" : "experiment:") +
+                                KeyTraits<BraggPdExperiment>::canonical(name);
+        const auto [place, fresh] = at.try_emplace(key, groups.size());
         if (fresh) {
             groups.push_back({name, {}});
         }
         groups[place->second].datasets.push_back(index++);
     }
     return groups;
+}
+
+std::string experiment_file(const Project& project, const std::string& block) {
+    const std::string key = KeyTraits<BraggPdExperiment>::canonical(block);
+    for (const auto& member : project.experiment_datasets) {
+        if (KeyTraits<BraggPdExperiment>::canonical(member->dataset_id.value()) == key) {
+            return fs::path(entity_path("", "experiment", member->experiment_id.value())).generic_string();
+        }
+    }
+    return fs::path(entity_path("", "experiment", block)).generic_string();
+}
+
+std::string block_section(const std::string& text, const std::string& block) {
+    const auto lower = [](std::string value) {
+        std::ranges::transform(value, value.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return value;
+    };
+    const std::string wanted = "data_" + lower(block);
+    std::size_t start = std::string::npos;
+    std::size_t end = text.size();
+    for (std::size_t at = 0; at < text.size();) {
+        std::size_t next = text.find('\n', at);
+        if (next == std::string::npos) next = text.size();
+        const std::string line = lower(text.substr(at, next - at));
+        const std::size_t first = line.find_first_not_of(" \t");
+        if (first != std::string::npos && line.compare(first, 5, "data_") == 0) {
+            const std::size_t last = line.find_last_not_of(" \t\r");
+            if (start == std::string::npos && line.substr(first, last + 1 - first) == wanted) {
+                start = at;
+            } else if (start != std::string::npos) {
+                end = at;
+                break;
+            }
+        }
+        at = next + 1;
+    }
+    return start == std::string::npos ? text : text.substr(start, end - start);
+}
+
+void settle_experiment_datasets(Project& project) {
+    std::set<std::string> blocks;
+    for (const auto& experiment : project.experiments) {
+        blocks.insert(KeyTraits<BraggPdExperiment>::canonical(experiment->name));
+    }
+    std::map<std::string, int> members;
+    std::vector<ItemVec<ExperimentDataset>::Ptr> kept;
+    for (const auto& member : project.experiment_datasets) {
+        if (blocks.contains(KeyTraits<BraggPdExperiment>::canonical(member->dataset_id.value()))) {
+            kept.push_back(member);
+            ++members[KeyTraits<BraggPdExperiment>::canonical(member->experiment_id.value())];
+        }
+    }
+    std::erase_if(kept, [&members](const auto& member) {
+        return members[KeyTraits<BraggPdExperiment>::canonical(member->experiment_id.value())] < 2;
+    });
+    if (kept.size() != project.experiment_datasets.size()) {
+        project.experiment_datasets.assign(kept);
+    }
+}
+
+void require_distinct_experiment_files(const Project& project) {
+    std::set<std::string> grouped;
+    std::set<std::string> experiments;
+    for (const auto& member : project.experiment_datasets) {
+        grouped.insert(KeyTraits<BraggPdExperiment>::canonical(member->dataset_id.value()));
+        experiments.insert(KeyTraits<BraggPdExperiment>::canonical(member->experiment_id.value()));
+    }
+    for (const auto& experiment : project.experiments) {
+        const std::string key = KeyTraits<BraggPdExperiment>::canonical(experiment->name);
+        if (!grouped.contains(key) && experiments.contains(key)) {
+            throw IoError("the dataset '" + detail::printable_id(experiment->name) +
+                          "' has the name of an experiment of several datasets: rename one of them");
+        }
+    }
 }
 
 int experiment_group_of(const std::vector<ExperimentGroup>& groups, std::size_t dataset) {
@@ -4430,6 +4548,15 @@ void rename_experiment(Project& project, ExperimentBase& experiment, const std::
     for (const auto& item : project.experiments) {
         if (static_cast<const ExperimentBase*>(item.get()) != &experiment &&
             KeyTraits<BraggPdExperiment>::canonical(item->name) == wanted) {
+            throw IoError("an experiment named '" + detail::printable_id(name) +
+                          "' is already in the project");
+        }
+    }
+    // Nor an experiment of several datasets' name, which a lone dataset would share a file with (ADR-0129).
+    for (const auto& member : project.experiment_datasets) {
+        if (KeyTraits<BraggPdExperiment>::canonical(member->experiment_id.value()) == wanted &&
+            KeyTraits<BraggPdExperiment>::canonical(member->dataset_id.value()) !=
+                KeyTraits<BraggPdExperiment>::canonical(experiment.name)) {
             throw IoError("an experiment named '" + detail::printable_id(name) +
                           "' is already in the project");
         }
@@ -4516,6 +4643,41 @@ BraggPdExperiment experiment_copy(const Project& project, const BraggPdExperimen
     copy.fit_prof_wr_factor.reset();
     copy.fit_chi_square.reset();
     return copy;
+}
+
+std::vector<BraggPdExperiment> experiment_copies(const Project& project, const std::vector<std::size_t>& datasets,
+                                                 std::vector<ExperimentDataset>& members) {
+    std::vector<std::string> names;
+    for (const auto& held : project.experiments) {
+        names.push_back(KeyTraits<BraggPdExperiment>::canonical(held->name));
+    }
+    for (const auto& member : project.experiment_datasets) {
+        names.push_back(KeyTraits<BraggPdExperiment>::canonical(member->experiment_id.value()));
+    }
+    std::vector<BraggPdExperiment> copies;
+    for (const std::size_t index : datasets) {
+        if (index >= project.experiments.size()) throw std::out_of_range("the project has no experiment " + std::to_string(index));
+        BraggPdExperiment copy(*project.experiments[index]);
+        copy.name = copy_name(KeyTraits<BraggPdExperiment>::canonical(copy.name), lower_names(names));
+        names.push_back(KeyTraits<BraggPdExperiment>::canonical(copy.name));
+        copy.fit_n_data_points.reset();
+        copy.fit_prof_wr_factor.reset();
+        copy.fit_chi_square.reset();
+        copies.push_back(std::move(copy));
+    }
+    if (datasets.size() > 1) {
+        const std::vector<ExperimentGroup> groups = experiment_groups(project);
+        const int group = experiment_group_of(groups, datasets.front());
+        const std::string from = group < 0 ? copies.front().name.value() : groups[static_cast<std::size_t>(group)].name;
+        const std::string name = copy_name(KeyTraits<BraggPdExperiment>::canonical(from), lower_names(names));
+        for (const auto& copy : copies) {
+            ExperimentDataset member;
+            member.dataset_id = copy.name.value();
+            member.experiment_id = name;
+            members.push_back(member);
+        }
+    }
+    return copies;
 }
 
 Structure structure_copy(const Project& project, const Structure& structure) {
@@ -4761,6 +4923,8 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             project.experiments.push_back(std::move(experiment));
         }
     }
+    // A one-block file whose block is named as a file of several blocks would merge with it (ADR-0129).
+    require_distinct_experiment_files(project);
     source.clear();
 
     // ADR-0036 §7: reports/report.edi, the report's settings and its saved-report rows, each checked by crysta's rules:
@@ -6795,9 +6959,10 @@ std::vector<std::string> saved_file_order(const Project& project) {
     for (const auto& structure : project.structures) {
         files.push_back(fs::path(entity_path("", "structure", structure->name)).generic_string());
     }
+    // ADR-0129: an experiment of several datasets is one file.
     for (const auto& experiment : project.experiments) {
-        files.push_back(
-            fs::path(entity_path("", "experiment", experiment->name)).generic_string());
+        std::string file = experiment_file(project, experiment->name);
+        if (std::ranges::find(files, file) == files.end()) files.push_back(std::move(file));
     }
     files.emplace_back("analysis/analysis.edi");
     // The report's own settings and saved-report rows (ADR-0036 §7), when the project states any.
@@ -6859,7 +7024,7 @@ std::string block_edi_text(const Project& project, BlockKind kind, const std::st
     switch (kind) {
         case BlockKind::PROJECT: return save.text("project.edi");
         case BlockKind::STRUCTURE: return save.text(entity_path("", "structure", name));
-        case BlockKind::EXPERIMENT: return save.text(entity_path("", "experiment", name));
+        case BlockKind::EXPERIMENT: return save.text(experiment_file(project, name));
         case BlockKind::ANALYSIS: break;
     }
     return save.text("analysis/analysis.edi");

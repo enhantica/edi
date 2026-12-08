@@ -2214,9 +2214,11 @@ class Edit {
     // Loaded experiments added, all or none: every name is checked against the project and against
     // the others, and every linked structure against the project's (add_loaded_experiment's rules
     // and messages), then the collection takes them in one mutation.
-    static Edit add_experiments(Project& project, std::vector<BraggPdExperiment> experiments) {
+    // With `members`: the membership rows of the experiments of several datasets the batch brings (ADR-0129).
+    static Edit add_experiments(Project& project, std::vector<BraggPdExperiment> experiments,
+                                std::vector<ExperimentDataset> members = {}) {
         auto batch = std::make_shared<std::vector<BraggPdExperiment>>(std::move(experiments));
-        return Edit([&project, batch] {
+        return Edit([&project, batch, members = std::move(members)] {
             require_scan_template(project, project.experiments.size() + batch->size());
             std::vector<ItemVec<BraggPdExperiment>::Ptr> all(project.experiments.begin(), project.experiments.end());
             for (const BraggPdExperiment& experiment : *batch) {
@@ -2231,6 +2233,7 @@ class Edit {
                 all.push_back(std::make_shared<BraggPdExperiment>(experiment));
             }
             project.experiments.assign(std::move(all));
+            for (const ExperimentDataset& member : members) project.experiment_datasets.push_back(member);
         });
     }
 
@@ -2295,8 +2298,15 @@ class Edit {
                 }
             }
             auto inserted = std::make_shared<BraggPdExperiment>(*next);
+            // The replacement stays in its experiment under its own name (ADR-0129).
+            const std::string before = KeyTraits<BraggPdExperiment>::canonical(experiment.name);
             *found = inserted;
             project.experiments.assign(std::move(all));
+            for (const auto& member : project.experiment_datasets) {
+                if (KeyTraits<BraggPdExperiment>::canonical(member->dataset_id.value()) == before) {
+                    member->dataset_id = inserted->name.value();
+                }
+            }
             return AppliedResult{nullptr, inserted.get()};
         });
     }
@@ -2352,6 +2362,7 @@ class Edit {
             }
             require_scan_template(project, project.experiments.size() - 1);
             project.experiments.erase_at(index);
+            settle_experiment_datasets(project);
         });
     }
     // Experiments removed, all or none (an undo of their addition): each is found by identity first, so one
@@ -2369,6 +2380,7 @@ class Edit {
             }
             require_scan_template(project, kept.size());
             project.experiments.assign(std::move(kept));
+            settle_experiment_datasets(project);
         });
     }
 

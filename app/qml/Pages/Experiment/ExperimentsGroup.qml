@@ -35,7 +35,15 @@ SideBarGroup {
     // A scan or a series is one experiment; its datasets are listed in the Datasets group.
     readonly property bool scan: project !== null && project.scan
     readonly property bool series: project !== null && project.series
-    readonly property real fitColumnWidth: Math.ceil(fitTitle.advanceWidth) + AppSizes.tableCellMargin * 2
+    // Wide enough for the title, and for the half circle and "fitted/total" of the experiment with the most datasets.
+    readonly property int mostDatasets: {
+        const rows = project ? project.experimentGroups : null;
+        let most = 0;
+        for (let row = 0; rows && row < rows.count && project.datasets.count >= 0; ++row)
+            most = Math.max(most, Number(rows.text(row, "datasetCount")));
+        return most;
+    }
+    readonly property real fitColumnWidth: Math.ceil(Math.max(fitTitle.advanceWidth, mostDatasets > 1 ? fitCount.advanceWidth + EaStyle.Sizes.mediumIconPixelSize + EaStyle.Sizes.fontPixelSize * 0.5 : 0)) + AppSizes.tableCellMargin * 2
 
     objectName: "group.experiments"
     title: qsTr("Experiments (%1)").arg(project ? project.experimentGroups.count : 0)
@@ -49,6 +57,12 @@ SideBarGroup {
         font.family: EaStyle.Fonts.fontFamily
         font.pixelSize: EaStyle.Sizes.fontPixelSize
         text: qsTr("Fitted")
+    }
+    TextMetrics {
+        id: fitCount
+        font.family: EaStyle.Fonts.fontFamily
+        font.pixelSize: EaStyle.Sizes.fontPixelSize
+        text: `${group.mostDatasets}/${group.mostDatasets}`
     }
 
     Column {
@@ -368,8 +382,8 @@ SideBarGroup {
     }
 
     // One Load data menu for every row (the owner, 2026-11-16): the same choices as before, into the row's experiment.
-    // A Type cell's click: the experiment made current, then Type of <experiment>.
-    // The dialog shows, locks and writes the one dataset the row selects, never the row's first (review 1 finding 5).
+    // A Type cell's click: the experiment made current, then Type of <experiment>. The dialog shows, locks and writes
+    // the one dataset the row selects, never the row's first.
     function openType(row: int, experiment: ExperimentViewModel): void {
         project.selectExperimentGroup(row);
         typeDialog.openType(project.currentExperiment ?? experiment, project.currentExperimentIndex);
@@ -390,7 +404,10 @@ SideBarGroup {
             text: qsTr("From file… (resolution files come in a later version)")
         }
     }
-    function openDataMenu(experiment: ExperimentViewModel, anchor: Item, replacing: bool): void {
+    function openDataMenu(experiment: ExperimentViewModel, anchor: Item, replacing: bool, adding = false): void {
+        // Added datasets join the experiment; any other route replaces the dataset's data.
+        if (group.project)
+            group.project.setDataJoin(adding ? experiment : null);
         dataMenu.target = experiment;
         dataMenu.replacing = replacing;
         dataMenu.popup(anchor, 0, anchor.height);
