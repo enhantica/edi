@@ -10,6 +10,15 @@ import pytest
 from c11_t40_helpers import experiment_path, make_schema_2_case, make_schema_2_project
 
 from tests.fixtures.project_save.reference import six_digits
+from tests.fixtures.tof_phase_widths import (
+    GAUSSIAN_TOKENS,
+    LORENTZIAN_TOKENS,
+    WIDTH_FIELDS,
+    WIDTH_TRIPLETS,
+    linked_width_rows,
+    replace_legacy_widths,
+    width_triplets,
+)
 
 PEAK_PARAMETERS = (
     'broad_gauss_sigma_0',
@@ -51,8 +60,9 @@ def _parameters(project: Any) -> list[tuple[str, Any]]:
         for name in PEAK_PARAMETERS
     )
     found.extend(
-        (f'experiment.microstructure.{name}', getattr(experiment.microstructure[0], name))
-        for name in ('size_gauss', 'strain_gauss', 'size_lorentz', 'strain_lorentz')
+        (f'experiment.microstructure[{phase}].{name}', getattr(row, name))
+        for phase, row in linked_width_rows(experiment)
+        for name in WIDTH_FIELDS
     )
     found.extend(
         (f'experiment.instrument.{name}', getattr(experiment.instrument, name))
@@ -131,18 +141,31 @@ def test_c11_t40_every_reachable_parameter_has_surviving_metadata(
     )
     #  F-d-ABS: parameters exist iff their typed family says so. Exercise the
     # shared cylinder fixture AND explicit/implicit none; never let fixture drift choose coverage.
+    inactive = edi.Project.load(source)
+    assert linked_width_rows(inactive.experiment) == [] and len(_parameters(inactive)) == 41, (
+        'The fixed-zero fixture keeps the 41 other parameters and declares no linked width row'
+    )
     for selector, text, family, expected_count in (
         ('cylinder', cylinder_text, edi.CylinderHewatAbsorption, 45),
         ('none', no_absorption_text + '\n_absorption.type none\n', edi.NoAbsorption, 44),
         ('absent', no_absorption_text, edi.NoAbsorption, 44),
     ):
-        experiment.write_text(text, encoding='utf-8')
+        experiment.write_text(
+            replace_legacy_widths(text, GAUSSIAN_TOKENS | LORENTZIAN_TOKENS), encoding='utf-8'
+        )
         project = edi.Project.load(source)
         assert isinstance(project.experiment.absorption, family), (
             'each metadata walk must exercise its declared absorption family',
             selector,
         )
         parameters = _parameters(project)
+        phase = project.experiment.linked_structure.structure_id
+        assert [key for key, _ in linked_width_rows(project.experiment)] == [phase], (
+            'Each metadata vehicle must include exactly the linked active width row'
+        )
+        assert width_triplets(project.experiment.microstructure[phase]) == WIDTH_TRIPLETS, (
+            'The metadata walk reaches all four seeded widths with their saved triplets'
+        )
         # Regression pins for the single-experiment vehicle, not correctness oracles.
         assert len(parameters) == expected_count, (
             'the metadata walker must retain all and only the parameters of its typed family',

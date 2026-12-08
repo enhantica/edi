@@ -20,6 +20,8 @@ import pytest
 
 from conftest import crysta_reference_source
 from tests.fixtures.cwl_family.historical import current_surface_path
+from tests.fixtures.loop_parameter_ids.reference_paths import TOF_PHASE_FIELDS
+from tests.fixtures.tof_phase_widths import WIDTH_FIELDS, linked_width_rows
 
 ROOT = Path(__file__).resolve().parents[3]
 MANIFEST = ROOT / 'data/python-surface.json'
@@ -162,19 +164,16 @@ PEAK_FIELDS = (
     'broad_gauss_sigma_0',
     'broad_gauss_sigma_1',
     'broad_gauss_sigma_2',
-    'size_gauss',
-    'strain_gauss',
     'broad_lorentz_gamma_0',
     'broad_lorentz_gamma_1',
     'broad_lorentz_gamma_2',
-    'size_lorentz',
-    'strain_lorentz',
     'broad_gauss_u',
     'broad_gauss_v',
     'broad_gauss_w',
     'broad_lorentz_x',
     'broad_lorentz_y',
 )
+PHASE_FIELDS = ('size_mixing', 'strain_mixing', *WIDTH_FIELDS)
 INSTRUMENT_FIELDS = (
     'calib_d_to_tof_offset',
     'calib_d_to_tof_linear',
@@ -230,12 +229,17 @@ def _expected_parameters(project: object) -> list[tuple[object, list[object]]]:
         instrument = _present_parameters(experiment.instrument, INSTRUMENT_FIELDS)
         linked = [experiment.linked_structure.scale]
         absorption = _present_parameters(experiment.absorption, ('abscor1', 'mu_r'))
+        phase = []
+        for _, width_row in linked_width_rows(experiment):
+            widths = _present_parameters(width_row, PHASE_FIELDS)
+            rows.append((width_row, widths))
+            phase.extend(widths)
         background: list[object] = []
         for point in experiment.background:
             point_parameters = [point.intensity]
             rows.append((point, point_parameters))
             background.extend(point_parameters)
-        own = [*peak, *instrument, *linked, *absorption, *background]
+        own = [*peak, *instrument, *linked, *absorption, *phase, *background]
         rows.append((experiment, own))
         experiment_parameters.extend(own)
     rows.append((project, [*all_structure_parameters, *experiment_parameters]))
@@ -322,6 +326,15 @@ def _expected_project_free_flags(project: object, project_path: Path) -> list[bo
             for name in ('abscor1', 'mu_r')
             if hasattr(experiment.absorption, name)
             and getattr(experiment.absorption, name) is not None
+        )
+        flags.extend(
+            flag
+            for _phase, _row in linked_width_rows(experiment)
+            for flag in (
+                False,  # The source has no mixing term; both migrated mixing defaults are fixed.
+                False,
+                *(_flag(experiment_flags, f'_peak.{name}') for name in TOF_PHASE_FIELDS),
+            )
         )
         flags.extend(
             _flag(experiment_flags, '_background.intensity', point_index)

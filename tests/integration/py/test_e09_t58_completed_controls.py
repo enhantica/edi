@@ -17,6 +17,14 @@ from pathlib import Path
 import edi
 
 from conftest import project_record_datetime, tree_bytes_with_normalized_project_metadata
+from tests.fixtures.tof_phase_widths import (
+    GAUSSIAN_TOKENS,
+    LORENTZIAN_TOKENS,
+    WIDTH_TRIPLETS,
+    linked_width_rows,
+    replace_legacy_widths,
+    width_triplets,
+)
 from tests.unit.py.test_c09_t6_io_seams import (
     KEY_ABSENT,
     TYPE_NONE,
@@ -109,10 +117,7 @@ def test_c11_t48_each_successful_project_save_advances_last_modified(tmp_path: P
     )
 
 
-def test_c11_t48_parameters_and_free_parameters_follow_the_core_field_walk() -> None:
-    """The field list in model.hpp and bracket flags in the corpus are independent controls."""
-    project_path = _project_path()
-    project = edi.Project.load(project_path)
+def _assert_core_field_walk(project, project_path):
     rows = _expected_parameters(project)
     for node, expected in rows:
         actual = list(node.parameters)
@@ -137,6 +142,31 @@ def test_c11_t48_parameters_and_free_parameters_follow_the_core_field_walk() -> 
     assert all(left is right for left, right in zip(actual_free, expected_free, strict=True)), (
         ' I3: project free parameters must preserve their core object identities'
     )
+
+
+def test_c11_t48_parameters_and_free_parameters_follow_the_core_field_walk(tmp_path: Path) -> None:
+    """The field list in model.hpp and bracket flags in the corpus are independent controls."""
+    project_path = _project_path()
+    project = edi.Project.load(project_path)
+    assert all(linked_width_rows(bank) == [] for bank in project.experiments), (
+        'Each original fixed-zero bank must remain inactive in the ordered walk'
+    )
+    _assert_core_field_walk(project, project_path)
+
+    active = tmp_path / 'active'
+    shutil.copytree(project_path, active)
+    path = active / 'experiments/wish_2_9.edi'
+    path.write_text(replace_legacy_widths(path.read_text(), GAUSSIAN_TOKENS | LORENTZIAN_TOKENS))
+    project = edi.Project.load(active)
+    bank = project.experiments['wish_2_9']
+    phase = bank.linked_structure.structure_id
+    assert [key for key, _ in linked_width_rows(bank)] == [phase], (
+        'The positive field walk must reach the width row for the edited bank link'
+    )
+    assert width_triplets(bank.microstructure[phase]) == WIDTH_TRIPLETS, (
+        'Each encoded width reaches the field walk with its value, uncertainty and free flag'
+    )
+    _assert_core_field_walk(project, active)
 
 
 def test_c11_t48_checker_prints_the_necessity_limit_on_green_and_red(

@@ -9,6 +9,15 @@ import edi
 import pytest
 
 from conftest import corpus_case_dir
+from tests.fixtures.tof_phase_widths import (
+    FIXED_ZERO,
+    GAUSSIAN_TOKENS,
+    LORENTZIAN_TOKENS,
+    WIDTH_TRIPLETS,
+    linked_width_rows,
+    replace_legacy_widths,
+    width_triplets,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / 'tests/fixtures/c09_t6_ncaf_5bank_absorption'
@@ -48,12 +57,12 @@ def _copy_with_replacement(
     shutil.copytree(source, destination)
     path = destination / 'experiments' / f'{experiment}.edi'
     text = path.read_text(encoding='utf-8')
-    assert text.count(old) == 1
+    assert text.count(old) == 1, 'The fixture edit must reach exactly one original experiment cell'
     path.write_text(text.replace(old, new), encoding='utf-8')
     return destination
 
 
-def test_c09_t6_jvd_and_absorption_load_with_nontrivial_parameter_states() -> None:
+def test_c09_t6_jvd_and_absorption_load_with_nontrivial_parameter_states(tmp_path: Path) -> None:
     project = edi.Project.load(PROJECT)
     assert [experiment.name for experiment in project.experiments] == [
         'wish_2_9',
@@ -79,10 +88,9 @@ def test_c09_t6_jvd_and_absorption_load_with_nontrivial_parameter_states() -> No
         ):
             assert getattr(experiment.instrument_profile, field) is not None
 
-        for field in ('size_lorentz', 'strain_lorentz'):
-            assert getattr(experiment.microstructure[0], field) is not None, (
-                'Each historical JvD sample width must be present on the linked phase'
-            )
+        assert linked_width_rows(experiment) == [], (
+            'Fixed-zero sample terms in the archived banks must stay inactive without a phase row'
+        )
 
     wish_2, wish_4, wish_5 = project.experiments
     assert _triplet(wish_2.instrument_profile.broad_lorentz_gamma_1) == (
@@ -97,6 +105,37 @@ def test_c09_t6_jvd_and_absorption_load_with_nontrivial_parameter_states() -> No
         for experiment in project.experiments
     )
 
+    active = tmp_path / 'active'
+    shutil.copytree(PROJECT, active)
+    path = active / 'experiments/wish_2_9.edi'
+    path.write_text(replace_legacy_widths(path.read_text(), GAUSSIAN_TOKENS | LORENTZIAN_TOKENS))
+    loaded = edi.Project.load(active)
+    bank = loaded.experiments['wish_2_9']
+    phase = bank.linked_structure.structure_id
+    assert [key for key, _ in linked_width_rows(bank)] == [phase], (
+        'The active bank must carry exactly one width row under its declared link'
+    )
+    assert width_triplets(bank.microstructure[phase]) == WIDTH_TRIPLETS, (
+        'The migrated widths retain distinct values, uncertainties and fixed or free flags'
+    )
+    for other in ('wish_4_7', 'wish_5_6'):
+        assert linked_width_rows(loaded.experiments[other]) == [], (
+            'Activating one bank leaves the other linked banks inactive'
+        )
+    current = tmp_path / 'current'
+    loaded.save_as(current)
+    reopened = edi.Project.load(current)
+    bank = reopened.experiments['wish_2_9']
+    assert bank.linked_structure.structure_id == phase, (
+        'The canonical reader preserves the link ID'
+    )
+    assert width_triplets(bank.microstructure[phase]) == WIDTH_TRIPLETS, (
+        'The canonical reader preserves the same four width triplets, including free zero strain'
+    )
+    assert all(
+        linked_width_rows(reopened.experiments[other]) == [] for other in ('wish_4_7', 'wish_5_6')
+    ), 'The canonical reader leaves the fixed-zero banks inactive'
+
 
 @pytest.mark.parametrize(
     'tag', LORENTZ_TAGS, ids=lambda value: value.replace('instrument_profile.', 'peak.')
@@ -109,6 +148,50 @@ def test_c09_t6_jvd_requires_each_lorentzian_field(tmp_path: Path, tag: str) -> 
         if line.startswith(tag.replace('_instrument_profile.', '_peak.') + ' ')
     )
     malformed = _copy_with_replacement(tmp_path, old=line + '\n', new='')
+    if tag.startswith('_peak.'):
+        # Schema two accepts the omitted zero scalar. Later epochs use the named phase loop.
+        field = tag.removeprefix('_peak.broad_lorentz_') + '_lorentz'
+        inactive = edi.Project.load(malformed)
+        bank = inactive.experiments['wish_2_9']
+        assert linked_width_rows(bank) == [], (
+            'Omitting an inactive legacy sample scalar must leave the bank inactive'
+        )
+        edited = malformed / 'experiments/wish_2_9.edi'
+        text = edited.read_text()
+        assert tag not in text, 'The legacy omission must reach the named sample scalar'
+        edited.write_text(replace_legacy_widths(text, {'broad_gauss_size': '2.50(3)'}))
+        legacy = edi.Project.load(malformed).experiments['wish_2_9']
+        phase = legacy.linked_structure.structure_id
+        states = width_triplets(legacy.microstructure[phase])
+        assert (
+            states[field] == FIXED_ZERO and states['size_gauss'] == WIDTH_TRIPLETS['size_gauss']
+        ), 'The legacy linked row keeps the active width and defaults the omitted scalar'
+
+        current = tmp_path / 'current'
+        inactive.save_as(current)
+        path = current / edited.relative_to(malformed)
+        text = path.read_text()
+        assert '_edi.schema_version 6' in text and '_microstructure.' not in text, (
+            'Saving the inactive legacy bank writes schema six without a sample row'
+        )
+        text += (
+            '\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n'
+            f'_microstructure.size_gauss\n{phase} isotropic 2.50(3)\n'
+        )
+        path.write_text(text)
+        bank = edi.Project.load(current).experiments['wish_2_9']
+        assert bank.linked_structure.structure_id == phase, (
+            'The canonical row uses the same link ID'
+        )
+        assert width_triplets(bank.microstructure[phase]) == states, (
+            'The sparse schema-six row preserves the active width and fixed-zero defaults'
+        )
+        path.write_text(
+            text.replace('_edi.schema_version 6\n', f'_edi.schema_version 6\n{line}\n', 1)
+        )
+        with pytest.raises(edi.IoError, match=tag.replace('.', r'\.')):
+            edi.Project.load(current)
+        return
     with pytest.raises(edi.IoError) as captured:
         edi.Project.load(malformed)
     assert tag in str(captured.value), (
@@ -123,13 +206,40 @@ def test_c09_t6_pure_jorgensen_rejects_mixed_lorentzian_body(tmp_path: Path) -> 
         source=source,
         experiment='wish_5_6',
         old='_peak.type tof-jorgensen\n',
-        new=(
-            '_instrument_profile.broad_lorentz_gamma_0 1.25\n'
-            '_peak_profile.function tof_jorgensen\n'
-        ),
+        new='_peak.broad_lorentz_gamma_0 1.25\n_peak.type tof-jorgensen\n',
     )
-    with pytest.raises(edi.IoError, match=r'(?i)(jorgensen|lorentz|mixed|peak)'):
+    with pytest.raises(edi.IoError, match=r'missing required tag .*broad_lorentz_gamma_1'):
         edi.Project.load(malformed)
+
+    path = malformed / 'experiments/wish_5_6.edi'
+    text = path.read_text()
+    partial = '_peak.broad_lorentz_gamma_0 1.25\n'
+    assert text.count(partial) == 1, 'The completed body must build on the partial Lorentz input'
+    complete = text.replace(
+        partial,
+        '_peak.broad_lorentz_gamma_0 1.25(2)\n'
+        '_peak.broad_lorentz_gamma_1 0\n_peak.broad_lorentz_gamma_2 0\n',
+    )
+    path.write_text(complete)
+    with pytest.warns(UserWarning, match=r'broad_lorentz_gamma_0 cannot be fitted.*loaded fixed'):
+        pure = edi.Project.load(malformed)
+    assert pure.experiment.peak_profile.function == edi.PeakProfileTypeEnum.TOF_JORGENSEN, (
+        'The complete body reaches the selected pure family'
+    )
+    assert not hasattr(pure.experiment.instrument_profile, 'broad_lorentz_gamma_0'), (
+        'Pure Jorgensen cannot expose the Lorentz fit direction'
+    )
+    selector = '_peak.type tof-jorgensen\n'
+    assert complete.count(selector) == 1, (
+        'The positive family control changes exactly one selector'
+    )
+    path.write_text(complete.replace(selector, '_peak.type tof-jorgensen-von-dreele\n'))
+    jvd = edi.Project.load(malformed)
+    assert _triplet(jvd.experiment.instrument_profile.broad_lorentz_gamma_0) == (
+        1.25,
+        0.02,
+        True,
+    ), 'The same complete Lorentz input is active and free in its native JvD family'
 
 
 def test_c09_t6_unknown_peak_selector_names_registration_contract(tmp_path: Path) -> None:

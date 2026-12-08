@@ -12,8 +12,18 @@ from typing import Any
 import edi
 import pytest
 
+from tests.fixtures.loop_parameter_ids.reference_paths import TOF_PHASE_FIELDS
 from tests.fixtures.ncaf_free_flags import canonicalize
 from tests.fixtures.project_save.reference import six_digits
+from tests.fixtures.tof_phase_widths import (
+    FIXED_ZERO,
+    GAUSSIAN_TOKENS,
+    WIDTH_FIELDS,
+    WIDTH_TRIPLETS,
+    linked_width_rows,
+    replace_legacy_widths,
+    width_triplets,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / 'tests/fixtures/e02_t2_ncaf_5bank'
@@ -134,15 +144,21 @@ def _project_snapshot(project: object) -> dict[str, object]:
         metadata[prefix + 'excluded_regions'] = [
             [float(start), float(end)] for start, end in experiment.excluded_regions
         ]
+        phase_rows = linked_width_rows(experiment)
+        instrument_profile = experiment.instrument_profile
         for name in PEAK_PARAMETER_NAMES:
-            if name in {'size_gauss', 'strain_gauss', 'size_lorentz', 'strain_lorentz'}:
-                owner, category = experiment.microstructure[0], 'microstructure'
-            else:
-                owner, category = experiment.instrument_profile, 'instrument_profile'
-            if hasattr(owner, name):
+            if name in WIDTH_FIELDS:
+                parameters.extend(
+                    [
+                        prefix + f'microstructure[{phase}].{name}',
+                        *_parameter_triplet(getattr(row, name)),
+                    ]
+                    for phase, row in phase_rows
+                )
+            elif hasattr(instrument_profile, name):
                 parameters.append([
-                    prefix + f'{category}.{name}',
-                    *_parameter_triplet(getattr(owner, name)),
+                    prefix + f'instrument_profile.{name}',
+                    *_parameter_triplet(getattr(instrument_profile, name)),
                 ])
         parameters.extend(
             [
@@ -327,7 +343,7 @@ def test_e02_t2_frozen_fixture_and_independent_references_are_locked() -> None:
     ]
 
 
-def test_e02_t2_project_load_matches_pinned_crysta_loader_parameter_sets() -> None:
+def test_e02_t2_project_load_matches_pinned_crysta_loader_parameter_sets(tmp_path: Path) -> None:
     loaded = edi.Project.load(PROJECT)
     actual = _project_snapshot(loaded)
     expected = _canonical_project_reference()
@@ -348,24 +364,19 @@ def test_e02_t2_project_load_matches_pinned_crysta_loader_parameter_sets() -> No
     assert not {p.replace('.peak.', '.instrument_profile.') for p in excluded} & {
         row[0] for row in actual['parameters']
     }, 'Pure Jorgensen concrete types must omit the JvD-only instrument coefficients'
-    sample_widths = {
-        'broad_gauss_size': 'size_gauss',
-        'broad_gauss_strain': 'strain_gauss',
-        'broad_lorentz_size': 'size_lorentz',
-        'broad_lorentz_strain': 'strain_lorentz',
-    }
     current = []
+    inactive_widths = set()
     for path, *values in expected['parameters']:
-        if path not in excluded:
-            before, divider, field = path.partition('.peak.')
-            renamed = path
-            if divider:
-                renamed = (
-                    f'{before}.microstructure.{sample_widths[field]}'
-                    if field in sample_widths
-                    else f'{before}.instrument_profile.{field}'
-                )
-            current.append([renamed, *values])
+        if path in excluded:
+            continue
+        if path.partition('.peak.')[2] in TOF_PHASE_FIELDS:
+            assert tuple(values) == FIXED_ZERO, (
+                'Only frozen fixed-zero sample widths may go inactive'
+            )
+            inactive_widths.add(path)
+            continue
+        current.append([path.replace('.peak.', '.instrument_profile.'), *values])
+    assert len(inactive_widths) == 20, 'The frozen snapshot must exercise every fixed-zero slot'
     expected['parameters'] = current
     expected['metadata'] = {
         key.replace('.peak.type', '.peak_profile.function').replace(
@@ -375,7 +386,37 @@ def test_e02_t2_project_load_matches_pinned_crysta_loader_parameter_sets() -> No
     }
     assert actual == expected, (
         'the live Edi load must match the independent pre-hierarchy reference after removing only '
-        'reference-proven illegal union members and canonical follower metadata'
+        'reference-proven illegal union members and inactive widths, with canonical followers'
+    )
+    assert all(linked_width_rows(bank) == [] for bank in loaded.experiments), (
+        'The fixed-zero oracle banks must not materialize sample rows'
+    )
+
+    active = edi.Project.load(
+        _mutated_experiment_project(
+            tmp_path, lambda text: replace_legacy_widths(text, GAUSSIAN_TOKENS)
+        )
+    )
+    bank = active.experiments['wish_1_10']
+    phase = bank.linked_structure.structure_id
+    assert [key for key, _ in linked_width_rows(bank)] == [phase], (
+        'The positive width reference must reach the linked phase in the edited bank'
+    )
+    assert width_triplets(bank.microstructure[phase]) == {
+        'size_gauss': WIDTH_TRIPLETS['size_gauss'],
+        'strain_gauss': WIDTH_TRIPLETS['strain_gauss'],
+        'size_lorentz': FIXED_ZERO,
+        'strain_lorentz': FIXED_ZERO,
+    }, 'Active Gaussian terms and unused Lorentzian defaults retain their triplets'
+    observed = _project_snapshot(active)
+    assert {row[0] for row in observed['parameters'] if '.microstructure[' in row[0]} == {
+        f'experiments[wish_1_10].microstructure[{phase}].{field}' for field in WIDTH_FIELDS
+    }, 'The snapshot must see every width on the edited bank and no rows on the other banks'
+    observed['parameters'] = [
+        row for row in observed['parameters'] if '.microstructure[' not in row[0]
+    ]
+    assert observed == expected, (
+        'Activating the phase widths must preserve the rest of the frozen oracle'
     )
 
 
