@@ -1,0 +1,167 @@
+name: WISH presentation on Linux
+on:
+  push:
+    branches: [fix-kr-wishpres]
+    paths: [.github/workflows/wish-presentation-probe.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  presentation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      OMP_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-pixi
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47971552627
+          name: edi-crysta-sdk-linux-64
+          path: sdk-archive
+      - name: Build the native integration runner with the pinned SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir sdk
+          tar -xf sdk-archive/*.tar.gz -C sdk
+          pixi run --skip-deps python - <<'PY'
+          import json, pathlib, tomllib
+          pin = tomllib.loads(pathlib.Path("pixi.toml").read_text())["activation"]["env"]["CRYSTA_COMMIT"]
+          sdk = json.loads(pathlib.Path("sdk/share/crysta-sdk/manifest.json").read_text())
+          assert sdk["source_sha"] == pin, (sdk["source_sha"], pin)
+          print("Crysta source:", pin)
+          PY
+          pixi run --skip-deps cmake -S . -B build/ci -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="$PWD/sdk" -DEDI_BUILD_BINDINGS=OFF
+          pixi run --skip-deps cmake --build build/ci --target edi_integration_tests --parallel 4
+      - name: Run the native presentation gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          result="$RUNNER_TEMP/presentation-gate.log"
+          status=0
+          pixi run --skip-deps build/ci/core/edi_integration_tests \
+            --test-case="*every CLI presentation equals crysta's independently loaded categories" \
+            --no-colors=true > "$result" 2>&1 || status=$?
+          sed -nE '/test cases:|assertions:|Status:/p' "$result"
+          grep -Eq 'test cases:[[:space:]]+1[[:space:]]*\|' "$result"
+          exit "$status"
+      - name: Compare WISH banks with the same Crysta SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          example=docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project
+          format_source=c82e0d43823acb2b1d7605e49a19681dbbfe8861
+          git fetch origin "$format_source" --depth=1
+          cp -a "$example" "$RUNNER_TEMP/grouped"
+          cp -a "$example" "$RUNNER_TEMP/split"
+          git show "$format_source:$example/experiments/wish.edi" > "$RUNNER_TEMP/grouped/experiments/wish.edi"
+          python - "$RUNNER_TEMP"/{grouped,split} <<'PY'
+          import pathlib, re, sys
+          grouped, split = (pathlib.Path(arg) / "experiments" for arg in sys.argv[1:])
+          for bank in grouped.glob("wish_*.edi"):
+              bank.unlink()
+          raw = (grouped / "wish.edi").read_bytes()
+          parts = re.split(rb"(?m)(?=^data_)", raw)
+          assert parts[0].strip() == b"" and len(parts) == 6
+          for block in parts[1:]:
+              name = block.splitlines()[0].decode().removeprefix("data_")
+              target = split / (name + ".edi")
+              assert target.is_file()
+              target.write_bytes(block)
+              print("WISH source block:", name)
+          PY
+          cat > "$RUNNER_TEMP/wish.cpp" <<'CPP'
+          #include <algorithm>
+          #include <bit>
+          #include <cmath>
+          #include <cstdint>
+          #include <iostream>
+          #include <span>
+          #include <stdexcept>
+          #include <string_view>
+          #include "crysta/analysis.hpp"
+          #include "edi/io.hpp"
+          #include "edi/presentation.hpp"
+
+          bool same(double a, double b) {
+              return std::bit_cast<std::uint64_t>(a) == std::bit_cast<std::uint64_t>(b) ||
+                     (std::isnan(a) && std::isnan(b));
+          }
+
+          void compare(std::string_view field, const edi::PatternSource::Column& observed,
+                       std::span<const double> expected) {
+              if (!observed || !std::ranges::equal(*observed, expected, same)) {
+                  throw std::runtime_error(std::string(field) + " differs");
+              }
+          }
+
+          void compare_project(const char* root, std::size_t count) {
+              auto loaded = edi::load_project(root);
+              auto reference = crysta::load_project(root);
+              if (loaded.experiments.size() != count || reference.experiments.size() != count) {
+                  throw std::runtime_error("wrong WISH bank count");
+              }
+              loaded.refresh_calculated_pattern();
+              crysta::calculate_project(reference);
+              for (std::size_t i = 0; i < count; ++i) {
+                  const auto& name = loaded.experiments[i]->name.value();
+                  const auto bank = std::ranges::find_if(reference.experiments, [&](const auto& exp) {
+                      return exp.name.value() == name;
+                  });
+                  if (bank == reference.experiments.end()) throw std::runtime_error("missing WISH bank");
+                  const auto source = edi::capture_pattern(loaded, i);
+                  const auto expected = crysta::data_snapshot(*bank);
+                  compare("axis", source.x, expected.axis.values());
+                  compare("measured", source.meas, expected.intensity_meas.values());
+                  compare("uncertainty", source.su, expected.intensity_meas_su.values());
+                  compare("calculated", source.calc, expected.intensity_calc.values());
+                  compare("background", source.bkg, expected.intensity_bkg.values());
+                  compare("residual", source.resid, expected.residual.values());
+                  const auto shown = edi::present_pattern(source, {});
+                  std::size_t curves = 0;
+                  for (const auto& series : shown.series) {
+                      std::span<const double> column;
+                      switch (series.kind) {
+                      case edi::SeriesKind::Measured: column = expected.intensity_meas.values(); break;
+                      case edi::SeriesKind::Calculated: column = expected.intensity_calc.values(); break;
+                      case edi::SeriesKind::Background: column = expected.intensity_bkg.values(); break;
+                      case edi::SeriesKind::Residual: column = expected.residual.values(); break;
+                      default: continue;
+                      }
+                      ++curves;
+                      for (std::size_t j = 0; j < series.rows.size(); ++j) {
+                          const auto row = series.rows[j];
+                          if (row == edi::kNoRow) continue;
+                          if (row >= column.size() || !same(series.points[j].x, expected.axis.values()[row]) ||
+                              !same(series.points[j].y, column[row])) {
+                              throw std::runtime_error(name + ": presented " + series.id + " differs");
+                          }
+                      }
+                  }
+                  if (curves != 4) throw std::runtime_error(name + ": incomplete presentation");
+                  std::cout << name << ": " << expected.axis.values().size()
+                            << " native rows and all four curves match\n";
+              }
+          }
+
+          int main(int argc, char** argv) {
+              if (argc != 4) return 2;
+              compare_project(argv[1], 4);
+              compare_project(argv[2], 5);
+              try {
+                  (void)edi::load_project(argv[3]);
+              } catch (const std::exception& error) {
+                  if (std::string_view(error.what()).find("unexpected data_ block") == std::string_view::npos) throw;
+                  std::cout << "dev rejected the grouped file at the second data block\n";
+                  return 0;
+              }
+              throw std::runtime_error("dev unexpectedly accepted the grouped file");
+          }
+          CPP
+          pixi run --skip-deps bash -c '"$CXX" -std=c++20 -O1 -Icore/include -Isdk/include -I"$CONDA_PREFIX/include/eigen3" "$RUNNER_TEMP/wish.cpp" build/ci/core/libedi_core.a sdk/lib/libcrysta_core.a -fopenmp -pthread -L"$CONDA_PREFIX/lib" -Wl,-rpath,"$CONDA_PREFIX/lib" -lsleef -o "$RUNNER_TEMP/wish"'
+          pixi run --skip-deps "$RUNNER_TEMP/wish" \
+            docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project "$RUNNER_TEMP/split" "$RUNNER_TEMP/grouped"
