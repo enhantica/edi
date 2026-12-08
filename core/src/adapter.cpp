@@ -163,14 +163,12 @@ crysta::Parameter param(const Parameter& p, const crysta::ParameterType& type, c
 // the host's values give with the text's amplitudes (follow_mode_amplitudes keeps the two together); the copy's
 // values then follow the amplitudes the host's rows hold, so every calculation, fit and save uses them. A family
 // whose sites no longer match the structure's stays text, and so is saved unchanged.
-// A magnetic family's amplitudes take the host rows' free flags, s.u. and fit starts. Where a row's value is not the
-// one the moments give, it was edited, and the copy's moments become the ones the rows give: the amplitudes are the
-// parameters and the moments follow them, as in a fit.
+// A magnetic family's amplitudes take the host rows' free flags, s.u. and fit starts. Its moments
+// follow the live amplitudes in the current cell, including after a strain edit with the same coefficients.
 void type_magnetic_amplitudes(const Structure& s, crysta::Structure& built) {
     if (built.mode_amplitudes.empty()) return;
     std::map<std::string, crysta::Parameter> given;
     std::vector<double> values;
-    bool edited = false;
     for (const crysta::SymmetryModeAmplitude& row : built.mode_amplitudes) {
         double value = row.value.value();
         for (const auto& item : s.mode_amplitudes) {
@@ -178,13 +176,12 @@ void type_magnetic_amplitudes(const Structure& s, crysta::Structure& built) {
             given.emplace(row.id.value(), param(item->value, crysta::MODE_AMPLITUDE, "value"));
             value = item->value.value.get();
         }
-        edited = edited || value != row.value.value();
         values.push_back(value);
     }
     if (given.empty()) return;
     const crysta::Structure before = built;
     try {
-        if (edited) crysta::set_mode_amplitudes(built, values);
+        crysta::set_mode_amplitudes(built, values);
         crysta::sync_mode_amplitudes(built, given);
         for (crysta::SymmetryModeAmplitude& row : built.mode_amplitudes) {
             const auto found = given.find(row.id.value());
