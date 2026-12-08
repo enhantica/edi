@@ -43,6 +43,9 @@ struct ScanDatasets {
         std::string reason;
     };
     std::vector<IncompletePoint> incomplete;
+    /// What keeps the checked views of linked data this listing names (online::VerifiedView): a worker reading
+    /// through a copy of the listing keeps its files whatever cache upkeep runs meanwhile. Empty for local data.
+    std::shared_ptr<const void> hold;
     bool joint() const { return !experiments.empty(); }
 };
 

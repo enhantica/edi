@@ -7639,6 +7639,8 @@ void ProjectViewModel::startViewRead() {
     const std::vector<edi::BeamModeEnum> modes = beamModes();
     const edi::InstrumentPreset known = templateCalibration();
     const std::pair<std::string, std::uint64_t> serving = seriesServing();
+    // The checked view the serving path names, kept until the queued read below has finished or been dropped.
+    const std::shared_ptr<const void> serving_hold = project_->linked_series_file_hold;
     // A chart on d draws the shown dataset's d-spacing capture too.
     // On d for every experiment if any shows it, so a later experiment on d has its frame too.
     const bool d_spacing = std::any_of(experiment_models_.cbegin(), experiment_models_.cend(),
@@ -7679,7 +7681,7 @@ void ProjectViewModel::startViewRead() {
         overlaid || extracting ? (scan_template_ ? templateSnapshot() : std::make_shared<const edi::Project>(*project_))
                                : nullptr;
     // The listing shared, not copied: 43 802 file names were copied on the GUI thread at every view read.
-    run_in_background([self, request, index, start, own_check, from_check, live_values, live_point = std::move(live_point), shared = scan_session_->sharedDatasets(), modes = modes, known = known, serving = serving, d_spacing,
+    run_in_background([self, request, index, start, own_check, from_check, live_values, live_point = std::move(live_point), shared = scan_session_->sharedDatasets(), modes = modes, known = known, serving = serving, serving_hold, d_spacing,
                        values = std::move(values), own_row = std::move(own_row), overlaid,
                        shown_from = std::move(shown_from), source = std::move(source)]() mutable {
         const edi::ScanDatasets& datasets = *shared;

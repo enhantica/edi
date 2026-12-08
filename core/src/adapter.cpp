@@ -4266,11 +4266,12 @@ void prepare_hdf5_series(Project& project) {
     set_scan_template_file(project, chosen);
 }
 
-ScanDatasets scan_datasets(const Project& project) {
+namespace {
+ScanDatasets listed_datasets(const Project& project) {
     if (hdf5_series_experiment(project) != nullptr) {
         // An HDF5 series: its points are the rows of one dataset, keyed by index; the file stands for the folder.
         SeriesFile source = series_file(project);
-        ScanDatasets datasets{std::move(source.path), {}, {}, {}, {}};
+        ScanDatasets datasets{std::move(source.path), {}, {}, {}, {}, {}};
         datasets.files = series_keys(project, source.layout);
         if (project.sequential_fit.reverse) std::reverse(datasets.files.begin(), datasets.files.end());
         return datasets;
@@ -4285,7 +4286,7 @@ ScanDatasets scan_datasets(const Project& project) {
         }
         crysta::SequentialScanPoints points = crysta::sequential_scan_points(
             config, experiments, project.path.empty() ? project.scan_data_root : project.path, project.scan_data_root);
-        ScanDatasets datasets{std::move(points.directory), {}, std::move(points.experiments), {}, {}};
+        ScanDatasets datasets{std::move(points.directory), {}, std::move(points.experiments), {}, {}, {}};
         for (crysta::SequentialScanPoint& point : points.points) {
             datasets.files.push_back(point.key);
             datasets.point_files.push_back(std::move(point.files));
@@ -4299,7 +4300,17 @@ ScanDatasets scan_datasets(const Project& project) {
     // listed from there, as its save carries it (crysta refuses a scan of a project without a directory).
     crysta::SequentialScanFiles files = crysta::sequential_scan_files(
         config, project.path.empty() ? project.scan_data_root : project.path, project.scan_data_root);
-    return {std::move(files.directory), std::move(files.names), {}, {}, {}};
+    return {std::move(files.directory), std::move(files.names), {}, {}, {}, {}};
+}
+}  // namespace
+
+ScanDatasets scan_datasets(const Project& project) {
+    ScanDatasets datasets = listed_datasets(project);
+    // The listing names checked views of linked data: it keeps them while anything reads through it.
+    if (project.linked_scan_folder_hold || project.linked_series_file_hold)
+        datasets.hold = std::make_shared<const std::pair<std::shared_ptr<const void>, std::shared_ptr<const void>>>(
+            project.linked_scan_folder_hold, project.linked_series_file_hold);
+    return datasets;
 }
 
 std::vector<std::string> scan_data_files(const ScanDatasets& datasets) {
