@@ -77,7 +77,7 @@
             "scene": "group-symop"
         },
         {
-            "action": "sideBar.tab.extras",
+            "action": "sideBar.tab.info",
             "scene": "group-symop"
         },
         {
@@ -93,7 +93,7 @@
             "scene": "group-magn-operators"
         },
         {
-            "action": "sideBar.tab.extras",
+            "action": "sideBar.tab.info",
             "scene": "group-magn-operators"
         },
         {
@@ -109,7 +109,7 @@
             "scene": "group-expanded-atoms"
         },
         {
-            "action": "sideBar.tab.extras",
+            "action": "sideBar.tab.info",
             "scene": "group-expanded-atoms"
         },
         {
@@ -125,7 +125,7 @@
             "scene": "group-expanded-moments"
         },
         {
-            "action": "sideBar.tab.extras",
+            "action": "sideBar.tab.info",
             "scene": "group-expanded-moments"
         },
         {
@@ -169,7 +169,7 @@
             "scene": "group-form-factors"
         }
     ],
-    "binary_sha256": "6b270a81225af60207e9664a9d77ce7e7a96c47e78c931c73331f97a7c9b9ce5",
+    "binary_sha256": "f8ed8caa1b36d74ceb1482e4c8860b26bcd954bda8c4760d02fd4f151b70d7bf",
     "dependencies": [
         {
             "file": "inputs/analysis/analysis.edi",
@@ -237,7 +237,7 @@
     "inputs": {
         "experiment": {
             "file": "inputs/experiments/d20.edi",
-            "sha256": "50e40518f4864b3e310c0b76de5d43d5f48af1a8b89191a6f03cfd9ab87e280d"
+            "sha256": "2eeed51ae5edf75c2ec571c710970674098f723c1b804a3f8cb51a944988da77"
         },
         "structure": {
             "file": "inputs/structures/cosio.edi",
@@ -341,8 +341,8 @@
         }
     ],
     "schema": 1,
-    "script_sha256": "bacb0119e34809368b4a4ed147d4ce1cfb8628ba03cebbf3ebd126a48519fb0f",
-    "source_revision": "66250b0826244790ae402c00384ea8fca62ae552",
+    "script_sha256": "d4ba732b583adf3824747d14986b5bd01df6fa7b2ff27db64d9f7af84cb134af",
+    "source_revision": "a21849d169c77af9d29233646e090c8c73d48e08",
     "status": "complete",
     "workflow": "reference"
 }

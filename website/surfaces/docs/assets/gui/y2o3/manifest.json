@@ -221,28 +221,32 @@
             "scene": "09-experiment-type"
         },
         {
-            "action": "experimentType.sampleForm",
+            "action": "experiments.createDialog.type.sampleForm",
             "scene": "09-experiment-type"
         },
         {
-            "action": "choose-token:experimentType.sampleForm=powder",
+            "action": "choose-token:experiments.createDialog.type.sampleForm=powder",
             "scene": "09-experiment-type"
         },
         {
-            "action": "experimentType.beamMode",
+            "action": "experiments.createDialog.type.beamMode",
             "scene": "09-experiment-type"
         },
         {
-            "action": "choose-token:experimentType.beamMode=constant wavelength",
+            "action": "choose-token:experiments.createDialog.type.beamMode=constant wavelength",
             "scene": "09-experiment-type"
         },
         {
-            "action": "experimentType.radiationProbe",
+            "action": "experiments.createDialog.type.radiationProbe",
             "scene": "09-experiment-type"
         },
         {
-            "action": "choose-token:experimentType.radiationProbe=neutron",
+            "action": "choose-token:experiments.createDialog.type.radiationProbe=neutron",
             "scene": "09-experiment-type"
+        },
+        {
+            "action": "choose:Create",
+            "scene": "guide-experiment-calculation-range"
         },
         {
             "action": "reveal:group.data_range",
@@ -1605,7 +1609,7 @@
             "scene": "guide-analysis-shown-parameters"
         }
     ],
-    "binary_sha256": "b6fc15e920917b251bd376e354aab3d13a7a0537ee52d8a37c92002510e28996",
+    "binary_sha256": "07bf7aec42fe50291d77993e97cbf3b1d617d09c6686493a1b4df8dc85ad0dc4",
     "dependencies": [
         {
             "file": "inputs/analysis/analysis.edi",
@@ -2522,8 +2526,8 @@
         }
     ],
     "schema": 1,
-    "script_sha256": "43da180c7857ed914e547da85b3af72ccd90d5051f740a08fd9f88ca4f06b1b2",
-    "source_revision": "f197294a6a7bd0fbeb306bf2339656f05335d882",
+    "script_sha256": "3367d5332274e71fc82068d9fc6e5338ca9a2c24cc69de4a9d9a5a707209ddf5",
+    "source_revision": "76ef9eb5d52a086675a04feae02425d8ef48d97b",
     "status": "complete",
     "workflow": "creation"
 }
