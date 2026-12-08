@@ -952,8 +952,12 @@ void OnlineSearch::withIndex(const QStringList& bases, const std::function<void(
     });
 }
 
-void OnlineSearch::fetch(const QUrl& url, const Bytes& done) { fetch_url(this, network_, url, done); }
-void OnlineSearch::fetchFrom(const QStringList& bases, const QString& path, const Bytes& done) { fetch_from(this, network_, bases, path, done); }
+void OnlineSearch::fetch(const QUrl& url, const Bytes& done, std::uint64_t limit) {
+    fetch_url(this, network_, url, limit, done);
+}
+void OnlineSearch::fetchFrom(const QStringList& bases, const QString& path, const Bytes& done, std::uint64_t limit) {
+    fetch_from(this, network_, bases, path, limit, done);
+}
 
 // A file checked against the size and digest its index records. One that disagrees may come from a collection
 // published after the index was read: the index is read again and the file once more before the download is refused.
@@ -970,6 +974,7 @@ void OnlineSearch::fetchChecked(const QStringList& bases, const QString& path, l
             done(data, {}, false);
             return;
         }
+        // Read again below within the size the fresh index records.
         indexes_.remove(bases.join(u'\n'));
         withIndex(bases, [this, bases, path, name, problem, done](const edi::online::Index* index, const QString&, bool) {
             const std::string wanted = path.toStdString();
@@ -991,9 +996,9 @@ void OnlineSearch::fetchChecked(const QStringList& bases, const QString& path, l
                 const QString again = content_problem(refetched, file.bytes, QString::fromStdString(file.sha256), name);
                 if (again.isEmpty()) done(refetched, {}, false);
                 else done({}, again, false);
-            });
+            }, edi::online::body_bound(file.bytes));
         });
-    });
+    }, edi::online::body_bound(bytes));
 }
 
 }  // namespace edi_app

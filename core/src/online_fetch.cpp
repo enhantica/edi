@@ -459,10 +459,23 @@ std::vector<std::string> sources_for(const std::string& source, const char* vari
     return defaults;
 }
 
+std::uint64_t block_table_bound(std::optional<std::uint64_t> data_bytes) {
+    if (!data_bytes) return kMetadataBytes;
+    // The header line, then a 64-digit digest and its newline per block, with room for line ends and spacing.
+    const std::uint64_t blocks = (*data_bytes + block_size - 1) / block_size;
+    return std::min<std::uint64_t>(kMetadataBytes, 1024 + blocks * 68);
+}
+
+std::uint64_t body_bound(long long bytes) { return bytes >= 0 ? static_cast<std::uint64_t>(bytes) : kUnsizedBytes; }
+
+std::uint64_t FileRead::limit() const noexcept {
+    return std::min(cap_, check_ ? body_bound(expected_.bytes) : kMetadataBytes);
+}
+
 FileTransport file_transport_of(Transport transport) {
     return [transport = std::move(transport)](const std::string& url, const std::string& path, std::uint64_t limit) {
         FileReply answer;
-        Reply reply = transport(url);
+        Reply reply = transport(url, limit);
         if (!reply.ok) {
             answer.error = std::move(reply.error);
             answer.outage = reply.outage;
@@ -485,10 +498,12 @@ FileTransport file_transport_of(Transport transport) {
     };
 }
 
-Reply read_local(const std::string& url) {
+Reply read_local(const std::string& url, std::uint64_t limit) {
     const std::string path = url.rfind("file://", 0) == 0 ? url.substr(7) : url;
     std::error_code ec;
     if (!fs::is_regular_file(path, ec)) return {false, {}, path + " does not exist", true};
+    if (const std::uintmax_t size = fs::file_size(path, ec); !ec && size > limit)
+        return {false, {}, path + " is larger than the " + std::to_string(limit) + " bytes expected", false};
     std::ifstream in(path, std::ios::binary);
     if (!in) return {false, {}, path + " cannot be read", false};
     std::ostringstream text;
@@ -498,7 +513,7 @@ Reply read_local(const std::string& url) {
 
 std::string read_through(FileRead read, const Transport& transport, std::string* served) {
     while (!read.done()) {
-        Reply reply = transport(read.url());
+        Reply reply = transport(read.url(), read.limit());
         if (reply.ok) read.answered(std::move(reply.bytes));
         else read.failed(reply.error, reply.outage);
     }

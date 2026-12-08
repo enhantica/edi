@@ -4,6 +4,7 @@
 
 #include "edi/io.hpp"
 #include "edi/project_archive.hpp"
+#include "online_fetch.hpp"
 
 #include <QDir>
 #include <QDirIterator>
@@ -113,10 +114,9 @@ struct Incoming {
 };
 
 #if defined(Q_OS_WASM)
-// The largest data file the web app reads: 50 MB loaded three times out of three in Chrome with 43 % of its memory to
-// spare and 100 MB did not (edi ADR-0110; files from tools/probes/large_plain_data.py). Bigger files are refused
-// before any byte is read.
-constexpr qint64 web_data_file_bytes = 50'000'000;
+// The largest data file the web app reads (edi ADR-0110; files from tools/probes/large_plain_data.py), the bound every
+// browser read shares. Bigger files are refused before any byte is read.
+constexpr qint64 web_data_file_bytes = static_cast<qint64>(web_read_bytes);
 
 bool over_web_bound(qint64 bytes) { return web_data_file_bytes > 0 && bytes > web_data_file_bytes; }
 

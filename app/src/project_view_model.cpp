@@ -2816,17 +2816,20 @@ void ProjectViewModel::prepareLinkedData(const std::function<void(const QString&
     const std::uint64_t seen = range_fetcher_->arrivals();  // an answer after this is one this attempt may wait for
     // The bytes come from the app's own readers, started on the GUI thread; everything after is the core's.
     edi::online::CollectionReader reader;
-    reader.file = [self, await](const std::string& id, const std::string& name) {
+    // Entry `id`'s own file `name` (a web address with `name` empty), never more than `limit` bytes.
+    reader.file = [self, await](const std::string& id, const std::string& name, std::uint64_t limit) {
         edi::online::CollectionFile out;
         const std::string own = QFileInfo(QString::fromStdString(name)).fileName().toStdString();
         out.name = edi::admitted_name(own) ? own : std::string("data");
         const auto answer = std::static_pointer_cast<const FetchedBytes>(await(
-            "file\x1f" + id, [self, id](const RangeFetcher::Answered& answered) {
+            "file\x1f" + id + "\x1f" + name + "\x1f" + std::to_string(limit),
+            [self, id, name, limit](const RangeFetcher::Answered& answered) {
                 if (!self || !self->collection_fetcher_) {
                     answered(std::make_shared<const FetchedBytes>(FetchedBytes{{}, tr("The data collections are not available")}));
                     return;
                 }
-                self->collection_fetcher_(QString::fromStdString(id), [answered](const QByteArray& bytes, const QString& error) {
+                self->collection_fetcher_(QString::fromStdString(id), QString::fromStdString(name), limit,
+                                          [answered](const QByteArray& bytes, const QString& error) {
                     answered(std::make_shared<const FetchedBytes>(FetchedBytes{bytes, error}));
                 });
             }, kWholeWait));
@@ -2878,9 +2881,26 @@ void ProjectViewModel::prepareLinkedData(const std::function<void(const QString&
         }
         return reply;
     };
-    // A web address through the same reader: the session's fetcher reads http(s) addresses itself.
-    const edi::online::Transport transport = [reader](const std::string& url) {
-        return reader.file(url, std::string()).reply;
+    // A collection file's web address, so a series with a block table is read by range there as a web link is.
+    reader.address = [self, await](const std::string& id, const std::string& name) -> std::string {
+        const auto answer = std::static_pointer_cast<const FetchedBytes>(await(
+            "address\x1f" + id + "\x1f" + name, [self, id, name](const RangeFetcher::Answered& answered) {
+                if (!self || !self->collection_addresser_) {
+                    answered(std::make_shared<const FetchedBytes>(FetchedBytes{{}, {}}));  // no ranges here
+                    return;
+                }
+                self->collection_addresser_(QString::fromStdString(id), QString::fromStdString(name),
+                                            [answered](const QString& url, const QString& error) {
+                    answered(std::make_shared<const FetchedBytes>(FetchedBytes{url.toUtf8(), error}));
+                });
+            }, kWholeWait));
+        if (answer == nullptr) throw edi::online::Unreachable(id + ": no answer in time");
+        if (!answer->error.isEmpty()) throw edi::online::Unreachable(id + ": " + answer->error.toStdString());
+        return answer->bytes.toStdString();
+    };
+    // A web address through the same reader: the session's fetcher reads http(s) addresses itself, within `limit`.
+    const edi::online::Transport transport = [reader](const std::string& url, std::uint64_t limit) {
+        return reader.file(url, std::string(), limit).reply;
     };
     const edi::online::RangeTransport ranges = range_fetcher_->transport();
     const QPointer<RangeFetcher> fetcher(range_fetcher_);

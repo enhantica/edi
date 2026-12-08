@@ -87,6 +87,14 @@ they are needed.
    matches (amended 2026-12-08). The desktop app, the command line and Python stream it; the browser reads it in memory,
    within its full-read bound.
 
+   Every body is bounded while it arrives, never after (amended 2026-12-08): a linked file or a collection member by
+   the size its link or file list records, a block table by the size a table for that file can have, an index or a
+   folder listing by 64 MiB, and a link saved without a size by 2 GiB. An error page is kept to its first 64 KiB, and a
+   range answer to the bytes asked and one more. In the browser no read passes its full-read bound (edi ADR-0110). A
+   collection file is asked for by its own name and, for a series with a block table, read by range from the address
+   the collection gives it; that address is looked up only when a block or the table must come from the host, so a
+   series whose table and read blocks are kept reads offline.
+
 6. **One cache for every interface.** The cache root is the folder the app's `QStandardPaths::CacheLocation` names,
    or `EDI_CACHE_DIR`; the command line and Python use the same folder. An entry is `data/<digest>/`, published only
    after its check, by rename, and checked again on every read: a file that no longer matches is deleted and fetched

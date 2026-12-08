@@ -853,9 +853,16 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void fetchCollectionData(std::function<void(const QString&)> done);
     /// The Experiment page's Download for data not here yet.
     Q_INVOKABLE void downloadCollectionData();
-    using CollectionFetcher =
-        std::function<void(const QString& id, std::function<void(const QByteArray&, const QString&)> done)>;
+    /// Reads collection entry `id`'s file `member` (or a web address, with `member` empty), never more than `limit`
+    /// bytes.
+    using CollectionFetcher = std::function<void(const QString& id, const QString& member, std::uint64_t limit,
+                                                 std::function<void(const QByteArray&, const QString&)> done)>;
     void setCollectionFetcher(CollectionFetcher fetcher) { collection_fetcher_ = std::move(fetcher); }
+    /// The web address of entry `id`'s file `member`, for its reads in blocks; `done` gets it, empty for a source
+    /// without ranges, or an error.
+    using CollectionAddresser = std::function<void(const QString& id, const QString& member,
+                                                   std::function<void(const QString&, const QString&)> done)>;
+    void setCollectionAddresser(CollectionAddresser addresser) { collection_addresser_ = std::move(addresser); }
     /// The files of a linked scan's collection entry (ADR-0130), downloaded through the collections the app reads.
     using ScanFilesFetcher = std::function<void(
         const QString& id, std::function<void(std::shared_ptr<const ScanFiles>, const QString&)> done)>;
@@ -1928,6 +1935,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool releasing_ = false;
     bool release_owed_ = false;
     CollectionFetcher collection_fetcher_;
+    CollectionAddresser collection_addresser_;
     ScanFilesFetcher scan_files_fetcher_;
     // A web-linked series read in blocks (ADR-0130 §5): the range reader, the request for its block table, and the
     // sparse copy being served, which stops being served when this project goes.

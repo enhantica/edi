@@ -42,7 +42,8 @@ struct CollectionFile {
     std::string name;  // the file's name in the entry, which the cache keeps it under
 };
 struct CollectionReader {
-    std::function<CollectionFile(const std::string& id, const std::string& name)> file;
+    /// Entry `id`'s file `name`, read whole, never more than `limit` bytes.
+    std::function<CollectionFile(const std::string& id, const std::string& name, std::uint64_t limit)> file;
     std::function<std::vector<ListedFile>(const std::string& id)> members;
     std::function<MemberReply(const std::string& id, const ListedFile& member)> member;
     /// The web address `file` reads entry `id`'s file `name` from, for reads in blocks by range; empty when it has
@@ -91,10 +92,13 @@ struct ServedSeries {
 /// HDF5 sees it and written back into the copy. Once the host answers a range request with anything but that range,
 /// the file is read whole through `to_file` instead, written to a staging file, checked against the link's size and
 /// digest and copied into the copy, which then serves every block: a fit that has started goes on. Nothing when the table does not belong
-/// to the link. The serving lasts while the answer's `serving` lives.
+/// to the link. The serving lasts while the answer's `serving` lives. With `url` empty, `locate` gives the address the
+/// first time a block is not in the copy, so a series whose blocks are all held reads offline; an empty address then
+/// reads the file whole, as a host without ranges does.
 std::optional<ServedSeries> serve_series_blocks(const BraggPdExperiment& experiment, const std::string& name,
                                                 const std::string& url, const std::string& text,
-                                                const RangeTransport& ranges, const FileTransport& to_file);
+                                                const RangeTransport& ranges, const FileTransport& to_file,
+                                                const std::function<std::string()>& locate = {});
 
 /// Download of a series read in blocks: fetches every block of `path` it does not hold yet through `serving` (its
 /// registration, from the experiment's link), from block `*next` on, keeping `*next` at the block it got to so a

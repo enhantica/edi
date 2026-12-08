@@ -10,7 +10,8 @@ namespace edi_cli {
 /// Read one URL for the core's downloads: http(s) through the operating system's HTTPS (WinHTTP on Windows, the
 /// system libcurl elsewhere), anything else from disk. A transport or server failure is an outage, a refusal such as a
 /// 404 is an answer (edi ADR-0068).
-edi::online::Reply fetch(const std::string& url);
+/// Never holds more than `limit` bytes of a body (edi::online::Transport).
+edi::online::Reply fetch(const std::string& url, std::uint64_t limit);
 
 /// The body at `url` written to `path` as it arrives, at most `limit` bytes (edi::online::FileTransport).
 edi::online::FileReply fetch_to_file(const std::string& url, const std::string& path, std::uint64_t limit);

@@ -10,10 +10,12 @@
 #include <QVariant>
 #include <QtQml/qqmlregistration.h>
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 
 #include "collection_origin.hpp"
+#include "edi/online_fetch.hpp"
 #include "edi/online_index.hpp"
 #include "edi/online_location.hpp"
 #include "online_values.hpp"
@@ -213,9 +215,11 @@ signals:
 
 private:
     using Bytes = std::function<void(const QByteArray& bytes, const QString& error, bool unreachable)>;
-    void fetch(const QUrl& url, const Bytes& done);
+    // A search answer, a listing or an index: at most the metadata bound unless the caller names the file's size.
+    void fetch(const QUrl& url, const Bytes& done, std::uint64_t limit = edi::online::kMetadataBytes);
     void withIndex(const QStringList& bases, const std::function<void(const edi::online::Index*, const QString& error, bool unreachable)>& done);
-    void fetchFrom(const QStringList& bases, const QString& path, const Bytes& done);
+    void fetchFrom(const QStringList& bases, const QString& path, const Bytes& done,
+                   std::uint64_t limit = edi::online::kMetadataBytes);
     void fetchChecked(const QStringList& bases, const QString& path, long long bytes, const QString& digest, const QString& name, const Bytes& done);
     void finish(std::vector<edi::online::Entry> entries);
     void refreshSources();

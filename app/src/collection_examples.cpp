@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "collection_examples.hpp"
 
+#include <algorithm>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -80,7 +81,7 @@ void CollectionExamples::refresh() {
         const QStringList bases = bundled ? local + online : all;
         const QStringList read = bundled ? local : all;
         const QString sourceName = source.name;
-        fetch_from(this, network_, read, QStringLiteral("index.json"),
+        fetch_from(this, network_, read, QStringLiteral("index.json"), edi::online::kMetadataBytes,
                   [this, generation, bases, online, bundled, sourceName](const QByteArray& bytes, const QString& error, bool) {
                       if (generation != generation_) return;
                       --pending_;
@@ -132,7 +133,7 @@ bool CollectionExamples::heldHere(const QString& id, const QString& path) const 
 
 void CollectionExamples::checkOnline(int generation, const QStringList& online, const edi::online::Index& bundled) {
     ++checking_;
-    fetch_from(this, network_, online, QStringLiteral("index.json"),
+    fetch_from(this, network_, online, QStringLiteral("index.json"), edi::online::kMetadataBytes,
                [this, generation, online, bundled = bundled](const QByteArray& bytes, const QString& error, bool) {
         // A network callback must not throw: a failure here only leaves the copy as it was.
         try {
@@ -167,7 +168,7 @@ void CollectionExamples::checkOnline(int generation, const QStringList& online, 
             // a file the copy holds is brought up to date in the background.
             if (!heldHere(id, QString::fromStdString(old->files.front().path))) continue;
             const QString name = QString::fromStdString(edi::online::file_name(file));
-            fetch_from(this, network_, online, QString::fromStdString(file.path),
+            fetch_from(this, network_, online, QString::fromStdString(file.path), edi::online::body_bound(file.bytes),
                        [this, generation, id, file = file, name](const QByteArray& fetched, const QString& fetchError, bool) {
                 try {
                     if (generation != generation_ || !fetchError.isEmpty()) return;
@@ -232,9 +233,11 @@ QString CollectionExamples::fileName(const QString& id) const {
     return QString::fromStdString(edi::online::file_name(file));
 }
 
-void CollectionExamples::fetchBytes(const QString& id, BytesDone done, FetchProgress progress) {
-    QFile bundled(bundled_project(id));
-    if (bundled.exists()) {
+void CollectionExamples::fetchBytes(const QString& id, BytesDone done, FetchProgress progress, Wanted wanted) {
+    // A named file (linked data) is always read from the entry's sources: the bundled project and a background update
+    // are an example's first file.
+    QFile bundled(wanted.member.isEmpty() ? bundled_project(id) : QString());
+    if (wanted.member.isEmpty() && bundled.exists()) {
         if (!bundled.open(QIODevice::ReadOnly)) {
             done({}, tr("The bundled example could not be read"));
             return;
@@ -250,13 +253,60 @@ void CollectionExamples::fetchBytes(const QString& id, BytesDone done, FetchProg
         return;
     }
     // A newer version the background check already downloaded.
-    if (const auto updated = updated_.constFind(id); updated != updated_.constEnd()) {
+    if (const auto updated = updated_.constFind(id); wanted.member.isEmpty() && updated != updated_.constEnd()) {
         if (progress) progress(updated->bytes.size(), updated->bytes.size());
         done(updated->bytes, {});
         return;
     }
     if (progress) progress(0, it->bytes);
-    fetchPaired(id, it->sources, 0, false, std::move(done), std::move(progress));
+    fetchPaired(id, it->sources, 0, false, std::move(done), std::move(progress), false, std::move(wanted));
+}
+
+void CollectionExamples::addressOf(const QString& id, const QString& member,
+                                   const std::function<void(const QString&, const QString&)>& done) {
+    const auto it = known_.constFind(id);
+    if (it == known_.constEnd()) {
+        done({}, tr("No online source that answered holds '%1'").arg(id));
+        return;
+    }
+    // The first web location; a folder location has no ranges, so no address.
+    QString base;
+    for (const QString& each : it->sources)
+        if (each.startsWith(QLatin1String("https://")) || each.startsWith(QLatin1String("http://"))) {
+            base = each;
+            break;
+        }
+    if (base.isEmpty()) {
+        done({}, {});
+        return;
+    }
+    const QUrl index(QString::fromStdString(edi::online::location_url(base.toStdString(), "index.json")));
+    fetch_url(this, network_, index, edi::online::kMetadataBytes,
+              [id, member, base, done](const QByteArray& bytes, const QString& error, bool) {
+        if (!error.isEmpty()) {
+            done({}, error);
+            return;
+        }
+        try {
+            const edi::online::Index parsed = edi::online::parse_index(bytes.toStdString());
+            const edi::online::Entry* entry = edi::online::find(parsed, id.toStdString());
+            const std::string own = member.toStdString();
+            const edi::online::File* file = nullptr;
+            if (entry != nullptr)
+                for (const edi::online::File& each : entry->files)
+                    if (entry->files.size() == 1 || each.path == own || each.path.ends_with("/" + own)) {
+                        file = &each;
+                        break;
+                    }
+            if (file == nullptr) {
+                done({}, tr("'%1' does not list its file '%2'").arg(id, member));
+                return;
+            }
+            done(QString::fromStdString(edi::online::location_url(base.toStdString(), file->path)), {});
+        } catch (const std::exception& problem) {
+            done({}, QString::fromUtf8(problem.what()));
+        }
+    });
 }
 
 
@@ -284,7 +334,7 @@ void CollectionExamples::fetchFilesAt(const QString& id, const QStringList& base
     }
     const QString& base = bases.at(at);
     const QPointer<CollectionExamples> receiver(this);
-    fetch_url(this, network_, located(base, QStringLiteral("index.json")),
+    fetch_url(this, network_, located(base, QStringLiteral("index.json")), edi::online::kMetadataBytes,
               [receiver, id, bases, at, base, done](const QByteArray& bytes, const QString& error, bool unreachable) {
         if (!receiver) return;
         if (!error.isEmpty()) {
@@ -321,7 +371,7 @@ void CollectionExamples::fetchFilesAt(const QString& id, const QStringList& base
                 return;
             }
             const edi::online::File& file = listed[i];
-            fetch_url(receiver, receiver->network_, located(base, QString::fromStdString(file.path)),
+            fetch_url(receiver, receiver->network_, located(base, QString::fromStdString(file.path)), edi::online::body_bound(file.bytes),
                       [receiver, id, bases, at, done, files, file, i, next](const QByteArray& data, const QString& failure, bool offline) {
                 if (!receiver) return;
                 if (!failure.isEmpty()) {
@@ -365,7 +415,7 @@ void CollectionExamples::fetchWebFiles(const QString& address, const FilesDone& 
             return;
         }
         const edi::online::LocatedFile file = (*located)[i];
-        fetch_url(receiver, receiver->network_, QUrl(QString::fromStdString(file.url)),
+        fetch_url(receiver, receiver->network_, QUrl(QString::fromStdString(file.url)), edi::online::body_bound(file.bytes),
                   [receiver, done, files, file, i, next](const QByteArray& data, const QString& failure, bool) {
                       if (!receiver) return;
                       if (!failure.isEmpty()) {
@@ -400,7 +450,7 @@ void CollectionExamples::fetchWebFiles(const QString& address, const FilesDone& 
             (*next)(0);
             return;
         }
-        fetch_url(receiver, receiver->network_, QUrl(QString::fromStdString(resolve->url())),
+        fetch_url(receiver, receiver->network_, QUrl(QString::fromStdString(resolve->url())), edi::online::kMetadataBytes,
                   [receiver, resolve, step](const QByteArray& bytes, const QString& error, bool unreachable) {
                       if (!receiver) return;
                       if (error.isEmpty())
@@ -418,7 +468,7 @@ void CollectionExamples::fetchWebFiles(const QString& address, const FilesDone& 
 // never checked against the bundled copy's index or against an index read before the collection moved on. A file that
 // still disagrees with that index (a publication between the two reads) is read once more, index first.
 void CollectionExamples::fetchPaired(const QString& id, const QStringList& bases, int at, bool retried, BytesDone done,
-                                     FetchProgress progress, bool omitted) {
+                                     FetchProgress progress, bool omitted, Wanted wanted) {
     if (at >= bases.size()) {
         done({}, tr("No online source that answered holds '%1'").arg(id));
         return;
@@ -437,12 +487,12 @@ void CollectionExamples::fetchPaired(const QString& id, const QStringList& bases
         return out.scheme().isEmpty() ? QUrl::fromLocalFile(out.toString()) : out;
     };
     const QPointer<CollectionExamples> receiver(this);
-    fetch_url(this, network_, url(base, QStringLiteral("index.json")),
+    fetch_url(this, network_, url(base, QStringLiteral("index.json")), edi::online::kMetadataBytes,
               // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the lambda; the analyzer does not follow libc++'s release of it
-              [receiver, id, bases, at, retried, done = std::move(done), progress = std::move(progress), base, url, omitted, here, failed](const QByteArray& bytes, const QString& error, bool unreachable) {
+              [receiver, id, bases, at, retried, done = std::move(done), progress = std::move(progress), base, url, omitted, here, failed, wanted](const QByteArray& bytes, const QString& error, bool unreachable) {
         if (!receiver) return;
         if (!error.isEmpty()) {
-            if (unreachable && at + 1 < bases.size()) receiver->fetchPaired(id, bases, at + 1, retried, done, progress, omitted);
+            if (unreachable && at + 1 < bases.size()) receiver->fetchPaired(id, bases, at + 1, retried, done, progress, omitted, wanted);
             else done({}, failed(error));
             return;
         }
@@ -454,7 +504,18 @@ void CollectionExamples::fetchPaired(const QString& id, const QStringList& bases
                 done({}, tr("No online source that answered holds '%1'").arg(id));
                 return;
             }
-            file = entry->files.front();
+            // An experiment's own file by its name; an example's first file.
+            const std::string own = wanted.member.toStdString();
+            const auto listed = own.empty() || entry->files.size() == 1
+                                    ? entry->files.begin()
+                                    : std::find_if(entry->files.begin(), entry->files.end(), [&](const edi::online::File& f) {
+                                          return f.path == own || f.path.ends_with("/" + own);
+                                      });
+            if (listed == entry->files.end()) {
+                done({}, tr("'%1' does not list its file '%2'").arg(id, wanted.member));
+                return;
+            }
+            file = *listed;
         } catch (const std::exception& problem) {
             done({}, QString::fromUtf8(problem.what()));
             return;
@@ -467,18 +528,18 @@ void CollectionExamples::fetchPaired(const QString& id, const QStringList& bases
             it->bytes = file.bytes;
             it->sha256 = QString::fromStdString(file.sha256);
         }
-        fetch_url(receiver, receiver->network_, url(base, path),
-                  [receiver, id, bases, at, retried, done, progress, file, name, omitted, here, failed](const QByteArray& data, const QString& failure, bool offline) {
+        fetch_url(receiver, receiver->network_, url(base, path), std::min(wanted.limit, edi::online::body_bound(file.bytes)),
+                  [receiver, id, bases, at, retried, done, progress, file, name, omitted, here, failed, wanted](const QByteArray& data, const QString& failure, bool offline) {
             if (!receiver) return;
             if (!failure.isEmpty()) {
                 // The app's own copy leaves out a large file: the next location is the online collection.
-                if (offline && at + 1 < bases.size()) receiver->fetchPaired(id, bases, at + 1, retried, done, progress, omitted || here);
+                if (offline && at + 1 < bases.size()) receiver->fetchPaired(id, bases, at + 1, retried, done, progress, omitted || here, wanted);
                 else done({}, failed(failure));
                 return;
             }
             const QString problem = content_problem(data, file.bytes, QString::fromStdString(file.sha256), name);
             if (problem.isEmpty()) done(data, {});
-            else if (!retried) receiver->fetchPaired(id, bases, at, true, done, progress, omitted);
+            else if (!retried) receiver->fetchPaired(id, bases, at, true, done, progress, omitted, wanted);
             else done({}, failed(problem));
         }, [progress, expected = file.bytes](qint64 received, qint64 total) {
             if (progress) progress(received, total > 0 ? total : expected);

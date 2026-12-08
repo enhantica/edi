@@ -2773,7 +2773,7 @@ NB_MODULE(_edi, m) {
         return e == nullptr ? nb::none() : nb::object(collection_entry(*e));
     }, "text"_a, "id"_a);
     // Downloads from a collection (ADR-0075): the core resolves, falls back, checks and places; Python supplies only
-    // `transport(url) -> (bytes | None, message, outage)`.
+    // `transport(url, limit) -> (bytes | None, message, outage)`, never more than `limit` bytes.
     m.def("_collection_listing", [](const std::string& text, const std::string& kind) {
         const edi::online::Index index = edi::online::parse_index(text);
         nb::list out;
@@ -2786,14 +2786,18 @@ NB_MODULE(_edi, m) {
     }, "text"_a, "name"_a, "kind"_a = "");
     // The blocking download flow lives in the core (ADR-0075); Python supplies only the transport.
     const auto python_transport = [](const nb::callable& transport) {
-        return edi::online::Transport([transport](const std::string& url) {
-            const nb::tuple answer = nb::cast<nb::tuple>(transport(url));
+        return edi::online::Transport([transport](const std::string& url, std::uint64_t limit) {
+            const nb::tuple answer = nb::cast<nb::tuple>(transport(url, limit));
             edi::online::Reply reply;
             if (answer[0].is_none()) {
                 reply.error = nb::cast<std::string>(answer[1]);
                 reply.outage = nb::cast<bool>(answer[2]);
             } else {
                 const nb::bytes bytes = nb::cast<nb::bytes>(answer[0]);  // MSVC finds the direct constructor ambiguous
+                if (bytes.size() > limit) {
+                    reply.error = url + " is longer than the " + std::to_string(limit) + " bytes expected";
+                    return reply;
+                }
                 reply.ok = true;
                 reply.bytes.assign(bytes.c_str(), bytes.size());
             }

@@ -46,23 +46,41 @@ _FIELDS = frozenset({
 })
 
 
-def _transport(url: str) -> tuple[bytes | None, str, bool]:
+def _read_bounded(url: str, limit: int) -> bytes | None:
+    """The body at ``url`` (http(s), a path or ``file://``); ``None`` past ``limit`` bytes.
+
+    Never more than one byte past ``limit`` is read, and a local file's size is checked first.
+    """
+    if url.startswith(('http://', 'https://')):
+        with _request.urlopen(url, timeout=30) as answer:  # noqa: S310 - http(s) only
+            body = answer.read(limit + 1)
+    else:
+        local = _Path(url.removeprefix('file://'))
+        if local.stat().st_size > limit:
+            return None
+        with local.open('rb') as source:
+            body = source.read(limit + 1)
+    return None if len(body) > limit else body
+
+
+def _transport(url: str, limit: int) -> tuple[bytes | None, str, bool]:
     """Read one URL or file for the core: its bytes, or why not and whether it was an outage.
 
     A server error (5xx), a transport failure or a missing local folder is an outage, after which
-    the core tries the next location; a 404 or a refusal is an answer.
+    the core tries the next location; a 404 or a refusal is an answer. A body longer than
+    ``limit`` bytes is refused.
     """
     try:
-        if url.startswith(('http://', 'https://')):
-            with _request.urlopen(url, timeout=30) as answer:  # noqa: S310 - http(s) only
-                return answer.read(), '', False
-        return _Path(url.removeprefix('file://')).read_bytes(), '', False
+        body = _read_bounded(url, limit)
     except _error.HTTPError as problem:
         return None, f'{url} answered {problem.code}', problem.code >= 500
     except (_error.URLError, TimeoutError, ConnectionError, FileNotFoundError) as problem:
         return None, f'{url}: {problem}', True
     except OSError as problem:
         return None, f'{url}: {problem}', False
+    if body is None:
+        return None, f'{url} is longer than the {limit} bytes expected', False
+    return body, '', False
 
 
 def _range_transport(url: str, first: int, last: int) -> tuple[bytes | None, int, str, str, bool]:

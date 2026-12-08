@@ -321,7 +321,7 @@ void Resolve::failed(const std::string& message, bool outage) {
 Location resolve_location(const std::string& address, const Transport& transport) {
     Resolve resolve(address);
     while (!resolve.done()) {
-        const Reply reply = transport(resolve.url());
+        const Reply reply = transport(resolve.url(), kMetadataBytes);  // a listing or a probe, never the data
         if (reply.ok)
             resolve.answered(reply.bytes);
         else

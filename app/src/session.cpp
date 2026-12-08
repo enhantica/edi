@@ -2984,9 +2984,10 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
         // Collection-linked data is fetched through the collections the app reads (edi ADR-0069); data linked to a web
         // address from that address (ADR-0130). The project checks the bytes against the link's digest.
         project_->setCollectionFetcher([this, examples = QPointer<CollectionExamples>(collection_examples_)](
-                                           const QString& id, const std::function<void(const QByteArray&, const QString&)>& done) {
+                                           const QString& id, const QString& member, std::uint64_t limit,
+                                           const std::function<void(const QByteArray&, const QString&)>& done) {
             if (id.startsWith(QLatin1String("https://")) || id.startsWith(QLatin1String("http://"))) {
-                edi_app::fetch_url(this, link_network_, QUrl(id),
+                edi_app::fetch_url(this, link_network_, QUrl(id), limit,
                                    [done](const QByteArray& bytes, const QString& error, bool) { done(bytes, error); });
                 return;
             }
@@ -2994,10 +2995,22 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
                 done({}, tr("The data collections are not available"));
                 return;
             }
-            examples->whenRead(id, [examples, id, done] {
+            examples->whenRead(id, [examples, id, member, limit, done] {
                 if (examples.isNull()) return done({}, tr("The data collections are not available"));
                 if (!examples->knows(id)) return done({}, tr("No data collection holds %1").arg(id));
-                examples->fetchBytes(id, done);
+                // The experiment's own file by its name, within what its link records.
+                examples->fetchBytes(id, done, {}, CollectionExamples::Wanted{member, limit});
+            });
+        });
+        // Where a collection file is read by range from (ADR-0130): its web address, or none for a folder source.
+        project_->setCollectionAddresser([examples = QPointer<CollectionExamples>(collection_examples_)](
+                                             const QString& id, const QString& member,
+                                             const std::function<void(const QString&, const QString&)>& done) {
+            if (examples.isNull()) return done({}, tr("The data collections are not available"));
+            examples->whenRead(id, [examples, id, member, done] {
+                if (examples.isNull()) return done({}, tr("The data collections are not available"));
+                if (!examples->knows(id)) return done({}, tr("No data collection holds %1").arg(id));
+                examples->addressOf(id, member, done);
             });
         });
         // A linked scan's files come from the same collections (ADR-0130).
