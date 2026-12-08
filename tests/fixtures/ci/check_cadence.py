@@ -76,7 +76,8 @@ def test_fast_app_build_produces_the_programs_its_checks_run(tmp_path):
 
 @pytest.mark.parametrize('event', ['push', 'pull_request'])
 def test_dev_gate_uses_linux_only(event):
-    jobs = load_workflow(WORKFLOWS / 'ci.yml')['jobs']
+    workflow = load_workflow(WORKFLOWS / 'ci.yml')
+    jobs = workflow['jobs']
     route = ci_route(
         jobs,
         event,
@@ -97,13 +98,15 @@ def test_dev_gate_uses_linux_only(event):
     }
     for key in ('crysta', 'crysta-sdk'):
         assert expression_value(jobs[key]['with']['linux-only'], event, **route) is True
+    assert expression_value(workflow['env']['EDI_FULL_REDS'], event, **route) is False
+    assert expression_value(jobs['crysta']['with']['full-reds'], event, **route) is False
 
 
 @pytest.mark.parametrize(
     ('event', 'base', 'ref', 'options', 'allow_known'),
     [
         ('push', 'dev', 'refs/heads/main', {}, False),
-        ('pull_request', 'main', None, {}, False),
+        ('pull_request', 'main', None, {}, True),
         ('workflow_dispatch', '', 'refs/heads/dev', {'inputs.scheduled': True}, True),
         ('workflow_dispatch', '', 'refs/heads/dev', {}, True),
         ('workflow_dispatch', '', 'refs/heads/dev', {'inputs.release': True}, False),
@@ -122,12 +125,14 @@ def test_full_route_covers_all_platforms(event, base, ref, options, allow_known)
     }
     assert 'fast-gate' not in ran
     assert bool(expression_value(workflow['env']['PYTEST_PLUGINS'], event, **route)) == allow_known
+    assert expression_value(workflow['env']['EDI_FULL_REDS'], event, **route) is allow_known
+    assert expression_value(jobs['crysta']['with']['full-reds'], event, **route) is allow_known
 
 
 def test_dev_schedule_and_push_groups_are_independent():
     workflow = load_workflow(WORKFLOWS / 'ci.yml')
     schedule = load_workflow(WORKFLOWS / 'dev-nightly.yml')
-    assert schedule[True]['schedule'] == [{'cron': '0 5 * * *'}, {'cron': '0 13 * * *'}]
+    assert schedule[True]['schedule'] == [{'cron': '0 5 * * *'}]
     scheduler = schedule['jobs']['dispatch']
     assert 'gh workflow run ci.yml' in scheduler['steps'][0]['run'], (
         'The scheduled job still dispatches the full Tests workflow'

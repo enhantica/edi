@@ -160,8 +160,22 @@ def pytest_configure(config) -> None:
     if os.environ.get('PYTEST_PLUGINS') == __name__:
         os.environ.pop('PYTEST_PLUGINS')
 
+    full = os.environ.get('EDI_FULL_REDS') == 'true'
+    if full:
+        from .full_reds import selected  # noqa: PLC0415 - only nightly dev uses this list
+
+        class SetupError:
+            @staticmethod
+            @pytest.hookimpl(wrapper=True)
+            def pytest_runtest_makereport(call):
+                report = yield
+                report.crysta_error = call.excinfo.typename if call.excinfo else None
+                return report
+
+        config.pluginmanager.register(SetupError())
     try:
-        config.pluginmanager.register(for_runner(read()))
+        reporter = Reporter(selected('pytest')) if full else for_runner(read())
+        config.pluginmanager.register(reporter)
     except (ValueError, OSError) as exc:
         raise pytest.UsageError(f'known reds: {exc}') from exc
 

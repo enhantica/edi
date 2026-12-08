@@ -491,8 +491,8 @@ def cadence_problems(workflow: dict, schedule: dict) -> list[str]:
         if "needs.changes.outputs.mode == 'full'" not in jobs.get(key, {}).get('if', ''):
             found.append(f'{key} must stay off the fast route')
     events = schedule.get('on', schedule.get(True, {}))
-    if [row.get('cron') for row in events.get('schedule', [])] != ['0 5 * * *', '0 13 * * *']:
-        found.append('the dev schedule must dispatch at 05:00 and 13:00 UTC')
+    if [row.get('cron') for row in events.get('schedule', [])] != ['0 5 * * *']:
+        found.append('the dev schedule must dispatch at 05:00 UTC')
     steps = schedule.get('jobs', {}).get('dispatch', {}).get('steps', [])
     if not any('--ref dev -f scheduled=true' in step.get('run', '') for step in steps):
         found.append('the schedule must dispatch the full workflow on dev')

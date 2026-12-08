@@ -41,6 +41,13 @@ def _elsewhere(entry: str) -> bool:
     return bool(entry) and pathlib.Path(entry).resolve() != HERE
 
 
+# Load the Edi module before hiding Edi's import path from this process and its children.
+FULL_ENTRIES = None
+if os.environ.get('EDI_FULL_REDS') == 'true':
+    import full_reds
+
+    FULL_ENTRIES = full_reds.selected('pytest')
+
 # pytest has read its options when it loads this plugin. crysta's tests start pytest themselves,
 # and such a run must not inherit this one's options, part or record, nor find edi's scripts first.
 ASKED = {
@@ -66,7 +73,7 @@ EDI_LINUX_TESTS = (os.environ.get('RUNNER_OS'), os.environ.get('GITHUB_WORKFLOW'
 
 def pytest_configure(config) -> None:
     """Capture the coverage session and enable the registry for the nightly group."""
-    if not EDI_LINUX_TESTS:
+    if not EDI_LINUX_TESTS and FULL_ENTRIES is None:
         return
     if (
         ASKED['CRYSTA_PYTEST_RECORD']
@@ -77,10 +84,14 @@ def pytest_configure(config) -> None:
 
         if active := Coverage.current():
             config.stash[ACTIVE_COVERAGE] = active
-    if ASKED['CRYSTA_PYTEST_GROUP'] != 'nightly':
+    if FULL_ENTRIES is None and ASKED['CRYSTA_PYTEST_GROUP'] != 'nightly':
         return
     try:
-        reporter = known_reds.for_runner(known_reds.read(KNOWN_REDS), adjust_exit=False)
+        reporter = (
+            known_reds.Reporter(FULL_ENTRIES, adjust_exit=False)
+            if FULL_ENTRIES is not None
+            else known_reds.for_runner(known_reds.read(KNOWN_REDS), adjust_exit=False)
+        )
     except (ValueError, OSError) as exc:
         raise pytest.UsageError(f'Crysta known reds: {exc}') from exc
     config.pluginmanager.register(reporter, 'crysta-known-reds')

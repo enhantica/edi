@@ -74,14 +74,19 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' }}
   queue: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && 'single' || 'max' }}
 
-# Release PRs and main pushes use pytest's normal strict verdict.
+# The full baseline applies to nightly dev and the dev promotion candidate.
 env:
+  EDI_FULL_REDS: &full-reds >-
+    ${{ github.repository == 'enhantica/edi' &&
+        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev' &&
+          inputs.release != true && inputs.core_only != true && inputs.pr_cadence != true && !inputs.replay_app_from ||
+         github.event_name == 'pull_request' && github.base_ref == 'main' && github.head_ref == 'dev' &&
+          github.event.pull_request.head.repo.full_name == github.repository) }}
   PYTEST_PLUGINS: >-
     ${{ inputs.release != true && !inputs.replay_app_from &&
         (github.event_name == 'push' && github.ref == 'refs/heads/dev' ||
          github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev' ||
-         github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
-           !(github.base_ref == 'main' && github.head_ref == 'dev')) && 'tools.ci.known_reds' || '' }}
+         github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && 'tools.ci.known_reds' || '' }}
 
 permissions:
   contents: read
@@ -173,8 +178,12 @@ jobs:
           EVENT: ${{ github.event_name == 'push' && 'dev-push' || github.event_name }}
         run: python3 tools/ci/crysta_inputs.py --event "$EVENT" --head "$GITHUB_SHA" --base "$BASE" >> "$GITHUB_OUTPUT"
       - name: Validate the known-red list
-        if: env.PYTEST_PLUGINS != ''
+        if: env.PYTEST_PLUGINS != '' && env.EDI_FULL_REDS != 'true'
         run: python3 tools/ci/known_reds.py
+      - name: Check that the full dev baseline only shrinks
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 -m tools.ci.full_reds validate --base "$BASE"
       - uses: ./.github/actions/setup-pixi
       - name: Read the crysta pin
         id: crysta-source
@@ -215,6 +224,7 @@ jobs:
       crysta-sha: ${{ needs.changes.outputs.crysta_sha }}
       linux-only: ${{ needs.changes.outputs.mode == 'fast' }}
       set: ${{ needs.changes.outputs.mode == 'full' && 'release' || '' }}
+      full-reds: *full-reds
 
   # The SDK builds are one matrix in one call, which a job cannot need by platform, so a small Linux job per
   # platform waits for that platform's SDK, and the platform's native job needs it.
@@ -664,8 +674,8 @@ jobs:
           pixi run --skip-deps python-surface-superset || status=1
           pixi run --skip-deps python-surface-check || status=1
           pixi run --skip-deps cli-vocabulary-check || status=1
-          pixi run --skip-deps display-sources-check || status=1
-          pixi run --skip-deps label-registry-check || status=1
+          python3 -m tools.ci.full_reds run display -- pixi run --skip-deps display-sources-check || status=1
+          python3 -m tools.ci.full_reds run labels -- pixi run --skip-deps label-registry-check || status=1
           exit $status
       # The declared group runs as parallel jobs (owner, 2026-10-08): the C++ unit tests, unit and
       # integration here, and the system tier in the three `system` jobs below, which pull requests skip.
@@ -771,7 +781,7 @@ jobs:
         run: *walkthrough-smoke
       - name: Fast replay of the documentation walkthroughs
         if: ${{ steps.shard.outputs.replay == 'true' && runner.os == 'Linux' && !cancelled() && env.CI_CADENCE == 'night' && steps.apphost.outcome == 'success' }}
-        run: pixi run -e app --skip-deps docs-replay
+        run: python3 -m tools.ci.full_reds run walkthrough -- pixi run -e app --skip-deps docs-replay
       # The Qt test prerequisites, made before the tests that use them and outside their timing: standalone
       # log, feedback and browser-geometry probes, plus a documentation capture from the app just built.
       - name: Prepare the onboarding test prerequisites
@@ -1356,7 +1366,7 @@ jobs:
       - name: Build the native code
         run: pixi run core-build
       - name: Runtime-manifest equality audit
-        run: pixi run per-pr-audit
+        run: pixi run --skip-deps python -m tools.checks.per_pr_runtimes
 
 
   # The declared group's system tier, split into three parts by pytest-split on recorded test times
@@ -1747,10 +1757,10 @@ jobs:
         if: ${{ !cancelled() && steps.notebook-collection.outcome == 'success' }}
         env:
           EDI_COLLECTION: ${{ steps.notebook-collection.outputs.path }}
-        run: pixi run lessons-run
+        run: python3 -m tools.ci.full_reds run notebook -- pixi run lessons-run
       - name: Build the public site
         if: ${{ env.NIGHTLY == 'true' && (!cancelled() && steps.tutorials.outcome == 'success') }}
-        run: pixi run site-build --require-outputs
+        run: python3 -m tools.ci.full_reds run site -- pixi run site-build --require-outputs
       - name: Run the lessons with the installed candidate wheel
         id: lesson-wheel
         if: inputs.release == true && github.ref == 'refs/heads/dev' && inputs.lesson_installer_run != ''
@@ -2007,8 +2017,8 @@ jobs:
           pixi run --skip-deps python-surface-superset || status=1
           pixi run --skip-deps python-surface-check || status=1
           pixi run --skip-deps cli-vocabulary-check || status=1
-          pixi run --skip-deps display-sources-check || status=1
-          pixi run --skip-deps label-registry-check || status=1
+          python3 -m tools.ci.full_reds run display -- pixi run --skip-deps display-sources-check || status=1
+          python3 -m tools.ci.full_reds run labels -- pixi run --skip-deps label-registry-check || status=1
           exit $status
       - name: Tests (declared group, C++ unit, unit and integration)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}

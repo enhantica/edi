@@ -86,6 +86,10 @@ check() {
     log="$out/cppcheck-$call.log"
     cppcheck "${invocation[@]}" -j "${EDI_CPPCHECK_JOBS:-4}" 2>&1 | tee "$log" || s=$?
     static_checks processed "$root" cppcheck "$call" "$2" "$log" "${args[@]}" >>"$report" || return 1
+    if [ "$s" -ne 0 ] && [ "${EDI_FULL_REDS:-}" = true ]; then
+        python3 -m tools.ci.full_reds analyzer cppcheck "$log" "$s" || return "$s"
+        return 0
+    fi
     return "$s"
 }
 status=0

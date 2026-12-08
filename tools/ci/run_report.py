@@ -216,6 +216,19 @@ def main() -> int:
     if not (repo and args.run and token):
         print('run-report: needs GITHUB_REPOSITORY, a run id and GITHUB_TOKEN', file=sys.stderr)
         return 2
+    if os.environ.get('EDI_FULL_REDS') == 'true' and not args.platform:
+        if __package__:
+            from .full_reds import LIST, read  # noqa: PLC0415
+        else:
+            from full_reds import LIST, read  # noqa: PLC0415
+
+        count = len(read(LIST.read_text(encoding='utf-8')))
+        text = f'Full dev failure baseline: {count} exact job/platform identities.'
+        print(text)
+        if args.summary:
+            with Path(args.summary).open('a', encoding='utf-8') as target:
+                target.write(f'{text} Accepted failures appear in their individual steps.\n\n')
+
     found = jobs(repo, args.run, args.attempt, token)
     if args.platform:
         found = [job for job in found if on_platform(job.get('name', ''), args.platform)]

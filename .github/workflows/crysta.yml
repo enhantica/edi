@@ -34,6 +34,14 @@ on:
         required: false
         type: boolean
         default: false
+      full-reds:
+        description: Use the full dev failure baseline
+        required: false
+        type: boolean
+        default: false
+
+env:
+  EDI_FULL_REDS: ${{ inputs.full-reds }}
 
 permissions:
   contents: read
@@ -196,6 +204,7 @@ jobs:
       run:
         shell: python3 tools/ci/public_log.py {0}
     env:
+      EDI_FULL_REDS_JOB: crysta / checks · ${{ matrix.platform }}
       CRYSTA_SHA: ${{ inputs.crysta-sha }}
       CMAKE_GENERATOR: ${{ matrix.platform == 'macOS' && 'Ninja' || 'Unix Makefiles' }}
     steps:
@@ -727,6 +736,7 @@ jobs:
         timeout-minutes: 24
         if: needs.plan.outputs.skip != 'true'
         env:
+          EDI_FULL_REDS_JOB: crysta / python full · Linux · ${{ matrix.group }} ${{ matrix.shard }}
           COVERAGE_CORE: sysmon
           CRYSTA_PYTEST_GROUP: ${{ matrix.select }}
           CRYSTA_PYTEST_SHARD: ${{ matrix.shard }}
@@ -899,6 +909,7 @@ jobs:
       run:
         shell: python3 tools/ci/public_log.py {0}
     env:
+      EDI_FULL_REDS_JOB: crysta / full · macOS · ${{ matrix.check || format('{0} {1}', matrix.group, matrix.shard) }}
       CRYSTA_SHA: ${{ inputs.crysta-sha }}
       CMAKE_GENERATOR: Ninja
       CRYSTA_PYTEST_GROUP: ${{ matrix.select }}
@@ -992,6 +1003,7 @@ jobs:
       run:
         shell: python3 tools/ci/public_log.py {0}
     env:
+      EDI_FULL_REDS_JOB: crysta / cppcheck · Linux
       CRYSTA_SHA: ${{ inputs.crysta-sha }}
     steps:
       - *marker
@@ -1080,6 +1092,7 @@ jobs:
       run:
         shell: python3 tools/ci/public_log.py {0}
     env:
+      EDI_FULL_REDS_JOB: crysta / performance · ${{ matrix.platform }}${{ matrix.part && format(' · A/A {0}', matrix.part) || '' }}
       CRYSTA_SHA: ${{ inputs.crysta-sha }}
       CMAKE_GENERATOR: ${{ matrix.platform == 'macOS' && 'Ninja' || 'Unix Makefiles' }}
     steps:
@@ -1153,6 +1166,7 @@ jobs:
       run:
         shell: python3 tools/ci/public_log.py {0}
     env:
+      EDI_FULL_REDS_JOB: crysta / coverage
       CRYSTA_SHA: ${{ inputs.crysta-sha }}
     steps:
       - *marker
@@ -1181,7 +1195,7 @@ jobs:
         if: ${{ needs.plan.outputs.skip != 'true' && (!cancelled()) }}
         run: |
           cd "$RUNNER_TEMP/crysta"
-          python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$RUNNER_TEMP/crysta" run check "$RUNNER_TEMP/findings/py-surface-cov-unit.log" -- \
+          python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$RUNNER_TEMP/crysta" run surface-coverage "$RUNNER_TEMP/findings/py-surface-cov-unit.log" -- \
             pixi run -e cpp-ci --skip-deps py-surface-cov-unit
 
   wheels:

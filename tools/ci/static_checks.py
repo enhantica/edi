@@ -139,9 +139,17 @@ def log_lines(log: str) -> list[str]:
     return ANSI.sub('', text).splitlines()
 
 
-def tidy_warnings(root: str, log: str) -> list[str]:
-    """Fail on Windows analyzer warnings outside the known dependency reports."""
+def dependency_warning(root: str, line: str) -> bool:
+    """The existing Windows analyzer allowances for dependency headers."""
+    match = TIDY_WARNING.fullmatch(line)
+    if not match:
+        return False
     root = root.replace('\\', '/').lower().rstrip('/') + '/'
+    path, message, check = match.groups()
+    path = path.replace('\\', '/').lower()
+    # MSVC combines filesystem flags that the analyzer treats as enumerators.
+    if check == 'clang-analyzer-optin.core.EnumCastOutOfRange':
+        return bool(MSVC_FILESYSTEM.fullmatch(path))
     # The analyzer loses track of Qt's atomic weak-reference count and picojson's moved string.
     qt_headers = 'tools/installer/.pixi/envs/default/library/include/qt6'
     picojson = 'third_party/jwt-cpp/include/picojson/picojson.h'
@@ -149,26 +157,20 @@ def tidy_warnings(root: str, log: str) -> list[str]:
         f'{qt_headers}/qtcore/qbasicatomic.h': 'Use of memory after it is released',
         picojson: 'Attempt to release already released memory',
     }
+    return (
+        check == 'clang-analyzer-cplusplus.NewDelete'
+        and path.startswith(root)
+        and new_delete.get(path.removeprefix(root)) == message
+    )
+
+
+def tidy_warnings(root: str, log: str) -> list[str]:
+    """Fail on Windows analyzer warnings outside the known dependency reports."""
     for line in log_lines(log):
-        if not (line.startswith('warning:') or ': warning:' in line):
-            continue
-        match = TIDY_WARNING.fullmatch(line)
-        if match:
-            path, message, check = match.groups()
-            path = path.replace('\\', '/').lower()
-            # MSVC combines filesystem flags that the analyzer treats as enumerators.
-            if (
-                check == 'clang-analyzer-optin.core.EnumCastOutOfRange'
-                and MSVC_FILESYSTEM.fullmatch(path)
-            ):
-                continue
-            if (
-                check == 'clang-analyzer-cplusplus.NewDelete'
-                and path.startswith(root)
-                and new_delete.get(path.removeprefix(root)) == message
-            ):
-                continue
-        raise RefusedError(f'{log}: {line}')
+        if (line.startswith('warning:') or ': warning:' in line) and not dependency_warning(
+            root, line
+        ):
+            raise RefusedError(f'{log}: {line}')
     return []
 
 

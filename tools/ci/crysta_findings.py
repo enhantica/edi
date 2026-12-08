@@ -39,6 +39,11 @@ import xml.etree.ElementTree as ET  # noqa: S405 - the reports are this job's ow
 from collections import Counter
 from pathlib import Path
 
+if __package__:
+    from . import full_reds
+else:
+    import full_reds
+
 TAIL = 40
 
 # clang-tidy and cppcheck end a finding's first line with the check's name in brackets.
@@ -72,7 +77,16 @@ VERDICT = re.compile(
 NUMBER = re.compile(
     r'(?:\b[a-z]+\()?\b[a-z]\w*=(?:\[[-+]?\d[\d.]*(?:, [-+]?\d[\d.]*)*\]|[-+]?\d[\d.]*)'
 )
-OUTPUT_KINDS = {'clang-tidy', 'cppcheck', 'build', 'check', 'ruff', 'perf', 'quiet'}
+OUTPUT_KINDS = {
+    'clang-tidy',
+    'cppcheck',
+    'build',
+    'check',
+    'ruff',
+    'perf',
+    'quiet',
+    'surface-coverage',
+}
 DOCTEST_SEPARATOR = re.compile(r'^={79}\n', re.MULTILINE)
 DOCTEST_LOCATION = re.compile(r'^(?P<file>[^\n]+):(?P<line>\d+):\n')
 DOCTEST_TIMEOUT = re.compile(
@@ -317,6 +331,25 @@ def pytest_exit(status: int, report: Path, findings: int) -> int:
     return status
 
 
+def full_status(
+    kind: str, log: Path, root: Path | None, command: list[str], lines: list[str]
+) -> int:
+    if kind in {'clang-tidy', 'cppcheck'}:
+        return int(not full_reds.allow(kind, full_reds.crysta_analyzer_nodes(checker(log, root))))
+    if kind == 'perf' and 'A/B performance gate FAILED — see workloads above.' in lines:
+        return int(not full_reds.allow('perf', full_reds.perf_nodes(lines)))
+    if kind == 'surface-coverage' and full_reds.allow('pytest', full_reds.coverage_nodes(lines)):
+        # The task stops before its coverage threshold after a failing pytest session.
+        # Complete that threshold check from the report this same session wrote.
+        return run(
+            'check',
+            log.with_name('python-surface-threshold.log'),
+            [*command[:-1], 'python', 'tools/checks/python_surface_coverage.py', '--gate'],
+            root,
+        )
+    return 1
+
+
 def run(kind: str, report: Path, command: list[str], root: Path | None) -> int:
     """Run the command with its output kept on the runner, then report."""
     kept = Path(os.environ.get('RUNNER_TEMP', report.parent)) / 'findings'
@@ -330,10 +363,19 @@ def run(kind: str, report: Path, command: list[str], root: Path | None) -> int:
             command, stdout=sink, stderr=subprocess.STDOUT, check=False
         ).returncode
     findings = show(
-        kind, report, root, started, named(command), console_log=log if status else None
+        'check' if kind == 'surface-coverage' else kind,
+        report,
+        root,
+        started,
+        named(command),
+        console_log=log if status else None,
     )
     if kind == 'pytest':
         status = pytest_exit(status, report, findings)
+    elif status == 1 and full_reds.active():
+        lines = log.read_text(encoding='utf-8', errors='replace').splitlines()
+        if not full_reds.unlocated_errors(lines):
+            status = full_status(kind, log, root, command, lines)
     if status:
         print(f'{kind}: the command ended with exit {status}; the end of its output:')
         lines = log.read_text(encoding='utf-8', errors='replace').splitlines()

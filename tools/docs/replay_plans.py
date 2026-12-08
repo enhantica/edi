@@ -142,7 +142,10 @@ def replay_results(
         results = pool.map(
             lambda job: replay_lesson_results(output, *job, outside_project=outside_project), jobs
         )
-        return all(list(results))
+        failed = sum(not ok for ok in results)
+        if failed:
+            print(f'replay_plans: {failed} App walkthrough(s) failed', file=sys.stderr)
+        return failed == 0
 
 
 def report_lesson_failure(log: Path, tutorial: str, reason: str) -> None:

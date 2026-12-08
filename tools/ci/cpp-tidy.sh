@@ -88,7 +88,11 @@ tidy() {
         -warnings-as-errors="$warnings_as_errors" -extra-arg=-Wno-unknown-warning-option "${patterns[@]}" 2>&1 | tee "$log" || s=$?
     static_checks processed "$root" clang-tidy "$call" "$tree" "$log" >>"$report" || return 1
     if [ "${RUNNER_OS:-}" = Windows ] && [ "$s" -eq 0 ]; then
-        static_checks tidy-warnings "$root" "$log" || return 1
+        static_checks tidy-warnings "$root" "$log" || s=$?
+    fi
+    if [ "$s" -ne 0 ] && [ "${EDI_FULL_REDS:-}" = true ]; then
+        python3 -m tools.ci.full_reds analyzer clang-tidy "$log" "$s" || return "$s"
+        return 0
     fi
     return "$s"
 }

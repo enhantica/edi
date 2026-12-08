@@ -52,6 +52,7 @@ import argparse
 import datetime
 import json
 import math
+import os
 import re
 import subprocess
 import sys
@@ -867,6 +868,13 @@ def check() -> int:
         return 1
 
     declared_holes = load_unmeasured()
+    accepted = set()
+    if os.environ.get('EDI_FULL_REDS') == 'true':
+        from tools.ci.full_reds import disposition, emit, selected  # noqa: PLC0415
+
+        entries = selected('runtime')
+        accepted, _ = disposition(set(collected) - set(runtimes) - declared_holes, entries)
+        emit(accepted, entries)
     errors = _integrity_errors(
         collected,
         {
@@ -875,7 +883,7 @@ def check() -> int:
             if node.split('::', 1)[0] not in excluded
         },
         {path: seconds for path, seconds in module_costs.items() if path not in excluded},
-        {node for node in declared_holes if node.split('::', 1)[0] not in excluded},
+        {node for node in declared_holes | accepted if node.split('::', 1)[0] not in excluded},
     )
 
     if errors:
@@ -913,7 +921,8 @@ def check() -> int:
     over = sorted(node for node, s in runtimes.items() if s >= threshold_for(node))
     print(
         f'per-tier runtime audit: OK — {len(collected)} PR-required tests recorded '
-        f'({len(declared_holes)} DECLARED UNMEASURED, excluded from the ratchet), '
+        f'({len(declared_holes)} DECLARED UNMEASURED, excluded from the ratchet, '
+        f'{len(accepted)} full dev baseline entries), '
         f'per-tier thresholds {thresholds_text()}, '
         f'{len(over)} over-bound row(s) carried by the committed ratchet baseline '
         f'(declared exceptions included and reasoned there)'
