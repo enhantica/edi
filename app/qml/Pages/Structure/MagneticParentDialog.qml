@@ -18,6 +18,7 @@ AppDialog {
 
     property StructureViewModel child: null
     property var choices: []
+    readonly property var selected: choices[parentChoice.currentIndex] ?? null
 
     objectName: "magneticParent.confirm"
     title: qsTr("Choose Crystal parent")
@@ -28,7 +29,7 @@ AppDialog {
 
     Component.onCompleted: {
         child = project.structureAt(childIndex);
-        choices = parentIndexes.map(index => {
+        const options = parentIndexes.map(index => {
             const structure = project.structureAt(index);
             return {
                 index: index,
@@ -36,16 +37,22 @@ AppDialog {
                 name: structure?.name ?? ""
             };
         }).filter(choice => choice.structure !== null);
+        if (options.length > 1)
+            options.unshift({
+                index: -1,
+                name: qsTr("Select a Crystal structure")
+            });
+        choices = options;
         const ok = standardButton(Dialog.Ok);
         if (ok) {
             ok.objectName = "magneticParent.accept";
-            ok.enabled = Qt.binding(() => parentChoice.currentIndex >= 0);
+            ok.enabled = Qt.binding(() => dialog.selected?.index >= 0);
         }
     }
 
     onAccepted: {
-        const choice = choices[parentChoice.currentIndex];
-        if (!choice || project === null)
+        const choice = selected;
+        if (!choice || choice.index < 0 || project === null)
             return;
         if (project.structureAt(childIndex) !== child || project.structureAt(choice.index) !== choice.structure) {
             Session.reportRefusal(qsTr("The structures changed. Choose the Crystal parent again."));
@@ -83,7 +90,6 @@ AppDialog {
             width: parent.width
             model: dialog.choices
             textRole: "name"
-            currentIndex: count === 1 ? 0 : -1
             displayText: currentIndex < 0 ? qsTr("Select a Crystal structure") : currentText
         }
     }
