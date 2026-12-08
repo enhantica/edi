@@ -811,8 +811,8 @@
           "overloads": 1
         },
         "cancelMagneticAdd": {
-          "domain": "query-generation",
-          "proof": "tests/system/py/test_query_operation_ownership.py",
+          "domain": "model-publication",
+          "proof": "tests/system/py/test_operation_contracts.py",
           "overloads": 1
         },
         "cancelPropagationSearch": {
