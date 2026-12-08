@@ -5,6 +5,7 @@ import QtQuick
 import QtQuick.Controls
 
 import EasyApplication.Gui.Components as EaComponents
+import EasyApplication.Gui.Elements as EaElements
 
 import edi.app
 
@@ -17,6 +18,7 @@ Column {
     property string units: ""
     property string modeCellName: "label"
     property string amplitudeCellName: "amplitude"
+    property bool amplitudePopup: true
     property var modes: null
     property string defaultInfoText: qsTr("No mode")
     property bool showsSites: true
@@ -39,7 +41,7 @@ Column {
         }
     }
 
-    Label {
+    EaElements.Label {
         visible: group.parentGroup !== ""
         text: qsTr("Parent: %1").arg(group.parentGroup)
     }
@@ -57,21 +59,21 @@ Column {
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignHCenter
             }
-            HeaderLabel {
+            AdaptiveLabel {
                 horizontalAlignment: Text.AlignLeft
-                uid: "header.irrep"
+                key: "header.irrep"
             }
-            HeaderLabel {
+            AdaptiveLabel {
                 horizontalAlignment: Text.AlignLeft
-                uid: "header.mode"
+                key: "header.mode"
             }
             EaComponents.ListViewLabel {
                 horizontalAlignment: Text.AlignLeft
                 text: qsTr("k")
             }
-            HeaderLabel {
+            AdaptiveLabel {
                 horizontalAlignment: Text.AlignLeft
-                uid: "header.site"
+                key: "header.site"
                 visible: group.showsSites
             }
             HeaderLabel {
@@ -140,6 +142,7 @@ Column {
             ModeAmplitudeCell {
                 cellName: `${group.cellPrefix}.${group.amplitudeCellName}.${row.index}`
                 itemParameter: row.amplitudeItem
+                popupAllowed: group.amplitudePopup
                 amplitude: row.amplitude
                 uncertainty: row.uncertainty
                 shortName: row.mode

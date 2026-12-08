@@ -15,6 +15,7 @@ Loader {
     required property string shortName
     required property string uid
     required property string units
+    property bool popupAllowed: true
     property int columnAlignment: Text.AlignRight
 
     height: parent ? parent.height : 0
@@ -37,6 +38,7 @@ Loader {
         DerivedCell {
             objectName: cell.cellName
             shownValue: NumberText.parameter(cell.amplitude, cell.uncertainty, 5)
+            clickOpensMenu: cell.popupAllowed && shownValue !== "" && shownValue !== "—"
             fullValue: NumberText.plainFull(cell.amplitude)
             uncertainty: cell.uncertainty > 0 ? NumberText.error(cell.uncertainty, 0, cell.amplitude) : ""
             uid: cell.uid

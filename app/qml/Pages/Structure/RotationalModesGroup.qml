@@ -9,6 +9,7 @@ ModeTable {
     tableName: "rotationalModes.list"
     cellPrefix: "rotationalMode"
     amplitudeCellName: "value"
+    amplitudePopup: false
     uid: "iso_rotationalmode.value"
     units: "Å"
     modes: structure ? structure.rotationalModes : null

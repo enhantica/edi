@@ -1187,6 +1187,7 @@
     "app/docs/y2o3-spodi.js",
     "app/qml/Components/DerivedCell.qml",
     "app/qml/Components/KVectorPopup.qml",
+    "app/qml/Components/ModeAmplitudeCell.qml",
     "app/qml/Pages/Experiment/LinkedStructureGroup.qml",
     "app/qml/Pages/Structure/AtomSiteMomentGroup.qml",
     "app/qml/Pages/Structure/MagneticFormFactorsGroup.qml",
