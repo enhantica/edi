@@ -275,7 +275,9 @@ Row {
                 maximumWidth: Math.max(1, width)
                 // Not clipped to the text's height, which cut an outlined chip's top and bottom (the owner, 2026-12-08):
                 // the line elides to its width, and the box clips it.
-                elide: row.lineFor ? Text.ElideLeft : Text.ElideMiddle
+                // Too little room for both ends of the name leaves only "…": the end, which tells datasets apart, stays
+                // (the owner, 2026-12-08).
+                elide: row.lineFor || maximumWidth - otherWidth < EaStyle.Sizes.fontPixelSize * 4 ? Text.ElideLeft : Text.ElideMiddle
             }
         }
 
