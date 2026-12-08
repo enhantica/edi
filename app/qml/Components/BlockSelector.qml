@@ -159,6 +159,13 @@ Row {
                         "factors": n > 1
                     })));
             }
+            // Whether the Fit slot and the icon stay is decided from the room alone, the name counted at six em whatever its
+            // length, so the experiment and the dataset selectors drop the same pieces at the same width (the owner,
+            // 2026-12-08); the chip and the file are each selector's own and go first.
+            const namePiece = line.find(piece => piece.part === 0) ?? line.find(piece => piece.elides === true);
+            const baseFits = () => lineWidth(line.filter(piece => (piece.part ?? 0) === 0).map(piece => piece === namePiece ? {
+                        "fixed": EaStyle.Sizes.fontPixelSize * 6
+                    } : piece)) <= room;
             // edi ADR-0129: an experiment's ×N chip after its name; the list pads the names to the longest, so every chip
             // starts in one column.
             if (chip && line.length > 0) {
@@ -174,7 +181,7 @@ Row {
                         "chip": chip,
                         "fixed": row.chipWidth(chip)
                     });
-                } else if (lineWidth(line.concat([{
+                } else if (baseFits() && lineWidth(line.concat([{
                             "chip": chip,
                             "fixed": row.chipWidth(chip)
                         }])) <= room) {
@@ -184,13 +191,13 @@ Row {
                     });
                 }
             }
-            // Short of room (the owner, 2026-12-07): an experiment drops its chip (above), then its Fit check box, then its
-            // icon; a dataset its Fit check box, then its file, then its icon; the number and the name stay.
+            // Short of room (the owner, 2026-12-07): an experiment drops its chip (above), a dataset its file; then both their
+            // Fit check box and their icon, at the same widths (baseFits); the number and the name stay.
             if (!inList) {
                 const kinds = chip ? ["slot", "icon"] : ["slot", "file", "icon"];
                 for (const kind of kinds) {
-                    if (lineWidth(line) <= room)
-                        break;
+                    if (kind === "file" ? lineWidth(line) <= room : baseFits())
+                        continue;
                     for (let n = line.length - 1; n >= 0; --n) {
                         const piece = line[n];
                         if (kind === "slot" ? piece.slot === true : kind === "icon" ? piece.icon !== undefined && piece.slot !== true : (piece.part ?? 0) > 0)
