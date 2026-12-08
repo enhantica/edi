@@ -567,3 +567,52 @@ def test_child_affine_spelling_refuses_invalid_or_conflicting_declarations(
 def test_recordless_primitive_parent_infers_the_same_wave_by_number(tmp_path, route, named):
     source = doubled_c_child(named=named)
     check_doubled_c_wave(read_recorded_child(tmp_path, source, route), 0.1875)
+
+
+@pytest.mark.parametrize('route', ['text', 'path', 'project'])
+@pytest.mark.parametrize('native', [False, True], ids=['cif', 'native'])
+@pytest.mark.parametrize('written', [False, True], ids=['inferred', 'written'])
+@pytest.mark.parametrize(
+    ('claim', 'admitted'),
+    [(None, True), ('48:2abc', True), ('48:1abc', False), ('1:abc', False)],
+    ids=['absent', 'matching', 'other-origin', 'other-number'],
+)
+def test_qualified_parent_claim_agrees_with_embedded_origin(
+    tmp_path, route, native, written, claim, admitted
+):
+    source = child_document('origin-two', written=written, native=native)
+    source = re.sub(
+        r'^_parent_space_group\.reference_setting[^\n]*\n', '', source, flags=re.MULTILINE
+    )
+    if claim is not None:
+        key = '_parent_space_group.IT_number 48\n'
+        source = source.replace(key, key + f"_parent_space_group.reference_setting '{claim}'\n")
+    if not admitted:
+        with pytest.raises((ValueError, RuntimeError), match=r'(?i)parent|setting'):
+            read_recorded_child(tmp_path, source, route, native=native)
+        return
+    child = read_recorded_child(tmp_path, source, route, native=native)
+    assert child.parent_space_group['it_number'] == '48', (
+        'The accepted outer declaration still identifies the independently recorded group'
+    )
+    if written or not native:
+        assert [row.kxkykz for row in child.parent_propagation_vector.values()] == ['1/2,0,0'], (
+            'The signed half-a translation keeps its authored reversing wave'
+        )
+
+
+@pytest.mark.parametrize('route', ['text', 'path', 'project'])
+@pytest.mark.parametrize('written', [False, True], ids=['inferred', 'written'])
+def test_qualified_setting_alone_declares_parent(tmp_path, route, written):
+    source = child_document('origin-two', written=written).split('_edi_parent_identity.record')[0]
+    source = re.sub(
+        r'^_parent_space_group\.reference_setting[^\n]*\n', '', source, flags=re.MULTILINE
+    )
+    source = source.replace(
+        '_parent_space_group.IT_number 48\n',
+        "_parent_space_group.reference_setting '48:2abc'\n",
+    )
+    child = read_recorded_child(tmp_path, source, route)
+    assert [row.kxkykz for row in child.parent_propagation_vector.values()] == ['1/2,0,0'], (
+        'The qualified setting alone supplies the independently specified reversing class'
+    )
