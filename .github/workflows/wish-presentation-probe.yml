@@ -21,7 +21,8 @@ jobs:
           run-id: 47971552627
           name: edi-crysta-sdk-linux-64
           path: sdk-archive
-      - name: Build the native integration runner with the pinned SDK
+      - name: Build the native unit runner with the pinned SDK
+        id: build
         shell: bash
         run: |
           set -euo pipefail
@@ -36,20 +37,21 @@ jobs:
           PY
           pixi run --skip-deps cmake -S . -B build/ci -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_PREFIX_PATH="$PWD/sdk" -DEDI_BUILD_BINDINGS=OFF
-          pixi run --skip-deps cmake --build build/ci --target edi_integration_tests --parallel 4
+          pixi run --skip-deps cmake --build build/ci --target edi_tests --parallel 4
       - name: Run the native presentation gate
         shell: bash
         run: |
           set -euo pipefail
           result="$RUNNER_TEMP/presentation-gate.log"
           status=0
-          pixi run --skip-deps build/ci/core/edi_integration_tests \
+          pixi run --skip-deps build/ci/core/edi_tests \
             --test-case="*every CLI presentation equals crysta's independently loaded categories" \
             --no-colors=true > "$result" 2>&1 || status=$?
           sed -nE '/test cases:|assertions:|Status:/p' "$result"
           grep -Eq 'test cases:[[:space:]]+1[[:space:]]*\|' "$result"
           exit "$status"
       - name: Compare WISH banks with the same Crysta SDK
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
