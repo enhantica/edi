@@ -36,9 +36,7 @@ from the upper/lower edges and plot boundary; an outline, empty area, matching
 background, transparent area or stale series object alone cannot pass. The
 single-structure D20 witness also exercises the rule that one structure gets a
 fill. Both cases save images and per-frame observations in their private working
-directories. Initial/current snapshots changing file or running status during
-the grab are discarded, and the liveness requirement prevents discarded frames
-from silently becoming evidence.
+directories.
 
 The actor includes a separate synthetic observer control using the exact same
 geometry and predicates. It accepts a current-only line and filled interior,
@@ -55,16 +53,13 @@ application environment and a built native test host are required; an explicit
 useful red-first evidence but does not certify an exact source head, SDK closure,
 Windows or browser drawing. No reference values are read from a sibling product.
 
-The emitted frame's `file` field reads `FitViewModel.scanShownFile`, the last
-presented-file receipt. It does not read the current dataset, the latest fitted
-file or the worker's next file. The actor reads that receipt before the grab and
-rejects a capture if the receipt or running state changes across it. Its series
-arrays are also read on the GUI side before the grab. This guard does not latch
-the receipt to the image's scene-synchronisation event. A frame captured during
-a handover therefore needs that identity timing checked before a filename/
-measured-series mismatch establishes wrong scientific drawing. The independently
-parsed measured columns remain the reference; no oracle is switched to the
-newest fitted dataset merely to pass the handover.
+The actor used to label each grab with the last presented-file receipt and
+reject it if that receipt changed across the grab. The grab can polish the next
+dataset while the receipt still names the previous one. The actor now reads the
+visible selector's file, measured points, calculated points, fill geometry and
+axes in the grab's own scene synchronization. It checks the measured series
+against that selected file's independent data in both running cases. The last
+presented-file receipt is logged separately for timing diagnostics.
 
 The separate `scan_screen` observer instead identifies a file by independently
 matching the current `PatternModel`'s measured-column hash (`modelMeasured`) and

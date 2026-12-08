@@ -27,6 +27,8 @@ Item {
         when: windowShown
         property var appWindow
         property var chart
+        property var datasetSelector
+        property var measuredReference
         property var captures: []
         property var initialPoints: []
         property string captureKind: ""
@@ -51,6 +53,7 @@ Item {
             }
             appWindow = null;
             chart = null;
+            datasetSelector = null;
             captures = [];
             initialPoints = [];
         }
@@ -71,6 +74,19 @@ Item {
             tryVerify(() => !Ui.moving(appWindow.contentItem), 2000, "The Analysis page must settle before scan input");
             chart = Render.descendants(page).find(item => item.objectName === "chart" && item.visible && item.shown && item.report === null);
             verify(chart !== undefined && chart.Window.window === appWindow, "The scan must draw in its actual visible app-owned chart");
+            datasetSelector = Render.descendants(page).find(item => item.objectName === "mainArea.blocks" && item.visible && item.blockKind === "experiment");
+            verify(datasetSelector !== undefined, "The drawing witness must observe the visible dataset selector");
+            measuredReference = new Map();
+            for (const file of ["all594687.dat", "all594791.dat", "all594842.dat"]) {
+                const expected = new Map();
+                for (const row of Probe.readFile("tests/fixtures/scan_template/project/experiments/d20_scan/" + file).split("\n")) {
+                    const cells = row.trim().split(/\s+/).map(Number);
+                    if (cells.length === 3 && cells.every(Number.isFinite))
+                        expected.set(Math.round(cells[0] * 10000) / 10000, cells[1]);
+                }
+                verify(expected.size > 0, "The scan witness must load the independently saved measured columns");
+                measuredReference.set(file, expected);
+            }
             const toggle = Render.descendants(chart).find(item => item.toolTip === "Show each structure's curve" && typeof item.checked === "boolean");
             verify(toggle !== undefined && toggle.visible, "The real chart must expose the structure-curve toolbar toggle");
             if (!toggle.checked) {
@@ -101,79 +117,82 @@ Item {
                 result[key] = key === "signature" ? "observed, not a scientific golden" : key === "pixels" ? "captured frame" : frame[key];
             return result;
         }
+        function selectedFile() {
+            return datasetSelector.blocks.text(datasetSelector.currentIndex, "file");
+        }
         function snapshot() {
-            const project = Session.project, fit = project.fit;
-            const file = fit.scanShownFile, wasRunning = fit.running;
+            const fit = Session.project.fit;
             const graph = findChild(chart, "chart.view.main"), line = findChild(chart, "chart.series.calc");
-            verify(graph !== null && line !== null && line.count > 0, "The real main graph must contain a nonempty calculated curve");
-            const points = seriesPoints(line);
-            // The cached table calculation is not the live fit frame. Bind the
-            // displayed input independently, then test the renderer/series invariant.
-            const measured = seriesPoints(findChild(chart, "chart.series.meas"));
-            let measuredWrong = 0;
-            if (file) {
-                const expected = new Map();
-                for (const row of Probe.readFile("tests/fixtures/scan_template/project/experiments/d20_scan/" + file).split("\n")) {
-                    const cells = row.trim().split(/\s+/).map(Number);
-                    if (cells.length === 3 && cells.every(Number.isFinite))
-                        expected.set(Math.round(cells[0] * 10000) / 10000, cells[1]);
-                }
-                verify(expected.size > 0 && measured.length > 0, "The scan witness must reach independently saved measured columns and their actual plotted series");
-                measuredWrong = measured.filter(point => !expected.has(point.x) || expected.get(point.x) !== point.y).length;
-            }
+            const measured = findChild(chart, "chart.series.meas");
             const xAxis = findChild(chart, "chart.axis.x"), yAxis = findChild(chart, "chart.axis.y");
-            const at = graph.mapToItem(appWindow.contentItem, graph.plotArea.x, graph.plotArea.y);
-            const image = grabImage(appWindow.contentItem), ratio = image.width / appWindow.contentItem.width;
-            verify(image.width > 0 && image.height > 0 && graph.plotArea.width > 0 && xAxis.max > xAxis.min && yAxis.max > yAxis.min, "The renderer must expose a real nonempty image and finite plot geometry");
-            const box = {
-                x: at.x * ratio,
-                y: at.y * ratio,
-                width: graph.plotArea.width * ratio,
-                height: graph.plotArea.height * ratio,
-                left: xAxis.min,
-                right: xAxis.max,
-                bottom: yAxis.min,
-                top: yAxis.max,
-                ratio: ratio
-            };
-            const live = graph.seriesList.filter(series => series.visible && series.opacity > 0 && series.color.a > 0);
-            const calculated = live.filter(series => series.objectName === "chart.series.calc");
-            const areas = live.filter(series => String(series.objectName).startsWith("chart.series.structure.") && series.upperSeries !== undefined && series.lowerSeries !== undefined && series.upperSeries && series.lowerSeries && series.upperSeries.count > 0 && series.lowerSeries.count > 0);
-            const pixels = {
-                image,
-                box,
-                points,
-                colour: line.color,
-                initial: initialPoints,
-                background: chart.colors.chartBackground,
-                areas: areas.map(area => ({
-                            lower: seriesPoints(area.lowerSeries),
-                            upper: seriesPoints(area.upperSeries),
-                            colour: area.color,
-                            opacity: area.opacity
-                        }))
-            };
-            if (file !== fit.scanShownFile || wasRunning !== fit.running)
-                return null;
-            const record = {
-                file: file,
-                running: wasRunning,
-                count: points.length,
-                signature: JSON.stringify(points),
-                measuredWrong: measuredWrong,
-                calculatedCount: calculated.length,
-                pixels: pixels
-            };
+            verify(graph !== null && line !== null && measured !== null, "The real main graph must contain calculated and measured series");
+
+            let frame, frameImage, synchronizations = 0;
+            // The basic render loop synchronizes inside grabImage, after pending polish.
+            function synchronized() {
+                ++synchronizations;
+                const at = graph.mapToItem(appWindow.contentItem, graph.plotArea.x, graph.plotArea.y);
+                const live = graph.seriesList.filter(series => series.visible && series.opacity > 0 && series.color.a > 0);
+                const areas = live.filter(series => String(series.objectName).startsWith("chart.series.structure.") && series.upperSeries && series.lowerSeries && series.upperSeries.count > 0 && series.lowerSeries.count > 0);
+                frame = {
+                    file: selectedFile(),
+                    presentedFile: fit.scanShownFile,
+                    running: fit.running,
+                    measured: seriesPoints(measured),
+                    calculatedCount: live.filter(series => series.objectName === "chart.series.calc").length,
+                    pixels: {
+                        box: {
+                            x: at.x,
+                            y: at.y,
+                            width: graph.plotArea.width,
+                            height: graph.plotArea.height,
+                            left: xAxis.min,
+                            right: xAxis.max,
+                            bottom: yAxis.min,
+                            top: yAxis.max
+                        },
+                        points: seriesPoints(line),
+                        colour: line.color,
+                        initial: initialPoints,
+                        background: chart.colors.chartBackground,
+                        areas: areas.map(area => ({
+                                    lower: seriesPoints(area.lowerSeries),
+                                    upper: seriesPoints(area.upperSeries),
+                                    colour: area.color,
+                                    opacity: area.opacity
+                                }))
+                    }
+                };
+            }
+            appWindow.afterSynchronizing.connect(synchronized);
+            try {
+                frameImage = grabImage(appWindow.contentItem);
+            } finally {
+                appWindow.afterSynchronizing.disconnect(synchronized);
+            }
+            compare(synchronizations, 1, "The pixels and chart state must come from exactly one synchronization in the same grab");
+            const p = frame.pixels, box = p.box;
+            verify(frameImage.width > 0 && frameImage.height > 0 && box.width > 0 && box.height > 0 && box.right > box.left && box.top > box.bottom && p.points.length > 0, "The same rendered frame must expose a nonempty image, a calculated curve and finite plot geometry");
+            box.ratio = frameImage.width / appWindow.contentItem.width;
+            for (const key of ["x", "y", "width", "height"])
+                box[key] *= box.ratio;
+            p.image = frameImage;
+            frame.count = p.points.length;
+            frame.signature = JSON.stringify(p.points);
             if (initialPoints.length === 0)
-                initialPoints = points;
-            return record;
+                initialPoints = p.points;
+            return frame;
         }
         function analyze(frame) {
             // Analyze immutable captures after the worker runs; pixel scans must not delay handovers.
             const p = frame.pixels;
+            const expected = measuredReference.get(frame.file);
+            verify(expected !== undefined && frame.measured.length > 0, "Each synchronized frame must name a saved file and contain measured points");
+            frame.measuredWrong = frame.measured.filter(point => !expected.has(point.x) || expected.get(point.x) !== point.y).length;
+            delete frame.measured;
             frame.calculation = Drawing.calculatedPixels(p.image, p.box, p.points, p.colour, p.initial, p.background);
             frame.fills = p.areas.map(area => Drawing.fillPixels(p.image, p.box, area.lower, area.upper, area.colour, area.opacity, p.background));
-            p.image.save("sequential-" + captureKind + "-" + (frame.file || "initial") + ".png");
+            p.image.save("sequential-" + captureKind + "-" + (frame.running ? frame.file : "initial") + ".png");
             console.info("SEQUENTIAL_FRAME", JSON.stringify(receipt(frame)));
             return frame;
         }
@@ -275,35 +294,35 @@ Item {
             appWindow.update();
             verify(waitForRendering(appWindow.contentItem), "The initial series completes its next scene-synchronized frame");
             const initial = snapshot();
-            if (initial !== null)
-                analyze(initial);
-            verify(initial !== null && initial.calculation.pixels >= 40 && initial.calculation.offCurve === 0 && initial.measuredWrong === 0, "The pixel observer must positively see the initial real calculated curve at its current physical coordinates");
+            analyze(initial);
+            verify(initial.calculation.pixels >= 40 && initial.calculation.offCurve === 0 && initial.measuredWrong === 0, "The pixel observer must positively see the initial real calculated curve at its current physical coordinates");
             const fit = Session.project.fit;
             Ui.click(test, Probe, appWindow, "statusBar.fit.button");
             verify(fit.running, "The real Start fitting button must launch the sequential worker");
             const started = Date.now();
-            let last = "";
+            const capturedFiles = new Set();
             while (fit.running && Date.now() - started < 25000) {
-                appWindow.update();
-                wait(20);
-                if (fit.scanShownFile && fit.scanShownFile !== last) {
+                if (fit.scanShownFile && !capturedFiles.has(selectedFile())) {
                     const frame = snapshot();
-                    if (frame) {
+                    if (frame.running && !capturedFiles.has(frame.file)) {
                         captures.push(frame);
-                        last = frame.file;
+                        capturedFiles.add(frame.file);
                     }
                 }
+                appWindow.update();
+                wait(20);
             }
             captures.forEach(analyze);
             const running = captures.filter(item => item.running);
             console.info("SEQUENTIAL_CAPTURE", data.kind, JSON.stringify(captures.map(receipt)));
             verify(!fit.running && fit.scanFitted === 3 && fit.outcome === "success", "All three real scan files must finish with their ordinary scientific iteration limit");
             verify(running.length >= 2 && new Set(running.map(frame => frame.file)).size >= 2, "The witness must inspect two distinct current patterns while the real scan is still running");
+            for (const frame of running)
+                compare(frame.measuredWrong, 0, "Each running frame's measured series must match the file selected in the same rendered frame");
             if (data.kind === "current") {
                 verify(running.some(frame => frame.calculation.separatedInitial >= 10), "The initial and current curves must separate in visible space so a retained initial curve cannot escape the pixel check");
                 let previous = initial.signature;
                 for (const frame of running) {
-                    compare(frame.measuredWrong, 0, "Each running frame's measured series must match its independently parsed current file");
                     verify(frame.signature !== initial.signature && frame.signature !== previous, "The published calculated curve must change with each distinct running file, rather than retaining the initial curve");
                     previous = frame.signature;
                     compare(frame.calculatedCount, 1, "Exactly one visible calculated series must remain during a sequential fit");
