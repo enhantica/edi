@@ -597,6 +597,8 @@ bool same_mode_inputs(const Structure& before, const Structure& after) {
         before_magnetic.centerings != after_magnetic.centerings || before_magnetic.parent != after_magnetic.parent ||
         before_magnetic.transforms != after_magnetic.transforms ||
         before_magnetic.propagation_vectors != after_magnetic.propagation_vectors ||
+        before_magnetic.k_selection != after_magnetic.k_selection ||
+        before_magnetic.irrep_rows != after_magnetic.irrep_rows ||
         before_magnetic.space_group_declared != after_magnetic.space_group_declared ||
         before.space_group.name_h_m.value() != after.space_group.name_h_m.value() ||
         before.space_group.coord_system_code.value() != after.space_group.coord_system_code.value() ||
@@ -6862,6 +6864,8 @@ void to_crysta_magnetic(const Structure& s, crysta::Structure& built) {
         built.magnetic_operations = magnetic.operations;
         built.magnetic_centerings = magnetic.centerings;
         built.propagation_vectors = magnetic.propagation_vectors;
+        built.k_selection = magnetic.k_selection;
+        built.irrep_rows = magnetic.irrep_rows;
         built.magnetic_radial_coefficients = magnetic.radial_coefficients;
         if (!magnetic.kept_iso.empty()) {
             built.kept_iso = magnetic.kept_iso;
