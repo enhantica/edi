@@ -388,14 +388,16 @@ SideBarGroup {
                             color: EaStyle.Colors.themeAccent
                             text: qsTr("Start")
                         }
-                        // ▾: replace the data with another file, folder or collection entry (the owner, 2026-12-07).
+                        // ▾: replace the data with another file, folder or collection entry (the owner, 2026-12-07). A scan's
+                        // row opens the scan's own Load menu and never touches the files it has (the owner, 2026-12-08).
                         EaComponents.ListViewButton {
                             id: moreButton
                             objectName: `datasets.dataMore.${row.index}`
-                            visible: !group.scan && row.experiment !== null && row.experiment.canLoadData
+                            visible: row.experiment !== null && (group.scan || row.experiment.canLoadData)
+                            enabled: !group.scan || loadData.enabled
                             fontIcon: "fa-solid:caret-down"
-                            ToolTip.text: qsTr("Replace the measured data")
-                            onClicked: group.openDataMenu(row.experiment, moreButton, true)
+                            ToolTip.text: group.scan ? qsTr("Load more datasets") : qsTr("Replace the measured data")
+                            onClicked: group.scan ? group.openDataMenu(group.project.currentExperiment, moreButton, false) : group.openDataMenu(row.experiment, moreButton, true)
                         }
                     }
                     // Load data… ▾ in an empty experiment's cell (the owner, 2026-11-16).
