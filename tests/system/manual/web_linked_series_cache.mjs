@@ -5,6 +5,7 @@ import {createHash} from 'node:crypto';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import {dirname, extname, join, resolve, sep} from 'node:path';
+import {setTimeout as delay} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
 import {controlPointer, restoreCanvasViewport, waitControlGeometry} from './web_control_geometry.mjs';
 
@@ -19,18 +20,20 @@ const reference = [569.715, 554.92, 554.352];
 const projectFixture = `
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 import zipfile
 from tests.fixtures.online_links.project import link_experiment, scan_project
 
 archive, url, sha, size, table_sha = sys.argv[1:]
-project = Path(archive).with_suffix('')
-scan_project(project, template='00007', pattern='00007')
-link_experiment(project, url=url, digest=sha, bytes=size,
-                member='/entry/data/I', blocks_digest=table_sha)
-with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_DEFLATED) as output:
-    for path in sorted(project.rglob('*')):
-        if path.is_file():
-            output.write(path, path.relative_to(project).as_posix())
+with TemporaryDirectory() as folder:
+    project = Path(folder) / 'linked-series'
+    scan_project(project, template='00007', pattern='00007')
+    link_experiment(project, url=url, digest=sha, bytes=size,
+                    member='/entry/data/I', blocks_digest=table_sha)
+    with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_DEFLATED) as output:
+        for path in sorted(project.rglob('*')):
+            if path.is_file():
+                output.write(path, path.relative_to(project).as_posix())
 `;
 
 async function cacheRecord(page, checksum, ready) {
@@ -54,8 +57,13 @@ async function cacheRecord(page, checksum, ready) {
     }
   };
   const args = {checksum, files: ready};
-  if (!ready) return page.evaluate(request, args);
-  return (await page.waitForFunction(request, args, {timeout: 20000})).jsonValue();
+  const deadline = Date.now() + 20000;
+  do {
+    const record = await page.evaluate(request, args);
+    if (record || !ready) return record;
+    await delay(100);
+  } while (Date.now() < deadline);
+  throw new Error('Download must publish a kept record for the linked series');
 }
 
 async function run() {
@@ -158,7 +166,8 @@ async function run() {
       'The real isolated browser must expose the persistence APIs');
       const evaluate = expression => page.evaluate(expression);
       const frame = () => page.evaluate(() => new Promise(ok => requestAnimationFrame(() => ok(true))));
-      const wait = (name, options) => waitControlGeometry(evaluate, frame, name, {timeoutMs: 15000, ...options});
+      const wait = (name, options) => waitControlGeometry(evaluate, frame, name,
+        {timeoutMs: 15000, waitInViewport: true, ...options});
       const click = async name => {
         await restoreCanvasViewport(evaluate);
         await wait(name);
@@ -187,10 +196,9 @@ async function run() {
 
     async function measuredTemplate(page, ui) {
       await ui.click('sideBar.tab.info');
-      if (!(await ui.read('data.list'))) {
-        await ui.wait('group.data', {enabled: false});
-        if (!(await ui.read('data.list'))) await ui.click('group.data');
-      }
+      const group = await ui.wait('group.data');
+      // The title button starts at the group's top left. The rest of the group is not clickable.
+      await page.mouse.click(group.x + 16, group.y + 16);
       await page.waitForFunction(expected => {
         let text;
         try { text = window.ediControlGeometry('data.list').text; }
@@ -200,7 +208,9 @@ async function run() {
         }
         const cells = (text ?? '').split('\n').map(cell => Number(cell.trim().replaceAll(',', '')));
         return expected.every(value => cells.some(cell => Math.abs(value - cell) < 0.001));
-      }, reference).catch(error => {
+      }, reference).catch(async error => {
+        const table = await ui.read('data.list');
+        await writeFile(join(output, source + '-measured.json'), JSON.stringify(table, null, 2));
         throw new Error('The measured table must render the independently read row 00007 of the selected NeXus member',
           {cause: error});
       });
