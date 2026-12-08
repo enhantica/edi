@@ -127,7 +127,10 @@ async function open() {
 const close = tab => send('Target.closeTarget', { targetId: tab.targetId });
 const digestOf = text => createHash('sha256').update(text).digest('hex');
 const passed = [];
+// EDI_CACHE_CHECK_ONLY=<text> runs only the cases whose names contain it (to try one case against older code).
+const only = process.env.EDI_CACHE_CHECK_ONLY;
 async function check(name, run) {
+  if (only && !name.includes(only)) return;
   await run();
   passed.push(name);
   console.log(`ok - ${name}`);
@@ -743,15 +746,23 @@ try {
     await close(a);
   });
 
-  await check('a file that grew after it was admitted is refused before it is read, and nothing is kept', async () => {
+  await check('a file that grew after it was admitted is never opened for reading, and nothing is kept', async () => {
     const a = await open();
     const got = await ev(a, `await owned(); await call('hold', { digests: ['${D4}'] });
       await store('entries', 'readwrite', s => s.delete('${D4}'));
       ediDataCache.removeMemory('/c/data/${D4}'); put('/c/data/${D4}/d.h5', 'four');
       const C = ediDataCache, plan = C.plan;
-      C.plan = async (...args) => { const p = await plan(...args); C.plan = plan; put('/c/data/${D4}/d.h5', 'four'.repeat(250000)); return p; };
+      const fsOpen = FS.open; let opened = 0;
+      C.plan = async (...args) => {
+        const p = await plan(...args); C.plan = plan; put('/c/data/${D4}/d.h5', 'four'.repeat(250000));
+        FS.open = (path, ...rest) => { if (path === '/c/data/${D4}/d.h5') ++opened; return fsOpen(path, ...rest); };
+        return p;
+      };
       const r = await call('publish', { root: '/c', bound: ${bound}, entries: [${E4}] });
-      return { r, rec: await record('${D4}'), stages: (await folderNames()).filter(n => n.startsWith(C.lock + '-')) };`);
+      FS.open = fsOpen;
+      return { r, opened, rec: await record('${D4}'), stages: (await folderNames()).filter(n => n.startsWith(C.lock + '-')) };`);
+    // Refused at its size, before any read of the grown file.
+    assert.equal(got.opened, 0);
     assert.equal(got.rec, null);
     assert.deepEqual(got.stages, []);
     await close(a);
@@ -775,7 +786,7 @@ try {
     await close(a);
   });
 
-  await check('a restored file removed from memory before the next restore of it is charged once', async () => {
+  await check('a restored file removed from memory inside a queued restore of it is charged once', async () => {
     const c = await open();
     const got = await ev(c, `await owned(); await call('hold', { digests: ['${D2}'] });
       await store('entries', 'readwrite', s => s.delete('${D2}'));
@@ -784,8 +795,12 @@ try {
       ediDataCache.removeMemory('/c/data/${D2}'); ediDataCache.retire();
       const base = ediDataCache.reserved;
       await call('restore', { root: '/c', bound: ${bound}, wanted: [${E2}] });
-      FS.unlink('/c/data/${D2}/c.h5');  // the memory cache's upkeep, between two restores
+      // The memory cache's upkeep removes the file after the bridge pass and before the queued restore decides what
+      // is absent: inside that restore, as it reads its record.
+      const C = ediDataCache, get = C.get;
+      C.get = async (...args) => { C.get = get; FS.unlink('/c/data/${D2}/c.h5'); return get(...args); };
       await call('restore', { root: '/c', bound: ${bound}, wanted: [${E2}] });
+      C.get = get;
       return { charged: ediDataCache.reserved - base, file: text('/c/data/${D2}/c.h5') };`);
     assert.equal(got.charged, Y.length);
     assert.equal(got.file, Y);
@@ -825,18 +840,25 @@ try {
     await close(a);
   });
 
-  await check('a block table that grows between its size check and its read is refused before allocation; the file is kept', async () => {
+  await check('a block table that grows between its size check and its read is never opened for reading; the file is kept', async () => {
     const a = await open();
     const got = await ev(a, `await owned(); await call('hold', { digests: ['${D1}'] });
       await store('entries', 'readwrite', s => s.delete('${D1}'));
       ediDataCache.removeMemory('/c/data/${D1}');
       put('/c/data/${D1}/a.h5', ${JSON.stringify(X)}); put('/c/data/${D1}/a.h5.blocks', ${JSON.stringify(T)});
-      const C = ediDataCache, size = C.size;
-      C.size = path => { if (path.endsWith('.blocks')) { C.size = size; const s = size(path); put(path, 'x'.repeat(1000000)); return s; } return size(path); };
+      const C = ediDataCache, size = C.size, fsOpen = FS.open; let opened = 0;
+      C.size = path => {
+        if (!path.endsWith('.blocks')) return size(path);
+        C.size = size; const s = size(path); put(path, 'x'.repeat(1000000));
+        FS.open = (p, ...rest) => { if (p === path) ++opened; return fsOpen(p, ...rest); };
+        return s;
+      };
       const r = await call('publish', { root: '/c', bound: ${bound}, entries: [${E1}] });
-      C.size = size;
+      C.size = size; FS.open = fsOpen;
       const rec = await record('${D1}');
-      return { r, files: rec ? rec.files.map(f => f.name) : null };`);
+      return { r, opened, files: rec ? rec.files.map(f => f.name) : null };`);
+    // Refused at its size, before any read of the grown table (not read and then refused by its digest).
+    assert.equal(got.opened, 0);
     assert.deepEqual(got.files, ['a.h5']);
     await close(a);
   });
