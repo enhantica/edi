@@ -43,11 +43,14 @@ struct RangeFetcher::State {
     QThread* thread = nullptr;
     QNetworkAccessManager* manager = nullptr;  // the owner's, used on its thread only
     std::mutex lock;
-    std::map<Key, edi::online::RangeReply> answers;  // for reads on the GUI thread, taken when asked again
-    std::set<Key> pending;
-    std::map<std::string, std::shared_ptr<const void>> awaited;  // the same for await()
-    std::set<std::string> awaiting;
-    bool waitable = false;  // read and written on the owner's thread only
+    // For reads on the GUI thread, by the attempt they belong to, taken when that attempt asks again.
+    std::map<std::uint64_t, std::map<Key, edi::online::RangeReply>> answers;
+    std::map<std::uint64_t, std::set<Key>> pending;
+    std::map<std::uint64_t, std::map<std::string, std::shared_ptr<const void>>> awaited;  // the same for await()
+    std::map<std::uint64_t, std::set<std::string>> awaiting;
+    std::set<std::uint64_t> live;  // attempts begun and not yet forgotten
+    std::uint64_t next_operation = 0;
+    std::uint64_t operation = 0;  // the attempt reading on the owner's thread now; read and written there only
     std::uint64_t arrivals = 0;  // answers kept so far, under `lock`; a retry compares it with the count it began at
 
     // Runs on the owner's thread.
@@ -119,12 +122,22 @@ RangeFetcher::~RangeFetcher() {
     state_->manager = nullptr;  // a child, deleted with this object
 }
 
-void RangeFetcher::setWaitable(bool waitable) { state_->waitable = waitable; }
-
-void RangeFetcher::forgetAnswers() {
+std::uint64_t RangeFetcher::beginOperation() {
     const std::lock_guard guard(state_->lock);
-    state_->answers.clear();
-    state_->awaited.clear();
+    const std::uint64_t operation = ++state_->next_operation;
+    state_->live.insert(operation);
+    return operation;
+}
+
+void RangeFetcher::setOperation(std::uint64_t operation) { state_->operation = operation; }
+
+void RangeFetcher::forgetAnswers(std::uint64_t operation) {
+    const std::lock_guard guard(state_->lock);
+    state_->live.erase(operation);
+    state_->answers.erase(operation);
+    state_->pending.erase(operation);
+    state_->awaited.erase(operation);
+    state_->awaiting.erase(operation);
 }
 
 std::uint64_t RangeFetcher::arrivals() const {
@@ -150,21 +163,25 @@ RangeFetcher::Await RangeFetcher::awaiter() {
     return [state = state_](const std::string& key, const std::function<void(Answered)>& begin,
                             std::chrono::milliseconds wait) -> std::shared_ptr<const void> {
     if (QThread::currentThread() == state->thread) {
+        const std::uint64_t operation = state->operation;
         {
             const std::lock_guard guard(state->lock);
-            if (const auto found = state->awaited.find(key); found != state->awaited.end()) {
+            const auto held = state->awaited.find(operation);
+            if (held != state->awaited.end())
+                if (const auto found = held->second.find(key); found != held->second.end()) {
                 // Kept until the attempt ends (forgetAnswers): a read that starts again takes it again, never
                 // asking a second time for an answer it already had.
                 return found->second;
             }
-            if (!state->waitable) return nullptr;
-            if (!state->awaiting.insert(key).second) throw RangePending{};
+            if (operation == 0 || state->live.count(operation) == 0) return nullptr;
+            if (!state->awaiting[operation].insert(key).second) throw RangePending{};
         }
-        begin([state, key](std::shared_ptr<const void> answer) {
+        begin([state, key, operation](std::shared_ptr<const void> answer) {
             {
                 const std::lock_guard guard(state->lock);
-                state->awaiting.erase(key);
-                state->awaited[key] = std::move(answer);
+                if (state->live.count(operation) == 0) return;  // that attempt has ended
+                state->awaiting[operation].erase(key);
+                state->awaited[operation][key] = std::move(answer);
             }
             {
                 const std::lock_guard guard(state->lock);
@@ -194,20 +211,25 @@ edi::online::RangeTransport RangeFetcher::transport() {
     return [state = state_](const std::string& url, std::uint64_t first, std::uint64_t last) {
         const Key key{url, first, last};
         if (QThread::currentThread() == state->thread) {
+            const std::uint64_t operation = state->operation;
             {
                 const std::lock_guard guard(state->lock);
-                if (const auto found = state->answers.find(key); found != state->answers.end()) {
+                const auto held = state->answers.find(operation);
+                if (held != state->answers.end())
+                    if (const auto found = held->second.find(key); found != held->second.end()) {
                     return found->second;  // kept until the attempt ends, as await()'s answers are
                 }
                 if (state->owner == nullptr) return unreachable(url + ": the project is closed");
-                if (!state->waitable) return unreachable(url + ": this read cannot wait for the network");
-                if (!state->pending.insert(key).second) throw RangePending{};
+                if (operation == 0 || state->live.count(operation) == 0)
+                    return unreachable(url + ": this read cannot wait for the network");
+                if (!state->pending[operation].insert(key).second) throw RangePending{};
             }
-            state->request(key, [state, key](const edi::online::RangeReply& answer) {
+            state->request(key, [state, key, operation](const edi::online::RangeReply& answer) {
                 {
                     const std::lock_guard guard(state->lock);
-                    state->pending.erase(key);
-                    state->answers[key] = answer;
+                    if (state->live.count(operation) == 0) return;  // that attempt has ended
+                    state->pending[operation].erase(key);
+                    state->answers[operation][key] = answer;
                 }
                 {
                     const std::lock_guard guard(state->lock);

@@ -2659,26 +2659,35 @@ void ProjectViewModel::completeServedSeries(std::function<void(const QString&)> 
     }
     const QPointer<ProjectViewModel> self(this);
     const std::string path = served_series_;
+    // What this Download completes, fixed when it starts: the registration (kept alive by its handle here), its id and
+    // the series it serves. A retry that finds any of them changed (a second preparation of the same path) stops.
+    const std::shared_ptr<const void> handle = serving_;
+    const std::uint64_t registration = edi::nexus::serving_id(serving_);
+    const edi::BraggPdExperiment* const started = edi::hdf5_series_experiment(*project_);
+    const std::string digest = started != nullptr ? started->data_digest : std::string();
+    const std::uint64_t operation = range_fetcher_->beginOperation();
     auto next = std::make_shared<std::uint64_t>(0);
     auto attempt = std::make_shared<std::function<void()>>();
     // The attempt holds itself weakly: only a retry waiting for a block keeps it, so it is freed once it succeeds,
     // fails or finds the project gone.
     const std::weak_ptr<std::function<void()>> itself = attempt;
-    *attempt = [this, self, path, next, itself, done] {
+    *attempt = [this, self, path, handle, registration, started, digest, operation, next, itself, done] {
         if (!self || retired_) return;
-        const auto fail = [this, &done](const QString& why) {
-            range_fetcher_->forgetAnswers();
+        const auto fail = [this, &done, operation](const QString& why) {
+            range_fetcher_->forgetAnswers(operation);
             if (done) done(tr("The series could not be downloaded whole: %1").arg(why));
         };
-        if (served_series_ != path) return fail(tr("the project changed"));
         const edi::BraggPdExperiment* series = edi::hdf5_series_experiment(*project_);
         if (series == nullptr) return fail(tr("the project reads no series"));
+        if (served_series_ != path || edi::nexus::serving_id(serving_) != registration || series != started ||
+            series->data_digest != digest)
+            return fail(tr("the project changed"));
         const std::uint64_t seen = range_fetcher_->arrivals();
-        range_fetcher_->setWaitable(true);
+        range_fetcher_->setOperation(operation);
         std::string whole;
         try {
-            const auto unwait = qScopeGuard([this] { range_fetcher_->setWaitable(false); });
-            whole = edi::online::complete_served_series(*series, path, edi::nexus::serving_id(serving_), next.get());
+            const auto unwait = qScopeGuard([this] { range_fetcher_->setOperation(0); });
+            whole = edi::online::complete_served_series(*series, path, registration, next.get());
         } catch (const RangePending&) {
             const std::shared_ptr<std::function<void()>> retry = itself.lock();
             if (!retry) return;
@@ -2693,7 +2702,7 @@ void ProjectViewModel::completeServedSeries(std::function<void(const QString&)> 
             if (project_->experiments[i].get() != series) continue;
             if (!fillCollectionData(i, QString::fromStdString(whole))) return fail(tr("its whole file could not be read"));
         }
-        range_fetcher_->forgetAnswers();
+        range_fetcher_->forgetAnswers(operation);
         if (done) done({});
     };
     (*attempt)();
@@ -2803,7 +2812,13 @@ constexpr std::chrono::minutes kWholeWait{30};
 }  // namespace
 
 void ProjectViewModel::prepareLinkedData(const std::function<void(const QString& error, bool filled)>& done) {
+    prepareLinkedData(done, 0);
+}
+
+void ProjectViewModel::prepareLinkedData(const std::function<void(const QString& error, bool filled)>& done,
+                                         std::uint64_t operation) {
     if (range_fetcher_ == nullptr) range_fetcher_ = new RangeFetcher(this);
+    if (operation == 0) operation = range_fetcher_->beginOperation();
     holdCacheEntries();  // from the first preparation on, not only once one has finished
     const edi::Project& target = scan_template_ ? *scan_template_ : *project_;
     // What it runs for: the experiments by identity and link, so a project edited meanwhile is not filled from them.
@@ -2905,7 +2920,7 @@ void ProjectViewModel::prepareLinkedData(const std::function<void(const QString&
     const edi::online::RangeTransport ranges = range_fetcher_->transport();
     const QPointer<RangeFetcher> fetcher(range_fetcher_);
     // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the lambda; the analyzer does not follow libc++'s release of it
-    edi_app::run_in_background([self, copy, ran, reader, transport, ranges, fetcher, seen, done] {
+    edi_app::run_in_background([self, copy, ran, reader, transport, ranges, fetcher, seen, done, operation] {
         edi::online::PreparedData prepared;
         QString error;
         bool pending = false;
@@ -2913,9 +2928,9 @@ void ProjectViewModel::prepareLinkedData(const std::function<void(const QString&
             // On the GUI thread (the single-thread browser build) a read that is not here yet comes back as
             // RangePending, and the whole preparation runs again once it has come: what it checked is kept.
             const bool gui = QThread::currentThread() == QCoreApplication::instance()->thread();
-            if (gui && fetcher) fetcher->setWaitable(true);
+            if (gui && fetcher) fetcher->setOperation(operation);
             const auto unwait = qScopeGuard([gui, fetcher] {
-                if (gui && fetcher) fetcher->setWaitable(false);
+                if (gui && fetcher) fetcher->setOperation(0);
             });
             try {
 #ifdef Q_OS_WASM
@@ -2932,16 +2947,17 @@ void ProjectViewModel::prepareLinkedData(const std::function<void(const QString&
                 error = QString::fromUtf8(problem.what());
             }
         }
-        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, copy, ran, prepared, error, pending, fetcher, seen, done] {
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, copy, ran, prepared, error, pending, fetcher, seen, done,
+                                                                 operation] {
             if (!self || self->retired_) return;
             if (pending) {
                 if (!fetcher) return done(tr("The project is closed"), false);
-                fetcher->retryAfterArrival(seen, self, [self, done] {
-                    if (self && !self->retired_) self->prepareLinkedData(done);
+                fetcher->retryAfterArrival(seen, self, [self, done, operation] {
+                    if (self && !self->retired_) self->prepareLinkedData(done, operation);
                 });
                 return;
             }
-            if (fetcher) fetcher->forgetAnswers();  // the attempt has ended
+            if (fetcher) fetcher->forgetAnswers(operation);  // the attempt has ended
             if (!error.isEmpty()) return done(error, false);
             bool filled = false;
             const QString refused = self->applyPreparedData(ran, *copy, prepared, filled);

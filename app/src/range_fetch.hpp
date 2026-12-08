@@ -40,18 +40,22 @@ class RangeFetcher : public QObject {
     // source cannot be reached.
     edi::online::RangeTransport transport();
 
-    // Whether a read on the GUI thread may get RangePending: only a read that tries again on rangeArrived() sets it.
-    // Any other read there (a fit in the single-thread browser build) gets an answer that the source cannot be
-    // reached now, an ordinary error, instead of an exception it does not expect.
-    void setWaitable(bool waitable);
+    // One attempt that tries again on rangeArrived() (a preparation, a Download's completion) and its retries: the
+    // answers kept for its reads on the GUI thread are its own, so another attempt neither takes nor drops them.
+    std::uint64_t beginOperation();
+    // The attempt whose reads run on the GUI thread now (0: none). Only such a read may get RangePending; any other
+    // read there (a fit in the single-thread browser build) gets an answer that the source cannot be reached now, an
+    // ordinary error, instead of an exception it does not expect.
+    void setOperation(std::uint64_t operation);
 
     // How many answers have come so far. A read that gets RangePending notes it before it starts, and passes it to
     // retryAfterArrival, which runs `retry` (queued, in `context`'s thread) once an answer has come after that count,
     // at once when one already has.
     std::uint64_t arrivals() const;
     // Answers for reads on the GUI thread stay kept while an attempt starts again and again, each read taking its own
-    // again; the attempt drops them all here once it has ended, however it ended.
-    void forgetAnswers();
+    // again; the attempt drops its own here once it has ended, however it ended. An answer arriving after that is
+    // not kept.
+    void forgetAnswers(std::uint64_t operation);
     void retryAfterArrival(std::uint64_t seen, QObject* context, std::function<void()> retry);
 
     // Any other request that must start on the GUI thread (a collection read, a whole file), made blocking the same

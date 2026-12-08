@@ -1950,6 +1950,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // cache again, whatever the project already holds; `done` hears why not (empty on success) and whether anything
     // was filled.
     void prepareLinkedData(const std::function<void(const QString& error, bool filled)>& done);
+    // The same attempt again (`operation`, from RangeFetcher::beginOperation), keeping the answers it already had.
+    void prepareLinkedData(const std::function<void(const QString& error, bool filled)>& done, std::uint64_t operation);
     // Holds the data cache entries every link of the project and its scan template names (edi ADR-0130).
     void holdCacheEntries();
     // Applies what prepare_linked_data left the copy reading from, if the experiments it ran for are still the
