@@ -497,8 +497,10 @@ Item {
             tryVerify(() => !group.collapsed && Math.abs(group.height - group.implicitHeight) < 1, 1500, "The actual experiment group finishes expanding before Create input");
             const before = Session.project.experiments.count;
             click(findChild(page, "experiments.create"));
-            tryCompare(Session.project.experiments, "count", before + 1, 2000, "The real Create control adds one experiment");
-            choose(findChild(page, "experimentType.sampleForm"), text => /single.*crystal/i.test(text));
+            const dialog = Ui.experimentDialog(test, surface.Window.window, "experiments.createDialog");
+            choose(Ui.experimentTypeField(test, dialog, "sampleForm"), text => /single.*crystal/i.test(text));
+            click(dialog.standardButton(Dialog.Ok));
+            tryCompare(Session.project.experiments, "count", before + 1, 2000, "Accepting the Create dialog adds one experiment");
             tryCompare(Session.project.currentExperiment, "sampleFormToken", "single crystal", 2000, "Real type input makes the new experiment single-crystal before loading data");
             tryVerify(() => Session.project.currentExperiment.singleCrystalReflections.simulated, 5000, "The newly created single-crystal experiment immediately calculates its simulated reflections");
             page.destroy();

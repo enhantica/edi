@@ -534,7 +534,7 @@ def pd_neut_tof_cecoal_polaris() -> dict[str, str]:
         'project.edi': project_record(
             'pd-neut-tof_cecoal-polaris',
             'CeCoAl₃ [Pmma] · POLARIS @ ISIS',
-            'Structure and time-of-flight profile fit · 24-term Chebyshev background',
+            'CeCoAl₃ · Neutron time-of-flight data · Structure and background fit',
             instrument='POLARIS',
             facility='ISIS',
         ),
@@ -584,7 +584,7 @@ def pd_neut_tof_ceo2_pearl() -> dict[str, str]:
         'project.edi': project_record(
             'pd-neut-tof_ceo2-pearl',
             'CeO₂ [Fm-3m] · PEARL @ ISIS',
-            'NBS SRM 674a standard · Calibration and profile fit · 6-term polynomial background',
+            'Ceria standard · Neutron time-of-flight data · Instrument calibration',
             instrument='PEARL',
             facility='ISIS',
         ),

@@ -416,6 +416,14 @@ crysta::Structure to_crysta_structure(const Structure& s, bool type_mode_family 
                                  // How its intensities are calculated (edi ADR-0114), so crysta's
                                  // writer saves a method that is not Rietveld and no other.
                                  built.calc_method = s.calc_method.value();
+                                 // The chosen symmetry-mode families; a crysta SDK before the field does
+                                 // not save them.
+                                 const auto families = [&s](auto& target) {
+                                     if constexpr (requires { target.mode_families; }) {
+                                         target.mode_families = s.mode_families;
+                                     }
+                                 };
+                                 families(built);
                                  // The symmetry the host states (its saved site symmetry, else its
                                  // letters, else its coordinates as they stand) kept on the copy, for
                                  // every expansion, fit and save of it.
@@ -2878,6 +2886,36 @@ std::string transform_to_standard(const crysta::SpaceGroup& group) {
 }
 }  // namespace
 
+namespace {
+constexpr std::array<const char*, 4> mode_family_order{"displ", "occ", "strain", "mag"};
+}  // namespace
+
+std::vector<std::string> parse_mode_families(const std::string& text) {
+    std::vector<std::string> families;
+    std::istringstream words(text);
+    for (std::string word; words >> word;) {
+        if (word != ".") families.push_back(word);
+    }
+    return families;
+}
+
+void set_mode_families(Structure& structure, const std::vector<std::string>& families) {
+    std::vector<std::string> ordered;
+    for (const char* known : mode_family_order) {
+        if (std::ranges::find(families, known) != families.end()) ordered.emplace_back(known);
+    }
+    for (const std::string& family : families) {
+        if (std::ranges::find(mode_family_order, family) == mode_family_order.end()) {
+            throw IoError("unknown symmetry-mode family '" + detail::printable_id(family) +
+                          "': the families are displ, occ, strain and mag");
+        }
+    }
+    if (std::ranges::find(ordered, "mag") != ordered.end() && !structure_magnetic(structure)) {
+        throw IoError("a crystal structure has no magnetic modes: make it magnetic first");
+    }
+    structure.mode_families = std::move(ordered);
+}
+
 void set_structure_magnetic(Structure& s, bool magnetic) {
     if (structure_magnetic(s) == magnetic) {
         return;
@@ -2945,6 +2983,8 @@ void set_structure_magnetic(Structure& s, bool magnetic) {
         trial.space_group.coord_system_code = found->coord_system_code;
     }
     trial.magnetic.modify([](MagneticDescription& description) { description = MagneticDescription{}; });
+    // A crystal has no magnetic modes, so the family goes with the moments; Undo brings both back.
+    std::erase(trial.mode_families, std::string("mag"));
     while (!trial.atom_site_moment.empty()) trial.atom_site_moment.erase_at(trial.atom_site_moment.size() - 1);
     while (!trial.magnetic_form_factors.empty()) trial.magnetic_form_factors.erase_at(trial.magnetic_form_factors.size() - 1);
     detail::check_structure_mode_edit(s, trial);
@@ -6106,6 +6146,23 @@ void fill_crysta_relations(const Project& model, crysta::Project& converted) {
     converted.experiment_set_members.clear();
     for (const auto& member : model.experiment_set_members) {
         converted.experiment_set_members.push_back({member->experiment_id.value(), member->set_id.value()});
+    }
+    // ADR-0129: crysta saves each dataset in its experiment's file; a dataset of no experiment keeps a file of its own,
+    // never one an experiment of several datasets is saved in.
+    require_distinct_experiment_files(model);
+    std::map<std::string, std::string> file_of;
+    for (const auto& member : model.experiment_datasets) {
+        file_of[KeyTraits<BraggPdExperiment>::canonical(member->dataset_id.value())] = member->experiment_id.value();
+    }
+    // A crysta SDK before the field saves one file per block, as before.
+    const auto place = [&file_of](auto& dataset) {
+        if constexpr (requires { dataset.experiment_file; }) {
+            const auto found = file_of.find(KeyTraits<BraggPdExperiment>::canonical(dataset.name.value()));
+            dataset.experiment_file = found != file_of.end() ? found->second : std::string();
+        }
+    };
+    for (auto& dataset : converted.experiments) {
+        place(dataset);
     }
 }
 
@@ -13430,6 +13487,7 @@ void prepare_magnetic_bank(Project& model, std::size_t experiment, bool require_
     model.aliases.clear();
     model.experiment_set_members.clear();
     model.experiment_sets.clear();
+    model.experiment_datasets.clear();
     if (require_residual) {
         model.calculate();
     } else {

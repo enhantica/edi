@@ -38,7 +38,7 @@ Row {
     property string outcomeRole: ""
     property string currentOutcome: ""
     // The blocks' role that marks the template dataset (a scan's `isTemplate`) and whether the shown one is it: its
-    // line carries the word "template" in the accent blue after its name, which the line elides when long.
+    // line ends with "Start" in the accent colour.
     property string templateRole: ""
     property bool currentTemplate: false
     // A word before the greyed number, greyed with it and followed by a dot ("Run 6 · p005"), the block's icon after it:
@@ -53,10 +53,93 @@ Row {
     // entry the list shows, in that entry's own item, so the list's rows stay the blocks'. A typed search ranks the
     // entries within each group and keeps the groups in their order.
     property string groupRole: ""
+    property ProjectViewModel project: null
+    readonly property bool datasetList: blockKind === "dataset" && blocks !== null
+    readonly property bool experimentList: blockKind === "experiment" && project !== null && chipFor !== null
+    property int rowsRevision: 0
+    Connections {
+        target: row.project ? row.blocks : null
+        function onDataChanged() {
+            row.rowsRevision++;
+        }
+        function onRowsMoved() {
+            row.rowsRevision++;
+        }
+        function onModelReset() {
+            row.rowsRevision++;
+        }
+    }
+
+    function widestText(role: string): real {
+        let widest = 0;
+        for (let i = 0; i < selector.count; ++i)
+            widest = Math.max(widest, lineMetrics.advanceWidth(blocks.text(i, role)));
+        return Math.ceil(widest);
+    }
+
+    readonly property real datasetGap: EaStyle.Sizes.fontPixelSize * 0.65
+    readonly property real numberWidth: Math.ceil(lineMetrics.advanceWidth("8".repeat(Math.max(3, String(selector.count).length)))) + 2
+    readonly property real iconWidth: EaStyle.Sizes.fontPixelSize * 1.25
+    readonly property real datasetNameWidth: datasetList && rowsRevision >= 0 ? widestText("name") + 2 : 0
+    readonly property bool datasetStartShown: datasetList && project && project.scan && !project.series
+    readonly property string startText: qsTr("Start")
+    readonly property real datasetStartWidth: datasetStartShown ? Math.ceil(lineMetrics.advanceWidth(startText)) + 2 : 0
+    readonly property var datasetValueWidths: datasetList ? blocks.columns.map(title => Math.ceil(Math.max(lineMetrics.advanceWidth(title), lineMetrics.advanceWidth("0000.0000 K"))) + 2) : []
+    readonly property real datasetPopupWidth: {
+        const widths = [numberWidth, iconWidth, iconWidth, datasetNameWidth];
+        if (datasetStartShown)
+            widths.push(datasetStartWidth);
+        return widths.concat(datasetValueWidths).reduce((sum, width) => sum + width + datasetGap, -datasetGap);
+    }
+
     // The width that shows the chosen entry's whole line: its line, the box's padding and arrow, and the two step buttons.
     // A row with room gives the selector this width (Evolution's parameter selector, the owner, 2026-11-17).
     readonly property real contentWidth: Math.ceil(shownLine.fullWidth + EaStyle.Sizes.fontPixelSize * 2.5 + (selector.indicator ? selector.indicator.width : 0)) + 2 * (up.width + spacing)
     property real lineExtraWidth: EaStyle.Sizes.fontPixelSize * 7
+    // edi ADR-0129: an entry's chip after its name (an experiment's ×N), `chipFor(index)`, or null for none. The list
+    // gives every name the longest name's width, so the chips stand in one column; the box drops the chip first
+    // when short of room, then the Fit mark, then the icon; the number and the name stay (the owner, 2026-12-07).
+    property var chipFor: null
+    FontMetrics {
+        id: chipMetrics
+        font.family: EaStyle.Fonts.fontFamily
+        font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.9
+    }
+    function chipWidth(chip: var): real {
+        return chip ? Math.ceil(chipMetrics.advanceWidth(chip.label ?? "") + (chip.glyph ? EaStyle.Sizes.smallIconPixelSize + AppSizes.fieldSpacing / 2 : 0) + 2 * AppSizes.fieldSpacing) : 0;
+    }
+    // The widest name the list shows, which the chips follow.
+    readonly property real nameColumn: {
+        if (chipFor === null || blocks === null || selector.count < 0 || rowsRevision < 0)
+            return 0;
+        let widest = 0;
+        for (let i = 0; i < selector.count; ++i)
+            widest = Math.max(widest, lineMetrics.advanceWidth(blocks.text(i, blocksTextRole)));
+        return Math.ceil(widest);
+    }
+    // The widest entry's whole line as the list draws it: number, icon, Fit, name and its chip or file and the spacing between them.
+    // The open list widens to it (the owner, 2026-12-07).
+    readonly property real widestLine: {
+        if (lineFor || blocks === null || selector.count < 0 || rowsRevision < 0)
+            return 0;
+        if (datasetList)
+            return datasetPopupWidth;
+        const gap = EaStyle.Sizes.fontPixelSize * 0.5;
+        let widest = 0;
+        for (let i = 0; i < selector.count; ++i) {
+            const line = selector.segments(i, blocks.text(i, blocksTextRole), "", outcomeRole !== "" ? blocks.text(i, outcomeRole) : "", false, Number.MAX_VALUE, true);
+            widest = Math.max(widest, line.reduce((sum, piece) => sum + gap + (piece.fixed !== undefined ? piece.fixed : piece.icon !== undefined ? EaStyle.Sizes.mediumIconPixelSize * 1.25 : lineMetrics.advanceWidth(piece.text ?? "")), 0));
+        }
+        return Math.ceil(widest);
+    }
+    readonly property real chipColumn: {
+        if (chipFor === null || blocks === null || selector.count < 0 || rowsRevision < 0)
+            return 0;
+        let widest = 0;
+        for (let i = 0; i < selector.count; ++i)
+            widest = Math.max(widest, chipWidth(chipFor(i)));
+        return widest;
+    }
 
     // A step to the previous or next block, as a pick in the box; no step past either end.
     function step(offset) {
@@ -83,43 +166,89 @@ Row {
 
         // A block's line, in the Experiments table's column order: its number, its icon in its colour, its fit
         // outcome, its name and a scan's template mark, on one centre line (IconLine, §10).
-        function segments(index, name, nameColor, outcome, isTemplate, room) {
+        function segments(index, name, nameColor, outcome, isTemplate, room, inList) {
             if (row.lineFor)
                 return row.lineFor(index, name);
-            const line = ApplicationInfo.blockSegments(index, name, nameColor, outcome, isTemplate);
-            // A name of parts ("d20 · file · Rwp 4.69 % · 497.379 K") cuts its file only: a cut through a number dropped
-            // its digits (the owner's sweep, 2026-11-22). A value with no room is left out whole, the last one kept longest,
-            // before the file is cut to fewer than ten characters, half a dozen at each end and the ellipsis (T10).
+            const line = ApplicationInfo.blockSegments(index, name, nameColor, outcome, false);
+            if (line.length === 0)
+                return line;
+            if (row.datasetList) {
+                line[1].color = AppColors.dataset(Number(row.blocks.text(index, "block")), row.project);
+                line[2] = FitOutcomes.datasetMark(row.blocks.text(index, "fitted") === "true");
+                if (row.datasetStartShown && isTemplate)
+                    line.push({
+                        "text": row.startText,
+                        "color": EaStyle.Colors.themeAccent
+                    });
+            } else if (row.experimentList) {
+                line[1].color = AppColors.experimentFlask(Number(row.blocks.text(index, "datasetCount")), Number(row.blocks.text(index, "firstDataset")), row.project);
+                line.splice(2, 1, ...FitOutcomes.experimentMark(Number(row.blocks.text(index, "fittedCount")), Number(row.blocks.text(index, "datasetCount"))));
+            }
+            const chip = row.chipFor !== null && index >= 0 ? row.chipFor(index) : null;
+            const gap = EaStyle.Sizes.fontPixelSize * 0.5;
+            const advance = text => lineMetrics.advanceWidth(text);
+            // A Fit slot is one icon wide (IconLine); an icon's glyph a little wider.
+            const pieceWidth = piece => piece.fixed !== undefined ? piece.fixed : piece.slot === true ? EaStyle.Sizes.mediumIconPixelSize : piece.icon !== undefined ? EaStyle.Sizes.mediumIconPixelSize * 1.25 : advance(piece.text ?? "");
+            // The pieces with the line's even spacing between them, no dots: number, icon, Fit ring, name and chip are
+            // different enough to stand apart (the owner, 2026-12-08). A run or bank line keeps its dot after the number.
+            const lineWidth = pieces => pieces.reduce((sum, piece, n) => sum + pieceWidth(piece) + (n > 0 ? gap : 0), 0);
+            // A name of parts ("d20 · file · Rwp 4.69 % · 497.379 K") is split into its parts: the name, then the file, which
+            // is cut in the middle while shown, then the values. A value with no room is left out whole, the last one kept
+            // longest, before the file is cut to fewer than ten characters, half a dozen at each end and the ellipsis (T10);
+            // a cut through a number dropped its digits (the owner's sweep, 2026-11-22).
             const at = line.findIndex(piece => piece.elides === true);
-            const parts = at >= 0 ? String(line[at].text).split(" · ") : [];
-            if (parts.length >= 3) {
+            const parts = at >= 0 && !row.datasetList ? String(line[at].text).split(" · ") : [];
+            if (parts.length >= 2) {
                 const piece = line[at];
-                const gap = EaStyle.Sizes.fontPixelSize * 0.5;
-                const advance = text => lineMetrics.advanceWidth(text);
-                const others = line.reduce((sum, each) => sum + (each === piece ? 0 : gap + (each.icon !== undefined ? EaStyle.Sizes.mediumIconPixelSize * 1.25 : advance(each.text ?? ""))), 0);
-                const file = parts[1].length > 12 ? Math.min(advance(parts[1]), advance(parts[1].slice(0, 6) + "…" + parts[1].slice(-6))) : advance(parts[1]);
-                const need = () => others + file + (parts.length - 1) * (2 * gap + advance("·")) + parts.reduce((sum, part, n) => sum + (n === 1 ? 0 : advance(part)), 0);
-                while (parts.length > 2 && need() > room)
-                    parts.splice(Math.max(2, parts.length - 2), 1);
-                // Each dot a piece, so the line's one spacing stands on both its sides, as a space does. The file is plain
-                // text, which Qt can shorten.
-                const dot = Object.assign({}, piece, {
-                    "text": "·",
-                    "elides": false
-                });
-                const pieces = [];
-                parts.forEach((part, n) => pieces.push(...(n > 0 ? [dot] : []), Object.assign({}, piece, {
+                line.splice(at, 1, ...parts.map((part, n) => Object.assign({}, piece, {
                         "text": part,
+                        "part": n,
                         "elides": n === 1,
                         "factors": n > 1
                     })));
-                line.splice(at, 1, ...pieces);
             }
-            // The scan's starting dataset reads "Start" in the accent, as the Experiments table's file cell
-            // names it (the owner, 2026-11-16).
-            if (isTemplate && line.length > 0) {
-                line[line.length - 1].text = qsTr("Start");
-                line[line.length - 1].color = String(EaStyle.Colors.themeAccent);
+            // edi ADR-0129: an experiment's ×N chip after its name; the list pads the names to the longest, so every chip
+            // starts in one column.
+            if (chip && line.length > 0) {
+                if (inList && at >= 0) {
+                    const label = line.find(piece => piece.elides === true);
+                    if (label)
+                        label.fixed = row.nameColumn;
+                }
+                line.push({
+                    "chip": chip,
+                    "fixed": row.chipWidth(chip)
+                });
+            }
+            // Short of room (the owner, 2026-12-07): an experiment drops its chip, then its Fit mark; a dataset its values,
+            // then its Fit mark, then its file; then both their icon; the number and the name stay. Each goes
+            // only while the line is still short, the name counted at most six em, so a long name is cut before the
+            // icon goes.
+            if (!inList) {
+                const namePiece = line.find(piece => piece.part === 0) ?? line.find(piece => piece.elides === true);
+                // The file counts as cut, half a dozen characters at each end with the ellipsis.
+                const cutFile = text => text.length > 12 ? Math.min(advance(text), advance(text.slice(0, 6) + "…" + text.slice(-6))) : advance(text);
+                const capped = () => line.map(piece => piece === namePiece ? {
+                            "fixed": Math.min(pieceWidth(piece), EaStyle.Sizes.fontPixelSize * 6)
+                        } : piece.part === 1 ? {
+                            "fixed": cutFile(String(piece.text))
+                        } : piece);
+                const matches = {
+                    "slot": piece => piece.slot === true || piece.fitCount === true,
+                    "tail": piece => piece.chip !== undefined || (piece.part ?? 0) > 0,
+                    "icon": piece => piece.icon !== undefined && piece.slot !== true
+                };
+                for (const kind of chip ? ["tail", "slot", "icon"] : ["values", "slot", "tail", "icon"]) {
+                    // A dataset's values go one at a time, the last kept longest.
+                    for (let values = line.filter(piece => piece.part >= 2); kind === "values" && values.length > 0 && lineWidth(capped()) > room; values = line.filter(piece => piece.part >= 2))
+                        line.splice(line.indexOf(values[Math.max(0, values.length - 2)]), 1);
+                    if (kind === "values" || lineWidth(capped()) <= room)
+                        continue;
+                    for (let n = line.length - 1; n >= 0; --n) {
+                        if (matches[kind](line[n]))
+                            line.splice(n, 1);
+                    }
+                }
             }
             if (row.numberPrefix === "" || line.length < 2)
                 return line;
@@ -156,7 +285,7 @@ Row {
         textRole: blocksTextRole
         currentIndex: blockIndex
         // A drawn line's list as wide as its widest entry and its icons, within the window.
-        popup.width: row.lineFor ? Math.min(Math.max(selector.width, selector.optionWidth + row.lineExtraWidth), selector.Window.width - popup.leftMargin - popup.rightMargin) : selector.width
+        popup.width: Math.min(Math.max(selector.width, row.lineFor ? selector.optionWidth + row.lineExtraWidth : row.widestLine + EaStyle.Sizes.fontPixelSize * 2.5), selector.Window.width - popup.leftMargin - popup.rightMargin)
         // The box follows the shared index again whenever its rows come and go: emptied for a moment (the one
         // experiment replaced by Load data, every structure put back by an Undo) it drops to no entry, and the
         // shared index, unchanged, would never set it back.
@@ -173,14 +302,18 @@ Row {
 
             IconLine {
                 id: shownLine
+                objectName: row.objectName ? `${row.objectName}.line` : ""
                 x: EaStyle.Sizes.fontPixelSize * 0.75
                 anchors.verticalCenter: parent.verticalCenter
-                segments: selector.segments(selector.currentIndex, selector.currentText, selector.foregroundColor, row.currentOutcome, row.currentTemplate, maximumWidth)
+                segments: row.rowsRevision >= 0 ? selector.segments(selector.currentIndex, selector.currentText, selector.foregroundColor, row.datasetList && selector.currentIndex >= 0 ? row.blocks.text(selector.currentIndex, "fitOutcome") : row.currentOutcome, row.currentTemplate, maximumWidth, false) : []
                 // Keep the arrow's hit area clear even when the label and its marks are too wide.
                 width: Math.max(0, Math.min(parent.width - x, selector.indicator && selector.indicator.visible && !selector.mirrored ? selector.indicator.x - parent.x - x - EaStyle.Sizes.fontPixelSize * 0.5 : parent.width - x))
                 maximumWidth: Math.max(1, width)
-                clip: true
-                elide: row.lineFor ? Text.ElideLeft : Text.ElideMiddle
+                // Not clipped to the text's height, which cut an outlined chip's top and bottom (the owner, 2026-12-08):
+                // the line elides to its width, and the box clips it.
+                // Too little room for both ends of the name leaves only "…": the end, which tells datasets apart, stays
+                // (the owner, 2026-12-08).
+                elide: row.lineFor || maximumWidth - otherWidth < EaStyle.Sizes.fontPixelSize * 4 ? Text.ElideLeft : Text.ElideMiddle
             }
         }
 
@@ -241,10 +374,73 @@ Row {
             contentItem: Item {
                 clip: true
 
+                Row {
+                    id: datasetEntry
+                    objectName: row.datasetList ? `datasets.popup.row.${entry.index}` : ""
+                    visible: row.datasetList
+                    height: parent.height
+                    spacing: row.datasetGap
+                    readonly property real overflow: Math.max(0, row.datasetPopupWidth - parent.width)
+                    readonly property real nameFloor: Math.min(row.datasetNameWidth, EaStyle.Sizes.fontPixelSize * 4)
+                    readonly property real nameWidth: Math.max(nameFloor, row.datasetNameWidth - overflow)
+                    DatasetText {
+                        objectName: row.datasetList ? `datasets.popup.number.${entry.index}` : ""
+                        width: row.numberWidth
+                        text: row.datasetList ? entry.index + 1 : ""
+                        color: EaStyle.Colors.themeForegroundMinor
+                    }
+                    Item {
+                        width: row.iconWidth
+                        height: datasetEntry.height
+                        IconLine {
+                            anchors.centerIn: parent
+                            objectName: row.datasetList ? `datasets.popup.color.${entry.index}` : ""
+                            segments: row.datasetList ? [
+                                {
+                                    "icon": "ed:experiment",
+                                    "color": AppColors.dataset(entry.model.block, row.project)
+                                }
+                            ] : []
+                        }
+                    }
+                    Item {
+                        width: row.iconWidth
+                        height: datasetEntry.height
+                        IconLine {
+                            anchors.centerIn: parent
+                            objectName: row.datasetList ? `datasets.popup.fitted.${entry.index}` : ""
+                            segments: row.datasetList ? [FitOutcomes.datasetMark(entry.model.fitted)] : []
+                        }
+                    }
+                    DatasetText {
+                        objectName: row.datasetList ? `datasets.popup.name.${entry.index}` : ""
+                        width: datasetEntry.nameWidth
+                        text: row.datasetList ? entry.model.name : ""
+                    }
+                    Repeater {
+                        model: row.datasetValueWidths
+                        delegate: DatasetText {
+                            required property int index
+                            required property real modelData
+                            objectName: row.datasetList ? `datasets.popup.value.${entry.index}.${index}` : ""
+                            width: modelData
+                            text: row.datasetList ? entry.model.extracted?.[index] ?? "" : ""
+                        }
+                    }
+                    DatasetText {
+                        objectName: row.datasetList ? `datasets.popup.start.${entry.index}` : ""
+                        visible: row.datasetStartShown
+                        width: row.datasetStartWidth
+                        text: visible && entry.model.isTemplate === true ? row.startText : ""
+                        color: EaStyle.Colors.themeAccent
+                    }
+                }
                 IconLine {
                     id: entryLine
+                    objectName: row.objectName ? `${row.objectName}.entry.${entry.index}` : ""
+                    visible: !row.datasetList
                     anchors.verticalCenter: parent.verticalCenter
-                    segments: selector.segments(entry.index, entry.text, EaStyle.Colors.themeForeground, row.outcomeRole !== "" ? entry.model[row.outcomeRole] : "", row.templateRole !== "" && entry.model[row.templateRole] === true, maximumWidth)
+                    segments: !row.datasetList && row.rowsRevision >= 0 ? selector.segments(entry.index, entry.text, EaStyle.Colors.themeForeground, row.outcomeRole !== "" ? entry.model[row.outcomeRole] : "", row.templateRole !== "" && entry.model[row.templateRole] === true, maximumWidth, true) : []
                     maximumWidth: Math.max(1, parent.width)
                     elide: row.lineFor ? Text.ElideLeft : Text.ElideMiddle
                 }
@@ -275,6 +471,12 @@ Row {
         }
     }
 
+    component DatasetText: EaElements.Label {
+        height: parent ? parent.height : 0
+        verticalAlignment: Text.AlignVCenter
+        elide: Text.ElideMiddle
+    }
+
     // The previous and next buttons, on the right: the base's sidebar button, square, with the arrow icons Continue
     // uses. Held, they repeat at about the keyboard's rate, as the arrow keys do (Qt's button auto-repeat).
     EaElements.SideBarButton {
@@ -286,7 +488,7 @@ Row {
         spacing: 0
         enabled: row.blockIndex > 0
         fontIcon: "ed:previous-experiment"
-        ToolTip.text: row.blockKind === "experiment" ? qsTr("Previous experiment") : row.blockKind === "parameter" ? qsTr("Previous parameter") : row.blockKind === "run" ? qsTr("Previous run") : row.blockKind === "bank" ? qsTr("Previous experiment") : qsTr("Previous structure")
+        ToolTip.text: row.blockKind === "experiment" ? qsTr("Previous experiment") : row.blockKind === "parameter" ? qsTr("Previous parameter") : row.blockKind === "run" ? qsTr("Previous run") : row.blockKind === "bank" ? qsTr("Previous experiment") : row.blockKind === "dataset" ? qsTr("Previous dataset") : qsTr("Previous structure")
         autoRepeat: true
         autoRepeatDelay: 300
         autoRepeatInterval: 50
@@ -302,7 +504,7 @@ Row {
         spacing: 0
         enabled: row.blockIndex >= 0 && row.blockIndex < selector.count - 1
         fontIcon: "ed:next-experiment"
-        ToolTip.text: row.blockKind === "experiment" ? qsTr("Next experiment") : row.blockKind === "parameter" ? qsTr("Next parameter") : row.blockKind === "run" ? qsTr("Next run") : row.blockKind === "bank" ? qsTr("Next experiment") : qsTr("Next structure")
+        ToolTip.text: row.blockKind === "experiment" ? qsTr("Next experiment") : row.blockKind === "parameter" ? qsTr("Next parameter") : row.blockKind === "run" ? qsTr("Next run") : row.blockKind === "bank" ? qsTr("Next experiment") : row.blockKind === "dataset" ? qsTr("Next dataset") : qsTr("Next structure")
         autoRepeat: true
         autoRepeatDelay: 300
         autoRepeatInterval: 50

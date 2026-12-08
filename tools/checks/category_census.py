@@ -142,6 +142,9 @@ NOT_MODEL = {
     'PeakRetirement': 'a peak parameter an Undo retires (ADR-0012)',
     'AbsorptionRetirement': 'an absorption parameter an Undo retires (ADR-0012)',
     'ExtinctionRetirement': 'an extinction parameter an Undo retires (ADR-0012)',
+    'ExperimentDataset': (
+        "a dataset's experiment, saved as the experiment file holding its block (ADR-0129)"
+    ),
 }
 # Members of a model class that are not model storage, each with its reason.
 NOT_STORAGE = {
@@ -150,7 +153,13 @@ NOT_STORAGE = {
     'ExperimentBase::computed_source': 'what the computed categories were computed from',
     'ExperimentBase::carried_calculation': 'whether its file held calculated results',
     'ExperimentBase::description_chosen': 'whether the user may choose its description (ADR-0054)',
+    'Structure::mode_families': (
+        'the chosen symmetry-mode families, read by hand as _edi_structure.mode_families'
+    ),
     'Project::edits_': "the project's editor record",
+    'Project::experiment_datasets': (
+        'which experiment file holds each dataset block, saved as the file layout (ADR-0129)'
+    ),
     'Project::tail_': "the project's last member, which links its collections to its record",
     'FitResultRecord::scan_results': "a scan's results by file, shared, not saved (ADR-0034)",
     'FitResultRecord::start_adjustments': 'the starting values the fit moved off zero, not saved',

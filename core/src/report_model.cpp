@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <ctime>
 #include <filesystem>
 #include <iomanip>
@@ -54,12 +55,23 @@ std::string shortest(double value) {
     return std::string(buffer, result.ptr);
 }
 
-std::string utc_now() {
+// The time the report is made, in the reader's local time with its offset from UTC (the owner, 2026-12-08).
+std::string local_now() {
     const std::time_t now = std::time(nullptr);
-    const auto parts = detail::utc_calendar(now);
-    char buffer[32];
-    std::strftime(buffer, sizeof(buffer), "%Y-%m-%d %H:%M UTC", &parts);
-    return buffer;
+    std::tm parts{};
+#ifdef _WIN32
+    localtime_s(&parts, &now);
+#else
+    localtime_r(&now, &parts);
+#endif
+    char stamp[32];
+    char offset[16];
+    std::strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M", &parts);
+    std::strftime(offset, sizeof(offset), "%z", &parts);
+    // "+0100" written as "UTC+01:00".
+    std::string zone = "UTC";
+    if (std::strlen(offset) == 5) zone += std::string(offset, 3) + ":" + std::string(offset + 3, 2);
+    return std::string(stamp) + " " + zone;
 }
 
 // A parameter's number as every surface shows it (the dictionary bridge): a value the space group fixes as its
@@ -935,7 +947,8 @@ std::vector<ReportCategory> analysis_of(const Project& project, const std::optio
     minimizer.rows = {{"Type", descent.empty() ? "crysta" : "crysta (" + descent + ")", ""},
                       {label("minimizer.max_iterations"),
                        std::to_string(project.minimizer_max_iterations > 0 ? project.minimizer_max_iterations : 50), ""}};
-    // The stop rules, declared or crysta's default set (both), and the tolerance each selected rule reads.
+    // The stop rules, declared or crysta's default set (both), and the tolerance each selected rule reads: the declared
+    // one, else the value the linked crysta uses (the owner, 2026-12-08).
     const std::string rules =
         project.minimizer_stop_rules.empty() ? "chi_square_change shift_su" : project.minimizer_stop_rules;
     const bool chi = rules.find("chi_square_change") != std::string::npos;
@@ -944,17 +957,17 @@ std::vector<ReportCategory> analysis_of(const Project& project, const std::optio
                               chi && shift ? "χ² change or Shift/s.u." : chi ? "χ² change" : "Shift/s.u.", ""});
     if (chi) {
         minimizer.rows.push_back({label("minimizer.chi_square_tolerance"),
-                                  project.minimizer_chi_square_tolerance > 0.0
-                                      ? formatted("minimizer.chi_square_tolerance",
-                                                  project.minimizer_chi_square_tolerance)
-                                      : "crysta's default",
+                                  formatted("minimizer.chi_square_tolerance",
+                                            project.minimizer_chi_square_tolerance > 0.0
+                                                ? project.minimizer_chi_square_tolerance
+                                                : default_chi_square_tolerance()),
                                   ""});
     }
     if (shift) {
         minimizer.rows.push_back({label("minimizer.shift_tolerance"),
-                                  project.minimizer_shift_tolerance > 0.0
-                                      ? formatted("minimizer.shift_tolerance", project.minimizer_shift_tolerance)
-                                      : "crysta's default",
+                                  formatted("minimizer.shift_tolerance", project.minimizer_shift_tolerance > 0.0
+                                                                             ? project.minimizer_shift_tolerance
+                                                                             : default_shift_tolerance()),
                                   ""});
     }
     if (!project.minimizer_moments_near_zero.empty()) {
@@ -1282,7 +1295,7 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
     // A report and its CIF round by the IUCr rule whatever the project's own setting (the owner, 2026-10-24).
     const std::string rule = kReportSuRule;
     ReportModel model;
-    model.generated = options.generated.empty() ? utc_now() : options.generated;
+    model.generated = options.generated.empty() ? local_now() : options.generated;
     // The optional groups (the owner, 2026-10-13): each in the contents, marked whether the options leave it out.
     // Everything else is always in the report.
     const auto group = [&model, &options](const std::string& key, const std::string& title) {

@@ -2,5 +2,5 @@ _edi.schema_version 3
 
 _metadata.name sc-neut-cwl_tb2ti2o7-heidi_simulation
 _metadata.title "Tb₂Ti₂O₇ [Fd-3m] · HEiDi @ MLZ (FRM II)"
-_metadata.description "Single crystal · Calculated reflections without measured data"
+_metadata.description "Terbium titanate crystal · No measured data · Simulated reflections"
 _metadata.authors .

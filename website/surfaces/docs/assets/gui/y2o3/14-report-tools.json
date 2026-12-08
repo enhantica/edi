@@ -10,7 +10,7 @@
     ],
     "id": "14-report-tools",
     "image": "14-report-tools.webp",
-    "image_sha256": "7b4387dd77aa09d5835401125cc41a7aa498cc9c326b7dcd993e6475d582c82a",
+    "image_sha256": "df5226ebb55a1b8c470927759428e358b82473f07c7fcf30374d0df59c653aa6",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -534,36 +534,36 @@
         },
         "statusBar.calculator": {
             "bounds": [
-                360.34062500000005,
-                769,
-                61.140625,
-                19
+                332.34062500000005,
+                772,
+                54.140625,
+                14
             ],
             "enabled": true,
             "icon": "ed:calculate",
             "label": "",
             "visible_bounds": [
-                360.34062500000005,
-                769,
-                61.140625,
-                19
+                332.34062500000005,
+                772,
+                54.140625,
+                14
             ]
         },
         "statusBar.experiments": {
             "bounds": [
-                309.91562500000003,
-                769,
-                33.625,
-                19
+                288.91562500000003,
+                772,
+                26.625,
+                14
             ],
             "enabled": true,
             "icon": "ed:experiment",
             "label": "",
             "visible_bounds": [
-                309.91562500000003,
-                769,
-                33.625,
-                19
+                288.91562500000003,
+                772,
+                26.625,
+                14
             ]
         },
         "statusBar.fit": {
@@ -643,7 +643,7 @@
                 19
             ],
             "enabled": true,
-            "label": "1 0.13s 2.49→1.34",
+            "label": "1 0.14s 2.49→1.34",
             "visible_bounds": [
                 1177,
                 769,
@@ -653,70 +653,70 @@
         },
         "statusBar.minimizer": {
             "bounds": [
-                438.28125000000006,
-                769,
-                61.140625,
-                19
+                403.28125000000006,
+                772,
+                54.140625,
+                14
             ],
             "enabled": true,
             "icon": "ed:minimizer",
             "label": "",
             "visible_bounds": [
-                438.28125000000006,
-                769,
-                61.140625,
-                19
+                403.28125000000006,
+                772,
+                54.140625,
+                14
             ]
         },
         "statusBar.parameters": {
             "bounds": [
-                516.2218750000001,
-                769,
-                205.78125,
-                19
+                474.22187500000007,
+                772,
+                198.78125,
+                14
             ],
             "enabled": true,
             "icon": "ed:parameters-in-this-fit",
             "label": "",
             "visible_bounds": [
-                516.2218750000001,
-                769,
-                205.78125,
-                19
+                474.22187500000007,
+                772,
+                198.78125,
+                14
             ]
         },
         "statusBar.project": {
             "bounds": [
-                72.05,
-                769,
-                170.640625,
-                19
+                65.05,
+                772,
+                163.640625,
+                14
             ],
             "enabled": true,
             "icon": "ed:project",
             "label": "",
             "visible_bounds": [
-                72.05,
-                769,
-                170.640625,
-                19
+                65.05,
+                772,
+                163.640625,
+                14
             ]
         },
         "statusBar.structures": {
             "bounds": [
-                259.490625,
-                769,
-                33.625,
-                19
+                245.49062500000002,
+                772,
+                26.625,
+                14
             ],
             "enabled": true,
             "icon": "ed:structure",
             "label": "",
             "visible_bounds": [
-                259.490625,
-                769,
-                33.625,
-                19
+                245.49062500000002,
+                772,
+                26.625,
+                14
             ]
         },
         "statusBar.value": {
@@ -725,18 +725,18 @@
         "statusBar.warnings": {
             "bounds": [
                 14,
-                769,
-                41.25,
-                19
+                772,
+                34.25,
+                14
             ],
             "enabled": true,
             "icon": "ed:messages",
             "label": "",
             "visible_bounds": [
                 14,
-                769,
-                41.25,
-                19
+                772,
+                34.25,
+                14
             ]
         },
         "window.projectDrop": {
@@ -830,8 +830,8 @@
     ],
     "qt_version": "6.11.2",
     "schema": 1,
-    "script_sha256": "43da180c7857ed914e547da85b3af72ccd90d5051f740a08fd9f88ca4f06b1b2",
-    "source_revision": "f197294a6a7bd0fbeb306bf2339656f05335d882",
+    "script_sha256": "3367d5332274e71fc82068d9fc6e5338ca9a2c24cc69de4a9d9a5a707209ddf5",
+    "source_revision": "c2b13fc36e1438fe25d483f62ba6a3e32ad2525a",
     "state": {
         "experiments": 1,
         "fit_outcome": "success",

@@ -495,6 +495,7 @@ QList<Tutorial> ApplicationInfo::tutorials() const {
             tutorial.tag_icons.append(chip.glyph);
             tutorial.tag_colors.append(chip.light);
             tutorial.tag_dark_colors.append(chip.dark);
+            tutorial.tag_outlined.append(chip.outlined ? QStringLiteral("1") : QString());
         }
         // A tour's steps are their own file, one list per page (app/tutorials/tour.json), for other uses to share.
         if (object.contains(QStringLiteral("tour"))) {
@@ -7091,6 +7092,7 @@ QJSValue ApplicationInfo::tablePadForFiller(const QJSValue& cell, const QJSValue
 QJSValue ApplicationInfo::tableCellKind(const QJSValue& cell) const {
     const auto f = panelUsageEngine(this);
     if (tableHas(f, cell, "ring") || tableHas(f, cell, "fontIcon")) return QJSValue(QStringLiteral("icon"));
+    if (tableHas(f, cell, "tags")) return QJSValue(QStringLiteral("text"));
     if (tableHas(f, cell, "checked") && tableHas(f, cell, "horizontalAlignment")) return QJSValue(QStringLiteral("check"));
     if (tableHas(f, cell, "number") || tableHas(f, cell, "columnAlignment") || tableHas(f, cell, "item") || tableHas(f, cell, "parameter")
         || (tableHas(f, cell, "numeric") && panelUsageTruth(panelUsageRead(f, cell, "numeric")))) return QJSValue(QStringLiteral("number"));
@@ -7125,6 +7127,8 @@ bool tableNativeHas(const QObject* object, const char* name) {
 // DataTable.kindOf, read from the cell's own properties.
 QString tableNativeKind(const QObject* cell) {
     if (tableNativeHas(cell, "ring") || tableNativeHas(cell, "fontIcon")) return QStringLiteral("icon");
+    // A cell of chips is a button, so it has `checked`, but it reads from the left like a text.
+    if (tableNativeHas(cell, "tags")) return QStringLiteral("text");
     if (tableNativeHas(cell, "checked") && tableNativeHas(cell, "horizontalAlignment")) return QStringLiteral("check");
     if (tableNativeHas(cell, "number") || tableNativeHas(cell, "columnAlignment") || tableNativeHas(cell, "item")
         || tableNativeHas(cell, "parameter") || (tableNativeHas(cell, "numeric") && cell->property("numeric").toBool()))
@@ -7138,7 +7142,7 @@ bool tableNativeCappedText(const QQuickItem* cell) {
         const auto accepts = cell->property("accepts").toString();
         if (accepts == QLatin1String("number") || accepts == QLatin1String("integer")) return false;
     }
-    if (tableNativeHas(cell, "fittedWidth")) return false;
+    if (tableNativeHas(cell, "fittedWidth") || tableNativeHas(cell, "tags")) return false;
     const auto children = cell->childItems();
     return std::none_of(children.cbegin(), children.cend(), [](const QQuickItem* child) { return tableNativeHas(child, "fittedWidth"); });
 }
@@ -8476,6 +8480,8 @@ QJSValue ApplicationInfo::iconNaturalWidth(const QJSValue& segment, const QJSVal
 QJSValue ApplicationInfo::iconFixedWidth(const QJSValue& segment) const {
     const auto f = panelUsageEngine(this);
     const auto mark = panelUsageTruth(segment) ? tableNullish(panelUsageRead(f, segment, "mark"), QJSValue(QStringLiteral(""))) : QJSValue(QStringLiteral(""));
+    // A piece of a set width: a chip, or the room that lines a list's chips up in one column.
+    if (panelUsageTruth(segment) && panelUsageRead(f, segment, "fixed").isNumber()) return panelUsageRead(f, segment, "fixed");
     if (panelUsageTruth(segment) && panelUsageTruth(panelUsageRead(f, segment, "slot"))) return viewArithmetic(f, panelUsageContextRead(f, "pixelSize"), QJSValue(1.15), 1);
     if (mark.strictlyEquals(QJSValue(QStringLiteral("dash")))) return viewArithmetic(f, panelUsageContextRead(f, "pixelSize"), QJSValue(1.2), 1);
     if (!mark.strictlyEquals(QJSValue(QStringLiteral("")))) return viewArithmetic(f, panelUsageContextRead(f, "pixelSize"), QJSValue(0.6), 1);
@@ -11195,7 +11201,7 @@ QJSValue ApplicationInfo::digitRunIsDigit(const QJSValue& text) const {
 QJSValue ApplicationInfo::nameBlockIcon(const QJSValue& kind) const {
     // A series' runs and banks are experiments' datasets: the experiment's icon (the owner, 2026-11-17).
     const bool experiment = kind.strictlyEquals(QJSValue(QStringLiteral("experiment"))) || kind.strictlyEquals(QJSValue(QStringLiteral("run")))
-                            || kind.strictlyEquals(QJSValue(QStringLiteral("bank")));
+                            || kind.strictlyEquals(QJSValue(QStringLiteral("bank"))) || kind.strictlyEquals(QJSValue(QStringLiteral("dataset")));
     return QJSValue(kind.strictlyEquals(QJSValue(QStringLiteral("structure"))) ? QStringLiteral("ed:structure") : experiment ? QStringLiteral("ed:experiment") : kind.strictlyEquals(QJSValue(QStringLiteral("parameter"))) ? QStringLiteral("ed:evolution") : QString());
 }
 QJSValue ApplicationInfo::nameParameterIcon(const QJSValue& name) const {
@@ -11902,7 +11908,8 @@ QJSValue ApplicationInfo::appColour(int kind, const QJSValue& first, const QJSVa
         if (first.strictlyEquals(QJSValue(QStringLiteral("structure")))) return projectInvoke(f, "colors", "structure", {second});
         // A series' runs and banks are its experiments' datasets: coloured as a scan's datasets are (the owner, 2026-11-17).
         if (first.strictlyEquals(QJSValue(QStringLiteral("experiment"))) || first.strictlyEquals(QJSValue(QStringLiteral("run")))
-            || first.strictlyEquals(QJSValue(QStringLiteral("bank")))) return projectInvoke(f, "colors", "experiment", {second});
+            || first.strictlyEquals(QJSValue(QStringLiteral("bank"))) || first.strictlyEquals(QJSValue(QStringLiteral("dataset"))))
+            return projectInvoke(f, "colors", "experiment", {second});
         return presentationStyle(f, "themeForegroundMinor");
     }
     const auto info = panelUsageContextRead(f, "ApplicationInfo");

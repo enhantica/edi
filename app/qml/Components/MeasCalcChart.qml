@@ -266,6 +266,28 @@ Item {
         height: view.plotArea.height
         clip: true
 
+        // The grid at the ticks, under the points, as the single-crystal and Evolution charts draw it (the owner,
+        // 2026-12-08: the chart had none).
+        Repeater {
+            model: ApplicationInfo.chartGridShares(axisX)
+            delegate: Rectangle {
+                required property real modelData
+                x: Math.round(modelData * layer.width)
+                width: 1
+                height: layer.height
+                color: chart.colors.chartGridLine
+            }
+        }
+        Repeater {
+            model: ApplicationInfo.chartGridShares(axisY)
+            delegate: Rectangle {
+                required property real modelData
+                y: Math.round((1 - modelData) * layer.height)
+                width: layer.width
+                height: 1
+                color: chart.colors.chartGridLine
+            }
+        }
         MeasuredLayer {
             id: layer
 

@@ -214,10 +214,14 @@ def test_load_data_click_and_result_reach_the_initiating_row(browser, scenario):
 def test_availability_observer_rejects_retired_or_overbroad_rules(damage):
     text = source(PATH)
     require_availability(text)
-    control = by_id(text, 'loadDataButton')
-    property_name = 'enabled'
+    if damage == 'simulation-only':
+        control = item(text, 'experiments.datasets.${row.index}')
+        property_name = 'editable'
+    else:
+        control = by_id(text, 'loadDataButton')
+        property_name = 'enabled'
     replacement = (
-        'row.experiment !== null && row.experiment.calculationOnly'
+        'row.experiment !== null && row.experiment.canLoadData && row.experiment.calculationOnly'
         if damage == 'simulation-only'
         else 'false'
         if damage == 'always-disabled'

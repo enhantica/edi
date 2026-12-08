@@ -741,8 +741,20 @@ def icon_size_findings() -> list[str]:
             size = size_binding.search(body)
             if size and shared_size.fullmatch(size[1].strip()):
                 in_table_row = any(start < match.start() < end for start, end in rows)
-                disclosure = 'Fonts.icon("fa-solid:caret-down")' in body
-                if (
+                # A caret, as the combo box draws it (\uf0d7) or by name.
+                disclosure = 'Fonts.icon("fa-solid:caret-down")' in body or '"\\uf0d7"' in body
+                title = path.name == 'GroupBox.qml' and 'control.icon' in body
+                title = title or (
+                    path.name == 'AppPreferencesDialog.qml' and 'groupTitle.icon' in body
+                )
+                title = title or (path.name == 'IconLink.qml' and 'link.fontIcon' in body)
+                if title and size[1].strip() != 'EaStyle.Sizes.mediumIconPixelSize':
+                    line = text.count('\n', 0, match.start()) + 1
+                    findings.append(
+                        f'{path.relative_to(ROOT)}:{line}: use Medium for '
+                        + ('a link icon' if path.name == 'IconLink.qml' else 'a group title icon')
+                    )
+                elif (
                     path.name == 'TagChip.qml'
                     and size[1].strip() != 'EaStyle.Sizes.smallIconPixelSize'
                 ):

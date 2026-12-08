@@ -520,6 +520,9 @@ class StructureViewModel : public QObject {
     Q_PROPERTY(bool magnetic READ magnetic NOTIFY magneticChanged)
     // Mode-based (a symmetry-mode family whose amplitudes are fitted) or atom-based: the Structures table's Type.
     Q_PROPERTY(bool modeBased READ modeBased NOTIFY modeBasedChanged)
+    // The symmetry-mode families chosen in the Symmetry modes popup (displ, occ, strain, mag; empty: none), saved as
+    // `_edi_structure.mode_families`. Only the choice: the modes themselves come later (the owner, 2026-12-08).
+    Q_PROPERTY(QStringList modeFamilies READ modeFamilies NOTIFY modeFamiliesChanged)
     // The propagation vector a Magnetic structure without one has from its magnetic group: k = 0,0,0 for a group in
     // its parent's cell (types I-III, table-resolved); empty when the file gives vectors or none can be derived.
     Q_PROPERTY(QString derivedPropagationVector READ derivedPropagationVector NOTIFY derivedPropagationVectorChanged)
@@ -548,6 +551,8 @@ class StructureViewModel : public QObject {
     // whether the method takes the intensities from the pattern (Le Bail or Pawley).
     Q_PROPERTY(QString calcMethod READ calcMethod NOTIFY calcMethodChanged)
     Q_PROPERTY(edi_app::OptionListModel* calcMethodOptions READ calcMethodOptions CONSTANT)
+    // The type dialogs' selectors: Model (atom, mode) and Structure (crystal, magnetic), with the current tokens.
+    Q_PROPERTY(edi_app::OptionListModel* kindOptions READ kindOptions CONSTANT)
     Q_PROPERTY(QString calcMethodReason READ calcMethodReason NOTIFY calcMethodReasonChanged)
     Q_PROPERTY(QString calcMethodRefusal READ calcMethodRefusal NOTIFY calcMethodRefusalChanged)
     Q_PROPERTY(bool extractsIntensities READ extractsIntensities NOTIFY extractsIntensitiesChanged)
@@ -568,13 +573,9 @@ class StructureViewModel : public QObject {
     DistortionModeListModel* displaciveModes() const { return displacive_modes_; }
     DistortionModeListModel* occupancyModes() const { return occupancy_modes_; }
     DistortionModeListModel* strainModes() const { return strain_modes_; }
-    // Describe the structure by its `type` modes (`displacive`, `occupancy`, `strain`), decomposed from `parent`
-    // when one is given, or back to atom-based. Returns why it was refused, or an empty text.
-    Q_INVOKABLE QString setModeBased(const QString& type, bool modeBased, edi_app::StructureViewModel* parent = nullptr);
-    // Whether the structure holds modes of `type`.
-    Q_INVOKABLE bool hasModes(const QString& type) const;
-    // The structure a Mode-based type was decomposed from in this session, or empty for the parent record.
-    Q_INVOKABLE QString modeParent(const QString& type) const { return mode_parents_.value(type); }
+    QStringList modeFamilies() const;
+    // Replace the families, one Undo step: "" or why they are refused (an unknown family, mag on a crystal).
+    Q_INVOKABLE QString setModeFamilies(const QStringList& families);
     ScatteringLengthListModel* scatteringLengths() const { return scattering_lengths_; }
     CategoryListModel* categories() const { return categories_; }
     BlockText* text() const { return text_; }
@@ -612,6 +613,7 @@ class StructureViewModel : public QObject {
     RotationalModeListModel* rotationalModes() const { return rotational_modes_; }
     QString calcMethod() const { return calc_method_; }
     OptionListModel* calcMethodOptions() const { return calc_method_options_; }
+    OptionListModel* kindOptions() const { return kind_options_; }
     QString calcMethodReason() const { return calc_method_reason_; }
     QString calcMethodRefusal() const { return calc_method_refusal_; }
     bool extractsIntensities() const { return calc_method_ != QLatin1String("rietveld"); }
@@ -631,6 +633,7 @@ class StructureViewModel : public QObject {
    signals:
     void nameChanged();
     void modeBasedChanged();
+    void modeFamiliesChanged();
     void magneticChanged();
     void derivedPropagationVectorChanged();
     void propagationNotDerivedChanged();
@@ -671,12 +674,12 @@ class StructureViewModel : public QObject {
     DistortionModeListModel* occupancy_modes_;
     DistortionModeListModel* strain_modes_;
     RotationalModeListModel* rotational_modes_;
-    QHash<QString, QString> mode_parents_;
     ScatteringLengthListModel* scattering_lengths_;
     CategoryListModel* categories_;
     BlockText* text_;
     QString magnetic_group_refusal_;
     OptionListModel* calc_method_options_;
+    OptionListModel* kind_options_ = nullptr;
     QString calc_method_ = QStringLiteral("rietveld");
     QString calc_method_reason_;
     QString calc_method_refusal_;

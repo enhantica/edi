@@ -1781,6 +1781,18 @@ static void def_collection_views(nb::module_& m) {
     experiments_view.def(
         "add_from_edi_path",
         [](ExperimentsView& self, const std::filesystem::path& edi_path) {
+            // A file of several datasets adds them all, as one experiment named by the file (ADR-0129).
+            std::vector<edi::ExperimentDataset> members;
+            auto several = edi::load_experiment_edi_files(*self.owner, {edi_path.string()}, {}, &members);
+            if (several.size() > 1) {
+                for (edi::BraggPdExperiment& dataset : several) {
+                    auto item = std::make_shared<edi::BraggPdExperiment>(std::move(dataset));
+                    const std::string key = self.key_of(*item);
+                    self.set_item(key, std::move(item));
+                }
+                for (const edi::ExperimentDataset& member : members) self.owner->experiment_datasets.push_back(member);
+                return;
+            }
             nb::object built = nb::module_::import_("edi").attr("ExperimentFactory").attr(
                 "from_cif_path")(edi_path);
             auto item = nb::cast<std::shared_ptr<edi::BraggPdExperiment>>(built);
@@ -3295,6 +3307,11 @@ NB_MODULE(_edi, m) {
             "calc_method", [](const edi::Structure& self) { return edi::calc_method_token(self); },
             [](edi::Structure& self, const std::string& value) { edi::select_calc_method(self, value); },
             "How the structure's reflection intensities are calculated: 'rietveld', 'le_bail' or 'pawley'.")
+        .def_prop_rw(
+            "mode_families", [](const edi::Structure& self) { return self.mode_families; },
+            &edi::set_mode_families,
+            "The selected symmetry-mode families in file order: 'displ', 'occ', 'strain', "
+            "'mag'. An empty list selects none. A crystal cannot select 'mag'.")
         // The bond cutoffs (an input), and crysta's computed structure categories — the
         // stored unit-cell result, each property read calculating through crysta when it is
         // not current and returning an object that holds what it read. edi computes none of
@@ -5588,6 +5605,24 @@ NB_MODULE(_edi, m) {
                                                    &edi::ExperimentBase::name};
             },
             nb::keep_alive<0, 1>())
+        // ADR-0129: the experiments as groups of datasets, for the Python experiments view (edi/__init__.py).
+        .def("_experiment_groups",
+             [](const edi::Project& p) {
+                 nb::list out;
+                 for (const edi::ExperimentGroup& group : edi::experiment_groups(p)) {
+                     nb::list datasets;
+                     for (const std::size_t index : group.datasets) {
+                         datasets.append(index);
+                     }
+                     out.append(nb::make_tuple(group.name, datasets));
+                 }
+                 return out;
+             })
+        .def("_set_experiment_datasets",
+             [](edi::Project& p, const std::string& name, const std::vector<std::string>& datasets) {
+                 edi::set_experiment_datasets(p, name, datasets);
+             },
+             "name"_a, "datasets"_a)
         .def_prop_rw(
             "structure",
             [](edi::Project& p) -> edi::Structure& {

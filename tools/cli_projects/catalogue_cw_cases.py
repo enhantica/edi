@@ -138,7 +138,7 @@ def pd_neut_cwl_lbco_hrpt() -> dict[str, str]:
         'project.edi': project_record(
             'pd-neut-cwl_lbco-hrpt',
             'La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI',
-            'Cubic perovskite · La and Ba sharing one site · Profile, background, displacements',
+            'La and Ba share 1 site · Neutron powder data · Peak shape fit',
             instrument='HRPT',
             facility='PSI',
         ),
@@ -187,7 +187,7 @@ def pd_neut_cwl_cosio_d20() -> dict[str, str]:
         'project.edi': project_record(
             'pd-neut-cwl_cosio-d20',
             'Co₂SiO₄ [Pnma] · D20 @ ILL',
-            'Olivine · Coordinates, displacements and oxygen occupancies',
+            'Olivine · Neutron powder data · Atom positions and site filling',
             instrument='D20',
             facility='ILL',
         ),
@@ -213,7 +213,7 @@ def pd_xray_cwl_pbso4_lab() -> dict[str, str]:
         'project.edi': project_record(
             'pd-xray-cwl_pbso4-lab',
             'PbSO₄ [Pnma] · Laboratory X-ray',
-            'Rietveld round-robin data · Cu Kα doublet · Bérar-Baldinozzi asymmetry',  # noqa: RUF001
+            'Lead sulfate · Lab X-ray powder data · Peak asymmetry fit',
             neutron=False,
         ),
         'analysis/analysis.edi': analysis(),
@@ -275,7 +275,7 @@ def pd_neut_cwl_yalo3_al2o3_spodi() -> dict[str, str]:
         'project.edi': project_record(
             'pd-neut-cwl_yalo3-al2o3-spodi',
             'YAlO₃ [Pbnm] / Al₂O₃ [R-3c] · SPODI @ FRM II',
-            '2 phases at 3 K · Shared Bérar-Baldinozzi profile · Cylinder absorption',
+            '2 phases at 3 K · Neutron powder data · Shared peak shape fit',
             instrument='SPODI',
             facility='FRM II',
         ),
@@ -430,7 +430,7 @@ def pd_neut_cwl_y2o3_spodi() -> dict[str, str]:
         'project.edi': project_record(
             'pd-neut-cwl_y2o3-spodi',
             'Y₂O₃ [Ia-3] · SPODI @ FRM II',
-            'Anisotropic β tensors tied by site symmetry · Coordinates, profile and background',
+            'Yttrium oxide · Neutron powder data · Directional atom motion fit',
             instrument='SPODI',
             facility='FRM II',
         ),

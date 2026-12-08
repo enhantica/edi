@@ -135,7 +135,7 @@ QtObject {
     }
     readonly property real autoValueColumn: Math.ceil(autoBold.advanceWidth("-0.00000")) + 2 * tableCellMargin
     readonly property real autoUncertaintyColumn: Math.ceil(autoPlain.advanceWidth("0.00000")) + 2 * tableCellMargin
-    readonly property real autoChangeColumn: Math.ceil(autoPlain.advanceWidth("100.0%") + unit * 0.25 + EaStyle.Sizes.mediumIconPixelSize) + 2 * tableCellMargin
+    readonly property real autoChangeColumn: Math.ceil(autoPlain.advanceWidth("\u2212100.0%")) + 2 * tableCellMargin
     // As the parameter table sizes them: the bounds at their title or an infinite bound, the unit at deg² less the pull
     // that draws it one space after its value, the row number at two digits in bold, the Free column at its title and
     // arrow with its paddings (ParametersGroup.freeColumnWidth).
@@ -229,9 +229,9 @@ QtObject {
 
     // Workflow pages (easydiffractionbeta Pages/*)
     readonly property real fieldSpacing: unit * 0.5           // a tag's padding
-    // A table cell's margin on each side: with the column spacing, two neighbouring columns' contents are one em apart
-    // whatever their alignment (T1).
-    readonly property real tableCellMargin: (EaStyle.Sizes.fontPixelSize - EaStyle.Sizes.tableColumnSpacing) / 2
+    // A table cell's margin on each side: with the column spacing, two neighbouring columns' contents are two thirds of
+    // an em apart whatever their alignment (T1; one em until the owner asked for narrower columns, 2026-12-08).
+    readonly property real tableCellMargin: (EaStyle.Sizes.fontPixelSize * 2 / 3 - EaStyle.Sizes.tableColumnSpacing) / 2
     readonly property real groupContentSpacing: unit          // between rows inside a group
     readonly property real indexColumnWidth: unit * 2.5       // a table's row-number column
     // A table's trailing row button: its glyph with a cell margin on both sides (T1, T3).

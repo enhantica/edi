@@ -190,69 +190,62 @@ def test_wyckoff_open_list_and_closed_display_have_separate_formats():
 
 
 def test_experiment_data_header_and_link_are_declared():
-    """The data file column stays in place and the input action lives in Load."""
-    source = text('Pages/Experiment/ExperimentsGroup.qml')
-    assert 'qsTr("Data file")' in source, (
-        'The experiments table must label its data column Data file'
+    """The Datasets columns and the experiment's shared input menu keep their roles."""
+    source = text('Pages/Experiment/DatasetsGroup.qml')
+    assert 'qsTr("Data file")' in source, 'The Datasets table labels its data column Data file'
+    file_cell = object_id(source, 'fileCell')
+    assert property_value(file_cell, 'horizontalAlignment') == 'Text.AlignLeft', (
+        'The Data file cell is left-aligned'
     )
-    cell = item(source, 'experiments.file.${row.index}')
-    assert property_value(cell, 'horizontalAlignment') == 'Text.AlignLeft', (
-        'The data file column retains its left-aligned plain text'
+    cell = block(file_cell, 'LoadCellButton {')
+    button = object_id(text('Components/LoadCellButton.qml'), 'button')
+    assert property_value(button, 'onClicked') == 'cell.clicked(button)', (
+        'The caret-bearing file control opens its measured-data menu'
     )
-    assert not any(handler in cell for handler in ('TapHandler', 'HoverHandler', 'onClicked')), (
-        'The data file cell is passive because the menu owns measured-data input'
-    )
-    menu_action = item(source, 'experiments.load.dataFile')
+    experiments = text('Pages/Experiment/ExperimentsGroup.qml')
+    menu_action = item(experiments, 'experiments.load.dataFile')
     # Confirmation owns the scan-replacement decision before the existing picker dispatch.
     action = property_value(menu_action, 'onTriggered')
-    script = (
+    menu_check = (
         'let observed=[];for(const accepted of [false,true]){let calls=[];'
         'const target={id:"original"};const dataMenu={target};'
         'const group={confirmScanReplacement:proceed=>{calls.push("confirm");'
         'dataMenu.target={id:"replacement"};'
         'if(accepted)proceed()},chooseData:chosen=>calls.push(chosen.id)};'
         + action
-        + ';observed.push(calls)};process.stdout.write(JSON.stringify(observed));'
-    )
-    result = run_javascript(script, timeout=3)
-    assert result.returncode == 0, 'The actual measured-data action must execute its confirmation'
-    assert json.loads(result.stdout) == [['confirm'], ['confirm', 'original']], (
-        'The selected-experiment picker opens only after scan replacement is confirmed'
+        + ';observed.push(calls)};return observed;'
     )
     assert 'several' in property_value(menu_action, 'toolTip').lower(), (
         'The file action explains that several files invoke the grouping choice'
     )
 
-    assert property_value(cell, 'text') == 'row.file', (
-        'The populated passive data label displays its row filename'
-    )
-    assert property_value(cell, 'ToolTip.text') == 'row.file', (
-        'The populated data label describes the full filename even when elided'
-    )
-    file_cell = object_id(source, 'fileCell')
-    load = object_id(file_cell, 'loadDataButton')
-    assert property_value(load, 'visible') == 'fileCell.empty', (
-        'An empty row exposes its Load data control in the file cell'
-    )
-    assert 'Load data' in property_value(load, 'text'), (
-        'The empty row explains the measured-data action by its visible label'
-    )
-    script = (
-        'let rows=[];for(const experiment of [{calculationOnly:false},'
-        '{calculationOnly:true},null]){const group={scan:false};const row={experiment};'
-        'rows.push(' + property_value(file_cell, 'empty') + ');}'
-        'process.stdout.write(JSON.stringify(rows));'
-    )
-    result = run_javascript(script, timeout=3)
-    assert result.returncode == 0 and json.loads(result.stdout) == [False, True, False], (
-        'Only a real calculation-only experiment shows the empty-data entrance'
+    empty_check = (
+        'const qsTr=text=>text;const anchor={};const results=[];'
+        'for(const [scan,experiment] of [[false,{calculationOnly:false,id:"row"}],'
+        '[false,{calculationOnly:true,id:"row"}],[true,{calculationOnly:false,id:"row"}]]){'
+        'const calls=[];const group={scan,project:{currentExperiment:{id:"scan"}},'
+        'dataMenuRequested:(target,item,replacing)=>calls.push([target.id,item===anchor,replacing])};'
+        'const row={experiment,index:2,fileLabel:scan?".dat":"other.edi",'
+        'file:"full file name",name:"shown name"};'
+        'String.prototype.arg=function(value){return this.replace("%1",value)};'
+        'const fileCell={empty:('
+        + property_value(file_cell, 'empty')
+        + ')};('
+        + property_value(cell, 'onClicked')
+        + ')(anchor);results.push([fileCell.empty,('
+        + property_value(cell, 'text')
+        + '),('
+        + property_value(cell, 'toolTip')
+        + '),('
+        + property_value(cell, 'labelObjectName')
+        + '),calls]);}return results;'
     )
     widths = re.search(r'(?m)^\s*columns:\s*(\[[^\n]+\])', source)
-    assert widths, 'The Experiments table must declare each column through the shared width rule'
+    assert widths, 'The Datasets table declares each column through the shared width rule'
     common = text('Components/DataTable.qml')
     filler = block(common, 'readonly property int fillerIndex: {').split('{', 1)[1]
     filler = filler.rsplit('}', 1)[0]
-    script = (
+    widths_check = (
         'const observations=[[930,[]],[360,[]],[930,["T","P","H"]],'
         '[520,["T","P","H"]]].map(([width,scanColumns])=>{'
         'const group={scan:scanColumns.length>0,scanColumns,'
@@ -261,10 +254,10 @@ def test_experiment_data_header_and_link_are_declared():
         'const AppSizes={tableControlWidth:25,tableCellMargin:5};'
         'const EaStyle={Sizes:{fontPixelSize:14,tableColumnSpacing:4}};'
         'const advance=text=>8*text.length;'
-        'const widestText=(role,title,cut)=>role==="name"&&title==="Datablock"&&cut?110:'
+        'const widestText=(role,title,cut)=>role==="name"&&title==="Name"&&cut?110:'
         'role==="file"&&title==="Data file"?(cut?90:140):-999;'
         'const qsTr=value=>value;const naturalTextColumnWidth=(role,title)=>'
-        'role==="name"&&title==="Datablock"?300:-999;'
+        'role==="name"&&title==="Name"?300:-999;'
         + experiment_column_bindings(block(source, 'DataTable {'))
         + 'const columns=('
         + widths[1]
@@ -272,21 +265,50 @@ def test_experiment_data_header_and_link_are_declared():
         'const kindFloors=(' + property_value(common, 'kindFloors') + ');'
         'const surplusColumn=()=>{' + filler + '};'
         'return [columns,surplusColumn(),shares.value,shares.values];});'
-        'process.stdout.write(JSON.stringify(observations));'
+        'return observations;'
     )
-    result = run_javascript(script, timeout=5)
+    result = run_javascript(
+        'const menu=()=>{'
+        + menu_check
+        + '};const empty=()=>{'
+        + empty_check
+        + '};const widths=()=>{'
+        + widths_check
+        + '};'
+        'process.stdout.write(JSON.stringify([menu(),empty(),widths()]));',
+        timeout=5,
+    )
     assert result.returncode == 0, (
-        'The production Experiments column declarations must evaluate: ' + result.stderr
+        'The real dataset menu and Datasets column declarations evaluate: ' + result.stderr
     )
-    assert json.loads(result.stdout) == [
-        [[20, 0.001, 25, 35, 300, -1, 0.001, 25], 5, 0, 0],
-        [[20, 0.001, 25, 35, 139, -1, 0.001, 25], 5, 0, 0],
-        [[20, 31, 25, 35, 300, 187, -1, 0.001], 6, 80, 278],
-        [[20, 31, 25, 35, 131, 90, -1, 0.001], 6, 40, 158],
+    observations = json.loads(result.stdout)
+    assert observations[0] == [['confirm'], ['confirm', 'original']], (
+        'The selected-experiment picker opens only after scan replacement is confirmed'
+    )
+    assert observations[1] == [
+        [False, 'other.edi', 'full file name', 'datasets.file.2', [['row', True, True]]],
+        [
+            True,
+            'Load data…',
+            'Load measured data into shown name from a file, a folder of a series or the web',
+            '',
+            [['row', True, False]],
+        ],
+        [False, '.dat', 'full file name', 'datasets.file.2', [['scan', True, False]]],
     ], (
-        'Datablock uses the natural width of its names and title when roomy '
-        'and the space after its neighbours at minimum width. Scan values yield first '
-        'and hold the spare in scans. Data file holds the spare in ordinary lists.'
+        'A populated file or extension retains the full filename in its tooltip and opens the '
+        'row replacement menu or the scan load menu. Empty simulation rows offer Load data.'
+    )
+    assert observations[2] == [
+        [[20, 25, 35, 300, -1, 0.001, 0.001, 25], 4, 0, 0],
+        [[20, 25, 35, 139, -1, 0.001, 0.001, 25], 4, 0, 0],
+        [[20, 25, 35, 300, 140, 31, -1, 0.001], 6, 80, 278],
+        [[20, 25, 35, 131, 90, 31, -1, 0.001], 6, 40, 158],
+    ], (
+        'Name keeps its natural width when roomy and yields with scan values under pressure. '
+        'The scan file stays within the fixture cut and natural widths of 90 and 140, '
+        'Start follows it at its own width, and extracted values receive the spare space. '
+        'On ordinary lists the file remains the filler and Start has no visible column.'
     )
 
 

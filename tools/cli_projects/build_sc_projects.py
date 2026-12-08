@@ -537,9 +537,7 @@ FIT_PROJECTS = {
         'title': 'Taurine [P2₁/c] · SENJU @ J-PARC',
         'instrument': 'SENJU',
         'facility': 'J-PARC',
-        'description': (
-            'Single crystal · Time of flight · Six datasets · Anisotropic displacements'
-        ),
+        'description': 'Taurine crystal · 6 time-of-flight sets · Joint atom motion fit',
         'purpose': 'refinement',
         'space_group': ('P 21/c', 'b1'),
         'cell': ('5.272901', '11.656495', '7.838298', '90', '94.010994', '90'),
@@ -560,9 +558,7 @@ FIT_PROJECTS = {
         'title': 'Tb₂Ti₂O₇ [Fd-3m] · HEiDi @ MLZ (FRM II)',
         'instrument': 'HEiDi',
         'facility': 'MLZ (FRM II)',
-        'description': (
-            'Single crystal · Anisotropic displacements and extinction from a rough start'
-        ),
+        'description': 'Terbium titanate crystal · Neutron data · Atom motion and extinction',
         'purpose': 'refinement',
         'space_group': ('F d -3 m', '2'),
         'cell': ('10.13', '10.13', '10.13', '90', '90', '90'),
@@ -579,9 +575,7 @@ FIT_PROJECTS = {
         'title': 'Pr₂NiO₄ [Fmmm] · 5C2 @ LLB',
         'instrument': '5C2',
         'facility': 'LLB',
-        'description': (
-            'Single crystal · Anisotropic displacements and coordinates from a rough start'
-        ),
+        'description': 'Layered nickelate crystal · Neutron data · Atom position fit',
         'purpose': 'refinement',
         'space_group': ('F m m m', None),
         'cell': ('5.417799', '5.4146', '12.483399', '90', '90', '90'),

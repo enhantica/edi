@@ -3195,6 +3195,9 @@ struct Structure : std::enable_shared_from_this<Structure> {
     // token, empty for Rietveld. Le Bail and Pawley take them from the measured pattern; the atoms are kept and
     // saved under every method. Changed through select_calc_method.
     detail::WrittenText calc_method;
+    // The symmetry-mode families chosen for the structure (`_edi_structure.mode_families`): tokens of displ, occ,
+    // strain and mag in that order; empty: none. Only the choice: changed through set_mode_families.
+    std::vector<std::string> mode_families;
     // ADR-0018: the row of the structure's own non-loop category (`_structure`).
     detail::CategoryRow table_row;
 
@@ -3248,6 +3251,7 @@ inline Structure::Structure(const Structure& other)
       scattering_lengths_fm(other.scattering_lengths_fm),
       view(other.view),
       calc_method(other.calc_method),
+      mode_families(other.mode_families),
       epoch(other.epoch),
       geom(other.geom),
       geometry(other.geometry),
@@ -5328,6 +5332,21 @@ struct KeyTraits<ExperimentSetMember> {
     static const char* category() { return "experiment set member"; }
 };
 
+// ADR-0129: one dataset of an experiment, keyed by the dataset (an experiment block belongs to at most one experiment).
+// Not a file category: the experiment is the file `experiments/<experiment>.edi` holding the datasets' blocks.
+struct ExperimentDataset {
+    ItemKey dataset_id;
+    detail::WrittenText experiment_id;
+};
+
+template <>
+struct KeyTraits<ExperimentDataset> {
+    static ItemKey& key(ExperimentDataset& row) { return row.dataset_id; }
+    static const ItemKey& key(const ExperimentDataset& row) { return row.dataset_id; }
+    static std::string canonical(const std::string& id) { return datablock_key(id, "experiment"); }
+    static const char* category() { return "experiment dataset"; }
+};
+
 }  // namespace edi
 
 // ADR-0018: the columns of the `_sequential_fit_extract` table.
@@ -5855,6 +5874,9 @@ class Project : public detail::ProjectAnchor {
     // `_experiment_set_member`).
     ItemVec<ExperimentSet> experiment_sets;
     ItemVec<ExperimentSetMember> experiment_set_members;
+    // ADR-0129: which experiment each dataset (experiment block) belongs to: the file of several data_ blocks it was
+    // read from, `experiments/<experiment>.edi`. A block no row names is an experiment of its own, one block in its file.
+    ItemVec<ExperimentDataset> experiment_datasets;
     // The last fit's result (`_fit_result`; see FitResultRecord).
     FitResultRecord fit_result;
     // ADR-0018: the row of this object's non-loop categories.

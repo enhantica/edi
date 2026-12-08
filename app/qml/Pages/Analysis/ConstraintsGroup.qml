@@ -95,6 +95,8 @@ Column {
                 onCommitted: text => group.constraints.setText(row.index, "expression", text)
             }
             EaComponents.ListViewButton {
+                // No box in a table row, only the icon or text (the owner, 2026-12-08).
+                background: Item {}
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `constraint.enabled.${row.index}`
                 fontIcon: row.model.enabled ? "ed:enable-an-item" : "ed:disable-an-item"
@@ -105,6 +107,7 @@ Column {
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `constraint.remove.${row.index}`
                 fontIcon: "ed:fit-skipped-or-superseded"
+                background: Item {}
                 ToolTip.text: qsTr("Remove this constraint")
                 onClicked: group.constraints.remove(row.index)
             }

@@ -17,6 +17,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures import wish_banks
 from tests.fixtures.background_estimate import manual_bytes as estimate_bytes
 from tests.fixtures.excluded_display.historical_bytes import (
     current_excluded_bytes,
@@ -84,6 +85,9 @@ def restored_source(source, tmp_path):
         old_saved, new_saved = tmp_path / 'descriptive-old', tmp_path / 'descriptive-new'
         REFERENCE.observe(restored, old_saved)
         REFERENCE.observe(source, new_saved)
+        if source == ROOT / wish_banks.PROJECT:
+            old_saved = wish_banks.expanded_copy(old_saved, tmp_path / 'old-banks')
+            new_saved = wish_banks.expanded_copy(new_saved, tmp_path / 'new-banks')
         metadata_bytes.check_saved(source, old_saved, new_saved)
     else:
         restored = source
@@ -123,10 +127,19 @@ def historical_input_hashes(source, *, excluded=False):
 
 
 def observe_legacy_pin(
-    source, destination, *, calculator=False, excluded=False, order_reference=None
+    source,
+    destination,
+    *,
+    calculator=False,
+    excluded=False,
+    order_reference=None,
+    grouped_wish=False,
 ):
     destination.parent.mkdir(parents=True, exist_ok=True)
-    REFERENCE.observe(source, destination, calculator=calculator)
+    REFERENCE.observe(source, destination, calculator=calculator and not grouped_wish)
+    if grouped_wish:
+        source = wish_banks.expanded_copy(source, destination.with_name('input-banks'))
+        destination = wish_banks.expanded_copy(destination, destination.with_name('saved-banks'))
     legacy = stored_id_bytes.ordinal_copy(
         source, destination, destination.with_name('ordinal-pin')
     )
@@ -355,7 +368,11 @@ def check_excluded_transition():
 def assert_saved_projection(source, tmp_path, previous, case, record_property):
     order_reference = carried_hashes(previous, case)
     ordinary = observe_legacy_pin(
-        source, tmp_path / 'saved', calculator=True, order_reference=order_reference
+        source,
+        tmp_path / 'saved',
+        calculator=True,
+        order_reference=order_reference,
+        grouped_wish=case == 'repo:' + wish_banks.PROJECT.as_posix(),
     )
     # Both historical views concern the same written bytes. A second identical
     # load/save supplies no extra witness; project those bytes through each policy.
@@ -382,6 +399,19 @@ def assert_saved_projection(source, tmp_path, previous, case, record_property):
     assert actual == carried_hashes(previous, case), (
         ' I22 save must retain the pre-move bytes of every file in this project'
     )
+
+
+def assert_relation_input_hashes(source, tmp_path, case, expected):
+    if case == 'repo:' + wish_banks.PROJECT.as_posix():
+        source = wish_banks.expanded_copy(source, tmp_path / 'relation-input-banks')
+    assert (
+        retained_hashes(
+            historical_input_hashes(source),
+            historical_input_hashes(source, excluded=True),
+            expected,
+        )
+        == expected
+    ), 'The current model must match the explicitly labelled post-change regression pin'
 
 
 @pytest.mark.parametrize('case', sorted(BASELINE['cases']))
@@ -434,14 +464,7 @@ def test_save_matches_the_labelled_pre_move_regression_pin(tmp_path, case, recor
             'input_sha256': extension['after_input_sha256'],
             'saved_sha256': extension['after_saved_sha256'],
         }
-        assert (
-            retained_hashes(
-                historical_input_hashes(source),
-                historical_input_hashes(source, excluded=True),
-                expected['input_sha256'],
-            )
-            == expected['input_sha256']
-        ), 'the current model must match the explicitly labelled post-change regression pin'
+        assert_relation_input_hashes(source, tmp_path, case, expected['input_sha256'])
         assert_saved_projection(
             source, tmp_path, rounded_pins(expected['saved_sha256']), case, record_property
         )

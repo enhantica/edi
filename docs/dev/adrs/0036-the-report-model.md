@@ -38,7 +38,8 @@ are notebook calls, not report sections; the owner asked for all three in edi's 
 2. **One builder.** `edi::build_report(const Project&, const ReportOptions&)` is the only function that reads a
    project. The options say which sections, all or free parameters, the correlation level (absent: the five most
    correlated, as the Correlations tab and diffraction-lib), which experiments, the x axis (native or d-spacing),
-   whether to show the residual and the Bragg ticks, and the time the report states (default: now, in UTC).
+   whether to show the residual and the Bragg ticks, and the time the report states (default: now, in local time with
+   its offset, e.g. "2026-12-08 21:45 UTC+01:00"; the owner, 2026-12-08).
 3. **Sections, in order:** Project summary, Analysis (software, minimizer, fitting mode, fit result, then Parameters,
    Correlations and, for a scan, Evolution), Structures, Experiments. The options remove sections and never reorder
    them. A scan's report holds its template dataset's sections, the evolution charts and the template's correlations,

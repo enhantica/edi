@@ -17,6 +17,29 @@ Rectangle {
 
     property ProjectViewModel project: null
 
+    // A tag chip's width as IconLine draws it, as the selectors measure it.
+    function chipWidth(chip: var): real {
+        return chip ? Math.ceil(chipMetrics.advanceWidth(chip.label ?? "") + (chip.glyph ? EaStyle.Sizes.smallIconPixelSize + AppSizes.fieldSpacing / 2 : 0) + 2 * AppSizes.fieldSpacing) : 0;
+    }
+    // The widest experiment name, so the chips after the names line up (the owner, 2026-12-08).
+    readonly property real experimentNameWidth: {
+        const rows = project ? project.experimentGroups : null;
+        let widest = 0;
+        for (let i = 0; rows && i < rows.count; ++i)
+            widest = Math.max(widest, experimentNameMetrics.advanceWidth(rows.text(i, "name")));
+        return Math.ceil(widest);
+    }
+    FontMetrics {
+        id: experimentNameMetrics
+        font.family: EaStyle.Fonts.fontFamily
+        font.pixelSize: EaStyle.Sizes.fontPixelSize
+    }
+    FontMetrics {
+        id: chipMetrics
+        font.family: EaStyle.Fonts.fontFamily
+        font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.9
+    }
+
     color: "transparent"
     onProjectChanged: {
         nameInput.refusal = "";
@@ -209,13 +232,41 @@ Rectangle {
                     blockKind: "structure"
                 }
             }
+            // Each experiment with its dataset-count chip (ADR-0129).
             DescriptionRow {
-                label: qsTr("Experiments (%1)").arg(tab.project ? tab.project.experiments.count : 0)
-                BlockNames {
+                label: qsTr("Experiments (%1)").arg(tab.project ? tab.project.experimentGroups.count : 0)
+                Column {
                     objectName: "project.experiments"
                     width: column.width - AppSizes.descriptionNameColumnWidth
-                    blocks: tab.project ? tab.project.experiments : null
-                    blockKind: "experiment"
+                    spacing: EaStyle.Sizes.fontPixelSize * 0.25
+                    Repeater {
+                        model: tab.project ? tab.project.experimentGroups : null
+                        delegate: IconLine {
+                            id: group
+                            required property int index
+                            required property string name
+                            required property var datasetsTag
+                            required property int datasetCount
+                            required property int firstDataset
+                            objectName: `project.experiments.${index}`
+                            // As tall as a chip and a little more, so the lines are evenly apart and chips never touch.
+                            height: Math.ceil(EaStyle.Sizes.fontPixelSize * 1.75)
+                            segments: [
+                                {
+                                    "icon": ParameterNames.blockIcon("experiment"),
+                                    "color": AppColors.experimentFlask(group.datasetCount, group.firstDataset, tab.project)
+                                },
+                                {
+                                    "text": group.name,
+                                    "fixed": tab.experimentNameWidth
+                                },
+                                {
+                                    "chip": group.datasetsTag,
+                                    "fixed": tab.chipWidth(group.datasetsTag)
+                                }
+                            ]
+                        }
+                    }
                 }
             }
         }

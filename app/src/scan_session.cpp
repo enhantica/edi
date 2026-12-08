@@ -227,6 +227,7 @@ QString ScanSession::decodeRun(const std::optional<std::string>& bytes, Run& run
     const QJsonValue identity = object.value(QStringLiteral("template"));
     const QJsonValue last = object.value(QStringLiteral("last"));
     const QJsonValue outcome = object.value(QStringLiteral("outcome"));
+    const QJsonValue file = object.value(QStringLiteral("single_file"));
     const QJsonValue seconds = object.value(QStringLiteral("seconds"));
     const QJsonValue mixed = object.value(QStringLiteral("mixed"));
     static const QStringList outcomes{QString(), QStringLiteral("success"), QStringLiteral("maxIterations"),
@@ -247,7 +248,11 @@ QString ScanSession::decodeRun(const std::optional<std::string>& bytes, Run& run
     if (!mixed.isUndefined() && !mixed.isBool()) {
         return invalid(QStringLiteral("a mixed flag that is not true or false"));
     }
+    if (!file.isUndefined() && (!file.isString() || last.toString() != QLatin1String("single"))) {
+        return invalid(QStringLiteral("a dataset without a single fit"));
+    }
     run.identity = identity.toString().toStdString();
+    run.single_file = file.toString().toStdString();
     run.last_single = last.toString() == QLatin1String("single");
     run.outcome = outcome.toString();
     run.seconds = seconds.isUndefined() ? -1.0 : seconds.toDouble();
@@ -491,6 +496,8 @@ QString ScanSession::writeRun(const edi::Project& project, const Run& run) {
                        {QStringLiteral("outcome"), run.outcome},
                        {QStringLiteral("last"), run.last_single ? QStringLiteral("single") : QStringLiteral("scan")},
                        {QStringLiteral("mixed"), run.mixed}};
+    if (!run.single_file.empty())
+        object.insert(QStringLiteral("single_file"), QString::fromStdString(run.single_file));
     if (run.seconds >= 0.0) {
         object.insert(QStringLiteral("seconds"), run.seconds);
     }

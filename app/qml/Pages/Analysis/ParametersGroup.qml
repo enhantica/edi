@@ -5,7 +5,6 @@ import QtQuick
 import QtQuick.Controls
 
 import EasyApplication.Gui.Style as EaStyle
-import EasyApplication.Gui.Globals as EaGlobals
 import EasyApplication.Gui.Elements as EaElements
 import EasyApplication.Gui.Components as EaComponents
 
@@ -40,24 +39,21 @@ SideBarGroup {
     }
     property int selectedRow: -1
     property real tableViewportHeight: 0
-    // The free column fits its title and the arrow after it, with a table column's padding (the owner, 2026-10-11). Its
-    // title and check boxes stand at the table's right edge, and the gap before it is the table's spacing between any two
-    // columns, as between Change and Max (the owner, 2026-11-17).
     readonly property real freeGap: 0.25 * EaStyle.Sizes.fontPixelSize
-    // The arrow ends where the right-aligned check boxes do: a check box's own padding before the column's edge, the
-    // last column adding no spacing after it (DataTable.padForFiller; the owner, 2026-11-21).
-    readonly property real freeInset: 0.5 * EaStyle.Sizes.fontPixelSize
+    readonly property real freeInset: EaStyle.Sizes.fontPixelSize * 0.5
+    function checkColumnWidth(titleWidth: real): real {
+        return Math.ceil(titleWidth + freeGap + freeArrowText.advanceWidth + freeInset);
+    }
+
     // The free title's word and arrow share one colour, each with the labels' own colour transition.
     property bool freeTitleHovered: false
     readonly property color freeTitleColor: !measured ? EaStyle.Colors.themeForegroundMinor : freeTitleHovered ? EaStyle.Colors.themeAccent : EaStyle.Colors.themeForeground
-    // A cell's margin on the left, so "Max" and "Free" are an em apart (T1).
-    readonly property real freeColumnWidth: Math.ceil(AppSizes.tableCellMargin + freeTitleText.advanceWidth + freeGap + freeArrowText.advanceWidth + freeInset)
+    readonly property real freeColumnWidth: checkColumnWidth(freeTitleText.advanceWidth)
     // Shared (edi ADR-0116): one value for every dataset of the scan or for every experiment, in a Joint fit.
     // Shown in that mode only, beside Free, and independent of it: a shared parameter has one value for every dataset,
     // fixed or free (owner, 2026-11-26).
     readonly property bool sharedShown: measured && project !== null && project.analysis !== null && project.analysis.fittingMode === "joint"
-    // Sized by Free's rule: a cell margin, the title, the gap, the arrow and the inset.
-    readonly property real sharedColumnWidth: sharedShown ? Math.ceil(AppSizes.tableCellMargin + sharedTitleText.advanceWidth + freeGap + freeArrowText.advanceWidth + freeInset) : 0
+    readonly property real sharedColumnWidth: sharedShown ? checkColumnWidth(sharedTitleText.advanceWidth) : 0
     property bool sharedTitleHovered: false
     readonly property color sharedTitleColor: !measured ? EaStyle.Colors.themeForegroundMinor : sharedTitleHovered ? EaStyle.Colors.themeAccent : EaStyle.Colors.themeForeground
     // Read again whenever the relation rows change.
@@ -480,7 +476,7 @@ SideBarGroup {
             readonly property real typicalUncertainty: Math.ceil(unitMetrics.advanceWidth("0.00000")) + 2 * AppSizes.tableCellMargin
             // The word an undefined s.u. reads and its warning icon before it, with a cell's margins.
             readonly property real undefinedSuWidth: Math.ceil(unitMetrics.advanceWidth(qsTr("undefined")) + EaStyle.Sizes.mediumIconPixelSize + EaStyle.Sizes.fontPixelSize * 0.3) + 2 * AppSizes.tableCellMargin
-            readonly property real typicalChange: Math.ceil(unitMetrics.advanceWidth("100.0% \u2191")) + 2 * AppSizes.tableCellMargin
+            readonly property real typicalChange: Math.ceil(unitMetrics.advanceWidth("+100.0%")) + 2 * AppSizes.tableCellMargin
             FontMetrics {
                 id: boldMetrics
                 font.family: EaStyle.Fonts.fontFamily
@@ -973,38 +969,27 @@ SideBarGroup {
 
                     ToolTip.text: row.parameter ? row.parameter.suReason : ""
                 }
-                // The change in % right-aligned on its last digit, then its direction as an arrow icon of a fixed
-                // width, as the report and notebook tables draw it.
+                // The signed change in %, "+3.4%" or "−78.6%" with a true minus, right-aligned on its last digit; no arrow (the
+                // owner, 2026-12-08).
                 Item {
                     objectName: `parameters.change.${row.index}`
                     visible: table.shows(6)
                     property int horizontalAlignment: Text.AlignRight
                     readonly property bool keepsAlignment: true
-                    readonly property real gap: EaStyle.Sizes.fontPixelSize * 0.25
-                    implicitWidth: changePercent.implicitWidth + gap + changeArrow.width + AppSizes.tableCellMargin
+                    readonly property int direction: row.parameter ? row.parameter.changeDirection : 0
+                    implicitWidth: changePercent.implicitWidth + 2 * AppSizes.tableCellMargin
                     height: parent.height
                     clip: true
 
-                    EaElements.Label {
-                        id: changeArrow
+                    // The room of the cell, so a change too long for the column is fitted, in full on hover.
+                    NumberLabel {
+                        id: changePercent
                         anchors.right: parent.right
                         anchors.rightMargin: AppSizes.tableCellMargin
                         anchors.verticalCenter: parent.verticalCenter
-                        width: EaStyle.Sizes.mediumIconPixelSize
-                        horizontalAlignment: Text.AlignHCenter
-                        font.family: EaStyle.Fonts.iconsFamily
-                        font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
-                        text: !row.parameter || row.parameter.changeDirection === 0 ? "" : row.parameter.changeDirection > 0 ? "arrow-up" : "arrow-down"
-                    }
-                    // The room left of the arrow, so a change too long for the column is fitted, in full on hover.
-                    NumberLabel {
-                        id: changePercent
-                        anchors.right: changeArrow.left
-                        anchors.rightMargin: parent.gap
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: Math.max(0, parent.width - AppSizes.tableCellMargin - parent.gap - changeArrow.width)
+                        width: Math.max(0, parent.width - 2 * AppSizes.tableCellMargin)
                         horizontalAlignment: Text.AlignRight
-                        number: row.parameter ? row.parameter.changeText : ""
+                        number: !row.parameter || row.parameter.changeText === "" ? "" : (parent.direction > 0 ? "+" : parent.direction < 0 ? "\u2212" : "") + row.parameter.changeText
                     }
                 }
                 // Right-aligned like its header, an infinite bound included.
@@ -1128,6 +1113,7 @@ SideBarGroup {
                 handle.visible: sliderRow.selected !== null
                 stepSize: sliderRow.selected ? sliderRow.selected.sliderStep : 0
                 toolTipText: sliderRow.selected ? sliderRow.selected.fileValue : ""
+                badgeItem: sliderRow.selected
                 onMoved: sliderRow.selected.value = value
                 // Held, the pattern charts keep their y range; let go, they fit it again (ProjectViewModel.adjusting).
                 onPressedChanged: ApplicationInfo.parameterSliderPressed(false)

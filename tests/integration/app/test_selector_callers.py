@@ -50,9 +50,17 @@ def test_every_selector_caller_has_a_behavior_witness():
         for kind, body in qml_objects(path.read_text()):
             if kind.rsplit('.', 1)[-1] == 'SelectorField':
                 raw = dict(properties(body))['objectName']
-                names.append(
-                    raw[1 : raw.index('${')] + '*' if raw.startswith('`') else json.loads(raw)
-                )
+                if path.stem == 'ExperimentTypeGroup' and raw.startswith('`${row.objectName}.'):
+                    dialog = path.with_name('ExperimentTypeDialog.qml').read_text()
+                    assert 'experiments.typeDialog.type' in dialog, (
+                        'Experiment type caller names use the shared group inside the Type popup'
+                    )
+                    suffix = raw.removeprefix('`${row.objectName}').removesuffix('`')
+                    names.append('experiments.typeDialog.type' + suffix)
+                else:
+                    names.append(
+                        raw[1 : raw.index('${')] + '*' if raw.startswith('`') else json.loads(raw)
+                    )
         if names:
             expected[path.relative_to(ROOT).as_posix()] = sorted(names)
     actual = {record['path']: sorted(record['names']) for record in RECORDS}

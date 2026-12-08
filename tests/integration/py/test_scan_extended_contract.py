@@ -26,6 +26,7 @@ from tests.integration.py.test_scan_app_contract import (
     item,
     javascript,
     number_label_text,
+    object_id,
     property_value,
     require,
     source,
@@ -104,19 +105,20 @@ def test_scan_stop_continue_and_follow_have_model_state(tmp_path):
     )
 
 
-def assert_structure_selector(text):
+def structure_selector_script(text):
     selector = block(text, 'MainAreaBlockSelector {')
     expressions = {
         name: property_value(selector, name)
         for name in ('blocks', 'blockIndex', 'blockKind', 'onBlockActivated')
     }
-    observed = javascript(
-        'const project={structures:{tag:"structures"},experiments:{tag:"experiments"},'
-        'currentStructureIndex:2,currentExperimentIndex:5};const seen=[];'
+    return (
+        '(()=>{const project={structures:{tag:"structures"},experimentGroups:{tag:"groups"},'
+        'currentStructureIndex:2,currentExperimentGroup:5,'
+        'selectExperimentGroup(index){this.currentExperimentGroup=index}};const seen=[];'
         'const keys=["structure","pattern","meascalc","correlations","stacked","map","evolution"];'
-        'for(const tabIndex of [0,1,2,3,4,5,6]){'
-        'project.currentStructureIndex=2;project.currentExperimentIndex=5;'
-        'const currentKey=keys[tabIndex];const view={project,tabIndex,currentKey};'
+        'for(const currentKey of keys){'
+        'project.currentStructureIndex=2;project.currentExperimentGroup=5;'
+        'const view={project,currentKey};'
         'view.structureShown=(' + property_value(text, 'structureShown') + ');'
         'const experiments=(' + property_value(selector, 'experiments') + ');'
         'seen.push([('
@@ -127,102 +129,166 @@ def assert_structure_selector(text):
         + expressions['blockKind']
         + ')]);'
         '(' + expressions['onBlockActivated'] + ')(7);'
-        'seen.push([project.currentStructureIndex,project.currentExperimentIndex]);}'
-        'console.log(JSON.stringify(seen));'
+        'seen.push([project.currentStructureIndex,project.currentExperimentGroup]);}'
+        'const absent=[false,true].map(experiments=>{const view={project:null};return ['
+        + expressions['blocks']
+        + ','
+        + expressions['blockIndex']
+        + '];});return [seen,absent];})()'
     )
-    assert observed == [
+
+
+def assert_structure_selector(text):
+    assert javascript('console.log(JSON.stringify(' + structure_selector_script(text) + '));') == (
+        STRUCTURE_SELECTION
+    ), 'The shared selector isolates the active collection on every tab and hides a closed project'
+
+
+STRUCTURE_SELECTION = [
+    [
         ['structures', 2, 'structure'],
         [7, 5],
-        *[['experiments', 5, 'experiment'], [2, 7]] * 6,
-    ], (
-        'The shared main view selects structures only on Structure, experiments on every '
-        'other tab, and changes only the chosen collection index'
-    )
-    for experiments in (False, True):
-        assert javascript(
-            'const view={project:null};const experiments='
-            + json.dumps(experiments)
-            + ';console.log(JSON.stringify(['
-            + expressions['blocks']
-            + ','
-            + expressions['blockIndex']
-            + ']));'
-        ) == [None, -1], 'The main-area selector keeps a null project empty on every tab'
+        *[['groups', 5, 'experiment'], [2, 7]] * 6,
+    ],
+    [[None, -1], [None, -1]],
+]
 
 
 def test_empty_selectors_are_hidden_on_experiment_and_structure_pages():
     main = source('qml/Components/MainView.qml')
     selector = block(main, 'MainAreaBlockSelector {')
     visible = property_value(selector, 'visible')
-    assert javascript(
-        'console.log(JSON.stringify([null,{count:0},{count:3}].map(blocks=>(' + visible + '))));'
-    ) == [False, False, True], 'The actual shared selector hides empty and absent collections'
-    assert_structure_selector(main)
+    placement = source('qml/Components/MainAreaBlockSelector.qml')
+    datasets = object_id(placement, 'datasetSelector')
+    shown = '[null,{count:0},{count:3}].map(blocks=>(' + visible + '))'
+    dataset_shown = (
+        '["structure","experiment"].map(blockKind=>'
+        '[null,{count:0},{count:1},{count:2}].map(datasets=>{'
+        'const placement={showsDatasets:('
+        + property_value(placement, 'showsDatasets')
+        + ')};return ('
+        + property_value(datasets, 'visible')
+        + ');}))'
+    )
+    scripts = [structure_selector_script(main)]
     for original, replacement in (
         ('!view.structureShown', 'view.structureShown'),
         ('currentKey === "structure"', 'currentKey === "pattern"'),
         (
-            'view.project.currentExperimentIndex : view.project.currentStructureIndex',
-            'view.project.currentStructureIndex : view.project.currentExperimentIndex',
+            'view.project.currentExperimentGroup : view.project.currentStructureIndex',
+            'view.project.currentStructureIndex : view.project.currentExperimentGroup',
         ),
-        ('view.project.currentExperimentIndex = index', 'view.project.currentExperimentIndex = 0'),
+        ('view.project.selectExperimentGroup(index)', 'view.project.selectExperimentGroup(0)'),
     ):
         changed = main.replace(original, replacement)
         assert changed != main, 'A selector escape control changes its intended binding'
-        with pytest.raises(AssertionError):
-            assert_structure_selector(changed)
+        scripts.append(structure_selector_script(changed))
+    observed = javascript(
+        'console.log(JSON.stringify(['
+        + shown
+        + ','
+        + dataset_shown
+        + ','
+        + ','.join(scripts)
+        + ']));'
+    )
+    assert observed[:2] == [[False, False, True], [[False] * 4, [False, False, False, True]]], (
+        'Hide empty or absent collections and show the dataset selector for multiple datasets'
+    )
+    assert observed[2] == STRUCTURE_SELECTION, (
+        'The Structure tab selects a structure and every other tab selects an experiment group '
+        'without changing the other selection'
+    )
+    assert all(result != STRUCTURE_SELECTION for result in observed[3:]), (
+        'Every changed selector binding must violate the observed routing'
+    )
 
 
 def test_selector_moves_to_main_tab_bar_once():
     main = source('qml/Components/MainView.qml')
     assert main.count('MainAreaBlockSelector {') == 1, (
-        'Selector wiring: the shared main view owns exactly one placement component'
+        'The shared main view owns exactly one selector row'
     )
     for page in ('Experiment', 'Structure', 'Analysis'):
         text = source(f'qml/Pages/{page}/{page}Page.qml')
         assert not re.search(r'\b(?:BlockSelector|MainAreaBlockSelector)\s*\{', text), (
-            'Selector wiring: sidebar pages share the main view selector'
+            'The browsing pages use the common selector row'
         )
     placement = source('qml/Components/MainAreaBlockSelector.qml')
-    assert placement.count('BlockSelector {') == 1, (
-        'Selector wiring: placement composes exactly one original selector'
+    assert len(re.findall(r'(?m)^\s*BlockSelector\s*\{', placement)) == 2, (
+        'One selector row contains exactly one main selector and one dataset selector'
     )
-    child = block(placement, 'BlockSelector {')
-    assert property_value(child, 'width') == 'placement.width', (
-        'Selector wiring: the actual selector follows main-area width'
-    )
+    primary = object_id(placement, 'selector')
+    datasets = object_id(placement, 'datasetSelector')
+    for selector in (primary, datasets):
+        assert property_value(selector, 'width') == 'placement.selectorWidth', (
+            'Both selectors receive their share of the same adaptive row width'
+        )
     for name in ('blocks', 'blockIndex', 'blocksTextRole'):
         require(
             placement,
             r'property alias ' + name + r': selector\.' + name + r'\s*(?:\n|$)',
-            'Selector wiring: placement forwards its model and index to the original child',
+            'The selector row forwards the model, text role and index to its main picker',
         )
+    assert property_value(primary, 'onBlockActivated') == (
+        'index => placement.blockActivated(index)'
+    ), 'Activating the main picker preserves the original selected row'
     assert (
-        property_value(child, 'onBlockActivated') == 'index => placement.blockActivated(index)'
-    ), 'Selector wiring: activation crosses placement without changing its index'
-    original = source('qml/Components/BlockSelector.qml')
-    picker = block(original, 'SearchableComboBox {')
+        property_value(datasets, 'blocks')
+        == ('placement.showsDatasets ? placement.datasets : null')
+        and property_value(datasets, 'blockIndex') == 'placement.datasetIndex'
+    ), 'The dataset picker consumes the dataset collection and index of the current experiment'
+    assert property_value(datasets, 'onBlockActivated') == (
+        'index => placement.datasetActivated(index)'
+    ), 'Activating the dataset picker forwards the index through its distinct signal'
+    picker = block(source('qml/Components/BlockSelector.qml'), 'SearchableComboBox {')
     assert property_value(picker, 'model') == 'blocks' and (
         property_value(picker, 'currentIndex') == 'blockIndex'
-    ), 'Selector wiring: the picker consumes the forwarded blocks and current index'
+    ), 'The shared picker displays the forwarded collection and selected row'
     handler = property_value(picker, 'onActivated')
-    result = javascript(
-        'const Qt={binding:f=>f()};let picked=[];const '
+    activation = (
+        '(()=>{const Qt={binding:f=>f()};let picked=[];const '
         'row={blockActivated:i=>picked.push(i)};const '
         'selector={blockIndex:3,currentIndex:0};('
         + handler
-        + ')(17);console.log(JSON.stringify([picked,selector.currentIndex]));'
+        + ')(17);return [picked,selector.currentIndex];})()'
     )
-    assert result == [[17], 3], (
-        'Selector wiring: activation retains the source index and rebinds shared selection'
+    selector = block(main, 'MainAreaBlockSelector {')
+    mapping = (
+        '[true,false].map(scan=>{'
+        'const project={scan,currentExperimentIndex:42,datasets:{count:2,text:(i,key)=>'
+        'key==="block"?[42,19][i]:null}};'
+        'const experiments=true,view={project};'
+        'const selected=(function()'
+        + property_value(selector, 'datasetIndex')
+        + ')();('
+        + property_value(selector, 'onDatasetActivated')
+        + ')(1);return [selected,project.currentExperimentIndex];})'
     )
-    assert_structure_selector(main)
+    picked, blocks, routed = javascript(
+        'console.log(JSON.stringify(['
+        + activation
+        + ','
+        + mapping
+        + ','
+        + structure_selector_script(main)
+        + ']));'
+    )
+    assert picked == [[17], 3], (
+        'Picker activation forwards the source index and restores the shared selection binding'
+    )
+    assert blocks == [[42, 1], [0, 19]], (
+        'Datasets select scan rows or map to their stored dataset block index'
+    )
+    assert routed == STRUCTURE_SELECTION, (
+        'The selector line still routes by the active structure or experiment tab'
+    )
 
 
 def assert_scan_start_header(qml, header):
     labels = re.findall(r'text:\s*qsTr\("([^\"]+)"\)', header)
-    assert labels == ['Start', 'Fit', 'Datablock', 'Data file'], (
-        'The dataset list declares Start immediately before the other named headers'
+    assert labels == ['Fitted', 'Name', 'Data file', 'Start'], (
+        'The dataset list puts Fitted, Name and Data file before the scan Start column'
     )
     start_headers = [
         header[a:b]
@@ -232,7 +298,7 @@ def assert_scan_start_header(qml, header):
     assert len(start_headers) == 1, 'One declared header owns the Start label'
     start_header = start_headers[0]
     start_label = property_value(start_header, 'visible')
-    start_radio = property_value(item(qml, 'experiments.start.${row.index}'), 'visible')
+    start_radio = property_value(item(qml, 'datasets.start.${row.index}'), 'visible')
     observed_start = javascript(
         'const states=[{scan:false,series:false},{scan:true,series:false},'
         '{scan:true,series:true}];console.log(JSON.stringify(states.map(group=>['
@@ -247,7 +313,7 @@ def assert_scan_start_header(qml, header):
 
 
 def test_scan_explorer_header_has_declared_columns_in_order():
-    qml = source('qml/Pages/Experiment/ExperimentsGroup.qml')
+    qml = source('qml/Pages/Experiment/DatasetsGroup.qml')
     header = block(qml, 'header:')
     assert_scan_start_header(qml, header)
     number_column = block(header, 'EaComponents.ListViewLabel {')
@@ -259,7 +325,7 @@ def test_scan_explorer_header_has_declared_columns_in_order():
     common = source('qml/Components/DataTable.qml')
     table_id = property_value(table, 'id')
     context = (
-        'const project={experiments:{columns:["temperature (K)","field '
+        'const project={datasets:{columns:["temperature (K)","field '
         '(T)"],rowCount:()=>29,extractColumns:["temperature (K)","field (T)"]}};'
         'const group={project};const '
         + table_id
@@ -294,11 +360,11 @@ def test_scan_explorer_header_has_declared_columns_in_order():
         + experiment_column_bindings(table)
         + 'const observed={connected:('
         + table_id
-        + '.model===rowsMirror && rowsMirror.source===project.experiments),'
+        + '.model===rowsMirror && rowsMirror.source===project.datasets),'
         'width:(' + property_value(table, 'columns') + ')[0],'
         'columns:(' + model + '),label:(' + number_label_text(label) + ')};'
-        'project.experiments.columns=["pressure (bar)"];'
-        'project.experiments.extractColumns=["pressure (bar)"];'
+        'project.datasets.columns=["pressure (bar)"];'
+        'project.datasets.extractColumns=["pressure (bar)"];'
         + refresh
         + 'observed.changed=('
         + model

@@ -30,6 +30,8 @@ class ParameterItem : public QObject {
     Q_PROPERTY(bool shared READ isShared WRITE setShared NOTIFY sharedChanged)
     // Why it cannot be shared ("already one value for all experiments"), empty when it can.
     Q_PROPERTY(QString shareReason READ shareReason NOTIFY shareReasonChanged)
+    // How many values the shared value stands for (its badge's tooltip); 0 when not shared.
+    Q_PROPERTY(int shareCount READ shareCount NOTIFY sharedChanged)
     // Shared, and not its group's leader: the Analysis page shows the group as the leader's one row.
     Q_PROPERTY(bool sharedFollower READ isSharedFollower NOTIFY sharedFollowerChanged)
     // False while the space group fixes the parameter or ties it to another (edi ADR-0019), and for a
@@ -126,6 +128,7 @@ class ParameterItem : public QObject {
     bool isShared() const { return shared_; }
     bool isSharedFollower() const { return shared_follower_; }
     QString shareReason() const { return share_reason_; }
+    int shareCount() const { return share_count_; }
     void setShared(bool shared);
     bool isRefinable() const { return refinable_; }
     bool isFittable() const { return fittable_; }
@@ -286,6 +289,7 @@ class ParameterItem : public QObject {
     bool shared_ = false;
     bool shared_follower_ = false;
     QString share_reason_;
+    int share_count_ = 0;
     bool refinable_;
     bool hidden_ = false;
     bool fittable_ = true;

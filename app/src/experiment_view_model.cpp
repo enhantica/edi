@@ -177,10 +177,12 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
       scattering_source_(new ScatteringSourceViewModel(experiment, editor, this)),
       measured_range_(new RangeViewModel(experiment, this)),
       pattern_(new PatternModel(experiment, this)),
-      text_(new BlockText([saved, &experiment] { return saved(std::filesystem::path(edi::entity_path("", "experiment", experiment.name)).generic_string()); }, this,
-                          [&experiment] { return std::filesystem::path(edi::entity_path("", "experiment", experiment.name)).generic_string(); },
+      // The file the block is saved in, its experiment's when it shares one (ADR-0129); the categories found are its
+      // own block's.
+      text_(new BlockText([saved, &project, &experiment] { return saved(edi::experiment_file(project, experiment.name)); }, this,
+                          [&project, &experiment] { return edi::experiment_file(project, experiment.name); },
                           [&experiment] { return edi::fixed_categories(experiment); },
-                          [saved, &experiment] { return saved.discovered(std::filesystem::path(edi::entity_path("", "experiment", experiment.name)).generic_string()); })) {
+                          [saved, &project, &experiment] { return edi::block_section(saved.discovered(edi::experiment_file(project, experiment.name)), experiment.name); })) {
     capturePattern();  // the measured data shows before the first calculation is published
     // The options follow the experiment's type, which is read-only, so they are set once.
     const edi::BeamModeEnum mode = experiment_.effective_beam_mode();

@@ -91,11 +91,26 @@
         },
         {
           "title": "Create an experiment",
-          "text": "Click **Create experiment**.",
+          "text": "Click **Create experiment**. A dialog asks the type of the new experiment.",
           "page": "experiment",
           "target": "experiments.create",
           "tab": "basic",
-          "check": "rows:experiments.create=1"
+          "check": "shown:experiments.createDialog"
+        },
+        {
+          "title": "Check the experiment type",
+          "text": "**Powder**, **Constant wavelength** and **Neutron** are the defaults, as the HRPT data needs.",
+          "page": "experiment",
+          "target": "experiments.createDialog.type",
+          "tab": "basic"
+        },
+        {
+          "title": "Create it",
+          "text": "Click **Create**.",
+          "page": "experiment",
+          "target": "experiments.createDialog.create",
+          "tab": "basic",
+          "check": "rows:experiments.createDialog.create=1"
         },
         {
           "title": "Name it hrpt",
@@ -104,13 +119,6 @@
           "target": "experiments.name.0",
           "tab": "basic",
           "check": "field:experiments.name.0=hrpt"
-        },
-        {
-          "title": "Check the experiment type",
-          "text": "**Powder**, **Constant wavelength** and **Neutron** are the defaults, as the HRPT data needs.",
-          "page": "experiment",
-          "target": "experimentType",
-          "tab": "basic"
         },
         {
           "title": "Open the Load data menu",

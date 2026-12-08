@@ -886,14 +886,16 @@ TestCase {
             verify(Number.isFinite(value) && Math.abs(value - target.value) <= target.su + (target.kind === "coordinate" ? 5e-6 : target.kind === "beta" ? 5e-6 : 5e-7 * oracle.scale_factor), "The compound app fit must reach each independent FullProf coordinate, ADP and scale value within its printed uncertainty; atom=" + (target.atom || "scale") + ", component=" + (target.component || "") + ", actual=" + value + ", expected=" + target.value + ", su=" + target.su);
         }
     }
-    function chooseTypeToken(name, token) {
-        const box = Ui.find(Ui.page(appWindow), name, true);
+    function chooseTypeToken(dialog, axis, token) {
+        const box = Ui.experimentTypeField(test, dialog, axis);
         verify(box !== null && box.enabled, "A type selector with an available alternative must allow choice before measured data");
         Ui.scrollIntoView(box);
         verify(waitForPolish(appWindow.contentItem), "The type selector must finish layout before real input");
         const index = box.options.indexOf(token);
         verify(index >= 0, "The type selector must offer the requested supported token");
-        Ui.click(test, Probe, appWindow, name);
+        const point = Ui.clickPoint(box);
+        verify(point !== null, "The experiment dialog exposes a real pointer target for " + axis);
+        mouseClick(box, point.x, point.y);
         tryCompare(box.popup, "opened", true, 2000, "A real pointer click must open the experiment type choices");
         const list = box.popup.contentItem;
         list.positionViewAtIndex(index, ListView.Contain);
@@ -973,12 +975,20 @@ TestCase {
         verify(create !== null && create.enabled, "The actual Experiment sidebar must expose Create experiment");
         Ui.scrollIntoView(create);
         Ui.click(test, Probe, appWindow, "experiments.create");
-        tryCompare(Session.project.experiments, "count", count + 1, 2000, "Clicking Create experiment must add a real empty experiment");
-        const form = Ui.find(Ui.page(appWindow), "experimentType.sampleForm", true);
+        const createDialog = Ui.experimentDialog(test, appWindow, "experiments.createDialog");
+        const createButton = createDialog.standardButton(Dialog.Ok);
+        verify(createButton && createButton.enabled, "The real Create dialog has an enabled acceptance button");
+        mouseClick(createButton, createButton.width / 2, createButton.height / 2);
+        tryCompare(createDialog, "visible", false, 2000, "Accepting Create closes the dialog");
+        tryCompare(Session.project.experiments, "count", count + 1, 2000, "Accepting Create experiment adds a real empty experiment");
+        let type = Ui.openExperimentType(test, Probe, appWindow, count);
+        const form = Ui.experimentTypeField(test, type, "sampleForm");
         verify(form !== null && form.enabled, "A newly created experiment must allow powder or single crystal before its data are loaded");
         compare(JSON.stringify(Probe.rows(form.options).map(row => row.token).sort()), JSON.stringify(["powder", "single crystal"]), "The pre-data sample-form selector must offer both implemented sample forms");
-        chooseTypeToken("experimentType.sampleForm", "single crystal");
+        chooseTypeToken(type, "sampleForm", "single crystal");
         tryCompare(Session.project.currentExperiment, "sampleFormToken", "single crystal", 2000, "Choosing single crystal through the real popup must replace the created experiment's type");
+        type.close();
+        tryCompare(type, "visible", false, 2000, "The Type popup releases input before checking sidebar groups");
         let groups = [];
         for (const tab of ["basic", "extras"]) {
             Ui.click(test, Probe, appWindow, "sideBar.tab." + tab);
@@ -991,8 +1001,9 @@ TestCase {
         Ui.click(test, Probe, appWindow, "sideBar.tab.basic");
         tryVerify(() => Ui.find(Ui.page(appWindow), "group.experiments", true) !== null, 2000, "Returning to Basic must load the experiment explorer before checking type controls");
         expand("group.experiments");
-        const probe = Ui.find(Ui.page(appWindow), "experimentType.radiationProbe", true);
-        const beam = Ui.find(Ui.page(appWindow), "experimentType.beamMode", true);
+        type = Ui.openExperimentType(test, Probe, appWindow, count);
+        const probe = Ui.experimentTypeField(test, type, "radiationProbe");
+        const beam = Ui.experimentTypeField(test, type, "beamMode");
         verify(probe !== null && !probe.enabled && probe.token === "neutron", "Single crystal must fix the probe to neutron and disable the unavailable X-ray choice; enabled=" + (probe ? probe.enabled : "absent") + ", value=" + (probe ? probe.token : "absent") + ", model=" + Session.project.currentExperiment.radiationProbeToken);
         compare(Probe.rows(probe.options).filter(row => row.enabled).map(row => row.token), ["neutron"], "Only neutron is supported in the single-crystal probe model");
         verify(beam !== null, "The single-crystal experiment exposes its beam selector");
@@ -1002,10 +1013,12 @@ TestCase {
         verifyUnavailableTypeChoice(probe);
         if (!tofAvailable)
             verifyUnavailableTypeChoice(beam);
-        chooseTypeToken("experimentType.sampleForm", "powder");
+        chooseTypeToken(type, "sampleForm", "powder");
         tryCompare(Session.project.currentExperiment, "sampleFormToken", "powder", 2000, "The created experiment must switch back to powder while still empty");
-        chooseTypeToken("experimentType.sampleForm", "single crystal");
+        chooseTypeToken(type, "sampleForm", "single crystal");
         tryCompare(Session.project.currentExperiment, "sampleFormToken", "single crystal", 2000, "The final pre-data choice must again be single crystal");
+        type.close();
+        tryCompare(type, "visible", false, 2000, "The Type popup closes before opening the measured-data menu");
         Ui.click(test, Probe, appWindow, "experiments.loadData." + Session.project.currentExperimentIndex);
         let action;
         tryVerify(() => {
@@ -1033,9 +1046,10 @@ TestCase {
                    "The successfully loaded experiment must publish every measured reflection");
         const rows = Probe.rows(reflections);
         verify(rows.every((row, i) => row.h === expected[i][0] && row.k === expected[i][1] && row.l === expected[i][2] && row.intensityMeas === expected[i][3] && row.intensityMeasSu === expected[i][4]), "Both reflection file formats must preserve the independent signed indices, measured values and uncertainties");
-        const fixedForm = Ui.find(Ui.page(appWindow), "experimentType.sampleForm", true);
+        type = Ui.openExperimentType(test, Probe, appWindow, count);
+        const fixedForm = Ui.experimentTypeField(test, type, "sampleForm");
         verify(fixedForm !== null && !fixedForm.enabled && fixedForm.token === "single crystal", "Loading reflections must fix the created experiment's sample form");
-        verify(!Ui.find(Ui.page(appWindow), "experimentType.radiationProbe", true).enabled && !Ui.find(Ui.page(appWindow), "experimentType.beamMode", true).enabled, "Loaded reflection data must fix the experiment type axes");
+        verify(!Ui.experimentTypeField(test, type, "radiationProbe").enabled && !Ui.experimentTypeField(test, type, "beamMode").enabled, "Loaded reflection data must fix the experiment type axes");
     }
     function test_weak_negative_f_axes() {
         const location = SettingsProof.copyProject(Probe.referenceUrl("projects/sc-neut-cwl_tbti_basic"));
@@ -1530,7 +1544,11 @@ TestCase {
         Ui.click(test, Probe, appWindow, "sideBar.tab.basic");
         expand("group.experiments");
         Ui.click(test, Probe, appWindow, "experiments.create");
-        chooseTypeToken("experimentType.sampleForm", "single crystal");
+        const dialog = Ui.experimentDialog(test, appWindow, "experiments.createDialog");
+        chooseTypeToken(dialog, "sampleForm", "single crystal");
+        const create = dialog.standardButton(Dialog.Ok);
+        verify(create && create.enabled, "The selected single-crystal type can be created");
+        mouseClick(create, create.width / 2, create.height / 2);
         tryCompare(Session.project.currentExperiment,"sampleFormToken","single crystal",2000,"The actual Create experiment workflow produces a single crystal");
         const text=Session.project.currentExperiment.text.inputText;
         verify(/_reflns.merge\s+laue_class/.test(text),"A newly created neutron single crystal writes its explicit Laue default");

@@ -66,7 +66,7 @@ DataTable {
             horizontalAlignment: Text.AlignHCenter
             objectName: `jointFit.color.${row.index}`
             icon: "ed:experiment"
-            iconColor: AppColors.experiment(row.index)
+            iconColor: String(AppColors.dataset(row.index, table.project))
             toolTip: qsTr("Measured pattern color")
         }
         EaComponents.ListViewLabel {

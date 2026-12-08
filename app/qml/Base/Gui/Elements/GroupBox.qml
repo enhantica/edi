@@ -138,7 +138,8 @@ T.GroupBox {
                 readonly property var resolvedIcon: EaStyle.Fonts.icon(control.icon)
                 font.family: resolvedIcon.family
                 font.styleName: resolvedIcon.style
-                font.pixelSize: EaStyle.Sizes.smallIconPixelSize
+                // A title icon is Medium, not the chips' Small (the owner, 2026-12-08)
+                font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
 
                 color: control.foregroundColor()
                 Behavior on color {

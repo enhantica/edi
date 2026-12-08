@@ -771,11 +771,27 @@
   },
   {
    "theme": "light",
+   "path": "assets/gui/scan/scan-project-info.webp"
+  },
+  {
+   "theme": "dark",
+   "path": "assets/gui/scan/dark/scan-project-info.webp"
+  },
+  {
+   "theme": "light",
    "path": "assets/gui/scan/scan-project-text.webp"
   },
   {
    "theme": "dark",
    "path": "assets/gui/scan/dark/scan-project-text.webp"
+  },
+  {
+   "theme": "light",
+   "path": "assets/gui/scan/scan-project-tools.webp"
+  },
+  {
+   "theme": "dark",
+   "path": "assets/gui/scan/dark/scan-project-tools.webp"
   },
   {
    "theme": "light",
@@ -803,11 +819,27 @@
   },
   {
    "theme": "light",
+   "path": "assets/gui/scan/scan-structure-info.webp"
+  },
+  {
+   "theme": "dark",
+   "path": "assets/gui/scan/dark/scan-structure-info.webp"
+  },
+  {
+   "theme": "light",
    "path": "assets/gui/scan/scan-structure-text.webp"
   },
   {
    "theme": "dark",
    "path": "assets/gui/scan/dark/scan-structure-text.webp"
+  },
+  {
+   "theme": "light",
+   "path": "assets/gui/scan/scan-structure-tools.webp"
+  },
+  {
+   "theme": "dark",
+   "path": "assets/gui/scan/dark/scan-structure-tools.webp"
   },
   {
    "theme": "light",
@@ -835,11 +867,27 @@
   },
   {
    "theme": "light",
+   "path": "assets/gui/scan/scan-experiment-info.webp"
+  },
+  {
+   "theme": "dark",
+   "path": "assets/gui/scan/dark/scan-experiment-info.webp"
+  },
+  {
+   "theme": "light",
    "path": "assets/gui/scan/scan-experiment-text.webp"
   },
   {
    "theme": "dark",
    "path": "assets/gui/scan/dark/scan-experiment-text.webp"
+  },
+  {
+   "theme": "light",
+   "path": "assets/gui/scan/scan-experiment-tools.webp"
+  },
+  {
+   "theme": "dark",
+   "path": "assets/gui/scan/dark/scan-experiment-tools.webp"
   },
   {
    "theme": "light",
@@ -867,11 +915,27 @@
   },
   {
    "theme": "light",
+   "path": "assets/gui/scan/scan-analysis-info.webp"
+  },
+  {
+   "theme": "dark",
+   "path": "assets/gui/scan/dark/scan-analysis-info.webp"
+  },
+  {
+   "theme": "light",
    "path": "assets/gui/scan/scan-analysis-text.webp"
   },
   {
    "theme": "dark",
    "path": "assets/gui/scan/dark/scan-analysis-text.webp"
+  },
+  {
+   "theme": "light",
+   "path": "assets/gui/scan/scan-analysis-tools.webp"
+  },
+  {
+   "theme": "dark",
+   "path": "assets/gui/scan/dark/scan-analysis-tools.webp"
   },
   {
    "theme": "light",
@@ -899,11 +963,27 @@
   },
   {
    "theme": "light",
+   "path": "assets/gui/scan/scan-report-info.webp"
+  },
+  {
+   "theme": "dark",
+   "path": "assets/gui/scan/dark/scan-report-info.webp"
+  },
+  {
+   "theme": "light",
    "path": "assets/gui/scan/scan-report-text.webp"
   },
   {
    "theme": "dark",
    "path": "assets/gui/scan/dark/scan-report-text.webp"
+  },
+  {
+   "theme": "light",
+   "path": "assets/gui/scan/scan-report-tools.webp"
+  },
+  {
+   "theme": "dark",
+   "path": "assets/gui/scan/dark/scan-report-tools.webp"
   },
   {
    "theme": "light",
@@ -1035,11 +1115,27 @@
   },
   {
    "theme": "light",
+   "path": "assets/gui/joint/joint-project-info.webp"
+  },
+  {
+   "theme": "dark",
+   "path": "assets/gui/joint/dark/joint-project-info.webp"
+  },
+  {
+   "theme": "light",
    "path": "assets/gui/joint/joint-project-text.webp"
   },
   {
    "theme": "dark",
    "path": "assets/gui/joint/dark/joint-project-text.webp"
+  },
+  {
+   "theme": "light",
+   "path": "assets/gui/joint/joint-project-tools.webp"
+  },
+  {
+   "theme": "dark",
+   "path": "assets/gui/joint/dark/joint-project-tools.webp"
   },
   {
    "theme": "light",
@@ -1067,11 +1163,27 @@
   },
   {
    "theme": "light",
+   "path": "assets/gui/joint/joint-structure-info.webp"
+  },
+  {
+   "theme": "dark",
+   "path": "assets/gui/joint/dark/joint-structure-info.webp"
+  },
+  {
+   "theme": "light",
    "path": "assets/gui/joint/joint-structure-text.webp"
   },
   {
    "theme": "dark",
    "path": "assets/gui/joint/dark/joint-structure-text.webp"
+  },
+  {
+   "theme": "light",
+   "path": "assets/gui/joint/joint-structure-tools.webp"
+  },
+  {
+   "theme": "dark",
+   "path": "assets/gui/joint/dark/joint-structure-tools.webp"
   },
   {
    "theme": "light",
@@ -1099,11 +1211,27 @@
   },
   {
    "theme": "light",
+   "path": "assets/gui/joint/joint-experiment-info.webp"
+  },
+  {
+   "theme": "dark",
+   "path": "assets/gui/joint/dark/joint-experiment-info.webp"
+  },
+  {
+   "theme": "light",
    "path": "assets/gui/joint/joint-experiment-text.webp"
   },
   {
    "theme": "dark",
    "path": "assets/gui/joint/dark/joint-experiment-text.webp"
+  },
+  {
+   "theme": "light",
+   "path": "assets/gui/joint/joint-experiment-tools.webp"
+  },
+  {
+   "theme": "dark",
+   "path": "assets/gui/joint/dark/joint-experiment-tools.webp"
   },
   {
    "theme": "light",
@@ -1131,11 +1259,27 @@
   },
   {
    "theme": "light",
+   "path": "assets/gui/joint/joint-analysis-info.webp"
+  },
+  {
+   "theme": "dark",
+   "path": "assets/gui/joint/dark/joint-analysis-info.webp"
+  },
+  {
+   "theme": "light",
    "path": "assets/gui/joint/joint-analysis-text.webp"
   },
   {
    "theme": "dark",
    "path": "assets/gui/joint/dark/joint-analysis-text.webp"
+  },
+  {
+   "theme": "light",
+   "path": "assets/gui/joint/joint-analysis-tools.webp"
+  },
+  {
+   "theme": "dark",
+   "path": "assets/gui/joint/dark/joint-analysis-tools.webp"
   },
   {
    "theme": "light",
@@ -1163,11 +1307,27 @@
   },
   {
    "theme": "light",
+   "path": "assets/gui/joint/joint-report-info.webp"
+  },
+  {
+   "theme": "dark",
+   "path": "assets/gui/joint/dark/joint-report-info.webp"
+  },
+  {
+   "theme": "light",
    "path": "assets/gui/joint/joint-report-text.webp"
   },
   {
    "theme": "dark",
    "path": "assets/gui/joint/dark/joint-report-text.webp"
+  },
+  {
+   "theme": "light",
+   "path": "assets/gui/joint/joint-report-tools.webp"
+  },
+  {
+   "theme": "dark",
+   "path": "assets/gui/joint/dark/joint-report-tools.webp"
   },
   {
    "theme": "light",

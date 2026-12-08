@@ -217,17 +217,17 @@ TestCase {
         verify(visibleControl("scatteringSource.neutron_scattering_length") === null,
                "owner X-ray record: a neutron-only option is not shown for X-rays");
         click("sideBar.tab.basic");
-        reveal("experiments", "experimentType.radiationProbe");
-        const explorer = visibleControl("group.experiments");
+        Ui.expandGroup(test, Probe, appWindow, "group.experiments");
+        const dialog = Ui.openExperimentType(test, Probe, appWindow);
         verify(!e.calculationOnly, "The independent X-ray fixture contains measured columns");
         ["sampleForm", "beamMode", "radiationProbe", "scatteringType"].forEach(axis => {
-            const selector = Ui.find(explorer, "experimentType." + axis);
-            verify(selector !== null && !selector.enabled,
-                   "Type selectors belong to the explorer and remain fixed for measured data");
+            const selector = Ui.experimentTypeField(test, dialog, axis);
+            verify(!selector.enabled, "Type popup selectors remain fixed for measured data: " + axis);
         });
-        const dimensionality = Ui.find(explorer, "experimentType.dimensionality");
-        verify(dimensionality !== null && !dimensionality.enabled,
-               "The explorer retains the disabled dimensionality placeholder");
+        verify(!Ui.experimentTypeField(test, dialog, "dimensionality").enabled,
+               "The Type popup retains the disabled dimensionality placeholder");
+        dialog.close();
+        tryCompare(dialog, "visible", false, 2000, "The Type popup closes before opening the Background group");
         reveal("background", "background.type");
         const background = visibleControl("background.type");
         verify(background !== null, "owner background record: a visible selector leads the Background group");

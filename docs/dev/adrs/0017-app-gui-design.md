@@ -142,7 +142,8 @@ The decisions it rests on, unchanged here:
   - **Text** is the text of the same categories.
   - **Tools** holds groups that act on the project but are not one of its categories: Experiment's Background
     estimation and k-vector search, Structure's Magnetic symmetry analysis (a button that opens the symmetry popup
-    for the current Crystal structure), and Report's Export.
+    for the current Crystal structure). Report's Export sits on Main, below Contents (the owner, 2026-12-08), and
+    Report's Tools tab shows the empty-tab note.
   - **Settings** holds only the page's own settings: on Structure, the view's Appearance and Polyhedra; on Project,
     Save data, kept in the app's settings for the project rather than in its `.edi` text.
   - A button that acts on one category stays beside that category's data, in its group (Estimate in Linked
@@ -300,15 +301,14 @@ disabled** rather than left out, so the layout is final:
   profile)", whose label ran over its neighbours. Now `ParameterGrid` hides it and the other fields close
   up, a family row with no used field disappears, and the field stays in the Analysis table, where it can be
   fixed. Its value is unchanged and stays in the file.
-- **Every field's title is set the same way, as the combo box's** (the owner, 2026-09-29): left-aligned,
-  inset from the field's left edge by the base combo box's own content padding (read at run time from a base
-  `ComboBox`, not a number of edi's; 0.75 font units in v0.9.1), as wide as the field less that inset, and
-  ending in "…" when longer, so no title runs past its field or over a neighbour. The vertical gap, font and
+- **Every field's title is set the same way** (the owner, 2026-09-29; amended 2026-12-08): left-aligned and
+  flush with the field's box edge, with no inset (until 2026-12-08 it was inset by the base combo box's content
+  padding), as wide as the field, and ending in "…" when longer, so no title runs past its field or over a neighbour. The vertical gap, font and
   colour are the base's own, the same for text fields and combo boxes. `Globals/FieldTitles.qml` applies it to
   `ParameterField`, `ValueField`, `SelectorField` and the Experiment type boxes — so to Space group, Cell,
   Atom-site fields, Measured data, Instrument, Peak profile, Absorption, Minimizer, Fitting mode and the rest.
-  The base draws a text field's title right-aligned and a combo box's inset from the left; edi follows the
-  latter everywhere.
+  The base draws a text field's title right-aligned and a combo box's inset from the left; edi draws both flush
+  left.
 - **Minimizer's max iterations shows the bound the fit uses**: the declared `_minimizer.max_iterations`, or,
   when none is declared, the fit's own cap (`edi::default_max_iterations()`, 50) — as the tolerance beside it
   shows crysta's default. A project that declares none showed an empty field before.
@@ -1340,9 +1340,10 @@ are required; source repair is not final browser or scientific acceptance.
 - **Follow** is on when a scan starts and enabled only while one runs: the pattern tab then shows each file as it is
   fitted, its data with the pattern calculated at its fitted values, drawn by the job after the file's row is
   written. Choosing a dataset turns it off; pressing it turns it on again.
-- **The template dataset** (`_sequential_fit.template_file`): a single fit on a shown dataset makes its result the
-  template and that dataset the template dataset. Its entry in the selector and its row in the Experiments table
-  carry the word *template* in the accent blue. A scan project opens on it, else on the first dataset.
+- **The start dataset** (`_sequential_fit.template_file`) determines where a sequential fit starts. An
+  omitted start means the first file. Choosing Start in the Datasets table changes it explicitly.
+  Selecting or fitting another file leaves the start in place. A single fit can update the seed
+  parameters, and `analysis/scan-run.json` records which file it fitted so the status stays with that file.
 - **Outdated.** A run records which template it fitted from (`analysis/scan-run.json`); results from another
   template than the one held now stay shown, and the Evolution tab marks them out of date. The status bar's outcome
   button reads *Outdated* in amber with the history icon, and its results window shows the previous results under an
@@ -1552,3 +1553,13 @@ current, retaining the last block while hidden. On showing a page the binding re
 selection before its controls are used. QObject deletion clears a retained block; no snapshot owns it.
 The shared main-view selector and chart continue to follow the project directly. This extends the
 existing hidden-chart/hidden-text policy to the original sidebar trees; it adds no second selection store.
+
+## Amendment, 2026-12: experiments, datasets and selector lines (ADR-0129)
+
+The Experiments table lists one row per experiment: number, colour, Fit, Name, Type (tag chips), Datasets (×N in the
+fitting mode's chip, or Load… ▾ without data), Resolution and remove. A Datasets group under it lists the current
+experiment's datasets when it has several, with one Load data button. Above the chart an experiment selector and, for
+several datasets, a dataset selector replace the series' point selector (§7). A selector line repeats the table row's
+left part (§10): an experiment's ends with its ×N chip, the chips of an open list in one column. Short of room the box
+drops the chip, then the Fit slot, then the icon; the number and the name stay. Type cells end with the caret, show the
+row hover and "Change type", and open Type of <experiment> or Type of <structure>. Row buttons have no background.

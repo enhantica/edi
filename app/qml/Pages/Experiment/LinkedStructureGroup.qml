@@ -190,6 +190,8 @@ Column {
             }
             // Disabled as a constraint is: kept and saved, but neither calculated nor fitted.
             EaComponents.ListViewButton {
+                // No box in a table row, only the icon or text (the owner, 2026-12-08).
+                background: Item {}
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `linkedStructure.enabled.${row.index}`
                 fontIcon: row.model.enabled ? "ed:enable-an-item" : "ed:disable-an-item"
@@ -201,6 +203,7 @@ Column {
                 objectName: `linkedStructure.remove.${row.index}`
                 enabled: group.rows !== null && group.rows.canRemove
                 fontIcon: "ed:fit-skipped-or-superseded"
+                background: Item {}
                 ToolTip.text: qsTr("Remove this linked structure")
                 onClicked: group.rows.remove(row.index)
             }

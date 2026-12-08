@@ -54,7 +54,8 @@ AppDialog {
                 readonly property var resolvedIcon: EaStyle.Fonts.icon(groupTitle.icon)
                 font.family: resolvedIcon.family
                 font.styleName: resolvedIcon.style
-                font.pixelSize: EaStyle.Sizes.smallIconPixelSize
+                // A title icon is Medium, as the sidebar groups' (the owner, 2026-12-08)
+                font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
                 text: resolvedIcon.text
             }
             EaElements.Label {
@@ -735,6 +736,8 @@ AppDialog {
                         }
                     }
                     EaComponents.ListViewButton {
+                        // No box in a table row, only the icon or text (the owner, 2026-12-08).
+                        background: Item {}
                         objectName: "preferences.online.source.enabled." + onlineRow.model.id
                         // Square, as in a one-line row, centred in the taller row.
                         height: EaStyle.Sizes.tableRowHeight
@@ -746,6 +749,7 @@ AppDialog {
                         objectName: "preferences.online.source.remove." + onlineRow.model.id
                         height: EaStyle.Sizes.tableRowHeight
                         fontIcon: "ed:fit-skipped-or-superseded"
+                        background: Item {}
                         enabled: !onlineRow.builtin
                         ToolTip.text: onlineRow.builtin ? qsTr("A built-in source cannot be removed, only disabled") : qsTr("Remove this source")
                         onClicked: Session.onlineSources.remove(onlineRow.model.id)
@@ -951,6 +955,8 @@ AppDialog {
                         }
                         EaComponents.ListViewButton {
                             id: sourceEnabled
+                            // No box in a table row, only the icon or text (the owner, 2026-12-08).
+                            background: Item {}
                             objectName: "preferences.ai.source.enabled." + sourceRow.sourceId
                             fontIcon: sourceRow.model.enabled ? "ed:enable-an-item" : "ed:disable-an-item"
                             enabled: ApplicationInfo.assistantAvailable && sourceRow.original && !sourceRow.original.canCancel
@@ -973,6 +979,7 @@ AppDialog {
                             id: sourceRemove
                             objectName: "preferences.ai.source.remove." + sourceRow.sourceId
                             fontIcon: "ed:fit-skipped-or-superseded"
+                            background: Item {}
                             enabled: ApplicationInfo.assistantAvailable && !sourceRow.builtin && sourceRow.original && !sourceRow.original.canCancel
                             ToolTip.text: sourceRow.builtin ? qsTr("The built-in source cannot be removed") : qsTr("Remove this skill source")
                             Accessible.name: ToolTip.text

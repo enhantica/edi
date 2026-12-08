@@ -38,10 +38,7 @@ QtObject {
     readonly property color textLoopColumn: EaStyle.Colors.isDarkPalette ? "#82C886" : "#2B7A30"
     readonly property color textLoop: EaStyle.Colors.isDarkPalette ? "#A6A6A6" : "#6E6E6E"
 
-    // A value a user constraint computes, on every page that shows it (the Analysis page hides it): magenta, apart from
-    // the orange that marks structures, phases and warnings.
-    readonly property color constrained: EaStyle.Colors.isDarkPalette ? "#F48FB1" : "#C2185B"
-    // Shared (edi ADR-0116): its check boxes and its values on every page and popup, indigo.
+    // Shared (edi ADR-0116): its check boxes, its values and their badges on every page and popup, indigo.
     readonly property color shared: EaStyle.Colors.isDarkPalette ? "#9FA8DA" : "#3949AB"
 
     // A block's colour from the figure palette (edi ADR-0038): the palette's colour at the block's position, which the
@@ -57,8 +54,30 @@ QtObject {
         return ApplicationInfo.appColour(2, index, dark, undefined);
     }
 
-    // A block's colour by its kind ("structure" or "experiment") and place.
+    readonly property color experimentGroupIcon: EaStyle.Colors.themeForegroundDisabled
+
+    // Scan files share a colour. Other dataset icons follow their measured curves.
+    function dataset(index: int, project: ProjectViewModel): color {
+        if (project && !project.scan) {
+            const own = project.experimentColourPositions;
+            if (index >= 0 && index < own.length)
+                return positioned(own, index, undefined);
+        }
+        return EaStyle.Colors.blue;
+    }
+
+    // An experiment's flask: grey for a group of several datasets, else its one dataset's colour, the colour of its
+    // curve (the owner, 2026-12-08).
+    function experimentFlask(datasetCount: int, firstDataset: int, project: ProjectViewModel): color {
+        return datasetCount > 1 ? experimentGroupIcon : dataset(firstDataset, project);
+    }
+
+    // The flask represents an experiment group or an individual dataset.
     function block(kind, index) {
+        if (kind === "experiment")
+            return experimentGroupIcon;
+        if (kind === "dataset" || kind === "run")
+            return dataset(index, Session.project);
         return ApplicationInfo.appColour(3, kind, index, undefined);
     }
 

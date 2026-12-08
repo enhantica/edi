@@ -129,6 +129,7 @@ Column {
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `excludedRegion.remove.${row.index}`
                 fontIcon: "ed:fit-skipped-or-superseded"
+                background: Item {}
                 ToolTip.text: qsTr("Remove this region")
                 onClicked: group.regions.remove(row.index)
             }

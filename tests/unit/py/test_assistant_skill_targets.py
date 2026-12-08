@@ -48,9 +48,16 @@ def test_removing_a_real_control_is_rejected(tmp_path):
 
 
 def test_file_cell_route_is_rejected(tmp_path):
-    guide = tmp_path / 'guide/SKILL.md'
-    guide.parent.mkdir()
-    guide.write_text('Click experiments.file.0 to load data.')
-    assert any('retired' in error for error in MODULE.check_targets(tmp_path, ROOT / 'app/qml')), (
-        'File cell route is rejected.'
-    )
+    qml = tmp_path / 'qml'
+    qml.mkdir()
+    (qml / 'DatasetFile.qml').write_text('Item {\nobjectName: "datasets.file.0"\n}\n')
+    for guide, body in (
+        ('retired', 'Click experiments.file.0 to load data.'),
+        ('current', 'Inspect ui:datasets.file.0 for the loaded dataset filename.'),
+    ):
+        folder = tmp_path / guide
+        folder.mkdir()
+        (folder / 'SKILL.md').write_text(body)
+    assert MODULE.check_targets(tmp_path, qml) == [
+        'retired: retired experiment file-cell route'
+    ], 'The checker refuses the retired action and accepts the current dataset filename.'

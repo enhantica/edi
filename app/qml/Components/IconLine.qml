@@ -18,7 +18,8 @@ Item {
     id: line
 
     // The pieces, in order: {icon: <icon reference>, color, slot, ring}, {text, color, bold, elides, rich, factors}
-    // or {mark, color, width}; a piece without a colour takes `textColor`, an icon with `slot` is one icon wide, drawn or not
+    // or {mark, color, width}, or {chip, fixed}: a tag chip (TagChip; chip holds label, glyph, light, dark, outlined)
+    // `fixed` pixels wide; any piece with `fixed` takes that width; a piece without a colour takes `textColor`, an icon with `slot` is one icon wide, drawn or not
     // (a fit-outcome column), and one with `ring` is drawn as a hollow circle of the icons' size (FitOutcomes' "Not
     // fitted"). A mark is a drawn shape, never a character, so it looks the same on every platform (edi ADR-0033):
     // "line" a horizontal line `width` pixels thick, "dash" two dashes of one, "tick" a vertical one. A `rich`
@@ -114,6 +115,7 @@ Item {
                 readonly property bool elided: line.maximumWidth > 0 && !isIcon && index === line.elidedIndex
                 readonly property bool isIcon: modelData.icon !== undefined
                 readonly property var resolvedIcon: EaStyle.Fonts.icon(modelData.icon ?? "")
+                readonly property string fitMark: modelData.fitMark ?? ""
                 readonly property string mark: modelData.mark ?? ""
                 // The drawn glyph's middle, from the piece's top (none measured: its baseline).
                 readonly property real inkMiddle: ink.tightBoundingRect.height > 0 ? baselineOffset + ink.tightBoundingRect.y + ink.tightBoundingRect.height / 2 : baselineOffset
@@ -127,10 +129,10 @@ Item {
                 readonly property bool factors: !isIcon && modelData.factors === true && FactorText.has(modelData.text)
                 textFormat: factors ? Text.RichText : modelData.rich === true ? Text.StyledText : Text.AutoText
                 // A piece past a shortened line's end reads no segment until its delegate goes: it shows nothing.
-                text: isIcon ? resolvedIcon.text : mark !== "" ? "" : factors ? FactorText.rich(modelData.text) : modelData.text ?? ""
+                text: isIcon ? (fitMark === "" ? resolvedIcon.text : "") : mark !== "" || modelData.chip !== undefined ? "" : factors ? FactorText.rich(modelData.text) : modelData.text ?? ""
                 // A text not cut keeps its own width (undefined resets it to the implicit width), so a piece changed
                 // in place never reads its own layout while it is laid out again.
-                width: elided ? Math.max(0, Math.min(implicitWidth, line.maximumWidth - line.otherWidth + line.dropped.width)) : line.fixedWidth(modelData)
+                width: elided ? Math.max(0, Math.min(modelData.fixed ?? implicitWidth, line.maximumWidth - line.otherWidth + line.dropped.width)) : line.fixedWidth(modelData)
                 visible: isIcon ? index >= line.dropped.count : !line.iconsOnly
                 elide: elided ? line.elide : Text.ElideNone
                 // Rich text (Rwp's subscript, a factor's superscript) is never elided by Qt: the cut piece is clipped
@@ -138,10 +140,19 @@ Item {
                 clip: elided
                 y: isIcon ? line.centreY - inkMiddle : textMetrics.ascent - baselineOffset
 
+                TagChip {
+                    readonly property var chip: piece.modelData.chip ?? null
+                    visible: chip !== null
+                    y: line.centreY - piece.y - height / 2
+                    ink: chip ? ((EaStyle.Colors.isDarkPalette ? chip.dark : chip.light) || EaStyle.Colors.themeForeground) : EaStyle.Colors.themeForeground
+                    outlined: chip ? chip.outlined === true : false
+                    icon: chip ? chip.glyph ?? "" : ""
+                    label: chip ? chip.label ?? "" : ""
+                }
                 Rectangle {
-                    readonly property real diameter: line.iconPixelSize * 0.8
+                    readonly property real diameter: piece.fitMark === "" ? line.iconPixelSize * 0.8 : FitOutcomes.markDiameter
 
-                    visible: piece.modelData.ring === true
+                    visible: piece.fitMark !== "" || piece.modelData.ring === true
                     x: (piece.width - diameter) / 2
                     y: line.centreY - piece.y - diameter / 2
                     width: diameter
@@ -149,7 +160,42 @@ Item {
                     radius: diameter / 2
                     color: "transparent"
                     border.color: piece.color
-                    border.width: Math.max(1, diameter / 8)
+                    border.width: 1
+                }
+
+                Loader {
+                    active: piece.fitMark === "partial" || piece.fitMark === "fitted"
+                    width: FitOutcomes.markDiameter
+                    height: width
+                    x: (piece.width - width) / 2
+                    y: line.centreY - piece.y - height / 2
+                    sourceComponent: Canvas {
+                        readonly property string shape: piece.fitMark
+                        readonly property color inkColor: piece.color
+                        onShapeChanged: requestPaint()
+                        onInkColorChanged: requestPaint()
+
+                        onPaint: {
+                            const ctx = getContext("2d");
+                            const center = width / 2;
+                            const radius = center - 0.5;
+                            ctx.clearRect(0, 0, width, height);
+                            ctx.strokeStyle = inkColor;
+                            ctx.fillStyle = inkColor;
+                            ctx.lineWidth = 1;
+                            if (shape === "partial") {
+                                ctx.beginPath();
+                                ctx.arc(center, center, radius, Math.PI / 2, Math.PI * 1.5);
+                                ctx.fill();
+                            } else if (shape === "fitted") {
+                                ctx.beginPath();
+                                ctx.moveTo(width * 0.28, height * 0.52);
+                                ctx.lineTo(width * 0.45, height * 0.69);
+                                ctx.lineTo(width * 0.73, height * 0.32);
+                                ctx.stroke();
+                            }
+                        }
+                    }
                 }
 
                 Rectangle {

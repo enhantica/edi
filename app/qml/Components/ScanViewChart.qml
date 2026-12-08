@@ -468,7 +468,8 @@ Item {
                         textColor: hoverTip.dataset >= 0 && layer.coloursRevision >= 0 ? layer.colourOf(hoverTip.dataset) : chart.colors.themeForeground
                         segments: [
                             {
-                                "icon": "ed:experiment"
+                                "icon": "ed:experiment",
+                                "color": AppColors.dataset(hoverTip.dataset, Session.project)
                             },
                             {
                                 "text": hoverTip.dataset >= 0 && chart.scan !== null && chart.scan.rowTextsRevision >= 0 ? chart.scan.rowText(hoverTip.dataset) : ""
@@ -553,11 +554,11 @@ Item {
             readonly property bool current: chart.currentRow === dataset
             readonly property bool marked: !Preferences.chartHighlightSelected && current
             readonly property color stackedColour: Preferences.chartHighlightSelected && !current ? chart.colors.themeForegroundDisabled : colour
-            // The icon takes the text's colour, so a new colour changes no piece of the line.
             textColor: chart.mode === "stacked" ? stackedColour : marked ? EaStyle.Colors.themeAccent : colour
             segments: [
                 {
-                    "icon": "ed:experiment"
+                    "icon": "ed:experiment",
+                    "color": AppColors.dataset(dataset, Session.project)
                 },
                 {
                     "text": rowText,
@@ -613,7 +614,8 @@ Item {
         textColor: EaStyle.Colors.themeAccent
         segments: [
             {
-                "icon": "ed:experiment"
+                "icon": "ed:experiment",
+                "color": AppColors.dataset(dataset, Session.project)
             },
             {
                 "text": dataset >= 0 && chart.scan !== null && chart.scan.rowTextsRevision >= 0 ? chart.scan.rowText(dataset) : "",

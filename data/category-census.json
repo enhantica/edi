@@ -4602,6 +4602,11 @@
       "category": "_structure"
     },
     {
+      "member": "Structure::mode_families",
+      "type": "std::vector<std::string>",
+      "not_storage": "the chosen symmetry-mode families, read by hand as _edi_structure.mode_families"
+    },
+    {
       "member": "Structure::table_row",
       "type": "detail::CategoryRow",
       "part": "the row token of the object's non-loop categories"
@@ -6676,6 +6681,16 @@
       "category": "_experiment_set_member"
     },
     {
+      "member": "ExperimentDataset::dataset_id",
+      "type": "ItemKey",
+      "not_storage": "a dataset's experiment, saved as the experiment file holding its block (ADR-0129)"
+    },
+    {
+      "member": "ExperimentDataset::experiment_id",
+      "type": "detail::WrittenText",
+      "not_storage": "a dataset's experiment, saved as the experiment file holding its block (ADR-0129)"
+    },
+    {
       "member": "ParameterAlias::id",
       "type": "ItemKey",
       "category": "_alias"
@@ -7116,6 +7131,11 @@
       "holds": [
         "_experiment_set_member"
       ]
+    },
+    {
+      "member": "Project::experiment_datasets",
+      "type": "ItemVec<ExperimentDataset>",
+      "not_storage": "which experiment file holds each dataset block, saved as the file layout (ADR-0129)"
     },
     {
       "member": "Project::fit_result",

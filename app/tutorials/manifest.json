@@ -76,10 +76,10 @@
       "tour": "lessons/1.2.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:simulation",
         "sampleForm:powder",
         "probe:neutron",
-        "beamMode:constant wavelength"
+        "beamMode:constant wavelength",
+        "purpose:simulation"
       ]
     },
     {
@@ -112,8 +112,8 @@
       "tour": "lessons/2.1.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:simulation",
-        "structure:crystal"
+        "structure:crystal",
+        "purpose:simulation"
       ]
     },
     {
@@ -130,8 +130,8 @@
       "tour": "lessons/2.2.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:simulation",
-        "structure:crystal"
+        "structure:crystal",
+        "purpose:simulation"
       ]
     },
     {
@@ -148,9 +148,9 @@
       "tour": "lessons/2.3.json",
       "tags": [
         "tutorial:Lesson",
+        "structure:crystal",
         "purpose:refinement",
-        "fittingMode:single",
-        "structure:crystal"
+        "fittingMode:single"
       ]
     },
     {
@@ -167,9 +167,9 @@
       "tour": "lessons/2.4.json",
       "tags": [
         "tutorial:Lesson",
+        "structure:crystal",
         "purpose:refinement",
-        "fittingMode:single",
-        "structure:crystal"
+        "fittingMode:single"
       ]
     },
     {
@@ -186,13 +186,13 @@
       "tour": "lessons/2.5.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:refinement",
-        "fittingMode:single",
+        "structure:crystal",
         "sampleForm:powder",
         "probe:neutron",
         "probe:x-ray",
         "beamMode:constant wavelength",
-        "structure:crystal"
+        "purpose:refinement",
+        "fittingMode:single"
       ]
     },
     {
@@ -209,11 +209,11 @@
       "tour": "lessons/3.1.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:refinement",
-        "fittingMode:single",
         "sampleForm:powder",
         "probe:neutron",
-        "beamMode:constant wavelength"
+        "beamMode:constant wavelength",
+        "purpose:refinement",
+        "fittingMode:single"
       ]
     },
     {
@@ -230,9 +230,9 @@
       "tour": "lessons/3.2.json",
       "tags": [
         "tutorial:Lesson",
+        "sampleForm:powder",
         "purpose:refinement",
-        "fittingMode:single",
-        "sampleForm:powder"
+        "fittingMode:single"
       ]
     },
     {
@@ -249,11 +249,11 @@
       "tour": "lessons/3.3.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:refinement",
-        "fittingMode:single",
         "sampleForm:powder",
         "probe:neutron",
-        "beamMode:constant wavelength"
+        "beamMode:constant wavelength",
+        "purpose:refinement",
+        "fittingMode:single"
       ]
     },
     {
@@ -270,11 +270,11 @@
       "tour": "lessons/3.4.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:refinement",
-        "fittingMode:single",
         "sampleForm:powder",
         "probe:neutron",
-        "beamMode:constant wavelength"
+        "beamMode:constant wavelength",
+        "purpose:refinement",
+        "fittingMode:single"
       ]
     },
     {
@@ -291,11 +291,11 @@
       "tour": "lessons/3.5.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:refinement",
-        "fittingMode:single",
         "sampleForm:powder",
         "probe:neutron",
-        "beamMode:constant wavelength"
+        "beamMode:constant wavelength",
+        "purpose:refinement",
+        "fittingMode:single"
       ]
     },
     {
@@ -312,11 +312,11 @@
       "tour": "lessons/3.6.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:refinement",
-        "fittingMode:single",
         "sampleForm:powder",
         "probe:neutron",
-        "beamMode:constant wavelength"
+        "beamMode:constant wavelength",
+        "purpose:refinement",
+        "fittingMode:single"
       ]
     },
     {
@@ -333,12 +333,12 @@
       "tour": "lessons/3.7.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:refinement",
-        "fittingMode:single",
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:constant wavelength",
-        "beamMode:time-of-flight"
+        "beamMode:time-of-flight",
+        "purpose:refinement",
+        "fittingMode:single"
       ]
     },
     {
@@ -355,11 +355,11 @@
       "tour": "lessons/3.8.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:refinement",
-        "fittingMode:single",
         "sampleForm:powder",
         "probe:neutron",
-        "beamMode:time-of-flight"
+        "beamMode:time-of-flight",
+        "purpose:refinement",
+        "fittingMode:single"
       ]
     },
     {
@@ -376,11 +376,11 @@
       "tour": "lessons/3.9.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:refinement",
-        "fittingMode:single",
         "sampleForm:powder",
         "probe:neutron",
-        "beamMode:time-of-flight"
+        "beamMode:time-of-flight",
+        "purpose:refinement",
+        "fittingMode:single"
       ]
     },
     {
@@ -397,11 +397,11 @@
       "tour": "lessons/3.10.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:refinement",
-        "fittingMode:single",
         "sampleForm:powder",
         "probe:xray",
-        "beamMode:constant wavelength"
+        "beamMode:constant wavelength",
+        "purpose:refinement",
+        "fittingMode:single"
       ]
     },
     {
@@ -418,12 +418,12 @@
       "tour": "lessons/3.11.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:refinement",
-        "fittingMode:single",
         "sampleForm:powder",
         "probe:neutron",
         "probe:xray",
-        "beamMode:constant wavelength"
+        "beamMode:constant wavelength",
+        "purpose:refinement",
+        "fittingMode:single"
       ]
     },
     {
@@ -440,11 +440,11 @@
       "tour": "lessons/4.1.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:refinement",
-        "fittingMode:single",
         "sampleForm:single crystal",
         "probe:neutron",
-        "beamMode:constant wavelength"
+        "beamMode:constant wavelength",
+        "purpose:refinement",
+        "fittingMode:single"
       ]
     },
     {
@@ -461,12 +461,12 @@
       "tour": "lessons/4.2.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:refinement",
-        "fittingMode:single",
+        "structure:crystal",
         "sampleForm:single crystal",
         "probe:neutron",
         "beamMode:constant wavelength",
-        "structure:crystal"
+        "purpose:refinement",
+        "fittingMode:single"
       ]
     },
     {
@@ -483,11 +483,11 @@
       "tour": "lessons/4.3.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:refinement",
-        "fittingMode:single",
         "sampleForm:single crystal",
         "probe:neutron",
-        "beamMode:time-of-flight"
+        "beamMode:time-of-flight",
+        "purpose:refinement",
+        "fittingMode:single"
       ]
     },
     {
@@ -504,12 +504,12 @@
       "tour": "lessons/5.1.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:refinement",
-        "fittingMode:single",
+        "structure:magnetic",
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:constant wavelength",
-        "structure:magnetic"
+        "purpose:refinement",
+        "fittingMode:single"
       ]
     },
     {
@@ -526,12 +526,12 @@
       "tour": "lessons/5.2.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:refinement",
-        "fittingMode:single",
+        "structure:magnetic",
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:constant wavelength",
-        "structure:magnetic"
+        "purpose:refinement",
+        "fittingMode:single"
       ]
     },
     {
@@ -548,12 +548,12 @@
       "tour": "lessons/5.3.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:refinement",
-        "fittingMode:single",
+        "structure:magnetic",
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:constant wavelength",
-        "structure:magnetic"
+        "purpose:refinement",
+        "fittingMode:single"
       ]
     },
     {
@@ -570,12 +570,12 @@
       "tour": "lessons/5.4.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:refinement",
-        "fittingMode:single",
+        "structure:magnetic",
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:constant wavelength",
-        "structure:magnetic"
+        "purpose:refinement",
+        "fittingMode:single"
       ]
     },
     {
@@ -592,12 +592,12 @@
       "tour": "lessons/5.5.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:refinement",
-        "fittingMode:single",
+        "structure:magnetic",
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:constant wavelength",
-        "structure:magnetic"
+        "purpose:refinement",
+        "fittingMode:single"
       ]
     },
     {
@@ -614,12 +614,12 @@
       "tour": "lessons/5.6.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:refinement",
-        "fittingMode:independent",
+        "structure:magnetic",
         "sampleForm:single crystal",
         "probe:neutron",
         "beamMode:constant wavelength",
-        "structure:magnetic"
+        "purpose:refinement",
+        "fittingMode:independent"
       ]
     },
     {
@@ -636,12 +636,12 @@
       "tour": "lessons/5.7.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:refinement",
-        "fittingMode:joint",
+        "structure:magnetic",
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:time-of-flight",
-        "structure:magnetic"
+        "purpose:refinement",
+        "fittingMode:joint"
       ]
     },
     {
@@ -658,11 +658,11 @@
       "tour": "lessons/6.1.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:refinement",
-        "fittingMode:single",
         "sampleForm:powder",
         "probe:neutron",
-        "beamMode:constant wavelength"
+        "beamMode:constant wavelength",
+        "purpose:refinement",
+        "fittingMode:single"
       ]
     },
     {
@@ -679,12 +679,12 @@
       "tour": "lessons/6.2.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:refinement",
-        "fittingMode:joint",
         "sampleForm:powder",
         "probe:neutron",
         "probe:xray",
-        "beamMode:constant wavelength"
+        "beamMode:constant wavelength",
+        "purpose:refinement",
+        "fittingMode:joint"
       ]
     },
     {
@@ -701,11 +701,11 @@
       "tour": "lessons/6.3.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:refinement",
-        "fittingMode:joint",
         "sampleForm:powder",
         "probe:neutron",
-        "beamMode:time-of-flight"
+        "beamMode:time-of-flight",
+        "purpose:refinement",
+        "fittingMode:joint"
       ]
     },
     {
@@ -722,11 +722,11 @@
       "tour": "lessons/6.4.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:refinement",
-        "fittingMode:joint",
         "sampleForm:single crystal",
         "probe:neutron",
-        "beamMode:time-of-flight"
+        "beamMode:time-of-flight",
+        "purpose:refinement",
+        "fittingMode:joint"
       ]
     },
     {
@@ -743,11 +743,11 @@
       "tour": "lessons/6.5.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:refinement",
-        "fittingMode:sequential",
         "sampleForm:powder",
         "probe:xray",
-        "beamMode:constant wavelength"
+        "beamMode:constant wavelength",
+        "purpose:refinement",
+        "fittingMode:sequential"
       ]
     },
     {
@@ -764,12 +764,12 @@
       "tour": "lessons/6.6.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:refinement",
-        "fittingMode:sequential",
-        "fittingMode:joint",
         "sampleForm:powder",
         "probe:neutron",
-        "beamMode:time-of-flight"
+        "beamMode:time-of-flight",
+        "purpose:refinement",
+        "fittingMode:sequential",
+        "fittingMode:joint"
       ]
     },
     {
@@ -786,12 +786,12 @@
       "tour": "lessons/6.7.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:refinement",
-        "fittingMode:sequential",
+        "structure:magnetic",
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:constant wavelength",
-        "structure:magnetic"
+        "purpose:refinement",
+        "fittingMode:sequential"
       ]
     },
     {
@@ -826,11 +826,11 @@
       "tour": "lessons/7.2.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:refinement",
-        "fittingMode:single",
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:constant wavelength",
+        "purpose:refinement",
+        "fittingMode:single",
         "interface:assistant"
       ],
       "requiresAssistant": true
@@ -849,11 +849,11 @@
       "tour": "lessons/7.3.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:refinement",
-        "fittingMode:single",
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:constant wavelength",
+        "purpose:refinement",
+        "fittingMode:single",
         "interface:assistant"
       ]
     }

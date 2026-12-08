@@ -66,6 +66,8 @@ class ProjectEditor {
     virtual const edi::Parameter* parameter_shared_leader(const edi::Parameter&) const { return nullptr; }
     // Why the parameter cannot be shared, empty when it can (edi ADR-0116).
     virtual QString parameter_share_refusal(const edi::Parameter&) const { return {}; }
+    // How many values one shared value stands for: its copies in a joint fit, a scan's datasets; 0 when not shared.
+    virtual int parameter_share_count(const edi::Parameter&) const { return 0; }
     virtual QString assign_parameter_shared(edi::Parameter&, bool) {
         return QStringLiteral("Sharing is unavailable for this editor");
     }
@@ -127,6 +129,8 @@ class ProjectEditor {
     }
     // A structure's calculation method (edi::Edit::calc_method): applied as `apply` does and recorded with the scale
     // starts a switch to Rietveld gives, so one Undo puts back the method, the scales and the extracted intensities.
+    // A structure edit whose whole effect one Undo step puts back (the structures as they were).
+    virtual QString apply_structure_edit(const edi::Edit& change) { return apply(change, true); }
     virtual QString apply_calc_method(edi::Structure& /*structure*/, const std::string& /*token*/) {
         return QStringLiteral("The calculation method cannot be changed here");
     }

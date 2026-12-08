@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "session.hpp"
+#include "example_list_model.hpp"
 #include "load_attempt.hpp"
 #include "irrep_label.hpp"
 #include "label_case.hpp"
@@ -3526,6 +3527,10 @@ QString from_bridge(Call&& call, const QString& fallback = QString()) {
 }
 
 }  // namespace
+
+QVariantMap Session::tag(const QString& family, const QString& token) const {
+    return tagChipMap(tagChip(family, token, QString()));
+}
 
 QString Session::label(const QString& uid, const QString& variant) const {
     return label_case(from_bridge([&] { return edi::shown_label(uid.toStdString(), variant.toStdString()); }));

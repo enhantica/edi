@@ -406,6 +406,10 @@ int ParameterItem::publish(bool formatted) {
         shared_follower_ = !shared_follower_;
         changed |= SharedField;
     }
+    if (const int count = shared_ ? editor_.parameter_share_count(*parameter_) : 0; count != share_count_) {
+        share_count_ = count;
+        changed |= SharedField;
+    }
     if (const QString reason = own_ == nullptr ? editor_.parameter_share_refusal(*parameter_) : tr("a setting");
         reason != share_reason_) {
         share_reason_ = reason;

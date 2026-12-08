@@ -20,6 +20,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tests.fixtures import wish_banks
 from tests.fixtures.cwl_family.historical import original_tokens
 from tests.fixtures.e09_t75_workflow import active, ci_route, expression_value, load_workflow
 from tests.fixtures.metadata_transition.source_bytes import read_previous
@@ -383,7 +384,7 @@ def test_loop_expectations_cover_fixture_bytes(source):
     frozen = json.loads((ROOT / 'tests/fixtures/e04_t2/loops.json').read_text())
     cases = [case for case in frozen['loops'] if case['file'] == source]
     path = ROOT / source
-    parsed = generator['loops'](path)
+    parsed = generator['loops'](path, data=wish_banks.read_source(path))
     assert cases, 'gate 3: independent per-file loop inventory is nonempty'
     assert len(cases) == len(parsed), (
         'gate 3: no input-file loop is omitted from the frozen inventory'

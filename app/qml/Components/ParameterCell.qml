@@ -64,7 +64,10 @@ EaComponents.ListViewParameter {
     // (a beta component's small values). Measured at the full size, in the cell's family and weight; only a fitDigits
     // cell measures for this, as every value change runs these bindings again in every cell.
     property bool fitDigits: false
-    readonly property real room: width - leftPadding - rightPadding
+    // Without the badge's space, so a badged value keeps the size of every other value.
+    readonly property real room: width - padding - rightPadding
+    // The room the value's badge takes before it, 0 without one: a table can widen the column by it.
+    readonly property real badgeSpace: valueBadge.space
     // The value as its rule writes it, and as the cell shows it: in scientific notation when that text would not fit
     // (NumberText.fitted; the owner, 2026-10-22), unless the cell makes its text smaller instead (fitDigits).
     // The value as the project file and the Text tab spell it (edi ADR-0051); a parameter the dictionary does not know
@@ -132,9 +135,19 @@ EaComponents.ListViewParameter {
     }
     onTextChanged: ApplicationInfo.editorTextChanged()
     // A free value is in the status bar's green, the one green token (EaStyle.Colors.green; the owner, 2026-10-22).
-    // A value a user constraint computes is in the constrained colour, a shared one in Shared's, read-only or not (owner
-    // record 2026-11-26).
-    color: warned ? EaStyle.Colors.red : item && item.fitGroup === 3 ? AppColors.constrained : item && item.shared ? AppColors.shared : !enabled || readOnly ? EaStyle.Colors.themeForegroundMinor : item && item.free && canFit ? EaStyle.Colors.green : EaStyle.Colors.themeForeground
+    // A value a user constraint computes is grey, a shared one indigo, read-only or not, each after its badge (edi
+    // ADR-0116; the owner, 2026-12-08).
+    color: warned ? EaStyle.Colors.red : item && item.fitGroup === 3 ? EaStyle.Colors.themeForegroundMinor : item && item.shared ? AppColors.shared : !enabled || readOnly ? EaStyle.Colors.themeForegroundMinor : item && item.free && canFit ? EaStyle.Colors.green : EaStyle.Colors.themeForeground
+
+    // The badge before a constrained or shared value (ValueBadge places it and says what room it needs).
+    leftPadding: padding + valueBadge.reserve
+    ValueBadge {
+        id: valueBadge
+        item: cell.item
+        host: cell
+        alignment: cell.columnAlignment
+        textWidth: NumberText.renderedWidth(cell.fullText, cell.fullMetrics)
+    }
 
     // The menu opens under the cell, where the tooltips would cover it.
     readonly property bool popupOpen: contextMenu?.visible ?? false
