@@ -12911,6 +12911,7 @@ MagneticCandidateGraph magnetic_candidate_graph(const Structure& parent, const s
         engine->graph = crysta::magnetic_subgroups(engine->parent, ks.front(), sites, with_zero_moment_groups);
     } else {
         std::vector<std::pair<std::string, std::string>> rows;
+        rows.reserve(ks.size());
         for (const std::string& k : ks) {
             rows.emplace_back("k" + std::to_string(rows.size() + 1), k);
         }
@@ -12997,7 +12998,8 @@ std::string magnetic_candidate_moments(const MagneticCandidateGraph& graph, std:
     std::string out;
     for (const auto& [label, form] : crysta::magnetic_child_moment_forms(
              graph.engine->parent, graph.engine->graph, node, graph.sites)) {
-        out += (out.empty() ? "" : " · ") + label + " " + form;
+        if (!out.empty()) out += " · ";
+        out.append(label).append(" ").append(form);
     }
     return out;
 }
