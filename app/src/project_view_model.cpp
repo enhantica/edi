@@ -141,6 +141,10 @@ void ExperimentListModel::setExperiments(const QList<ExperimentViewModel*>& expe
                                     [](const auto& experiment) { return experiment->fit_share_held(); });
     dataset_row_ = nullptr;
     showDatasetsOf(nullptr);
+    // The file each block is saved in: its experiment's, which holds all of that experiment's datasets (edi ADR-0129).
+    std::map<std::size_t, std::string> file_of;
+    for (const auto& group : edi::experiment_groups(project))
+        for (const std::size_t dataset : group.datasets) file_of[dataset] = group.name;
     QList<Row> rows;
     for (int row = 0; row < experiments.size(); ++row) {
         ExperimentViewModel* experiment = experiments[row];
@@ -150,7 +154,10 @@ void ExperimentListModel::setExperiments(const QList<ExperimentViewModel*>& expe
         experiment->setFitOutcome(fitted ? outcome : QString());
         // Its last fit's reliability follows its name and file on the selector's line (Rwp and χ²).
         const std::string reliability = fitted ? edi::reliability_text(project, static_cast<std::size_t>(i)) : std::string();
-        QString label = block_label(experiment->name(), QStringLiteral("experiment"));
+        const auto saved = file_of.find(static_cast<std::size_t>(i));
+        QString label = saved == file_of.end() ? block_label(experiment->name(), QStringLiteral("experiment"))
+                                               : experiment->name() + QStringLiteral(" · ") +
+                                                     QString::fromStdString(saved->second) + QStringLiteral(".edi");
         if (!reliability.empty()) {
             label += QStringLiteral(" · ") + QString::fromStdString(reliability);
         }
