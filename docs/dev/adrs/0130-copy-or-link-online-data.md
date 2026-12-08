@@ -96,10 +96,11 @@ they are needed.
    series whose table and read blocks are kept reads offline.
 
    What reads linked data reads a private view of what was checked, never the shared cache entry (amended
-   2026-12-08): a linked folder through a new folder of hard links to exactly the members its checked list names, each
-   checked as it is linked, and a series read whole through a hard link to its checked file (a copy, checked, where a
-   link cannot be made). An entry the cache later replaces or removes cannot reach a reader holding a view. Views of an
-   entry older than a day are removed when the next is made.
+   2026-12-08): a read-only copy, checked as it is made, of a linked folder's members (exactly those its checked list
+   names) or of a series read whole. A cache entry later changed in place, replaced or removed cannot reach a reader.
+   Views belong to the process that made them, under `views/` in the cache, one per digest; a lock the process holds
+   while it runs keeps them, and they go when it ends or when eviction or Clear find their digest kept by nothing.
+   They count toward the cache's size.
 
 6. **One cache for every interface.** The cache root is the folder the app's `QStandardPaths::CacheLocation` names,
    or `EDI_CACHE_DIR`; the command line and Python use the same folder. An entry is `data/<digest>/`, published only
