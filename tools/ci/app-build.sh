@@ -19,7 +19,7 @@
 #
 # Offline or with a local gui-components clone: EDI_GUI_COMPONENTS_SRC=<clone at the pinned commit>.
 set -euo pipefail
-cd "$(dirname "$0")/../.."
+cd "${EDI_APP_BUILD_ROOT:-$(dirname "$0")/../..}"
 ROOT="$(pwd)"
 _sha256() {
     if command -v sha256sum >/dev/null 2>&1; then
@@ -107,10 +107,16 @@ if [ -d build/app ] && [ "$LAST" != "$BUILD_KEY" ]; then
     rm -rf build/app
 fi
 mkdir -p build/app
-printf '%s\n' "$BUILD_KEY" > "$PENDING"
-cmake "${args[@]}"
-printf '%s\n' "$BUILD_KEY" > "$MARKER"
-rm -f "$PENDING"
+if [ "${EDI_APP_REUSE_CONFIG:-}" = 1 ] && [ "${EDI_APP_CONFIGURE_ONLY:-}" != 1 ] &&
+   [ -f build/app/build.ninja ] && [ -f "$MARKER" ] && [ ! -e "$PENDING" ]; then
+    # Ninja still checks CMake inputs. A verified replay of existing source files can go straight to it.
+    echo "app-build: using the restored configuration"
+else
+    printf '%s\n' "$BUILD_KEY" > "$PENDING"
+    cmake "${args[@]}"
+    printf '%s\n' "$BUILD_KEY" > "$MARKER"
+    rm -f "$PENDING"
+fi
 # A static-check part needs only the configured tree; app-moc then makes the files clang-tidy reads.
 [ "${EDI_APP_CONFIGURE_ONLY:-}" != 1 ] || exit 0
 # The host, the test runner, the image comparator and the command line the app tests run, by default; `app` builds

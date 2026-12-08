@@ -44,10 +44,6 @@ on:
         description: Publish a cold App build for subsequent replays
         type: boolean
         default: false
-      probe:
-        description: Inspect the restored App build without compiling
-        type: boolean
-        default: false
 
 jobs:
   focused-replay:
@@ -79,7 +75,6 @@ jobs:
       no_conftest: ${{ inputs.no_conftest }}
       cold: ${{ inputs.cold }}
       seed: ${{ inputs.seed }}
-      probe: ${{ inputs.probe }}
 
   dispatch:
     if: github.repository == 'enhantica/edi' && github.event_name == 'schedule'

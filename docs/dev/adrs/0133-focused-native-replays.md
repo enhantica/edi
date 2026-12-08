@@ -43,7 +43,9 @@ and retains its verified Ninja tree for the next replays. Seed a common ancestor
 the App tree does not delay the dev test shards.
 
 Use the seed's run ID as `app_run` in later replays. The job restores the verified tree at the seed commit,
-switches to the requested descendant, and rebuilds the App incrementally. App QtTest selectors use
+switches to the requested descendant, and rebuilds the App incrementally. Edits to existing App source and QML
+files can reuse the saved configuration when the App build key matches. Ninja checks for configuration changes.
+App QtTest selectors use
 `qttest:app:<function>` or `qttest:assistant:<function>`. Standalone App pytest cases use
 `no_conftest=true` to skip the shared conftest that imports the separate core extension.
 
