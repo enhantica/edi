@@ -10343,7 +10343,9 @@ std::vector<std::pair<std::string, std::string>> move_tch_lorentz(ExperimentBase
             term.uncertainty = held == 0. || !held_su ? su : su ? std::optional<double>(std::hypot(*held_su, *su)) : held_su;
             term.free = term.free.get() || source->free.get();
             detail::WrittenText& phase_model = (*row).*kind.model;
-            if (phase_model.value() == "none") phase_model = std::string("isotropic");
+            if (phase_model.value() == "none" && (term.value.get() != 0. || term.free.get())) {
+                phase_model = std::string("isotropic");
+            }
         }
         // One X or Y is one parameter: its copies in two or more phases fit as one shared group, named after the
         // first enabled phase's copy, as an older file's are (io.cpp, group_legacy_isotropic).
