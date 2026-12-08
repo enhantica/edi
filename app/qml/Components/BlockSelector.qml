@@ -169,8 +169,8 @@ Row {
                     "fixed": row.chipWidth(chip)
                 });
             }
-            // Short of room, both selectors drop in one order (the owner, 2026-12-07): the tail (an experiment's chip, a
-            // dataset's values, then its file), then the Fit mark, then the icon; the number and the name stay. Each goes
+            // Short of room (the owner, 2026-12-07): an experiment drops its chip, then its Fit mark; a dataset its values,
+            // then its Fit mark, then its file; then both their icon; the number and the name stay. Each goes
             // only while the line is still short, the name counted at most six em, so a long name is cut before the
             // icon goes.
             if (!inList) {
@@ -187,12 +187,12 @@ Row {
                     "tail": piece => piece.chip !== undefined || (piece.part ?? 0) > 0,
                     "icon": piece => piece.icon !== undefined && piece.slot !== true
                 };
-                for (const kind of ["tail", "slot", "icon"]) {
-                    // A dataset's values go one at a time, the last kept longest, before the rest of its tail.
-                    for (let values = line.filter(piece => piece.part >= 2); kind === "tail" && values.length > 0 && lineWidth(capped()) > room; values = line.filter(piece => piece.part >= 2))
+                for (const kind of chip ? ["tail", "slot", "icon"] : ["values", "slot", "tail", "icon"]) {
+                    // A dataset's values go one at a time, the last kept longest.
+                    for (let values = line.filter(piece => piece.part >= 2); kind === "values" && values.length > 0 && lineWidth(capped()) > room; values = line.filter(piece => piece.part >= 2))
                         line.splice(line.indexOf(values[Math.max(0, values.length - 2)]), 1);
-                    if (lineWidth(capped()) <= room)
-                        break;
+                    if (kind === "values" || lineWidth(capped()) <= room)
+                        continue;
                     for (let n = line.length - 1; n >= 0; --n) {
                         if (matches[kind](line[n]))
                             line.splice(n, 1);
