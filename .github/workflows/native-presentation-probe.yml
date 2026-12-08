@@ -101,5 +101,5 @@ jobs:
               }
           }
           CPP
-          pixi run --skip-deps bash -c '"$CXX" -std=c++20 -O1 -Icore/include -Isdk/include "$RUNNER_TEMP/wish.cpp" build/ci/core/libedi_core.a sdk/lib/libcrysta_core.a -fopenmp -pthread -o "$RUNNER_TEMP/wish"'
+          pixi run --skip-deps bash -c '"$CXX" -std=c++20 -O1 -Icore/include -Isdk/include -I"$CONDA_PREFIX/include/eigen3" "$RUNNER_TEMP/wish.cpp" build/ci/core/libedi_core.a sdk/lib/libcrysta_core.a -fopenmp -pthread -o "$RUNNER_TEMP/wish"'
           pixi run --skip-deps "$RUNNER_TEMP/wish" docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project
