@@ -28,20 +28,18 @@ def test_excluded_regions_are_in_the_basic_category_tier():
     )
 
 
-def test_cwl_width_row_combines_uvw_xy_and_keeps_tof_lorentzian_separate():
-    # Previously U V W and X Y occupied separate rows; TCH now shares one width row.
-    # TOF Lorentzian gamma, size and strain still use their separate family row.
+def test_cwl_width_row_combines_uvw_xyz_and_keeps_mixing_and_tof_separate():
     text = source('src/experiment_view_model.cpp')
     match = re.search(r'int peak_family\([^)]*\)\s*\{(.*?)\n\}', text, re.DOTALL)
     assert match, 'the profile row classifier must remain inspectable by the static layout gate'
     body = match.group(1)
-    width = re.search(r'if\s*\(([^\n{};]+)\)\s*\{\s*return\s+1\s*;', body)
+    width = re.search(r'if\s*\(([^{};]+)\)\s*\{\s*return\s+1\s*;', body)
     assert width and 'starts("broad_gauss_")' in width.group(1), (
         'U, V and W must share the profile width row'
     )
-    for name in ('broad_lorentz_x', 'broad_lorentz_y'):
+    for name in ('broad_lorentz_x', 'broad_lorentz_y', 'broad_lorentz_z'):
         assert re.search(r'name\s*==\s*"' + name + '"', width.group(1)), (
-            'both TCH X and Y must join U V W in the profile width row'
+            'TCH X, Y and Z must join U, V and W in the profile width row'
         )
     assert 'starts("broad_lorentz_")' not in width.group(1), (
         'the shared CWL width row must not absorb all TOF Lorentzian fields'
@@ -49,14 +47,22 @@ def test_cwl_width_row_combines_uvw_xy_and_keeps_tof_lorentzian_separate():
     assert re.search(r'if\s*\([^{};]*"broad_lorentz_"[^{};]*\)\s*\{\s*return\s+2\s*;', body), (
         'TOF Lorentzian gamma, size and strain must retain their separate row'
     )
-    grid = source('qml/Components/ParameterGrid.qml')
-    columns = re.search(r'property int maxColumns:\s*(\d+)', grid)
-    assert columns and int(columns.group(1)) >= 5, (
-        'one profile width row must have room for all five U V W X Y fields'
+    assert 'mixing_' not in body and re.search(r'return\s+3\s*;\s*$', body), (
+        'The mixing parameters go to the last row, outside the width and decay families'
+    )
+    view = source('src/experiment_view_model.hpp')
+    assert re.search(r'peakOther\(\) const \{ return peak_families_\[3\]; \}', view), (
+        'The final profile row consumes the classifier family for mixing parameters'
     )
     peak = source('qml/Pages/Experiment/PeakGroup.qml')
-    assert 'peakGaussian' in peak and 'peakLorentzian' in peak, (
-        'the peak group must consume the shared width row and the TOF Lorentzian row'
+    assert re.search(r'gridColumns:\s*AppSizes\.fieldColumns\(6,\s*6,', peak), (
+        'The peak group gives the U V W X Y Z row space for six fields'
+    )
+    assert re.search(r'sharedColumns:[^\n]*group\.gridColumns', peak), (
+        'The width row uses the six-column group grid'
+    )
+    assert re.search(r'peakGaussian,.*peakLorentzian,.*peakAsymmetry,.*peakOther\]', peak), (
+        'The peak group orders the shared width row, the TOF Lorentzian row and the mixing row'
     )
 
 

@@ -9,8 +9,10 @@ import pytest
 from tests.fixtures.cwl_family import profiles
 from tests.fixtures.cwl_family.historical import current_tokens, original_tokens
 
+CW_PROFILES = (*profiles.TOKENS, 'cwl-pseudo-voigt-fcj')
 
-@pytest.mark.parametrize('token', profiles.TOKENS)
+
+@pytest.mark.parametrize('token', CW_PROFILES)
 def test_each_declared_profile_calculates_and_roundtrips(tmp_path, token):
     project = engine.Project.load(profiles.write_project(tmp_path / 'input', token))
     project.analysis.calculate()
@@ -31,12 +33,12 @@ def test_each_declared_profile_calculates_and_roundtrips(tmp_path, token):
     )
 
 
-def test_supported_cw_inventory_contains_exactly_the_six_profiles(tmp_path, capsys):
+def test_supported_cw_inventory_matches_the_declared_profiles(tmp_path, capsys):
     project = engine.Project.load(profiles.write_project(tmp_path, 'cwl-pseudo-voigt'))
     project.experiments[0].peak.show_supported()
     tokens = set(re.findall(r'cwl-[a-z-]+', capsys.readouterr().out))
-    assert tokens == set(profiles.TOKENS), (
-        'The selectable CW inventory must be exactly the declared six profiles'
+    assert tokens == set(CW_PROFILES), (
+        'The selectable CW inventory includes both free-mixing and TCH FCJ profiles'
     )
 
 

@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-08T05:02:21Z
+# measured_utc = 2026-12-08T13:18:38Z
 #
-# Recorded from: carried banked task and dev measurements during integration
-# Input measurement tables: 2026-12-08T03:18:06Z and 2026-12-08T04:14:57Z
+# Carried banked runtimes and measured the E04-T77 FCJ and observation gates on the r162 replay
+# Restored banked observations and App witness records from Edi dev 91d3ed43a
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -28,12 +28,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 277471
+# inventory_python = 277472
 # inventory_cpp = 22
 # inventory_measured = 198111
-# inventory_unmeasured = 79382
+# inventory_unmeasured = 79383
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 95563
+# inventory_pr_python = 95564
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -186725,6 +186725,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_cwl_admission.py::test_e
 UNMEASURED:failed-in-this-run	tests/integration/py/test_cwl_family.py::test_each_declared_profile_calculates_and_roundtrips[cwl-gaussian]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_cwl_family.py::test_each_declared_profile_calculates_and_roundtrips[cwl-lorentzian]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_cwl_family.py::test_each_declared_profile_calculates_and_roundtrips[cwl-pseudo-voigt-berar-baldinozzi]
+0.110	tests/integration/py/test_cwl_family.py::test_each_declared_profile_calculates_and_roundtrips[cwl-pseudo-voigt-fcj]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_cwl_family.py::test_each_declared_profile_calculates_and_roundtrips[cwl-pseudo-voigt]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_cwl_family.py::test_each_declared_profile_calculates_and_roundtrips[cwl-tch-pseudo-voigt-fcj]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_cwl_family.py::test_each_declared_profile_calculates_and_roundtrips[cwl-tch-pseudo-voigt]
@@ -186741,7 +186742,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_cwl_family.py::test_npr_
 UNMEASURED:failed-in-this-run	tests/integration/py/test_cwl_family.py::test_npr_shapes_match_absolute_normalized_closed_forms[cwl-pseudo-voigt-2.37]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_cwl_family.py::test_retired_tokens_are_named_unknown_profile_errors[retired-beba]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_cwl_family.py::test_retired_tokens_are_named_unknown_profile_errors[retired-fcj]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_cwl_family.py::test_supported_cw_inventory_contains_exactly_the_six_profiles
+0.010	tests/integration/py/test_cwl_family.py::test_supported_cw_inventory_matches_the_declared_profiles
 0.000	tests/integration/py/test_cwl_rename_bytes.py::test_c22_t26_dispatch_pin_adaptation_retains_native_identity_and_value_bound[bound]
 0.000	tests/integration/py/test_cwl_rename_bytes.py::test_c22_t26_dispatch_pin_adaptation_retains_native_identity_and_value_bound[bytes]
 0.000	tests/integration/py/test_cwl_rename_bytes.py::test_c22_t26_dispatch_pin_adaptation_retains_native_identity_and_value_bound[historical]
@@ -190930,36 +190931,36 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_maud_asymmetry.py::test_
 0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_cannot_clear_calibration[type-slot-explicit-lock]
 0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_cannot_clear_calibration[type-slot-file-locked]
 0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_cannot_clear_calibration[type-slot-file-unlocked]
-0.040	tests/integration/py/test_measured_experiment_protection.py::test_public_python_existing_experiment_refuses_replacement[add]
-0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_existing_experiment_refuses_replacement[add_from_cif_path]
-0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_existing_experiment_refuses_replacement[add_from_cif_str]
-0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_existing_experiment_refuses_replacement[add_from_data_path]
-0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_existing_experiment_refuses_replacement[add_from_edi_path]
-0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_existing_experiment_refuses_replacement[create]
-0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_existing_experiment_refuses_replacement[project.experiment-other-name]
-0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_existing_experiment_refuses_replacement[project.experiment]
+0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_existing_experiment_admission[add]
+0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_existing_experiment_admission[add_from_cif_path]
+0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_existing_experiment_admission[add_from_cif_str]
+0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_existing_experiment_admission[add_from_data_path]
+0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_existing_experiment_admission[add_from_edi_path]
+0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_existing_experiment_admission[create]
+0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_existing_experiment_admission[project.experiment-other-name]
+0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_existing_experiment_admission[project.experiment]
 0.020	tests/integration/py/test_measured_experiment_protection.py::test_public_python_experiment_edit_inventory[cw]
 0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_experiment_edit_inventory[tof]
 0.030	tests/integration/py/test_measured_experiment_protection.py::test_public_python_first_live_observations_roundtrip
 0.040	tests/integration/py/test_measured_experiment_protection.py::test_public_python_linked_observations_remain_authoritative[intensity_meas]
 0.040	tests/integration/py/test_measured_experiment_protection.py::test_public_python_linked_observations_remain_authoritative[intensity_meas_su]
 0.040	tests/integration/py/test_measured_experiment_protection.py::test_public_python_linked_observations_remain_authoritative[two_theta]
-0.020	tests/integration/py/test_measured_experiment_protection.py::test_public_python_measured_columns_are_atomic[change-axis-time_of_flight-PdTofData]
-0.030	tests/integration/py/test_measured_experiment_protection.py::test_public_python_measured_columns_are_atomic[change-axis-two_theta-PdCwlData]
-0.020	tests/integration/py/test_measured_experiment_protection.py::test_public_python_measured_columns_are_atomic[change-data-time_of_flight-PdTofData]
-0.020	tests/integration/py/test_measured_experiment_protection.py::test_public_python_measured_columns_are_atomic[change-data-two_theta-PdCwlData]
-0.020	tests/integration/py/test_measured_experiment_protection.py::test_public_python_measured_columns_are_atomic[change-intensity_meas-time_of_flight-PdTofData]
-0.020	tests/integration/py/test_measured_experiment_protection.py::test_public_python_measured_columns_are_atomic[change-intensity_meas-two_theta-PdCwlData]
-0.020	tests/integration/py/test_measured_experiment_protection.py::test_public_python_measured_columns_are_atomic[change-intensity_meas_su-time_of_flight-PdTofData]
-0.020	tests/integration/py/test_measured_experiment_protection.py::test_public_python_measured_columns_are_atomic[change-intensity_meas_su-two_theta-PdCwlData]
-0.020	tests/integration/py/test_measured_experiment_protection.py::test_public_python_measured_columns_are_atomic[clear-axis-time_of_flight-PdTofData]
-0.020	tests/integration/py/test_measured_experiment_protection.py::test_public_python_measured_columns_are_atomic[clear-axis-two_theta-PdCwlData]
-0.020	tests/integration/py/test_measured_experiment_protection.py::test_public_python_measured_columns_are_atomic[clear-data-time_of_flight-PdTofData]
-0.020	tests/integration/py/test_measured_experiment_protection.py::test_public_python_measured_columns_are_atomic[clear-data-two_theta-PdCwlData]
-0.020	tests/integration/py/test_measured_experiment_protection.py::test_public_python_measured_columns_are_atomic[clear-intensity_meas-time_of_flight-PdTofData]
-0.020	tests/integration/py/test_measured_experiment_protection.py::test_public_python_measured_columns_are_atomic[clear-intensity_meas-two_theta-PdCwlData]
-0.020	tests/integration/py/test_measured_experiment_protection.py::test_public_python_measured_columns_are_atomic[clear-intensity_meas_su-time_of_flight-PdTofData]
-0.020	tests/integration/py/test_measured_experiment_protection.py::test_public_python_measured_columns_are_atomic[clear-intensity_meas_su-two_theta-PdCwlData]
+0.030	tests/integration/py/test_measured_experiment_protection.py::test_public_python_measured_columns_are_atomic[change-axis-time_of_flight-PdTofData]
+0.250	tests/integration/py/test_measured_experiment_protection.py::test_public_python_measured_columns_are_atomic[change-axis-two_theta-PdCwlData]
+0.030	tests/integration/py/test_measured_experiment_protection.py::test_public_python_measured_columns_are_atomic[change-data-time_of_flight-PdTofData]
+0.030	tests/integration/py/test_measured_experiment_protection.py::test_public_python_measured_columns_are_atomic[change-data-two_theta-PdCwlData]
+0.030	tests/integration/py/test_measured_experiment_protection.py::test_public_python_measured_columns_are_atomic[change-intensity_meas-time_of_flight-PdTofData]
+0.030	tests/integration/py/test_measured_experiment_protection.py::test_public_python_measured_columns_are_atomic[change-intensity_meas-two_theta-PdCwlData]
+0.030	tests/integration/py/test_measured_experiment_protection.py::test_public_python_measured_columns_are_atomic[change-intensity_meas_su-time_of_flight-PdTofData]
+0.030	tests/integration/py/test_measured_experiment_protection.py::test_public_python_measured_columns_are_atomic[change-intensity_meas_su-two_theta-PdCwlData]
+0.030	tests/integration/py/test_measured_experiment_protection.py::test_public_python_measured_columns_are_atomic[clear-axis-time_of_flight-PdTofData]
+0.030	tests/integration/py/test_measured_experiment_protection.py::test_public_python_measured_columns_are_atomic[clear-axis-two_theta-PdCwlData]
+0.030	tests/integration/py/test_measured_experiment_protection.py::test_public_python_measured_columns_are_atomic[clear-data-time_of_flight-PdTofData]
+0.030	tests/integration/py/test_measured_experiment_protection.py::test_public_python_measured_columns_are_atomic[clear-data-two_theta-PdCwlData]
+0.030	tests/integration/py/test_measured_experiment_protection.py::test_public_python_measured_columns_are_atomic[clear-intensity_meas-time_of_flight-PdTofData]
+0.030	tests/integration/py/test_measured_experiment_protection.py::test_public_python_measured_columns_are_atomic[clear-intensity_meas-two_theta-PdCwlData]
+0.030	tests/integration/py/test_measured_experiment_protection.py::test_public_python_measured_columns_are_atomic[clear-intensity_meas_su-time_of_flight-PdTofData]
+0.030	tests/integration/py/test_measured_experiment_protection.py::test_public_python_measured_columns_are_atomic[clear-intensity_meas_su-two_theta-PdCwlData]
 0.000	tests/integration/py/test_metadata_transition_path_spelling.py::test_retained_seed_identity_and_byte_refusal_are_independent_of_host_paths[posix-cosio-d20-s1]
 0.000	tests/integration/py/test_metadata_transition_path_spelling.py::test_retained_seed_identity_and_byte_refusal_are_independent_of_host_paths[posix-cosio-d20-s4]
 0.000	tests/integration/py/test_metadata_transition_path_spelling.py::test_retained_seed_identity_and_byte_refusal_are_independent_of_host_paths[posix-cosio-d20-scan-3f]
@@ -195682,7 +195683,7 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_rendered_caption_capitalisat
 0.000	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[a_hover_all_chart_panes:powder]
 0.000	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[a_hover_all_chart_panes:single]
 0.000	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[b_first_load_recalculates_on_the_measured_grid]
-0.000	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[c_refused_reload_keeps_fit_quality_and_status]
+UNMEASURED:failed-in-this-run	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[c_replacement_retires_old_quality_and_status]
 UNMEASURED:failed-in-this-run	tests/system/app/test_shown_assistant_create_draft.py::test_shown_create_leaves_previous_project_draft_behind
 UNMEASURED:failed-in-this-run	tests/system/app/test_shown_press_hits.py::test_shown_press[context-cover]
 UNMEASURED:failed-in-this-run	tests/system/app/test_shown_press_hits.py::test_shown_press[context-decoration]
@@ -263499,7 +263500,7 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_experiment_create_and_
 0.120	tests/system/py/test_experiment_create_and_replace.py::test_measured_menu_requires_creation_and_an_unmeasured_row[empty]
 0.260	tests/system/py/test_experiment_create_and_replace.py::test_measured_menu_requires_creation_and_an_unmeasured_row[loaded]
 0.174	tests/system/py/test_experiment_create_and_replace.py::test_measured_menu_requires_creation_and_an_unmeasured_row[none]
-1.100	tests/system/py/test_experiment_create_and_replace.py::test_repeat_load_refusal_preserves_selected_experiment
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_experiment_create_and_replace.py::test_replace_preserves_parameters_matches_fresh_and_undoes
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_experiment_create_and_replace.py::test_retired_new_experiment_type_group_is_absent[none]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_experiment_create_and_replace.py::test_retired_new_experiment_type_group_is_absent[selected]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_experiment_create_and_replace.py::test_wrong_type_data_is_refused_without_changing_the_target[powder-target]
@@ -266849,8 +266850,6 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_pixi_launcher_selection.py::t
 0.470	tests/system/py/test_plain_data_app.py::test_desktop_browser_picker_and_editability_bindings_share_load_path
 0.370	tests/system/py/test_plain_data_app.py::test_filename_and_user_name[default-name]
 0.170	tests/system/py/test_plain_data_app.py::test_filename_and_user_name[user-name]
-0.700	tests/system/py/test_plain_data_app.py::test_first_load_refuses_repeat_and_undo_restores_the_grid[cwl]
-0.660	tests/system/py/test_plain_data_app.py::test_first_load_refuses_repeat_and_undo_restores_the_grid[tof]
 0.000	tests/system/py/test_plain_data_app.py::test_lifecycle_observer_consumes_configuration_metadata_and_actual_edits[after-excluded]
 0.000	tests/system/py/test_plain_data_app.py::test_lifecycle_observer_consumes_configuration_metadata_and_actual_edits[after-fittingMode]
 0.000	tests/system/py/test_plain_data_app.py::test_lifecycle_observer_consumes_configuration_metadata_and_actual_edits[firstData-x]
@@ -266859,15 +266858,15 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_pixi_launcher_selection.py::t
 0.000	tests/system/py/test_plain_data_app.py::test_lifecycle_observer_consumes_configuration_metadata_and_actual_edits[reopenedRangeRefused-action]
 0.000	tests/system/py/test_plain_data_app.py::test_lifecycle_observer_consumes_configuration_metadata_and_actual_edits[reopenedTypeRefused-action]
 0.000	tests/system/py/test_plain_data_app.py::test_lifecycle_observer_consumes_configuration_metadata_and_actual_edits[secondData-canLoadData]
-0.000	tests/system/py/test_plain_data_app.py::test_lifecycle_observer_consumes_configuration_metadata_and_actual_edits[secondData-file]
 0.000	tests/system/py/test_plain_data_app.py::test_lifecycle_observer_consumes_configuration_metadata_and_actual_edits[secondData-instrument]
-0.000	tests/system/py/test_plain_data_app.py::test_lifecycle_observer_consumes_configuration_metadata_and_actual_edits[secondData-name]
-0.000	tests/system/py/test_plain_data_app.py::test_lifecycle_observer_consumes_configuration_metadata_and_actual_edits[secondData-peak]
 0.000	tests/system/py/test_plain_data_app.py::test_lifecycle_observer_consumes_configuration_metadata_and_actual_edits[secondData-range]
-0.000	tests/system/py/test_plain_data_app.py::test_lifecycle_observer_consumes_configuration_metadata_and_actual_edits[secondData-simulation]
 0.000	tests/system/py/test_plain_data_app.py::test_lifecycle_observer_consumes_configuration_metadata_and_actual_edits[undoFirst-background]
 0.000	tests/system/py/test_plain_data_app.py::test_lifecycle_observer_consumes_configuration_metadata_and_actual_edits[undoFirst-file]
 0.000	tests/system/py/test_plain_data_app.py::test_lifecycle_observer_consumes_configuration_metadata_and_actual_edits[undoRangeEditable-action]
+0.000	tests/system/py/test_plain_data_app.py::test_lifecycle_observer_consumes_configuration_metadata_and_actual_edits[undoSecond-file]
+0.000	tests/system/py/test_plain_data_app.py::test_lifecycle_observer_consumes_configuration_metadata_and_actual_edits[undoSecond-name]
+0.000	tests/system/py/test_plain_data_app.py::test_lifecycle_observer_consumes_configuration_metadata_and_actual_edits[undoSecond-peak]
+0.000	tests/system/py/test_plain_data_app.py::test_lifecycle_observer_consumes_configuration_metadata_and_actual_edits[undoSecond-simulation]
 0.000	tests/system/py/test_plain_data_app.py::test_lifecycle_observer_consumes_configuration_metadata_and_actual_edits[undoTypeEditable-action]
 0.090	tests/system/py/test_plain_data_app.py::test_link_all_unlinked_new_structure_and_atomic_remove_undo
 0.160	tests/system/py/test_plain_data_app.py::test_literal_datablock_rename_undo_restores_references_template_and_saved_state[plain-experiment]
@@ -266876,6 +266875,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_pixi_launcher_selection.py::t
 0.170	tests/system/py/test_plain_data_app.py::test_literal_datablock_rename_undo_restores_references_template_and_saved_state[refusal-structure]
 0.200	tests/system/py/test_plain_data_app.py::test_literal_datablock_rename_undo_restores_references_template_and_saved_state[scan-experiment]
 0.150	tests/system/py/test_plain_data_app.py::test_literal_datablock_rename_undo_restores_references_template_and_saved_state[scan-structure]
+0.209	tests/system/py/test_plain_data_app.py::test_load_lock_replace_and_single_step_undo[cwl]
+0.110	tests/system/py/test_plain_data_app.py::test_load_lock_replace_and_single_step_undo[tof]
 0.000	tests/system/py/test_plain_data_app.py::test_message_counts_reject_invalid_numbers_in_every_field[fractional-derived-number-first]
 0.000	tests/system/py/test_plain_data_app.py::test_message_counts_reject_invalid_numbers_in_every_field[fractional-duplicates-category-first]
 0.000	tests/system/py/test_plain_data_app.py::test_message_counts_reject_invalid_numbers_in_every_field[fractional-duplicates-number-first]
@@ -266944,8 +266945,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_pixi_launcher_selection.py::t
 0.000	tests/system/py/test_plain_data_app.py::test_packet_escape_controls_reject_bad_observations
 0.180	tests/system/py/test_plain_data_app.py::test_packet_escapes_reach_the_native_actions[links-link-new]
 0.220	tests/system/py/test_plain_data_app.py::test_packet_escapes_reach_the_native_actions[load-source-reopen]
-0.610	tests/system/py/test_plain_data_app.py::test_saved_data_is_self_contained_and_imported_data_refuses_repeat[cwl]
-0.640	tests/system/py/test_plain_data_app.py::test_saved_data_is_self_contained_and_imported_data_refuses_repeat[tof]
+0.100	tests/system/py/test_plain_data_app.py::test_saved_data_is_self_contained_and_imported_data_can_be_replaced[cwl]
+0.110	tests/system/py/test_plain_data_app.py::test_saved_data_is_self_contained_and_imported_data_can_be_replaced[tof]
 UNMEASURED:failed-in-this-run	tests/system/py/test_plain_data_app.py::test_scan_keeps_all_live_matrices_but_persists_only_template_with_reload_explanation[independent]
 UNMEASURED:failed-in-this-run	tests/system/py/test_plain_data_app.py::test_scan_keeps_all_live_matrices_but_persists_only_template_with_reload_explanation[sequential]
 0.140	tests/system/py/test_plain_data_app.py::test_single_fit_in_scan_shows_saves_and_undoes_its_own_matrix[after-scan-independent]
@@ -275482,7 +275483,7 @@ UNMEASURED:failed-in-this-run	tests/unit/py/test_catalogue_agreement_factors.py:
 0.000	tests/unit/py/test_constraint_app_structure.py::test_analysis_groups_read_core_rows_without_preview_data[alias-AliasesGroup-aliases]
 0.000	tests/unit/py/test_constraint_app_structure.py::test_analysis_groups_read_core_rows_without_preview_data[constraint-ConstraintsGroup-constraints]
 0.000	tests/unit/py/test_constraint_app_structure.py::test_analysis_text_uses_the_saved_core_block_and_invalidates_after_edits
-0.000	tests/unit/py/test_constraint_app_structure.py::test_cwl_width_row_combines_uvw_xy_and_keeps_tof_lorentzian_separate
+0.020	tests/unit/py/test_constraint_app_structure.py::test_cwl_width_row_combines_uvw_xyz_and_keeps_mixing_and_tof_separate
 0.000	tests/unit/py/test_constraint_app_structure.py::test_excluded_regions_are_in_the_basic_category_tier
 0.000	tests/unit/py/test_constraint_app_structure.py::test_linked_structures_are_explicitly_moved_to_the_end_of_presentation_order
 0.000	tests/unit/py/test_constraint_app_structure.py::test_load_warnings_reach_the_app_message_model

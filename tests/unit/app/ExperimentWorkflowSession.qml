@@ -108,12 +108,13 @@ PopupContractSession {
         verify(!Render.descendants(pageItem()).some(item => typeof item.text === "string" && item.text === "New experiment type" && Ui.exposed(item)),
                "The retired New experiment type heading is absent from the actual page");
     }
-    function prepareMeasuredTarget() {
+    function check_replace_model() {
         resetProject(false);
         const project = Session.project;
         verify(project.loadStructure(fixture({file:"easydiffraction/structures/lbco.cif"})), "Replacement inputs use the retained independent LBCO structure");
         verify(project.createExperiment(), "The fresh reference is explicitly created with the same default type");
         admitFirstObservations(project, workflowFile("replacement.xye"));
+        const reference = measured(project.currentExperiment);
         verify(project.loadExperiments([fixture({file:"easydiffraction/experiments/lbco_hrpt.edi"})]), "The selected target starts with the retained full experiment and its parameters");
         const held = project.currentExperiment;
         held.name = "held-experiment";
@@ -126,26 +127,28 @@ PopupContractSession {
         compare(wavelength.value, 1.79, "The retained target uses a non-default wavelength before replacement");
         compare(broadening.value, 0.231, "The retained target uses a non-default profile parameter before replacement");
         verify(project.currentExperimentIndex > 0, "Replacement exercises a selected experiment after another row");
-        return {index:project.currentExperimentIndex, count:project.experiments.count,
-                parameters:parameters(held)};
-    }
-    function check_repeat_load_refused() {
-        const before = prepareMeasuredTarget();
-        const project = Session.project;
-        const held = project.currentExperiment;
-        const observations = measured(held);
-        const input = held.text.inputText;
-        const undo = project.canUndo;
-        verify(!project.loadDataInto(held, workflowFile("replacement.xye")),
-               "An ordinary measured experiment refuses a second load");
-        verify(/create a new experiment/i.test(project.lastError),
-               "The repeat load explains that new measurements need a new experiment");
-        compare(project.experiments.count, before.count, "The refusal leaves both rows intact");
-        compare(project.currentExperimentIndex, before.index, "The refusal keeps the selected row");
-        compare(parameters(held), before.parameters, "The refusal preserves the calibrated input");
-        compare(measured(held), observations, "The refusal leaves all measured points intact");
-        compare(held.text.inputText, input, "The refusal preserves the saved experiment body");
-        compare(project.canUndo, undo, "The refusal creates no Undo entry");
+        const before = {index:project.currentExperimentIndex, count:project.experiments.count,
+                        old:measured(held), type:typeOf(held), parameters:parameters(held),
+                        input:held.text.inputText};
+        MeasuredLoad.run(this, app, project, () =>
+            verify(project.loadDataInto(held, workflowFile("replacement.xye")),
+                   "The selected measured row accepts replacement data"),
+            {uncheck: ["excludedRegions", "background", "scale"]});
+        tryVerify(() => !project.calculating && Probe.datasetReady(project), 5000,
+                  "The selected row publishes its replacement data and projection");
+        const current = project.currentExperiment;
+        compare(project.experiments.count, before.count, "Replacement adds no experiment");
+        compare(project.currentExperimentIndex, before.index, "Replacement keeps the selected row");
+        compare(current.name, "held-experiment", "Replacement retains the experiment name");
+        compare(typeOf(current), before.type, "Replacement retains all type axes");
+        compare(parameters(current), before.parameters, "Replacement keeps the numerical inputs");
+        compare(measured(current), reference, "Replacement matches the independent first load");
+        project.undo();
+        compare(project.experiments.count, before.count, "Undo retains both experiments");
+        compare(typeOf(project.currentExperiment), before.type, "Undo restores the type");
+        compare(parameters(project.currentExperiment), before.parameters, "Undo restores the numerical inputs");
+        compare(measured(project.currentExperiment), before.old, "One Undo restores all previous observations");
+        compare(project.currentExperiment.text.inputText, before.input, "Undo restores the saved experiment body");
     }
     function check_wrong_type_data() { return ["powder-target", "single-crystal-target"].map(tag => ({tag:tag})); }
     function check_wrong_type(data) {

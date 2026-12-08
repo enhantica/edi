@@ -252,7 +252,15 @@ var frozen = {
     "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/experiments/wish_3_8.edi": "4e46f658807902cc92f6066dff3314514fafc9726eb407f4bdc31498f3fe7e70",
     "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/experiments/wish_4_7.edi": "8099d10997a4da7da305f2ade7bb54eda9c7a8e8d962bc22ede64cede5cd4f45",
     "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/experiments/wish_5_6.edi": "e3d28bd7dedc5d6d99291aad36e0ec053705a46bf54f1a2053dd79eeaa6a494c",
-    "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/analysis/analysis.edi": "5d2c1e889caecdc19b729a950b41412d66f1f5853ba36c5d84aa004e78c5cb53"
+    "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/analysis/analysis.edi": "5d2c1e889caecdc19b729a950b41412d66f1f5853ba36c5d84aa004e78c5cb53",
+    "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project/structures/annealed.edi": "c64f5178ce0aa9c97aba60828805af53cf0b9df267d9c1588d0379f6d310880a",
+    "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project/structures/broadened.edi": "75bd37e43bc9b7128ee564feb53a56aa9ea5e46770700f55d8a52523a704ec7c",
+    "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project/experiments/sample.edi": "90f9b715d33fd7acdd18de104f54bfeb790e05c0cb62c6a16b99ef5c9374d088",
+    "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project/experiments/standard.edi": "796919e8bb0a801a486f83373f5d691ecb02639fc052ad2ccf6f77da9eb17634",
+    "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project/analysis/analysis.edi": "cdea477be41ba6b5e4ebf49dd7ef0f17601d2abd7290c0f070ed0b5bbb73f8f4",
+    "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project/structures/broadened.edi": "a44addf0bfa1efab8ac816288db55102dde8349c03a833c0dd27635517a58132",
+    "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project/experiments/sample.edi": "3aeb97a9048ea2d3bad6b03aaf6de9f4c77d89b017265f9e5583b2f3aa7ce589",
+    "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project/analysis/analysis.edi": "9a95bbed9e75c1a9984f6b36631d74ae300c348bcaf418b9e1e5c806f68877e9"
   },
   "cases": [
     {
@@ -10402,6 +10410,316 @@ var frozen = {
     {
       "tag": "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project:engines",
       "path": "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project",
+      "page": "analysis",
+      "tier": "extras",
+      "group": "engines",
+      "selection": null,
+      "fields": [
+        [
+          "statusBar.calculator",
+          "crysta",
+          "label"
+        ],
+        [
+          "statusBar.minimizer",
+          "crysta",
+          "label"
+        ]
+      ]
+    },
+    {
+      "tag": "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project:space_group:annealed",
+      "path": "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project",
+      "page": "structure",
+      "tier": "basic",
+      "group": "space_group",
+      "selection": "annealed",
+      "fields": [
+        [
+          "spaceGroup.crystalSystem",
+          "cubic",
+          "readonly"
+        ],
+        [
+          "spaceGroup.itNumber",
+          "225",
+          "text"
+        ],
+        [
+          "spaceGroup.nameHM",
+          "F m -3 m",
+          "text"
+        ],
+        [
+          "spaceGroup.coordSystemCode",
+          "1",
+          "text"
+        ]
+      ]
+    },
+    {
+      "tag": "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project:space_group:broadened",
+      "path": "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project",
+      "page": "structure",
+      "tier": "basic",
+      "group": "space_group",
+      "selection": "broadened",
+      "fields": [
+        [
+          "spaceGroup.crystalSystem",
+          "cubic",
+          "readonly"
+        ],
+        [
+          "spaceGroup.itNumber",
+          "225",
+          "text"
+        ],
+        [
+          "spaceGroup.nameHM",
+          "F m -3 m",
+          "text"
+        ],
+        [
+          "spaceGroup.coordSystemCode",
+          "1",
+          "text"
+        ]
+      ]
+    },
+    {
+      "tag": "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project:experiment_type:sample",
+      "path": "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project",
+      "page": "experiment",
+      "tier": "basic",
+      "group": "experiment_type",
+      "selection": "sample",
+      "fields": [
+        [
+          "experimentType.sampleForm",
+          "powder",
+          "disabled"
+        ],
+        [
+          "experimentType.beamMode",
+          "constant wavelength",
+          "disabled"
+        ],
+        [
+          "experimentType.radiationProbe",
+          "xray",
+          "disabled"
+        ],
+        [
+          "experimentType.scatteringType",
+          "bragg",
+          "disabled"
+        ]
+      ]
+    },
+    {
+      "tag": "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project:data:sample",
+      "path": "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project",
+      "page": "experiment",
+      "tier": "extras",
+      "group": "data",
+      "selection": "sample",
+      "fields": [
+        [
+          "range.minimum",
+          20.0,
+          "number"
+        ],
+        [
+          "range.maximum",
+          150.0,
+          "number"
+        ],
+        [
+          "range.step",
+          0.01,
+          "number"
+        ],
+        [
+          "range.points",
+          13001,
+          "number"
+        ]
+      ]
+    },
+    {
+      "tag": "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project:experiment_type:standard",
+      "path": "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project",
+      "page": "experiment",
+      "tier": "basic",
+      "group": "experiment_type",
+      "selection": "standard",
+      "fields": [
+        [
+          "experimentType.sampleForm",
+          "powder",
+          "disabled"
+        ],
+        [
+          "experimentType.beamMode",
+          "constant wavelength",
+          "disabled"
+        ],
+        [
+          "experimentType.radiationProbe",
+          "xray",
+          "disabled"
+        ],
+        [
+          "experimentType.scatteringType",
+          "bragg",
+          "disabled"
+        ]
+      ]
+    },
+    {
+      "tag": "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project:data:standard",
+      "path": "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project",
+      "page": "experiment",
+      "tier": "extras",
+      "group": "data",
+      "selection": "standard",
+      "fields": [
+        [
+          "range.minimum",
+          20.0,
+          "number"
+        ],
+        [
+          "range.maximum",
+          150.0,
+          "number"
+        ],
+        [
+          "range.step",
+          0.01,
+          "number"
+        ],
+        [
+          "range.points",
+          13001,
+          "number"
+        ]
+      ]
+    },
+    {
+      "tag": "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project:engines",
+      "path": "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project",
+      "page": "analysis",
+      "tier": "extras",
+      "group": "engines",
+      "selection": null,
+      "fields": [
+        [
+          "statusBar.calculator",
+          "crysta",
+          "label"
+        ],
+        [
+          "statusBar.minimizer",
+          "crysta",
+          "label"
+        ]
+      ]
+    },
+    {
+      "tag": "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project:space_group:broadened",
+      "path": "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project",
+      "page": "structure",
+      "tier": "basic",
+      "group": "space_group",
+      "selection": "broadened",
+      "fields": [
+        [
+          "spaceGroup.crystalSystem",
+          "cubic",
+          "readonly"
+        ],
+        [
+          "spaceGroup.itNumber",
+          "225",
+          "text"
+        ],
+        [
+          "spaceGroup.nameHM",
+          "F m -3 m",
+          "text"
+        ],
+        [
+          "spaceGroup.coordSystemCode",
+          "1",
+          "text"
+        ]
+      ]
+    },
+    {
+      "tag": "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project:experiment_type:sample",
+      "path": "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project",
+      "page": "experiment",
+      "tier": "basic",
+      "group": "experiment_type",
+      "selection": "sample",
+      "fields": [
+        [
+          "experimentType.sampleForm",
+          "powder",
+          "disabled"
+        ],
+        [
+          "experimentType.beamMode",
+          "constant wavelength",
+          "disabled"
+        ],
+        [
+          "experimentType.radiationProbe",
+          "xray",
+          "disabled"
+        ],
+        [
+          "experimentType.scatteringType",
+          "bragg",
+          "disabled"
+        ]
+      ]
+    },
+    {
+      "tag": "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project:data:sample",
+      "path": "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project",
+      "page": "experiment",
+      "tier": "extras",
+      "group": "data",
+      "selection": "sample",
+      "fields": [
+        [
+          "range.minimum",
+          20.0,
+          "number"
+        ],
+        [
+          "range.maximum",
+          150.0,
+          "number"
+        ],
+        [
+          "range.step",
+          0.01,
+          "number"
+        ],
+        [
+          "range.points",
+          13001,
+          "number"
+        ]
+      ]
+    },
+    {
+      "tag": "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project:engines",
+      "path": "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project",
       "page": "analysis",
       "tier": "extras",
       "group": "engines",

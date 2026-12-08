@@ -175,13 +175,10 @@ QJsonObject linkedPayload(const QString& source, const QStringList& spec) {
     const auto initial = finalLinkedObservation(seed);
     project = session.project();
     bool replaced = true;
-    QString measurementRefusal;
     if (transition == "ordinary") {
         replaced = edi_app::wait_for_load_answered(
             *project, project->loadDataInto(project->currentExperiment(), QUrl::fromLocalFile(b)));
-        measurementRefusal = project->lastError();
-    }
-    else if (transition == "full-experiment") {
+    } else if (transition == "full-experiment") {
         const auto directory = temp.filePath("full-source");
         need(QDir().mkpath(directory),
              "The full experiment owns a source base distinct from the project");
@@ -297,7 +294,6 @@ QJsonObject linkedPayload(const QString& source, const QStringList& spec) {
     const auto published = publishedLinkedFolder(session, route, destination, temp);
     QJsonObject result{{"admitted", true},
                        {"replaced", replaced},
-                       {"measurementRefusal", measurementRefusal},
                        {"initial", initial},
                        {"sourceA", QFileInfo(a).canonicalFilePath()},
                        {"sourceB", QFileInfo(b).canonicalFilePath()},

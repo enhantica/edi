@@ -24,6 +24,7 @@ import gemmi
 import yaml
 
 from tests.fixtures.example_catalogue.current_selection import (
+    CERIA_ROUND_ROBIN,
     NIO_TYPE_IV,
     WISH_MODE_FIT,
     current_cases,
@@ -668,8 +669,9 @@ def generate(  # noqa: PLR0912, PLR0914, PLR0915 - one input capture retains old
         # Owner 2026-11-03: add 2.3 K and replace only the user-facing scan.
         catalogue_ids = [row['id'] for row in current_cases()]
         data['catalogue_ids'] = catalogue_ids
-    if WISH_MODE_FIT in new_ids:
-        catalogue_ids = [identity for identity in public_case_ids() if identity != NIO_TYPE_IV]
+    if {WISH_MODE_FIT, CERIA_ROUND_ROBIN}.intersection(new_ids):
+        frozen_ids = {row['id'] for row in data['projects']}
+        catalogue_ids = [identity for identity in public_case_ids() if identity in frozen_ids]
         data['catalogue_ids'] = catalogue_ids
     data['app_only_ids'] = app_only
     data['app_ids'] = [

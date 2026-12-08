@@ -16,7 +16,7 @@ CASES = [
     'a_hover_all_chart_panes:powder',
     'a_hover_all_chart_panes:single',
     'b_first_load_recalculates_on_the_measured_grid',
-    'c_refused_reload_keeps_fit_quality_and_status',
+    'c_replacement_retires_old_quality_and_status',
 ]
 
 

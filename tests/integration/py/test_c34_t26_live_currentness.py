@@ -10,8 +10,6 @@ import test_c13_t4_march as march
 
 from tests.fixtures.project_save.computed_columns import check as check_computed
 
-MEASUREMENT_REFUSAL = r'(?i)measured|observations|new experiment|already.*data'
-
 ROOT = Path(__file__).resolve().parents[3]
 CORPUS = Path(os.environ.get('EDI_CRYSTA_CORPUS_ROOT', ROOT / 'build/crysta-src/tests/fitting'))
 
@@ -28,19 +26,16 @@ def write_input(project, route):
         data = project.experiment.data
         values = list(getattr(data, name))
         values[0] += 0.25
-        with pytest.raises((ValueError, RuntimeError), match=MEASUREMENT_REFUSAL):
-            setattr(data, name, values)
+        setattr(data, name, values)
     elif route == 'structure-replacement':
         project.structure = edi.Project.load(CORPUS / 'si-sepd-s2/project').structure
     elif route == 'data-replacement':
         data = project.experiment.data
-        replacement = edi.PdTofData(
+        project.experiment.data = edi.PdTofData(
             time_of_flight=list(data.axis()),
             intensity_meas=list(data.intensity_meas),
             intensity_meas_su=list(data.intensity_meas_su),
         )
-        with pytest.raises((ValueError, RuntimeError), match=MEASUREMENT_REFUSAL):
-            project.experiment.data = replacement
     elif route == 'exclusions':
         project.experiment.excluded_regions = [(2000, 2100)]
     elif route == 'refused-cell':
@@ -167,10 +162,9 @@ def test_equal_write_stales_before_read_then_recalculates(tmp_path, route):
         name = 'intensity_meas' if route == 'measured' else 'intensity_meas_su'
         data = project.experiment.data
         before = np.asarray(data.intensity_calc).copy()
-        with pytest.raises((ValueError, RuntimeError), match=MEASUREMENT_REFUSAL):
-            setattr(data, name, list(getattr(data, name)))
+        setattr(data, name, list(getattr(data, name)))
     assert '_data.intensity_calc' in saved_text(project, tmp_path / route), (
-        'Save retains current results after an equal dependency edit or measured-write refusal'
+        'Save renews current results after an equal parameter or observation write'
     )
     check_computed(tmp_path / route / 'saved', edi)
     if route != 'parameter':
@@ -180,7 +174,7 @@ def test_equal_write_stales_before_read_then_recalculates(tmp_path, route):
             err_msg='An equal measured write preserves the current result',
         )
     assert np.asarray(project.experiment.data.intensity_calc).size, (
-        'An equal-write attempt leaves a usable non-UI calculated column'
+        'An equal write leaves a usable non-UI calculated column'
     )
 
 
@@ -205,19 +199,12 @@ def test_edited_category_reads_current_or_raises(tmp_path, route, category):
     assert np.asarray(column(project, category)).size, (
         ' freshness witness begins with a published computed unit'
     )
-    before = np.asarray(column(project, category)).copy()
     write_input(project, route)
     if route == 'refused-cell':
         with pytest.raises((ValueError, RuntimeError), match=r'(?i)cell|calculat|invalid'):
             _ = column(project, category)
         return
     observed = np.asarray(column(project, category))
-    if route in {'measured', 'measured-su', 'data-replacement'}:
-        np.testing.assert_array_equal(
-            observed,
-            before,
-            err_msg='A refused observation write leaves its computed column current',
-        )
     assert observed.size, (
         ' an edited non-UI read computes current rows on this partly included grid'
     )

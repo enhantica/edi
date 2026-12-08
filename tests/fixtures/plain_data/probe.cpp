@@ -848,9 +848,8 @@ bool load(edi_app::ProjectViewModel& view, int index, const QString& file) {
     if (!QMetaObject::invokeMethod(&view, "loadData", Q_RETURN_ARG(bool, result),
                                    Q_ARG(int, index), Q_ARG(QUrl, QUrl::fromLocalFile(file))))
         return false;
-    return edi_app::wait_for_load_answered(view, result, false);
+    return edi_app::wait_for_load_answered(view, result);
 }
-
 QJsonArray messages(edi_app::Session& session) {
     QJsonArray result;
     auto* model = session.loadWarnings();
@@ -1115,7 +1114,6 @@ int main(int argc, char** argv) {
                 result["ediImported"] = state(opened);
                 result["ediLoadSucceeded"] =
                     load(opened, 0, fixture + "/" + beam + "/three_columns/pattern.xye");
-                result["ediLoadMessage"] = opened.lastError();
                 result["afterEdiLoadAttempt"] = state(opened);
                 edi_app::Session live(nullptr);
                 live.createProject("Live", "");
@@ -1130,7 +1128,8 @@ int main(int argc, char** argv) {
                     replacement.toStdString());
                 result["secondLoad"] = load(v, 0, replacement);
                 result["secondData"] = state(v);
-                result["secondLoadMessage"] = v.lastError();
+                v.undo();
+                result["undoSecond"] = state(v);
                 v.undo();
                 result["undoFirst"] = state(v);
                 result["undoTypeEditable"] = v.setExperimentType(

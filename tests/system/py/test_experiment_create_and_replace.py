@@ -1,4 +1,4 @@
-"""Explicit experiment creation and first-load admission preserve scientific inputs."""
+"""Explicit experiment creation and ordinary replacement preserve scientific inputs."""
 
 import pytest
 
@@ -31,8 +31,8 @@ def test_retired_new_experiment_type_group_is_absent(experiment_host, state):
     experiment_host.check('no_new_type_group', state)
 
 
-def test_repeat_load_refusal_preserves_selected_experiment(experiment_host):
-    experiment_host.check('repeat_load_refused')
+def test_replace_preserves_parameters_matches_fresh_and_undoes(experiment_host):
+    experiment_host.check('replace_model')
 
 
 @pytest.mark.parametrize('target', ['powder-target', 'single-crystal-target'])

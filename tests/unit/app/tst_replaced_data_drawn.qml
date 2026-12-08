@@ -215,22 +215,30 @@ TestCase {
         verify(!e.pattern.stale && e.pattern.calculationError === "", "The new pattern is current and reports no calculation failure");
         verify(FitOracle.freshCalculated(Session.project), "The displayed calculation after first load equals a fresh calculation of the new data state");
     }
-    function test_c_refused_reload_keeps_fit_quality_and_status() {
+    function test_c_replacement_retires_old_quality_and_status() {
         open("powder");
         fit();
         const project = Session.project;
         const old = project.currentExperiment;
-        const observations = Array.from(old.measCalcPoints().meas);
-        const outcome = old.fitOutcome;
-        const quality = project.fit.goodnessOfFit;
-        verify(outcome !== "" && quality !== "", "The prior fit establishes an outcome and quality");
-        verify(!project.loadDataInto(old, Probe.referenceUrl("replacement.xye")),
-               "The fitted experiment refuses a different measured file");
-        verify(/new experiment/i.test(project.lastError), "The refusal names the new-row requirement");
-        compare(project.currentExperiment, old, "The refusal retains the actual fitted row");
-        compare(Array.from(old.measCalcPoints().meas), observations,
-                "The refusal leaves all fitted observations unchanged");
-        compare(old.fitOutcome, outcome, "The fitted outcome remains current after refusal");
-        compare(project.fit.goodnessOfFit, quality, "The fitted quality remains current after refusal");
+        verify(old.fitOutcome !== "" && project.fit.goodnessOfFit !== "",
+               "The prior fit establishes an outcome and quality");
+        MeasuredLoad.run(this, app, project, () =>
+            verify(project.loadDataInto(old, Probe.referenceUrl("replacement.xye")),
+                   "The ordinary loader replaces the fitted row's measurements"));
+        tryVerify(() => !project.calculating && Probe.datasetReady(project), 15000,
+                  "Replacement publishes the new measured grid before the chart checks");
+        const current = project.currentExperiment;
+        compare(Array.from(current.measCalcPoints().meas), [23, 29, 19, 31, 17, 37],
+                "The fitted row now holds the independently authored replacement observations");
+        compare(current.fitOutcome, "", "A fit to old observations supplies no outcome for new data");
+        for (const page of ["experiment", "analysis", "structure"])
+            compare(chartPage(page).reliability, "", "Replacement cannot display the old reliability");
+        const status = findChild(app, "statusBar.fit");
+        verify(status !== null, "The stale-quality check reaches the actual status bar");
+        const chi = Render.descendants(status).filter(item => item.keyText === "χ²" && typeof item.valueText === "string" && Ui.exposed(item));
+        verify(chi.every(item => item.valueText === ""), "The status bar clears the old chi-square");
+        const outcome = findChild(app, "statusBar.fit.outcome");
+        verify(!Ui.exposed(outcome) || outcome.valueText === "" || outcome.valueText === "Outdated",
+               "The status bar retires the old fit outcome");
     }
 }

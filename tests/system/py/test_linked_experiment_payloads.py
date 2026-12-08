@@ -121,12 +121,7 @@ def test_linked_sources_survive_every_replacement_and_save(
     assert initial['rows'] == expected_rows(form), (
         'The seed source identity is established with independently authored measurements'
     )
-    if transition == 'ordinary':
-        assert not row['replaced'] and 'new experiment' in row['measurementRefusal'].lower(), (
-            'An ordinary measured row refuses replacement and names the new-row requirement'
-        )
-    else:
-        assert row['replaced'], 'Supported first-load and scan routes admit their input'
+    assert row['replaced'], 'Each supported first-load or replacement route admits its input'
     assert row['sourcesUnchanged'], (
         'Importing and saving never change either original external input folder'
     )
@@ -134,7 +129,7 @@ def test_linked_sources_survive_every_replacement_and_save(
         'Each original save route reaches actual native publication or browser write payload'
     )
     saved = one_experiment(row['saved'])
-    changed = transition not in {'unchanged', 'relocate', 'ordinary'}
+    changed = transition not in {'unchanged', 'relocate'}
     assert saved['rows'] == expected_rows(form, successor=changed), (
         'Reopening the final saved model retains the independently different '
         'replacement measurements'
@@ -146,7 +141,7 @@ def test_linked_sources_survive_every_replacement_and_save(
         assert row['saved']['physicalScan'], (
             'A saved scan retains its admitted dataset-folder identity'
         )
-    elif mode == 'linked' and transition != 'batch-copy':
+    elif mode == 'linked' and transition not in {'ordinary', 'batch-copy'}:
         check_link(saved, row['sourceB'] if changed else row['sourceA'])
     else:
         assert not saved['declared'], (

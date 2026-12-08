@@ -1027,8 +1027,9 @@ def test_data_free_experiment_type_has_a_write_boundary(axis):
 const row={experimentIndex:3,project:{setExperimentType:(...args)=>calls.push(args)}};
 function canChoose(options, token) AVAILABILITY
 row.canChoose=canChoose;
-const empty={canLoadData:true,instrumentLock:'unlocked',instrumentFile:'',resolutionTable:false};
-const measured=Object.assign({},empty,{canLoadData:false});
+const empty={calculationOnly:true,canLoadData:true,instrumentLock:'unlocked',
+             instrumentFile:'',resolutionTable:false};
+const measured=Object.assign({},empty,{calculationOnly:false});
 const states=[
     [empty, [true], 1],
     [empty, [true, false], 1],

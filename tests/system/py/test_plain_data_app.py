@@ -135,6 +135,7 @@ def require_lifecycle(record, beam):
         'beforeLive',
         'firstData',
         'secondData',
+        'undoSecond',
         'undoFirst',
     ]:
         expected_configuration = configuration(original)
@@ -161,7 +162,8 @@ def require_lifecycle(record, beam):
     for step, case in [
         ('after', 'two_columns'),
         ('firstData', 'two_columns'),
-        ('secondData', 'two_columns'),
+        ('secondData', 'three_columns'),
+        ('undoSecond', 'two_columns'),
         ('reopened', 'two_columns'),
     ]:
         expected_rows = CASES[beam + '/' + case]['rows']
@@ -180,8 +182,8 @@ def require_lifecycle(record, beam):
             'Load data lifecycle: each measured state retains its beam mode and measured lock: '
             + step
         )
-        assert not measured['canLoadData'], (
-            'Load data lifecycle: a measured state disables another load: ' + step
+        assert measured['canLoadData'], (
+            'Load data lifecycle: every non-scan measured state admits another load: ' + step
         )
     after = record['after']['experiments'][0]
     assert record['loaded'] and rows(record['after']) == expected, (
@@ -189,10 +191,10 @@ def require_lifecycle(record, beam):
     )
     assert (
         not after['simulation']
-        and not after['canLoadData']
+        and after['canLoadData']
         and record['typeRefused']
         and (record['rangeRefused'])
-    ), 'Load data: the measured object refuses type/range writes and a second measurement load'
+    ), 'Load data: the measured object refuses type/range writes and still admits replacement'
     assert content(record['afterTypeAttempt']) == content(record['after']) and (
         content(record['afterRangeAttempt']) == content(record['after'])
     ), (
@@ -216,18 +218,20 @@ def require_lifecycle(record, beam):
         'Save plain data write boundary: reopened measured objects '
         'refuse actual type and range edits'
     )
-    assert record['firstLoad'] and not record['secondLoad'], (
-        'Load data: the first try succeeds and the repeat is refused'
-    )
-    assert 'new experiment' in record['secondLoadMessage'].lower(), (
-        'Load data: the refusal explains that new measurements need a new experiment'
-    )
-    assert content(record['secondData']) == content(record['firstData']), (
-        'Load data: the refusal preserves measurements, file, name and complete configuration'
-    )
+    assert (
+        record['firstLoad']
+        and record['secondLoad']
+        and (rows(record['secondData']) == CASES[beam + '/three_columns']['rows'])
+    ), 'Load data: each replacement receives its complete independently constructed data'
     first = record['firstData']['experiments'][0]
-    assert first['file'] == after['file'] and first['name'] == after['name'], (
-        'Load data naming: both first-load routes preserve the expected file and name'
+    second = record['secondData']['experiments'][0]
+    assert (
+        first['file'] == after['file']
+        and first['name'] == after['name']
+        and (second['file'] == 'replacement.xye' and second['name'] == first['name'])
+    ), 'Load data naming: replacement changes the File column while preserving a non-default name'
+    assert content(record['undoSecond']) == content(record['firstData']), (
+        'Undo replacement: one Undo restores complete rows, file/name and preserved configuration'
     )
     assert content(record['undoFirst']) == content(record['beforeLive']), (
         'Undo first load: one Undo restores the complete simulation and its previous metadata'
@@ -243,13 +247,13 @@ def require_lifecycle(record, beam):
 
 
 @pytest.mark.parametrize('beam', ['cwl', 'tof'])
-def test_first_load_refuses_repeat_and_undo_restores_the_grid(native_probe, tmp_path, beam):
+def test_load_lock_replace_and_single_step_undo(native_probe, tmp_path, beam):
     record = run(native_probe, tmp_path, beam=beam)
     require_lifecycle(record, beam)
 
 
 @pytest.mark.parametrize('beam', ['cwl', 'tof'])
-def test_saved_data_is_self_contained_and_imported_data_refuses_repeat(
+def test_saved_data_is_self_contained_and_imported_data_can_be_replaced(
     native_probe, tmp_path, beam
 ):
     record = run(native_probe, tmp_path, beam=beam)
@@ -259,10 +263,9 @@ def test_saved_data_is_self_contained_and_imported_data_refuses_repeat(
         'Load experiment: the explicitly imported .edi supplies the saved measured rows'
     )
     assert (
-        not record['ediLoadSucceeded']
-        and 'new experiment' in record['ediLoadMessage'].lower()
-        and content(record['afterEdiLoadAttempt']) == content(record['ediImported'])
-    ), 'Load data: an imported measured experiment refuses a repeat without changing its input'
+        record['ediLoadSucceeded']
+        and rows(record['afterEdiLoadAttempt']) == CASES[beam + '/three_columns']['rows']
+    ), 'Load data admission: an imported non-scan experiment receives the complete replacement'
     assert not record['reopened']['experiments'][0]['simulation'], (
         'Save plain data: the reopened experiment retains its measured-data type lock'
     )
@@ -281,7 +284,7 @@ def test_filename_and_user_name(native_probe, tmp_path, mode, expected_name):
             'Load data naming: the valid non-default user name must be retained before import'
         )
         assert record['beforeLive']['experiments'][0]['name'] == expected_name, (
-            'Load data naming: first load and Undo start with the same valid user name'
+            'Load data naming: replacement and Undo start with the same valid user name'
         )
     e = record['after']['experiments'][0]
     assert e['name'] == expected_name and e['file'] == 'pattern.xy', (
@@ -499,7 +502,6 @@ def lifecycle_control():
     expected = CASES['cwl/two_columns']['rows']
     e.update(
         simulation=False,
-        canLoadData=False,
         name='pattern',
         file='pattern.xy',
         range=[expected[0][0], expected[-1][0], expected[1][0] - expected[0][0]],
@@ -508,6 +510,16 @@ def lifecycle_control():
         zip(
             ['x', 'y', 'sigma'],
             [list(column) for column in zip(*expected, strict=True)],
+            strict=True,
+        )
+    )
+    second = copy.deepcopy(first)
+    expected_second = CASES['cwl/three_columns']['rows']
+    second['experiments'][0].update(file='replacement.xye')
+    second['experiments'][0].update(
+        zip(
+            ['x', 'y', 'sigma'],
+            [list(column) for column in zip(*expected_second, strict=True)],
             strict=True,
         )
     )
@@ -525,7 +537,8 @@ def lifecycle_control():
         'afterReopenedTypeAttempt': copy.deepcopy(first),
         'afterReopenedRangeAttempt': copy.deepcopy(first),
         'firstData': copy.deepcopy(first),
-        'secondData': copy.deepcopy(first),
+        'secondData': second,
+        'undoSecond': copy.deepcopy(first),
         'undoFirst': copy.deepcopy(before),
         'loaded': True,
         'typeRefused': True,
@@ -533,8 +546,7 @@ def lifecycle_control():
         'reopenedTypeRefused': True,
         'reopenedRangeRefused': True,
         'firstLoad': True,
-        'secondLoad': False,
-        'secondLoadMessage': 'Create a new experiment for new measured data',
+        'secondLoad': True,
         'undoTypeEditable': True,
         'undoRangeEditable': True,
         'afterUndoTypeEdit': type_edited,
@@ -551,12 +563,12 @@ def lifecycle_control():
     [
         ('after', 'excluded'),
         ('secondData', 'instrument'),
-        ('secondData', 'peak'),
+        ('undoSecond', 'peak'),
         ('undoFirst', 'background'),
         ('reopened', 'weight'),
         ('after', 'fittingMode'),
-        ('secondData', 'file'),
-        ('secondData', 'name'),
+        ('undoSecond', 'file'),
+        ('undoSecond', 'name'),
         ('undoFirst', 'file'),
         ('undoTypeEditable', 'action'),
         ('undoRangeEditable', 'action'),
@@ -564,7 +576,7 @@ def lifecycle_control():
         ('reopenedRangeRefused', 'action'),
         ('firstData', 'x'),
         ('secondData', 'range'),
-        ('secondData', 'simulation'),
+        ('undoSecond', 'simulation'),
         ('reopened', 'beam'),
         ('secondData', 'canLoadData'),
     ],
@@ -581,8 +593,10 @@ def test_lifecycle_observer_consumes_configuration_metadata_and_actual_edits(
         experiment = changed[step]['experiments'][0]
         if field in {'x', 'range'}:
             experiment[field][0] += 0.125
-        elif field in {'simulation', 'canLoadData'}:
+        elif field == 'simulation':
             experiment[field] = True
+        elif field == 'canLoadData':
+            experiment[field] = False
         elif field == 'beam':
             experiment[field] = 'time-of-flight'
         elif field in {'excluded', 'background'}:

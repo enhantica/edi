@@ -29,6 +29,16 @@
           "proof": null,
           "overloads": 1
         },
+        "savedInstrumentTerms": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "webSavedInstrumentTerms": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
         "locationExists": {
           "domain": "read-only query",
           "proof": null,

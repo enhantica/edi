@@ -3,6 +3,7 @@ import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
+import "MeasuredLoad.js" as MeasuredLoad
 
 TestCase {
     id: test
@@ -161,18 +162,8 @@ TestCase {
                 } else
                     exp.backgroundEstimateMaxTerms = 1;
             } else {
-                verify(!Session.project.loadDataInto(exp,
-                    Probe.repoUrl("tests/fixtures/background_estimate/fitted-baseline-shifted.xye")),
-                       "A fitted experiment refuses a different measurement");
-                verify(/new experiment/i.test(Session.project.lastError), "The refusal names the new-row requirement");
-                compare(Session.project.startedDataLoad(), 0, "A refused load starts no numbered read");
-                verify(!Session.project.dataLoadQuestion.active,
-                       "A refused load opens no measured-data question");
-                compare(rows(kind), fitted, "A refused load preserves the fitted Auto rows");
-                compare(exp.backgroundEstimateMode, "auto", "The refusal keeps the estimation mode");
-                pattern(kind);
-                console.log("BACKGROUND_FITTED_BASELINE " + kind + " " + flow + " fit=retained pattern=present mode=auto");
-                return;
+                MeasuredLoad.run(this, appWindow, Session.project, () =>
+                    verify(Session.project.loadDataInto(exp, Probe.repoUrl("tests/fixtures/background_estimate/fitted-baseline-shifted.xye")), "The actual data loader must replace measured data after fitting: " + Session.project.lastError));
             }
             tryVerify(() => {
                 const current = Session.project.currentExperiment;
@@ -188,7 +179,7 @@ TestCase {
                         reason: Session.project.lastError
                     }));
                 return settled && changed;
-            }, 1000, "Changed estimate settings must replace fitted Auto rows with a fresh estimate; " + "reason=" + Session.project.lastError + " requested=" + Session.project.currentExperiment.backgroundEstimatePoints + " rows=" + JSON.stringify(rows(kind)));
+            }, 1000, "Changed measured data or estimate settings must replace fitted Auto rows with a fresh estimate; " + "reason=" + Session.project.lastError + " requested=" + Session.project.currentExperiment.backgroundEstimatePoints + " rows=" + JSON.stringify(rows(kind)));
             pattern(kind);
             const refreshed = rows(kind);
             verify(refreshed.length !== fitted.length || refreshed.some((row, i) => Math.abs(row[2] - fitted[i][2]) > 1e-5), "A due app refresh must replace fitted numeric values, not merely change ids or free flags");

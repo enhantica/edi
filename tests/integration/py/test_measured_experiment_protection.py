@@ -42,12 +42,10 @@ def measured(*, tof=False):
 
 
 def columns(bank):
-    return tuple(
-        tuple(getattr(bank.data, column))
-        for column in observations(
-            'two_theta' if isinstance(bank.data, edi.PdCwlData) else 'time_of_flight'
-        )
-    )
+    data = bank.data
+    if data is None:
+        return None
+    return tuple(data.axis()), tuple(data.intensity_meas), tuple(data.intensity_meas_su)
 
 
 def writers(view):
@@ -185,7 +183,7 @@ def alternate(folder, name='bank'):
         'project.experiment-other-name',
     ],
 )
-def test_public_python_existing_experiment_refuses_replacement(tmp_path, route):
+def test_public_python_existing_experiment_admission(tmp_path, route):
     project = measured()
     bank = project.experiment
     before = columns(bank), bank.instrument.setup_wavelength.value
@@ -212,15 +210,36 @@ def test_public_python_existing_experiment_refuses_replacement(tmp_path, route):
             edi.ExperimentFactory.from_cif_str(text.replace('data_bank', 'data_other', 1)),
         ),
     }
-    with pytest.raises(native.ERRORS, match=REFUSAL):
-        operations[route]()
-    assert list(collection.names) == ['bank'], (
-        'A refused overwrite leaves the original experiment key'
+    if route in {'add_from_cif_str', 'add_from_cif_path', 'add_from_edi_path'}:
+        with pytest.raises(native.ERRORS, match=REFUSAL):
+            operations[route]()
+        assert list(collection.names) == ['bank'], (
+            'A refused text import leaves the original experiment key'
+        )
+        assert (columns(bank), bank.instrument.setup_wavelength.value) == before, (
+            'A refused text import preserves observations and the pre-existing instrument'
+        )
+        return
+
+    operations[route]()
+    expected_name = 'other' if route == 'project.experiment-other-name' else 'bank'
+    replacement = project.experiment
+    assert list(collection.names) == [expected_name], (
+        'An ordinary Python upsert replaces the single row with the incoming identity'
     )
-    assert (
-        columns(project.experiment),
-        project.experiment.instrument.setup_wavelength.value,
-    ) == before, 'A refused overwrite preserves measurements and the pre-existing instrument'
+    if route == 'add_from_data_path':
+        assert columns(replacement) == ((62, 63, 65), (25, 29, 19), (2, 3, 4)), (
+            'Upserting from a data file installs its independent coordinates, counts and sigmas'
+        )
+    elif route == 'create':
+        assert replacement.data is None, 'Creating under the same key installs a fresh empty row'
+    else:
+        assert replacement.instrument.setup_wavelength.value == pytest.approx(1.77), (
+            'The ordinary replacement holds the incoming experiment and instrument values'
+        )
+        assert not replacement.data.intensity_meas, (
+            'Replacing with a calculation-only experiment removes the previous measured counts'
+        )
 
 
 @pytest.mark.parametrize(
@@ -232,24 +251,40 @@ def test_public_python_measured_columns_are_atomic(tmp_path, axis, kind, field, 
     project = measured(tof=axis == 'time_of_flight')
     bank = project.experiment
     held = bank.data
-    before = columns(bank)
+    instrument = bank.instrument.parameters
+    before_instrument = [(parameter.name, parameter.value) for parameter in instrument]
     inputs = observations(axis)
     changed = {name: [value + 1 for value in values] for name, values in inputs.items()}
     if field == 'data':
-        owner, field, incoming = bank, 'data', None if clear else kind(**changed)
+        bank.data = None if clear else kind(**changed)
+        expected = None if clear else tuple(map(tuple, changed.values()))
     else:
-        owner = held
         field = axis if field == 'axis' else field
         incoming = (None if field == axis else []) if clear else changed[field]
-    with pytest.raises(native.ERRORS, match=REFUSAL):
-        setattr(owner, field, incoming)
-    assert columns(bank) == before, (
-        'A refused write preserves all observation columns on the live row'
-    )
+        setattr(held, field, incoming)
+        expected = tuple(map(tuple, (inputs | {field: incoming or []}).values()))
+    if clear and field == axis:
+        cleared = bank.data
+        with pytest.raises(ValueError, match='exactly one of two_theta / time_of_flight'):
+            cleared.axis()
+        assert (tuple(cleared.intensity_meas), tuple(cleared.intensity_meas_su)) == expected[1:], (
+            'Removing the axis leaves the independently stored counts and uncertainties'
+        )
+    else:
+        assert columns(bank) == expected, (
+            'The live write changes exactly the declared observation columns on the selected row'
+        )
+    assert [(parameter.name, parameter.value) for parameter in bank.instrument.parameters] == (
+        before_instrument
+    ), 'Observation writes preserve the existing instrument parameters'
+    if clear:
+        # A partial data object can be assembled column by column. Save a complete measured loop.
+        bank.data = kind(**changed)
+        expected = tuple(map(tuple, changed.values()))
     destination = tmp_path / 'saved'
     project.save_as(destination)
-    assert columns(edi.Project.load(destination).experiment) == before, (
-        'A refused write preserves coordinates, counts and uncertainties after reopen'
+    assert columns(edi.Project.load(destination).experiment) == expected, (
+        'Complete measured coordinates, counts and uncertainties survive Save and reopen'
     )
 
 
@@ -260,7 +295,8 @@ def test_public_python_linked_observations_remain_authoritative(tmp_path, field)
     path = folder / 'experiments/bank.edi'
     data_file = folder / 'patterns/bank.xye'
     data_file.parent.mkdir()
-    data_file.write_text('58 70 1\n61 72 3\n63 69 2\n')
+    external = '58 70 1\n61 72 3\n63 69 2\n'
+    data_file.write_text(external)
     text = re.sub(r'(?m)^_data_range\.[^\n]+\n', '', path.read_text())
     path.write_text(text + '\n_data_source.path patterns/bank.xye\n')
     project = edi.Project.load(folder)
@@ -271,14 +307,17 @@ def test_public_python_linked_observations_remain_authoritative(tmp_path, field)
     )
     values = getattr(data, field)
     values[0] += 5
-    with pytest.raises(native.ERRORS, match=REFUSAL):
-        setattr(data, field, values)
-    assert columns(project.experiment) == before, (
-        'Reading or assigning a Python column cannot change any linked observation in memory'
+    setattr(data, field, values)
+    expected = observations('two_theta') | {field: values}
+    assert columns(project.experiment) == tuple(map(tuple, expected.values())), (
+        'The Python setter updates the linked observations in memory'
     )
-    project.save_as(tmp_path / 'saved')
-    assert columns(edi.Project.load(tmp_path / 'saved').experiment) == before, (
-        'The measured pattern remains identical after saving and reopening a linked experiment'
+    project.save()
+    assert data_file.read_text() == external, (
+        'Keeping linked data on Save preserves the independent source bytes'
+    )
+    assert columns(edi.Project.load(folder).experiment) == before, (
+        'Reopening a saved link reads the external observations'
     )
 
 
@@ -288,24 +327,11 @@ def test_public_python_first_live_observations_roundtrip(tmp_path):
     counts = [float(index % 7 + 11) for index in range(len(data.axis()))]
     sigmas = [float(index % 3 + 2) for index in range(len(data.axis()))]
     axis = list(data.axis())
-    diagnostic = ''
-    try:
-        data.intensity_meas = counts
-    except native.ERRORS as refusal:
-        diagnostic = str(refusal)
-    if diagnostic:
-        assert re.search(r'(?i)data|measured|observations', diagnostic), (
-            f'The first live write must name how the observations are admitted: {diagnostic}'
-        )
-        assert not len(data.intensity_meas), (
-            'Refusing a first leaf write leaves the grid unmeasured'
-        )
-        detached = edi.PdCwlData(two_theta=axis, intensity_meas=[], intensity_meas_su=[])
-        detached.intensity_meas = counts
-        detached.intensity_meas_su = sigmas
-        project.experiment.data = detached
-    else:
-        data.intensity_meas_su = sigmas
+    data.intensity_meas = counts
+    data.intensity_meas_su = sigmas
+    assert columns(project.experiment) == (tuple(axis), tuple(counts), tuple(sigmas)), (
+        'The first live column writes make the calculation grid a measured experiment'
+    )
     destination = tmp_path / 'saved'
     project.save_as(destination)
     saved = edi.Project.load(destination).experiment.data
