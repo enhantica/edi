@@ -166,19 +166,25 @@ they are needed.
       last used. A writer stages the files in a folder named after its tab lock, then writes the record under the
       exclusive `edi-cache` Web Lock, only if the generation is still the one it staged under and the record is still
       the one it saw (a whole file may replace a table only). The transaction's completion is the commit: before it,
-      the old record stands and the stage is removed; after it, the entry is published, and the replaced folder is
-      listed for the sweep in the same transaction, so it goes even if removing it at once fails.
+      the old record stands and the stage is removed; after it, the entry is published. A folder no record names any
+      more (replaced, cleared, evicted or damaged) is marked in the transaction that stops naming it, and the mark
+      goes only once the folder is removed, so a removal that fails is retried at every sweep. Files are compared by
+      name, size and SHA-256, so a link naming another block table for the same bytes is another entry. An entry a
+      reload could not bring back within the full-read bound is not kept, and the app says so.
     - **Liveness is a Web Lock.** Each page holds `edi-tab:<tab>.<epoch>` while it lives and records its holds (store
       `holds`) under it. A record counts while its lock is held; when the browser cannot list locks, every record
       counts and nothing is evicted. A page acts in an epoch only once it holds that epoch's lock and has written its
-      holds; a page back from the back/forward cache starts a new epoch, and work from an older one does not act. A
-      page that cannot take its lock or write its holds keeps its cache in memory, and every call waiting on it
-      answers so. Closing a project writes the tab's new holds at once.
+      holds as they are when that write ends (they are rewritten while they change under it); a page back from the
+      back/forward cache starts a new epoch, letting its old lock go only after the new holds are written, and every
+      change checks the epoch in its own transaction. A page that cannot take its lock, open the database or write its
+      holds keeps its cache in memory, lets its lock go, and every call waiting on it answers so. Closing a project
+      writes the tab's new holds at once.
     - **Restore reserves before it reads.** Under the shared lock a restore reads one record, reserves its exact size
       plus its largest file once more (the bytes in flight) against the tab's full-read bound (edi ADR-0110, less
       what the tab has restored and is still in its memory cache), proves each file's size before reading it and its
-      SHA-256 before writing it, then renames the whole entry into the memory cache, its list last; a step that
-      fails takes back what came before it. An
+      SHA-256 before writing it, then installs the files still absent, a folder's list last; a step that fails takes
+      back exactly the files it installed. Restores of one digest run one after another, and each file is charged
+      once, while it is in the memory cache. A link gets a kept block table only if it is the one the link names. An
       entry that does not fit is not restored; a file that does not match is refused, its record and folder removed,
       and it is fetched again. A second restore of the same digest waits for the first and adds only its own names; a
       name the memory cache lacks gets its own copy, reserved too, since the core reads one regular file per name.
