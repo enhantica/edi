@@ -2020,7 +2020,10 @@ std::vector<int> family_numbers(const MagneticDescription& magnetic) {
     };
     const std::string& bns = magnetic.group.number_bns;
     add(bns.substr(0, bns.find('.')));
-    if (!magnetic.parent.it_number.empty()) {
+    if (!magnetic.parent.reference_structure.empty()) {
+        const auto parent = crysta::magnetic_parent_reference_group(magnetic.parent);
+        add(std::to_string(parent.it_number));
+    } else if (!magnetic.parent.it_number.empty()) {
         add(magnetic.parent.it_number);
     } else if (!magnetic.parent.name_h_m_alt.empty()) {
         try {

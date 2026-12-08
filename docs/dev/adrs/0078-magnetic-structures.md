@@ -143,7 +143,9 @@ without computing any of them itself.
   its own.
   A derived child keeps a snapshot of its Crystal parent with the group, setting, cell, site IDs, species,
   Wyckoff orbits and occupancies. Automatic discovery and confirmation use that snapshot through a fit and
-  reopen. The recorded transform must agree with the declared transform. When several rows match, Tools
+  reopen. The parent display, setting choices and FullProf export use the same validated snapshot setting,
+  including when the file declares the parent by IT number alone. The recorded transform must agree with
+  the declared transform. When several rows match, Tools
   offers a choice among them. An imported file without a parent snapshot uses the exact affine comparison
   of the occupied images and the metric.
 - **ISO declarations on save.** Editing or fitting a mode family replaces its typed declarations.
