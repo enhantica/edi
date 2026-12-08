@@ -121,6 +121,10 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
             out += 'X';
             put_parameter(out, link->extinction, scope);
         }
+        if (!link->fixed_peak_profile.get().empty()) {
+            out += 'P';
+            put_text(out, link->fixed_peak_profile.get());
+        }
     }
     put_u64(out, experiment.background.size());
     for (const auto& point_item : experiment.background) {

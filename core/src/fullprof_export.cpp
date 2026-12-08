@@ -6,6 +6,7 @@
 #include "edi/su_text.hpp"
 #include "edi/symmetry.hpp"
 #include "fullprof_project_io.hpp"
+#include "identity_bridge.hpp"
 #include "import_symmetry.hpp"
 
 #include <algorithm>
@@ -491,26 +492,42 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
     const auto& peak = bank.model->peak;
     const auto* texture = texture_for(bank, structure);
     const auto field = [&codes](const auto& parameter) { return codes.field(parameter); };
+    const auto fixed_profile = detail::parse_fixed_peak_profile(link.fixed_peak_profile.get());
+    const auto peak_field = [&](const auto& parameter) {
+        const Parameter* coefficient = nullptr;
+        if constexpr (std::is_same_v<std::decay_t<decltype(parameter)>, Parameter>) {
+            coefficient = &parameter;
+        } else if (parameter) {
+            coefficient = &*parameter;
+        }
+        if (coefficient && coefficient->spec) {
+            const auto held = fixed_profile.find(coefficient->spec->name);
+            if (held != fixed_profile.end()) {
+                return Field{held->second};
+            }
+        }
+        return field(parameter);
+    };
     out << "!-------> Profile Parameters for Pattern # " << index << " ----> Phase # " << phase << '\n';
     pair_rows(out, bank.tof() ? "Scale Extinc Bov Str1 Str2 Str3 Strain-Model"
                              : "Scale Shape1 Bov Str1 Str2 Str3 Strain-Model",
               {codes.field(link.scale, bank.intensity_scale / detail::fullprof_powder_scale_in_native_units(structure)),
-               bank.tof() ? Field{0.} : field(peak.mixing_eta_0), {0.}, {0.}, {0.}, {0.}}, " 0");
+               bank.tof() ? Field{0.} : peak_field(peak.mixing_eta_0), {0.}, {0.}, {0.}, {0.}}, " 0");
     if (bank.tof()) {
         // FullProf's base rows include the separately declared size and strain contributions.
-        const auto sigma2 = codes.profile_pair(field(peak.broad_gauss_sigma_2), field(peak.broad_gauss_size), 1., 1., 1.);
-        const auto sigma1 = codes.profile_pair(field(peak.broad_gauss_sigma_1), field(peak.broad_gauss_strain), 1., 1., 1.);
-        const auto gamma2 = codes.profile_pair(field(peak.broad_lorentz_gamma_2), field(peak.broad_lorentz_size), 1., 1., 1.);
-        const auto gamma1 = codes.profile_pair(field(peak.broad_lorentz_gamma_1), field(peak.broad_lorentz_strain), 1., 1., 1.);
+        const auto sigma2 = codes.profile_pair(peak_field(peak.broad_gauss_sigma_2), peak_field(peak.broad_gauss_size), 1., 1., 1.);
+        const auto sigma1 = codes.profile_pair(peak_field(peak.broad_gauss_sigma_1), peak_field(peak.broad_gauss_strain), 1., 1., 1.);
+        const auto gamma2 = codes.profile_pair(peak_field(peak.broad_lorentz_gamma_2), peak_field(peak.broad_lorentz_size), 1., 1., 1.);
+        const auto gamma1 = codes.profile_pair(peak_field(peak.broad_lorentz_gamma_1), peak_field(peak.broad_lorentz_strain), 1., 1., 1.);
         pair_rows(out, "Sigma-2 Sigma-1 Sigma-0 Sigma-Q Iso-GStrain Iso-GSize Ani-LSize Size-Model",
-                  {sigma2[0], sigma1[0], field(peak.broad_gauss_sigma_0), {0.}, sigma1[1], sigma2[1], {0.}}, " 0");
+                  {sigma2[0], sigma1[0], peak_field(peak.broad_gauss_sigma_0), {0.}, sigma1[1], sigma2[1], {0.}}, " 0");
         pair_rows(out, "Gamma-2 Gamma-1 Gamma-0 Iso-LorStrain Iso-LorSize",
-                  {gamma2[0], gamma1[0], field(peak.broad_lorentz_gamma_0), gamma1[1], gamma2[1]});
+                  {gamma2[0], gamma1[0], peak_field(peak.broad_lorentz_gamma_0), gamma1[1], gamma2[1]});
     } else {
-        std::vector<Field> widths{field(peak.broad_gauss_u), field(peak.broad_gauss_v),
-                                  field(peak.broad_gauss_w),
-                                  peak.mixing_eta_1 ? field(peak.mixing_eta_1) : field(peak.broad_lorentz_x),
-                                  field(peak.broad_lorentz_y), {0.}, {0.}};
+        std::vector<Field> widths{peak_field(peak.broad_gauss_u), peak_field(peak.broad_gauss_v),
+                                  peak_field(peak.broad_gauss_w),
+                                  peak.mixing_eta_1 ? peak_field(peak.mixing_eta_1) : peak_field(peak.broad_lorentz_x),
+                                  peak_field(peak.broad_lorentz_y), {0.}, {0.}};
         pair_rows(out, "U V W X Y GauSiz LorSiz Size-Model", widths, " 0");
     }
     std::vector<Field> cell;
@@ -521,26 +538,26 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
     if (bank.tof()) {
         // Npr 13 (Ikeda-Carpenter) writes kappa where Npr 9 writes beta1.
         const bool rates = bank.npr == 9 || bank.npr == 13;
-        const Field fourth = bank.npr == 13 ? field(peak.storage_kappa)
-                             : bank.npr == 9 ? field(peak.decay_beta_1)
+        const Field fourth = bank.npr == 13 ? peak_field(peak.storage_kappa)
+                             : bank.npr == 9 ? peak_field(peak.decay_beta_1)
                                              : Field{0.};
         pair_rows(out, bank.npr == 13 ? "Pref1 Pref2 alph0 beta0 alph1 Kappa alphQ betaQ"
                                       : "Pref1 Pref2 alph0 beta0 alph1 beta1 alphQ betaQ",
-                  {{0.}, {0.}, rates ? field(peak.rise_alpha_0) : Field{0.},
-                   rates ? field(peak.decay_beta_0) : Field{0.},
-                   rates ? field(peak.rise_alpha_1) : Field{0.}, fourth, {0.}, {0.}});
+                  {{0.}, {0.}, rates ? peak_field(peak.rise_alpha_0) : Field{0.},
+                   rates ? peak_field(peak.decay_beta_0) : Field{0.},
+                   rates ? peak_field(peak.rise_alpha_1) : Field{0.}, fourth, {0.}, {0.}});
         const auto absorption = field(bank.model->absorption.abscor1);
         out << "!Absorption correction parameters\n" << absorption.value << ' ' << absorption.code
             << " 0 0 ABS: ABSCOR1 ABSCOR2\n";
     } else {
-        const auto low = codes.profile_pair(field(peak.asym_beba_a0), field(peak.asym_beba_b0), -1., 3., -1.);
-        const auto high = codes.profile_pair(field(peak.asym_beba_a1), field(peak.asym_beba_b1), -1., 3., -1.);
+        const auto low = codes.profile_pair(peak_field(peak.asym_beba_a0), peak_field(peak.asym_beba_b0), -1., 3., -1.);
+        const auto high = codes.profile_pair(peak_field(peak.asym_beba_a1), peak_field(peak.asym_beba_b1), -1., 3., -1.);
         std::vector<Field> shape{texture ? field(texture->march_r) : Field{bank.texture ? 1. : 0.},
                                  texture ? field(texture->march_random_fract) : Field{0.},
                                  low[0], low[1], high[0], high[1]};
         if (bank.npr == 7) {
-            const auto aperture_1 = field(peak.asym_fcj_1);
-            const auto aperture_2 = field(peak.asym_fcj_2);
+            const auto aperture_1 = peak_field(peak.asym_fcj_1);
+            const auto aperture_2 = peak_field(peak.asym_fcj_2);
             if ((aperture_1.value == 0.) != (aperture_2.value == 0.)) {
                 unsupported("FullProf interprets a single nonzero FCJ aperture as an equal-aperture model");
             }
