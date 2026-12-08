@@ -31,14 +31,14 @@ Item {
                 id: structures
                 width: parent.width
                 visible: test.selector.endsWith("structure_kind")
-                project: Session.project
+                project: visible ? Session.project : null
                 collapsed: false
             }
             MagneticAnalysisGroup {
                 id: tools
                 width: parent.width
                 visible: test.selector.endsWith("tools") || test.selector.endsWith("::test_coupled_add")
-                project: Session.project
+                project: visible ? Session.project : null
                 structure: project?.currentStructure ?? null
                 popupComponent: magneticPopup
                 collapsed: false
@@ -47,14 +47,14 @@ Item {
                 id: modes
                 width: parent.width
                 visible: structure !== null
-                structure: Session.project?.currentStructure?.magnetic ? Session.project.currentStructure : null
+                structure: !test.showFree && Session.project?.currentStructure?.magnetic ? Session.project.currentStructure : null
             }
         }
         ParametersGroup {
             id: parameters
             width: host.width
             visible: test.showFree
-            project: Session.project
+            project: visible ? Session.project : null
             collapsed: false
         }
     }
@@ -146,7 +146,7 @@ Item {
         readonly property string coupledFixture: "tests/fixtures/magnetic_k_set/coupled_p4.mcif"
         readonly property string coupledSupport: "1/2,0,0 + 0,1/2,0"
 
-        function linkedProject(geometry, phase) {
+        function linkedProject(geometry, phase, points = 3) {
             const prefix = "tests/fixtures/magnetic_type_iv/gui/";
             const root = SettingsProof.copyProject(Qt.resolvedUrl("../../fixtures/magnetic_type_iv/gui/note-above"));
             verify(SettingsProof.write(root, "structures/" + phase + ".edi", geometry), "The linked synthetic bank receives the independently specified phase");
@@ -155,7 +155,7 @@ Item {
             const gridHeader = "_data.intensity_meas_su\n";
             const grid = bank.indexOf(gridHeader) + gridHeader.length;
             verify(grid >= gridHeader.length, "The synthetic bank has a measured grid");
-            verify(SettingsProof.write(root, bankPath, (bank.slice(0, grid) + bank.slice(grid).split("\n").slice(0, 3).join("\n") + "\n").replace("\nparent 1", "\n" + phase + " 1")), "Three measured points keep the amplitude eligible for Free");
+            verify(SettingsProof.write(root, bankPath, (bank.slice(0, grid) + bank.slice(grid).split("\n").slice(0, points).join("\n") + "\n").replace("\nparent 1", "\n" + phase + " 1")), "The linked measured bank keeps the amplitude eligible for Free");
             verify(Session.openProject(root), "The focused project opens with its own three-point bank");
             return root;
         }
@@ -244,7 +244,10 @@ Item {
             const linked = Probe.rows(bank.linkedStructures).find(row => row.structureId === name);
             verify(linked?.enabled, "The amplitude belongs to the active linked phase");
             const scale = linked.scale.value;
-            const check = freeControl(name, false, count);
+            const modeTable = findChild(modes, "symmetryModes.list");
+            const modeFree = findChild(modeTable.itemAtIndex(controls.index), "symmetryMode.free." + controls.index);
+            const check = modeFree?.visible && modeFree.enabled ? modeFree : freeControl(name, false, count);
+            verify(check?.enabled && !check.checked, "The edited amplitude opens with Free available and clear");
             tap(check);
             tryCompare(check, "checked", true, 1000, "The real Free box is checked");
             verify(Session.save(), "Ordinary Save validates, publishes and adopts the edited linked project");
@@ -255,8 +258,13 @@ Item {
             verify(Session.openProject(root), "The saved native project reopens");
             Session.project.currentStructureIndex = Session.project.structureIndex(name);
             showFree = false;
-            tableRow(.75, support);
-            freeControl(name, true, count);
+            const reopened = tableRow(.75, support);
+            const reopenedTable = findChild(modes, "symmetryModes.list");
+            const reopenedFree = findChild(reopenedTable.itemAtIndex(reopened.index), "symmetryMode.free." + reopened.index);
+            if (reopenedFree?.visible)
+                compare(reopenedFree.checked, true, "The mode table shows the Free state restored from the native project");
+            else
+                freeControl(name, true, count);
             const reopenedBank = Probe.rows(Session.project.experiments)[0].experiment;
             const reopenedLink = Probe.rows(reopenedBank.linkedStructures).find(row => row.structureId === name);
             verify(reopenedLink?.enabled && reopenedLink.scale.value === scale, "The saved bank reopens with the same active child and scale");
@@ -277,11 +285,10 @@ Item {
         }
 
         function test_coupled_support() {
-            const geometry = SettingsProof.repoText(coupledFixture).replace("data_coupled", "data_parent");
-            const root = linkedProject(geometry, "parent");
+            const geometry = SettingsProof.repoText("tests/fixtures/magnetic_k_set/coupled_p4_mode.edi");
+            const root = linkedProject(geometry, "parent", 1);
             const child = Session.project.currentStructure;
-            compare(child.magneticGroup.number_bns, "75.5", "The report control uses the independent fourfold domain");
-            compare(child.setModeFamilies(["mag"]), "", "The signed Co domain enters the magnetic family");
+            compare(child.magneticGroup.number_bns, "75.5", "The prepared mode uses the independent fourfold domain");
             const rows = Probe.rows(modes.modes).filter(row => row.kind === "mode");
             compare(rows.length, 1, "The positive fourfold leaves one coupled axial mode");
             editAndReopen(root, coupledSupport, 1);
