@@ -58,8 +58,8 @@ Row {
     readonly property real contentWidth: Math.ceil(shownLine.fullWidth + EaStyle.Sizes.fontPixelSize * 2.5 + (selector.indicator ? selector.indicator.width : 0)) + 2 * (up.width + spacing)
     property real lineExtraWidth: EaStyle.Sizes.fontPixelSize * 7
     // edi ADR-0129: an entry's chip after its name (an experiment's ×N), `chipFor(index)`, or null for none. The list
-    // gives every name the longest name's width, so the chips stand in one column; the box drops the Fit mark first
-    // when short of room, then the chip, then the icon; the number and the name stay (the owner, 2026-12-08).
+    // gives every name the longest name's width, so the chips stand in one column; the box drops the chip first
+    // when short of room, then the Fit mark, then the icon; the number and the name stay (the owner, 2026-12-07).
     property var chipFor: null
     FontMetrics {
         id: chipMetrics
@@ -169,8 +169,8 @@ Row {
                     "fixed": row.chipWidth(chip)
                 });
             }
-            // Short of room, both selectors drop in one order (the owner, 2026-12-08): the Fit mark, then the tail (an
-            // experiment's chip, a dataset's file and values), then the icon; the number and the name stay. Each goes
+            // Short of room, both selectors drop in one order (the owner, 2026-12-07): the tail (an experiment's chip, a
+            // dataset's values, then its file), then the Fit mark, then the icon; the number and the name stay. Each goes
             // only while the line is still short, the name counted at most six em, so a long name is cut before the
             // icon goes.
             if (!inList) {
@@ -187,7 +187,7 @@ Row {
                     "tail": piece => piece.chip !== undefined || (piece.part ?? 0) > 0,
                     "icon": piece => piece.icon !== undefined && piece.slot !== true
                 };
-                for (const kind of ["slot", "tail", "icon"]) {
+                for (const kind of ["tail", "slot", "icon"]) {
                     // A dataset's values go one at a time, the last kept longest, before the rest of its tail.
                     for (let values = line.filter(piece => piece.part >= 2); kind === "tail" && values.length > 0 && lineWidth(capped()) > room; values = line.filter(piece => piece.part >= 2))
                         line.splice(line.indexOf(values[Math.max(0, values.length - 2)]), 1);
