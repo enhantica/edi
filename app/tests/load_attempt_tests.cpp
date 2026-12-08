@@ -392,7 +392,7 @@ private slots:
         ExperimentViewModel* experiment = project->experimentModels().constFirst();
         CollectionOrigin origin;
         origin.url = QStringLiteral("https://example.org/data/series.h5");
-        QVERIFY2(wait_for_load(*project, project->loadDatasets(experiment, {QUrl::fromLocalFile(series)}, true, false,
+        QVERIFY2(wait_for_load_answered(*project, project->loadDatasets(experiment, {QUrl::fromLocalFile(series)}, true, false,
                                                                {origin})),
                  qPrintable(project->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
@@ -436,7 +436,7 @@ private slots:
         QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(saved), false, false), qPrintable(session.lastError()));
         ProjectViewModel* project = session.project();
         ExperimentViewModel* experiment = project->experimentModels().constFirst();
-        QVERIFY2(wait_for_load(*project, project->loadDatasets(experiment, {QUrl::fromLocalFile(series)}, true, true, {})),
+        QVERIFY2(wait_for_load_answered(*project, project->loadDatasets(experiment, {QUrl::fromLocalFile(series)}, true, true, {})),
                  qPrintable(project->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         QDirIterator copies(saved + QStringLiteral("/scans"), {QStringLiteral("series.h5")}, QDir::Files,
@@ -474,7 +474,7 @@ private slots:
         ExperimentViewModel* experiment = project->experimentModels().constFirst();
         CollectionOrigin origin;
         origin.url = QStringLiteral("https://example.org/data/series.h5");
-        QVERIFY2(wait_for_load(*project, project->loadDatasets(experiment, {QUrl::fromLocalFile(series)}, true, false,
+        QVERIFY2(wait_for_load_answered(*project, project->loadDatasets(experiment, {QUrl::fromLocalFile(series)}, true, false,
                                                                {origin})),
                  qPrintable(project->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
@@ -533,7 +533,7 @@ private slots:
         ProjectViewModel* project = session.project();
         CollectionOrigin origin;
         origin.url = host.url(QStringLiteral("series.h5"));
-        QVERIFY2(wait_for_load(*project, project->loadDatasets(project->experimentModels().constFirst(),
+        QVERIFY2(wait_for_load_answered(*project, project->loadDatasets(project->experimentModels().constFirst(),
                                                                {QUrl::fromLocalFile(series)}, true, false, {origin})),
                  qPrintable(project->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
@@ -613,7 +613,7 @@ private slots:
         ProjectViewModel* project = session.project();
         CollectionOrigin origin;
         origin.url = host.url(QStringLiteral("series.h5"));
-        QVERIFY2(wait_for_load(*project, project->loadDatasets(project->experimentModels().constFirst(),
+        QVERIFY2(wait_for_load_answered(*project, project->loadDatasets(project->experimentModels().constFirst(),
                                                                {QUrl::fromLocalFile(series)}, true, false, {origin})),
                  qPrintable(project->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
@@ -713,7 +713,7 @@ private slots:
         ExperimentViewModel* experiment = project->experimentModels().constFirst();
         CollectionOrigin origin;
         origin.url = QStringLiteral("https://example.org/data/series.h5");
-        QVERIFY2(wait_for_load(*project, project->loadDatasets(experiment, {QUrl::fromLocalFile(series)}, true, false,
+        QVERIFY2(wait_for_load_answered(*project, project->loadDatasets(experiment, {QUrl::fromLocalFile(series)}, true, false,
                                                                {origin})),
                  qPrintable(project->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
