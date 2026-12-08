@@ -58,7 +58,19 @@ EaElements.ComboBox {
     // The family the list's entries are drawn in: the box's own, unless its entries need characters only another
     // bundled font has (the Wyckoff positions' fractions; never a platform fallback).
     property string listFontFamily: font.family
-    popup.width: inTable ? Math.min(Math.max(width, optionWidth), Math.max(width, control.Window.width - popup.leftMargin - popup.rightMargin)) : width
+    // As wide as its longest entry, in a form as in a table, within the window.
+    popup.width: Math.min(Math.max(width, optionWidth), Math.max(width, control.Window.width - popup.leftMargin - popup.rightMargin))
+    // A value cut short in the closed box shows whole in its tooltip; a box with its own tooltip keeps that one.
+    T.ToolTip.text: contentItemLabel?.truncated ?? false ? displayText : ""
+    // A value the list does not hold (a file's own setting): `heldChoices` lists it first, so the open list holds what
+    // the closed box shows, selected; `choiceIndex` turns a row of that list back into one of `choices`, -1 for it.
+    property string heldValue: ""
+    property var choices: []
+    readonly property bool holdsExtra: heldValue !== "" && choices.indexOf(heldValue) < 0
+    readonly property var heldChoices: holdsExtra ? [heldValue].concat(choices) : choices
+    function choiceIndex(index) {
+        return holdsExtra ? index - 1 : index;
+    }
     readonly property bool searchable: count > searchThreshold
     // What the list says when the search matches no entry.
     property string noMatchText: qsTr("No entry matches")
