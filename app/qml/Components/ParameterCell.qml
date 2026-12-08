@@ -280,7 +280,7 @@ EaComponents.ListViewParameter {
             // No name line over the value: the menu's first column names it (the owner, 2026-11-22).
             label: ""
             // A mode amplitude opens at the table's display precision. Copy still uses the stored value.
-            displayEditText: cell.modeAmplitude ? cell.valueText : null
+            displayEditText: cell.modeAmplitude ? NumberText.editableSpelling(cell.valueText) : null
             // A locked cell's value (an auto background's) is shown, not typed into, here as in the cell.
             readOnly: cell.locked
             Connections {

@@ -435,21 +435,19 @@ EaComponents.ListView {
     // The column margin is separate from the cell's own measured insets (ADR-0029).
     // A kind-model table's columns are at their content's width with no margin (the cell's inset is its padding).
     autoColumnPadding: kindModel ? 0 : EaStyle.Sizes.tableColumnSpacing * 3
-    // The column that takes the spare width: a flexible name (text) column; in a table without one the last flexible
-    // column, which holds it as empty space after its content, so every column stays minimal from the left and the
-    // row's buttons stay at the right (the owner, 2026-11-22).
+    // Keep trailing controls at the right edge. Without them the unused width
+    // stays outside the columns, including while a scrolled row is being created.
     readonly property int fillerIndex: {
-        // A table that sets its own widths (the parameter table) has its own spare column.
         if (equalColumns || spreadColumns.length > 0 || !kindFloors)
             return -1;
-        // The kind model: the last data column holds the spare as empty space after its content, before the controls;
-        // no column, a name included, is wider than its content (the owner, 2026-11-23). A selector sized from its options
-        // is a data column too, so columns after a text one stay packed left; a hidden one (a width below 1) is not.
         if (kindModel) {
+            let trailingControl = false;
             for (let index = columnKinds.length - 1; index > 0; --index) {
                 const kind = columnKinds[index];
-                if (typeof kind === "number" ? kind > 0.5 : kind !== "index" && !kindIsControl(kind))
-                    return index;
+                if (kind === "control")
+                    trailingControl = true;
+                else if (typeof kind === "number" ? kind > 0.5 : kind !== "index" && !kindIsControl(kind))
+                    return trailingControl ? index : -1;
             }
             return -1;
         }

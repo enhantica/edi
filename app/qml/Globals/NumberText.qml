@@ -23,6 +23,13 @@ QtObject {
         return room > 0 && width > room ? Math.max(1, Math.floor(pixels * room / (width + 1))) : pixels;
     }
 
+    // Keep the displayed digits when an editor needs a number it can parse.
+    function editableSpelling(text: string): string {
+        const superscripts = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+        return text.replace("−", "-").replace(/×10([⁻⁰¹²³⁴⁵⁶⁷⁸⁹]+)/, (_, power) =>
+            "e" + Array.from(power, digit => digit === "⁻" ? "-" : String(superscripts.indexOf(digit))).join(""));
+    }
+
     // Whether `value` is written in scientific notation.
     function scientific(value) {
         return ApplicationInfo.numberPresentation(ApplicationInfo.NumberScientific, value, undefined, undefined, undefined);
