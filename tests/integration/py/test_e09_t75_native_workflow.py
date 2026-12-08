@@ -476,29 +476,37 @@ def selects_sdk(step, platform, *, env=None):
 
 def public_system_app_route(job, platform, needed):
     steps = job['steps']
-    transfers = [
-        step for step in steps if step.get('with', {}).get('key', '').startswith('edi-app-')
-    ]
-    assert len(transfers) == 1, 'System restores exactly one app cache'
-    transfer = transfers[0]
-    assert transfer['with']['key'] == (
-        'edi-app-${{ matrix.platform }}-${{ github.run_id }}-${{ env.APP_ATTEMPT }}'
-    ), 'System restores the current run and attempt app for its own platform'
+    transfers = [step for step in steps if step.get('id') == 'app-artifact']
+    assert len(transfers) == 1, 'System fetches exactly one app executable set'
+    [transfer] = transfers
+    assert transfer.get('uses', '').startswith('actions/download-artifact@') and transfer.get(
+        'with'
+    ) == {
+        'name': 'edi-app-test-${{ env.APP_PLATFORM }}-${{ env.APP_ATTEMPT }}',
+        'path': 'build/edi-app-artifact',
+    }, 'System fetches only the current run app artifact for the platform and attempt'
+    assert job['env'].get('APP_PLATFORM') == '${{ matrix.platform }}', (
+        'Each system shard uses the platform from its own matrix leg'
+    )
     assert job['env'].get('APP_ATTEMPT') == '${{ needs.' + needed + '.outputs.app_attempt }}', (
         'Each system shard takes the attempt from its own app producer'
     )
-    assert transfer['with'].get('fail-on-cache-miss') is True, (
-        'A missing app cache fails its shard'
-    )
-    consumers = [
-        step
-        for step in steps
-        if step is transfer
-        or step.get('run', '').startswith(('chmod +x build/app/', 'pixi install -e app'))
-        or step.get('name') == 'Fetch the tutorial transaction observer the app job built'
+    verifies = [step for step in steps if step.get('id') == 'apphost']
+    assert len(verifies) == 1, 'System validates one restored executable set'
+    [verify] = verifies
+    assert (
+        'pixi run -e app --skip-deps python tools/ci/app_test_artifact.py'
+        ' restore --attempt "$APP_ATTEMPT"' in verify.get('run', '').splitlines()
+    ), 'The restored app must pass verification for the selected producer attempt'
+    uses = [
+        i for i, step in enumerate(steps) if 'pixi run system-tests-part' in step.get('run', '')
     ]
-    assert len(consumers) == 4, (
-        'Restoring the app, making it executable and installing Qt each run'
+    assert len(uses) == 1 and steps.index(transfer) < steps.index(verify) < uses[0], (
+        'System tests start after the app download and verification'
+    )
+    consumers = (transfer, verify)
+    assert not any(step.get('continue-on-error') for step in consumers), (
+        'An absent or invalid app fails its system shard'
     )
     results = ('success', 'failure', 'skipped', 'cancelled')
     for linux in results:
@@ -509,7 +517,7 @@ def public_system_app_route(job, platform, needed):
                     step, 'schedule', bindings={**inputs, 'matrix.platform': SDK_OS[platform]}
                 )
                 assert observed, (
-                    f'Full {needed} consumers must try their own cache even on a missed build'
+                    f'Full {needed} consumers must try their own artifact even on a missed build'
                 )
 
 
@@ -558,13 +566,15 @@ def test_public_system_boundary_proves_every_part_and_sdk(damage):
         public_build_boundary(damaged, 'system', 'osx-arm64')
     if damage == 'wrong-sdk':
         damaged = copy.deepcopy(data)
-        app_cache = next(
-            step
-            for step in damaged['system-macos']['steps']
-            if step.get('with', {}).get('key', '').startswith('edi-app-')
+        transfer = next(
+            step for step in damaged['system-macos']['steps'] if step.get('id') == 'app-artifact'
         )
-        app_cache['if'] = "needs.build-linux.result != 'skipped'"
-        with pytest.raises(AssertionError, match='must try their own cache'):
+        transfer['if'] = "needs.build-linux.result != 'skipped'"
+        with pytest.raises(AssertionError, match='must try their own artifact'):
+            public_build_boundary(damaged, 'system', 'osx-arm64')
+        transfer.pop('if')
+        transfer['with']['run-id'] = '123'
+        with pytest.raises(AssertionError, match='current run app artifact'):
             public_build_boundary(damaged, 'system', 'osx-arm64')
         damaged = copy.deepcopy(data)
         damaged['system-macos']['env']['APP_ATTEMPT'] = (

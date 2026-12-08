@@ -24,7 +24,7 @@ from tests.fixtures.tutorial_cases.contract import (
 def test_owner_inventory_has_exactly_twenty_four_unique_case_records():
     actual = [row['id'] for row in read_records()]
     assert actual == public_case_ids() and len(set(actual)) == len(actual), (
-        'Gate 1: each historical case and the approved NiO type IV case occur once in order'
+        'Gate 1: each historical case and the two magnetic additions occur once in order'
     )
     registry = yaml.safe_load((ROOT / 'docs/user/cli/projects.yml').read_text())['projects']
     assert set(actual) == {row['id'] for row in registry if row.get('user-facing') is True}, (
