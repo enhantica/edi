@@ -10,7 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-08T01:33:03Z
+# measured_utc = 2026-12-08T01:45:13Z
 #
 # Recorded from: isolated magnetic desktop replay
 # Collected tests: 276178; with a reported duration: 94867
@@ -194675,8 +194675,8 @@ UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_oper
 UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[magcif_child_analysis:honio3_tools]
 UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[magcif_child_analysis:structure_kind]
 UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[magcif_child_analysis:tools]
-UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[magnetic_mode_support_round_trip:structure_kind]
-UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[magnetic_mode_support_round_trip:tools]
+UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[magnetic_mode_support_round_trip:structure_kind]
+UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[magnetic_mode_support_round_trip:tools]
 UNMEASURED:expected-opening-label-red-at-base	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[magnetic_parent_identity:different_orders_structure_kind]
 UNMEASURED:expected-opening-label-red-at-base	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[magnetic_parent_identity:different_orders_tools]
 UNMEASURED:over-tier-bound-in-desktop-replay	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[magnetic_parent_identity:false_only_structure_kind]
