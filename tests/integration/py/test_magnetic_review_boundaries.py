@@ -183,3 +183,126 @@ def test_partial_zero_uses_ordinary_local_covariance(tmp_path, fixed_site, capfd
     assert free.uncertainty == pytest.approx(expected, rel=2e-3), (
         'A partial-zero state uses the ordinary inverse local Fisher information, not an M² bound'
     )
+
+
+def parent_identity_structure(kind, dialect):
+    """Author the P1 parent of the closed-form period-two signed translation."""
+    text = cases.structure(**cases.VALID['anti-translation-in-centring']).replace(
+        'A Co a 0 0 0', 'A Co a .094061728 .23 .31'
+    )
+    if dialect == 'magcif':
+        text = cases.magnetic_cif(text)
+    if kind == 'absent':
+        return text
+    # The child transform doubles a, so the exact parent x is twice the child x.
+    parent = """data_parent_identity
+_edi.schema_version 3
+_space_group.name_h_m 'P 1'
+_space_group.it_number 1
+_cell.length_a 4
+_cell.length_b 5
+_cell.length_c 6
+_cell.angle_alpha 90
+_cell.angle_beta 90
+_cell.angle_gamma 90
+loop_
+_atom_site.id
+_atom_site.type_symbol
+_atom_site.wyckoff_letter
+_atom_site.fract_x
+_atom_site.fract_y
+_atom_site.fract_z
+_atom_site.occupancy
+_atom_site.adp_iso
+A Co a .188123456 .23 .31 1 .17
+"""
+    transform = '3a,b,c;0,0,0' if kind == 'wrong-transform' else '2a,b,c;0,0,0'
+    if kind == 'different-parent':
+        parent = parent.replace('.188123456', '.288123456')
+    elif kind == 'two-blocks':
+        parent += parent.replace('data_parent_identity', 'data_extra_parent')
+    elif kind == 'bad-site':
+        parent = parent.replace('.188123456', 'unreadable')
+    elif kind == 'wrong-group':
+        parent = (
+            parent
+            .replace("'P 1'", "'P -1'")
+            .replace('_space_group.it_number 1', '_space_group.it_number 2')
+            .replace('A Co a', 'A Co i')
+        )
+    field = f'_edi_parent_identity.record\n;\n{transform}\n{parent};\n'
+    return text + (2 * field if kind == 'duplicate-record' else field)
+
+
+@pytest.mark.parametrize('route', ['factory-text', 'factory-path', 'project'])
+@pytest.mark.parametrize('dialect', ['native', 'magcif'])
+def test_load_validates_the_embedded_parent_document(tmp_path, route, dialect):
+    def read(kind):
+        source = parent_identity_structure(kind, dialect)
+        if route == 'factory-text':
+            return api.StructureFactory.from_cif_str(source)
+        if route == 'factory-path':
+            path = tmp_path / (kind + ('.mcif' if dialect == 'magcif' else '.edi'))
+            path.write_text(source)
+            return api.StructureFactory.from_cif_path(path)
+        return project(tmp_path / kind, source).structure
+
+    for kind in ('absent', 'valid', 'different-parent'):
+        assert len(read(kind).atom_sites) == 1, (
+            f'Optional or well-formed parent records remain loadable: {kind}'
+        )
+
+    if route == 'project':
+        retained = project(tmp_path / 'recorded', parent_identity_structure('valid', dialect))
+        destination = tmp_path / 'retained'
+        retained.save_as(destination)
+        written = (destination / 'structures/cosio.edi').read_text()
+        assert '_edi_parent_identity.record' in written, (
+            'The valid parent record is actually read and saved within the magnetic child'
+        )
+        assert '.188123456' in written, (
+            'The saved record retains the independent parent coordinate'
+        )
+
+    problems = []
+    for kind in ('two-blocks', 'bad-site', 'wrong-transform', 'wrong-group', 'duplicate-record'):
+        try:
+            read(kind)
+        except (ValueError, RuntimeError) as error:
+            message = str(error).lower()
+            if 'parent' not in message or not any(
+                word in message for word in ('record', 'identity', 'snapshot')
+            ):
+                problems.append((kind, message))
+        else:
+            problems.append((kind, 'admitted'))
+    assert problems == [], 'Load identifies invalid embedded parent records: ' + str(problems)
+
+
+@pytest.mark.parametrize('uncertain', [False, True], ids=['fixed', 'uncertain'])
+def test_crystal_cif_bridge_preserves_known_parent_values(uncertain):
+    coordinate, occupancy, length = 0.188123456, 0.812345678, 4.123456789
+    suffix = '(37)' if uncertain else ''
+    source = f"""data_recorded_crystal
+_cell_length_a {length}{suffix}
+_cell_length_b 5
+_cell_length_c 6
+_cell_angle_alpha 90
+_cell_angle_beta 90
+_cell_angle_gamma 90
+_space_group_name_H-M_alt 'P 1'
+loop_
+_atom_site_label
+_atom_site_type_symbol
+_atom_site_fract_x
+_atom_site_fract_y
+_atom_site_fract_z
+_atom_site_occupancy
+_atom_site_B_iso_or_equiv
+Fe1 Fe {coordinate}{suffix} .23 .31 {occupancy}{suffix} .2
+"""
+    parent = api.StructureFactory.from_cif_str(source)
+    iron = parent.atom_sites[0]
+    assert (iron.fract_x.value, iron.occupancy.value, parent.cell.length_a.value) == pytest.approx(
+        (coordinate, occupancy, length), rel=0, abs=1e-9
+    ), 'The direct Crystal CIF bridge preserves the three values required by the child record'

@@ -1122,6 +1122,166 @@ O1 O a ${oxygen} 1 .2 Biso
         comparePopupMembers(ordered);
     }
 
+    function test_stored_parent_cif_precision_data() {
+        const rows = [];
+        for (const route of ["tools", "structure_kind"])
+            for (const cif of [false, true])
+                for (const uncertainty of [false, true])
+                    rows.push({
+                        tag: route + (cif ? "_magcif" : "_native") + (uncertainty ? "_uncertain" : "_fixed"),
+                        route,
+                        cif,
+                        uncertainty
+                    });
+        return rows;
+    }
+
+    function test_stored_parent_cif_precision(data) {
+        const parentX = 0.188123456;
+        const occupancy = 0.812345678;
+        const a = 4.123456789;
+        const written = (value, u) => String(value) + (data.uncertainty ? "(" + u + ")" : "");
+        const original = recordedParentText("parent", written(parentX, 37) + " .23 .31", ".41 .37 .53", ".19 .43 .61").replace("_cell.length_a 4", "_cell.length_a " + written(a, 37)).replace(" .23 .31 1 .2 Biso", " .23 .31 " + written(occupancy, 37) + " .2 Biso");
+        const values = structure => {
+            const iron = Probe.rows(structure.atomSites).find(row => row.label === "Fe1");
+            verify(iron, "The parent keeps the independently specified Fe1 site");
+            return [iron.fractX.value, iron.occupancy.value, structure.cell.lengthA.value];
+        };
+        const distance = actual => Math.max(...actual.map((value, i) => Math.abs(value - [parentX, occupancy, a][i])));
+        openPopup("unlinked", directory => {
+            verify(SettingsProof.write(directory, "structures/parent.edi", original), "The original Crystal records three independent high-precision values");
+        });
+        verify(distance(values(Session.project.currentStructure)) <= 1e-9, "The original Crystal starts with the authored values");
+        wave("1/2,0,0");
+        const graph = popup().found;
+        const candidate = graph.nodes.findIndex(row => row.bns === "1.3" && row.momentAllowed);
+        verify(candidate >= 0, "A purely translated P1 parent gives the signed half-period group");
+        verify(Session.project.addMagneticCandidates(graph.graphId, [candidate], true, true), "The child and its parent record come from the actual Add action");
+        const generated = Session.project.currentStructure;
+        const generatedIndex = Session.project.currentStructureIndex;
+        const originalParent = Session.project.structureIndex("parent");
+        compare(Session.project.magneticAnalysisInput(generatedIndex).parent, originalParent, "The exact original parent matches the newly recorded child");
+        const nativeChild = generated.text.text;
+        const report = Session.project.report;
+        const directory = Session.projectDirectoryUrl(Session.projectLocation);
+        report.writesHtml = false;
+        report.writesPdf = false;
+        report.writesCif = true;
+        report.prepareSave();
+        report.saveReport("");
+        const saved = report.savedReports.find(row => row.format === "cif");
+        verify(saved, "The application exports the parent and child in the same actual report");
+        const text = SettingsProof.text(directory, "reports/" + saved.name);
+        const parentCif = reportStructureBlock(text, "parent");
+        const childText = data.cif ? reportStructureBlock(text, generated.name) : nativeChild;
+        const childName = data.cif ? "recorded.mcif" : "recorded.edi";
+
+        Session.closeProject();
+        openInput("unlinked", false, root => {
+            verify(SettingsProof.remove(root, "structures/parent.edi"), "No old native parent can mask the CIF import");
+            verify(SettingsProof.write(root, "parent.cif", parentCif), "The input is the unchanged Crystal block of the actual report");
+            verify(SettingsProof.write(root, childName, childText), "The second input is the actual saved native or report child");
+        });
+        const root = Session.projectDirectoryUrl(Session.projectLocation).toString();
+        verify(Session.project.loadStructure(Qt.resolvedUrl(root + "/parent.cif")), "The real Crystal CIF loader accepts the reported parent");
+        const parentIndex = Session.project.structureIndex("parent");
+        const actual = values(Session.project.structureAt(parentIndex));
+        const ordered = ["1/2,0,0"];
+        const child = loadMagneticChild(Qt.resolvedUrl(root + "/" + childName), ordered);
+        const implicit = Session.project.magneticAnalysisInput(child).parent;
+        const explicit = Session.project.confirmedMagneticAnalysisInput(child, parentIndex).parent;
+        const decoys = {
+            wrong_coordinate: original.replace(written(parentX, 37), "0.288123456"),
+            wrong_occupancy: original.replace(written(occupancy, 37), "0.912345678"),
+            wrong_group: original.replace("'P 1'", "'P -1'").replace(/^(Fe\d|O1)( \w+) a /gm, "$1$2 i ")
+        };
+        for (const [name, candidateText] of Object.entries(decoys)) {
+            const file = name + ".edi";
+            verify(SettingsProof.write(Qt.resolvedUrl(root), file, candidateText.replace("data_parent", "data_" + name)), "The alternate parent differs in only one tested property");
+            verify(Session.project.loadStructure(Qt.resolvedUrl(root + "/" + file)), "The well-formed alternate Crystal loads as a distinct row");
+            const candidateIndex = Session.project.structureIndex(name);
+            compare(Session.project.confirmedMagneticAnalysisInput(child, candidateIndex).parent, -1, "The exact record excludes " + name);
+        }
+        Session.project.currentStructureIndex = child;
+        verify(distance(actual) <= 1e-9 && implicit === parentIndex && explicit === parentIndex, "The CIF report and import preserve the parent coordinate, occupancy and metric for both matching doors. " + JSON.stringify({
+            values: actual,
+            discovered: implicit,
+            confirmed: explicit
+        }));
+        showParentStructurePage();
+        launchMagneticAnalysis(data.route, "parent");
+        comparePopupMembers(ordered);
+    }
+
+    function test_malformed_parent_load_data() {
+        return [
+            {
+                tag: "native",
+                cif: false
+            },
+            {
+                tag: "magcif",
+                cif: true
+            }
+        ];
+    }
+
+    function test_malformed_parent_load(data) {
+        openPopup("unlinked");
+        wave("1/2,0,0");
+        const graph = popup().found;
+        const candidate = graph.nodes.findIndex(row => row.bns === "1.3" && row.momentAllowed);
+        verify(candidate >= 0, "The sourced child comes from the signed half-period P1 group");
+        verify(Session.project.addMagneticCandidates(graph.graphId, [candidate], true, true), "Add supplies a legitimate record and child");
+        const generated = Session.project.currentStructure;
+        const childName = generated.name;
+        let source = generated.text.text;
+        if (data.cif) {
+            const report = Session.project.report;
+            const directory = Session.projectDirectoryUrl(Session.projectLocation);
+            report.writesHtml = false;
+            report.writesPdf = false;
+            report.writesCif = true;
+            report.prepareSave();
+            report.saveReport("");
+            const saved = report.savedReports.find(row => row.format === "cif");
+            verify(saved, "The actual report supplies the magCIF load control");
+            source = reportStructureBlock(SettingsProof.text(directory, "reports/" + saved.name), generated.name);
+        }
+        const embedded = "\ndata_parent_identity\n";
+        verify(source.includes(embedded), "The valid input contains the actual parent record");
+        const malformed = source.replace(embedded, "\ndata_surplus\n_edi.schema_version 3" + embedded);
+        const file = data.cif ? "recorded.mcif" : "recorded.edi";
+
+        Session.closeProject();
+        openInput("unlinked", false, directory => {
+            verify(SettingsProof.write(directory, file, malformed), "The malformed inner document has two blocks and leaves the outer grammar intact");
+        });
+        const malformedDirectory = Session.projectDirectoryUrl(Session.projectLocation);
+        const before = Session.project.currentStructure.name;
+        const refusedDirectly = !Session.project.loadStructure(Qt.resolvedUrl(malformedDirectory.toString() + "/" + file));
+        const retained = Session.project.currentStructure.name === before;
+        Session.closeProject();
+        openInput("unlinked", false, directory => {
+            verify(SettingsProof.write(directory, file, source), "A fresh direct load uses the untouched sibling control");
+        });
+        const repairedDirectory = Session.projectDirectoryUrl(Session.projectLocation);
+        loadMagneticChild(Qt.resolvedUrl(repairedDirectory.toString() + "/" + file), ["1/2,0,0"]);
+
+        Session.closeProject();
+        const template = Qt.resolvedUrl("../../fixtures/magnetic_type_iv/gui/unlinked");
+        const invalidRoot = SettingsProof.copyProject(template);
+        const validRoot = SettingsProof.copyProject(template);
+        verify(SettingsProof.write(invalidRoot, "structures/recorded.edi", malformed), "Construction Open reads the malformed present content");
+        verify(SettingsProof.write(validRoot, "structures/recorded.edi", source), "Construction Open also has a byte-matched valid control");
+        const invalidOpened = Session.openProject(invalidRoot);
+        const invalidPublished = invalidOpened && Session.project.structureIndex(childName) >= 0;
+        Session.closeProject();
+        verify(Session.openProject(validRoot), "Construction Open admits the real recorded child");
+        verify(Session.project.structureIndex(childName) >= 0, "The valid construction project publishes the original child");
+        compare([refusedDirectly, retained, invalidPublished], [true, true, false], "Both app file readers refuse the malformed record before publishing any child");
+    }
+
     readonly property string measuredParentProject: "docs/user/cli/pd-neut-cwl_ho2banio5-d1b/project/"
     readonly property string measuredParent: "Ho2BaNiO5"
     readonly property string measuredChild: "Ho2BaNiO5_14_80"
