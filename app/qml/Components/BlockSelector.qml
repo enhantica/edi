@@ -117,74 +117,89 @@ Row {
                 return row.lineFor(index, name);
             const line = ApplicationInfo.blockSegments(index, name, nameColor, outcome, isTemplate);
             const chip = row.chipFor !== null && index >= 0 ? row.chipFor(index) : null;
-            if (chip && line.length > 0) {
-                const gap = EaStyle.Sizes.fontPixelSize * 0.5;
-                const width = row.chipWidth(chip);
-                if (inList) {
-                    // The names padded to the longest, so every chip starts in one column.
-                    const pad = row.nameColumn - lineMetrics.advanceWidth(name);
-                    if (pad > 0)
-                        line.push({
-                            "text": "",
-                            "fixed": pad
-                        });
-                    line.push({
-                        "chip": chip,
-                        "fixed": width
-                    });
-                } else {
-                    // Short of room: the chip goes, then the fit slot, then the icon; the number and the name stay.
-                    const iconWidth = EaStyle.Sizes.mediumIconPixelSize * 1.25 + gap;
-                    let need = line.reduce((sum, piece) => sum + gap + (piece.icon !== undefined ? EaStyle.Sizes.mediumIconPixelSize * 1.25 : lineMetrics.advanceWidth(piece.text ?? "")), 0);
-                    if (need + gap + width <= room)
-                        line.push({
-                            "chip": chip,
-                            "fixed": width
-                        });
-                    for (const kind of ["slot", "icon"]) {
-                        if (need <= room)
-                            break;
-                        const at = line.findIndex(piece => kind === "slot" ? piece.slot === true : piece.icon !== undefined && piece.slot !== true);
-                        if (at >= 0) {
-                            line.splice(at, 1);
-                            need -= iconWidth;
-                        }
-                    }
-                }
-            }
-            // A name of parts ("d20 · file · Rwp 4.69 % · 497.379 K") cuts its file only: a cut through a number dropped
-            // its digits (the owner's sweep, 2026-11-22). A value with no room is left out whole, the last one kept longest,
-            // before the file is cut to fewer than ten characters, half a dozen at each end and the ellipsis (T10).
+            const gap = EaStyle.Sizes.fontPixelSize * 0.5;
+            const advance = text => lineMetrics.advanceWidth(text);
+            // A run or bank line ("Run 6 · p005") keeps its own dot after the number and no others.
+            const dotted = row.numberPrefix === "";
+            const dotWidth = dotted ? gap + advance("·") : 0;
+            const pieceWidth = piece => piece.chip !== undefined ? piece.fixed : piece.icon !== undefined ? EaStyle.Sizes.mediumIconPixelSize * 1.25 : advance(piece.text ?? "");
+            // Each piece with the line's spacing before it and, after the first, a dot.
+            const lineWidth = pieces => pieces.reduce((sum, piece, n) => sum + gap + pieceWidth(piece) + (n > 0 ? dotWidth : 0), 0);
+            // A name of parts ("d20 · file · Rwp 4.69 % · 497.379 K") is split into its parts: the name, then the file, which
+            // is cut in the middle while shown, then the values. A value with no room is left out whole, the last one kept
+            // longest, before the file is cut to fewer than ten characters, half a dozen at each end and the ellipsis (T10);
+            // a cut through a number dropped its digits (the owner's sweep, 2026-11-22).
             const at = line.findIndex(piece => piece.elides === true);
             const parts = at >= 0 ? String(line[at].text).split(" · ") : [];
-            if (parts.length >= 3) {
+            if (parts.length >= 2) {
                 const piece = line[at];
-                const gap = EaStyle.Sizes.fontPixelSize * 0.5;
-                const advance = text => lineMetrics.advanceWidth(text);
-                const others = line.reduce((sum, each) => sum + (each === piece ? 0 : gap + (each.icon !== undefined ? EaStyle.Sizes.mediumIconPixelSize * 1.25 : advance(each.text ?? ""))), 0);
+                const others = lineWidth(line.filter(each => each !== piece));
                 const file = parts[1].length > 12 ? Math.min(advance(parts[1]), advance(parts[1].slice(0, 6) + "…" + parts[1].slice(-6))) : advance(parts[1]);
-                const need = () => others + file + (parts.length - 1) * (2 * gap + advance("·")) + parts.reduce((sum, part, n) => sum + (n === 1 ? 0 : advance(part)), 0);
-                while (parts.length > 2 && need() > room)
+                const need = () => others + parts.reduce((sum, part, n) => sum + gap + dotWidth + (n === 1 ? file : advance(part)), 0);
+                while (!inList && parts.length > 2 && need() > room)
                     parts.splice(Math.max(2, parts.length - 2), 1);
-                // Each dot a piece, so the line's one spacing stands on both its sides, as a space does. The file is plain
-                // text, which Qt can shorten.
-                const dot = Object.assign({}, piece, {
-                    "text": "·",
-                    "elides": false
-                });
-                const pieces = [];
-                parts.forEach((part, n) => pieces.push(...(n > 0 ? [dot] : []), Object.assign({}, piece, {
+                line.splice(at, 1, ...parts.map((part, n) => Object.assign({}, piece, {
                         "text": part,
+                        "part": n,
                         "elides": n === 1,
                         "factors": n > 1
                     })));
-                line.splice(at, 1, ...pieces);
+            }
+            // edi ADR-0129: an experiment's ×N chip after its name; the list pads the names to the longest, so every chip
+            // starts in one column.
+            if (chip && line.length > 0) {
+                if (inList) {
+                    const pad = row.nameColumn - advance(name);
+                    if (pad > 0)
+                        line.push({
+                            "text": "",
+                            "fixed": pad,
+                            "pad": true
+                        });
+                    line.push({
+                        "chip": chip,
+                        "fixed": row.chipWidth(chip)
+                    });
+                } else if (lineWidth(line.concat([{
+                            "chip": chip,
+                            "fixed": row.chipWidth(chip)
+                        }])) <= room) {
+                    line.push({
+                        "chip": chip,
+                        "fixed": row.chipWidth(chip)
+                    });
+                }
+            }
+            // Short of room (the owner, 2026-12-07): an experiment drops its chip (above), then its Fit check box, then its
+            // icon; a dataset its Fit check box, then its file, then its icon; the number and the name stay.
+            if (!inList) {
+                const kinds = chip ? ["slot", "icon"] : ["slot", "file", "icon"];
+                for (const kind of kinds) {
+                    if (lineWidth(line) <= room)
+                        break;
+                    for (let n = line.length - 1; n >= 0; --n) {
+                        const piece = line[n];
+                        if (kind === "slot" ? piece.slot === true : kind === "icon" ? piece.icon !== undefined && piece.slot !== true : (piece.part ?? 0) > 0)
+                            line.splice(n, 1);
+                    }
+                }
             }
             // The scan's starting dataset reads "Start" in the accent, as the Experiments table's file cell
             // names it (the owner, 2026-11-16).
             if (isTemplate && line.length > 0) {
                 line[line.length - 1].text = qsTr("Start");
                 line[line.length - 1].color = String(EaStyle.Colors.themeAccent);
+            }
+            // The parts apart by a dot in the disabled colour (the owner, 2026-12-07); none before the list's padding, so the
+            // dot before a chip stands in the chips' column.
+            if (dotted) {
+                for (let n = line.length - 1; n > 0; --n) {
+                    if (line[n].pad !== true)
+                        line.splice(n, 0, {
+                            "text": "·",
+                            "color": String(EaStyle.Colors.themeForegroundDisabled)
+                        });
+                }
             }
             if (row.numberPrefix === "" || line.length < 2)
                 return line;
