@@ -180,8 +180,10 @@ without computing any of them itself.
   `_edi_structure.mode_reference`. With those inputs unchanged, reactivating the family restores
   the same basis, signed amplitudes and uncertainties across save and reopen. The popup and Text
   Apply use the same transition. Text and file readers consume the signature when that family is
-  reactivated. An edit to the inputs while the family is off gives it a new reference and a
-  message explains the change.
+  reactivated. Changing only a target's uncertainty updates the amplitude uncertainties through the
+  held basis. The signed coefficients stay the same. A change to geometry or the admitted magnetic
+  directions gives the family a new reference and a message explains the change. A declared dormant
+  reference requires its family basis in the same file.
   Magnetic conversion uses the zero-moment reference. The magnetic directions use the cell and
   positions given by the active strain and displacive families. Unchecking a family keeps the
   physical values its amplitudes gave. For magnetic modes, the current crystal-axis moment

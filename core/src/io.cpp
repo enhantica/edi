@@ -826,6 +826,13 @@ const std::set<std::string>& covered_categories() {
     return categories;
 }
 
+constexpr std::array kCellTargetUncertainties{
+    "_cell.length_a_uncertainty", "_cell.length_b_uncertainty", "_cell.length_c_uncertainty",
+    "_cell.angle_alpha_uncertainty", "_cell.angle_beta_uncertainty", "_cell.angle_gamma_uncertainty"};
+constexpr std::array kSiteTargetUncertainties{
+    "_atom_site.fract_x_uncertainty", "_atom_site.fract_y_uncertainty", "_atom_site.fract_z_uncertainty",
+    "_atom_site.occupancy_uncertainty"};
+
 const std::set<std::string>& known_covered_tags() {
     static const std::set<std::string> tags{
         // _absorption; abscor2 is an older file's tag, read only to warn that it is ignored
@@ -858,16 +865,6 @@ const std::set<std::string>& known_covered_tags() {
         // _cell
         "_cell.angle_alpha", "_cell.angle_beta", "_cell.angle_gamma", "_cell.length_a",
         "_cell.length_b", "_cell.length_c",
-        "_cell.length_a_uncertainty",
-        "_cell.length_b_uncertainty",
-        "_cell.length_c_uncertainty",
-        "_cell.angle_alpha_uncertainty",
-        "_cell.angle_beta_uncertainty",
-        "_cell.angle_gamma_uncertainty",
-        "_atom_site.fract_x_uncertainty",
-        "_atom_site.fract_y_uncertainty",
-        "_atom_site.fract_z_uncertainty",
-        "_atom_site.occupancy_uncertainty",
         // _data_range (the declared calculation grid, crysta's
         // `_min/_max/_step` spelling — now a modelled category, so a typo fails closed)
         "_data_range.time_of_flight_max", "_data_range.time_of_flight_min",
@@ -1239,7 +1236,9 @@ void check_known_tag(const std::string& tag, const std::string& where) {
     if (!covered_categories().contains(category)) {
         return;  // unmodelled category — not edi's schema to enforce, mirroring the reference.
     }
-    if (!known_covered_tags().contains(tag)) {
+    if (!known_covered_tags().contains(tag) &&
+        std::ranges::find(kCellTargetUncertainties, tag) == kCellTargetUncertainties.end() &&
+        std::ranges::find(kSiteTargetUncertainties, tag) == kSiteTargetUncertainties.end()) {
         fail_schema(where, "unknown-tag", "unknown tag '" + tag + "' in category '" + category + "'");
     }
 }
@@ -1358,10 +1357,16 @@ Structure structure_from_block(const Block& block, const std::string& where,
     read_into(structure.cell.angle_gamma,
               parse_parameter(cell_value(block, spec::cell_angle_gamma.edi_names[0], where), where),
               where);
-    for (Parameter* axis : structure.cell.parameters()) {
-        const std::string tag = std::string(axis->spec->edi_names[0]) + "_uncertainty";
+    const auto* families = block.find(kModeFamiliesKey);
+    const bool mode_targets = block.find(detail::kModeReferenceKey) ||
+                              (families && !block.bare_markers.contains(kModeFamiliesKey));
+    const auto axes = structure.cell.parameters();
+    for (std::size_t k = 0; k < axes.size(); ++k) {
+        const char* tag = kCellTargetUncertainties[k];
         if (const auto* value = block.find(tag); value && !block.bare_markers.contains(tag)) {
-            read_fixed_target_uncertainty(*axis, *value, tag, where);
+            read_fixed_target_uncertainty(*axes[k], *value, tag, where);
+        } else if (mode_targets && !axes[k]->free.get()) {
+            axes[k]->uncertainty = std::nullopt;
         }
     }
     require_realizable_cell(structure.cell, where);
@@ -1440,14 +1445,15 @@ Structure structure_from_block(const Block& block, const std::string& where,
                   parse_parameter(
                       loop_cell(*loop, row, spec::atom_site_occupancy.edi_names[0], where), where),
                   where);
-        for (Parameter* target : {&site.fract_x, &site.fract_y, &site.fract_z, &site.occupancy}) {
-            const std::string tag = std::string(target->spec->edi_names[0]) + "_uncertainty";
-            if (const int column = loop->column(tag); column >= 0) {
-                const auto row_index = static_cast<std::size_t>(&row - loop->rows.data());
-                const auto index = static_cast<std::size_t>(column);
-                if (!loop->bare_markers.contains({row_index, index})) {
-                    read_fixed_target_uncertainty(*target, row[index], tag, where);
-                }
+        const std::array targets{&site.fract_x, &site.fract_y, &site.fract_z, &site.occupancy};
+        const auto row_index = static_cast<std::size_t>(&row - loop->rows.data());
+        for (std::size_t k = 0; k < targets.size(); ++k) {
+            const char* tag = kSiteTargetUncertainties[k];
+            const int column = loop->column(tag);
+            if (column >= 0 && !loop->bare_markers.contains({row_index, static_cast<std::size_t>(column)})) {
+                read_fixed_target_uncertainty(*targets[k], row[static_cast<std::size_t>(column)], tag, where);
+            } else if (mode_targets && !targets[k]->free.get()) {
+                targets[k]->uncertainty = std::nullopt;
             }
         }
         Parameter adp = parse_parameter(
