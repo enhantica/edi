@@ -1071,7 +1071,7 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
         std::string lowered = tag.substr(0, 5);
         std::transform(lowered.begin(), lowered.end(), lowered.begin(),
                        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        return lowered == "_iso_";
+        return lowered == "_iso_" || tag == detail::kModeReferenceKey;
     };
     const bool any_iso = std::any_of(block.items.begin(), block.items.end(), [&iso](const auto& item) { return iso(item.first); }) ||
                          std::any_of(block.loops.begin(), block.loops.end(), [&iso](const Loop& loop) {
@@ -1244,7 +1244,7 @@ Structure structure_from_block(const Block& block, const std::string& where) {
     for (const Loop& loop : block.loops) {
         for (const std::string& tag : loop.tags) {
             const std::string category = detail::one_row_category(tag);
-            if (tag == kModeFamiliesKey || category == "_cell" || category == "_space_group" ||
+            if (tag == kModeFamiliesKey || tag == detail::kModeReferenceKey || category == "_cell" || category == "_space_group" ||
                 category == "_geom" || category == "_structure") {
                 fail_schema(where, "scalar-item-in-loop", tag + " is a scalar item, not a loop column");
             }
@@ -2515,6 +2515,9 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
 BraggPdExperiment parse_experiment_block(const Block& block, const std::string& where, bool embedded_only) {
     require_edi_schema(block, where);
     validate_known_tags(block, where);
+    if (block_has_tag(block, detail::kModeReferenceKey)) {
+        fail_schema(where, "structure-metadata-in-experiment", std::string(detail::kModeReferenceKey) + " belongs to a structure");
+    }
     if (const std::string* form = block.find("_experiment_type.sample_form");
         form != nullptr && *form == "single crystal") {
         return single_crystal_from_block(block, where);

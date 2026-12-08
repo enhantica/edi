@@ -21,6 +21,8 @@ struct Structure;
 
 namespace edi::detail {
 
+inline constexpr char kModeReferenceKey[] = "_edi_structure.mode_reference";
+
 // Remove fit relations that name coordinates replaced by a mode conversion.
 void discard_mode_relations(Structure& structure, const std::string& family,
                             bool remove_magnetic_rows = false);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "structure_view_model.hpp"
 
+#include <QPointer>
 #include <QRegularExpression>
 #include <QSet>
 #include <algorithm>
@@ -1337,7 +1338,16 @@ QString StructureViewModel::setModeFamilies(const QStringList& families) {
         requested.push_back(family.toStdString());
     }
     if (changed.isEmpty()) return {};
-    return plain_refusal(editor_.apply_mode_edit(edi::Edit::mode_families(structure_, std::move(requested)), changed));
+    const QPointer<StructureViewModel> self(this);
+    std::vector<std::string> changed_references;
+    const QString refusal = plain_refusal(editor_.apply_mode_edit(
+        edi::Edit::mode_families(structure_, std::move(requested), &changed_references), changed));
+    if (self && refusal.isEmpty() && !changed_references.empty()) {
+        QStringList names;
+        for (const auto& family : changed_references) names.append(QString::fromStdString(family));
+        editor_.announce_mode_reference_change(names);
+    }
+    return refusal;
 }
 
 namespace {

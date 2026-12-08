@@ -190,7 +190,8 @@ std::vector<DistortionModeRow> distortion_mode_rows(const Structure& structure);
 const std::vector<std::string>& distortion_mode_types();
 // Set the selected families (displ, occ, strain, mag), using the structure's own parent record. A refusal leaves the structure
 // and its fit history unchanged. Clearing a family keeps the physical values its amplitudes gave.
-void set_structure_mode_families(Structure& structure, const std::vector<std::string>& families);
+void set_structure_mode_families(Structure& structure, const std::vector<std::string>& families,
+                                 std::vector<std::string>* changed_references = nullptr);
 // Makes a Crystal structure Magnetic with the grey group of its space group (every moment zero by symmetry until a
 // magnetic subgroup is chosen), or a Magnetic one Crystal with its family space group, its moments and other
 // magnetic data dropped. A refusal throws its reason and leaves the structure as it was.

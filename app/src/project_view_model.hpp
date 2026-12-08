@@ -465,6 +465,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     const edi::Project& project() const { return *project_; }
     const edi::Project* currentProject() const override { return project_.get(); }
     QString apply_mode_edit(const edi::Edit& change, const QStringList& families = {}) override;
+    void announce_mode_reference_change(const QStringList& families) override;
     /// Native assistant access to the same model and worker used by manual controls.
     edi::Project* assistantProject() { return project_.get(); }
     // Optional native file spelling on exact current canonical inspection rows.

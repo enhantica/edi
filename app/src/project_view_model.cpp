@@ -8218,6 +8218,14 @@ QString ProjectViewModel::apply_mode_edit(const edi::Edit& change, const QString
     return result.applied ? QString{} : result.message;
 }
 
+void ProjectViewModel::announce_mode_reference_change(const QStringList& families) {
+    if (!retired_ && !families.isEmpty()) {
+        emit information(tr("The structure changed while these modes were off (%1). "
+                            "Their amplitudes now use the edited structure as their reference.")
+                             .arg(families.join(QStringLiteral(", "))));
+    }
+}
+
 ProjectViewModel::EditOutcome ProjectViewModel::applyEdit(const edi::Edit& change, bool structural, bool restoring) {
     const PublicationScope publication(*this);
     EditOutcome result;

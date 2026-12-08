@@ -167,8 +167,11 @@ without computing any of them itself.
   selected families supply amplitudes for calculation and fitting.
   Magnetic modes require a magnetic structure. Checking a distortion family uses the authored sites in
   the declared parent frame. With no parent record, the structure's group and identity transform give
-  its zone-centre modes. After clearing a family, a later activation uses the sites and cell the user
-  saved. The new basis keeps the same physical structure, with its own signed columns and amplitudes.
+  its zone-centre modes. Clearing a family saves its basis and signed coefficients in inactive
+  ISO loops. The structure keeps a signature of the inputs to that basis in
+  `_edi_structure.mode_reference`. With those inputs unchanged, reactivating the family restores
+  the same basis and signed amplitudes across save and reopen. An edit to the inputs while the
+  family is off gives it a new reference and a message explains the change.
   Magnetic conversion uses the zero-moment reference. Unchecking a family keeps the physical values its amplitudes gave. For magnetic modes,
   the current crystal-axis moment components become the per-atom inputs. Applying the whole selection is one
   edit. If any requested family has no modes or the decomposition is refused, the existing selection, basis

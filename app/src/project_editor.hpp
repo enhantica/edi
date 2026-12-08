@@ -50,6 +50,7 @@ class ProjectEditor {
     virtual QString apply_mode_edit(const edi::Edit& change, const QStringList& = {}) {
         return apply(change, true);
     }
+    virtual void announce_mode_reference_change(const QStringList&) {}
     // The same closed typed writes used by genuine parameter widgets. A native
     // recorded-input scope may own their Undo without replacing widget events.
     virtual QString assign_parameter_value(edi::Parameter& parameter, double value) {

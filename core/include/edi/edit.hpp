@@ -1079,8 +1079,11 @@ class Edit {
         });
     }
     // Change the enabled families in one edit, using this structure's parent record.
-    static Edit mode_families(Structure& structure, std::vector<std::string> families) {
-        return Edit([&structure, families = std::move(families)] { set_structure_mode_families(structure, families); });
+    static Edit mode_families(Structure& structure, std::vector<std::string> families,
+                              std::vector<std::string>* changed_references = nullptr) {
+        return Edit([&structure, families = std::move(families), changed_references] {
+            set_structure_mode_families(structure, families, changed_references);
+        });
     }
     // The transform to the BNS standard (set_magnetic_setting).
     static Edit magnetic_setting(Structure& structure, std::string transform) {
