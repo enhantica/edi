@@ -469,12 +469,13 @@ PreparedData prepare_linked_data(Project& project, const CollectionReader& files
                 continue;
             }
         }
-        if (!path && web) {
-            // Written to a staging file as it arrives, never more than the link's size, and published only once its
-            // digest matches.
+        // Written to a staging file as it arrives, never more than the link's size, and published only once its digest
+        // matches: a web link's file, or a collection file at the web address its collection gives. False when the
+        // host could not be reached (noted); throws when it answered with anything but the linked file.
+        const auto stream = [&](const std::string& from) {
             const std::string staged = staging_file(experiment.data_digest, name);
             const std::uint64_t limit = experiment.data_bytes.value_or(kUnsizedBytes);
-            const FileReply got = to_file(experiment.data_url, staged, limit);
+            const FileReply got = to_file(from, staged, limit);
             const auto drop = [&staged] {
                 std::error_code ignored;
                 std::filesystem::remove(staged, ignored);
@@ -483,7 +484,7 @@ PreparedData prepare_linked_data(Project& project, const CollectionReader& files
                 drop();
                 if (!got.outage) throw std::invalid_argument("experiment '" + experiment.name + "': " + what + ": " + got.error);
                 note(what + ": " + (held_before ? std::string(kDamaged) : std::string()) + got.error);
-                continue;
+                return false;
             }
             const std::string mismatch = "experiment '" + experiment.name + "': the data at " + what +
                                          " no longer matches the SHA-256 checksum the project saved";
@@ -496,6 +497,19 @@ PreparedData prepare_linked_data(Project& project, const CollectionReader& files
             } catch (const std::invalid_argument&) {
                 throw std::invalid_argument(mismatch);  // publish_staged has deleted it
             }
+            return true;
+        };
+        if (!path && web && !stream(experiment.data_url)) continue;
+        if (!path && !web && streamed && files.address && admitted_name(name)) {
+            std::string located;
+            try {
+                located = files.address(experiment.collection_id, experiment.data_file);
+            } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch): not listed; the read below says so
+            } catch (const Unreachable& error) {
+                note(what + ": " + (held_before ? std::string(kDamaged) : std::string()) + error.what());
+                continue;
+            }
+            if (!located.empty() && !stream(located)) continue;
         }
         if (!path) {
             Reply reply;
