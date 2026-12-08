@@ -70,16 +70,13 @@ NATIVE_SELECTORS = {
 def test_magnetic_workflow_in_the_real_qt_application(case, tmp_path):
     # A native hang must not prevent the remaining workflows from running.
     selected = 'MagneticOperatorWorkflow::test_' + case
-    actor = NativeActor(
-        tmp_path,
-        NATIVE_FILE,
-        [selected],
-        timeout=55
-        if case.startswith(('magnetic_mode_support_round_trip:', 'magnetic_parent_identity:'))
-        else 30
-        if case.startswith('magcif_child_analysis:')
-        else 20,
-    )
+    timeout = {
+        # Two graph searches, a measured edit and a full project reopen.
+        'magnetic_mode_support_round_trip': 210,
+        'magnetic_parent_identity': 55,
+        'magcif_child_analysis': 30,
+    }.get(case.partition(':')[0], 20)
+    actor = NativeActor(tmp_path, NATIVE_FILE, [selected], timeout=timeout)
     try:
         actor.run(selected)
     finally:

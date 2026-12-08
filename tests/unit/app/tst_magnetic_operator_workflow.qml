@@ -80,7 +80,7 @@ TestCase {
         Ui.expandGroup(test, Probe, app, "group." + id);
         return found[0];
     }
-    function press(item) {
+    function press(item, waitForResult = true) {
         Ui.scrollIntoView(item);
         app.update();
         verify(waitForRendering(app.contentItem), "The pointer target finishes its rendered layout");
@@ -91,8 +91,10 @@ TestCase {
             if (typeof parent.pressDelay === "number")
                 inputDelay = Math.max(inputDelay, parent.pressDelay + 1);
         mouseClick(item, point.x, point.y, undefined, undefined, inputDelay);
-        app.update();
-        verify(waitForRendering(app.contentItem), "The real pointer action produces its rendered result");
+        if (waitForResult) {
+            app.update();
+            verify(waitForRendering(app.contentItem), "The real pointer action produces its rendered result");
+        }
     }
     function typeChoice() {
         const table = findChild(Ui.page(app), "structures.list");
@@ -557,7 +559,8 @@ Co1 Co a .13 .23 .31 1 .17 Biso
     readonly property var laWaves: ["1/2,1/2,0", "1/2,-1/2,0"]
 
     function openLaModeParent() {
-        openInput("unlinked", true, directory => {
+        // The narrow Fe model uses a linked neutron pattern so Analysis exposes a Free control.
+        openInput("note-longitudinal", true, directory => {
             // The orthogonal a+b,-a+b,c child has basal lengths sqrt(2) times the parent's.
             const cif = `data_parent
 _edi.schema_version 3
@@ -758,8 +761,9 @@ Fe1 Fe a 0 0 0 1 .3 Biso
         comparePopupMembers(["0,0,0"]);
     }
 
-    function laModeTable(expectedValue, expectedFree, selectedWaves) {
+    function laModeTable(expectedValue, selectedWaves) {
         const structure = Session.project.currentStructure;
+        compare(structure.modeFamilies, ["mag"], "The magnetic family is selected for amplitude fitting");
         const model = structure.symmetryModes;
         // The MAGNDATA 134.481 domain on the Fe origin has one mode with both arms.
         const modes = Probe.rows(model);
@@ -768,18 +772,18 @@ Fe1 Fe a 0 0 0 1 .3 Biso
         const support = selectedWaves.join(" + ");
         compare(modes[index].k, support, "The mode role reports both independent arms in written order");
 
-        let tier = null;
-        for (const candidate of ["basic", "extras", "info"]) {
-            if (groups(candidate).some(item => item.categoryId === "iso_magneticmode")) {
-                tier = candidate;
-                break;
-            }
-        }
-        verify(tier !== null, "The Structure sidebar exposes the magnetic symmetry modes");
-        const table = findChild(group("iso_magneticmode", tier), "symmetryModes.list");
-        verify(table && table.headerItem, "The magnetic mode table and its headers are rendered");
+        const pane = Ui.selectSidebarTab(test, Ui.page(app), "basic");
+        tryVerify(() => structure.categories.contains("iso_magneticmode"), 3000, "The selected magnetic family exposes its Structure category");
+        const modeGroup = Ui.find(pane, "group.iso_magneticmode", true);
+        verify(modeGroup, "The Basic sidebar displays the selected magnetic family");
+        modeGroup.collapsed = false;
+        let table = null;
+        tryVerify(() => {
+            table = Ui.find(modeGroup, "symmetryModes.list", true);
+            return table && table.headerItem;
+        }, 3000, "Opening the magnetic mode group renders the table and its headers");
         const headers = Render.cells(table.headerItem);
-        const kColumn = headers.findIndex(item => String(item.text).trim() === "k");
+        const kColumn = headers.findIndex(item => item.visible && String(item.text).trim() === "k support");
         verify(kColumn >= 0, "The rendered mode table has a k column");
         table.positionViewAtIndex(index, ListView.Contain);
         table.forceLayout();
@@ -789,17 +793,32 @@ Fe1 Fe a 0 0 0 1 .3 Biso
         verify(supportCell && supportCell.visible, "The mode's k cell is visible under the header");
         compare(String(supportCell.text).replace(/\s/g, ""), support.replace(/\s/g, ""), "The rendered k cell contains both arms of the coupled mode");
         const amplitude = findChild(row, "symmetryMode.amplitude." + index);
-        const free = findChild(row, "symmetryMode.free." + index);
         verify(amplitude && amplitude.visible && amplitude.editable, "The mode amplitude exposes a visible editable value");
-        verify(free && free.visible && free.enabled, "The mode amplitude exposes an enabled Free box");
-        if (expectedValue !== null)
-            fuzzyCompare(modes[index].amplitude, expectedValue, 1e-6, "The rendered mode model retains the edited amplitude");
-        compare(free.checked, expectedFree, "The rendered Free box retains the stored amplitude state");
+        fuzzyCompare(modes[index].amplitude, expectedValue, 1e-6, "The rendered mode model retains the edited amplitude");
         return {
             amplitude,
-            free,
             index
         };
+    }
+
+    function laModeFreeControl(childName, expectedValue, expectedFree) {
+        Ui.click(test, Probe, app, "appBar.tab.analysis", true);
+        const table = findChild(Ui.page(app), "parameters.list");
+        verify(table && table.visible, "The Analysis page renders its parameter table");
+        const filter = table.sourceModel;
+        filter.clearFilters();
+        filter.datablockFilter = "structure:" + childName;
+        filter.categoryFilter = "iso_magneticmode";
+        const modes = Probe.rows(filter);
+        compare(modes.length, 1, "Analysis exposes the selected child's single amplitude parameter");
+        compare(modes[0].blockName, childName, "The amplitude parameter belongs to the selected child");
+        fuzzyCompare(modes[0].parameter.value, expectedValue, 1e-6, "Analysis displays the edited amplitude value");
+        table.positionViewAtIndex(0, ListView.Contain);
+        table.forceLayout();
+        const free = findChild(table.itemAtIndex(0), "parameters.free.0");
+        verify(free && free.visible && free.enabled, "Analysis renders the enabled Free box for the amplitude");
+        compare(free.checked, expectedFree, "The rendered Free box shows the stored amplitude state");
+        return free;
     }
 
     function test_magnetic_mode_support_round_trip_data() {
@@ -824,9 +843,7 @@ Fe1 Fe a 0 0 0 1 .3 Biso
         choose(arms, "all");
         const selectedWaves = popup().members.slice();
         // Manual star expansion may display the conjugate of the second published arm.
-        verify(selectedWaves.length === 2 && selectedWaves[0] === laWaves[0]
-               && [laWaves[1], "-1/2,1/2,0"].includes(selectedWaves[1]),
-               "The parent analysis carries both published reciprocal classes in order");
+        verify(selectedWaves.length === 2 && selectedWaves[0] === laWaves[0] && [laWaves[1], "-1/2,1/2,0"].includes(selectedWaves[1]), "The parent analysis carries both published reciprocal classes in order");
         tryVerify(() => !popup().busy && popup().found !== null, 18000, "The two arms produce a complete magnetic candidate graph");
         choose(pcontrol("magnetic.levels"), "All");
         choose(pcontrol("magnetic.startMoments"), "Zero");
@@ -841,13 +858,23 @@ Fe1 Fe a 0 0 0 1 .3 Biso
         const toggle = findChild(list.itemAtIndex(listIndex), "magnetic.row." + index);
         verify(toggle, "The published magnetic class has a rendered selection box");
         press(toggle);
+        const analysis = popup();
         press(pcontrol("magnetic.add"));
-        tryVerify(() => !popup(), 20000, "Add publishes and selects a magnetic child");
-        const child = Session.project.currentStructure;
-        verify(child.magnetic && child.name !== "parent", "The added magnetic structure is current");
-        const childName = child.name;
-        compare(child.setModeBased("magnetic", true), "", "The published mode can be used as a fit parameter in the child");
-        const widgets = laModeTable(0, false, selectedWaves);
+        tryVerify(() => !analysis || !analysis.visible, 20000, "Add publishes a child and the analysis popup finishes closing");
+        tryCompare(Session.project, "calculating", false, 10000, "The added child completes its first calculation");
+        const candidate = Probe.rows(Session.project.structures).find(row => row.name.endsWith("_134_481"));
+        verify(candidate, "The app publishes the selected magnetic BNS 134.481 child");
+        const childName = candidate.name;
+        const childIndex = Session.project.structureIndex(childName);
+        const child = Session.project.structureAt(childIndex);
+        compare(child.magneticGroup.number_bns, "134.481", "The selected child has the published magnetic group");
+        compare(child.setModeFamilies(["mag"]), "", "The published magnetic family can be selected for amplitude fitting");
+        tryCompare(Session.project, "calculating", false, 10000, "The magnetic family finishes updating before the amplitude edit");
+        Session.project.currentStructureIndex = childIndex;
+        tryVerify(() => Ui.page(app).item?.structure?.name === childName, 3000, "The Structure page follows the selected mode-based child");
+        const widgets = laModeTable(0, selectedWaves);
+        Ui.scrollIntoView(widgets.amplitude);
+        tryVerify(() => Ui.exposed(widgets.amplitude), 3000, "The amplitude control settles in the visible sidebar");
         const editorPopup = Ui.parameterPopup(test, widgets.amplitude);
         const editor = findChild(editorPopup.contentItem, widgets.amplitude.objectName + ".popup.value");
         verify(editor && !editor.readOnly, "The amplitude popup supplies a writable full value");
@@ -861,15 +888,21 @@ Fe1 Fe a 0 0 0 1 .3 Biso
         tryVerify(() => Math.abs(Probe.rows(child.symmetryModes)[widgets.index].amplitude - .75) < 1e-6, 3000, "Typing Return commits the independent amplitude value");
         if (editorPopup.opened)
             keyClick(Qt.Key_Escape);
-        press(widgets.free);
-        tryCompare(widgets.free, "checked", true, 2000, "A pointer click frees the edited mode amplitude");
-        verify(Session.save(), "The edited amplitude and its free state save through the app");
+        tryVerify(() => !editorPopup || !editorPopup.visible, 3000, "The amplitude editor closes before switching to Analysis");
+        tryCompare(Session.project, "calculating", false, 10000, "The edited amplitude finishes updating before it is freed");
+        const free = laModeFreeControl(childName, .75, false);
+        press(free, false);
+        tryCompare(free, "checked", true, 2000, "A pointer click frees the edited mode amplitude");
+        tryCompare(Session.project, "calculating", false, 10000, "The amplitude's free state settles before the project saves");
+        Ui.click(test, Probe, app, "appBar.tab.structure", true);
+        verify(Session.save(), "The edited amplitude and its free state save through the app: " + Session.lastError);
         const directory = Session.projectDirectoryUrl(Session.projectLocation);
         Session.closeProject();
         verify(Session.openProject(directory), "The native project reopens after the mode edit");
         Session.project.currentStructureIndex = Session.project.structureIndex(childName);
-        Ui.click(test, Probe, app, "appBar.tab.structure");
-        laModeTable(.75, true, selectedWaves);
+        Ui.click(test, Probe, app, "appBar.tab.structure", true);
+        laModeTable(.75, selectedWaves);
+        laModeFreeControl(childName, .75, true);
     }
 
     function test_structure_analysis_entry_keeps_k_in_popup() {
