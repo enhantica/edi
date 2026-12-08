@@ -3,6 +3,7 @@
 #define EDI_APP_STRUCTURE_VIEW_CONTROLLER_HPP
 
 #include <QColor>
+#include <QJsonObject>
 #include <QMatrix4x4>
 #include <QObject>
 #include <QPointF>
@@ -136,6 +137,12 @@ class StructureViewController : public QObject {
     bool current() const { return current_; }
     int revision() const { return revision_; }
     int atomCount() const { return static_cast<int>(scene_.atoms.size()); }
+#if EDI_UI_INSTRUMENTATION
+    QJsonObject traceTabUpload() const { return trace_tab_upload_; }
+    QJsonObject traceTabBuffer() const;
+    const StructureViewModel* traceTabStructure() const { return trace_tab_structure_; }
+    qint64 traceTabRevision() const { return trace_tab_revision_; }
+#endif
     int bondCount() const { return static_cast<int>(scene_.bonds.size()); }
     int cellEdgeCount() const { return static_cast<int>(scene_.cell_edges.size()); }
     bool hasSites() const { return report_ ? !scene_.atoms.empty() : !source_.site_types.empty(); }
@@ -285,6 +292,12 @@ class StructureViewController : public QObject {
 
     edi::SceneSource source_;
     edi::StructureScene scene_;
+#if EDI_UI_INSTRUMENTATION
+    QJsonObject trace_tab_upload_;
+    QPointer<StructureViewModel> trace_tab_structure_;
+    qint64 trace_source_revision_ = 0;
+    qint64 trace_tab_revision_ = 0;
+#endif
     edi::SceneDrawing drawing_;
     edi::SceneView view_;
     edi::Viewport viewport_;

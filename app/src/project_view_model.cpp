@@ -75,6 +75,7 @@
 #include "parameter_item.hpp"
 #include "parameter_registry.hpp"
 #include "report_view_model.hpp"
+#include "ui_probe.hpp"
 
 namespace edi_app {
 
@@ -6633,6 +6634,9 @@ bool ProjectViewModel::viewDataset(int index, bool refresh) {
     // leaves no queue of reads nobody will see.
     ++view_request_;
     view_wanted_ = index;
+#if EDI_UI_INSTRUMENTATION
+    tracePatternCaptureRequest(index);
+#endif
     publishCalculating();
     // The selection moves at once; the model follows when the read arrives. Until then an edit and a single or joint
     // fit are refused (pendingRefusal), so none acts on the dataset shown before. Reset fits, Undo of a scan's
@@ -6649,6 +6653,45 @@ bool ProjectViewModel::viewDataset(int index, bool refresh) {
     }
     return true;
 }
+
+#if EDI_UI_INSTRUMENTATION
+void ProjectViewModel::tracePatternCaptureRequest(int index) {
+    if (!ui_trace_series_work()) return;
+    for (auto* experiment : experiment_models_) experiment->clearTracePatternWork();
+    QJsonObject next;
+    if (fit_ && fit_->scanning() && !fit_->scan_ending_ && !(follow_frame_ && follow_frame_->first == index)) {
+        const auto* experiment = currentExperiment();
+        const QString view = experiment ? experiment->traceShownPatternView() : QString();
+        if (!view.isEmpty()) {
+            next = {{"view", view}, {"builder", "pattern-capture"}, {"generation", static_cast<qint64>(view_request_)}};
+        }
+    }
+
+    QJsonObject old = std::exchange(trace_pattern_capture_, next);
+    if (next.isEmpty() || old.value("view") != next.value("view")) {
+        if (!old.isEmpty()) EDI_UI_TRACE("request-withdrawn", old);
+        if (!next.isEmpty()) EDI_UI_TRACE("request", next);
+        return;
+    }
+    QJsonObject superseded = old;
+    superseded.insert("replacement", next.value("generation"));
+    ui_trace_group({{"request", next}, {"supersede", superseded}});
+    if (old.value("generation").toInteger() != static_cast<qint64>(trace_pattern_capture_started_)) {
+        EDI_UI_TRACE("cancel", old);
+    }
+}
+
+QJsonObject ProjectViewModel::tracePatternCaptureStart(std::uint64_t request, bool captures_pattern) {
+    if (trace_pattern_capture_.value("generation").toInteger() != static_cast<qint64>(request)) return {};
+    if (!captures_pattern) {
+        EDI_UI_TRACE("request-withdrawn", trace_pattern_capture_);
+        trace_pattern_capture_ = {};
+        return {};
+    }
+    trace_pattern_capture_started_ = request;
+    return trace_pattern_capture_;
+}
+#endif
 
 QString ProjectViewModel::pendingRefusal() const { return editReadinessRefusal(false); }
 
@@ -6779,6 +6822,9 @@ void ProjectViewModel::startViewRead() {
     if (fit_ != nullptr && fit_->scanning() && !fit_->scan_ending_ && !(follow_frame_ && follow_frame_->first == index)) {
         shown_from = templateSnapshot();
     }
+#if EDI_UI_INSTRUMENTATION
+    QJsonObject capture_work = tracePatternCaptureStart(request, shown_from != nullptr);
+#endif
     const std::vector<edi::BeamModeEnum> modes = beamModes();
     // A chart on d draws the shown dataset's d-spacing capture too.
     // On d for every experiment if any shows it, so a later experiment on d has its frame too.
@@ -6822,7 +6868,11 @@ void ProjectViewModel::startViewRead() {
     // The listing shared, not copied: 43 802 file names were copied on the GUI thread at every view read.
     run_in_background([self, request, index, start, own_check, from_check, live_values, live_point = std::move(live_point), shared = scan_session_->sharedDatasets(), modes = modes, d_spacing,
                        values = std::move(values), own_row = std::move(own_row), overlaid,
-                       shown_from = std::move(shown_from), source = std::move(source)]() mutable {
+                       shown_from = std::move(shown_from), source = std::move(source)
+#if EDI_UI_INSTRUMENTATION
+                       , capture_work = std::move(capture_work)
+#endif
+    ]() mutable {
         const edi::ScanDatasets& datasets = *shared;
         DatasetView view;
         view.values = std::move(values);
@@ -6839,6 +6889,17 @@ void ProjectViewModel::startViewRead() {
             }
             readDataset(view, datasets, index, modes);
             if (shown) {
+#if EDI_UI_INSTRUMENTATION
+                view.trace_capture_work = capture_work;
+                if (!capture_work.isEmpty()) {
+                    QJsonObject building = capture_work;
+                    building.insert("scales", true);
+                    EDI_UI_TRACE("build", building);
+                }
+                const auto built = qScopeGuard([&capture_work] {
+                    if (!capture_work.isEmpty()) EDI_UI_TRACE("built", capture_work);
+                });
+#endif
                 if (view.data) {
                     edi::Edit::scan_view(*shown, shown->experiment(), view.values, *view.data, view.intensities)();
                 } else {
@@ -6908,15 +6969,38 @@ void ProjectViewModel::startViewRead() {
         }
         QMetaObject::invokeMethod(
             QCoreApplication::instance(),
-            [self, request, index, view = std::move(view)]() mutable {
+            [self, request, index, view = std::move(view)
+#if EDI_UI_INSTRUMENTATION
+             , capture_work = std::move(capture_work)
+#endif
+            ]() mutable {
+#if EDI_UI_INSTRUMENTATION
+                if (!view.trace_capture_work.isEmpty()) EDI_UI_TRACE("result-arrival", view.trace_capture_work);
+                if (self && self->trace_pattern_capture_started_ == request) {
+                    self->trace_pattern_capture_started_ = 0;
+                    if (self->trace_pattern_capture_ == capture_work) self->trace_pattern_capture_ = {};
+                }
+                if (!capture_work.isEmpty() && view.trace_capture_work.isEmpty()) {
+                    EDI_UI_TRACE("request-refused", capture_work);
+                }
+#endif
                 if (self.isNull()) {
+#if EDI_UI_INSTRUMENTATION
+                    if (!view.trace_capture_work.isEmpty()) EDI_UI_TRACE("discard", view.trace_capture_work);
+#endif
                     return;
                 }
                 self->view_reading_ = false;
                 if (self->view_applied_ == request) {
+#if EDI_UI_INSTRUMENTATION
+                    if (!view.trace_capture_work.isEmpty()) EDI_UI_TRACE("discard", view.trace_capture_work);
+#endif
                     return;  // applied already
                 }
                 if (request != self->view_request_) {
+#if EDI_UI_INSTRUMENTATION
+                    if (!view.trace_capture_work.isEmpty()) EDI_UI_TRACE("discard", view.trace_capture_work);
+#endif
                     // A newer selection came while this one was read: it is read now, this one dropped.
                     if (self->scan_ && self->view_applied_ != self->view_request_) {
                         self->startViewRead();
@@ -6932,6 +7016,12 @@ void ProjectViewModel::startViewRead() {
 void ProjectViewModel::refuseDatasetView(std::uint64_t request, int index, const QString& refusal) {
     const PublicationScope publication(*this);
     if (retired_ || request != view_request_) return;
+#if EDI_UI_INSTRUMENTATION
+    if (trace_pattern_capture_.value("generation").toInteger() == static_cast<qint64>(request)) {
+        EDI_UI_TRACE("request-refused", trace_pattern_capture_);
+        trace_pattern_capture_ = {};
+    }
+#endif
     view_applied_ = request;
     setLastError(refusal);
     publishCalculating();
@@ -6941,6 +7031,12 @@ void ProjectViewModel::refuseDatasetView(std::uint64_t request, int index, const
 }
 
 void ProjectViewModel::applyDatasetView(std::uint64_t request, int index, DatasetView view) {
+#if EDI_UI_INSTRUMENTATION
+    bool capture_delivered = false;
+    const auto observe_capture = qScopeGuard([&view, &capture_delivered] {
+        if (!view.trace_capture_work.isEmpty() && !capture_delivered) EDI_UI_TRACE("discard", view.trace_capture_work);
+    });
+#endif
     if (request != view_request_) {
         return;
     }
@@ -7015,7 +7111,18 @@ void ProjectViewModel::applyDatasetView(std::uint64_t request, int index, Datase
         fit_->scan_ending_->preview_generation = preview_->newest_request();
         awaiting_preview = true;
     } else if (view.frame) {
+#if EDI_UI_INSTRUMENTATION
+        const auto* experiment = currentExperiment();
+        const bool intended = !view.trace_capture_work.isEmpty() && experiment &&
+                              experiment->traceShownPatternView() == view.trace_capture_work.value("view").toString();
+        showFitFrame(*view.frame, std::move(view.d_frames), intended ? view.trace_capture_work : QJsonObject{});
+        experiment = currentExperiment();
+        capture_delivered = intended && experiment &&
+                            experiment->tracePatternWork(edi::PatternAxis::Native) == view.trace_capture_work;
+        if (capture_delivered) EDI_UI_TRACE("deliver", view.trace_capture_work);
+#else
         showFitFrame(*view.frame, std::move(view.d_frames));
+#endif
     } else {
         if (!view.error.isEmpty()) {
             setLastError(view.error);
@@ -9762,14 +9869,15 @@ void ProjectViewModel::publishFit() {
     if (retired_) return;
 }
 
-void ProjectViewModel::showFitFrame(const edi::FitFrame& frame, std::vector<edi::PatternSource> d_frames) {
+void ProjectViewModel::showFitFrame(const edi::FitFrame& frame, std::vector<edi::PatternSource> d_frames,
+                                    const QJsonObject& work) {
     const PublicationScope publication(*this);
     if (retired_) return;
     const int count = std::min(static_cast<int>(experiment_models_.size()), static_cast<int>(frame.size()));
     for (int i = 0; i < count; ++i) {
         const auto at = static_cast<std::size_t>(i);
         experiment_models_[i]->showPattern(frame[at], at < d_frames.size() ? std::optional(std::move(d_frames[at]))
-                                                                             : std::nullopt);
+                                                                             : std::nullopt, work);
     }
 }
 

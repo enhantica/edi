@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "edi/presentation.hpp"
+#include "series_view_observer.hpp"
 
 class QQuickItem;
 class QQuickWindow;
@@ -31,6 +32,7 @@ class QQuickWindow;
 namespace edi_app {
 
 class PatternChartController;
+class ProjectViewModel;
 
 // Copies the CLI project docs/user/cli/<id>/project of this build's source tree into <into>/<id>/project, for a
 // test project the app does not bundle. Returns the copy's path, or an empty string when it cannot be made.
@@ -218,6 +220,7 @@ class DemoDriver : public QObject {
         QPointer<QQuickItem> button;  // that button itself: a name the pages share finds another page's
         QString fit;               // "start", "running", "ended" or "settled"
         int runs = 0;              // the fits started when it was issued: one started since reaches start and running
+        double issued_ms = 0.0;
     };
     std::deque<Pending> pending_;
     // A next or previous press's chart: its first swapped frame after the press, and the first frame swapped once the
@@ -241,6 +244,27 @@ class DemoDriver : public QObject {
     };
     void trace_watch();
     QJsonObject trace_state();
+    QQuickItem* trace_page_item(const QQuickItem* button) const;
+    QString trace_item_id(QQuickItem* item);
+    void trace_content(const QJsonObject& state);
+    struct ContentFrame {
+        QPointer<QQuickItem> root;
+        QPointer<QQuickItem> page_item;
+        QString page;
+        QString kind;
+        QString root_id;
+        QString publication;
+        QJsonObject accepted;
+        int visit = 0;
+    };
+    struct ContentSelection {
+        QJsonArray witnesses;
+        QJsonObject sources;
+        QJsonObject bindings;
+        QList<ContentFrame> frames;
+    };
+    std::optional<ContentSelection> trace_content_selection(const Pending& pending, const QJsonObject& state);
+    QJsonArray trace_render_contents(const ProjectViewModel& project, const QList<ContentFrame>& frames) const;
     QJsonObject trace_fit_frame() const;
     QJsonObject trace_series_views() const;
     void trace_wait_series_view(const QString& view, int waited_ms, const std::function<void()>& next);
@@ -255,6 +279,10 @@ class DemoDriver : public QObject {
     QJsonArray synced_transitions_;
     QJsonArray synced_frames_;          // the frame observations of the last synchronised frame
     QJsonArray synced_presented_;       // the presentations the last synchronised frame shows for the first time
+    QList<ContentFrame> published_tab_contents_;
+    QJsonArray synced_tab_contents_;
+    QList<ContentFrame> pending_tab_contents_;
+    QJsonArray synced_tab_candidates_, swapped_tab_candidates_;
     qint64 synced_frame_ = 0;
     int swapped_transition_ = 0;
     QMetaObject::Connection trace_sync_, trace_swap_;
@@ -268,16 +296,33 @@ class DemoDriver : public QObject {
     QList<QPointer<QQuickItem>> page_tabs_, view_tabs_, side_tabs_;
     QPointer<QQuickItem> home_content_;
     QJsonObject rendered_content_;
+    struct ContentVisit {
+        QPointer<QQuickItem> root;
+        int visit = 0;
+        QString id;
+        QString kind;
+        QJsonObject accepted;
+        QString publication;
+    };
+    QHash<QString, ContentVisit> content_visits_;  // current native content for each area, on the GUI thread
+    QHash<QQuickItem*, QString> trace_items_;
+    int next_trace_item_ = 0;
+    int next_content_visit_ = 0;
+    int next_content_publication_ = 0;
     // The main and sidebar tab buttons under `root` (a page as it is built), each found once.
     void trace_collect_tabs(QQuickItem* root);
     bool tab_inventory_sent_ = false;
     // The pages' tab bars as built, once every page is: the `tab-inventory` event.
     void trace_tab_inventory();
     QPointer<QQuickItem> series_pattern_;
+    SeriesViewObserver series_view_observer_{window_};
     QPointer<PatternChartController> series_controller_;
     QJsonObject synced_fit_;
     QPointer<QQuickItem> series_evolution_, series_report_, series_figure_;
     QJsonObject synced_views_, swapped_views_;
+    QJsonArray synced_series_work_;
+    QHash<QString, qint64> swapped_series_work_;
+    qint64 last_swapped_series_frame_ = 0;
     qint64 drawn_fit_attempt_ = 0;
     int fit_runs_ = 0;
     bool fit_running_ = false;

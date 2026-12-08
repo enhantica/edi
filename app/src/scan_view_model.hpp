@@ -3,6 +3,9 @@
 #define EDI_APP_SCAN_VIEW_MODEL_HPP
 
 #include <QFont>
+#if EDI_UI_INSTRUMENTATION
+#include <QJsonObject>
+#endif
 #include <QObject>
 #include <QTimer>
 #include <deque>
@@ -125,6 +128,15 @@ class ScanViewModel : public QObject {
     void setJoint(const edi::Project* project);
     // After a calculation: the d axis takes the project's current conversion, a scan's excluded regions the template's.
     void setConversion(const edi::Project* project);
+
+#if EDI_UI_INSTRUMENTATION
+    // Actual model listing, captured from the files the view model adopted, plus the independent session encoding.
+    const QJsonObject& traceSource() const { return trace_source_; }
+    static QJsonObject traceSource(const edi::ScanDatasets& datasets);
+    bool traceDatasetRead(std::size_t dataset) const {
+        return dataset < state_.size() && state_[dataset] == State::Read;
+    }
+#endif
 
     bool wanted() const { return wanted_; }
     void setWanted(bool wanted);
@@ -330,6 +342,9 @@ class ScanViewModel : public QObject {
     std::shared_ptr<const edi::Project> source_;  // what the files' extract rules are read with
     std::string directory_;
     std::vector<std::string> files_;
+#if EDI_UI_INSTRUMENTATION
+    QJsonObject trace_source_;
+#endif
     edi::BeamModeEnum mode_ = edi::BeamModeEnum::CONSTANT_WAVELENGTH;
     std::vector<Pattern> patterns_;
     std::vector<double> values_;  // each dataset's first extracted value, NaN when it has none
