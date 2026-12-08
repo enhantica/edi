@@ -155,6 +155,7 @@ in the same change — see `AGENTS.md` §ADRs.
 | [0128](0128-fast-dev-checks-and-full-ci.md) | Fast dev checks and full CI | Accepted | 🟡 | High | Build and test changed areas on Linux for dev changes; run the full matrix twice daily on dev and require strict release checks |
 | [0129](0129-instrument-resolution-and-sample-broadening.md) | Instrument resolution and sample broadening | Proposed | 🟡 | High | an experiment's broadening is its instrument resolution (role `instrument` items, laws, table, corrections, crossover, the instrument file record) plus its sample broadening, kept apart and composed by crysta; the dictionary `role` decides membership; a locked file's items cannot be edited or freed on any surface; two sidebar groups, Peak profile · Instrument and · Sample |
 | [0132](0132-text-fonts-with-built-in-fallback.md) | Text fonts with built-in fallback | Accepted | ✅ | High | Bundle PT text faces with their missing Noto glyphs and disable runtime font merging. |
+| [0133](0133-focused-native-replays.md) | Reuse dev's Linux native build for focused replays | Accepted | 🟡 | High | Focused Linux tests reuse dev's SDK and native build. Native edits rebuild incrementally with ccache. |
 
 New cross-cutting decisions that should also bind crysta are authored as **(shared)** and, once the
 Copier agent-OS template exists (ADR-0004), live in its shared-ADR range so `copier update`
