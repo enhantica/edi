@@ -8,8 +8,6 @@
 // than a parity to prove.
 
 #include "edi/io.hpp"
-#include "crysta/dictionary_items.hpp"
-#include "crysta/resolution_table.hpp"
 #include "edi/data_load.hpp"
 #include "edi/instrument_file.hpp"
 
@@ -2423,9 +2421,7 @@ void read_instrument_resolution(const Block& block, ExperimentBase& experiment, 
             // The lock covers instrument terms only, and never a zero offset (ADR-0129, I7): a row naming anything
             // else would lock what no instrument file supplies.
             const std::string& tag = row->tag.value();
-            const crysta::DictionaryItem* item =
-                tag.size() > 1 && tag.front() == '_' ? crysta::find_dictionary_item(tag.substr(1)) : nullptr;
-            if (item == nullptr || item->role != "instrument") {
+            if (!detail::is_instrument_dictionary_tag(tag)) {
                 fail_domain(where, "instrument-file-item", "_instrument_file_item.tag '" + tag + "' is not an instrument item");
             }
             if (is_zero_offset_tag(tag)) {
@@ -7357,11 +7353,7 @@ detail::DeferInstrumentCheck::~DeferInstrumentCheck() { instrument_check_deferre
 detail::DeferInstrumentCheck* detail::DeferInstrumentCheck::current() { return instrument_check_deferred; }
 
 void check_resolution_table(const ExperimentBase& experiment, const std::string& where) {
-    const bool tof = experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
-    const bool table = experiment.peak.resolution_kind == "table";
-    const bool crossover = tof && experiment.instrument.calib_d_to_tof_law == "crossover";
-    if (const char* problem = crysta::detail::resolution_table_problem(
-            tof, table, crossover, experiment.peak_table, [](const auto& row) -> const PeakTableRow& { return *row; })) {
+    if (const char* problem = detail::resolution_table_problem(experiment)) {
         fail_domain(where, "resolution-table", problem);
     }
 }

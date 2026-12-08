@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "edi/io.hpp"
+#include "identity_bridge.hpp"
 #include "instrument_text.hpp"
 
 namespace edi {
@@ -33,7 +34,7 @@ int res_note(const std::string& text, const std::string& path) {
         R"(\b(?:ireso|res)(?:[ \t]*[=:][ \t]*|[ \t]+(?=[+.0-9-]))([^\s),;]+))", std::regex::icase);
     std::smatch found;
     if (!std::regex_search(text, found, note)) return 0;
-    const auto res = crysta::fullprof_integer(found[1].str());
+    const auto res = detail::fullprof_integer(found[1].str());
     if (!res || *res < 1 || *res > 6) {
         throw IoError(path + ": invalid FullProf Res '" + found[1].str() + "'");
     }

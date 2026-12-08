@@ -20,9 +20,8 @@
 #include <utility>
 #include <vector>
 
-#include <crysta/pattern.hpp>
-
 #include "edi/io.hpp"
+#include "identity_bridge.hpp"
 #include "instrument_text.hpp"
 
 namespace edi {
@@ -447,7 +446,7 @@ FcjConversion convert_to_fcj(const MaudAsymmetry& asymmetry, const std::function
         const auto count = static_cast<long>(std::floor(2. * reach / step));
         for (long i = 0; i <= count; ++i) peak.x.push_back(centre - reach + double(i) * step);
         peak.tailed =
-            asymmetry.apply(peak.x, crysta::cwl_pseudo_voigt_fcj_peak(peak.x, centre, h, peak.eta, 0., 0.), increasing);
+            asymmetry.apply(peak.x, detail::cwl_pseudo_voigt_fcj_peak(peak.x, centre, h, peak.eta, 0., 0.), increasing);
         for (double v : peak.tailed) peak.norm += v * v;
         if (peak.norm > 0.) peaks.push_back(std::move(peak));
     }
@@ -456,7 +455,7 @@ FcjConversion convert_to_fcj(const MaudAsymmetry& asymmetry, const std::function
                                     number(high) + "° has an intensity");
     }
     const auto misfit = [&](const Peak& peak, double s, double d) {
-        const Row fcj = crysta::cwl_pseudo_voigt_fcj_peak(peak.x, peak.centre, peak.h, peak.eta, s, d);
+        const Row fcj = detail::cwl_pseudo_voigt_fcj_peak(peak.x, peak.centre, peak.h, peak.eta, s, d);
         double sum = 0.;
         for (std::size_t i = 0; i < fcj.size(); ++i) sum += (fcj[i] - peak.tailed[i]) * (fcj[i] - peak.tailed[i]);
         return sum / peak.norm;

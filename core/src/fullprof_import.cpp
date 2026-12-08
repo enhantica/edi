@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <charconv>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -19,8 +20,6 @@
 #include <set>
 #include <sstream>
 #include <string_view>
-
-#include "crysta/fullprof_number.hpp"
 
 #include "edi/categories.hpp"
 #include "edi/edit.hpp"
@@ -95,7 +94,7 @@ std::string heading(const std::string& comment) {
 }
 
 double number(std::string_view token, const std::string& where) {
-    if (const auto value = crysta::fullprof_number(token)) return *value;
+    if (const auto value = detail::fullprof_number(token)) return *value;
     throw IoError(where + ": invalid FullProf number '" + std::string(token) + "'");
 }
 
@@ -2075,7 +2074,7 @@ std::vector<std::array<int, 4>> reflection_rows(const PCR& pcr, const fs::path& 
         std::array<int, 4> row{};
         bool valid = fields.size() >= 4;
         for (std::size_t i = 0; valid && i < row.size(); ++i) {
-            const auto value = crysta::fullprof_integer(fields[i]);
+            const auto value = detail::fullprof_integer(fields[i]);
             valid = value.has_value();
             if (valid) row[i] = *value;
         }

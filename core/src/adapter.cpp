@@ -74,6 +74,7 @@
 #include "crysta/fit_quality.hpp"
 #include "crysta/fit_report.hpp"
 #include "crysta/fittability.hpp"
+#include "crysta/fullprof_number.hpp"
 #include "crysta/identity.hpp"
 #include "crysta/legacy_metadata.hpp"
 #include "crysta/model.hpp"
@@ -87,6 +88,7 @@
 #include "crysta/project_record.hpp"
 #include "crysta/recompute.hpp"
 #include "crysta/residual.hpp"
+#include "crysta/resolution_table.hpp"
 #if __has_include("crysta/cif_report.hpp")
 #include "crysta/cif_report.hpp"
 #endif
@@ -6705,6 +6707,38 @@ std::string current_edi_name(const std::string& tag, bool every_name) {
     static_cast<void>(every_name);
     return tag;
 #endif
+}
+
+bool is_numeric_dictionary_name(const std::string& tag) {
+    const auto* item = crysta::find_dictionary_item_by_edi_name(crysta::current_edi_name(tag, true));
+    return item != nullptr && (item->dtype == "float" || item->dtype == "int");
+}
+
+bool is_single_row_dictionary_name(const std::string& tag) {
+    const auto* item = crysta::find_dictionary_item_by_edi_name(crysta::current_edi_name(tag, true));
+    const auto* category = item == nullptr ? nullptr : crysta::find_dictionary_category(item->category);
+    return category != nullptr && !category->loop;
+}
+
+bool is_instrument_dictionary_tag(std::string_view tag) {
+    const auto* item = tag.size() > 1 && tag.front() == '_' ? crysta::find_dictionary_item(tag.substr(1)) : nullptr;
+    return item != nullptr && item->role == "instrument";
+}
+
+std::optional<double> fullprof_number(std::string_view token) { return crysta::fullprof_number(token); }
+std::optional<int> fullprof_integer(std::string_view token) { return crysta::fullprof_integer(token); }
+
+const char* resolution_table_problem(const ExperimentBase& experiment) {
+    const bool tof = experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
+    const bool table = experiment.peak.resolution_kind == "table";
+    const bool crossover = tof && experiment.instrument.calib_d_to_tof_law == "crossover";
+    return crysta::detail::resolution_table_problem(
+        tof, table, crossover, experiment.peak_table, [](const auto& row) -> const PeakTableRow& { return *row; });
+}
+
+std::vector<double> cwl_pseudo_voigt_fcj_peak(const std::vector<double>& two_theta, double centre,
+                                            double fwhm, double eta, double s_over_l, double d_over_l) {
+    return crysta::cwl_pseudo_voigt_fcj_peak(two_theta, centre, fwhm, eta, s_over_l, d_over_l);
 }
 
 std::string structure_view_refusal(const std::string& item, const std::string& value) {

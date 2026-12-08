@@ -15,7 +15,6 @@
 #include <string_view>
 #include <utility>
 
-#include "crysta/dictionary_items.hpp"
 #include "edi/categories.hpp"
 #include "edi/fullprof_irf.hpp"
 #include "edi/gsas_instrument.hpp"
@@ -24,6 +23,7 @@
 #include "edi/selectors.hpp"
 #include "edi/sharing.hpp"
 #include "edi/validation.hpp"
+#include "identity_bridge.hpp"
 #include "instrument_text.hpp"
 #include "unicode_text.hpp"
 
@@ -246,7 +246,7 @@ std::string spelling(const std::string& name) {
 // A data name's identity: its current `.edi` name (an alias and its item are one name), compared without case as CIF
 // compares names and codes (canonical caseless matching, CIF 2.0 §3.4 and Table 1).
 std::string name_key(const std::string& tag) {
-    const std::string folded = unicode_text::caseless(crysta::current_edi_name(lower(tag), true));
+    const std::string folded = unicode_text::caseless(detail::current_edi_name(lower(tag), true));
     constexpr std::pair<std::string_view, std::string_view> aliases[] = {
         {"_audit_dataset_id", "_audit_dataset.id"},
         {"_pd_diffractogram_id", "_pd_diffractogram.id"},
@@ -464,23 +464,6 @@ CifDocument frame_cif(const std::string& text, const std::string& where) {
     return doc;
 }
 
-const crysta::DictionaryItem* dictionary_item(const std::string& tag) {
-    return crysta::find_dictionary_item_by_edi_name(lower(crysta::current_edi_name(lower(tag), true)));
-}
-
-// Whether a name is a number to the experiment reader (the dictionary's float or int).
-bool numeric_name(const std::string& tag) {
-    const crysta::DictionaryItem* item = dictionary_item(tag);
-    return item != nullptr && (item->dtype == "float" || item->dtype == "int");
-}
-
-// Whether a name is an item of a category that holds one value (`_peak.`, `_instrument.`), so no loop column.
-bool single_name(const std::string& tag) {
-    const crysta::DictionaryItem* item = dictionary_item(tag);
-    const crysta::DictionaryCategory* category = item == nullptr ? nullptr : crysta::find_dictionary_category(item->category);
-    return category != nullptr && !category->loop;
-}
-
 // A value of a numeric item: an unquoted CIF number (its uncertainty in brackets, or edi's own `()` mark of a refined
 // value), or `?` or `.`. A quoted value is text in CIF (1.1 §§10 and 13), so `'0.01'` is no number.
 std::optional<std::string> number_refusal(const CifToken& name, const CifToken& value) {
@@ -642,7 +625,7 @@ TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std:
         if (open != std::string::npos && !value.text.ends_with("()")) out.uncertain.insert(value.offset);
     };
     for (const CifItem& item : block.items) {
-        if (numeric_name(item.name.text)) {
+        if (detail::is_numeric_dictionary_name(lower(item.name.text))) {
             if (const auto refusal = number_refusal(item.name, item.value)) fail(*refusal);
             note(item.value);
         }
@@ -651,7 +634,9 @@ TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std:
     for (const CifLoop& loop : block.loops) {
         std::vector<std::string> columns;
         for (const CifToken& column : loop.columns) {
-            if (single_name(column.text)) fail(lower(column.text) + " holds one value, so it is no loop column");
+            if (detail::is_single_row_dictionary_name(lower(column.text))) {
+                fail(lower(column.text) + " holds one value, so it is no loop column");
+            }
             columns.push_back(name_key(column.text));
         }
         const auto column = [&](std::string_view key) {
@@ -665,7 +650,7 @@ TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std:
         if (&loop != calibration) {
             for (std::size_t v = 0; v < loop.values.size(); ++v) {
                 const CifToken& name = loop.columns[v % loop.columns.size()];
-                if (!numeric_name(name.text)) continue;
+                if (!detail::is_numeric_dictionary_name(lower(name.text))) continue;
                 if (const auto refusal = number_refusal(name, loop.values[v])) fail(*refusal);
                 note(loop.values[v]);
             }
@@ -1138,9 +1123,7 @@ BraggPdExperiment standalone_calibration(const ExperimentBase& experiment, bool 
 }  // namespace
 
 bool is_instrument_item(const ParameterSpec& spec) {
-    const std::string uid = std::string(spec.edi_names[0]).substr(1);
-    const crysta::DictionaryItem* item = crysta::find_dictionary_item(uid);
-    return item != nullptr && item->role == "instrument";
+    return detail::is_instrument_dictionary_tag(spec.edi_names[0]);
 }
 
 const std::vector<InstrumentFormat>& instrument_formats() {

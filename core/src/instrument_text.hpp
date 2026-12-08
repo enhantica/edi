@@ -22,9 +22,8 @@
 #include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
 #include "cif_lexer.hpp"
+#include "identity_bridge.hpp"
 #include "unicode_text.hpp"
-
-#include "crysta/fullprof_number.hpp"
 
 namespace edi::instrument_text {
 
@@ -137,7 +136,7 @@ inline std::optional<Written> scan_number(std::string_view raw, Grammar grammar,
     const bool underscores = grammar == Grammar::python;
     std::optional<double> fullprof;
     if (grammar == Grammar::fortran && !integer) {
-        fullprof = crysta::fullprof_number(text);
+        fullprof = detail::fullprof_number(text);
         if (!fullprof) return std::nullopt;
     }
     std::size_t at = 0;
