@@ -5,7 +5,7 @@ from math import log
 import edi
 import pytest
 
-from tests.fixtures.cif_import_cases import STRUCTURE, project_input
+from tests.fixtures.cif_import_cases import STRUCTURE, columns, native_value, project_input
 
 
 # The 60-degree bank makes wavelength equal to d. The measured grid ends at d = 3.
@@ -173,3 +173,120 @@ def test_ikeda_carpenter_readers_accept_domain_edges(tmp_path, route):
     for index, overrides in enumerate(INSIDE):
         experiment = load(route, declaration(overrides), tmp_path / str(index))
         assert experiment.name == 'bank', 'Each in-domain profile must load on this reader route'
+
+
+def native_phase_width_project(directory, sigma_0):
+    bank = declaration({}).removesuffix('phase 1\n')
+    bank += '_linked_structure.fixed_peak_profile\nphase 1 .\nsecond 1 "broad_gauss_sigma_0=16"\n'
+    source = project_input('experiment', bank + MEASURED, directory, '.edi')
+    phase = source / 'structures/phase.edi'
+    (phase.parent / 'second.edi').write_text(
+        phase.read_text().replace('data_phase\n', 'data_second\n', 1)
+    )
+    saved = directory / 'native'
+    experiment = assert_saved_phase_width(edi.Project.load(source), saved, 16)
+    if sigma_0 != 16:
+        experiment.write_text(
+            experiment.read_text().replace(
+                'broad_gauss_sigma_0=16', f'broad_gauss_sigma_0={sigma_0}'
+            )
+        )
+    return saved
+
+
+def assert_saved_phase_width(project, destination, sigma_0):
+    bank = project.experiments[0]
+    assert len(bank.linked_structures) == 2, 'The domain witness has two linked phases'
+    assert (bank.peak.rise_alpha_0.value, bank.peak.rise_alpha_1.value) == (1, 0), (
+        'The loaded time constants must give a fast time of one microsecond throughout the grid'
+    )
+    assert bank.peak.broad_gauss_sigma_0.value == 1, (
+        'The shared variance stays at the admitted one-square-microsecond value'
+    )
+
+    project.save_as(destination)
+    (experiment,) = (destination / 'experiments').glob('*.edi')
+    saved = columns(experiment.read_text())
+    fixed_by_phase = dict(
+        zip(
+            map(native_value, saved['_linked_structure_structure_id']),
+            map(native_value, saved['_linked_structure_fixed_peak_profile']),
+            strict=True,
+        )
+    )
+    assert fixed_by_phase == {'phase': '.', 'second': f'broad_gauss_sigma_0={sigma_0}'}, (
+        'The native save must keep the fixed variance exclusively on the second phase'
+    )
+    return experiment
+
+
+def fullprof_phase_width_project(directory, sigma_0):
+    # Npr 13 with two phases and all refinement codes fixed. Ins=10 reads x/y/sigma rows.
+    header = """COMM Two fixed Ikeda-Carpenter phases
+!Job Npr Nph Nba Nex Nsc Nor Dum Iwg Ilo Ias Res Ste Nre Cry Uni Cor Opt Aut
+-1 13 2 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 1
+!Ipr Ppl Ioc Mat Pcr Ls1 Ls2 Ls3 NLI Prf Ins Rpa Sym Hkl Fou Sho Ana
+0 0 0 0 0 0 0 0 0 0 10 0 0 0 0 0 0
+! Bkpos Wdt Iabscor
+2990 8 2
+! NCY Eps R_at R_an R_pr R_gl TOF-min Step TOF-max
+1 0.05 1 1 1 1 2990 1 3000
+0 ! Number of refined parameters
+! Zero Code Dtt1 Code Dtt2 Code Dtt_1overd Code 2ThetaBank
+0 0 1000 0 0 0 0 0 60
+! Background coefficients and codes
+0 0 0 0 0 0
+0 0 0 0 0 0
+"""
+    phase = """! Data for PHASE number: {number}
+{name}
+!Nat Dis Ang Pr1 Pr2 Pr3 Jbt Irf Isy Str Furth ATZ Nvk Npr More
+1 0 0 0 0 1 0 0 0 0 0 28.085 0 13 0
+P 1
+! Atom Typ X Y Z Biso Occ In Fin N_t Spc /Codes
+Si Si 0 0 0 0 1 0 0 0 0
+0 0 0 0 0
+! Profile Parameters for Pattern # 1 ----> Phase # {number}
+! Scale Extinc Bov Str1 Str2 Str3 Strain-Mode
+1 0 0 0 0 0 0
+0 0 0 0 0 0
+! Sigma-2 Sigma-1 Sigma-0 Sigma-Q Iso-GStrain Iso-GSize Ani-LSize Size-Model
+0 0 {sigma_0} 0 0 0 0 0
+0 0 0 0 0 0 0
+! Gamma-2 Gamma-1 Gamma-0 Iso-LorStrain Iso-LorSize
+0 0 1 0 0
+0 0 0 0 0
+! a b c alpha beta gamma
+4.1 4.1 4.1 90 90 90
+0 0 0 0 0 0
+! Pref1 Pref2 alph0 beta0 alph1 Kappa alphQ betaQ
+0 0 1 10 0 3 0 0
+0 0 0 0 0 0 0 0
+0 0 0 0 ABS: ABSCOR1 ABSCOR2
+"""
+    source = directory / 'phase-width.pcr'
+    source.write_text(
+        header
+        + phase.format(number=1, name='phase', sigma_0=1)
+        + phase.format(number=2, name='second', sigma_0=sigma_0)
+        + '! TOF range to plot\n2990 3000 1\n'
+    )
+    source.with_suffix('.dat').write_text(''.join(f'{x} 12 1\n' for x in GRID))
+    return source
+
+
+@pytest.mark.parametrize('route', ['fullprof', 'native'])
+@pytest.mark.parametrize(
+    ('sigma_0', 'refuses'),
+    [pytest.param(16, False, id='inside'), pytest.param(81, True, id='outside')],
+)
+def test_ikeda_carpenter_load_checks_fixed_phase_width(tmp_path, route, sigma_0, refuses):
+    # ADR-0145 caps sigma/tau at 8. At tau=1 the fixed phase ratios are sqrt(16)=4 and sqrt(81)=9.
+    write = fullprof_phase_width_project if route == 'fullprof' else native_phase_width_project
+    source = write(tmp_path, sigma_0)
+    if refuses:
+        with pytest.raises((ValueError, RuntimeError), match=DOMAIN_MESSAGE):
+            edi.Project.load(source)
+    else:
+        project = edi.Project.load(source)
+        assert_saved_phase_width(project, tmp_path / 'saved', sigma_0)
