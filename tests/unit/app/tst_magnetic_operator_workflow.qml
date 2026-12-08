@@ -307,6 +307,12 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         compare(shownNodes().length, expected.filter(node => node.row === 1).length, "Only the independent maximal classes are initially visible");
         const renderedEdges = () => Render.descendants(popup().contentItem).filter(item => item.visible && item.corners !== undefined && item.corners.length >= 2);
         compare(renderedEdges().length, 0, "Maximal-only cards render without subgroup edges");
+        const greyParentBns = "62.442";
+        const greyParent = findChild(popup().contentItem, "magnetic.parentGroup");
+        verify(greyParent && greyParent.visible && greyParent.width > 0 && greyParent.height > 0,
+            "The Pnma fixture renders its separate Parent grey group card");
+        verify(/\b62\.442\b.*\btype II\b/.test(Ui.text(greyParent)),
+            "The Parent grey group displays the independent Pnma grey group identity");
         const footer = pcontrol("magnetic.add");
         const footerOffset = () => Math.round(footer.mapToItem(popup().contentItem, 0, 0).y - popup().contentItem.height);
         const initialFooterOffset = footerOffset();
@@ -388,17 +394,21 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         const descendants = walk(i => expected.map((node, j) => node.parents.includes(i) ? j : -1).filter(j => j >= 0));
         const lineage = [];
         for (const [i, node] of expected.entries()) {
+            if (node.row === 1 && ancestors.has(i))
+                lineage.push(greyParentBns + ">" + node.bns);
             for (const parent of node.parents) {
                 if (ancestors.has(i) && ancestors.has(parent) || descendants.has(i) && descendants.has(parent))
                     lineage.push(expected[parent].bns + ">" + node.bns);
             }
         }
+        const sources = [...nodes, greyParent];
         const edges = () => renderedEdges().map(edge => {
             const first = edge.corners[0], last = edge.corners[edge.corners.length - 1];
-            const source = nodes.find(node => Math.round(node.x + node.width / 2) === first.x && node.y + node.height === first.y);
+            const source = sources.find(node => Math.round(node.x + node.width / 2) === first.x && node.y + node.height === first.y);
             const target = nodes.find(node => node.x === last.x && Math.round(node.y + node.height / 2) === last.y);
             verify(source && target, "Every visible lineage edge joins the whole-pixel midpoint of two actual card edges");
-            return source.data_.bns + ">" + target.data_.bns;
+            const sourceBns = source === greyParent ? greyParentBns : source.data_.bns;
+            return sourceBns + ">" + target.data_.bns;
         }).sort();
         compare(edges(), lineage.sort(), "The hovered interior card shows exactly the independent ancestor and descendant edges");
         verify(pin.visible, "A hovered card exposes its pin");
@@ -1280,12 +1290,17 @@ Co1 Co a .13 .23 .31 1 .17 Biso
     function indexedTooltip(results, row, index, expected) {
         verify(!findChild(results.contentItem, "chart.kVectorRoles"), "The k dialog has no role details strip");
         const cell = findChild(row, "chart.kVector." + index + ".indexedCell");
-        const point = cell ? Ui.clickPoint(cell) : null;
+        app.update();
+        verify(cell && waitForRendering(cell), "The selected Indexed cell is rendered before hover");
+        const point = Ui.clickPoint(cell);
         verify(point, "The selected row exposes its actual Indexed cell");
-        mouseMove(results.contentItem, 1, 1);
-        mouseMove(cell, point.x, point.y);
-        const tip = findChild(cell, "chart.kVector." + index + ".indexed");
-        tryVerify(() => tip && tip.visible, 2500, "Hovering Indexed opens the application's data tooltip");
+        verify(TooltipClock.movePointer(results.contentItem, 1, 1), "The native pointer starts outside the Indexed cell");
+        verify(TooltipClock.movePointer(cell, point.x, point.y), "Native hover reaches the exposed Indexed cell");
+        let tip;
+        tryVerify(() => {
+            tip = findChild(cell, "chart.kVector." + index + ".indexed");
+            return tip && tip.requested && tip.visible;
+        }, 2500, "Hovering Indexed opens the application's data tooltip");
         const roles = Array.from(tip.contentItem.children).filter(item => item.modelData !== undefined);
         compare(roles.length, results.markedPeaks.length, "The tooltip displays one status for every marked reflection");
         for (const [position, role, indexed] of expected) {
@@ -1508,34 +1523,69 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         const text = noteNodes("note-above", [/[Mm]x,[Mm]y,[Mm]z/]);
         verify(!/no magnetic intensity/i.test(text), "The independently constructed ratio above one trillionth retains its positive signal");
     }
-    function test_start_mn3o4_has_no_note() {
+    function mn3o4Add(start) {
         openPopup("note-mn3o4");
+        const project = Session.project;
+        const bank = Probe.rows(project.experiments)[0].experiment;
         wave("1/2,0,0");
         choose(pcontrol("magnetic.levels"), "All");
         const node = shownNodes().find(item => item.data_.bns === "62.452");
         verify(node !== undefined, "The MAGNDATA Mn3O4 signed group is offered at the published propagation vector");
         press(node);
-        compare(pcontrol("magnetic.startMoments").currentText, "Non-zero", "The published positive-intensity witness uses nonzero starting moments");
-        press(pcontrol("magnetic.add"));
-        tryVerify(() => !popup(), 1000, "The published candidate is added through the live popup");
-        tryCompare(Session.project, "calculating", false, 3000, "The Mn3O4 candidate finishes the linked powder calculation");
-        const children = Probe.rows(Session.project.structures).filter(row => row.name !== "parent");
+        const startingMoments = pcontrol("magnetic.startMoments");
+        if (start === "Zero")
+            choose(startingMoments, start);
+        compare(startingMoments.currentText, start, "The popup has the requested starting moments before Add");
+        const recalculated = markingSpy.createObject(test, {target: project, signalName: "recalculated"});
+        const published = markingSpy.createObject(test, {target: bank, signalName: "patternSourceChanged"});
+        try {
+            press(pcontrol("magnetic.add"));
+            tryVerify(() => !popup(), 1000, "The published candidate is added through the live popup");
+            tryVerify(() => recalculated.count > 0 && published.count > 0 && !project.calculating, 5000,
+                "Add completes a new calculation and publishes the linked Mn3O4 powder curve");
+        } finally {
+            recalculated.destroy();
+            published.destroy();
+        }
+        const children = Probe.rows(project.structures).filter(row => row.name !== "parent");
         compare(children.length, 1, "The published witness has exactly one added child");
-        const moments = Probe.rows(children[0].structure.atomSiteMoments).filter(row => row.ion !== "none");
-        verify(moments.length > 0 && moments.every(row => ["mx", "my", "mz"].every(axis => row[axis])), "The added Mn3O4 child exposes the real magnetic rows and their three components");
-        verify(moments.some(row => ["mx", "my", "mz"].some(axis => Math.abs(row[axis].value) > 0)), "Mn3O4 retains a nonzero seeded magnetic moment");
-        const bank = Probe.rows(Session.project.experiments)[0].experiment;
-        const started = bank.measCalcPoints().calc.slice();
-        verify(started.length > 0 && started.every(Number.isFinite), "The linked Mn3O4 starting state has a calculable powder pattern");
-        const text = Probe.rows(Session.loadWarnings).map(row => row.message).join("\n");
-        verify(!/no magnetic intensity/i.test(text), "The linked Mn3O4 positive-signal witness does not show the zero-intensity note");
+        const child = children[0].structure;
+        compare(child.magneticGroup.number_bns, "62.452", "Both starting choices add the same published signed group");
+        const links = Probe.rows(bank.linkedStructures);
+        verify(links.some(link => link.structureId === "parent" && !link.enabled),
+            "Add leaves the original Crystal link disabled");
+        compare(links.filter(link => link.enabled).map(link => link.structureId), [children[0].name],
+            "The new powder curve uses only the added child");
+        const moments = Probe.rows(child.atomSiteMoments).filter(row => row.ion !== "none");
+        verify(moments.length > 0 && moments.every(row => ["mx", "my", "mz"].every(axis => row[axis])),
+            "The added Mn3O4 child exposes the real magnetic rows and their three components");
+        const components = [];
         for (const row of moments)
-            for (const axis of ["mx", "my", "mz"])
-                row[axis].value = 0;
-        tryCompare(Session.project, "calculating", false, 3000, "The zero-moment control completes its own forward calculation");
-        const nuclear = bank.measCalcPoints().calc;
-        compare(nuclear.length, started.length, "The positive-intensity control compares the identical observed powder grid");
-        verify(started.some((value, i) => value - nuclear[i] > 1e-8), "The starting Mn3O4 moments produce an observed magnetic contribution above the zero-moment control");
+            components.push(row.mx.value, row.my.value, row.mz.value);
+        verify(components.every(Number.isFinite), "The added magnetic moment components are finite");
+        const points = bank.measCalcPoints();
+        const grid = Probe.rows(bank.pattern).map(row => row.x);
+        verify(points.calc.length > 0 && points.calc.every(Number.isFinite),
+            "The linked Mn3O4 starting state has a calculable powder pattern");
+        compare(points.calc.length, grid.length, "The compared curve includes the entire observed powder grid");
+        return {
+            components,
+            grid,
+            calculated: points.calc.slice(),
+            warnings: Probe.rows(Session.loadWarnings).map(row => row.message).join("\n")
+        };
+    }
+    function test_start_mn3o4_has_no_note() {
+        const seeded = mn3o4Add("Non-zero");
+        verify(seeded.components.some(moment => Math.abs(moment) > 0), "Mn3O4 retains a nonzero seeded magnetic moment");
+        verify(!/no magnetic intensity/i.test(seeded.warnings),
+            "The linked Mn3O4 positive-signal witness does not show the zero-intensity note");
+        Session.closeProject();
+        const zero = mn3o4Add("Zero");
+        verify(zero.components.every(moment => moment === 0), "The fresh Zero Add has only zero magnetic moment components");
+        compare(zero.grid, seeded.grid, "The positive-intensity control compares the identical observed powder grid");
+        verify(seeded.calculated.some((value, i) => value - zero.calculated[i] > 1e-8),
+            "The starting Mn3O4 moments produce an observed magnetic contribution above the zero-moment control");
     }
     function test_start_unlinked_has_no_note() {
         const text = noteNodes("note-unlinked", [/[Mm]x,[Mm]y,[Mm]z/]);
