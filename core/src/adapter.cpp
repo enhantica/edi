@@ -2339,7 +2339,7 @@ void identify_declared_magnetic_family(Structure& s) {
     identify_magnetic_group(s, setting);
 }
 
-bool adopt_magnetic_family_setting(Structure& s, bool reinfer_letters) {
+bool adopt_magnetic_family_setting(Structure& s, bool after_edit) {
     if (s.magnetic->operations.empty()) {
         return false;
     }
@@ -2371,11 +2371,11 @@ bool adopt_magnetic_family_setting(Structure& s, bool reinfer_letters) {
     s.space_group.name_h_m = setting->name_h_m;
     s.space_group.coord_system_code = setting->coord_system_code;
     identify_magnetic_group(s, *setting);
-    s.magnetic.modify([&setting](MagneticDescription& magnetic) {
+    s.magnetic.modify([&setting, after_edit](MagneticDescription& magnetic) {
         magnetic.space_group_declared = true;
-        // A structure without a parent space group gets the magnetic group's own (edi ADR-0078); a declared one stays,
-        // a parent given only by its reference setting too.
-        if (!crysta::declares_magnetic_parent(magnetic.parent) && magnetic.parent.reference_structure.empty()) {
+        // An edit can supply a parent for a new group. A loaded file keeps only its declared parent.
+        if (after_edit && !crysta::declares_magnetic_parent(magnetic.parent) &&
+            magnetic.parent.reference_structure.empty()) {
             magnetic.parent.name_h_m_alt = setting->name_h_m;
             magnetic.parent.it_number = std::to_string(setting->it_number);
             magnetic.derived.parent_inferred = true;
@@ -2387,7 +2387,7 @@ bool adopt_magnetic_family_setting(Structure& s, bool reinfer_letters) {
     });
     // The letters from the table again: every site's after an edit changed the setting, a missing one after a read.
     for (const auto& site : s.atom_sites) {
-        if (reinfer_letters || site->wyckoff_letter.value().empty() || site->wyckoff_letter.value() == ".") {
+        if (after_edit || site->wyckoff_letter.value().empty() || site->wyckoff_letter.value() == ".") {
             try {
                 site->wyckoff_letter = detail::inferred_wyckoff_letter(s, *site);
             } catch (const std::invalid_argument&) {
