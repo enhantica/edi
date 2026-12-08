@@ -165,14 +165,21 @@ SideBarGroup {
                     toolTip: qsTr("How the structure's intensities are calculated")
                     onChosen: token => typeDialog.choose(row.structure, row.index, "calculation", token)
                 }
-                TypeTagsCell {
+                // The mode families, several at once, in the Structure and Calculation cells' menu (the owner,
+                // 2026-12-08); each toggle is one Undo step.
+                ChipMenuCell {
                     objectName: `structures.modes.${row.index}`
+                    family: "modes"
+                    entries: typeDialog.families.map(family => ({
+                                "token": family.type,
+                                "label": family.text,
+                                "enabled": family.type !== "mag" || (row.structure !== null && row.structure.magnetic)
+                            }))
+                    checked: row.structure ? row.structure.modeFamilies : []
                     tags: table.modeTags(row.structure)
                     toolTip: qsTr("Symmetry modes")
-                    onClicked: {
-                        ApplicationInfo.activateFormBlock(row.index, true);
-                        typeDialog.openModes(row.structure, row.index);
-                    }
+                    onClicked: ApplicationInfo.activateFormBlock(row.index, true)
+                    onToggled: (token, on) => typeDialog.setFamily(row.structure, token, on)
                 }
                 RowButtonCell {
                     horizontalAlignment: Text.AlignHCenter

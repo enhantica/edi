@@ -10,13 +10,20 @@ import edi.app
 // A table cell choosing one value of a tag family (the owner, 2026-12-08): the value's chip and the caret, as a Type
 // cell draws them, opening a menu of the family's options, each its chip and its name. `chosen` reports the pick; the
 // owner applies it (and may ask first).
+// With `checked` (the tokens that are on), several at once: each row has a check box before its chip, a click turns it
+// on or off (`toggled`) and the menu stays open until a click outside or Esc. `entries` gives the options as a list,
+// [{token, label, enabled}], where no option model exists.
 TypeTagsCell {
     id: cell
 
     property OptionListModel options: null
+    property var entries: null
+    property var checked: null
+    readonly property bool multiple: checked !== null
     property string family: ""
     property string token: ""
     signal chosen(string token)
+    signal toggled(string token, bool on)
 
     tags: family !== "" && token !== "" ? [Session.tag(family, token)] : []
     onClicked: menu.popup(cell, 0, cell.height)
@@ -25,31 +32,46 @@ TypeTagsCell {
         id: menu
         objectName: cell.objectName !== "" ? `${cell.objectName}.menu` : ""
         Instantiator {
-            model: cell.options && cell.options.revision >= 0 ? cell.options.count : 0
+            model: cell.entries ? cell.entries.length : cell.options && cell.options.revision >= 0 ? cell.options.count : 0
             delegate: EaElements.MenuItem {
                 id: item
                 required property int index
-                readonly property string value: cell.options ? cell.options.tokenAt(index) : ""
+                readonly property string value: cell.entries ? cell.entries[index].token : cell.options ? cell.options.tokenAt(index) : ""
+                readonly property bool on: cell.multiple && cell.checked.indexOf(value) >= 0
                 readonly property var tag: Session.tag(cell.family, value)
                 objectName: cell.objectName !== "" ? `${cell.objectName}.option.${value}` : ""
-                enabled: cell.options !== null && cell.options.isEnabled(value)
+                enabled: cell.entries ? cell.entries[index].enabled !== false : cell.options !== null && cell.options.isEnabled(value)
                 // A combo box list's row, evenly spaced (the owner, 2026-12-08).
                 height: EaStyle.Sizes.comboBoxHeight
                 topPadding: 0
                 bottomPadding: 0
                 leftPadding: chip.x + chip.width + EaStyle.Sizes.fontPixelSize * 0.5
-                text: cell.options ? cell.options.labelOf(value) : ""
+                text: cell.entries ? cell.entries[index].label : cell.options ? cell.options.labelOf(value) : ""
+                EaElements.CheckIndicator {
+                    id: check
+                    visible: cell.multiple
+                    control: item
+                    x: EaStyle.Sizes.fontPixelSize
+                    anchors.verticalCenter: parent.verticalCenter
+                    checkState: item.on ? Qt.Checked : Qt.Unchecked
+                }
                 TagChip {
                     id: chip
-                    x: EaStyle.Sizes.fontPixelSize
+                    x: cell.multiple ? check.x + check.width + EaStyle.Sizes.fontPixelSize * 0.5 : EaStyle.Sizes.fontPixelSize
                     anchors.verticalCenter: parent.verticalCenter
                     ink: !item.enabled ? EaStyle.Colors.themeForegroundDisabled : (EaStyle.Colors.isDarkPalette ? item.tag.dark : item.tag.light) || EaStyle.Colors.themeForeground
                     outlined: item.tag.outlined === true
                     icon: item.tag.glyph ?? ""
                     label: item.tag.label ?? ""
                 }
-                onTriggered: if (value !== cell.token)
+                onTriggered: if (!cell.multiple && value !== cell.token)
                     cell.chosen(value)
+                // A click toggles the row without triggering it, so the menu stays open.
+                MouseArea {
+                    anchors.fill: parent
+                    enabled: cell.multiple && item.enabled
+                    onClicked: cell.toggled(item.value, !item.on)
+                }
             }
             onObjectAdded: (index, object) => menu.insertItem(index, object)
             onObjectRemoved: (index, object) => menu.removeItem(object)
