@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-08T19:46:56Z
+# measured_utc = 2026-12-08T20:16:02Z
 #
-# Recorded from: measured test run (14 node(s) measured once, 197042 banked, 0 stale row(s) dropped)
-# Collected tests: 276141; with a reported duration: 94875
+# Recorded from: measured test run (1 node(s) measured once, 197056 banked, 0 stale row(s) dropped)
+# Collected tests: 276142; with a reported duration: 94875
 # Module-scoped fixture costs recorded: 244
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 276141
+# inventory_python = 276142
 # inventory_cpp = 17
 # inventory_measured = 197056
-# inventory_unmeasured = 79102
+# inventory_unmeasured = 79103
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94233
+# inventory_pr_python = 94234
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -265037,6 +265037,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_parametric_linear.py::test_sh
 UNMEASURED:failed-in-this-run	tests/system/py/test_parametric_linear.py::test_shared_linear_fit_recovers_truth_and_undamped_covariance[True]
 UNMEASURED:failed-in-this-run	tests/system/py/test_parametric_linear.py::test_shared_scale_and_local_background_follow_the_analytic_fit[False]
 UNMEASURED:failed-in-this-run	tests/system/py/test_parametric_linear.py::test_shared_scale_and_local_background_follow_the_analytic_fit[True]
+UNMEASURED:failed-in-this-run	tests/system/py/test_parametric_sharing_controls.py::test_current_parameter_values_use_the_status_badge_renderers
 0.770	tests/system/py/test_parametric_sharing_controls.py::test_sharing_controls[bulk_shared_is_one_undo]
 1.030	tests/system/py/test_parametric_sharing_controls.py::test_sharing_controls[column_follows_fitting_mode]
 1.990	tests/system/py/test_parametric_sharing_controls.py::test_sharing_controls[group_edits_and_undo]
