@@ -16,6 +16,11 @@ import edi.app
 TypeTagsCell {
     id: cell
 
+    // A menu row that keeps its index, so it can be put in its place.
+    component MenuOption: EaElements.MenuItem {
+        required property int index
+    }
+
     property OptionListModel options: null
     property var entries: null
     property var checkedTokens: null
@@ -33,11 +38,14 @@ TypeTagsCell {
         objectName: cell.objectName !== "" ? `${cell.objectName}.menu` : ""
         Instantiator {
             model: cell.entries ? cell.entries.length : cell.options && cell.options.revision >= 0 ? cell.options.count : 0
-            delegate: EaElements.MenuItem {
+            delegate: MenuOption {
                 id: item
-                required property int index
                 readonly property string value: cell.entries ? cell.entries[index].token : cell.options ? cell.options.tokenAt(index) : ""
                 readonly property bool on: cell.multiple && cell.checkedTokens.indexOf(value) >= 0
+                // Checkable for the check box's look; the box is drawn before the chip, not as the item's own indicator.
+                checkable: cell.multiple
+                checked: on
+                indicator: null
                 readonly property var tag: Session.tag(cell.family, value)
                 objectName: cell.objectName !== "" ? `${cell.objectName}.option.${value}` : ""
                 enabled: cell.entries ? cell.entries[index].enabled !== false : cell.options !== null && cell.options.isEnabled(value)
@@ -73,7 +81,13 @@ TypeTagsCell {
                     onClicked: cell.tokenToggled(item.value, !item.on)
                 }
             }
-            onObjectAdded: (index, object) => menu.insertItem(index, object)
+            // In the options' order, however the rows are made.
+            onObjectAdded: (index, object) => {
+                let at = 0;
+                while (at < menu.count && (menu.itemAt(at) as MenuOption)?.index < index)
+                    ++at;
+                menu.insertItem(at, object);
+            }
             onObjectRemoved: (index, object) => menu.removeItem(object)
         }
     }
