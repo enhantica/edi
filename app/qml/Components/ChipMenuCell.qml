@@ -72,13 +72,27 @@ TypeTagsCell {
                     icon: item.tag.glyph ?? ""
                     label: item.tag.label ?? ""
                 }
-                onTriggered: if (!cell.multiple && value !== cell.token)
-                    cell.chosen(value)
-                // A click toggles the row without triggering it, so the menu stays open.
+                // One toggle for a row of a multi-select menu, by pointer, keyboard or the item's action.
+                function toggle() {
+                    cell.tokenToggled(value, !on);
+                }
+                onTriggered: {
+                    if (cell.multiple)
+                        toggle();
+                    else if (value !== cell.token)
+                        cell.chosen(value);
+                }
+                // A click, Return or Space toggles the row without triggering it, so the menu stays open.
+                Keys.onPressed: event => {
+                    if (cell.multiple && item.enabled && [Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space].includes(event.key)) {
+                        item.toggle();
+                        event.accepted = true;
+                    }
+                }
                 MouseArea {
                     anchors.fill: parent
                     enabled: cell.multiple && item.enabled
-                    onClicked: cell.tokenToggled(item.value, !item.on)
+                    onClicked: item.toggle()
                 }
             }
             // In the options' order, however the rows are made.
