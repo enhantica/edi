@@ -48,6 +48,26 @@ class ParameterListModel : public RowTableModel {
     int used_count_ = 0;
 };
 
+// Resolution knots with one position role for the current beam mode. Columns names the items the sidebar shows.
+class PeakTableListModel : public RowTableModel {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Belongs to an experiment")
+    Q_PROPERTY(QStringList columns READ columns NOTIFY columnsChanged)
+
+   public:
+    PeakTableListModel(const edi::ExperimentBase& experiment, QObject* parent);
+    void sync();
+    QStringList columns() const { return columns_; }
+
+   signals:
+    void columnsChanged();
+
+   private:
+    const edi::ExperimentBase& experiment_;
+    QStringList columns_;
+};
+
 // The line-segment background points: `position` (text-editable) and `intensity` (ParameterItem).
 // What a defined background edit did: whether it `applied`, whether the result was `published`, and why not.
 struct BackgroundEditOutcome {

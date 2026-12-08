@@ -145,6 +145,7 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
       experiment_(experiment),
       made_for_(experiment.experiment_type),
       editor_(editor),
+      peak_table_rows_(new PeakTableListModel(experiment, this)),
       registry_(registry),
       sample_form_options_(new OptionListModel(this)),
       beam_mode_options_(new OptionListModel(this)),
@@ -859,33 +860,7 @@ void ExperimentViewModel::sync() {
     update(instrument_lock_, QString(edi::is_instrument_locked(experiment_) ? "locked" : "unlocked"),
            &ExperimentViewModel::instrumentLockChanged);
     update(resolution_table_, experiment_.peak.resolution_kind == "table", &ExperimentViewModel::resolutionTableChanged);
-    {
-        // The table's columns: the position, then each the file gives a value in some row.
-        using Column = edi::detail::Written<double> edi::PeakTableRow::*;
-        const bool tof = experiment_.effective_beam_mode() == edi::BeamModeEnum::TIME_OF_FLIGHT;
-        const std::vector<std::pair<const char*, Column>> all{
-            {tof ? "peak_table.d_spacing" : "peak_table.two_theta", tof ? &edi::PeakTableRow::d_spacing : &edi::PeakTableRow::two_theta},
-            {"peak_table.broad_gauss_fwhm", &edi::PeakTableRow::broad_gauss_fwhm},
-            {"peak_table.broad_gauss_variance", &edi::PeakTableRow::broad_gauss_variance},
-            {"peak_table.broad_lorentz_fwhm", &edi::PeakTableRow::broad_lorentz_fwhm},
-            {"peak_table.rise_alpha", &edi::PeakTableRow::rise_alpha},
-            {"peak_table.decay_beta", &edi::PeakTableRow::decay_beta},
-            {"peak_table.centre_shift", &edi::PeakTableRow::centre_shift}};
-        QStringList columns;
-        for (std::size_t i = 0; i < all.size(); ++i) {
-            const bool given = i == 0 || std::any_of(experiment_.peak_table.begin(), experiment_.peak_table.end(),
-                                                     [&](const auto& row) { return ((*row).*all[i].second).get() != 0.0; });
-            if (given) columns.append(QString::fromLatin1(all[i].first));
-        }
-        QVariantList rows;
-        for (const auto& row : experiment_.peak_table) {
-            QVariantMap values;
-            for (const auto& [item, member] : all) values.insert(QString::fromLatin1(item), ((*row).*member).get());
-            rows.append(values);
-        }
-        update(peak_table_columns_, columns, &ExperimentViewModel::peakTableColumnsChanged);
-        update(peak_table_rows_, rows, &ExperimentViewModel::peakTableRowsChanged);
-    }
+    update(can_load_instrument_, edi::can_load_instrument_file(experiment_), &ExperimentViewModel::canLoadInstrumentChanged);
     update(holds_instrument_,
            experiment_.experiment_type.effective_sample_form() == edi::SampleFormEnum::POWDER &&
                experiment_.experiment_type.effective_scattering_type() == edi::ScatteringTypeEnum::BRAGG,
@@ -940,6 +915,7 @@ void ExperimentViewModel::sync() {
     if (!values_only_ || listed_points_ != measured_range_->points()) syncCategories();
     instrument_->sync();
     peak_->sync();
+    peak_table_rows_->sync();
     peak_asymmetry_->sync();
     for (ParameterListModel* family : peak_families_) {
         family->sync();

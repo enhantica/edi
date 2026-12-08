@@ -660,7 +660,7 @@ SideBarGroup {
         instrumentMenu.popup(anchor, 0, anchor.height);
     }
     function canLoadInstrument(experiment) {
-        return experiment !== null && experiment.canLoadData && experiment.instrumentFile === "" && experiment.instrumentLock !== "locked" && !experiment.resolutionTable;
+        return experiment !== null && experiment.canLoadInstrument;
     }
     EaElements.Menu {
         id: instrumentMenu

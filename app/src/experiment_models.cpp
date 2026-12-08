@@ -3,6 +3,7 @@
 #include "label_case.hpp"
 #include <string_view>
 
+#include <array>
 #include <cmath>
 
 #include <QVariantMap>
@@ -59,6 +60,45 @@ ParameterItem* ParameterListModel::parameterNamed(const QString& name) const {
         }
     }
     return nullptr;
+}
+
+PeakTableListModel::PeakTableListModel(const edi::ExperimentBase& experiment, QObject* parent)
+    : RowTableModel({"position", "gaussianFwhm", "gaussianVariance", "lorentzianFwhm", "riseAlpha", "decayBeta",
+                     "centreShift"}, parent),
+      experiment_(experiment) {}
+
+void PeakTableListModel::sync() {
+    using Knot = edi::PeakTableRow;
+    const bool tof = experiment_.effective_beam_mode() == edi::BeamModeEnum::TIME_OF_FLIGHT;
+    const std::array fields{tof ? &Knot::d_spacing : &Knot::two_theta, &Knot::broad_gauss_fwhm,
+                            &Knot::broad_gauss_variance, &Knot::broad_lorentz_fwhm, &Knot::rise_alpha,
+                            &Knot::decay_beta, &Knot::centre_shift};
+    const std::array tags{tof ? "peak_table.d_spacing" : "peak_table.two_theta", "peak_table.broad_gauss_fwhm",
+                          "peak_table.broad_gauss_variance", "peak_table.broad_lorentz_fwhm", "peak_table.rise_alpha",
+                          "peak_table.decay_beta", "peak_table.centre_shift"};
+    std::array<bool, fields.size()> shown{true};
+    QList<Row> rows;
+    for (const auto& knot : experiment_.peak_table) {
+        QList<QVariant> values;
+        for (std::size_t column = 0; column < fields.size(); ++column) {
+            const double value = ((*knot).*fields[column]).get();
+            values.append(value);
+            shown[column] = shown[column] || value != 0.0;
+        }
+        rows.append({knot.get(), std::move(values)});
+    }
+    QStringList columns;
+    for (std::size_t column = 0; column < tags.size(); ++column) {
+        if (shown[column]) {
+            columns.append(QString::fromLatin1(tags[column]));
+        }
+    }
+    const QPointer<PeakTableListModel> self(this);
+    setTableRows(rows);
+    if (self && columns_ != columns) {
+        columns_ = std::move(columns);
+        emit columnsChanged();
+    }
 }
 
 // ---- BackgroundListModel ------------------------------------------------------------------------

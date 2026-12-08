@@ -2696,16 +2696,15 @@ bool Session::projectDirectoryExists(const QString& path) const {
     }
 }
 
-QVariantMap Session::savedInstrumentTerms(const QString& folder) const {
-    QVariantMap out;
+QList<SavedInstrumentTerm> Session::savedInstrumentTerms(const QString& folder) const {
+    QList<SavedInstrumentTerm> out;
     try {
         edi::Project saved = edi::load_project(folder.toStdString(), [](const std::string&) {});
         for (const auto& experiment : saved.experiments) {
-            QVariantMap terms;
+            const QString name = QString::fromStdString(experiment->name);
             for (const edi::InstrumentTerm& term : edi::instrument_terms(*experiment)) {
-                terms.insert(QString::fromStdString(term.tag), QVariantMap{{"value", term.value}, {"locked", term.locked}});
+                out.append({name, QString::fromStdString(term.tag), term.value, term.locked});
             }
-            out.insert(QString::fromStdString(experiment->name), terms);
         }
     } catch (const std::exception&) {
         return {};
@@ -3459,7 +3458,7 @@ void Session::downloadWebProjectWith(const SaveOperation& operation, const QJSVa
     const QString fingerprint = tutorialOwnsSave.isCallable() && hasProjectSetAside()
         ? webProjectFingerprint(staged.folder) : QString{};
     // What the download holds, for a tutorial that checks a later load against it.
-    web_saved_terms_ = tutorialOwnsSave.isCallable() ? savedInstrumentTerms(staged.folder) : QVariantMap{};
+    web_saved_terms_ = tutorialOwnsSave.isCallable() ? savedInstrumentTerms(staged.folder) : QList<SavedInstrumentTerm>{};
     QByteArray archive;
     try {
         const std::string bytes = edi::project_archive_bytes(staged.folder.toStdString());

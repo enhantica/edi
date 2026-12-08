@@ -88,8 +88,9 @@ Column {
     DataTable {
         id: resolutionTable
 
-        readonly property var given: group.experiment ? group.experiment.peakTableColumns : []
-        readonly property var items: [group.experiment && group.experiment.beamMode === ExperimentViewModel.TimeOfFlight ? "peak_table.d_spacing" : "peak_table.two_theta", "peak_table.broad_gauss_fwhm", "peak_table.broad_gauss_variance", "peak_table.broad_lorentz_fwhm", "peak_table.rise_alpha", "peak_table.decay_beta", "peak_table.centre_shift"]
+        readonly property PeakTableListModel knots: group.table ? group.experiment.peakTableRows : null
+        readonly property list<string> given: knots ? knots.columns : []
+        readonly property list<string> items: [group.experiment && group.experiment.beamMode === ExperimentViewModel.TimeOfFlight ? "peak_table.d_spacing" : "peak_table.two_theta", "peak_table.broad_gauss_fwhm", "peak_table.broad_gauss_variance", "peak_table.broad_lorentz_fwhm", "peak_table.rise_alpha", "peak_table.decay_beta", "peak_table.centre_shift"]
         function shown(uid, value) {
             return ApplicationInfo.formShownValue(uid, value, true);
         }
@@ -98,7 +99,7 @@ Column {
         visible: group.table
         width: EaStyle.Sizes.sideBarContentWidth
         readOnly: true
-        sourceModel: group.table ? group.experiment.peakTableRows : []
+        sourceModel: knots
         columnKinds: ["index"].concat(items.map(item => given.includes(item) ? "number" : 0.001))
 
         header: EaComponents.ListViewHeader {
@@ -145,7 +146,13 @@ Column {
         delegate: TableRow {
             id: tableRow
 
-            required property var modelData
+            required property real position
+            required property real gaussianFwhm
+            required property real gaussianVariance
+            required property real lorentzianFwhm
+            required property real riseAlpha
+            required property real decayBeta
+            required property real centreShift
 
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight
@@ -155,44 +162,44 @@ Column {
             NumberLabel {
                 horizontalAlignment: Text.AlignRight
                 visible: resolutionTable.given.includes(resolutionTable.items[0])
-                number: resolutionTable.shown(resolutionTable.items[0], tableRow.modelData[resolutionTable.items[0]])
-                full: NumberText.plainFull(tableRow.modelData[resolutionTable.items[0]])
+                number: resolutionTable.shown(resolutionTable.items[0], tableRow.position)
+                full: NumberText.plainFull(tableRow.position)
             }
             NumberLabel {
                 horizontalAlignment: Text.AlignRight
                 visible: resolutionTable.given.includes(resolutionTable.items[1])
-                number: resolutionTable.shown(resolutionTable.items[1], tableRow.modelData[resolutionTable.items[1]])
-                full: NumberText.plainFull(tableRow.modelData[resolutionTable.items[1]])
+                number: resolutionTable.shown(resolutionTable.items[1], tableRow.gaussianFwhm)
+                full: NumberText.plainFull(tableRow.gaussianFwhm)
             }
             NumberLabel {
                 horizontalAlignment: Text.AlignRight
                 visible: resolutionTable.given.includes(resolutionTable.items[2])
-                number: resolutionTable.shown(resolutionTable.items[2], tableRow.modelData[resolutionTable.items[2]])
-                full: NumberText.plainFull(tableRow.modelData[resolutionTable.items[2]])
+                number: resolutionTable.shown(resolutionTable.items[2], tableRow.gaussianVariance)
+                full: NumberText.plainFull(tableRow.gaussianVariance)
             }
             NumberLabel {
                 horizontalAlignment: Text.AlignRight
                 visible: resolutionTable.given.includes(resolutionTable.items[3])
-                number: resolutionTable.shown(resolutionTable.items[3], tableRow.modelData[resolutionTable.items[3]])
-                full: NumberText.plainFull(tableRow.modelData[resolutionTable.items[3]])
+                number: resolutionTable.shown(resolutionTable.items[3], tableRow.lorentzianFwhm)
+                full: NumberText.plainFull(tableRow.lorentzianFwhm)
             }
             NumberLabel {
                 horizontalAlignment: Text.AlignRight
                 visible: resolutionTable.given.includes(resolutionTable.items[4])
-                number: resolutionTable.shown(resolutionTable.items[4], tableRow.modelData[resolutionTable.items[4]])
-                full: NumberText.plainFull(tableRow.modelData[resolutionTable.items[4]])
+                number: resolutionTable.shown(resolutionTable.items[4], tableRow.riseAlpha)
+                full: NumberText.plainFull(tableRow.riseAlpha)
             }
             NumberLabel {
                 horizontalAlignment: Text.AlignRight
                 visible: resolutionTable.given.includes(resolutionTable.items[5])
-                number: resolutionTable.shown(resolutionTable.items[5], tableRow.modelData[resolutionTable.items[5]])
-                full: NumberText.plainFull(tableRow.modelData[resolutionTable.items[5]])
+                number: resolutionTable.shown(resolutionTable.items[5], tableRow.decayBeta)
+                full: NumberText.plainFull(tableRow.decayBeta)
             }
             NumberLabel {
                 horizontalAlignment: Text.AlignRight
                 visible: resolutionTable.given.includes(resolutionTable.items[6])
-                number: resolutionTable.shown(resolutionTable.items[6], tableRow.modelData[resolutionTable.items[6]])
-                full: NumberText.plainFull(tableRow.modelData[resolutionTable.items[6]])
+                number: resolutionTable.shown(resolutionTable.items[6], tableRow.centreShift)
+                full: NumberText.plainFull(tableRow.centreShift)
             }
         }
     }
