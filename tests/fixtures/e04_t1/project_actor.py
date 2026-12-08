@@ -1,10 +1,13 @@
 """Run the project-page checks once per test session and selected case."""
 
+import hashlib
 import json
 import os
 import subprocess
 from functools import cache
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from zipfile import ZIP_DEFLATED, ZipFile
 
 import yaml
 
@@ -94,14 +97,49 @@ def project_cases_for_session(session):
     )
 
 
-@cache
-def _projects_result(_session, binary, reference, cases):
-    binary = native_arguments([binary])[0]
+def project_collection(destination):
+    """Expose the checkout's projects through the collection transport in ADR-0068."""
+    projects = destination / 'projects'
+    projects.mkdir()
+    entries = []
+    for example in PROJECTS:
+        identity = example['id']
+        if identity not in ORACLE['app_ids']:
+            continue
+        path = ROOT / example['path']
+        archive = projects / f'{identity}.zip'
+        with ZipFile(archive, 'w', ZIP_DEFLATED) as zipped:
+            for file in sorted(path.rglob('*')):
+                if file.is_file():
+                    zipped.write(file, Path(identity) / file.relative_to(path))
+        with archive.open('rb') as stream:
+            digest = hashlib.file_digest(stream, 'sha256').hexdigest()
+        entries.append({
+            'id': identity,
+            'kind': 'project',
+            'files': [
+                {
+                    'path': archive.relative_to(destination).as_posix(),
+                    'format': 'zip',
+                    'sha256': digest,
+                    'bytes': archive.stat().st_size,
+                }
+            ],
+        })
+    (destination / 'index.json').write_text(
+        json.dumps({'schema': 'edi-data-index/1', 'entries': entries}),
+        encoding='utf-8',
+    )
+    return destination.as_uri()
+
+
+def _run_project_cases(binary, reference, cases, collection):
     environment = {
         **os.environ,
         'QT_QPA_PLATFORM': 'offscreen',
         'QT_QUICK_BACKEND': 'software',
         'EDI_ACCEPTANCE_REFERENCE': reference,
+        'EDI_ONLINE_SOURCES': f'cod={collection};easydiffraction={collection}',
         'OMP_NUM_THREADS': '1',
         'OPENBLAS_NUM_THREADS': '1',
     }
@@ -136,6 +174,14 @@ def _projects_result(_session, binary, reference, cases):
         stdout=''.join(run.stdout for run in runs),
         stderr=''.join(run.stderr for run in runs),
     )
+
+
+@cache
+def _projects_result(_session, binary, reference, cases):
+    binary = native_arguments([binary])[0]
+    with TemporaryDirectory(prefix='edi-project-acceptance-') as scratch:
+        collection = project_collection(Path(scratch))
+        return _run_project_cases(binary, reference, cases, collection)
 
 
 def run_projects(session, binary, reference):
