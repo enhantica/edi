@@ -4,7 +4,6 @@ on:
   push:
     branches: [fix-kr-mag]
     paths:
-      - .github/workflows/replay-magnetic-workflow.yml
       - app/**
       - core/**
 
@@ -45,7 +44,8 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y xvfb xauth
           fi
-      - name: Require each magnetic workflow case to pass unmasked
+      - id: cases
+        name: Require each magnetic workflow case to pass unmasked
         run: |
           suite='tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application'
           report="$RUNNER_TEMP/magnetic-workflow.xml"
@@ -61,3 +61,54 @@ jobs:
           if len(cases) != 4 or any(case.find('skipped') is not None for case in cases):
               raise SystemExit('Expected execution of all four selected cases')
           PY
+      - name: Trace the popup controls and graph geometry
+        if: ${{ !cancelled() && steps.cases.outcome == 'failure' }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          def trace(file, edits):
+              path = Path('app/qml') / file
+              text = path.read_text()
+              for before, after in edits:
+                  if text.count(before) != 1:
+                      raise ValueError(f'{path}: trace location is ambiguous: {before}')
+                  text = text.replace(before, after)
+              path.write_text(text)
+
+          trace('Components/KVectorPopup.qml', [
+              ('id: indexedHover', 'id: indexedHover\n            onHoveredChanged: console.debug("Magnetic replay Indexed hover", indexedCell.objectName, hovered, indexedCell.width, indexedCell.height)'),
+              ('data: true\n            text: indexedCell', 'data: true\n            onOpened: console.debug("Magnetic replay Indexed opened", objectName, text.length)\n            text: indexedCell'),
+          ])
+          trace('Pages/Structure/MagneticSubgroupGraph.qml', [
+              ('const to = positionOf(j);', 'const to = positionOf(j);\n        if (shownNode >= 0) console.debug("Magnetic replay route", shownNode, from, to, nodeWidth, nodeHeight, mapToItem(null, 0, 0), contentY);'),
+              ('property AppDialog detailsDialogItem: null', 'onShownNodeChanged: console.debug("Magnetic replay lineage", shownNode, hovered, pinned)\n    property AppDialog detailsDialogItem: null'),
+          ])
+          trace('Pages/Structure/MagneticPopup.qml', [
+              ('const count = popup.selected.length;', 'const count = popup.selected.length;\n                    console.debug("Magnetic replay Add", count, popup.found?.graphId, popup.selected.map(index => popup.nodes[index].bns), popup.startMoments, popup.chosenOrderOnly, popup.primaryChoice);'),
+              ('popup.refusal = popup.project.lastError;', 'popup.refusal = popup.project.lastError;\n                        console.debug("Magnetic replay Add refused", popup.refusal);'),
+          ])
+          PY
+      - name: Rebuild the instrumented Qt components
+        if: ${{ !cancelled() && steps.cases.outcome == 'failure' }}
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: '4'
+          EDI_APP_TARGETS: edi_app_tests
+          EDI_WERROR: 'ON'
+        run: pixi run -e app --skip-deps app-build
+      - name: Report the failed cases' native actions
+        if: ${{ !cancelled() && steps.cases.outcome == 'failure' }}
+        run: |
+          mapfile -t cases < <(python3 - "$RUNNER_TEMP/magnetic-workflow.xml" <<'PY'
+          import sys
+          from xml.etree import ElementTree
+
+          for case in ElementTree.parse(sys.argv[1]).findall('.//testcase'):
+              if case.find('failure') is not None or case.find('error') is not None:
+                  case_name = case.attrib['name'].split('[', 1)[1].removesuffix(']')
+                  print(f'MagneticOperatorWorkflow::test_{case_name}')
+          PY
+          )
+          test "${#cases[@]}" -gt 0
+          xvfb-run -a -s '-screen 0 1920x1080x24' pixi run -e app --skip-deps bash tools/ci/app-test.sh \
+            -input tests/unit/app/tst_magnetic_operator_workflow.qml -o -,txt "${cases[@]}"
