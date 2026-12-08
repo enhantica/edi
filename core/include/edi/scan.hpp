@@ -373,10 +373,6 @@ const BraggPdExperiment* hdf5_series_experiment(const Project& project);
 /// data cache. Throws std::invalid_argument when the file is missing or not yet downloaded, or does not hold the
 /// member as a series on the experiment's axis.
 std::shared_ptr<const crysta::ScanPoints> hdf5_series_points(const Project& project);
-/// Reads each point the scan selects once, from point `*next` on, moving `*next` past each read, so a read that stops
-/// on a block not here yet (and is asked again once it came) goes on from there. What it throws is what a point's read
-/// throws.
-void read_series_points(const Project& project, std::size_t* next);
 
 /// Makes an opened HDF5 series' template hold its template point (the saved key, else the first point), once the
 /// project is whole; nothing for a project without a series, a template that holds data, or a linked series whose file
