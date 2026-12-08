@@ -369,9 +369,10 @@ SideBarGroup {
 
     // One Load data menu for every row (the owner, 2026-11-16): the same choices as before, into the row's experiment.
     // A Type cell's click: the experiment made current, then Type of <experiment>.
+    // The dialog shows, locks and writes the one dataset the row selects, never the row's first (review 1 finding 5).
     function openType(row: int, experiment: ExperimentViewModel): void {
         project.selectExperimentGroup(row);
-        typeDialog.openType(experiment, project.currentExperimentIndex);
+        typeDialog.openType(project.currentExperiment ?? experiment, project.currentExperimentIndex);
     }
     ExperimentTypeDialog {
         id: typeDialog
