@@ -1,0 +1,71 @@
+name: Replay WISH witnesses
+on:
+  push:
+    branches: [fix-wish-hosted]
+    paths: [.github/workflows/replay-wish-witnesses.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  witnesses:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-pixi
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47971552627
+          name: edi-native-linux-64
+          path: build/replay-native
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47971552627
+          name: edi-crysta-sdk-linux-64
+          path: build/replay-sdk
+      - name: Authenticate unchanged native inputs and the linked SDK
+        run: |
+          set -euo pipefail
+          source_sha="$(jq -er 'select(.run_id == "47971552627") | .source_sha' build/replay-native/edi-native.json)"
+          test "$source_sha" = 13d3d1bf032a0b797ec8090a93a8070c482bc2b7
+          git diff --exit-code "$source_sha" HEAD -- CMakeLists.txt cmake core cli lib data pixi.toml pixi.lock pyproject.toml docs/user/cli
+          sdk_sha="$(jq -er '.crysta_linked_sha' build/replay-native/edi-native.json)"
+          test "$sdk_sha" = "$(pixi run --skip-deps python -c 'import os; print(os.environ["CRYSTA_COMMIT"])')"
+          sdk="crysta-sdk-$sdk_sha-linux-64.tar.gz"
+          sha="$(jq -er '.sha256' build/replay-native/edi-native.json)"
+          printf '%s  %s\n' "$sha" build/replay-native/edi-native.tar | sha256sum -c
+          (cd build/replay-sdk && sha256sum -c "$sdk.sha256")
+          mkdir -p build/crysta-prefix
+          tar xf "build/replay-sdk/$sdk" -C build/crysta-prefix
+          tar xf build/replay-native/edi-native.tar build/ci/.crysta-linked-sha build/ci/python/edi/_edi.cpython-314-x86_64-linux-gnu.so build/ci/cli/easydiffraction
+          test "$sdk_sha" = "$(cat build/ci/.crysta-linked-sha)"
+          printf '%s\n' "$sdk_sha" > build/crysta-prefix/.crysta-sha
+      - name: Replay the scoped Linux witnesses
+        env:
+          OMP_NUM_THREADS: '4'
+          EDI_FIXTURE_COST_LOG: ${{ runner.temp }}/wish-fixture-costs.json
+        run: |
+          set -euo pipefail
+          export PYTHONPATH="$PWD/lib:$PWD:$PWD/tools/checks"
+          export LD_LIBRARY_PATH="$PWD/.pixi/envs/default/lib"
+          pixi run --skip-deps python -m pytest -o addopts= -vv --tb=line --durations=0 -p fixture_costs \
+            tests/integration/py/test_e05_t1_fit_result.py::test_cli_fixture_inventory \
+            tests/integration/py/test_e05_t1_fit_result.py::test_registered_fit_inventory_refuses_missing_or_duplicate_witnesses \
+            'tests/integration/py/test_e05_t1_fit_result.py::test_persisted_cli_projection_survives_load_and_save[pd-neut-tof_ho2bacuo5-wish]' \
+            'tests/integration/py/test_e05_t1_fit_result.py::test_legacy_project_without_fit_result_keeps_model_state[pd-neut-tof_ho2bacuo5-wish]' \
+            tests/integration/py/test_e04_t1_app_contract.py::test_existing_projects_oracle_covers_the_registry_without_filters \
+            tests/unit/py/test_e09_t58_project_only_inputs.py::test_survey_is_complete_and_model_state_cannot_reenter_signatures \
+            tests/integration/py/test_magnetic_token_census.py::test_all_declared_magnetic_text_members_have_field_witnesses \
+            tests/integration/py/test_magnetic_returned_files.py::test_partial_family_survives_two_edi_reloads_without_held_handles \
+            | tee "$RUNNER_TEMP/wish-durations.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wish-evidence
+          path: |
+            ${{ runner.temp }}/wish-durations.log
+            ${{ runner.temp }}/wish-fixture-costs.json
