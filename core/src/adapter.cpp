@@ -12751,6 +12751,138 @@ std::vector<std::string> magnetic_star_arms(const Structure& parent, const std::
     return crysta::star_of(crysta::symmetry_group(to_crysta_structure(parent)), k);
 }
 
+namespace {
+
+using FractionalPoint = std::array<double, 3>;
+
+bool same_fractional_point(const FractionalPoint& left, const FractionalPoint& right,
+                           double tolerance) {
+    for (std::size_t axis = 0; axis < left.size(); ++axis) {
+        if (!(std::abs(std::remainder(left[axis] - right[axis], 1.0)) <= tolerance)) return false;
+    }
+    return true;
+}
+
+template <class Scalar>
+FractionalPoint affine_point(const std::array<Scalar, 9>& basis, FractionalPoint image,
+                             const FractionalPoint& point) {
+    for (std::size_t axis = 0; axis < image.size(); ++axis) {
+        for (std::size_t column = 0; column < image.size(); ++column) {
+            image[axis] += basis[3 * axis + column] * point[column];
+        }
+    }
+    return image;
+}
+
+struct OccupiedPosition {
+    std::string species;
+    double occupancy;
+    FractionalPoint position;
+};
+
+constexpr double kOrbitTolerance = 1e-7;
+constexpr double kParentPositionTolerance = 1e-4;
+constexpr double kParentOccupancyTolerance = 1e-6;
+
+bool same_occupied_position(const OccupiedPosition& left, const OccupiedPosition& right,
+                            double position_tolerance) {
+    return left.species == right.species &&
+           std::abs(left.occupancy - right.occupancy) <= kParentOccupancyTolerance &&
+           same_fractional_point(left.position, right.position, position_tolerance);
+}
+
+std::vector<OccupiedPosition> occupied_positions(const crysta::Structure& structure) {
+    const auto operations = crysta::symmetry_operations(crysta::symmetry_group(structure));
+    std::vector<OccupiedPosition> positions;
+    for (const crysta::AtomSite& site : structure.atom_sites) {
+        if (site.occupancy.value() <= 0) continue;
+        const FractionalPoint point{site.fract[0].value(), site.fract[1].value(), site.fract[2].value()};
+        std::vector<FractionalPoint> orbit;
+        for (const auto& operation : operations) {
+            const auto image = affine_point(operation.rotation, operation.translation, point);
+            if (std::none_of(orbit.begin(), orbit.end(), [&](const auto& previous) {
+                    return same_fractional_point(image, previous, kOrbitTolerance);
+                })) {
+                orbit.push_back(image);
+                positions.push_back({site.type_symbol.get(), site.occupancy.value(), image});
+            }
+        }
+    }
+    return positions;
+}
+
+bool parent_atoms_match(const crysta::Structure& parent, const crysta::Structure& child,
+                        const crysta::MagneticSettingTransform& transform) {
+    const auto parent_atoms = occupied_positions(parent);
+    const auto child_atoms = occupied_positions(child);
+    if (parent_atoms.empty() || child_atoms.empty()) return false;
+
+    const auto& p = transform.basis;
+    std::array<double, 9> inverse{};
+    for (std::size_t row = 0; row < 3; ++row) {
+        for (std::size_t col = 0; col < 3; ++col) {
+            const std::size_t r1 = (col + 1) % 3, r2 = (col + 2) % 3;
+            const std::size_t c1 = (row + 1) % 3, c2 = (row + 2) % 3;
+            inverse[3 * row + col] = p[3 * r1 + c1] * p[3 * r2 + c2] - p[3 * r1 + c2] * p[3 * r2 + c1];
+        }
+    }
+    const double determinant = p[0] * inverse[0] + p[1] * inverse[3] + p[2] * inverse[6];
+    const double count = std::abs(determinant) * static_cast<double>(parent_atoms.size());
+    if (!std::isfinite(count) || std::abs(count - static_cast<double>(child_atoms.size())) > 1e-5) return false;
+    for (double& value : inverse) value /= determinant;
+
+    // Enumerate the parent translations modulo the child cell. Each distinct shift
+    // must supply an image of any occupied parent position.
+    std::vector<FractionalPoint> shifts(1);
+    for (std::size_t i = 0; i < shifts.size(); ++i) {
+        for (std::size_t generator = 0; generator < 3; ++generator) {
+            FractionalPoint shift = shifts[i];
+            for (std::size_t axis = 0; axis < 3; ++axis) {
+                shift[axis] = std::remainder(shift[axis] + inverse[3 * axis + generator], 1.0);
+            }
+            if (std::none_of(shifts.begin(), shifts.end(), [&](const auto& previous) {
+                    return same_fractional_point(shift, previous, kOrbitTolerance);
+                })) {
+                if (shifts.size() == child_atoms.size()) return false;
+                shifts.push_back(shift);
+            }
+        }
+    }
+
+    // Child coordinates are P⁻¹(x_parent − origin). A centred parent can contribute
+    // the same image through more than one conventional-cell translation.
+    FractionalPoint origin = transform.origin;
+    for (double& component : origin) component = -component;
+    const auto offset = affine_point(inverse, {}, origin);
+    std::vector<bool> matched(child_atoms.size());
+    std::vector<OccupiedPosition> carried;
+    for (const auto& atom : parent_atoms) {
+        const auto base = affine_point(inverse, offset, atom.position);
+        for (const auto& shift : shifts) {
+            OccupiedPosition image{atom.species, atom.occupancy, base};
+            for (std::size_t axis = 0; axis < 3; ++axis) image.position[axis] += shift[axis];
+            if (std::any_of(carried.begin(), carried.end(), [&](const auto& previous) {
+                    return same_occupied_position(image, previous, kOrbitTolerance);
+                })) {
+                continue;
+            }
+
+            std::size_t match = child_atoms.size();
+            for (std::size_t i = 0; i < child_atoms.size(); ++i) {
+                if (!same_occupied_position(image, child_atoms[i], kParentPositionTolerance)) continue;
+                if (match != child_atoms.size() || matched[i]) return false;
+                match = i;
+            }
+            if (match == child_atoms.size()) return false;
+            matched[match] = true;
+            carried.push_back(std::move(image));
+        }
+    }
+    return carried.size() == child_atoms.size();
+}
+
+}  // namespace
+
 bool magnetic_child_matches_parent(const Structure& child, const Structure& parent) {
     const auto& declared = child.magnetic->parent;
     if (!structure_magnetic(child) || structure_magnetic(parent) || declared.derived == "true" ||
@@ -12760,7 +12892,8 @@ bool magnetic_child_matches_parent(const Structure& child, const Structure& pare
     const auto transform = crysta::parse_setting_transform(
         declared.child_transform_pp_abc.empty() ? "a,b,c;0,0,0" : declared.child_transform_pp_abc);
     if (!transform) return false;
-    const auto setting = crysta::parent_group_of(to_crysta_structure(child, StructureModes::None));
+    const auto child_model = to_crysta_structure(child, StructureModes::None);
+    const auto setting = crysta::parent_group_of(child_model);
     const auto candidate = resolve_group(parent);
     if (setting.it_number != candidate.it_number ||
         setting.coord_system_code != candidate.coord_system_code ||
@@ -12805,7 +12938,7 @@ bool magnetic_child_matches_parent(const Structure& child, const Structure& pare
                 return false;
         }
     }
-    return true;
+    return parent_atoms_match(to_crysta_structure(parent, StructureModes::None), child_model, *transform);
 }
 
 std::vector<SymmetryModeRow> symmetry_modes(const Structure& structure) {

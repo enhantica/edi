@@ -20,10 +20,33 @@ SideBarGroup {
     // The popup this group opens (MagneticPopup), declared on the page.
     property Component popupComponent: null
 
-    readonly property int parentIndex: {
-        if (project === null || structure === null || project.structures.count === 0)
-            return -1;
-        return structure.magnetic ? project.magneticAnalysisInput(project.currentStructureIndex).parent : project.currentStructureIndex;
+    property var analysisInput: ({
+            parent: -1,
+            ambiguousParent: false
+        })
+
+    function refreshAnalysisInput() {
+        const index = project === null ? -1 : project.currentStructureIndex;
+        if (index >= 0 && structure !== null && structure.magnetic) {
+            analysisInput = project.magneticAnalysisInput(index);
+        } else {
+            analysisInput = {
+                parent: structure === null ? -1 : index,
+                ambiguousParent: false
+            };
+        }
+    }
+
+    onProjectChanged: refreshAnalysisInput()
+    onStructureChanged: refreshAnalysisInput()
+    Connections {
+        target: group.project
+        function onProjectEdited() {
+            group.refreshAnalysisInput();
+        }
+        function onCurrentStructureIndexChanged() {
+            group.refreshAnalysisInput();
+        }
     }
 
     readonly property string openKey: "Tools:magnetic_analysis"
@@ -43,12 +66,16 @@ SideBarGroup {
             width: parent.width
             wrapMode: Text.Wrap
             color: EaStyle.Colors.themeForegroundMinor
-            text: group.parentIndex >= 0 ? qsTr("Find magnetic space groups of the crystal for the selected propagation vectors.") : qsTr("Load the matching Crystal parent to analyse this magnetic structure.")
+            text: {
+                if (group.analysisInput.ambiguousParent)
+                    return qsTr("Several Crystal rows match. Choose Magnetic on the Crystal row you want to analyse.");
+                return group.analysisInput.parent >= 0 ? qsTr("Find magnetic space groups of the crystal for the selected propagation vectors.") : qsTr("Load the matching Crystal parent to analyse this magnetic structure.");
+            }
         }
         EaElements.SideBarButton {
             objectName: "spaceGroup.magneticAnalysis"
             wide: true  // the row to itself, as the sidebar's other single actions
-            enabled: group.parentIndex >= 0 && group.popupComponent !== null
+            enabled: group.analysisInput.parent >= 0 && group.popupComponent !== null
             fontIcon: "ed:magnetic-form-factors"
             text: qsTr("Magnetic symmetry analysis…")
             onClicked: {

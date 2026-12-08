@@ -5056,9 +5056,10 @@ QStringList ProjectViewModel::magneticStoredMembers(int index) const {
 
 QVariantMap ProjectViewModel::magneticAnalysisInput(int index) const {
     const int count = static_cast<int>(project_->structures.size());
-    const auto result = [](int parent, const QStringList& members = {}) {
+    const auto result = [](int parent, const QStringList& members = {}, bool ambiguous = false) {
         return QVariantMap{{QStringLiteral("parent"), parent},
-                           {QStringLiteral("members"), members}};
+                           {QStringLiteral("members"), members},
+                           {QStringLiteral("ambiguousParent"), ambiguous}};
     };
     if (index < 0 || index >= count) return result(-1);
     const auto structure = [this](int i) -> const edi::Structure& {
@@ -5085,7 +5086,7 @@ QVariantMap ProjectViewModel::magneticAnalysisInput(int index) const {
         int parent = -1;
         for (int i = 0; i < count; ++i) {
             if (!matches(index, i)) continue;
-            if (parent >= 0) return result(-1);
+            if (parent >= 0) return result(-1, {}, true);
             parent = i;
         }
         return parent < 0 ? result(-1) : result(parent, members_from(index, parent));

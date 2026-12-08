@@ -138,6 +138,11 @@ without computing any of them itself.
   letter. The second line holds the levels, net moment, isotropy and starting-moment controls, followed by the
   graph/list toggle. The parent grey group card shows two lines.
   The Symmetry modes table shows each mode's Fourier support in its k column, beside the site and amplitude.
+  A loaded magnetic file contributes its ordered propagation vectors only to a matching Crystal parent.
+  The parent group and metric must agree. The atoms are expanded by their own symmetry and matched
+  one to one in the child cell using the declared basis and origin, by species, occupancy and
+  fractional position. The match accounts for crystallographic multiplicity and translations into
+  a supercell. If several Crystal rows match, the user can launch Magnetic from the intended row.
 - **The irreps on the cards** (2026-11-30, the owner's direction of the same day). Every card of the magnetic popup
   carries a third line: the irrep of the little group on the arm ±k and the order-parameter direction (`mΓ1⁺ (a)`)
   the group is the isotropy subgroup of, or, greyed, why it is none: the irreps it needs together (`needs mΓ5⁺ ⊕ mΓ7⁺`), the one it sits inside, or the missing arm by name (`only with k2`). A coupled order parameter puts each
