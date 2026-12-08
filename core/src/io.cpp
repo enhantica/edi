@@ -1357,14 +1357,17 @@ Structure structure_from_block(const Block& block, const std::string& where,
               parse_parameter(cell_value(block, spec::cell_angle_gamma.edi_names[0], where), where),
               where);
     const auto* families = block.find(kModeFamiliesKey);
-    const bool mode_targets = block.find(detail::kModeReferenceKey) ||
-                              (families && !block.bare_markers.contains(kModeFamiliesKey));
+    const bool optional_target_uncertainties =
+        block.find(detail::kModeReferenceKey) ||
+        (families && !block.bare_markers.contains(kModeFamiliesKey)) ||
+        std::ranges::any_of(kCellTargetUncertainties, [&](const char* tag) { return block.find(tag) != nullptr; }) ||
+        std::ranges::any_of(kSiteTargetUncertainties, [&](const char* tag) { return block.loop_with(tag) != nullptr; });
     const auto axes = structure.cell.parameters();
     for (std::size_t k = 0; k < axes.size(); ++k) {
         const char* tag = kCellTargetUncertainties[k];
         if (const auto* value = block.find(tag); value && !block.bare_markers.contains(tag)) {
             read_fixed_target_uncertainty(*axes[k], *value, tag, where);
-        } else if (mode_targets && !axes[k]->free.get()) {
+        } else if (optional_target_uncertainties && !axes[k]->free.get()) {
             axes[k]->uncertainty = std::nullopt;
         }
     }
@@ -1453,7 +1456,7 @@ Structure structure_from_block(const Block& block, const std::string& where,
             const int column = loop->column(tag);
             if (column >= 0 && !loop->bare_markers.contains({row_index, static_cast<std::size_t>(column)})) {
                 read_fixed_target_uncertainty(*targets[k], row[static_cast<std::size_t>(column)], tag, where);
-            } else if (mode_targets && !targets[k]->free.get()) {
+            } else if (optional_target_uncertainties && !targets[k]->free.get()) {
                 targets[k]->uncertainty = std::nullopt;
             }
         }
