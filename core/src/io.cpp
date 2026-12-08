@@ -32,7 +32,6 @@
 #include "identity_bridge.hpp"  // Crysta's identity rules, via the adapter
 #include "import_symmetry.hpp"
 #include "number_token.hpp"
-#include "crysta/peaks/tof_ikeda_carpenter.hpp"
 
 #include <algorithm>
 #include <stdexcept>
@@ -3291,13 +3290,13 @@ static void refuse_ikeda_carpenter_rate_times(const BraggPdExperiment& experimen
     const auto& peak = experiment.peak;
     const auto& instrument = experiment.instrument;
     // Each special reflection is calculated with its own additions to the bank's terms.
-    std::vector<crysta::TofSpecialRow> specials;
+    std::vector<detail::TofSpecialTerms> specials;
     for (const auto& row : experiment.special_reflections) {
         specials.push_back({row->broad_gauss_sigma_0.value, row->broad_lorentz_gamma_0.value,
                             row->calib_d_to_tof_offset.value, "[" + row->id.value() + "]"});
     }
     if (peak.type.value_or("") != kPeakTofIkedaCarpenter) {
-        if (const std::string calibration = crysta::tof_calibration_load_message(
+        if (const std::string calibration = detail::tof_calibration_load_message(
                 instrument.calib_d_to_tof_offset.value, instrument.calib_d_to_tof_linear.value,
                 instrument.calib_d_to_tof_quadratic.value, grid_known, tof_min, tof_max, specials);
             !calibration.empty())
@@ -3313,7 +3312,7 @@ static void refuse_ikeda_carpenter_rate_times(const BraggPdExperiment& experimen
                                        peak.broad_gauss_strain.value,    peak.broad_lorentz_gamma_0.value,
                                        peak.broad_lorentz_gamma_1.value, peak.broad_lorentz_gamma_2.value,
                                        peak.broad_lorentz_size.value,    peak.broad_lorentz_strain.value};
-    if (const std::string domain = crysta::ikeda_carpenter_load_message(
+    if (const std::string domain = detail::ikeda_carpenter_load_message(
             slots, instrument.setup_twotheta_bank.value, instrument.calib_d_to_tof_offset.value,
             instrument.calib_d_to_tof_linear.value, instrument.calib_d_to_tof_quadratic.value, grid_known,
             tof_min, tof_max, specials);

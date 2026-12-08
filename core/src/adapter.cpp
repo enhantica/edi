@@ -87,6 +87,7 @@
 #include "crysta/project_record.hpp"
 #include "crysta/recompute.hpp"
 #include "crysta/residual.hpp"
+#include "crysta/peaks/tof_ikeda_carpenter.hpp"
 #if __has_include("crysta/cif_report.hpp")
 #include "crysta/cif_report.hpp"
 #endif
@@ -6690,6 +6691,28 @@ std::string cell_domain_message(double a, double b, double c, double alpha_deg, 
 
 std::string wavelength_domain_message(double wavelength) {
     return crysta::wavelength_domain_message(wavelength);
+}
+
+namespace {
+std::vector<crysta::TofSpecialRow> tof_special_rows(const std::vector<TofSpecialTerms>& specials) {
+    std::vector<crysta::TofSpecialRow> rows;
+    rows.reserve(specials.size());
+    for (const TofSpecialTerms& row : specials) rows.push_back({row.sigma_0, row.gamma_0, row.offset, row.name});
+    return rows;
+}
+}  // namespace
+
+std::string tof_calibration_load_message(double zero, double dtt1, double dtt2, bool grid_known, double tof_min,
+                                         double tof_max, const std::vector<TofSpecialTerms>& specials) {
+    return crysta::tof_calibration_load_message(zero, dtt1, dtt2, grid_known, tof_min, tof_max,
+                                                tof_special_rows(specials));
+}
+
+std::string ikeda_carpenter_load_message(const std::array<double, 14>& peak, double twotheta_bank, double zero,
+                                         double dtt1, double dtt2, bool grid_known, double tof_min, double tof_max,
+                                         const std::vector<TofSpecialTerms>& specials) {
+    return crysta::ikeda_carpenter_load_message(peak, twotheta_bank, zero, dtt1, dtt2, grid_known, tof_min, tof_max,
+                                                tof_special_rows(specials));
 }
 
 // The names are crysta's dictionary's; against an SDK without them every name is current.
