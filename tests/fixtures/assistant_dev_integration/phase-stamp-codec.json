@@ -1,0 +1,56 @@
+{
+  "before_sha256": "f80f0cb7d369993f4d7238f37f6bf4039202f0156a8e86e1cec1a691ed52f220",
+  "after_sha256": "eeb608bbfbbc7b66f74eb54253ca61c0afa74806a1d662af9c69b0f4c5797fba",
+  "changes": [
+    {
+      "line_offset": 27,
+      "before": "const std::array<std::pair<const char*, PeakSlotField>, 14> kPrechangePeakSlots{{\n    {\"peak.rise_alpha_0\", +[](ExperimentBase& e) -> Parameter& { return e.peak.rise_alpha_0; }},\n    {\"peak.rise_alpha_1\", +[](ExperimentBase& e) -> Parameter& { return e.peak.rise_alpha_1; }},\n    {\"peak.decay_beta_0\", +[](ExperimentBase& e) -> Parameter& { return e.peak.decay_beta_0; }},\n    {\"peak.decay_beta_1\", +[](ExperimentBase& e) -> Parameter& { return e.peak.decay_beta_1; }},\n    {\"peak.broad_gauss_sigma_0\",\n",
+      "after": "const std::array<std::pair<const char*, PeakSlotField>, 10> kPrechangePeakSlots{{\n    {\"instrument_profile.rise_alpha_0\", +[](ExperimentBase& e) -> Parameter& { return e.peak.rise_alpha_0; }},\n    {\"instrument_profile.rise_alpha_1\", +[](ExperimentBase& e) -> Parameter& { return e.peak.rise_alpha_1; }},\n    {\"instrument_profile.decay_beta_0\", +[](ExperimentBase& e) -> Parameter& { return e.peak.decay_beta_0; }},\n    {\"instrument_profile.decay_beta_1\", +[](ExperimentBase& e) -> Parameter& { return e.peak.decay_beta_1; }},\n    {\"instrument_profile.broad_gauss_sigma_0\",\n"
+    },
+    {
+      "line_offset": 34,
+      "before": "    {\"peak.broad_gauss_sigma_1\",\n",
+      "after": "    {\"instrument_profile.broad_gauss_sigma_1\",\n"
+    },
+    {
+      "line_offset": 36,
+      "before": "    {\"peak.broad_gauss_sigma_2\",\n",
+      "after": "    {\"instrument_profile.broad_gauss_sigma_2\",\n"
+    },
+    {
+      "line_offset": 38,
+      "before": "    {\"peak.broad_gauss_size\", +[](ExperimentBase& e) -> Parameter& { return e.peak.broad_gauss_size; }},\n    {\"peak.broad_gauss_strain\",\n     +[](ExperimentBase& e) -> Parameter& { return e.peak.broad_gauss_strain; }},\n    {\"peak.broad_lorentz_gamma_0\",\n",
+      "after": "    {\"instrument_profile.broad_lorentz_gamma_0\",\n"
+    },
+    {
+      "line_offset": 43,
+      "before": "    {\"peak.broad_lorentz_gamma_1\",\n",
+      "after": "    {\"instrument_profile.broad_lorentz_gamma_1\",\n"
+    },
+    {
+      "line_offset": 45,
+      "before": "    {\"peak.broad_lorentz_gamma_2\",\n",
+      "after": "    {\"instrument_profile.broad_lorentz_gamma_2\",\n"
+    },
+    {
+      "line_offset": 47,
+      "before": "    {\"peak.broad_lorentz_size\", +[](ExperimentBase& e) -> Parameter& { return e.peak.broad_lorentz_size; }},\n    {\"peak.broad_lorentz_strain\",\n     +[](ExperimentBase& e) -> Parameter& { return e.peak.broad_lorentz_strain; }},\n",
+      "after": ""
+    },
+    {
+      "line_offset": 187,
+      "before": "",
+      "after": "    // Each phase owns its size and strain inputs, in the schema-six row order.\n    put_u64(out, experiment.sample_broadening.size());\n    for (const auto& phase : experiment.sample_broadening) {\n        put_text(out, phase->structure_id.value());\n        put_text(out, phase->size_model.value());\n        put_text(out, phase->ellipsoid_basis.value());\n        put_text(out, phase->axial_form.value());\n        put_text(out, phase->strain_model.value());\n        put_u64(out, static_cast<std::uint64_t>(phase->axis_h.get()));\n        put_u64(out, static_cast<std::uint64_t>(phase->axis_k.get()));\n        put_u64(out, static_cast<std::uint64_t>(phase->axis_l.get()));\n        put_parameter(out, phase->size_mixing, scope);\n        put_parameter(out, phase->strain_mixing, scope);\n        put_parameter(out, phase->broad_gauss_size, scope);\n        put_parameter(out, phase->broad_gauss_strain, scope);\n        put_parameter(out, phase->broad_lorentz_size, scope);\n        put_parameter(out, phase->broad_lorentz_strain, scope);\n    }\n    put_u64(out, experiment.microstructure_shape.size());\n    for (const auto& shape : experiment.microstructure_shape) {\n        put_text(out, shape->structure_id.value());\n        put_text(out, shape->shape.value());\n        put_text(out, shape->shape_axis.value());\n        put_parameter(out, shape->length_1, scope);\n        put_parameter(out, shape->length_2, scope);\n        put_parameter(out, shape->length_3, scope);\n        put_parameter(out, shape->angle_1, scope);\n        put_parameter(out, shape->angle_2, scope);\n        put_parameter(out, shape->angle_3, scope);\n        put_parameter(out, shape->size_tau, scope);\n    }\n    const auto put_coefficients = [&](const auto& coefficients) {\n        put_u64(out, coefficients.size());\n        for (const auto& coefficient : coefficients) {\n            put_text(out, coefficient->structure_id.value());\n            put_text(out, coefficient->label.value());\n            put_parameter(out, coefficient->value, scope);\n        }\n    };\n    put_coefficients(experiment.size_coefficients);\n    put_coefficients(experiment.strain_coefficients);\n"
+    },
+    {
+      "line_offset": 217,
+      "before": "",
+      "after": "    const OptionalParameter& z = experiment.peak.broad_lorentz_z;\n    if (z && (z->value.get() != 0.0 || z->free.get())) {\n        put_optional_parameter(out, z, scope);\n    }\n"
+    },
+    {
+      "line_offset": 542,
+      "before": "",
+      "after": "    const auto put_owned_rows = [&](const auto& rows) {\n        for (const auto& row : rows) {\n            put_u64(out, row->epoch.value());\n        }\n    };\n    put_owned_rows(experiment.sample_broadening);\n    put_owned_rows(experiment.microstructure_shape);\n    put_owned_rows(experiment.size_coefficients);\n    put_owned_rows(experiment.strain_coefficients);\n"
+    }
+  ]
+}

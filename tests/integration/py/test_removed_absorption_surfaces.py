@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures.assistant_dev_integration.active_phase_projection import project_phase_widths
 from tests.fixtures.removed_absorption.surfaces import (
     FROZEN_STAMP_DATA,
     compiled_violations,
@@ -216,7 +217,7 @@ def test_active_stamp_codec_projects_only_the_retired_historical_slot():
     projected = (
         ROOT / 'tests/fixtures/assistant_dev_integration/active_stamp_codec.inc'
     ).read_bytes()
-    prefix, body = projected.split(b'\n', 1)
+    prefix, _ = projected.split(b'\n', 1)
     assert prefix.startswith(b'// Active-domain projection'), (
         'The compiled codec explicitly identifies its current-domain reference projection'
     )
@@ -224,8 +225,9 @@ def test_active_stamp_codec_projects_only_the_retired_historical_slot():
     assert frozen.count(retired) == 1, (
         'The accepted historical codec contains exactly the one explicitly retired slot'
     )
-    assert body == frozen.replace(retired, b''), (
-        'All other historical codec bytes remain independent of the current producer'
+    absorption_projection = prefix + b'\n' + frozen.replace(retired, b'')
+    assert projected == project_phase_widths(absorption_projection), (
+        'Only the declared absorption removal and phase-width migration change the frozen codec'
     )
 
 

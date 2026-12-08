@@ -3,7 +3,7 @@
 #include "edi/calculation.hpp"
 #include "edi/io.hpp"
 #include "../../fixtures/c34_t28_allocation_failure.hpp"
-// Independently frozen from dev e782 before the bounded implementation existed.
+// Independently frozen from dev e782 and projected onto the current model fields.
 // Comparing two new overloads alone would conceal shared byte-codec regressions.
 #include "../../fixtures/assistant_dev_integration/active_stamp_codec.inc"
 
@@ -32,7 +32,7 @@ void same(const edi::WorkStamps& actual,const edi::WorkStamps& old) {
         " relation bytes actual=",actual.relations.size()," old=",old.relations.size());
     CHECK_MESSAGE((actual.experiment_inputs==old.experiment_inputs &&
         actual.structure_inputs==old.structure_inputs && actual.relations==old.relations),
-        " E11 F3 bounded capture retains exact committed pre-change scientific codec bytes");
+        " E11 F3 bounded capture matches every byte of the independently projected codec");
     CHECK_MESSAGE((actual.experiments==old.experiments && actual.structures==old.structures &&
         actual.experiments_generation==old.experiments_generation &&
         actual.structures_generation==old.structures_generation && actual.edits==old.edits &&
@@ -93,6 +93,28 @@ TEST_CASE("E11 bounded stamps link and preserve pre-change codec across powder a
         coefficient->value=1.125;
         CHECK_MESSAGE(!edi::unchanged_since(project,before),
             " E11 active TOF and CW absorption writes invalidate the original source stamp");
+        check_capture(project);
+    }
+    auto project = edi::load_project("docs/user/cli/pd-neut-tof_si-sepd_start-2/project");
+    auto& experiment = project.experiment();
+    REQUIRE_MESSAGE(experiment.sample_broadening.size() == 1,
+        "The TOF stamp fixture has one phase-owned microstructure row");
+    auto& phase = *experiment.sample_broadening.front();
+    REQUIRE_MESSAGE(phase.structure_id.value() == experiment.linked_structures.front()->structure_id.value(),
+        "The sample width edits reach the linked phase of the TOF experiment");
+    phase.size_model = "isotropic";
+    phase.strain_model = "isotropic";
+    for (auto* width : {&phase.broad_gauss_size, &phase.broad_gauss_strain,
+                        &phase.broad_lorentz_size, &phase.broad_lorentz_strain}) {
+        const auto before = edi::work_stamps(project, std::size_t{16} * 1024 * 1024);
+        const auto expected = prechange(project);
+        const double value = width->value.get() + 0.125;
+        width->value = value;
+        CHECK_MESSAGE(width->value.get() == value &&
+                      prechange(project).experiment_inputs != expected.experiment_inputs,
+            "Every declared phase-width edit changes the independent experiment stamp");
+        CHECK_MESSAGE(!edi::unchanged_since(project, before),
+            "Every phase-owned width edit makes the prior publication stamp stale");
         check_capture(project);
     }
 }
