@@ -58,8 +58,8 @@ Row {
     readonly property real contentWidth: Math.ceil(shownLine.fullWidth + EaStyle.Sizes.fontPixelSize * 2.5 + (selector.indicator ? selector.indicator.width : 0)) + 2 * (up.width + spacing)
     property real lineExtraWidth: EaStyle.Sizes.fontPixelSize * 7
     // edi ADR-0129: an entry's chip after its name (an experiment's ×N), `chipFor(index)`, or null for none. The list
-    // gives every name the longest name's width, so the chips stand in one column; the box drops the chip first when
-    // short of room, then the fit check box, then the icon; the number and the name stay (the owner, 2026-12-07).
+    // gives every name the longest name's width, so the chips stand in one column; the box drops the Fit mark first
+    // when short of room, then the chip, then the icon; the number and the name stay (the owner, 2026-12-08).
     property var chipFor: null
     FontMetrics {
         id: chipMetrics
@@ -159,59 +159,40 @@ Row {
                         "factors": n > 1
                     })));
             }
-            // Whether the Fit slot and the icon stay is decided from the room alone, the name counted at six em whatever its
-            // length, so the experiment and the dataset selectors drop the same pieces at the same width (the owner,
-            // 2026-12-08); the chip and the file are each selector's own and go first.
-            const namePiece = line.find(piece => piece.part === 0) ?? line.find(piece => piece.elides === true);
-            // A line that fits whole keeps every piece; only a line short of room drops by the room.
-            const whole = lineWidth(line.concat(chip ? [
-                {
-                    "chip": chip,
-                    "fixed": row.chipWidth(chip)
-                }
-            ] : [])) <= room;
-            const baseFits = () => whole || lineWidth(line.filter(piece => (piece.part ?? 0) === 0).map(piece => piece === namePiece ? {
-                        "fixed": EaStyle.Sizes.fontPixelSize * 6
-                    } : piece)) <= room;
             // edi ADR-0129: an experiment's ×N chip after its name; the list pads the names to the longest, so every chip
             // starts in one column.
             if (chip && line.length > 0) {
-                if (inList) {
-                    const pad = row.nameColumn - advance(name);
-                    if (pad > 0)
-                        line.push({
-                            "text": "",
-                            "fixed": pad,
-                            "pad": true
-                        });
+                const pad = inList ? row.nameColumn - advance(name) : 0;
+                if (pad > 0)
                     line.push({
-                        "chip": chip,
-                        "fixed": row.chipWidth(chip)
+                        "text": "",
+                        "fixed": pad,
+                        "pad": true
                     });
-                } else if (baseFits() && lineWidth(line.concat([
-                    {
-                        "chip": chip,
-                        "fixed": row.chipWidth(chip)
-                    }
-                ])) <= room) {
-                    line.push({
-                        "chip": chip,
-                        "fixed": row.chipWidth(chip)
-                    });
-                }
+                line.push({
+                    "chip": chip,
+                    "fixed": row.chipWidth(chip)
+                });
             }
-            // Short of room (the owner, 2026-12-07): an experiment drops its chip (above), a dataset its file; then both their
-            // Fit check box and their icon, at the same widths (baseFits); the number and the name stay.
+            // Short of room, both selectors drop in one order (the owner, 2026-12-08): the Fit mark, then the tail (an
+            // experiment's chip, a dataset's file and values), then the icon; the number and the name stay. Each goes
+            // only while the line is still short, the name counted at most six em, so a long name is cut before the
+            // icon goes.
             if (!inList) {
-                const kinds = chip ? ["slot", "icon"] : ["slot", "file", "icon"];
-                for (const kind of kinds) {
-                    // Each piece goes only while the line is still short of room: a short name kept the Fit mark's
-                    // room after the chip went, yet both went at the same width.
-                    if (lineWidth(line) <= room || (kind !== "file" && baseFits()))
-                        continue;
+                const namePiece = line.find(piece => piece.part === 0) ?? line.find(piece => piece.elides === true);
+                const capped = () => line.map(piece => piece === namePiece ? {
+                            "fixed": Math.min(pieceWidth(piece), EaStyle.Sizes.fontPixelSize * 6)
+                        } : piece);
+                const matches = {
+                    "slot": piece => piece.slot === true,
+                    "tail": piece => piece.chip !== undefined || (piece.part ?? 0) > 0,
+                    "icon": piece => piece.icon !== undefined && piece.slot !== true
+                };
+                for (const kind of ["slot", "tail", "icon"]) {
+                    if (lineWidth(capped()) <= room)
+                        break;
                     for (let n = line.length - 1; n >= 0; --n) {
-                        const piece = line[n];
-                        if (kind === "slot" ? piece.slot === true : kind === "icon" ? piece.icon !== undefined && piece.slot !== true : (piece.part ?? 0) > 0)
+                        if (matches[kind](line[n]))
                             line.splice(n, 1);
                     }
                 }
