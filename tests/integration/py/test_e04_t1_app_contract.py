@@ -1144,7 +1144,10 @@ def oracle_input_bytes(path):
     # The two magnetic additions were first captured at their contemporary input
     # epoch. Earlier witnesses keep the exact archived metadata/stop-rule bridge.
     relative = path.relative_to(ROOT).parts
-    if relative[:4] == ('docs', 'user', 'cli', 'pd-neut-tof_ferrite-austenite-beer'):
+    if relative[:3] == ('docs', 'user', 'cli') and relative[3] in {
+        'pd-neut-tof_ferrite-austenite-beer',
+        'pd-neut-tof_ho2bacuo5-wish',
+    }:
         return path.read_bytes()
     if relative[:3] == ('docs', 'user', 'cli') and relative[3] in {
         'pd-neut-cwl_cosio-d20_2k',
@@ -1291,6 +1294,13 @@ def test_existing_projects_oracle_covers_the_registry_without_filters():
     for project in oracle['projects']:
         cases = [case for case in display['cases'] if case['path'] == project['path']]
         corpus = [row for row in oracle['corpus'] if row['project'] == project['path']]
+        if project['id'] == 'pd-neut-tof_ho2bacuo5-wish':
+            assert [row['experiment'] for row in corpus] == [
+                'wish_2_9',
+                'wish_3_8',
+                'wish_4_7',
+                'wish_5_6',
+            ], 'The FullProf WISH fixture has a unique oracle for each of its four bank pairs'
         data_group = (
             'extinction' if all(row.get('singleCrystal', False) for row in corpus) else 'data'
         )
