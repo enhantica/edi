@@ -891,6 +891,10 @@ ScExperimentBase.xray_form_factor	other-public
 
 # Derived moment views and project-owned experiment sets.
 AtomSiteMoment.spherical	other-public
+AtomSiteMoment.spherical_azimuthal	other-public
+AtomSiteMoment.spherical_form	other-public
+AtomSiteMoment.spherical_modulus	other-public
+AtomSiteMoment.spherical_polar	other-public
 DerivedQuantity	other-public
 DerivedQuantity.uncertainty	other-public
 DerivedQuantity.value	other-public
