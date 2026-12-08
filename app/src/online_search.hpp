@@ -221,6 +221,12 @@ private:
     void fetchFrom(const QStringList& bases, const QString& path, const Bytes& done,
                    std::uint64_t limit = edi::online::kMetadataBytes);
     void fetchChecked(const QStringList& bases, const QString& path, long long bytes, const QString& digest, const QString& name, const Bytes& done);
+    // A measured file into its own folder under `folder`, for both Load and Load N: on the desktop a web address's file
+    // is streamed to disk and checked there; otherwise read within its size, checked and written. `done` gets the
+    // written path, or why not and whether that was an outage.
+    using Written = std::function<void(const QString& written, const QString& error, bool unreachable)>;
+    void fetchToFile(const QStringList& bases, const QString& path, long long bytes, const QString& digest,
+                     const QString& name, const std::shared_ptr<QTemporaryDir>& folder, const Written& done);
     void finish(std::vector<edi::online::Entry> entries);
     void refreshSources();
     void refreshFields();

@@ -670,19 +670,14 @@ void OnlineSearch::load(int row, QObject* project, QObject* target) {
                 return;
             }
             const Wanted next = wanted->takeFirst();
-            fetchChecked(bases, next.path, next.bytes, next.digest, next.name, [this, generation, fields, next, files, step, folder](const QByteArray& bytes, const QString& error, bool unreachable) {
+            fetchToFile(bases, next.path, next.bytes, next.digest, next.name, folder,
+                        [this, generation, fields, next, files, step](const QString& written, const QString& problem, bool unreachable) {
                 if (generation != generation_) return;
-                QString problem = error;
-                QString written;
-                if (problem.isEmpty()) {
-                    if (!folder->isValid()) problem = tr("No temporary folder for the download");
-                    else written = write_download(*folder, next.name, bytes, problem);
-                }
                 if (!problem.isEmpty()) {
                     if (!next.structure.isEmpty())
                         fail(tr("%1 needs the structure %2, which could not be loaded: %3").arg(fields.name.isEmpty() ? fields.id : fields.name, next.structure, problem), false);
                     else
-                        fail(problem, unreachable && error == problem);
+                        fail(problem, unreachable);
                     return;
                 }
                 files->append(QUrl::fromLocalFile(written));
@@ -783,54 +778,11 @@ void OnlineSearch::downloadFiles(const std::vector<edi::online::File>& chosen, c
             return;
         }
         const Wanted next = wanted->takeFirst();
-#if !defined(__EMSCRIPTEN__)
-        // A web address's file on the desktop is written to the download folder as it arrives, never more than its
-        // recorded size (or the bound for an unknown size), and checked there: it never sits in memory whole.
-        if (bases.size() == 1 && bases.front().isEmpty()) {
-            if (!folder->isValid()) {
-                fail(tr("No temporary folder for the download"), false);
-                return;
-            }
-            const std::string into = download_path(*folder, next.name).toStdString();
-            const QPointer<OnlineSearch> self(this);
-            run_in_background([self, generation, next, into, files, step] {
-                const edi::online::FileReply reply =
-                    download_to_file(next.path.toStdString(), into, edi::online::body_bound(next.bytes));
-                QString problem;
-                bool unreachable = false;
-                if (!reply.ok) {
-                    problem = QString::fromStdString(reply.error);
-                    unreachable = reply.outage;
-                } else if (next.bytes >= 0 && reply.bytes != static_cast<std::uint64_t>(next.bytes)) {
-                    problem = tr("%1 has %2 bytes, not the %3 the index records").arg(next.name).arg(reply.bytes).arg(next.bytes);
-                } else if (!next.digest.isEmpty() &&
-                           QString::fromStdString(edi::online::file_sha256(into)).compare(next.digest, Qt::CaseInsensitive) != 0) {
-                    problem = tr("%1 does not match the digest the index records").arg(next.name);
-                }
-                if (!problem.isEmpty()) QFile::remove(QString::fromStdString(into));
-                QMetaObject::invokeMethod(QCoreApplication::instance(), [self, generation, problem, unreachable, into, files, step] {
-                    if (!self || generation != self->generation_) return;
-                    if (!problem.isEmpty()) {
-                        self->fail(problem, unreachable);
-                        return;
-                    }
-                    files->append(QUrl::fromLocalFile(QString::fromStdString(into)));
-                    (*step)();
-                }, Qt::QueuedConnection);
-            });
-            return;
-        }
-#endif
-        fetchChecked(bases, next.path, next.bytes, next.digest, next.name, [this, generation, next, files, step, folder](const QByteArray& bytes, const QString& error, bool unreachable) {
+        fetchToFile(bases, next.path, next.bytes, next.digest, next.name, folder,
+                    [this, generation, files, step](const QString& written, const QString& problem, bool unreachable) {
             if (generation != generation_) return;
-            QString problem = error;
-            QString written;
-            if (problem.isEmpty()) {
-                if (!folder->isValid()) problem = tr("No temporary folder for the download");
-                else written = write_download(*folder, next.name, bytes, problem);
-            }
             if (!problem.isEmpty()) {
-                fail(problem, unreachable && error == problem);
+                fail(problem, unreachable);
                 return;
             }
             files->append(QUrl::fromLocalFile(written));
@@ -1007,6 +959,49 @@ void OnlineSearch::fetchFrom(const QStringList& bases, const QString& path, cons
 
 // A file checked against the size and digest its index records. One that disagrees may come from a collection
 // published after the index was read: the index is read again and the file once more before the download is refused.
+void OnlineSearch::fetchToFile(const QStringList& bases, const QString& path, long long bytes, const QString& digest,
+                               const QString& name, const std::shared_ptr<QTemporaryDir>& folder, const Written& done) {
+    if (!folder->isValid()) {
+        done({}, tr("No temporary folder for the download"), false);
+        return;
+    }
+#if !defined(__EMSCRIPTEN__)
+    // A web address's file on the desktop is written to the download folder as it arrives, never more than its
+    // recorded size (or the bound for an unknown size), and checked there: it never sits in memory whole.
+    if (bases.size() == 1 && bases.front().isEmpty()) {
+        const std::string into = download_path(*folder, name).toStdString();
+        const QPointer<OnlineSearch> self(this);
+        run_in_background([self, path, bytes, digest, name, into, done] {
+            const edi::online::FileReply reply = download_to_file(path.toStdString(), into, edi::online::body_bound(bytes));
+            QString problem;
+            bool unreachable = false;
+            if (!reply.ok) {
+                problem = QString::fromStdString(reply.error);
+                unreachable = reply.outage;
+            } else if (bytes >= 0 && reply.bytes != static_cast<std::uint64_t>(bytes)) {
+                problem = tr("%1 has %2 bytes, not the %3 the index records").arg(name).arg(reply.bytes).arg(bytes);
+            } else if (!digest.isEmpty() &&
+                       QString::fromStdString(edi::online::file_sha256(into)).compare(digest, Qt::CaseInsensitive) != 0) {
+                problem = tr("%1 does not match the digest the index records").arg(name);
+            }
+            if (!problem.isEmpty()) QFile::remove(QString::fromStdString(into));
+            QMetaObject::invokeMethod(QCoreApplication::instance(), [self, problem, unreachable, into, done] {
+                if (!self) return;
+                done(problem.isEmpty() ? QString::fromStdString(into) : QString(), problem, unreachable);
+            }, Qt::QueuedConnection);
+        });
+        return;
+    }
+#endif
+    // A collection's file (or any file in the browser): read within its recorded size, checked, then written.
+    fetchChecked(bases, path, bytes, digest, name, [folder, name, done](const QByteArray& data, const QString& error, bool unreachable) {
+        QString problem = error;
+        QString written;
+        if (problem.isEmpty()) written = write_download(*folder, name, data, problem);
+        done(written, problem, unreachable && error == problem);
+    });
+}
+
 void OnlineSearch::fetchChecked(const QStringList& bases, const QString& path, long long bytes, const QString& digest, const QString& name,
                                 const Bytes& done) {
     // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the lambda; the analyzer does not follow libc++'s release of it

@@ -469,7 +469,9 @@ std::uint64_t block_table_bound(std::optional<std::uint64_t> data_bytes) {
 std::uint64_t body_bound(long long bytes) { return bytes >= 0 ? static_cast<std::uint64_t>(bytes) : kUnsizedBytes; }
 
 std::uint64_t FileRead::limit() const noexcept {
-    return std::min(cap_, check_ ? body_bound(expected_.bytes) : kMetadataBytes);
+    // A path read by name is metadata unless its caller gives the bound (a measured file it names by path).
+    if (!check_) return cap_ != UINT64_MAX ? cap_ : kMetadataBytes;
+    return std::min(cap_, body_bound(expected_.bytes));
 }
 
 FileTransport file_transport_of(Transport transport) {

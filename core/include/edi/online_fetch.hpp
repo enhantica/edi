@@ -47,9 +47,10 @@ class FileRead {
     const std::string& error() const noexcept { return error_; }
     bool unreachable() const noexcept { return unreachable_; }
     /// The most bytes a location may send for this read: an index file's recorded size (kUnsizedBytes when it records
-    /// none), or kMetadataBytes for a path read by name (`index.json`).
+    /// none), or for a path read by name the bound its caller gave (at_most), else kMetadataBytes (`index.json`).
     std::uint64_t limit() const noexcept;
-    /// Lowers limit() to `bytes` (what the caller's link records), for a file whose index gives no size or a larger one.
+    /// Lowers limit() to `bytes` (what the caller's link records), for a file whose index gives no size or a larger one;
+    /// for a path read by name, sets it.
     FileRead& at_most(std::uint64_t bytes) noexcept {
         cap_ = bytes;
         return *this;

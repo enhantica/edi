@@ -15,6 +15,7 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -87,8 +88,12 @@ edi::online::FileReply download_to_file(const std::string& url, const std::strin
             answer.outage = !source.exists();
             return answer;
         }
-        while (!source.atEnd())
-            if (!take(source.read(1 << 20))) break;
+        // At most one byte past what is left, so a file that grew since is refused without reading on.
+        while (!source.atEnd()) {
+            const std::uint64_t left = limit - answer.bytes;
+            const qint64 next = left >= static_cast<std::uint64_t>(kChunkBytes) ? kChunkBytes : static_cast<qint64>(left) + 1;
+            if (!take(source.read(next))) break;
+        }
     } else {
         // This worker thread's own manager and loop: the GUI thread is never involved, and nothing is held in memory.
         QNetworkProxyFactory::setUseSystemConfiguration(true);
@@ -227,7 +232,12 @@ void fetch_url(QObject* owner, QNetworkAccessManager*& manager, const QUrl& url,
                 done({}, QCoreApplication::translate("OnlineSearch", "%1 cannot be read").arg(path), false);
                 return;
             }
-            const auto bytes = file.readAll();
+            // To the limit and one byte past it, never to the end: the file can grow after its size was taken.
+            const auto bytes = file.read(limit < std::numeric_limits<qint64>::max() ? limit + 1 : limit);
+            if (bytes.size() > limit) {
+                done({}, longer(path), false);
+                return;
+            }
             if (progress) progress(bytes.size(), bytes.size());
             if (receiver) done(bytes, {}, false);
         });
