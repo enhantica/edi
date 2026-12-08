@@ -1004,17 +1004,19 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
                                   "_space_group_symop_magn_centering.xyz");
     static constexpr const char* parent_record = "_edi_parent_identity.record";
     if (block.loop_with(parent_record)) {
-        fail_domain(where, "invalid-parent-record", "_edi_parent_identity.record must be a scalar text field");
+        fail_domain(where, "invalid-parent-record",
+                    "_edi_parent_identity.record must be a scalar text field");
     }
     if (const auto* record = block.find(parent_record)) {
-        const auto count = std::ranges::count_if(block.items, [](const auto& item) {
-            return item.first == parent_record;
-        });
+        const auto count = std::ranges::count_if(
+            block.items, [](const auto& item) { return item.first == parent_record; });
         if (count != 1 || magnetic.operations.empty()) {
-            fail_domain(where, "invalid-parent-record", "_edi_parent_identity.record requires one record and signed operations");
+            fail_domain(where, "invalid-parent-record",
+                        "_edi_parent_identity.record requires one record and signed operations");
         }
         // A semicolon on its own line contributes a leading newline in this reader.
-        magnetic.parent.reference_structure = record->starts_with('\n') ? record->substr(1) : *record;
+        magnetic.parent.reference_structure =
+            record->starts_with('\n') ? record->substr(1) : *record;
         if (has_derived) magnetic.parent.derived = *derived;
         try {
             detail::check_magnetic_parent_record(magnetic.parent);
