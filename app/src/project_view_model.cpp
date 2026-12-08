@@ -3959,8 +3959,8 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         attempt.reading(files.front().toLocalFile());
         auto read = readDataFile(source, first, first, false);
         attempt.read();
-        std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held{std::make_shared<edi::BraggPdExperiment>(std::move(read.experiment))};
-        next.experiments.assign(std::move(held));
+        std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> loaded{std::make_shared<edi::BraggPdExperiment>(std::move(read.experiment))};
+        next.experiments.assign(std::move(loaded));
         next.adopt_experiments();
         next.sequential_fit.data_dir = folder.toStdString();
         if (next.path.empty()) next.scan_data_root = directory.toStdString();
