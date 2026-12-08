@@ -25,6 +25,9 @@ bool is_kept_marker(const std::string& lexeme);
 // std::invalid_argument for a loop that mixes them with other names.
 std::vector<crysta::KeptDeclaration> kept_iso_declarations_of(const std::string& text);
 
+// The mode columns the structure's declared order parameters hold at zero.
+std::vector<std::string> held_magnetic_mode_ids(const Structure& structure);
+
 // The category a loop column's identity names, or nullptr when `tag` is not an identity column.
 const char* identity_category(const std::string& tag);
 

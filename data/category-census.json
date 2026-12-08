@@ -4295,6 +4295,16 @@
       "not_storage": "a structure's magnetic description held as written, one value crysta reads and writes"
     },
     {
+      "member": "MagneticDescription::mode_family_matrix",
+      "type": "std::vector<std::pair<std::string, crysta::IsoMatrixEntry>>",
+      "not_storage": "a structure's magnetic description held as written, one value crysta reads and writes"
+    },
+    {
+      "member": "MagneticDescription::mode_family_cell",
+      "type": "std::vector<double>",
+      "not_storage": "a structure's magnetic description held as written, one value crysta reads and writes"
+    },
+    {
       "member": "MagneticDescription::radial_coefficients",
       "type": "std::vector<std::pair<std::string, MagneticRadialCoefficients>>",
       "not_storage": "a structure's magnetic description held as written, one value crysta reads and writes"
