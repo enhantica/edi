@@ -65,13 +65,6 @@ reason = "The native trace fails the responsiveness event or state checks."
 expires = 2026-12-13
 
 [[test]]
-nodeid = "tests/system/app/test_ui_responsiveness.py::test_actual_watchdog_and_blocking_control[e58-tabs]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The native trace fails the responsiveness event or state checks."
-expires = 2026-12-13
-
-[[test]]
 nodeid = "tests/system/app/test_ui_responsiveness.py::test_hidden_views_catch_up_once_and_deliver_newest_snapshots"
 platforms = ["Linux"]
 owner = "slot B"

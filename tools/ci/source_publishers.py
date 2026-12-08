@@ -88,21 +88,6 @@ PUBLISHERS = {
     'release-plan.yml/plan': {
         ('artifact', 'release-plan-${{ github.run_attempt }}', 'release-plan')
     },
-    'replay-app-witnesses.yml/replay': {
-        (
-            'artifact',
-            'app-witness-traces',
-            '\n'.join(
-                f'build/app/watchdog/runs/{scenario}/trace.jsonl'
-                for scenario in (
-                    'e58-tabs',
-                    'e58-tabs-control',
-                    'e58-series',
-                    'e58-series-control',
-                )
-            ),
-        )
-    },
 }
 # What a job may keep before the source is on its runner: the browser toolchain it just installed.
 BEFORE = {('cache', '${{ steps.wasm-cache.outputs.toolchain }}')}
