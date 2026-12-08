@@ -41,6 +41,11 @@ EXTINCTION = (
     'coefficient_13',
     'coefficient_23',
 )
+SPECIAL_REFLECTION = (
+    'broad_gauss_sigma_0',
+    'broad_lorentz_gamma_0',
+    'calib_d_to_tof_offset',
+)
 DECLARED_TABLE_SHA256 = 'fc29a89a22c41453fe51195484f35c21fc06347ef911ef72c0f20635c95be496'
 OPERATORS = {
     ast.Add: operator.add,
@@ -197,7 +202,17 @@ def owned_experiment_shape(experiment, bind):
         'Linked-scale rows retain unique ids within their actual bank'
     )
     for row in links:
-        bind(f'{experiment.name}.linked_structure.{row.structure_id}.scale', row.scale)
+        path = f'{experiment.name}.linked_structure.{row.structure_id}'
+        bind(f'{path}.scale', row.scale)
+        if row.extinction.value != 0 or row.extinction.free:
+            bind(f'{path}.extinction', row.extinction)
+    reflections = experiment.special_reflections
+    reflection_keys = tuple(
+        (row.structure_id, row.index_h, row.index_k, row.index_l) for row in reflections
+    )
+    for ordinal, row in enumerate(reflections, 1):
+        for field in SPECIAL_REFLECTION:
+            bind(f'{experiment.name}.special_reflection.{ordinal}.{field}', getattr(row, field))
     extinction = experiment.extinction
     extinction_shape = None
     if extinction is not None:
@@ -208,7 +223,11 @@ def owned_experiment_shape(experiment, bind):
             if parameter is not None:
                 bind(f'{experiment.name}.extinction.{field}', parameter)
         extinction_shape = (extinction.type, extinction.mosaic_distribution, tuple(presence))
-    return tuple((row.structure_id, row.enabled) for row in links), extinction_shape
+    return (
+        tuple((row.structure_id, row.enabled) for row in links),
+        extinction_shape,
+        reflection_keys,
+    )
 
 
 def model_inputs(project):

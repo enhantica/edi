@@ -44,7 +44,37 @@ def test_focused_app_qualification_reuses_linux_replay_only():
     focused = CI['qualify-app-linux']
     assert active(focused, event, **route)
     assert focused['env']['APP_PLATFORM'] == 'Linux'
-    assert focused['steps'] == CI['replay-app']['steps']
+    replay_steps = CI['replay-app']['steps']
+    shared = focused['steps'][:-4]
+    assert len(shared) == 6 and shared == replay_steps[:1] + replay_steps[2:-1], (
+        'Replay and qualification share the dev guard, checkout, setup, and producer downloads'
+    )
+    assert replay_steps[1].get('if') == "runner.os == 'Windows'", (
+        'Only ordinary replay needs the Windows checkout preparation'
+    )
+    replay_restore = replay_steps[-1]
+    focused_restore, native, source, check = focused['steps'][-4:]
+    assert (
+        replay_restore.get('env') == focused_restore.get('env')
+        and 'tools/ci/build-crysta.sh' in replay_restore.get('run', '')
+        and 'tools/ci/windows_app_artifact.py' in replay_restore.get('run', '')
+        and 'app-configure' not in replay_restore.get('run', '')
+        and 'app-configure' in focused_restore.get('run', '')
+        and all(
+            'tools/ci/app_test_artifact.py restore' in step.get('run', '')
+            for step in (replay_restore, focused_restore)
+        )
+    ), 'Each route verifies the earlier App with its own toolchain setup'
+    assert (
+        native.get('uses') == './.github/actions/edi-native'
+        and source.get('uses') == './.github/actions/crysta-source'
+        and 'python -m tools.ci.app_case_qualification' in check.get('run', '')
+        and check.get('env', {}).items() >= {'PYTEST_PLUGINS': '', 'PYTEST_ADDOPTS': ''}.items()
+        and all(
+            'if' not in step and not step.get('continue-on-error')
+            for step in (focused_restore, native, source, check)
+        )
+    ), 'Protected qualification alone restores native inputs and runs strict cases'
     assert not active(CI['replay-app'], event, **route)
     for job in ('crysta-sdk', 'sdk-linux', 'cli-native', 'fast-gate'):
         assert not active(CI[job], event, **route)

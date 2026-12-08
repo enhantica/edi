@@ -57,34 +57,38 @@ def view_receipts(request):
     return receipts
 
 
-def run_view_phase(binary, file, phase):
-    command = [str(binary), '-input', str(ROOT / 'tests/unit/app' / file), '-o', '-,txt']
+def run_view_phase(binary, file, phase, *, timeout=20, receipt=None):
+    output = f'{receipt},txt' if receipt is not None else '-,txt'
+    command = [str(binary), '-input', str(ROOT / 'tests/unit/app' / file), '-o', output]
     if phase:
         command.append(phase)
     try:
-        return subprocess.run(
+        result = subprocess.run(
             command,
             env={**os.environ, 'QT_QPA_PLATFORM': 'offscreen', 'QT_QUICK_BACKEND': 'software'},
             capture_output=True,
             text=True,
             check=False,
-            timeout=20,
+            timeout=timeout,
         )
     except subprocess.TimeoutExpired as error:
         # Each reload phase has its own bound and cannot suppress other receipts.
-        return subprocess.CompletedProcess(
+        result = subprocess.CompletedProcess(
             error.cmd,
             124,
             (error.stdout or b'').decode(errors='replace'),
             (error.stderr or b'').decode(errors='replace') + '\nThe actor exceeded its watchdog',
         )
     except OSError as error:
-        return subprocess.CompletedProcess(
+        result = subprocess.CompletedProcess(
             command,
             127,
             '',
             'The required Qt Quick Test host became unavailable: ' + str(error),
         )
+    if receipt is not None and receipt.is_file():
+        result.stdout += '\n' + receipt.read_text(encoding='utf-8', errors='replace')
+    return result
 
 
 @pytest.mark.parametrize('suite', [suite for _, suite in ACTORS])

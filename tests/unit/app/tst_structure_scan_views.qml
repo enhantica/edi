@@ -57,8 +57,11 @@ Item {
             tryCompare(view, "currentKey", "pattern", 1000, "The toolbar observer selects this page's Pattern tab");
             const charts = () => Render.descendants(view).filter(item => item.objectName === "chart" && item.report === null && item.visible && item.shown);
             tryVerify(() => charts().length === (hasPattern ? 1 : 0), 2000, "A populated Pattern tab shows one chart and an empty experiment shows none");
-            if (hasPattern)
-                verify(charts()[0].Window.window === appWindow, "The page-owned chart has the actual application window before input");
+            if (!hasPattern)
+                return null;
+            const chart = charts()[0];
+            verify(chart.Window.window === appWindow, "The page-owned chart has the actual application window before input");
+            return chart;
         }
         function clickToggle(toggle) {
             tryVerify(() => !Ui.moving(appWindow.contentItem), 2000, "The chart finishes moving before its toolbar receives input");
@@ -75,14 +78,13 @@ Item {
             const label = JSON.stringify("Show each structure's curve");
             return SettingsProof.restart('import QtQuick; import edi.app; QtObject {' + ' property Item toolbar: ChartToolbar {}' + ' property bool acceptanceReady: ' + (requireControl ? 'savedCurveToggle.count === 1' : 'true') + ';' + ' property var savedCurveToggle: {' + ' const walk = item => { let all = [item]; for (const child of item.children || []) all = all.concat(walk(child)); return all; };' + ' const found = walk(toolbar).filter(item => item.toolTip === ' + label + ' && typeof item.checked === "boolean");' + ' return {count: found.length, checked: found.length === 1 ? found[0].checked : null}; } }');
         }
-        function hasClearOutline(fill) {
+        function hasClearOutline(chart, fill) {
             const sameHue = colour => colour.r === fill.color.r && colour.g === fill.color.g && colour.b === fill.color.b;
             if (fill.borderWidth > 0 && fill.borderColor.a > fill.color.a && sameHue(fill.borderColor))
                 return true;
-            const chart = Render.descendants(page).find(item => item.objectName === "chart" && item.report === null);
-            const rows = Probe.rows(Session.project.currentExperiment.pattern);
+            const rows = Probe.rows(chart.experiment.pattern);
             const expected = new Map(rows.map(row => [chart.xAxis === "dSpacing" ? row.dSpacing : row.x, row.componentIntensities.map(net => row.intensityBkg + net)]));
-            for (const item of Render.descendants(page)) {
+            for (const item of Render.descendants(chart)) {
                 if (!item.visible || item.seriesList === undefined)
                     continue;
                 for (const series of item.seriesList) {
@@ -116,7 +118,7 @@ Item {
             verify(Examples.fixture(Session, "pd-neut-tof_ferrite-austenite-beer_joint"), "The Analysis actor uses the two-structure BEER project");
             tryCompare(Session.project, "calculating", false, 10000, "The real two-structure calculation completes");
             compare(Session.project.structures.count, 2, "The BEER vehicle retains both independently named structures");
-            showPage("analysis");
+            return showPage("analysis");
         }
         function settingsText() {
             const url = String(Globals.Vars.settingsFile);
@@ -154,10 +156,10 @@ Item {
             showPage("experiment", false);
             const emptyToggles = Render.descendants(page.pageViewItem).filter(item => item.toolTip === "Show each structure's curve" && typeof item.checked === "boolean");
             verify(emptyToggles.length > 0 && emptyToggles.every(item => !Ui.rendered(item)), "Every app-owned structure-curve toggle stays hidden without a calculated pattern");
-            openAnalysis();
+            const chart = openAnalysis();
             let toggle;
             tryVerify(() => {
-                toggle = structureToggle(page);
+                toggle = structureToggle(chart);
                 return toggle !== undefined && toggle.visible && toggle.enabled;
             }, 2000, "A calculated Analysis pattern exposes the structure-curve toggle in its toolbar");
             compare(toggle.fontIcon, "ed:structure", "The curve toggle uses the existing structure icon");
@@ -182,23 +184,43 @@ Item {
             verify(waitForPolish(appWindow), "The enabled app-owned structure curves complete layout after their rendered frame");
             tryVerify(() => visibleFills().length === Session.project.structures.count, 2000, "The chart draws one visible area series for each structure");
             let background = null;
-            for (const item of Render.descendants(page))
+            for (const item of Render.descendants(chart))
                 if (item.visible && item.seriesList !== undefined)
                     for (const series of item.seriesList)
                         if (series.objectName === "chart.series.bkg")
                             background = series;
             verify(background !== null && background.count > 0, "The fill baseline is the chart's actual nonempty background curve");
             tryVerify(() => visibleFills().length === 2 && visibleFills().every(fill => fill.lowerSeries && fill.upperSeries && fill.lowerSeries.count > 0 && fill.upperSeries.count === fill.lowerSeries.count), 2000, "Every visible structure's real data finishes loading before its baseline is compared");
-            // Each plotted line is decimated separately. The exact full background is the engine's
-            // calculated pattern data, not another independently sampled presentation's array index.
-            const chart = Render.descendants(page).find(item => item.objectName === "chart" && item.report === null);
-            const rows = Probe.rows(Session.project.currentExperiment.pattern);
-            const backgroundByX = new Map(rows.map(row => [chart.xAxis === "dSpacing" ? row.dSpacing : row.x, row.intensityBkg]));
+            compare(chart.xAxis, "timeOfFlight", "The BEER chart uses the fixture's native time-of-flight coordinates");
+            const experiment = chart.experiment;
+            compare(experiment, Session.project.currentExperiment, "The visible chart shows the selected BEER bank");
+            const rows = Probe.rows(experiment.pattern);
+            const excluded = Probe.rows(experiment.excludedRegions);
+            const intersectsExclusion = (left, right) => excluded.some(region => region.start <= right && region.end >= left);
+            const backgroundByX = new Map(rows.map(row => [row.x, row.intensityBkg]));
             verify(rows.length > 0 && backgroundByX.size === rows.length, "The exact calculated background has a nonempty unique x grid");
+            // Samples on either side of an excluded interval are separated by a NaN pair.
+            let previous = null;
+            let gap = false;
+            let finite = 0;
             for (let index = 0; index < background.count; ++index) {
                 const point = background.at(index);
+                if (Number.isNaN(point.x) && Number.isNaN(point.y)) {
+                    verify(previous !== null && !gap, "A background gap separates two runs with one break marker");
+                    gap = true;
+                    continue;
+                }
                 verify(backgroundByX.has(point.x) && point.y === backgroundByX.get(point.x), "The chart's sampled background retains the exact full calculated background values");
+                verify(!intersectsExclusion(point.x, point.x), "The sampled background omits each excluded coordinate");
+                if (previous !== null) {
+                    verify(previous < point.x, "The background samples retain time-of-flight order");
+                    compare(gap, intersectsExclusion(previous, point.x), "The background breaks exactly where samples straddle an excluded region");
+                }
+                previous = point.x;
+                gap = false;
+                ++finite;
             }
+            verify(finite >= 2 && !gap, "The sampled background starts and ends with real calculated samples");
             for (const fill of visibleFills()) {
                 verify(fill.lowerSeries !== null && fill.upperSeries !== null, "Every unstacked structure fill retains its own curve over a background baseline");
                 compare(fill.lowerSeries.count, fill.upperSeries.count, "Each structure's upper and lower curves share their own nonempty sample grid");
@@ -209,7 +231,7 @@ Item {
                     verify(backgroundByX.has(actual.x) && actual.y === backgroundByX.get(actual.x), "Every structure fill starts at the background rather than stacking on another structure");
                     compare(fill.upperSeries.at(index).x, actual.x, "A structure's upper and lower curves use the same physical x coordinate");
                 }
-                verify(fill.color.a > 0 && fill.color.a * fill.opacity < 1 && hasClearOutline(fill), "Each structure has a soft fill and a visible outline");
+                verify(fill.color.a > 0 && fill.color.a * fill.opacity < 1 && hasClearOutline(chart, fill), "Each structure has a soft fill and a visible outline");
             }
             tryVerify(() => settingsText() !== before, 2000, "Turning the toolbar toggle on writes the actual app settings file");
             compare(Session.project.modified, modified, "Showing structure curves is an app setting and does not modify the project");

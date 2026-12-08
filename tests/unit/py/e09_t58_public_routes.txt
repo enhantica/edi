@@ -891,6 +891,10 @@ ScExperimentBase.xray_form_factor	other-public
 
 # Derived moment views and project-owned experiment sets.
 AtomSiteMoment.spherical	other-public
+AtomSiteMoment.spherical_azimuthal	other-public
+AtomSiteMoment.spherical_form	other-public
+AtomSiteMoment.spherical_modulus	other-public
+AtomSiteMoment.spherical_polar	other-public
 DerivedQuantity	other-public
 DerivedQuantity.uncertainty	other-public
 DerivedQuantity.value	other-public
@@ -906,3 +910,10 @@ PdExperimentBase.excluded_reflections	other-public
 PdExperimentBase.reflns_absences	other-public
 PdExperimentBase.reflns_merge	other-public
 Project.reflection_admission	other-public
+
+# Project-owned special reflection lists and phase extinction.
+BraggPdExperiment.special_reflections	other-public
+ExperimentBase.special_reflections	other-public
+LinkedStructure.extinction	other-public
+PdExperimentBase.special_reflections	other-public
+ScExperimentBase.special_reflections	other-public

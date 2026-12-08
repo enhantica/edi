@@ -2951,13 +2951,18 @@ struct MagneticDescription {
     std::vector<std::pair<std::string, std::string>> operations;
     std::vector<std::pair<std::string, std::string>> centerings;
     crysta::ParentSpaceGroup parent;
+    crysta::KSelectionRestriction k_selection;
     std::vector<std::pair<std::string, std::string>> propagation_vectors;
+    std::vector<std::pair<std::string, crysta::IrrepRow>> irrep_rows;
     // An imported magCIF's `_iso_*` declarations, read-only: crysta writes them back unchanged.
     std::vector<crysta::KeptDeclaration> kept_iso;
     // Whether the symmetry-mode family in `kept_iso` failed crysta's checks when the file was read.
     // A family that passed is the structure's mode basis from then on, through every edit and fit;
     // one that failed stays text. Decided once, at reading, and never saved.
     bool mode_family_refused = false;
+    // The admitted magnetic matrix and the cell it describes.
+    std::vector<std::pair<std::string, crysta::IsoMatrixEntry>> mode_family_matrix;
+    std::vector<double> mode_family_cell;
     // The <jn> coefficients a file gives per atom type (`_atom_type_scat`, edi ADR-0078), held as written; crysta
     // takes a type's whole <j0> in place of its ion's table.
     std::vector<std::pair<std::string, MagneticRadialCoefficients>> radial_coefficients;
@@ -2967,7 +2972,8 @@ struct MagneticDescription {
 
     bool empty() const noexcept {
         return group.empty() && transforms.empty() && operations.empty() && centerings.empty() &&
-               parent.empty() && propagation_vectors.empty() && kept_iso.empty() && radial_coefficients.empty();
+               parent.empty() && k_selection.empty() && propagation_vectors.empty() && irrep_rows.empty() &&
+               kept_iso.empty() && radial_coefficients.empty();
     }
     friend bool operator==(const MagneticDescription&, const MagneticDescription&) = default;
 };
@@ -6667,6 +6673,17 @@ struct SpaceGroupSymopMagnCenteringCategory {
 struct ParentPropagationVectorCategory {
     static constexpr const char* name = "_parent_propagation_vector";
     static constexpr const char* derived = "held as written in the structure's magnetic description; crysta checks it";
+};
+struct KSelectionCategory {
+    static constexpr const char* name = "_edi_k_selection";
+    static constexpr const char* derived = "held as written in the structure's magnetic description; crysta checks it";
+};
+struct IrrepCategory {
+    static constexpr const char* name = "_irrep";
+    static constexpr const char* derived = "held as written in the structure's magnetic description; crysta checks it";
+    static constexpr std::array cif{"_irrep_id", "_irrep_dimension", "_irrep_small_dimension",
+                                    "_irrep_direction_type", "_irrep_action", "_irrep_modes_number",
+                                    "_irrep_presence", "_irrep_direction"};
 };
 struct AtomTypeScatCategory {
     static constexpr const char* name = "_atom_type_scat";

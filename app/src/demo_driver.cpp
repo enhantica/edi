@@ -3844,8 +3844,12 @@ void DemoDriver::trace_wait_tab(int request, int attempts, const std::function<v
 QJsonObject DemoDriver::trace_geometry(QQuickItem* chart) const {
     // The pane and title slots have fixed layout. Record the text separately because series change the title.
     static const std::pair<const char*, const char*> kEntries[] = {
-        {"pattern", "chart.view.main"},  {"bragg", "chart.view.bragg"},      {"residual", "chart.view.residual"},
-        {"x", "chart.title.x"},          {"intensity", "chart.axis.y"},      {"residual-axis", "chart.axis.residual"}};
+        {"pattern", "chart.view.main"},
+        {"bragg", "chart.view.bragg"},
+        {"residual", "chart.view.residual"},
+        {"x", "chart.title.x"},
+        {"intensity", "chart.titleSlot.y"},
+        {"residual-axis", "chart.titleSlot.residual"}};
     QJsonObject rects, shown;
     for (const auto& [name, object] : kEntries) {
         auto* item = chart->findChild<QQuickItem*>(QString::fromLatin1(object));

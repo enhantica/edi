@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 276131
+# inventory_python = 276137
 # inventory_cpp = 17
-# inventory_measured = 197049
+# inventory_measured = 197055
 # inventory_unmeasured = 79099
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94223
+# inventory_pr_python = 94229
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -187398,6 +187398,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_e04_t5_calculator_save.p
 0.040	tests/integration/py/test_e05_t1_fit_result.py::test_persisted_cli_projection_survives_load_and_save[pd-neut-tof_fe_pseudo-voigt]
 0.090	tests/integration/py/test_e05_t1_fit_result.py::test_persisted_cli_projection_survives_load_and_save[pd-neut-tof_ferrite-austenite-beer]
 0.090	tests/integration/py/test_e05_t1_fit_result.py::test_persisted_cli_projection_survives_load_and_save[pd-neut-tof_ferrite-austenite-beer_joint]
+0.100	tests/integration/py/test_e05_t1_fit_result.py::test_persisted_cli_projection_survives_load_and_save[pd-neut-tof_ho2bacuo5-wish]
 0.050	tests/integration/py/test_e05_t1_fit_result.py::test_persisted_cli_projection_survives_load_and_save[pd-neut-tof_lbco-si-mcstas]
 0.170	tests/integration/py/test_e05_t1_fit_result.py::test_persisted_cli_projection_survives_load_and_save[pd-neut-tof_ncaf-wish-2bank_start-3]
 0.110	tests/integration/py/test_e05_t1_fit_result.py::test_persisted_cli_projection_survives_load_and_save[pd-neut-tof_ncaf-wish-3bank_start-5]
@@ -194151,15 +194152,19 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_ui_causal_controls.py::t
 0.000	tests/integration/py/test_ui_completion_and_owner.py::test_required_completion_witness_cannot_be_absent_unmatched_or_late[wrong-frame-e58-pages]
 0.000	tests/integration/py/test_ui_completion_and_owner.py::test_required_completion_witness_cannot_be_absent_unmatched_or_late[wrong-frame-e58-pattern]
 0.000	tests/integration/py/test_ui_completion_and_owner.py::test_required_completion_witness_cannot_be_absent_unmatched_or_late[wrong-frame-e58-series]
-0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_completion_binds_actual_run_work_not_navigation_tags[late-delivery]
-0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_completion_binds_actual_run_work_not_navigation_tags[late-fit]
-0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_completion_binds_actual_run_work_not_navigation_tags[late-publication]
-0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_completion_binds_actual_run_work_not_navigation_tags[missing-work]
-0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_completion_binds_actual_run_work_not_navigation_tags[unmatched-work]
-0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_completion_binds_actual_run_work_not_navigation_tags[wrong-run]
-0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_work_keyed_swap_cannot_escape_the_window[late-swap]
-0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_work_keyed_swap_cannot_escape_the_window[missing-swap]
-0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_work_keyed_swap_cannot_escape_the_window[unmatched-sources]
+0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_completion_binds_the_published_index_and_rendered_fit[fit-completion-completed-99]
+0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_completion_binds_the_published_index_and_rendered_fit[fit-completion-render-attempt-2]
+0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_completion_binds_the_published_index_and_rendered_fit[fit-completion-render-dataset-5]
+0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_completion_binds_the_published_index_and_rendered_fit[fit-completion-render-frame-unrelated-frame]
+0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_completion_binds_the_published_index_and_rendered_fit[fit-completion-render-index_end-43]
+0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_completion_binds_the_published_index_and_rendered_fit[fit-completion-render-run-previous-run]
+0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_completion_binds_the_published_index_and_rendered_fit[fit-completion-render-t_ms-10000]
+0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_completion_binds_the_published_index_and_rendered_fit[fit-completion-render-view_request-5]
+0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_completion_binds_the_published_index_and_rendered_fit[fit-completion-t_ms-10000]
+0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_completion_binds_the_published_index_and_rendered_fit[results-index-publication-attempt-2]
+0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_fit_swap_contains_its_completion_receipt[late-swap]
+0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_fit_swap_contains_its_completion_receipt[missing-fit-receipt]
+0.000	tests/integration/py/test_ui_completion_and_owner.py::test_series_fit_swap_contains_its_completion_receipt[unmatched-scene]
 0.000	tests/integration/py/test_ui_completion_and_owner.py::test_shared_snapshot_entry_requires_an_actual_gui_identity
 0.000	tests/integration/py/test_ui_completion_and_owner.py::test_swap_must_belong_to_the_validated_gui_owner[None]
 0.000	tests/integration/py/test_ui_completion_and_owner.py::test_swap_must_belong_to_the_validated_gui_owner[]
@@ -272591,6 +272596,7 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_web_parallel_build.py:
 0.000	tests/system/py/test_web_parallel_oracles.py::test_owner_five_bank_reference_is_not_a_generated_web_pin
 0.320	tests/system/py/test_web_parallel_oracles.py::test_web_fit_native_reference_covers_parameters_and_calculated_pattern[lbco]
 4.600	tests/system/py/test_web_parallel_oracles.py::test_web_fit_native_reference_covers_parameters_and_calculated_pattern[ncaf]
+4.940	tests/system/py/test_wish_legacy_save.py::test_legacy_project_without_fit_result_keeps_model_state[pd-neut-tof_ho2bacuo5-wish]
 0.620	tests/system/py/test_writer_owned_neighbors.py::test_every_save_retains_exact_neighbors_of_its_generated_entity_documents[same-size-copy-experiments-assistant-copy-folder]
 0.560	tests/system/py/test_writer_owned_neighbors.py::test_every_save_retains_exact_neighbors_of_its_generated_entity_documents[same-size-copy-experiments-assistant-copy-zip]
 0.670	tests/system/py/test_writer_owned_neighbors.py::test_every_save_retains_exact_neighbors_of_its_generated_entity_documents[same-size-copy-experiments-assistant-folder]

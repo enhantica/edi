@@ -3,65 +3,9 @@
 
 [[test]]
 nodeid = "tests/integration/app/test_sequential_pattern_drawing.py::test_current_scan_pattern_is_drawn_without_stale_curve_or_missing_fill[fills]"
-platforms = ["Linux", "macOS"]
-owner = "slot B"
-reason = "The scan chart fails its axis, interpolation or reload check."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/integration/app/test_structure_toolbar.py::test_structure_toolbar_saved_state[off]"
-platforms = ["Linux", "macOS"]
-owner = "slot B"
-reason = "The Structure toolbar fails its saved visibility check."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/integration/app/test_structure_toolbar.py::test_structure_toolbar_saved_state[on]"
-platforms = ["Linux", "macOS"]
-owner = "slot B"
-reason = "The Structure toolbar fails its saved visibility check."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[find_k_table_analyse_add_stays_on_pattern]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The magnetic workflow fails its native case or bounded completion check."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[half_graph]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The magnetic workflow fails its native case or bounded completion check."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[start_mn3o4_has_no_note]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The magnetic workflow fails its native case or bounded completion check."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[third_graph]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The magnetic workflow fails its native case or bounded completion check."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/system/app/test_rendered_caption_capitalisation.py::test_actual_rendered_captions_follow_the_capitalisation_rule[single]"
 platforms = ["macOS"]
 owner = "slot B"
-reason = "An Experiment field caption is missing from the rendered panel."
-expires = 2026-12-13
-
-[[test]]
-nodeid = "tests/system/app/test_ui_responsiveness.py::test_actual_watchdog_and_blocking_control[e58-series]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The native trace fails the responsiveness event or state checks."
+reason = "The scan chart fails its axis, interpolation or reload check."
 expires = 2026-12-13
 
 [[test]]
@@ -71,9 +15,3 @@ owner = "slot B"
 reason = "The native trace fails the responsiveness event or state checks."
 expires = 2026-12-13
 
-[[test]]
-nodeid = "tests/system/app/test_ui_responsiveness.py::test_pattern_layout_is_complete_at_the_first_real_swap"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The native trace fails the responsiveness event or state checks."
-expires = 2026-12-13

@@ -445,6 +445,19 @@ class DistortionModeListModel : public RowTableModel {
     QString refusal_;
 };
 
+class RotationalModeListModel : public RowTableModel {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Belongs to a structure")
+
+   public:
+    RotationalModeListModel(const edi::Structure& structure, QObject* parent);
+    void sync();
+
+   private:
+    const edi::Structure& structure_;
+};
+
 class ScatteringLengthListModel : public RowTableModel {
     Q_OBJECT
     QML_ELEMENT
@@ -526,8 +539,8 @@ class StructureViewModel : public QObject {
     Q_PROPERTY(double bondDistanceIncrement READ bondDistanceIncrement WRITE setBondDistanceIncrement NOTIFY bondDistanceIncrementChanged)
     Q_PROPERTY(QVariantList bonds READ bonds NOTIFY bondsChanged)
     // Imported rotational modes, read-only (decision record 2026-12-04: crysta has no rigid-unit model to fit them):
-    // each a map of its number, ISODISTORT label and amplitude text, as the file gives them.
-    Q_PROPERTY(QVariantList rotationalModes READ rotationalModes NOTIFY rotationalModesChanged)
+    // Each row carries the number, ISODISTORT label and amplitude text from the file.
+    Q_PROPERTY(edi_app::RotationalModeListModel* rotationalModes READ rotationalModes CONSTANT)
     // How the structure's intensities are calculated (edi ADR-0114): crysta's token, `rietveld`, `le_bail` or
     // `pawley`; the methods crysta offers it, Rietveld first, and its own method after them when crysta no longer
     // offers it; crysta's reason when it offers Rietveld alone (a link to a single crystal or a total-scattering
@@ -596,7 +609,7 @@ class StructureViewModel : public QObject {
     double bondDistanceIncrement() const;
     void setBondDistanceIncrement(double increment);
     QVariantList bonds() const;
-    QVariantList rotationalModes() const;
+    RotationalModeListModel* rotationalModes() const { return rotational_modes_; }
     QString calcMethod() const { return calc_method_; }
     OptionListModel* calcMethodOptions() const { return calc_method_options_; }
     QString calcMethodReason() const { return calc_method_reason_; }
@@ -621,7 +634,6 @@ class StructureViewModel : public QObject {
    signals:
     void nameChanged();
     void modeBasedChanged();
-    void rotationalModesChanged();
     void magneticChanged();
     void derivedPropagationVectorChanged();
     void propagationNotDerivedChanged();
@@ -664,6 +676,7 @@ class StructureViewModel : public QObject {
     DistortionModeListModel* displacive_modes_;
     DistortionModeListModel* occupancy_modes_;
     DistortionModeListModel* strain_modes_;
+    RotationalModeListModel* rotational_modes_;
     QHash<QString, QString> mode_parents_;
     ScatteringLengthListModel* scattering_lengths_;
     CategoryListModel* categories_;
