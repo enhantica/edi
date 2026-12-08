@@ -3678,13 +3678,11 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
                 cw_profile(pcr, pattern, refine, scale, width, shape);
                 pattern.profile_rows = std::move(signature);
             } else if (pattern.profile_rows != signature) {
-                if (!fixed_intensities) {
-                    pcr.fail("EDI requires a common instrument profile for the phases in a powder pattern", begin);
-                }
-                // A fixed-intensity phase such as D1B's vanadium contribution uses the shared instrument profile.
-                note("FullProf instrument profile values of phase '" + structure->name.value() + "' in experiment '" +
+                // The first contributing phase supplies the shared instrument profile.
+                note("FullProf profile values of phase '" + structure->name.value() + "' in experiment '" +
                      pattern.model->name.value() +
-                     "' differ from the first phase's; the experiment uses the first phase's instrument values");
+                     "' differ from the first phase's; the experiment's one profile is the first phase's, and "
+                     "this phase's own values are not applied");
             }
             const Coded gauss_size = width.at(5);
             Coded lorentz_size = width.at(6);
