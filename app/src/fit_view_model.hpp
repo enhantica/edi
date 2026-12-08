@@ -453,6 +453,12 @@ class FitViewModel : public QObject {
     std::function<void(const edi::FitReport&, bool)> native_completion_;
     void scanStarted(const edi::ScanPreamble& preamble);
     void fileCompleted(const edi::ScanFileRecord& record);
+    // Every file fitted since the last delivery: each one's row and point taken, then the counts, the progress and the
+    // followed file shown once, for the last.
+    void filesCompleted(const std::vector<edi::ScanFileRecord>& records);
+    // One file's row taken into `counts`; false when the index refused it (nothing more is published then).
+    bool takeFile(const edi::ScanFileRecord& record, ScanSummary& counts);
+    void showFileTaken(const edi::ScanFileRecord& record, const ScanSummary& counts);
     // A followed file's pattern, as its fit left it.
     void scanFrame(const std::string& file, const edi::FitFrame& frame);
     // Follow asks for the next finished file's pattern once the one before is shown and kFollowIntervalMs has

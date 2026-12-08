@@ -6687,6 +6687,10 @@ void ProjectViewModel::syncDataset(int index) {
         }, Qt::QueuedConnection);
     }
     if (series()) {
+        if (scan_results_batch_ > 0) {
+            series_owed_ = true;
+            return;
+        }
         ++series_revision_;
         emit seriesChanged();
         emit bankLabelsChanged();
@@ -7735,6 +7739,17 @@ ScanSummary ProjectViewModel::scanSummary(const QString& run_outcome, double sec
         summary.outcome = worst.isEmpty() ? QStringLiteral("success") : worst;
     }
     return summary;
+}
+
+void ProjectViewModel::endScanResults() {
+    if (scan_results_batch_ > 0) --scan_results_batch_;
+    if (scan_results_batch_ > 0 || !std::exchange(series_owed_, false) || retired_) return;
+    ++series_revision_;
+    emit seriesChanged();
+    emit bankLabelsChanged();
+    emit seriesNameChanged();
+    emit seriesVariableChanged();
+    emit seriesPointCountChanged();
 }
 
 int ProjectViewModel::scanFileFitted(const edi::ScanFileRecord& record) {

@@ -988,6 +988,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     const edi::Project* scanTemplate() const { return scan_template_ ? &*scan_template_ : nullptr; }
     // The place of the file's dataset in the scan, or -1 when its row could not be indexed.
     int scanFileFitted(const edi::ScanFileRecord& record);
+    // Around the rows of one delivery of fitted files: a series' views are told once, at the end.
+    void beginScanResults() { ++scan_results_batch_; }
+    void endScanResults();
     // A followed file handed over with its receipt token: FitViewModel accepts the receipt only for the token it
     // handed over last.
     void followScanFile(const std::string& file, std::uint64_t token);
@@ -1351,6 +1354,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void retire() noexcept;
     bool retired_ = false;
     bool group_fit_refresh_pending_ = false;
+    int scan_results_batch_ = 0;
+    bool series_owed_ = false;
     unsigned publication_depth_ = 0;
     // Private stack lifetime, not a callback/API or model authority grant. Session
     // may eagerly drain only an idle old owner; active stacks unwind normally.

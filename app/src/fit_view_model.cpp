@@ -512,7 +512,7 @@ FitViewModel::FitViewModel(edi::Project& project, edi::work::Worker& worker, Pro
             emit roundDoneChanged();
         }
     };
-    hooks.file_completed = [this](const edi::ScanFileRecord& record) { fileCompleted(record); };
+    hooks.files_completed = [this](const std::vector<edi::ScanFileRecord>& records) { filesCompleted(records); };
     hooks.file_frame = [this](const std::string& file, const edi::FitFrame& shown) { scanFrame(file, shown); };
     // ADR-0116: a parametric fit redraws from its latest iterate (the job sends at most four a second, and the last).
     hooks.parametric_iterate = [this](const edi::ParametricIterate& iterate) { owner_.showParametricIterate(iterate); };
@@ -1116,6 +1116,24 @@ ScanSummary FitViewModel::jointView(const ScanSummary& summary) const {
 }
 
 void FitViewModel::fileCompleted(const edi::ScanFileRecord& record) {
+    filesCompleted({record});
+}
+
+void FitViewModel::filesCompleted(const std::vector<edi::ScanFileRecord>& records) {
+    // A fast scan fits files faster than the window can show each: every row is taken, and what the window shows of
+    // them (counts, progress, the followed file) once, for the last.
+    ScanSummary counts = scan_;
+    const edi::ScanFileRecord* last = nullptr;
+    owner_.beginScanResults();
+    for (const edi::ScanFileRecord& record : records) {
+        if (!takeFile(record, counts)) break;
+        last = &record;
+    }
+    owner_.endScanResults();
+    if (last != nullptr) showFileTaken(*last, counts);
+}
+
+bool FitViewModel::takeFile(const edi::ScanFileRecord& record, ScanSummary& counts) {
     // The index holds this file's row and the notes of the files skipped before it (a skipped file sends no event
     // of its own), retained rows of an earlier run included: fitted and skipped are its counts.
     const int dataset = owner_.scanFileFitted(record);
@@ -1128,9 +1146,8 @@ void FitViewModel::fileCompleted(const edi::ScanFileRecord& record) {
             emit resultsUnreadable(session->index().error.empty() ? tr("The row just written could not be indexed")
                                                                    : QString::fromStdString(session->index().error));
         }
-        return;
+        return false;
     }
-    ScanSummary counts = scan_;
     ++(record.converged ? counts.ok : counts.failed);
     if (session != nullptr) {
         counts.fitted = static_cast<int>(session->index().fitted);
@@ -1138,6 +1155,10 @@ void FitViewModel::fileCompleted(const edi::ScanFileRecord& record) {
     } else {
         ++counts.fitted;
     }
+    return true;
+}
+
+void FitViewModel::showFileTaken(const edi::ScanFileRecord& record, const ScanSummary& counts) {
     setScanCounts(counts, QString::fromStdString(record.file_name));
     // A parametric fit writes every file's row at its end: its progress stays the fit's last iteration and the
     // selection stays where the user put it (ADR-0116).
