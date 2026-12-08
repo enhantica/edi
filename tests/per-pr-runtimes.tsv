@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-08T06:24:34Z
+# measured_utc = 2026-12-08T06:55:42Z
 #
-# Recorded from: isolated magnetic desktop and native replay, GitHub-hosted Linux WISH Save replays 47984635760/1 and 47984357523/1, and r110 isolated Python and desktop replay
-# Collected tests: 276224; with a reported duration: 94870
+# Recorded from: existing bank and exact SDK isolated Bilbao single-arm replay
+# Collected tests: 276225; with a reported duration: 94870
 # Module-scoped fixture costs recorded: 244
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 276197
+# inventory_python = 276198
 # inventory_cpp = 27
 # inventory_measured = 197066
-# inventory_unmeasured = 79158
+# inventory_unmeasured = 79159
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94289
+# inventory_pr_python = 94290
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -195747,6 +195747,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_background_estimate_series_cl
 0.000	tests/system/py/test_beer_fullprof_agreement.py::test_fullprof_beer_reference_preserves_all_independent_variables
 1.360	tests/system/py/test_beer_multiphase.py::test_beer_joint_fit_preserves_both_phases_and_independent_bank_scales
 0.930	tests/system/py/test_beer_multiphase.py::test_beer_two_phases_and_independent_bank_scales_survive_two_save_cycles
+UNMEASURED:over-tier-bound-in-isolated-cubic-sigma-replay	tests/system/py/test_bilbao_magnetic_selection.py::test_bilbao_cubic_sigma_one_arm_reaches_edi_graph_and_report
 UNMEASURED:over-tier-bound-in-isolated-baseline-replay	tests/system/py/test_bilbao_magnetic_selection.py::test_bilbao_immm_pair_reaches_edi_hand_and_file_graphs
 0.360	tests/system/py/test_bilbao_magnetic_selection.py::test_bilbao_p1_pair_reaches_edi_graph_and_report
 1.580	tests/system/py/test_browser_dataset_copy.py::test_copied_folder_survives_save_upload_removal_and_reload[saved]

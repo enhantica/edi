@@ -135,3 +135,67 @@ Ni1 Ni a 0 0 0 1 0 Biso
     assert [row.kxkykz for row in child.parent_propagation_vector.values()] == waves, (
         'Reopening the selected child retains both distinct reciprocal half axes'
     )
+
+
+def test_bilbao_cubic_sigma_one_arm_reaches_edi_graph_and_report(tmp_path):
+    waves = ['1/3,1/3,0']
+    file = 'cubic-sigma-one-arm.tsv'
+    table = (ROOT / file).read_text()
+    assert '# graph comparison vectors: 1/3,1/3,0\n' in table, (
+        'The Bilbao reference is bound to the named arm'
+    )
+    assert '# whole star: false\n' in table, 'The capture covers the single-arm option'
+    captured = captured_graph(file)
+    assert len(captured) == 51, 'The complete capture has 51 conjugacy classes'
+    text = """data_cosio
+_edi.schema_version 3
+_space_group.name_h_m 'P m -3 m'
+_cell.length_a 4
+_cell.length_b 4
+_cell.length_c 4
+_cell.angle_alpha 90
+_cell.angle_beta 90
+_cell.angle_gamma 90
+loop_
+_atom_site.id
+_atom_site.type_symbol
+_atom_site.wyckoff_letter
+_atom_site.fract_x
+_atom_site.fract_y
+_atom_site.fract_z
+_atom_site.occupancy
+_atom_site.adp_iso
+_atom_site.adp_type
+Ni1 Ni a 0 0 0 1 0 Biso
+"""
+    model = edi.Project(name='sigma')
+    model.structures.add(edi.StructureFactory.from_cif_str(text))
+    graph = edi.magnetic_candidate_graph(
+        model, 'cosio', waves, ['Ni1'], with_zero_moment_groups=True
+    )
+    assert graph.parent_cells == 9, (
+        'The graph keeps the nine conventional cells of the working basis'
+    )
+    assert graph.cell == '3a,3b,c;0,0,0', 'The graph uses the working cell of the signed capture'
+    compare_cards(graph, captured)
+
+    identity = next((i for i, node in enumerate(graph.nodes) if node['bns'] == '1.1'), None)
+    assert identity is not None, 'The captured P1 card can be selected in the complete graph'
+    added = edi.add_magnetic_candidates(model, 'cosio', graph, [identity], False)['added']
+    assert len(added) == 1, 'Adding the selected one-arm subgroup produces one child'
+    report = tmp_path / 'selected.mcif'
+    model.report.save_cif(report)
+    magnetic = next(
+        block
+        for block in gemmi.cif.read_file(str(report))
+        if item(block, '_space_group_magn.number_BNS') == '1.1'
+    )
+    assert any(
+        number == '1.1' and signed_keys(magnetic) == operations
+        for members in captured.values()
+        for number, operations in members
+    ), 'The saved child writes a signed P1 domain from the capture'
+    child = edi.StructureFactory.from_cif_str(magnetic.as_string())
+    assert [row.kxkykz for row in child.parent_propagation_vector.values()] == waves, (
+        'The saved child still carries the single queried wave'
+    )
