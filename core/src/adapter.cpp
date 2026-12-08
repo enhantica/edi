@@ -12227,8 +12227,12 @@ std::vector<std::string> detail::fullprof_magnetic_operations(const std::string&
 }
 
 std::string detail::fullprof_mode_k(const std::string& child_transform) {
-    const auto transform = crysta::parse_setting_transform(child_transform.empty() ? "a,b,c;0,0,0" : child_transform);
-    if (!transform) return "";
+    crysta::MagneticSettingTransform transform;
+    try {
+        transform = crysta::read_magnetic_child_transform(child_transform);
+    } catch (const std::invalid_argument&) {
+        return "";
+    }
     std::string found;
     int candidates = 0;
     for (int halves = 1; halves < 8; ++halves) {
@@ -12236,7 +12240,7 @@ std::string detail::fullprof_mode_k(const std::string& child_transform) {
         bool whole = true;
         for (std::size_t column = 0; column < 3 && whole; ++column) {
             double sum = 0.;
-            for (std::size_t row = 0; row < 3; ++row) sum += 0.5 * half[row] * transform->basis[row * 3 + column];
+            for (std::size_t row = 0; row < 3; ++row) sum += 0.5 * half[row] * transform.basis[row * 3 + column];
             whole = std::abs(sum - std::round(sum)) < 1e-9;
         }
         if (!whole) continue;
@@ -13037,22 +13041,23 @@ MagneticParentMatch match_parent(const Structure& child, const Structure& parent
                    ? MagneticParentMatch::Exact
                    : MagneticParentMatch::None;
     }
-    if (declared.name_h_m_alt.empty()) return MagneticParentMatch::None;
-    const auto transform = crysta::parse_setting_transform(
-        declared.child_transform_pp_abc.empty() ? "a,b,c;0,0,0" : declared.child_transform_pp_abc);
-    if (!transform) return MagneticParentMatch::None;
-    const auto child_model = to_crysta_structure(child, StructureModes::None);
-    const auto setting = crysta::parent_group_of(child_model);
-    const auto& candidate = crysta::symmetry_group(parent_model);
-    if (setting.it_number != candidate.it_number ||
-        setting.coord_system_code != candidate.coord_system_code ||
-        (!declared.it_number.empty() &&
-         declared.it_number != std::to_string(candidate.it_number))) {
+    if (declared.name_h_m_alt.empty() && declared.it_number.empty() &&
+        declared.reference_setting.find(':') == std::string::npos) {
         return MagneticParentMatch::None;
     }
-    if (parent_metric_matches(parent, child, *transform) &&
-        parent_atoms_match(parent_model, child_model, *transform)) {
-        return MagneticParentMatch::Exact;
+    try {
+        const auto transform = crysta::read_magnetic_child_transform(declared.child_transform_pp_abc);
+        const auto child_model = to_crysta_structure(child, StructureModes::None);
+        const auto setting = crysta::parent_group_of(child_model);
+        const auto& candidate = crysta::symmetry_group(parent_model);
+        if (setting.it_number == candidate.it_number &&
+            setting.coord_system_code == candidate.coord_system_code &&
+            parent_metric_matches(parent, child, transform) &&
+            parent_atoms_match(parent_model, child_model, transform)) {
+            return MagneticParentMatch::Exact;
+        }
+    } catch (const std::invalid_argument&) {
+        return MagneticParentMatch::None;
     }
     return MagneticParentMatch::None;
 }
