@@ -175,11 +175,11 @@ SideBarGroup {
                                 "label": family.text,
                                 "enabled": family.type !== "mag" || (row.structure !== null && row.structure.magnetic)
                             }))
-                    checked: row.structure ? row.structure.modeFamilies : []
+                    checkedTokens: row.structure ? row.structure.modeFamilies : []
                     tags: table.modeTags(row.structure)
                     toolTip: qsTr("Symmetry modes")
                     onClicked: ApplicationInfo.activateFormBlock(row.index, true)
-                    onToggled: (token, on) => typeDialog.setFamily(row.structure, token, on)
+                    onTokenToggled: (token, on) => typeDialog.setFamily(row.structure, token, on)
                 }
                 RowButtonCell {
                     horizontalAlignment: Text.AlignHCenter

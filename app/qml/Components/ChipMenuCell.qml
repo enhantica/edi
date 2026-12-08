@@ -10,20 +10,20 @@ import edi.app
 // A table cell choosing one value of a tag family (the owner, 2026-12-08): the value's chip and the caret, as a Type
 // cell draws them, opening a menu of the family's options, each its chip and its name. `chosen` reports the pick; the
 // owner applies it (and may ask first).
-// With `checked` (the tokens that are on), several at once: each row has a check box before its chip, a click turns it
-// on or off (`toggled`) and the menu stays open until a click outside or Esc. `entries` gives the options as a list,
+// With `checkedTokens` (the tokens that are on), several at once: each row has a check box before its chip, a click turns it
+// on or off (`tokenToggled`) and the menu stays open until a click outside or Esc. `entries` gives the options as a list,
 // [{token, label, enabled}], where no option model exists.
 TypeTagsCell {
     id: cell
 
     property OptionListModel options: null
     property var entries: null
-    property var checked: null
-    readonly property bool multiple: checked !== null
+    property var checkedTokens: null
+    readonly property bool multiple: checkedTokens !== null
     property string family: ""
     property string token: ""
     signal chosen(string token)
-    signal toggled(string token, bool on)
+    signal tokenToggled(string token, bool on)
 
     tags: family !== "" && token !== "" ? [Session.tag(family, token)] : []
     onClicked: menu.popup(cell, 0, cell.height)
@@ -37,7 +37,7 @@ TypeTagsCell {
                 id: item
                 required property int index
                 readonly property string value: cell.entries ? cell.entries[index].token : cell.options ? cell.options.tokenAt(index) : ""
-                readonly property bool on: cell.multiple && cell.checked.indexOf(value) >= 0
+                readonly property bool on: cell.multiple && cell.checkedTokens.indexOf(value) >= 0
                 readonly property var tag: Session.tag(cell.family, value)
                 objectName: cell.objectName !== "" ? `${cell.objectName}.option.${value}` : ""
                 enabled: cell.entries ? cell.entries[index].enabled !== false : cell.options !== null && cell.options.isEnabled(value)
@@ -70,7 +70,7 @@ TypeTagsCell {
                 MouseArea {
                     anchors.fill: parent
                     enabled: cell.multiple && item.enabled
-                    onClicked: cell.toggled(item.value, !item.on)
+                    onClicked: cell.tokenToggled(item.value, !item.on)
                 }
             }
             onObjectAdded: (index, object) => menu.insertItem(index, object)
