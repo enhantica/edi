@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-08T00:12:01Z
+# measured_utc = 2026-12-08T00:15:19Z
 #
-# Recorded from: magnetic parent replay inventory
-# Collected tests: 276178; with a reported duration: 94865
+# Recorded from: isolated fixed native parent matcher replay
+# Collected tests: 276178; with a reported duration: 94867
 # Module-scoped fixture costs recorded: 244
 #
 # Breaches are decided PER TIER against the table
@@ -31,8 +31,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 276154
 # inventory_cpp = 24
-# inventory_measured = 197057
-# inventory_unmeasured = 79121
+# inventory_measured = 197059
+# inventory_unmeasured = 79119
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 94246
 
@@ -1443,8 +1443,8 @@ UNMEASURED:failed-in-this-run	tests/integration/cpp/test_magnetic_candidate_tran
 UNMEASURED:over-tier-bound-in-isolated-baseline-replay	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::Cubic Gamma and X Add saves the restricted disjoint primary choice
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::Cubic same-star Add offers a singleton and its disjoint primary choice
 0.034	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::The candidate transaction accepts three independently valid staged rows
-UNMEASURED:awaiting-final-fixture-replay	tests/integration/cpp/test_magnetic_k_consumers.cpp::An equal metric and chemistry cannot substitute another iron orbit
-UNMEASURED:awaiting-final-fixture-replay	tests/integration/cpp/test_magnetic_k_consumers.cpp::Deposited magnetic children match their complete Crystal parents
+0.484	tests/integration/cpp/test_magnetic_k_consumers.cpp::An equal metric and chemistry cannot substitute another iron orbit
+0.744	tests/integration/cpp/test_magnetic_k_consumers.cpp::Deposited magnetic children match their complete Crystal parents
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_magnetic_k_consumers.cpp::The published coupled magnetic mode names both arms
 0.064	tests/integration/cpp/test_magnetic_legacy_editor.cpp::Regression pin preserves type I native and FullProf editor paths
 0.023	tests/integration/cpp/test_magnetic_legacy_editor.cpp::Regression pin preserves type III native and FullProf editor paths
