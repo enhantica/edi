@@ -3312,6 +3312,11 @@ std::optional<DemoDriver::ContentSelection> DemoDriver::trace_content_selection(
     const auto record = [&](const QString& area, const QString& key, const QList<QPointer<QQuickItem>>& tabs) {
         const auto visit = content_visits_.find(area);
         if (visit == content_visits_.end() || !visit->root) return false;
+        if (area == QLatin1String("sidebar")) {
+            const auto* displayed = page ? page->property("displayedSidebarItem").value<QQuickItem*>() : nullptr;
+            if (!displayed || displayed->objectName() != QStringLiteral("sideBar.content.") + key ||
+                (displayed != visit->root && !displayed->isAncestorOf(visit->root))) return false;
+        }
         QQuickItem* button = nullptr;
         for (const auto& tab : tabs) {
             if (page && tab && page->isAncestorOf(tab) && tab->property("checked").toBool() &&

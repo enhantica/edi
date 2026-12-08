@@ -43,8 +43,7 @@ EaComponents.ContentPage {
     }
     readonly property SwipeView defaultMainPages: mainContent.children.length > 1 ? mainContent.children[1] as SwipeView : null
     readonly property Item displayedMainItem: pageViewItem !== null ? pageViewItem.displayedItem : defaultMainPages && defaultMainPages.currentIndex === mainTabIndex ? defaultMainPages.currentItem : null
-    readonly property SwipeView sidebarPages: basicLoader.SwipeView.view
-    readonly property Item displayedSidebarItem: sidebarPages && textTabButton.TabBar.tabBar && sidebarPages.currentIndex === textTabButton.TabBar.tabBar.currentIndex ? sidebarPages.currentItem : null
+    readonly property Item displayedSidebarItem: basicLoader.SwipeView.view ? basicLoader.SwipeView.view.currentItem : null
     property list<QtObject> mainTabs: pageViewItem === null ? [] : pageViewItem.tabs
     property alias mainItems: mainContent.items
     property alias basicItem: basicLoader.sourceComponent
@@ -424,6 +423,7 @@ EaComponents.ContentPage {
             },
             Loader {
                 id: extrasLoader
+                objectName: "sideBar.content.extras"
                 opacity: SwipeView.isCurrentItem ? 1 : 0
                 sourceComponent: page.extrasItem === null ? inviteNote : page.extrasEnabled ? page.extrasItem : waitingNote
             },
@@ -445,6 +445,7 @@ EaComponents.ContentPage {
             // holds an edit not yet applied, until the user discards it.
             Loader {
                 id: textLoader
+                objectName: "sideBar.content.text"
                 opacity: SwipeView.isCurrentItem ? 1 : 0
                 active: SwipeView.isCurrentItem || page.textDirty
                 sourceComponent: page.textItem === null ? inviteNote : page.textEnabled ? page.textItem : waitingNote
@@ -452,11 +453,13 @@ EaComponents.ContentPage {
             },
             Loader {
                 id: toolsLoader
+                objectName: "sideBar.content.tools"
                 opacity: SwipeView.isCurrentItem ? 1 : 0
                 sourceComponent: page.toolsItem ?? inviteNote
             },
             Loader {
                 id: settingsLoader
+                objectName: "sideBar.content.settings"
                 opacity: SwipeView.isCurrentItem ? 1 : 0
                 sourceComponent: page.settingsItem ?? inviteNote
             }
