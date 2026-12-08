@@ -107,7 +107,7 @@ def test_saved_setting_change_invalidates_the_previous_estimate(tmp_path):
     require_reference([row[:2] for row in points(reloaded)], 'arpls', variant='override')
 
 
-def test_new_observations_are_refused_and_keep_the_existing_auto_background(tmp_path):
+def test_data_replacement_refreshes_auto_like_an_explicit_call(tmp_path):
     project = engine.Project.load(configured_project(tmp_path / 'input'))
     project.analysis.calculate()
     original = points(project)
@@ -115,13 +115,25 @@ def test_new_observations_are_refused_and_keep_the_existing_auto_background(tmp_
     axis = np.asarray(data.two_theta).copy()
     measured = np.asarray(data.intensity_meas).copy() + 13.25
     sigma = np.asarray(data.intensity_meas_su).copy()
-    with pytest.raises(ValueError, match='new experiment'):
-        project.experiment.data = engine.PdCwlData(
-            two_theta=axis, intensity_meas=measured, intensity_meas_su=sigma
-        )
+    project.experiment.data = engine.PdCwlData(
+        two_theta=axis, intensity_meas=measured, intensity_meas_su=sigma
+    )
     project.analysis.calculate()
-    assert points(project) == original, (
-        'A refused measurement change must preserve the estimated background'
+    actual = points(project)
+    assert actual != original, (
+        'Replacing measured intensities must invalidate automatic background points'
+    )
+    control = engine.Project.load(
+        configured_project(tmp_path / 'control', {**DEFAULTS, 'mode': 'manual'})
+    )
+    control.experiment.data = engine.PdCwlData(
+        two_theta=axis, intensity_meas=measured, intensity_meas_su=sigma
+    )
+    control.experiment.background.auto_estimate(
+        method='snip', use_model=False, tolerance=2.0, in_peaks='drop'
+    )
+    assert actual == points(control), (
+        'Automatic refresh and an explicit call must agree on identical changed input data'
     )
 
 

@@ -10,9 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-08T13:18:38Z
+# measured_utc = 2026-12-08T13:31:45Z
 #
-# Carried banked runtimes and measured the E04-T77 FCJ and observation gates on the r162 replay
+# Carried banked runtimes and measured the E04-T77 FCJ, observation and background gates on the r162 replay
 # Restored banked observations and App witness records from Edi dev 91d3ed43a
 #
 # Breaches are decided PER TIER against the table
@@ -1961,9 +1961,9 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_background_estimate_seri
 0.080	tests/integration/py/test_background_estimate_settings.py::test_auto_point_flags_toggle_but_values_need_manual_before_calculation[free]
 0.070	tests/integration/py/test_background_estimate_settings.py::test_auto_point_flags_toggle_but_values_need_manual_before_calculation[intensity]
 0.070	tests/integration/py/test_background_estimate_settings.py::test_auto_point_flags_toggle_but_values_need_manual_before_calculation[position]
+0.580	tests/integration/py/test_background_estimate_settings.py::test_data_replacement_refreshes_auto_like_an_explicit_call
 0.010	tests/integration/py/test_background_estimate_settings.py::test_legacy_authored_settings_leave_new_optional_items_undeclared
 0.020	tests/integration/py/test_background_estimate_settings.py::test_manual_mode_keeps_saved_points_during_calculation
-0.080	tests/integration/py/test_background_estimate_settings.py::test_new_observations_are_refused_and_keep_the_existing_auto_background
 0.220	tests/integration/py/test_background_estimate_settings.py::test_saved_setting_change_invalidates_the_previous_estimate
 0.090	tests/integration/py/test_background_estimate_settings.py::test_settings_and_saved_points_roundtrip_exactly[auto-derived]
 0.090	tests/integration/py/test_background_estimate_settings.py::test_settings_and_saved_points_roundtrip_exactly[auto-explicit]
