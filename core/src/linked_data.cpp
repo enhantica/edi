@@ -106,9 +106,13 @@ std::optional<ServedSeries> serve_series_blocks(const BraggPdExperiment& experim
                     throw std::invalid_argument(copy + " could not be written");
                 }
             }
+            // The block handed back comes from the staged file just checked, never a reread of the shared copy, and
+            // matches its own line of the table as a ranged block does.
+            std::string block = file_bytes(staged, asked.first, count);
             drop();
-            std::string block = file_bytes(copy, asked.first, count);
-            if (block.size() != count) throw std::invalid_argument(copy + " could not be read");
+            if (block.size() != count || sha256_hex(block) != table->blocks[index])
+                throw std::invalid_argument("experiment '" + who + "': block " + std::to_string(index) + " of " + url +
+                                            " does not match the SHA-256 checksum of its block table");
             return block;
         };
         if (!ranges) return whole("is read whole: no range reader was given");
