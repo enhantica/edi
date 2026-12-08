@@ -13267,31 +13267,23 @@ void check_magnetic_candidates(const Project& project, const PreparedMagneticCan
     const std::array<double, 6> parent_cell{parent.cell.length_a.value.get(),   parent.cell.length_b.value.get(),
                                             parent.cell.length_c.value.get(),   parent.cell.angle_alpha.value.get(),
                                             parent.cell.angle_beta.value.get(), parent.cell.angle_gamma.value.get()};
+    const crysta::Structure engine_parent = to_crysta_structure(parent);
     std::array<long long, 3> m{0, 0, 0};
     for (const auto& structure : children) {
-        // A candidate is a magnetic structure in a magnetic cell of the parent's: the parent's angles, each length an
-        // integer multiple of the parent's, at most 24 parent cells in all.
         if (structure->magnetic->operations.empty()) {
             throw std::invalid_argument("'" + structure->name.value() + "' is not a magnetic structure");
         }
+        const auto mine = crysta::select_k(engine_parent.space_group.get(),
+                                           structure->magnetic->propagation_vectors).multipliers;
         const std::array<double, 6> cell{structure->cell.length_a.value.get(),   structure->cell.length_b.value.get(),
                                          structure->cell.length_c.value.get(),   structure->cell.angle_alpha.value.get(),
                                          structure->cell.angle_beta.value.get(), structure->cell.angle_gamma.value.get()};
-        std::array<long long, 3> mine{};
-        long long cells = 1;
         for (std::size_t i = 0; i < 3; ++i) {
             const double ratio = cell[i] / parent_cell[i];
-            const double whole = std::round(ratio);
-            if (!std::isfinite(ratio) || whole < 1.0 || whole > 24.0 || std::abs(ratio - whole) > 1e-9 * ratio ||
+            if (!std::isfinite(ratio) || std::abs(ratio - static_cast<double>(mine[i])) > 1e-9 * ratio ||
                 std::abs(cell[3 + i] - parent_cell[3 + i]) > 1e-9 * parent_cell[3 + i]) {
                 throw std::invalid_argument("'" + structure->name.value() +
-                                            "' is not in a magnetic cell of the parent's");
-            }
-            mine[i] = static_cast<long long>(whole);
-            cells *= mine[i];
-            if (cells > 24) {
-                throw std::invalid_argument("'" + structure->name.value() +
-                                            "' needs a magnetic cell of more than 24 parent cells");
+                                            "' is not in the magnetic cell its propagation vectors need");
             }
         }
         if (m != std::array<long long, 3>{0, 0, 0} && mine != m) {

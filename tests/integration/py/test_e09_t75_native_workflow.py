@@ -477,47 +477,47 @@ def selects_sdk(step, platform, *, env=None):
 def public_system_app_route(job, platform, needed):
     steps = job['steps']
     transfers = [step for step in steps if step.get('id') == 'app-artifact']
-    assert len(transfers) == 1, 'System fetches exactly one app executable set'
-    [transfer] = transfers
-    assert transfer.get('uses', '').startswith('actions/download-artifact@') and transfer.get(
-        'with'
-    ) == {
+    assert len(transfers) == 1, 'System downloads exactly one executable archive'
+    transfer = transfers[0]
+    assert transfer.get('uses') == 'actions/download-artifact@v4' and transfer.get('with') == {
         'name': 'edi-app-test-${{ env.APP_PLATFORM }}-${{ env.APP_ATTEMPT }}',
         'path': 'build/edi-app-artifact',
-    }, 'System fetches only the current run app artifact for the platform and attempt'
+    }, 'System downloads its platform and producer-attempt archive from the current run'
     assert job['env'].get('APP_PLATFORM') == '${{ matrix.platform }}', (
-        'Each system shard uses the platform from its own matrix leg'
+        'Each system shard addresses the App archive for its own matrix platform'
     )
     assert job['env'].get('APP_ATTEMPT') == '${{ needs.' + needed + '.outputs.app_attempt }}', (
         'Each system shard takes the attempt from its own app producer'
     )
-    verifies = [step for step in steps if step.get('id') == 'apphost']
-    assert len(verifies) == 1, 'System validates one restored executable set'
-    [verify] = verifies
-    assert (
-        'pixi run -e app --skip-deps python tools/ci/app_test_artifact.py'
-        ' restore --attempt "$APP_ATTEMPT"' in verify.get('run', '').splitlines()
-    ), 'The restored app must pass verification for the selected producer attempt'
-    uses = [
-        i for i, step in enumerate(steps) if 'pixi run system-tests-part' in step.get('run', '')
-    ]
-    assert len(uses) == 1 and steps.index(transfer) < steps.index(verify) < uses[0], (
-        'System tests start after the app download and verification'
+    restores = [step for step in steps if step.get('id') == 'apphost']
+    runners = [step for step in steps if 'pixi run system-tests-part' in step.get('run', '')]
+    assert len(restores) == len(runners) == 1 and steps.index(transfer) < steps.index(
+        restores[0]
+    ) < steps.index(runners[0]), (
+        'Every system partition verifies the downloaded executables before testing'
     )
-    consumers = (transfer, verify)
-    assert not any(step.get('continue-on-error') for step in consumers), (
-        'An absent or invalid app fails its system shard'
+    restore = restores[0]
+    assert restore.get('run', '').splitlines() == [
+        'pixi run -e app --skip-deps bash tools/ci/build-crysta.sh',
+        (
+            'pixi run -e app --skip-deps python tools/ci/app_test_artifact.py restore '
+            '--attempt "$APP_ATTEMPT"'
+        ),
+    ], 'System restores the toolchain and verifies the current run and producer attempt'
+    assert all(not step.get('continue-on-error') for step in (transfer, restore)), (
+        'A missing archive or failed executable verification fails the shard'
     )
     results = ('success', 'failure', 'skipped', 'cancelled')
     for linux in results:
         for macos in results:
-            inputs = {'needs.build-linux.result': linux, 'needs.build-macos.result': macos}
-            for step in consumers:
-                observed = active(
-                    step, 'schedule', bindings={**inputs, 'matrix.platform': SDK_OS[platform]}
-                )
-                assert observed, (
-                    f'Full {needed} consumers must try their own artifact even on a missed build'
+            bindings = {
+                'needs.build-linux.result': linux,
+                'needs.build-macos.result': macos,
+                'matrix.platform': SDK_OS[platform],
+            }
+            for step in (transfer, restore):
+                assert active(step, 'schedule', bindings=bindings), (
+                    f'Full {needed} consumers must try their own archive even on a missed build'
                 )
 
 
@@ -566,15 +566,15 @@ def test_public_system_boundary_proves_every_part_and_sdk(damage):
         public_build_boundary(damaged, 'system', 'osx-arm64')
     if damage == 'wrong-sdk':
         damaged = copy.deepcopy(data)
-        transfer = next(
+        archive = next(
             step for step in damaged['system-macos']['steps'] if step.get('id') == 'app-artifact'
         )
-        transfer['if'] = "needs.build-linux.result != 'skipped'"
-        with pytest.raises(AssertionError, match='must try their own artifact'):
+        archive['if'] = "needs.build-linux.result != 'skipped'"
+        with pytest.raises(AssertionError, match='must try their own archive'):
             public_build_boundary(damaged, 'system', 'osx-arm64')
-        transfer.pop('if')
-        transfer['with']['run-id'] = '123'
-        with pytest.raises(AssertionError, match='current run app artifact'):
+        del archive['if']
+        archive['with']['run-id'] = '77'
+        with pytest.raises(AssertionError, match='from the current run'):
             public_build_boundary(damaged, 'system', 'osx-arm64')
         damaged = copy.deepcopy(data)
         damaged['system-macos']['env']['APP_ATTEMPT'] = (
@@ -1149,6 +1149,45 @@ def native_ancestors(data, name, trail=()):
     return ancestors
 
 
+def assert_qualification_native_producer(job, transfers):
+    assert job.get('environment') == 'crysta-sdk' and job.get('needs') == 'changes', (
+        'Earlier-run qualification follows the changes plan in the protected SDK environment'
+    )
+    env = job.get('env', {})
+    assert (
+        env.get('APP_PLATFORM') == 'Linux'
+        and env.get('APP_SDK') == 'linux-64'
+        and [runner[1] for runner in self_hosted_runners(job)] == ['Linux']
+    ), 'Earlier-run qualification uses only the Linux runner and SDK'
+    selectors = [step for step in job['steps'] if step.get('id') == 'producer']
+    assert len(selectors) == 1, 'Qualification needs exactly one earlier-run producer selector'
+    selector = selectors[0]
+    assert selector.get('env', {}).get('REPLAY_SOURCE') == '${{ inputs.replay_app_from }}', (
+        'The producer lookup uses the earlier-run dispatch input'
+    )
+    assert shlex.split(selector.get('run', '')) == [
+        'python3',
+        'tools/ci/find_native_artifact.py',
+        '--app',
+        '$APP_PLATFORM',
+        '--from-run',
+        '$REPLAY_SOURCE',
+    ], 'Qualification resolves a producer from the requested earlier run and Linux platform'
+    assert (
+        len(transfers) == 1
+        and transfers[0].get('with')
+        == {
+            'platform': 'linux-64',
+            'run-id': '${{ steps.producer.outputs.run-id }}',
+        }
+        and job['steps'].index(selector) < job['steps'].index(transfers[0])
+        and all(
+            'if' not in step and not step.get('continue-on-error')
+            for step in (selector, transfers[0])
+        )
+    ), 'Qualification requires the Linux native artifact from the exact selected earlier run'
+
+
 def native_reusers_wait_for_producer(data):
     reusers = {
         name: [
@@ -1160,6 +1199,10 @@ def native_reusers_wait_for_producer(data):
         if any(step.get('uses') == './.github/actions/edi-native' for step in job.get('steps', []))
     }
     assert reusers, 'The workflow must expose its real native artifact restoration routes'
+    if 'qualify-app-linux' in data:
+        assert_qualification_native_producer(
+            data['qualify-app-linux'], reusers.pop('qualify-app-linux', [])
+        )
     for name, transfers in reusers.items():
         assert len(transfers) == 1 and set(transfers[0].get('with', {})) == {'platform'}, (
             'Every native consumer waits for its own platform in the current run'
@@ -1190,6 +1233,7 @@ def native_reusers_wait_for_producer(data):
 
 def test_every_actual_native_artifact_reuser_waits_for_completed_producer():
     data = jobs()
+    assert 'qualify-app-linux' in data, 'The workflow retains its protected qualification route'
     reusers = native_reusers_wait_for_producer(data)
     for name in reusers:
         changed = copy.deepcopy(data)
@@ -1199,6 +1243,27 @@ def test_every_actual_native_artifact_reuser_waits_for_completed_producer():
         )
         changed[name]['needs'] = [*deps, wrong]
         with pytest.raises(AssertionError, match='own native producer'):
+            native_reusers_wait_for_producer(changed)
+    for field, replacement in (
+        ('run-id', '${{ github.run_id }}'),
+        ('run-id', '77'),
+        ('run-id', None),
+        ('platform', 'osx-arm64'),
+        ('if', False),
+        ('continue-on-error', True),
+    ):
+        changed = copy.deepcopy(data)
+        transfer = next(
+            step
+            for step in changed['qualify-app-linux']['steps']
+            if step.get('uses') == './.github/actions/edi-native'
+        )
+        target = transfer['with'] if field in {'platform', 'run-id'} else transfer
+        if replacement is None:
+            del target[field]
+        else:
+            target[field] = replacement
+        with pytest.raises(AssertionError, match='exact selected earlier run'):
             native_reusers_wait_for_producer(changed)
     changed = copy.deepcopy(data)
     changed['future-unordered-consumer'] = {

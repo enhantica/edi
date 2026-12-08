@@ -19,7 +19,6 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from tests.conftest import crysta_reference_source
 from tests.fixtures.c34_t28_baseline.closure import require_baseline_closure
 from tests.fixtures.cwl_family.historical import current_tokens, original_tokens
 from tests.fixtures.excluded_display.historical_bytes import historical_excluded_bytes
@@ -39,6 +38,8 @@ def corpus_root(root=ROOT):
     # Before: the suite's shared mutable fit scratch was treated as committed
     # input. After: bind to the pristine source of edi's linked SDK. observe()
     # and the freshness vehicle copy it privately; all immutable pins stay.
+    from tests.conftest import crysta_reference_source  # noqa: PLC0415
+
     return crysta_reference_source() / 'tests/fitting'
 
 
