@@ -102,7 +102,6 @@
     "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
     "app/qml/Pages/Structure/MagneticPopup.qml",
-    "app/qml/Pages/Structure/MagneticSubgroupGraph.qml",
     "app/src/assistant_native_tools.cpp",
     "app/tutorials/lessons/3.10.json",
     "app/tutorials/lessons/3.3.json",
@@ -180,6 +179,7 @@
     "app/tutorials/lessons/5.5.json",
     "app/tutorials/lessons/5.6.json",
     "app/tutorials/lessons/5.7.json",
+    "app/tutorials/lessons/5.8.json",
     "app/tutorials/lessons/6.1.json",
     "app/tutorials/lessons/6.2.json",
     "app/tutorials/lessons/6.3.json",
@@ -367,6 +367,8 @@
     "app/tutorials/lessons/5.5.json",
     "app/tutorials/lessons/5.6.json",
     "app/tutorials/lessons/5.7.json",
+    "app/tutorials/lessons/5.8.json",
+    "app/tutorials/lessons/5.9.json",
     "app/tutorials/lessons/6.1.json",
     "app/tutorials/lessons/6.2.json",
     "app/tutorials/lessons/6.3.json",
@@ -443,7 +445,9 @@
    "code": "U+00BC",
    "font": "Edi Sans",
    "sites": [
-    "app/src/structure_view_model.cpp"
+    "app/examples/metadata.json",
+    "app/src/structure_view_model.cpp",
+    "app/tutorials/lessons/5.8.json"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -464,7 +468,9 @@
    "font": "Edi Sans",
    "sites": [
     "app/examples/metadata.json",
-    "app/src/structure_view_model.cpp"
+    "app/src/structure_view_model.cpp",
+    "app/tutorials/lessons/5.8.json",
+    "app/tutorials/lessons/5.9.json"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -572,6 +578,7 @@
     "app/tutorials/lessons/3.1.json",
     "app/tutorials/lessons/3.8.json",
     "app/tutorials/lessons/4.3.json",
+    "app/tutorials/lessons/5.8.json",
     "app/tutorials/lessons/6.4.json",
     "app/tutorials/lessons/6.5.json",
     "core/src/report_html.cpp"
@@ -928,6 +935,8 @@
     "app/tutorials/lessons/5.5.json",
     "app/tutorials/lessons/5.6.json",
     "app/tutorials/lessons/5.7.json",
+    "app/tutorials/lessons/5.8.json",
+    "app/tutorials/lessons/5.9.json",
     "app/tutorials/lessons/6.1.json",
     "app/tutorials/lessons/6.3.json",
     "app/tutorials/lessons/6.7.json"
@@ -1059,6 +1068,7 @@
     "app/tutorials/lessons/5.5.json",
     "app/tutorials/lessons/5.6.json",
     "app/tutorials/lessons/5.7.json",
+    "app/tutorials/lessons/5.8.json",
     "app/tutorials/lessons/6.1.json",
     "app/tutorials/lessons/6.2.json",
     "app/tutorials/lessons/6.3.json",
@@ -1195,6 +1205,7 @@
     "app/qml/Pages/Experiment/LinkedStructureGroup.qml",
     "app/qml/Pages/Structure/AtomSiteMomentGroup.qml",
     "app/qml/Pages/Structure/MagneticFormFactorsGroup.qml",
+    "app/qml/Pages/Structure/MagneticPopup.qml",
     "app/src/app_info.cpp",
     "app/src/fit_view_model.cpp",
     "core/include/edi/model.hpp",
@@ -1339,6 +1350,7 @@
     "app/tutorials/lessons/3.5.json",
     "app/tutorials/lessons/3.9.json",
     "app/tutorials/lessons/4.1.json",
+    "app/tutorials/lessons/5.10.json",
     "app/tutorials/lessons/5.2.json",
     "app/tutorials/lessons/5.3.json",
     "app/tutorials/lessons/5.4.json",
@@ -1764,10 +1776,12 @@
     "app/tutorials/lessons/5.4.json",
     "app/tutorials/lessons/5.6.json",
     "app/tutorials/lessons/5.7.json",
+    "app/tutorials/lessons/5.9.json",
     "app/tutorials/lessons/6.1.json",
     "app/tutorials/lessons/6.3.json",
     "app/tutorials/lessons/6.6.json",
-    "app/tutorials/lessons/6.7.json"
+    "app/tutorials/lessons/6.7.json",
+    "app/tutorials/manifest.json"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -1876,8 +1890,10 @@
     "app/tutorials/lessons/3.2.json",
     "app/tutorials/lessons/3.3.json",
     "app/tutorials/lessons/5.7.json",
+    "app/tutorials/lessons/5.9.json",
     "app/tutorials/lessons/7.1.json",
     "app/tutorials/lessons/7.2.json",
+    "app/tutorials/manifest.json",
     "app/tutorials/tour-texts.json",
     "app/tutorials/tour.json"
    ],
@@ -1893,7 +1909,10 @@
     "app/data/labels.tsv",
     "app/examples/metadata.json",
     "app/tutorials/lessons/3.6.json",
-    "app/tutorials/lessons/3.7.json"
+    "app/tutorials/lessons/3.7.json",
+    "app/tutorials/lessons/5.7.json",
+    "app/tutorials/lessons/5.8.json",
+    "app/tutorials/manifest.json"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -2180,6 +2199,8 @@
     "app/tutorials/lessons/3.8.json",
     "app/tutorials/lessons/5.4.json",
     "app/tutorials/lessons/5.5.json",
+    "app/tutorials/lessons/5.8.json",
+    "app/tutorials/lessons/5.9.json",
     "app/tutorials/lessons/6.1.json",
     "app/tutorials/tour-texts.json",
     "app/tutorials/tour.json",
