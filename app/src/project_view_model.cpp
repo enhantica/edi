@@ -1363,17 +1363,6 @@ void ProjectViewModel::finishWidgetFile(const std::shared_ptr<WidgetFileInput>& 
     if (widget_file_input_ == input) widget_file_input_.reset();
 }
 
-QVariantMap ProjectViewModel::instrumentTerms(const QString& experiment) const {
-    QVariantMap out;
-    for (const auto& held : project_->experiments) {
-        if (QString::fromStdString(held->name) != experiment) continue;
-        for (const edi::InstrumentTerm& term : edi::instrument_terms(*held)) {
-            out.insert(QString::fromStdString(term.tag), QVariantMap{{"value", term.value}, {"locked", term.locked}});
-        }
-    }
-    return out;
-}
-
 bool ProjectViewModel::loadStructure(const QUrl& file) {
     LoadAttempt attempt(this);  // a refusal while it lasts attaches only this load's failed file (takeRefusedFile)
     const PublicationScope publication(*this);
@@ -2735,10 +2724,6 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
     if (const QString refusal = editReadinessRefusal(false); !refusal.isEmpty()) return refuse(refusal);
     if (project_->experiments.size() != 1)
         return refuse(tr("A series of joint fits starts from a project of one experiment, its template"));
-    const auto& source = *project_->experiments[static_cast<std::size_t>(index)];
-    if (!edi::can_load_initial_measurements(source))
-        return refuse(tr("Experiment '%1' already holds measured data. Create a new experiment for a series of joint fits")
-                          .arg(QString::fromStdString(source.name.value())));
     QString folder;
     std::vector<std::string> names;
     QStringList paths;
@@ -3008,9 +2993,6 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         base.fitting_mode.clear();
     }
     const edi::BraggPdExperiment& source = *base.experiments[static_cast<std::size_t>(index)];
-    if (!replacing && !edi::can_load_initial_measurements(source)) {
-        return refuse(tr("Create a new experiment for new measured data"));
-    }
     const auto fileName = [](const QUrl& url) { return QFileInfo(url.toLocalFile()).fileName(); };
     // The replacement as a plan (edi ADR-0126): the options on `next` off the GUI thread, then one undoable change.
     // `after` runs once it is published; `on_refused` when it is not (a copied scan's folder goes).
@@ -3746,8 +3728,9 @@ void ProjectViewModel::experimentReplaced(const edi::ExperimentBase* before, con
 }
 
 void ProjectViewModel::syncLoadState() {
+    // Load data is available on measured experiments too. Loading into a scan can replace the scan.
     for (ExperimentViewModel* model : experiment_models_) {
-        model->setCanLoadData(!scan_ && edi::can_load_initial_measurements(*model->experiment()));
+        model->setCanLoadData(true);
     }
 }
 
@@ -3816,9 +3799,6 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
     if (scan_) {
         return refuse(tr("A scan's datasets take their data from the scan's files; '%1' loads none of its own")
                           .arg(QString::fromStdString(experiment.name)));
-    }
-    if (!edi::can_load_initial_measurements(experiment)) {
-        return refuse(tr("Create a new experiment for new measured data"));
     }
     if (input) {
         if (input->kind != WidgetFileInput::Kind::Measurement || input->consumed || input->path != file ||
@@ -4051,7 +4031,7 @@ bool ProjectViewModel::loadData(int index, const QUrl& file) {
     started_load_ = 0;
     // Refusals the route makes before reading, and the assistant's pre-armed input, stay in this call.
     if (retired_ || widget_file_input_ || scan_ || index < 0 || index >= experiment_models_.size() ||
-        !file.isLocalFile() || !experiment_models_.at(index)->canLoadData())
+        !file.isLocalFile())
         return loadDataNow(index, file);
     const std::string path = file.toLocalFile().toStdString();
     DataLoadOrder order;

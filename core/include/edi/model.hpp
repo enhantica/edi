@@ -3948,8 +3948,7 @@ struct PdDataBase {
     // object to this node.
     detail::Epoch written;
 
-    // Detached data can be filled a column at a time. An experiment's current view refuses these
-    // writes so its observations are installed together through the whole-data setter.
+    // An axis or observation write clears derived columns. A live view writes through to its data node.
     void write_column(detail::Written<std::vector<double>> PdDataBase::* column,
                       std::vector<double> values);
     void write_axis(detail::Written<std::optional<std::vector<double>>> PdDataBase::* axis,

@@ -34,8 +34,9 @@ load several files at once and to keep large data where it is. crysta now lets a
    off above.
 3. A linked folder is stored relative to the project when it can be and absolute otherwise; crysta re-expresses it
    when the project is saved elsewhere.
-   A new experiment can load its first observations in the App or receive an embedded powder pattern from Python.
-   A calculation grid is a starting point for those observations. Use a fresh experiment for a different measurement.
+   An experiment can load a measurement in the App or receive an embedded powder pattern from Python.
+   Writing measured intensities through Python changes a calculation grid into observations for Save.
+   Set up an experiment from an instrument file before loading its observations (ADR-0129).
 4. A project whose linked folder or file is missing still opens. The Experiment page shows "Data not found" with the
    folder and Locate folder…, or the selected experiment's file and Locate file…, which points it at the new place as
    one undoable change. The same change is made in the Sequential fit group (Analysis, Extra), where the data directory

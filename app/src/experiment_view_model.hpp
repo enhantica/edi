@@ -170,7 +170,7 @@ class ExperimentViewModel : public QObject {
     Q_PROPERTY(double datasetWeight READ datasetWeight WRITE setDatasetWeight NOTIFY datasetWeightChanged)
     // Notified: a scan's template keeps its view while its data arrives (Load N datasets as), so it can turn measured.
     Q_PROPERTY(bool calculationOnly READ calculationOnly NOTIFY calculationOnlyChanged)
-    // Load data… reads the experiment's first measured data. `dataFile` names the plain-data file, where one exists.
+    // Load data… reads the experiment's measured data. `dataFile` names the plain-data file, where one exists.
     Q_PROPERTY(bool canLoadData READ canLoadData NOTIFY canLoadDataChanged)
     Q_PROPERTY(QString dataFile READ dataFile CONSTANT)
     // ADR-0129: the instrument file the resolution came from (empty without one), whether the instrument parameters are

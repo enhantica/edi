@@ -31,8 +31,8 @@ SURFACE = {
         None,
         """
         dataset_weight+ experiment_type+ extracted_intensities linked_structure+
-        linked_structures name+ neutron_scattering_length+ parameters xray_dispersion+
-        xray_form_factor+
+        linked_structures name+ neutron_scattering_length+ parameters special_reflections
+        xray_dispersion+ xray_form_factor+
         """,
     ),
     'ScExperimentBase': ('ExperimentBase', ''),
@@ -253,13 +253,14 @@ def test_experiment_edit_surface(name):
     assert members == expected_members(name)
 
 
-def test_fitted_standard_cannot_be_overwritten(tmp_path):
+def test_locked_standard_cannot_be_overwritten(tmp_path):
     original = shutil.copytree(CERIA, tmp_path / 'ceria')
     project = edi.Project.load(original)
     project.analysis.fit()
     held = project.experiments['standard']
     fitted_width = held.peak.broad_gauss_w.value
     counts = list(held.data.intensity_meas)
+    held.instrument_locked = True
     incoming = edi.ExperimentFactory.from_cif_path(STANDARD)
     xy = tmp_path / 'incoming.xye'
     xy.write_text('20 100 10\n21 121 11\n22 144 12\n')
@@ -271,12 +272,15 @@ def test_fitted_standard_cannot_be_overwritten(tmp_path):
         lambda: project.experiments.add_from_data_path(name='standard', data_path=xy),
         lambda: project.experiments.create(name='standard'),
     ):
-        with pytest.raises((ValueError, RuntimeError), match=r'standard.*already in the project'):
+        with pytest.raises(
+            (ValueError, RuntimeError), match=r'standard.*(already in the project|new experiment)'
+        ):
             add()
     with pytest.raises((AttributeError, TypeError)):
         operator.setitem(project.experiments, 'standard', incoming)
     # The single-row shortcut addresses the first experiment, regardless of its name.
     first_name = project.experiments[0].name
+    project.experiments[0].instrument_locked = True
     with pytest.raises(ValueError, match=rf'{first_name}.*new experiment'):
         project.experiment = incoming
     assert project.experiments['standard'].peak.broad_gauss_w.value == fitted_width
@@ -318,41 +322,28 @@ def test_native_text_import_keeps_the_held_experiments_source(tmp_path, loader):
         ('time-of-flight', 'time_of_flight', edi.PdTofData, [2000, 2100, 2200]),
     ],
 )
-def test_data_views_and_first_observation_save(tmp_path, beam, axis, data_class, points):
+def test_existing_experiment_accepts_measured_data(tmp_path, beam, axis, data_class, points):
     experiment = edi.ExperimentFactory.from_scratch(name='sample', beam_mode=beam)
     if axis == 'two_theta':
         experiment.instrument.setup_wavelength = 1.54
     else:
         experiment.instrument.calib_d_to_tof_linear = 10000
     experiment.data = data_class(**{axis: points}, intensity_meas=[], intensity_meas_su=[])
-    for field in (axis, 'intensity_meas', 'intensity_meas_su'):
-        with pytest.raises(ValueError, match=r'sample.*detached data'):
-            setattr(experiment.data, field, points)
-    detached = data_class(**{axis: points}, intensity_meas=[], intensity_meas_su=[])
-    detached.intensity_meas = [100, 121, 144]
-    detached.intensity_meas_su = [10, 11, 12]
-    experiment.data = detached
-    view = experiment.data
-    for field in (axis, 'intensity_meas', 'intensity_meas_su'):
-        with pytest.raises(ValueError, match=r'sample.*detached data'):
-            setattr(view, field, points)
-    for field in (axis, 'intensity_meas', 'intensity_meas_su'):
-        column = getattr(view, field)
-        before = list(column)
-        if isinstance(column, list) or column.flags.writeable:
-            column[0] = 999
-        assert list(getattr(experiment.data, field)) == before
-    assert list(view.intensity_meas) == [100, 121, 144]
-    with pytest.raises(ValueError, match=r'sample.*new measured data'):
-        experiment.data = detached
+    current = experiment.data
+    current.intensity_meas = [100, 121, 144]
+    current.intensity_meas_su = [10, 11, 12]
+    assert list(experiment.data.intensity_meas) == [100, 121, 144]
+    assert list(experiment.data.intensity_meas_su) == [10, 11, 12]
+    new_points = [point + 1 for point in points]
+    experiment.data = data_class(
+        **{axis: new_points}, intensity_meas=[144, 121, 100], intensity_meas_su=[12, 11, 10]
+    )
+    current.intensity_meas = [12, 13, 14]
+    assert list(experiment.data.axis()) == new_points
+    assert list(experiment.data.intensity_meas) == [144, 121, 100]
+    assert list(experiment.data.intensity_meas_su) == [12, 11, 10]
     with pytest.raises(ValueError, match=r'sample.*measured data'):
         setattr(experiment.data_range, f'{axis}_min', points[0] + 1)
-    with pytest.raises(ValueError, match=r'sample.*measured data'):
-        experiment.experiment_type.beam_mode = (
-            edi.BeamModeEnum.TIME_OF_FLIGHT
-            if axis == 'two_theta'
-            else edi.BeamModeEnum.CONSTANT_WAVELENGTH
-        )
     project = edi.Project(name='observations')
     project.structures.add_from_edi_path(CERIA / 'structures/annealed.edi')
     link = edi.LinkedStructure()
@@ -361,12 +352,12 @@ def test_data_views_and_first_observation_save(tmp_path, beam, axis, data_class,
     project.experiments.add(experiment)
     project.save_as(tmp_path / 'observations')
     reread = edi.Project.load(tmp_path / 'observations').experiments['sample'].data
-    assert list(reread.axis()) == points
-    assert list(reread.intensity_meas) == [100, 121, 144]
-    assert list(reread.intensity_meas_su) == [10, 11, 12]
+    assert list(reread.axis()) == new_points
+    assert list(reread.intensity_meas) == [144, 121, 100]
+    assert list(reread.intensity_meas_su) == [12, 11, 10]
 
 
-def test_linked_observations_cannot_be_edited_and_lost_on_save(tmp_path):
+def test_linked_observations_remain_linked_on_save(tmp_path):
     folder = shutil.copytree(CERIA, tmp_path / 'linked')
     data = '20 100 10\n21 121 11\n22 144 12\n'
     (folder / 'standard.xye').write_text(data)
@@ -375,8 +366,7 @@ def test_linked_observations_cannot_be_edited_and_lost_on_save(tmp_path):
     native.write_text(f'{setup}\n_data_source.path standard.xye\n')
     project = edi.Project.load(folder)
     experiment = project.experiments['standard']
-    with pytest.raises(ValueError, match=r'standard.*detached data'):
-        experiment.data.intensity_meas = [1, 2, 3]
+    assert list(experiment.data.intensity_meas) == [100, 121, 144]
     project.save()
     assert (folder / 'standard.xye').read_text() == data
     assert list(edi.Project.load(folder).experiments['standard'].data.intensity_meas) == [

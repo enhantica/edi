@@ -59,8 +59,7 @@ struct KeyedView {
         }
         return -1;
     }
-    // Insert under `name`. Most collections replace an existing canonical key in place.
-    // Experiment admission requires a new key so measurements and calibration stay with their row.
+    // Insert or replace in place under `name`. A file calibration is installed on a new experiment.
     void set_item(const std::string& name, std::shared_ptr<T> item) {
         validate_insert(*this, *item);  // per-collection admission (ADL; a no-op by default)
         const std::string wanted = KeyTraits<T>::canonical(name);
@@ -68,7 +67,11 @@ struct KeyedView {
         for (std::size_t i = 0; i < items.size(); ++i) {
             if (KeyTraits<T>::canonical(key_of(*items[i])) == wanted) {
                 if constexpr (std::is_same_v<T, BraggPdExperiment>) {
-                    throw std::invalid_argument("an experiment named '" + wanted + "' is already in the project");
+                    if (items[i].get() != item.get() &&
+                        (has_instrument_calibration(*items[i]) || has_instrument_calibration(*item))) {
+                        throw std::invalid_argument("experiment '" + wanted +
+                                                    "': add a new experiment for an instrument calibration");
+                    }
                 }
                 items.replace_at(i, std::move(item));
                 return;

@@ -258,11 +258,11 @@ bool can_load_initial_measurements(const ExperimentBase& experiment);
 
 // A type edit may reshape the grid and the instrument. A loaded measurement or calibration fixes the type.
 inline std::string experiment_type_refusal(const ExperimentBase& experiment) {
-    if (!can_load_initial_measurements(experiment)) {
-        return "experiment '" + experiment.name + "' holds measured data, which fixes its type";
-    }
     if (has_instrument_calibration(experiment)) {
         return "experiment '" + experiment.name + "' has a calibrated instrument; choose a new experiment to change its type";
+    }
+    if (!experiment.calculation_only || !can_load_initial_measurements(experiment)) {
+        return "experiment '" + experiment.name + "' holds measured data, which fixes its type";
     }
     return {};
 }

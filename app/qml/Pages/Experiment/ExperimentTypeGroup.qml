@@ -22,7 +22,7 @@ Grid {
     property ExperimentViewModel experiment: null
     property int experimentIndex: -1
     readonly property bool calibrated: experiment !== null && (experiment.instrumentLock === "locked" || experiment.instrumentFile !== "" || experiment.resolutionTable)
-    readonly property bool editable: experiment !== null && experiment.canLoadData && !calibrated
+    readonly property bool editable: experiment !== null && experiment.calculationOnly && !calibrated
     readonly property string fixedReason: experiment === null ? qsTr("Add an experiment first") : calibrated ? qsTr("Create a new experiment to keep the calibrated instrument of %1").arg(experiment.name) : qsTr("The measured data fixes the experiment type")
     readonly property string noAlternativeReason: qsTr("No other value is available for this experiment type")
     readonly property real cellWidth: (EaStyle.Sizes.sideBarContentWidth - (row.columns - 1) * row.columnSpacing) / row.columns

@@ -2323,7 +2323,7 @@ class Edit {
     static constexpr std::size_t kMaximumGridPoints = 1000000;
     static Edit data_range(ExperimentBase& experiment, double start, double end, double step) {
         return Edit([&experiment, start, end, step] {
-            if (!experiment.calculation_only || !can_load_initial_measurements(experiment)) {
+            if (!experiment.calculation_only) {
                 throw std::invalid_argument("the experiment '" + experiment.name +
                                             "' holds measured data, whose points set its range");
             }
