@@ -258,8 +258,11 @@ jobs:
           import hashlib, os
           from pathlib import Path
           lock = Path(os.environ['RUNNER_TEMP']) / 'crysta/pixi.lock'
+          ref = os.environ['GITHUB_REF_NAME']
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
               output.write(f'lock={hashlib.sha256(lock.read_bytes()).hexdigest()}\n')
+              output.write(f'branch={hashlib.sha256(ref.encode()).hexdigest()[:16]}\n')
+              output.write(f'dev={hashlib.sha256(b"dev").hexdigest()[:16]}\n')
           PYTHON
           echo "CCACHE_DIR=$RUNNER_TEMP/crysta-ccache" >> "$GITHUB_ENV"
           echo "CCACHE_COMPILERCHECK=content" >> "$GITHUB_ENV"
@@ -277,10 +280,35 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/crysta-ccache
-          key: ccache2-crysta-sdk-${{ matrix.platform }}-${{ steps.compiler-inputs.outputs.lock }}-${{ needs.resolve.outputs.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: &sdk-compiler-key ccache2-crysta-sdk-${{ matrix.platform }}-${{ steps.compiler-inputs.outputs.lock }}-ref-${{ steps.compiler-inputs.outputs.branch }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
+            ccache2-crysta-sdk-${{ matrix.platform }}-${{ steps.compiler-inputs.outputs.lock }}-ref-${{ steps.compiler-inputs.outputs.branch }}-
+            ccache2-crysta-sdk-${{ matrix.platform }}-${{ steps.compiler-inputs.outputs.lock }}-ref-${{ steps.compiler-inputs.outputs.dev }}-
             ccache2-crysta-sdk-${{ matrix.platform }}-${{ steps.compiler-inputs.outputs.lock }}-
-            ccache2-crysta-sdk-${{ matrix.platform }}-
+      - name: Find a dev compiler cache backup
+        if: steps.have.outputs.sdk != 'true' && steps.compiler-cache.outputs.cache-matched-key == ''
+        id: compiler-backup
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: edi-crysta-sdk-objects-${{ matrix.platform }}-${{ steps.compiler-inputs.outputs.lock }}
+        run: python3 tools/ci/crysta_sdk_reuse.py --repo "$GITHUB_REPOSITORY" --name "$NAME" --branch dev >> "$GITHUB_OUTPUT"
+      - name: Restore dev compiler objects across cache scopes
+        if: steps.compiler-backup.outputs.run != ''
+        id: compiler-download
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: edi-crysta-sdk-objects-${{ matrix.platform }}-${{ steps.compiler-inputs.outputs.lock }}
+          path: ${{ runner.temp }}/earlier-compiler-cache
+          run-id: ${{ steps.compiler-backup.outputs.run }}
+          github-token: ${{ github.token }}
+      - name: Use the complete backup download
+        if: steps.compiler-download.outcome == 'success'
+        run: |
+          if [ ! -e "$CCACHE_DIR" ]; then
+            mv "$RUNNER_TEMP/earlier-compiler-cache" "$CCACHE_DIR"
+          fi
       - name: Set up pixi for crysta
         if: steps.have.outputs.sdk != 'true'
         uses: ./.github/actions/setup-pixi
@@ -331,7 +359,11 @@ jobs:
         with:
           ccache: pixi run --manifest-path "$RUNNER_TEMP/crysta/pixi.toml" -e cpp-ci --skip-deps python
           path: ${{ runner.temp }}/crysta-ccache
-          key: ccache2-crysta-sdk-${{ matrix.platform }}-${{ steps.compiler-inputs.outputs.lock }}-${{ needs.resolve.outputs.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: *sdk-compiler-key
+          artifact: ${{ github.ref == 'refs/heads/dev' && github.run_attempt == '1' && format('edi-crysta-sdk-objects-{0}-{1}', matrix.platform, steps.compiler-inputs.outputs.lock) || '' }}
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: '0'
       - name: Require the complete SDK archive
         env:
           SHA: ${{ needs.resolve.outputs.sha }}

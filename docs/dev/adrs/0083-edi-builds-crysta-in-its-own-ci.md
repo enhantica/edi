@@ -175,13 +175,17 @@ the SDK itself. Linux links the wheel's C++ runtime statically with hidden symbo
 OpenMP and vector math remain enabled. Windows carries its CRT DLLs beside the executable/module.
 Actual platform packaging and co-resident Python-runtime checks remain required before shipping.
 
-SDK compilation also restores ccache before installing the producer environment, preserving the
-existing binding needed by corpus-policy hooks. The object cache is scoped by platform and actual
-engine lock; ccache checks the compiler and full inputs before reuse across source pins. Artifact
-cache hits still skip compilation entirely. Installer candidate builds run on an allowed PR merge
-ref when it becomes ready, rather than pushing an arbitrary branch into a main/PR-only protected
-environment. Main pushes and explicit diagnostic dispatch remain available. No publication input
-is enabled by the candidate build.
+SDK compilation restores ccache before installing the producer environment, preserving the binding needed by
+corpus-policy hooks. The object cache groups builds by platform, frozen engine lock and workflow branch.
+The lock resolves the compiler packages. Ccache checks the compiler bytes and full compile inputs before
+reusing an object across source pins. Dev builds also keep a checked copy of the object cache as an artifact.
+On an Actions cache miss, a permitted producer can restore that copy for the same platform and lock even
+when its ref cannot see dev's cache. The SDK build still runs native qualification before packing the new pin.
+Exact SDK archive hits skip compilation entirely. A change to this workflow's producer recipe requalifies the
+archive once. Its compiler objects can still come from the same locked toolchain.
+
+Installer candidate builds run on an allowed PR merge ref when it becomes ready. Main pushes and explicit
+diagnostic dispatch remain available. No publication input is enabled by the candidate build.
 
 
 ## Native Edi artifacts within one CI run
