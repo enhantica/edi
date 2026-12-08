@@ -176,6 +176,10 @@ without computing any of them itself.
   moments derived, grey and read-only, and the 3D view follows them. Fitting by amplitude is a later task. A structure
   built from the magnetic dialog carries crysta's canonical basis; an imported ISODISTORT file keeps its own when
   crysta's checks accept it.
+- **Partial magnetic mode selections.** Edi loads and saves `_edi_k_selection.admits` and the `_irrep` rows with
+  the magnetic structure. Crysta uses those declarations to classify the family and adapt mixed columns
+  (Crysta ADR-0143). Edi publishes the resulting amplitude parameters by mode ID. Held columns stay in the saved
+  family at zero.
 - **Mode-based structures.** The Structures table's Type reads Mode-based for a structure whose file holds a
   displacive, occupancy or strain mode family, whose amplitudes crysta fits; every other structure reads Atom-based.
   The basis stays in the structure's `_iso_` text and each mode's amplitude is a parameter row (`iso_<type>mode`, by

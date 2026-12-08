@@ -6673,6 +6673,21 @@ struct ParentPropagationVectorCategory {
     static constexpr const char* name = "_parent_propagation_vector";
     static constexpr const char* derived = "held as written in the structure's magnetic description; crysta checks it";
 };
+struct ParentIdentityCategory {
+    static constexpr const char* name = "_edi_parent_identity";
+    static constexpr const char* derived = "the Crystal parent as it was when the magnetic child was derived";
+};
+struct KSelectionCategory {
+    static constexpr const char* name = "_edi_k_selection";
+    static constexpr const char* derived = "held as written in the structure's magnetic description; crysta checks it";
+};
+struct IrrepCategory {
+    static constexpr const char* name = "_irrep";
+    static constexpr const char* derived = "held as written in the structure's magnetic description; crysta checks it";
+    static constexpr std::array cif{"_irrep_id", "_irrep_dimension", "_irrep_small_dimension",
+                                    "_irrep_direction_type", "_irrep_action", "_irrep_modes_number",
+                                    "_irrep_presence", "_irrep_direction"};
+};
 struct AtomTypeScatCategory {
     static constexpr const char* name = "_atom_type_scat";
     static constexpr const char* derived = "held as written in the structure's magnetic description; crysta checks it";

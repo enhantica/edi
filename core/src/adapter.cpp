@@ -602,7 +602,9 @@ bool same_mode_inputs(const Structure& before, const Structure& after) {
         before_magnetic.operations != after_magnetic.operations ||
         before_magnetic.centerings != after_magnetic.centerings || before_magnetic.parent != after_magnetic.parent ||
         before_magnetic.transforms != after_magnetic.transforms ||
+        before_magnetic.k_selection != after_magnetic.k_selection ||
         before_magnetic.propagation_vectors != after_magnetic.propagation_vectors ||
+        before_magnetic.irrep_rows != after_magnetic.irrep_rows ||
         before_magnetic.space_group_declared != after_magnetic.space_group_declared ||
         before.space_group.name_h_m.value() != after.space_group.name_h_m.value() ||
         before.space_group.coord_system_code.value() != after.space_group.coord_system_code.value() ||
@@ -2493,8 +2495,12 @@ void adopt_family_text(Structure& s, const crysta::Structure& built,
             replaced.push_back(family);
         }
     }
-    const bool regenerated_rotations =
-        text.find("\n_iso_rotationalmode_number ") != std::string::npos;
+    auto generated = text.empty()
+                         ? std::vector<crysta::KeptDeclaration>{}
+                         : crysta::kept_iso_declarations_of("data_modes\n" + text);
+    const bool regenerated_rotations = std::ranges::any_of(generated, [](const auto& declaration) {
+        return std::ranges::find(declaration.names, "_iso_rotationalmode_ID") != declaration.names.end();
+    });
     auto kept = s.magnetic->kept_iso;
     std::erase_if(
         kept, [&replaced, regenerated_rotations](const crysta::KeptDeclaration& declaration) {
@@ -2510,10 +2516,8 @@ void adopt_family_text(Structure& s, const crysta::Structure& built,
                 });
             });
         });
-    if (!text.empty()) {
-        for (crysta::KeptDeclaration& declaration : crysta::kept_iso_declarations_of("data_modes\n" + text)) {
-            kept.push_back(std::move(declaration));
-        }
+    for (crysta::KeptDeclaration& declaration : generated) {
+        kept.push_back(std::move(declaration));
     }
     if (kept != s.magnetic->kept_iso) {
         s.magnetic.modify([&kept](MagneticDescription& magnetic) { magnetic.kept_iso = std::move(kept); });
