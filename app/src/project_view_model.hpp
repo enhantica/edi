@@ -1657,9 +1657,12 @@ class ProjectViewModel : public QObject, public ProjectEditor {
                                    const edi::SeriesPointCheck& own, const edi::SeriesPointCheck& from);
     // Reads dataset `index` into `view`: its file, or a series point's file of each experiment (beam modes in
     // project order). Throws as edi::read_scan_dataset does.
+    // `serving` is the project's series file and its registration (seriesServing), which the read keeps to.
     static void readDataset(DatasetView& view, const edi::ScanDatasets& datasets, int index,
                             const std::vector<edi::BeamModeEnum>& modes,
-                            const edi::InstrumentPreset& known);
+                            const edi::InstrumentPreset& known,
+                            const std::pair<std::string, std::uint64_t>& serving);
+    std::pair<std::string, std::uint64_t> seriesServing() const;
     std::vector<edi::BeamModeEnum> beamModes() const;
     edi::InstrumentPreset templateCalibration() const;
     void syncDatasets();

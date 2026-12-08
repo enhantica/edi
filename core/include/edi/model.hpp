@@ -5827,6 +5827,10 @@ class Project : public detail::ProjectAnchor {
     // reads, set once its file is fetched and checked against the link's digest. Empty for a local series and until
     // the file is here. Never persisted.
     std::string linked_series_file;
+    // The registration a linked_series_file read block by block is served by (nexus::serving_id), which every read
+    // of it for this project keeps to, so another project serving the same cache path never answers it. 0 for a
+    // file read whole. Never persisted.
+    std::uint64_t linked_series_serving = 0;
     // The .zip a project opened from an archive works for (edi ADR-0052): Python's `save()` writes `path` (the
     // unpacked folder) and then rewrites this archive from it; empty for a project in a folder. Never persisted.
     std::string archive;

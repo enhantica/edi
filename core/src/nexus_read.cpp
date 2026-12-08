@@ -696,15 +696,21 @@ void refuse_unserved_sparse(const std::string& path) {
 // A read of a file served block by block runs again after fetching each block it needed and did not hold, also when
 // libhdf5 answered anyway (a probe turning a failed read into "absent"), so a missing block never reads as missing
 // metadata. A failed fetch is thrown as it is.
+//
+// The read, its missing block and its retries all keep to the registration that served the path when it began
+// (`serving`), so another project serving the same path meanwhile neither answers it nor resets its state.
 template <class Read>
-auto with_blocks(const std::string& path, Read&& read) {
+auto with_blocks(const std::string& path, std::uint64_t serving, Read&& read) {
     // Asked without libhdf5, which registers its driver on the HDF5 worker only.
-    if (!is_served(path)) {
+    if (serving == 0) {
         refuse_unserved_sparse(path);
         return read();
     }
+    const ServingScope pin(path, serving);
     for (;;) {
-        begin_block_read(path);
+        if (!is_serving(path, serving))
+            throw std::invalid_argument(path + " is no longer served by the project that read it");
+        begin_block_read(path, serving);
         std::optional<decltype(read())> out;
         std::exception_ptr refused;
         try {
@@ -712,13 +718,18 @@ auto with_blocks(const std::string& path, Read&& read) {
         } catch (...) {
             refused = std::current_exception();
         }
-        const std::optional<std::uint64_t> missing = missing_block(path);
+        const std::optional<std::uint64_t> missing = missing_block(path, serving);
         if (!missing) {
             if (refused) std::rethrow_exception(refused);
             return std::move(*out);
         }
-        fetch_block(path, *missing);
+        fetch_block(path, serving, *missing);
     }
+}
+
+template <class Read>
+auto with_blocks(const std::string& path, Read&& read) {
+    return with_blocks(path, serving_for_read(path), std::forward<Read>(read));
 }
 
 }  // namespace
@@ -792,7 +803,7 @@ Rows read_rows(const std::string& path, const Layout& layout, std::size_t point)
         throw std::invalid_argument("point " + std::to_string(point) + " is past the last of " +
                                     std::to_string(layout.points()) + " points");
     refuse_unserved_sparse(path);
-    const std::uint64_t serving = serving_of(path);
+    const std::uint64_t serving = serving_for_read(path);
     const auto stamp = stamp_of(path);
     std::shared_ptr<const RowBlock> block;
     if (stamp) {
@@ -803,8 +814,8 @@ Rows read_rows(const std::string& path, const Layout& layout, std::size_t point)
                 block = kept.block;
     }
     if (!block) {
-        block = std::make_shared<const RowBlock>(with_blocks(path, [&] { return read_block(path, layout, point); }));
-        if (stamp && stamp_of(path) == stamp && serving_of(path) == serving) {
+        block = std::make_shared<const RowBlock>(with_blocks(path, serving, [&] { return read_block(path, layout, point); }));
+        if (stamp && stamp_of(path) == stamp && is_serving(path, serving)) {
             const std::lock_guard lock(kept_lock);
             kept_blocks.push_front({path, layout.signal, layout.errors, layout.norm, layout.axis, serving, stamp, block});
             if (kept_blocks.size() > kKeptBlocks) kept_blocks.pop_back();

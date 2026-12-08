@@ -13,6 +13,7 @@
 #include <stdexcept>
 
 #include "background.hpp"
+#include "edi/hdf5_blocks.hpp"
 #include "edi/display.hpp"
 #include "edi/presentation.hpp"
 #include "edi/scan.hpp"
@@ -271,6 +272,7 @@ void ScanViewModel::setScan(const ScanSession* session, const edi::Project* proj
         }
         mode_ = project->experiment().effective_beam_mode();
         known_ = edi::experiment_calibration(project->experiment());
+        serving_ = {project->linked_series_file, project->linked_series_serving};
         emit timeOfFlightChanged();
     }
     listing_values_ = source_ != nullptr && !source_->sequential_fit.extract.empty() && !extracted_title.isEmpty();
@@ -677,10 +679,11 @@ void ScanViewModel::readNext() {
         batch.push_back(by_bank ? files_.at(at_point) : files_.at(unit.index));
     }
     run_in_background([self, generation, stop, chosen_units, batch = std::move(batch), source = source_, directory = directory_,
-                       mode = mode_, known = known_, values = has_values_, datasets = datasets_, index, rule = rule_,
+                       mode = mode_, known = known_, serving = serving_, values = has_values_, datasets = datasets_, index, rule = rule_,
                        chosen = rows_experiment_, by_bank,
                        at_point] {
         std::vector<Read> done;
+        const edi::nexus::ServingScope pin(serving.first, serving.second);  // the project's own series registration
         for (std::size_t k = 0; k < batch.size(); ++k) {
             const std::string& key = batch[k];
             if (stop->load()) {

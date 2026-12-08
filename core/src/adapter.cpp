@@ -4121,6 +4121,7 @@ struct SeriesFile {
     std::string path;
     nexus::Layout layout;
     InstrumentPreset known;  // what turns its axis into the experiment's x
+    std::uint64_t serving = 0;  // the project's registration of a series read in blocks, else 0
 };
 
 // The HDF5 file an HDF5 series reads, found as a linked data file is, and its layout, which must hold the saved
@@ -4142,6 +4143,9 @@ SeriesFile series_file(const Project& project) {
     if (!std::filesystem::is_regular_file(found.path))
         throw std::invalid_argument("experiment '" + series->name + "' reads its series from " + found.path +
                                     ", which is not there");
+    // A series read in blocks is read through this project's own registration only.
+    if (found.path == project.linked_series_file) found.serving = project.linked_series_serving;
+    const nexus::ServingScope pin(found.path, found.serving);
     found.layout = nexus::layout(found.path);
     if (found.layout.signal != series->data_member)
         throw std::invalid_argument(found.path + " holds its patterns in " + found.layout.signal + ", not in " +
@@ -4178,7 +4182,8 @@ std::shared_ptr<const crysta::ScanPoints> hdf5_series_points(const Project& proj
     points->keys = series_keys(project, source.layout);
     const BeamModeEnum mode = hdf5_series_experiment(project)->effective_beam_mode();
     points->read = [path = std::move(source.path), layout = std::move(source.layout), known = source.known,
-                    mode](const std::string& key) {
+                    serving = source.serving, mode](const std::string& key) {
+        const nexus::ServingScope pin(path, serving);  // on whichever thread the fit asks from
         nexus::Rows rows = nexus::read_rows(path, layout, nexus::point_index(layout, key));
         to_experiment_axis(layout, known, mode, rows);
         return crysta::ScanPointRows{std::move(rows.x), std::move(rows.y), std::move(rows.sigma)};
@@ -6109,6 +6114,7 @@ std::pair<std::vector<double>, std::vector<double>> series_experiment_d(
     }
     const BraggPdExperiment& experiment = *project.experiments[place];
     const BeamModeEnum mode = experiment.effective_beam_mode();
+    const nexus::ServingScope pin(project.linked_series_file, project.linked_series_serving);  // its own series registration
     PdDataBase data = read_scan_dataset(datasets.directory, datasets.point_files.at(point).at(place), mode);
     const std::vector<double>& x = data.axis();
     const std::vector<double>& y = data.intensity_meas.get();
@@ -6523,6 +6529,7 @@ void set_scan_template_file(Project& project, const std::string& file) {
             : crysta::resolve_sequential_scan_dir(
                   project.scan_data_root.empty() ? project.path : project.scan_data_root,
                   scan_runtime_config(project).data_dir);
+    const nexus::ServingScope pin(project.linked_series_file, project.linked_series_serving);  // its own series registration
     PdDataBase data = read_scan_dataset(directory, file, project.experiment().effective_beam_mode(),
                                         experiment_calibration(project.experiment()));
     project.experiment().data = std::move(data);

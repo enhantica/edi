@@ -30,6 +30,7 @@ OWNERS = {
         'prepare_scan',
         'publish_file',
         'publish_staged',
+        'fetch_remaining',
         'serve_blocks',
         'staging_file',
     },
@@ -49,12 +50,13 @@ OWNERS = {
         'publish_staged',
         'staging_file',
     },
-    'core/src/hdf5_blocks.cpp': {'serve_blocks'},
-    'core/include/edi/hdf5_blocks.hpp': {'serve_blocks'},
+    'core/src/hdf5_blocks.cpp': {'serve_blocks', 'fetch_remaining'},
+    'core/include/edi/hdf5_blocks.hpp': {'serve_blocks', 'fetch_remaining'},
     'core/src/adapter.cpp': {'prepare_scan', 'prepare_files'},
     'core/include/edi/scan.hpp': {'prepare_scan'},
 }
 OWNED = (
+    'fetch_remaining',
     'serve_blocks',
     'prepare_scan',
     'prepare_files',

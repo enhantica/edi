@@ -88,7 +88,14 @@ std::optional<ServedSeries> serve_series_blocks(const BraggPdExperiment& experim
         out.write(answer.reply.bytes.data(), static_cast<std::streamsize>(count));
         return answer.reply.bytes;
     });
-    return ServedSeries{copy, no_ranges, std::move(serving)};
+    const std::uint64_t id = nexus::serving_id(serving);
+    return ServedSeries{copy, no_ranges, std::move(serving), id};
+}
+
+std::string complete_served_series(const BraggPdExperiment& experiment, const std::string& path, std::uint64_t serving,
+                                   std::uint64_t* next) {
+    nexus::fetch_remaining(path, serving, *next, next);
+    return keep_fetched_file(experiment.data_digest, linked_cache_name(experiment), path);
 }
 
 namespace {
@@ -122,6 +129,7 @@ std::optional<ServedSeries> read_blocks(const BraggPdExperiment& experiment, con
     std::optional<ServedSeries> served = serve_series_blocks(experiment, name, text, ranges);
     if (!served) return std::nullopt;
     try {
+        const nexus::ServingScope pin(served->path, served->id);
         nexus::layout(served->path);
     } catch (...) {
         const bool whole = *served->no_ranges;
@@ -344,6 +352,7 @@ PreparedData prepare_linked_data(Project& project, const CollectionReader& files
                     path = served->path;
                     prepared.served = true;
                     prepared.serving = served->serving;
+                    prepared.series_serving = served->id;
                 }
             } catch (const Unreachable& error) {
                 note(what + ": " + error.what());
@@ -382,6 +391,7 @@ PreparedData prepare_linked_data(Project& project, const CollectionReader& files
         prepared.files[at] = *path;
         if (series) {
             project.linked_series_file = *path;
+            project.linked_series_serving = prepared.series_serving;  // 0 for a file read whole
             prepared.series_file = *path;
         } else {
             read_linked_file(experiment, *path);

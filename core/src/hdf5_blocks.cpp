@@ -55,6 +55,24 @@ std::shared_ptr<Served> served_for(const std::string& path) {
     return found == served().end() || found->second.empty() ? nullptr : found->second.back().second;
 }
 
+// Registration `id` of `path`, or null once its handle has gone.
+std::shared_ptr<Served> served_by(const std::string& path, std::uint64_t id) {
+    const std::lock_guard guard(lock());
+    const auto found = served().find(path);
+    if (found == served().end()) return nullptr;
+    for (const auto& [each, one] : found->second)
+        if (each == id) return one;
+    return nullptr;
+}
+
+thread_local std::pair<std::string, std::uint64_t> pinned;  // set by ServingScope for one read
+
+// What a serve_blocks handle owns: the registration it removes when it goes.
+struct Registration {
+    std::string path;
+    std::uint64_t id = 0;
+};
+
 }  // namespace
 
 Serving serve_blocks(const std::string& path, std::uint64_t size, std::uint64_t block, BlockFetch fetch) {
@@ -71,10 +89,11 @@ Serving serve_blocks(const std::string& path, std::uint64_t size, std::uint64_t 
         served()[path].emplace_back(id, std::move(one));
     }
     // The handle's end removes its own registration only.
-    return {new std::string(path), [id](const void* held) {
-                const std::unique_ptr<const std::string> owned(static_cast<const std::string*>(held));
+    return {new Registration{path, id}, [](const void* held) {
+                const std::unique_ptr<const Registration> owned(static_cast<const Registration*>(held));
+                const std::uint64_t id = owned->id;
                 const std::lock_guard guard(lock());
-                const auto found = served().find(*owned);
+                const auto found = served().find(owned->path);
                 if (found == served().end()) return;
                 auto& stack = found->second;
                 stack.erase(std::remove_if(stack.begin(), stack.end(), [id](const auto& each) { return each.first == id; }),
@@ -85,14 +104,28 @@ Serving serve_blocks(const std::string& path, std::uint64_t size, std::uint64_t 
 
 bool is_served(const std::string& path) { return served_for(path) != nullptr; }
 
+std::uint64_t serving_id(const Serving& serving) {
+    return serving == nullptr ? 0 : static_cast<const Registration*>(serving.get())->id;
+}
+
+ServingScope::ServingScope(std::string path, std::uint64_t serving) : previous_(std::move(pinned)) {
+    pinned = {std::move(path), serving};
+}
+
+ServingScope::~ServingScope() { pinned = std::move(previous_); }
+
+std::pair<std::string, std::uint64_t> pinned_serving() { return pinned; }
+
+bool is_serving(const std::string& path, std::uint64_t serving) { return served_by(path, serving) != nullptr; }
+
 std::uint64_t serving_of(const std::string& path) {
     const std::lock_guard guard(lock());
     const auto found = served().find(path);
     return found == served().end() || found->second.empty() ? 0 : found->second.back().first;
 }
 
-void begin_block_read(const std::string& path) {
-    const auto one = served_for(path);
+void begin_block_read(const std::string& path, std::uint64_t serving) {
+    const auto one = served_by(path, serving);
     if (one == nullptr) return;
     const std::lock_guard guard(lock());
     one->missing.reset();
@@ -104,16 +137,16 @@ void begin_block_read(const std::string& path) {
     }
 }
 
-std::optional<std::uint64_t> missing_block(const std::string& path) {
-    const auto one = served_for(path);
+std::optional<std::uint64_t> missing_block(const std::string& path, std::uint64_t serving) {
+    const auto one = served_by(path, serving);
     if (one == nullptr) return std::nullopt;
     const std::lock_guard guard(lock());
     return one->missing;
 }
 
-void fetch_block(const std::string& path, std::uint64_t index) {
-    const auto one = served_for(path);
-    if (one == nullptr) throw std::invalid_argument(path + " is not served block by block");
+void fetch_block(const std::string& path, std::uint64_t serving, std::uint64_t index) {
+    const auto one = served_by(path, serving);
+    if (one == nullptr) throw std::invalid_argument(path + " is no longer served by the project that read it");
     if (index * one->block >= one->size) throw std::invalid_argument(path + ": block " + std::to_string(index) + " is past the file");
     std::string bytes = one->fetch(index);
     const std::uint64_t expected = std::min(one->block, one->size - index * one->block);
@@ -127,9 +160,10 @@ void fetch_block(const std::string& path, std::uint64_t index) {
     one->held.emplace(index, std::move(bytes));
 }
 
-std::uint64_t fetch_remaining(const std::string& path, std::uint64_t from, std::uint64_t* progress) {
-    const auto one = served_for(path);
-    if (one == nullptr) throw std::invalid_argument(path + " is not served block by block");
+std::uint64_t fetch_remaining(const std::string& path, std::uint64_t serving, std::uint64_t from,
+                              std::uint64_t* progress) {
+    const auto one = served_by(path, serving);
+    if (one == nullptr) throw std::invalid_argument(path + " is no longer served by the project that read it");
     const std::uint64_t count = (one->size + one->block - 1) / one->block;
     for (std::uint64_t index = from; index < count; ++index) {
         if (progress != nullptr) *progress = index;
@@ -141,6 +175,21 @@ std::uint64_t fetch_remaining(const std::string& path, std::uint64_t from, std::
     }
     if (progress != nullptr) *progress = count;
     return count;
+}
+
+std::uint64_t serving_for_read(const std::string& path) {
+    const auto& [pinned_path, pinned_id] = pinned;
+    return pinned_id != 0 && pinned_path == path ? pinned_id : serving_of(path);
+}
+
+void begin_block_read(const std::string& path) { begin_block_read(path, serving_for_read(path)); }
+
+std::optional<std::uint64_t> missing_block(const std::string& path) { return missing_block(path, serving_for_read(path)); }
+
+void fetch_block(const std::string& path, std::uint64_t index) { fetch_block(path, serving_for_read(path), index); }
+
+std::uint64_t fetch_remaining(const std::string& path, std::uint64_t from, std::uint64_t* progress) {
+    return fetch_remaining(path, serving_for_read(path), from, progress);
 }
 
 #ifdef EDI_HAS_HDF5
@@ -158,7 +207,9 @@ struct BlockFile {
 
 H5FD_t* open_file(const char* name, unsigned flags, hid_t, haddr_t) {
     if ((flags & H5F_ACC_RDWR) != 0) return nullptr;  // read only
-    std::shared_ptr<Served> one = served_for(name);
+    // A pinned read opens its own registration, never a newer one; an unpinned open gets the newest.
+    const auto& [pinned_path, pinned_id] = pinned;
+    std::shared_ptr<Served> one = pinned_id != 0 && pinned_path == name ? served_by(name, pinned_id) : served_for(name);
     if (one == nullptr) return nullptr;
     auto* file = new (std::nothrow) BlockFile;  // NOLINT(cppcoreguidelines-owning-memory): libhdf5 owns it until close
     if (file == nullptr) return nullptr;

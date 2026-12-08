@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #pragma once
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -56,6 +57,7 @@ struct PreparedData {
     std::string series_file;
     bool served = false;
     std::shared_ptr<const void> serving;  // keeps a series read in blocks served; hold it while reading its points
+    std::uint64_t series_serving = 0;      // that registration's id (nexus::serving_id), also kept in the project
 };
 
 /// The one way linked data reaches a fit, a view, a load or a copy (ADR-0130), whatever the interface: every call
@@ -73,6 +75,7 @@ struct ServedSeries {
     std::string path;
     std::shared_ptr<bool> no_ranges;
     std::shared_ptr<const void> serving;  // the path is served while this lives (nexus::serve_blocks)
+    std::uint64_t id = 0;                 // its registration, which this series' reads keep to (nexus::ServingScope)
 };
 /// Serves `experiment`'s linked series (its `_data_source.url`, `digest` and `blocks_digest`) from the cache entry's
 /// sparse copy named `name`, given the text of its block table: each block a read needs comes from the copy while it
@@ -80,6 +83,14 @@ struct ServedSeries {
 /// copy. Nothing when the table does not belong to the link. The serving lasts while the answer's `serving` lives.
 std::optional<ServedSeries> serve_series_blocks(const BraggPdExperiment& experiment, const std::string& name,
                                                 const std::string& text, const RangeTransport& ranges);
+
+/// Download of a series read in blocks: fetches every block of `path` it does not hold yet through `serving` (its
+/// registration, from the experiment's link), from block `*next` on, keeping `*next` at the block it got to so a
+/// caller interrupted by what the fetch throws goes on from there. Once all are here and checked against the block
+/// table the copy is the whole file: it is kept as such once its digest agrees with `experiment`'s, and its path is
+/// answered. Throws what the fetch throws, or std::invalid_argument when the file does not match.
+std::string complete_served_series(const BraggPdExperiment& experiment, const std::string& path, std::uint64_t serving,
+                                   std::uint64_t* next);
 
 /// What a load route or Download has just fetched, kept in the cache by the same path (ADR-0130). keep_fetched_file
 /// copies `local` into the entry of `digest` as `name`, checked against the digest, and answers where it is kept;

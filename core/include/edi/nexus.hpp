@@ -11,6 +11,8 @@
 #include <utility>
 #include <vector>
 
+#include "edi/hdf5_blocks.hpp"
+
 /// NeXus and HDF5 measured data (ADR-0130): the generic NeXus reading of one powder pattern or a
 /// series of them, on the one thread that makes every libhdf5 call. A build without HDF5 reads
 /// none and says so.
@@ -33,7 +35,11 @@ class Worker {
         if (on_worker()) return job();
         auto task = std::make_shared<std::packaged_task<decltype(job())()>>(std::move(job));
         auto result = task->get_future();
-        post([task] { (*task)(); });
+        // A read pinned to one registration of a served file stays pinned on the worker.
+        post([task, pin = pinned_serving()] {
+            const ServingScope scope(pin.first, pin.second);
+            (*task)();
+        });
         return result.get();
     }
     /// Whether the calling thread is the worker.

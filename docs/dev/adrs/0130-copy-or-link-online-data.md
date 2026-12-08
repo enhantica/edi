@@ -111,7 +111,11 @@ they are needed.
      the folder's verified list (`<entry>.files`) first, and refuses a member changed before or during the read;
    - a single pattern already in memory keeps it when its copy has gone, since nothing reads that file again;
    - a series read in blocks is served while the caller holds the handle `serve_blocks` returns, and a sparse copy
-     nothing serves is never opened as an ordinary file.
+     nothing serves is never opened as an ordinary file;
+   - each such registration has an id the project keeps beside the file's path, and every read of the series for
+     that project (open, missing block, fetch and retry, on any thread) keeps to it: another project serving the
+     same cache path never answers it, and a read whose registration has gone refuses;
+   - Download completes the series through `complete_served_series`, the same blocks and checks.
 
    The app runs it off the GUI thread on a copy of the project and applies the result. The single-thread web build
    runs it on the page's thread, where a read that has not arrived ends the run, which starts again once it has.

@@ -2391,6 +2391,7 @@ void ProjectViewModel::pointAtIncluded(const edi::Project& written) {
                 held->experiments[i]->data_path = saved.data_path;
                 held->experiments[i]->data_member = member;
                 held->linked_series_file.clear();
+                held->linked_series_serving = 0;
                 continue;
             }
             // An experiment the save embedded keeps no online link; a local path it did not embed stays.
@@ -2641,6 +2642,7 @@ bool ProjectViewModel::fillCollectionData(std::size_t index, const QString& file
     if (project_->experiments[index]->data_member.empty()) return fill_from_file(*project_->experiments[index], file);
     // An HDF5 series: the file is the series', and its template takes the template point.
     project_->linked_series_file = file.toStdString();
+    project_->linked_series_serving = 0;  // read whole
     try {
         edi::prepare_hdf5_series(*project_);
     } catch (const std::exception&) {
@@ -2668,27 +2670,19 @@ void ProjectViewModel::completeServedSeries(std::function<void(const QString&)> 
             if (done) done(tr("The series could not be downloaded whole: %1").arg(why));
         };
         if (served_series_ != path) return fail(tr("the project changed"));
+        const edi::BraggPdExperiment* series = edi::hdf5_series_experiment(*project_);
+        if (series == nullptr) return fail(tr("the project reads no series"));
         const std::uint64_t seen = range_fetcher_->arrivals();
         range_fetcher_->setWaitable(true);
+        std::string whole;
         try {
             const auto unwait = qScopeGuard([this] { range_fetcher_->setWaitable(false); });
-            edi::nexus::fetch_remaining(path, *next, next.get());
+            whole = edi::online::complete_served_series(*series, path, edi::nexus::serving_id(serving_), next.get());
         } catch (const RangePending&) {
             const std::shared_ptr<std::function<void()>> retry = itself.lock();
             if (!retry) return;
             range_fetcher_->retryAfterArrival(seen, this, [retry] { (*retry)(); });
             return;
-        } catch (const std::exception& error) {
-            return fail(QString::fromUtf8(error.what()));
-        }
-        // Every block is here and checked: the copy is the whole file, kept as such once its digest agrees.
-        const edi::BraggPdExperiment* series = edi::hdf5_series_experiment(*project_);
-        if (series == nullptr) return fail(tr("the project reads no series"));
-        const std::string digest = series->data_digest;
-        const std::string name = edi::online::linked_cache_name(*series);
-        std::string whole;
-        try {
-            whole = edi::online::keep_fetched_file(digest, name, path);
         } catch (const std::exception& error) {
             return fail(QString::fromUtf8(error.what()));
         }
@@ -2949,6 +2943,7 @@ QString ProjectViewModel::applyPreparedData(const std::vector<std::pair<const ed
     holdCacheEntries();
     for (edi::Project* held : {&target, project_.get()}) {
         held->linked_series_file = prepared.series_file;
+        held->linked_series_serving = prepared.series_serving;
         held->linked_scan_folder = prepared.scan_folder;
     }
     // The scan was prepared on a copy: the template experiment here reads its dataset from the prepared folder, as
@@ -3625,6 +3620,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
                 const std::string name = web ? edi::online::linked_cache_name(read.experiment) : cached_name(read.experiment);
                 const std::string cached = edi::online::keep_fetched_file(digest, name, path);
                 next.linked_series_file = cached;
+                next.linked_series_serving = 0;  // read whole
                 // The one full download enrols the address for reads in blocks: its table goes beside the file and
                 // the link names it (ADR-0130 §5), so a later read fetches only the blocks a fit asks for.
                 if (web) read.experiment.data_blocks_digest = edi::online::keep_fetched_series(digest, name, cached);
@@ -7251,9 +7247,16 @@ void ProjectViewModel::overlaySeriesPoint(std::vector<edi::Edit::ScanValue>& val
     }
 }
 
+std::pair<std::string, std::uint64_t> ProjectViewModel::seriesServing() const {
+    return {project_->linked_series_file, project_->linked_series_serving};
+}
+
 void ProjectViewModel::readDataset(DatasetView& view, const edi::ScanDatasets& datasets, int index,
-                                   const std::vector<edi::BeamModeEnum>& modes, const edi::InstrumentPreset& known) {
+                                   const std::vector<edi::BeamModeEnum>& modes, const edi::InstrumentPreset& known,
+                                   const std::pair<std::string, std::uint64_t>& serving) {
     const auto at = static_cast<std::size_t>(index);
+    // A series read in blocks is read through this project's own registration.
+    const edi::nexus::ServingScope pin(serving.first, serving.second);
     if (!datasets.joint()) {
         view.data = edi::read_scan_dataset(datasets.directory, datasets.files.at(at), modes.at(0), known);
         return;
@@ -7473,7 +7476,7 @@ void ProjectViewModel::viewDatasetNow(int index, bool reread) {
         view.intensities = pointIntensities(scanTemplateOrModel(), scan_session_->row(*project_, index));
         const auto& held = project_->experiment().data;
         if (reread || !held || scan_session_->datasets().joint()) {
-            readDataset(view, scan_session_->datasets(), index, beamModes(), templateCalibration());
+            readDataset(view, scan_session_->datasets(), index, beamModes(), templateCalibration(), seriesServing());
         } else {
             view.data = *held;
         }
@@ -7546,6 +7549,7 @@ void ProjectViewModel::startViewRead() {
     }
     const std::vector<edi::BeamModeEnum> modes = beamModes();
     const edi::InstrumentPreset known = templateCalibration();
+    const std::pair<std::string, std::uint64_t> serving = seriesServing();
     // A chart on d draws the shown dataset's d-spacing capture too.
     // On d for every experiment if any shows it, so a later experiment on d has its frame too.
     const bool d_spacing = std::any_of(experiment_models_.cbegin(), experiment_models_.cend(),
@@ -7562,7 +7566,7 @@ void ProjectViewModel::startViewRead() {
             overlaySeriesPoint(view.values, *project_, datasets, index, start, own_check, from_check);
             overlay_starts(view.values, *project_, datasets.files, index);
             view.intensities = pointIntensities(scanTemplateOrModel(), own_row);
-            readDataset(view, datasets, index, modes, known);
+            readDataset(view, datasets, index, modes, known, serving);
         } catch (const std::exception& refusal) {
             view.error = QString::fromUtf8(refusal.what());
         }
@@ -7586,7 +7590,7 @@ void ProjectViewModel::startViewRead() {
         overlaid || extracting ? (scan_template_ ? templateSnapshot() : std::make_shared<const edi::Project>(*project_))
                                : nullptr;
     // The listing shared, not copied: 43 802 file names were copied on the GUI thread at every view read.
-    run_in_background([self, request, index, start, own_check, from_check, live_values, live_point = std::move(live_point), shared = scan_session_->sharedDatasets(), modes = modes, known = known, d_spacing,
+    run_in_background([self, request, index, start, own_check, from_check, live_values, live_point = std::move(live_point), shared = scan_session_->sharedDatasets(), modes = modes, known = known, serving = serving, d_spacing,
                        values = std::move(values), own_row = std::move(own_row), overlaid,
                        shown_from = std::move(shown_from), source = std::move(source)]() mutable {
         const edi::ScanDatasets& datasets = *shared;
@@ -7603,7 +7607,7 @@ void ProjectViewModel::startViewRead() {
                 }
                 view.intensities = pointIntensities(*source, own_row);
             }
-            readDataset(view, datasets, index, modes, known);
+            readDataset(view, datasets, index, modes, known, serving);
             if (shown) {
                 if (view.data) {
                     edi::Edit::scan_view(*shown, shown->experiment(), view.values, *view.data, view.intensities)();
