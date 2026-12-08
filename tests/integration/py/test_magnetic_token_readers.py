@@ -147,13 +147,17 @@ def observed_errors(source, route, root, case, kind, token):
     ignored = case.variant == 'redundant' and case.tag.startswith('_atom_site_moment.spherical_')
     derived_text = case.kind == 'text' and case.tag in P1_DESCRIPTORS
     missing_selector = case.variant == 'derived-family' and kind == 'missing'
+    # magCIF's parent name describes an H-M symbol. Quoting a missing marker
+    # makes it text, but does not make it an H-M symbol.
+    cif_parent_name = route.startswith('cif') and case.tag == '_parent_space_group.name_H-M_alt'
+    admits_literal = case.kind == 'text' and not cif_parent_name
     must_admit = ignored or kind == 'valid' or derived_text
     try:
         project = admitted(source, route, root)
     except (ValueError, RuntimeError, KeyError) as error:
         if (
             must_admit
-            or (kind == 'literal' and case.kind == 'text')
+            or (kind == 'literal' and admits_literal)
             or (kind == 'missing' and case.missing_accepts)
         ):
             return ['valid supplied value refused: ' + str(error)]
@@ -170,7 +174,7 @@ def observed_errors(source, route, root, case, kind, token):
     if ignored:
         # ADR-0133 leaves spherical output unread beside authoritative crystal-axis inputs.
         return saved_errors(project, root, case, 'valid', token)
-    if missing_selector or kind == 'invalid' or (kind == 'literal' and case.kind != 'text'):
+    if missing_selector or kind == 'invalid' or (kind == 'literal' and not admits_literal):
         return ['invalid or required missing input accepted or defaulted']
     return saved_errors(project, root, case, kind, token)
 
