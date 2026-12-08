@@ -495,6 +495,7 @@ QList<Tutorial> ApplicationInfo::tutorials() const {
             tutorial.tag_icons.append(chip.glyph);
             tutorial.tag_colors.append(chip.light);
             tutorial.tag_dark_colors.append(chip.dark);
+            tutorial.tag_outlined.append(chip.outlined ? QStringLiteral("1") : QString());
         }
         // A tour's steps are their own file, one list per page (app/tutorials/tour.json), for other uses to share.
         if (object.contains(QStringLiteral("tour"))) {

@@ -100,7 +100,8 @@ class ExampleListModel : public RowTableModel {
    private:
     struct Entry {
         QString id, sample, origin, detail, search;
-        QStringList tags, tag_icons, tag_colors, tag_dark_colors;
+        // A chip's outline: "1" for a value that is not its family's default (tagChip).
+        QStringList tags, tag_icons, tag_colors, tag_dark_colors, tag_outlined;
         QHash<QString, QStringList> values;
     };
     void publishProperties();

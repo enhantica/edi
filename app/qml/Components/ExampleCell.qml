@@ -19,6 +19,8 @@ Item {
     property list<string> tagIcons: []
     property list<string> tagColors: []
     property list<string> tagDarkColors: []
+    // "1" for a chip whose value is not its family's default: outlined, as the tables draw it.
+    property list<string> tagOutlined: []
     property string detail: ""
     // The description on as many lines as it needs, never cut short: a fixed text is not cut (N1, the owner's contract,
     // 2026-11-23); the row grows with it.
@@ -58,6 +60,7 @@ Item {
                     // The colour lists can be a step behind the labels while a caller's tags change.
                     ink: (EaStyle.Colors.isDarkPalette ? cell.tagDarkColors[index] : cell.tagColors[index]) ?? EaStyle.Colors.themeForeground
                     icon: cell.tagIcons[index] ?? ""
+                    outlined: cell.tagOutlined[index] === "1"
                     label: modelData
                 }
             }

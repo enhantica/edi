@@ -61,7 +61,7 @@ QString entryTitle(const QString& sample, const QString& origin) {
     return origin.isEmpty() ? sample : sample + QStringLiteral(" · ") + origin;
 }
 const QStringList roles{"exampleId", "name",     "description", "sample",    "origin",
-                        "detail",    "tagLabels", "tagIcons",   "tagColors", "tagDarkColors"};
+                        "detail",    "tagLabels", "tagIcons",   "tagColors", "tagDarkColors", "tagOutlined"};
 QStringList strings(const QJsonArray& array) {
     QStringList result;
     for (const auto& item : array) result.append(item.toString());
@@ -109,6 +109,7 @@ void ExampleListModel::addTag(Entry& entry, const QString& family, const QString
     entry.tag_icons.append(chip.glyph);
     entry.tag_colors.append(chip.light);
     entry.tag_dark_colors.append(chip.dark);
+    entry.tag_outlined.append(chip.outlined ? QStringLiteral("1") : QString());
 }
 ExampleListModel::ExampleListModel(const QList<Item>& items, QObject* parent)
     : RowTableModel(roles, parent),
@@ -245,7 +246,7 @@ void ExampleListModel::refresh() {
             {reinterpret_cast<const void*>(i + 1),
              {entry.id, entryTitle(entry.sample, entry.origin),
               entry.tags.join(QStringLiteral(" · ")) + QStringLiteral(" · ") + entry.detail,
-              entry.sample, entry.origin, entry.detail, entry.tags, entry.tag_icons, entry.tag_colors, entry.tag_dark_colors}});
+              entry.sample, entry.origin, entry.detail, entry.tags, entry.tag_icons, entry.tag_colors, entry.tag_dark_colors, entry.tag_outlined}});
     }
     QStringList choices = counts.keys();
     std::sort(choices.begin(), choices.end(), [](const QString& a, const QString& b) {
