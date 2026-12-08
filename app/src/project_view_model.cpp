@@ -3621,9 +3621,10 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
                 const std::string cached = edi::online::keep_fetched_file(digest, name, path);
                 next.linked_series_file = cached;
                 next.linked_series_serving = 0;  // read whole
-                // The one full download enrols the address for reads in blocks: its table goes beside the file and
-                // the link names it (ADR-0130 §5), so a later read fetches only the blocks a fit asks for.
-                if (web) read.experiment.data_blocks_digest = edi::online::keep_fetched_series(digest, name, cached);
+                // The one full download enrols the link for reads in blocks, a web address or a collection file alike:
+                // its table goes beside the file and the link names it (ADR-0130 §5), so a later read fetches only
+                // the blocks a fit asks for.
+                read.experiment.data_blocks_digest = edi::online::keep_fetched_series(digest, name, cached);
             }
             read.experiment.data_member = series->signal;
             std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> kept{std::make_shared<edi::BraggPdExperiment>(std::move(read.experiment))};

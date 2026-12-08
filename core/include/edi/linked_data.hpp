@@ -44,6 +44,9 @@ struct CollectionReader {
     std::function<CollectionFile(const std::string& id, const std::string& name)> file;
     std::function<std::vector<ListedFile>(const std::string& id)> members;
     std::function<MemberReply(const std::string& id, const ListedFile& member)> member;
+    /// The web address `file` reads entry `id`'s file `name` from, for reads in blocks by range; empty when it has
+    /// none. Throws std::invalid_argument when the entry does not list it, Unreachable when the index cannot be read.
+    std::function<std::string(const std::string& id, const std::string& name)> address;
 };
 /// The reader of the collections at `sources` (an index, then each entry's files), through `transport`.
 CollectionReader collection_reader(const std::vector<std::string>& sources, const Transport& transport);
@@ -77,12 +80,16 @@ struct ServedSeries {
     std::shared_ptr<const void> serving;  // the path is served while this lives (nexus::serve_blocks)
     std::uint64_t id = 0;                 // its registration, which this series' reads keep to (nexus::ServingScope)
 };
-/// Serves `experiment`'s linked series (its `_data_source.url`, `digest` and `blocks_digest`) from the cache entry's
-/// sparse copy named `name`, given the text of its block table: each block a read needs comes from the copy while it
-/// matches the table, else through `ranges`, checked against the table before HDF5 sees it and written back into the
-/// copy. Nothing when the table does not belong to the link. The serving lasts while the answer's `serving` lives.
+/// Serves `experiment`'s linked series (its `digest` and `blocks_digest`) from the cache entry's sparse copy named
+/// `name`, given the text of its block table: each block a read needs comes from the copy while it matches the table,
+/// else through `ranges` from `url` (its web address, or its collection file's), checked against the table before
+/// HDF5 sees it and written back into the copy. Once the host answers a range request with anything but that range,
+/// the file is read whole through `transport` instead, checked against the link's size and digest and written into
+/// the copy, which then serves every block: a fit that has started goes on. Nothing when the table does not belong
+/// to the link. The serving lasts while the answer's `serving` lives.
 std::optional<ServedSeries> serve_series_blocks(const BraggPdExperiment& experiment, const std::string& name,
-                                                const std::string& text, const RangeTransport& ranges);
+                                                const std::string& url, const std::string& text,
+                                                const RangeTransport& ranges, const Transport& transport);
 
 /// Download of a series read in blocks: fetches every block of `path` it does not hold yet through `serving` (its
 /// registration, from the experiment's link), from block `*next` on, keeping `*next` at the block it got to so a

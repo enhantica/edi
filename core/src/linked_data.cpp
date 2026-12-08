@@ -51,7 +51,8 @@ std::string whole_file(const std::string& path) {
 }  // namespace
 
 std::optional<ServedSeries> serve_series_blocks(const BraggPdExperiment& experiment, const std::string& name,
-                                                const std::string& text, const RangeTransport& ranges) {
+                                                const std::string& url, const std::string& text,
+                                                const RangeTransport& ranges, const Transport& transport) {
     if (!block_table_problem(text, data_link(experiment)).empty()) return std::nullopt;
     const std::string& digest = experiment.data_digest;
     auto table = std::make_shared<const BlockTable>(parse_block_table(text));
@@ -59,26 +60,40 @@ std::optional<ServedSeries> serve_series_blocks(const BraggPdExperiment& experim
     // Set when the host answers a range request with anything but that range: the file is then read whole.
     auto no_ranges = std::make_shared<bool>(false);
     nexus::Serving serving = nexus::serve_blocks(copy, table->bytes, table->block,
-                        [copy, table, no_ranges, ranges, url = experiment.data_url,
+                        [copy, table, no_ranges, ranges, transport, url,
                          who = experiment.name](std::uint64_t index) -> std::string {
         if (index >= table->blocks.size()) throw std::invalid_argument(url + ": block " + std::to_string(index) + " is past the file");
         const BlockRange asked{index, index * table->block, std::min(index * table->block + table->block, table->bytes) - 1};
         const std::uint64_t count = asked.last - asked.first + 1;
         std::string bytes = file_bytes(copy, asked.first, count);
         if (bytes.size() == count && sha256_hex(bytes) == table->blocks[index]) return bytes;
-        if (!ranges) {
+        // No ranges from this host (now, or at any block later than the first): the file whole, once, checked
+        // against the link before any of it is used, fills the copy, which serves every block after it.
+        const auto whole = [&](const std::string& why) -> std::string {
             *no_ranges = true;
-            throw std::invalid_argument(url + " is read whole: no range reader was given");
-        }
+            if (!transport) throw std::invalid_argument(url + " " + why + ", and it cannot be read whole here");
+            const Reply reply = transport(url);
+            if (!reply.ok) {
+                if (reply.outage) throw Unreachable(reply.error);
+                throw std::invalid_argument(url + ": " + reply.error);
+            }
+            if (reply.bytes.size() != table->bytes || sha256_hex(reply.bytes) != table->digest)
+                throw std::invalid_argument("experiment '" + who + "': " + url +
+                                            " does not match the SHA-256 checksum the project saved");
+            std::fstream out(copy, std::ios::binary | std::ios::in | std::ios::out);
+            out.write(reply.bytes.data(), static_cast<std::streamsize>(reply.bytes.size()));
+            out.flush();
+            if (!out) throw std::invalid_argument(copy + " could not be written");
+            return reply.bytes.substr(asked.first, count);
+        };
+        if (!ranges) return whole("is read whole: no range reader was given");
         const RangeReply answer = ranges(url, asked.first, asked.last);
         if (!answer.reply.ok) {
             if (answer.reply.outage) throw Unreachable(answer.reply.error);
             throw std::invalid_argument(url + ": " + answer.reply.error);
         }
-        if (!serves_range(answer.status, answer.content_range, asked, table->bytes) || answer.reply.bytes.size() != count) {
-            *no_ranges = true;
-            throw std::invalid_argument(url + " did not serve the range asked");
-        }
+        if (!serves_range(answer.status, answer.content_range, asked, table->bytes) || answer.reply.bytes.size() != count)
+            return whole("did not serve the range asked");
         if (sha256_hex(answer.reply.bytes) != table->blocks[index])
             throw std::invalid_argument("experiment '" + who + "': block " + std::to_string(index) + " of " + url +
                                         " does not match the SHA-256 checksum of its block table");
@@ -107,7 +122,8 @@ namespace {
 // a template read asks for, in their own order, so a canceled or resumed fit fetches nothing it does not read.
 // Nothing, so the caller reads the file whole, when no table matches or the host does not serve the first range asked.
 std::optional<ServedSeries> read_blocks(const BraggPdExperiment& experiment, const std::string& name,
-                                        const Transport& transport, const RangeTransport& ranges) {
+                                        const std::string& url, const Transport& transport,
+                                        const RangeTransport& ranges) {
     const std::string& digest = experiment.data_digest;
     const std::string table_name = name + ".blocks";
     std::string text;
@@ -115,7 +131,7 @@ std::optional<ServedSeries> read_blocks(const BraggPdExperiment& experiment, con
     if (cached) {
         text = whole_file(*cached);
     } else {
-        std::string address = experiment.data_url;
+        std::string address = url;
         if (const std::size_t query = address.find_first_of("?#"); query != std::string::npos) address.resize(query);
         const Reply reply = transport(address + ".blocks");
         if (!reply.ok) {
@@ -126,7 +142,7 @@ std::optional<ServedSeries> read_blocks(const BraggPdExperiment& experiment, con
     }
     if (!block_table_problem(text, data_link(experiment)).empty()) return std::nullopt;
     if (!cached) publish_file(digest, table_name, experiment.data_blocks_digest, text);
-    std::optional<ServedSeries> served = serve_series_blocks(experiment, name, text, ranges);
+    std::optional<ServedSeries> served = serve_series_blocks(experiment, name, url, text, ranges, transport);
     if (!served) return std::nullopt;
     try {
         const nexus::ServingScope pin(served->path, served->id);
@@ -273,6 +289,20 @@ CollectionReader collection_reader(const std::vector<std::string>& sources, cons
         return out;
     };
     reader.members = [entry_of](const std::string& id) { return entry_members(entry_of(id)); };
+    reader.address = [entry_of, bases](const std::string& id, const std::string& own) -> std::string {
+        const Entry& entry = entry_of(id);
+        auto listed = entry.files.begin();
+        if (entry.files.size() > 1) {
+            listed = std::find_if(entry.files.begin(), entry.files.end(), [&](const File& f) {
+                return !own.empty() && (f.path == own || f.path.ends_with("/" + own));
+            });
+            if (listed == entry.files.end()) throw std::invalid_argument("which does not list its file '" + own + "'");
+        }
+        // Read from the location that served the index, as `file` reads it; a folder location has no ranges.
+        if (bases->empty()) return {};
+        const std::string url = location_url(bases->front(), listed->path);
+        return url.rfind("http://", 0) == 0 || url.rfind("https://", 0) == 0 ? url : std::string();
+    };
     reader.member = [entry_of, bases, transport](const std::string& id, const ListedFile& member) {
         MemberReply reply;
         const Entry& listed = entry_of(id);
@@ -346,9 +376,24 @@ PreparedData prepare_linked_data(Project& project, const CollectionReader& files
         if (!name.empty() && admitted_name(name)) path = cached_file(experiment.data_digest, name, experiment.data_digest);
         if (!path && !web) path = adopt_legacy(experiment.data_digest, admitted_name(name) ? name : std::string());
         if (!path && held && !series) continue;
-        if (!path && series && web && ranges && !experiment.data_blocks_digest.empty()) {
+        // A series with a block table is read by range from its web address, or from its collection file's.
+        std::string range_url;
+        if (!path && series && ranges && !experiment.data_blocks_digest.empty()) {
+            if (web) {
+                range_url = experiment.data_url;
+            } else if (files.address) {
+                try {
+                    range_url = files.address(experiment.collection_id, experiment.data_file);
+                } catch (const std::invalid_argument&) {
+                    // Not listed: the whole read below says so.
+                } catch (const Unreachable&) {
+                    // The index cannot be read now: neither can the whole file, which says so below.
+                }
+            }
+        }
+        if (!range_url.empty()) {
             try {
-                if (std::optional<ServedSeries> served = read_blocks(experiment, name, transport, ranges)) {
+                if (std::optional<ServedSeries> served = read_blocks(experiment, name, range_url, transport, ranges)) {
                     path = served->path;
                     prepared.served = true;
                     prepared.serving = served->serving;
