@@ -32,6 +32,7 @@
 #include "edi/worker.hpp"
 #include "assistant_project_io.hpp"
 #include "identity_bridge.hpp"  // Crysta's identity rules, via the adapter
+#include "import_symmetry.hpp"
 #include "number_token.hpp"
 
 #include <algorithm>
@@ -1064,11 +1065,11 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
                 const std::string value = given(*loop, row, tag);
                 return value.empty() ? value : representable(value, tag);
             };
-            magnetic.irrep_rows.emplace_back(
-                key(*loop, row, "_irrep_id"),
-                crysta::IrrepRow{cell("_irrep_dimension"), cell("_irrep_small_dimension"),
-                                 cell("_irrep_direction_type"), cell("_irrep_action"),
-                                 cell("_irrep_modes_number"), cell("_irrep_presence"), cell("_irrep_direction")});
+            magnetic.irrep_rows.push_back({key(*loop, row, "_irrep_id"),
+                                           {cell("_irrep_dimension"), cell("_irrep_small_dimension"),
+                                            cell("_irrep_direction_type"), cell("_irrep_action"),
+                                            cell("_irrep_modes_number"), cell("_irrep_presence"),
+                                            cell("_irrep_direction")}});
         }
     }
     if (const Loop* loop = block.loop_with("_space_group_magn_transforms.id")) {
@@ -1404,13 +1405,18 @@ Structure structure_from_block(const Block& block, const std::string& where) {
     // A site keeps the type its file declares (ADR-0027): `adp_iso` is read in that type,
     // and a file that declares none is Biso. An unknown type refuses.
     const int adp_type_column = loop != nullptr ? loop->column("_atom_site.adp_type") : -1;
+    const int wyckoff = loop != nullptr ? loop->column("_atom_site.wyckoff_letter") : -1;
+    std::vector<std::size_t> sites_without_letter;
     for (const auto& row : loop != nullptr ? loop->rows : std::vector<std::vector<std::string>>{}) {
         AtomSite site;
         site.id = loop_cell(*loop, row, "_atom_site.id", where);
         site.type_symbol = loop_cell(*loop, row, "_atom_site.type_symbol", where);
-        const int wyckoff = loop->column("_atom_site.wyckoff_letter");
         if (wyckoff >= 0) {
             site.wyckoff_letter = row[static_cast<std::size_t>(wyckoff)];
+        }
+        const std::size_t index = structure.atom_sites.size();
+        if (wyckoff < 0 || loop->bare_markers.contains({index, static_cast<std::size_t>(wyckoff)})) {
+            sites_without_letter.push_back(index);
         }
         // A type IV site's saved symmetry, restored as written.
         if (const int symmetry = loop->column("_atom_site.signed_site_symmetry"); symmetry >= 0) {
@@ -1507,6 +1513,12 @@ Structure structure_from_block(const Block& block, const std::string& where) {
     if (!bns_transform_consistent(structure.magnetic)) {
         fail_domain(where, "inconsistent-bns-transform",
                     "the BNS transform does not map the BNS standard setting onto the magnetic operations");
+    }
+    if (structure.magnetic->operations.empty()) {
+        for (const std::size_t index : sites_without_letter) {
+            AtomSite& site = *structure.atom_sites[index];
+            site.wyckoff_letter = detail::inferred_wyckoff_letter(structure, site);
+        }
     }
     // An anisotropic site without a tensor row gets the tensor of its isotropic value, and every tensor loads as
     // its resolved site symmetry ties it, with adp_iso its equivalent (ADR 0027).
@@ -4093,7 +4105,7 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
         // The declared model's parameters by row (crysta fit_state.hpp) — the line-segment
         // intensities, or a polynomial or Chebyshev model's coefficients.
         // Each row by its id, never its position (the owner, 2026-10-11), as `<experiment>.background.<id>`. An older
-        // file's position name is refused on load (refuse_older_parameter_name).
+        // file's position name is refused on load (check_saved_parameter_name).
         if (experiment.background_type == "line-segment") {
             for (const auto& point : experiment.background) {
                 add(&point->intensity,[&] {return std::pair<std::string,std::string>{prefix() + "background." + source(point->id.value()),prefix() + "background." + source(point->id.value()) + ".intensity"};});
@@ -4131,16 +4143,47 @@ void refuse_older(const std::string& name, const std::regex& older) {
 // experiment's `<experiment>.scale`, `.march_r`, `.march_random_fract`) is refused, naming it: the project was saved
 // by an older version. Any other name is left to the caller's own resolution. The loader checks every alias and
 // `_fit_parameter.id`, and each correlation endpoint with refuse_older_correlation_name.
-void refuse_older_parameter_name(Project& project, const std::string& name) {
+bool check_saved_parameter_name(Project& project, const std::string& name) {
     for (auto& slot : parameter_slots(project)) {
         if (slot.id == name || slot.unique_name == name) {
-            return;
+            return true;
         }
     }
     static const std::regex older(
         R"(^[^.]+\.(background\[[0-9]+\](\.[a-z_]+)?|background\.[0-9]+\.(coef|intensity))"
         R"(|(linked_structure|preferred_orientation)\.[0-9]+\.[a-z_]+|scale|march_r|march_random_fract)$)");
     refuse_older(name, older);
+    return false;
+}
+
+void refuse_held_mode_alias(const Project& project, const std::string& name, const std::string& alias,
+                            const std::string& where) {
+    constexpr std::string_view category = ".iso_magneticmode.";
+    constexpr std::string_view field = ".value";
+    const std::size_t at = name.find(category);
+    if (at == std::string::npos || !name.ends_with(field) || name.size() <= at + category.size() + field.size()) {
+        return;
+    }
+    const std::string_view prefix = std::string_view(name).substr(0, at);
+    const std::string id = name.substr(at + category.size(), name.size() - at - category.size() - field.size());
+    for (const auto& structure : project.structures) {
+        if (structure->magnetic->k_selection.admits != "listed") {
+            continue;
+        }
+        const std::string block = datablock_key(structure->name, "structure");
+        const std::string fit_prefix = project.structures.size() > 1 ? "structure." + block : "structure";
+        if (prefix != block && prefix != fit_prefix) {
+            continue;
+        }
+        const auto held = detail::held_magnetic_mode_ids(*structure);
+        if (std::ranges::find(held, id) != held.end()) {
+            throw DomainValidationError({Diagnostic{
+                "crysta.domain.selection_held_binding", Severity::Error, where,
+                "alias '" + alias + "' names mode " + id + " of structure '" + structure->name.value() +
+                    "', which its listed order parameters hold at 0 (selection_held_binding)",
+                {}, "crysta"}});
+        }
+    }
 }
 
 // A fit correlation's endpoint may name a parameter the project no longer has: the coefficient is history. Only the
@@ -5490,10 +5533,12 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             for (const auto& row : aliases->rows) {
                 ParameterAlias alias;
                 alias.id = loop_cell(*aliases, row, "_alias.id", analysis_file.string());
-                // An older file's position name is refused, never guessed.
                 const std::string name = current_name(
-                    legacy_names, experiment_versions, loop_cell(*aliases, row, "_alias.parameter_unique_name", analysis_file.string()));
-                refuse_older_parameter_name(project, name);
+                    legacy_names, experiment_versions,
+                    loop_cell(*aliases, row, "_alias.parameter_unique_name", analysis_file.string()));
+                if (!check_saved_parameter_name(project, name)) {
+                    refuse_held_mode_alias(project, name, alias.id.value(), analysis_file.string());
+                }
                 alias.parameter_unique_name = name;
                 project.aliases.push_back(alias);
             }
@@ -5766,9 +5811,10 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             std::vector<std::pair<Parameter*, std::optional<std::string>>> tied_rows;
             for (const auto& row : fit_rows->rows) {
                 // An older file's position name is refused, never guessed.
-                const std::string id =
-                    current_name(legacy_ids, experiment_versions, loop_cell(*fit_rows, row, "_fit_parameter.id", analysis_file.string()));
-                refuse_older_parameter_name(project, id);
+                const std::string id = current_name(
+                    legacy_ids, experiment_versions,
+                    loop_cell(*fit_rows, row, "_fit_parameter.id", analysis_file.string()));
+                check_saved_parameter_name(project, id);
                 const auto slot = slot_map.find(id);
                 if (slot == slot_map.end()) {
                     throw IoError("analysis.edi: _fit_parameter row '" + id +
@@ -6806,11 +6852,22 @@ bool adopt_values(Project& project, const Project& saved) {
     for (const auto& structure : project.structures) {
         if (structure->mode_amplitudes.empty()) continue;
         for (const auto& stored : saved.structures) {
-            if (stored->name.value() != structure->name.value() || stored->magnetic->kept_iso == structure->magnetic->kept_iso) {
+            if (stored->name.value() != structure->name.value()) {
                 continue;
             }
-            const auto kept = stored->magnetic->kept_iso;
-            structure->magnetic.modify([&kept](MagneticDescription& magnetic) { magnetic.kept_iso = kept; });
+            const auto& from = *stored->magnetic;
+            if (from.kept_iso == structure->magnetic->kept_iso &&
+                from.mode_family_refused == structure->magnetic->mode_family_refused &&
+                from.mode_family_matrix == structure->magnetic->mode_family_matrix &&
+                from.mode_family_cell == structure->magnetic->mode_family_cell) {
+                continue;
+            }
+            structure->magnetic.modify([&from](MagneticDescription& magnetic) {
+                magnetic.kept_iso = from.kept_iso;
+                magnetic.mode_family_refused = from.mode_family_refused;
+                magnetic.mode_family_matrix = from.mode_family_matrix;
+                magnetic.mode_family_cell = from.mode_family_cell;
+            });
             changed = true;
         }
     }

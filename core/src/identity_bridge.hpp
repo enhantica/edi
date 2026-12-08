@@ -36,6 +36,10 @@ const std::string& strain_coefficient_category();
 const std::string& size_coefficient_loop();
 const std::string& strain_coefficient_loop();
 std::string microstructure_category_of(const std::string& term);
+
+// The mode columns the structure's declared order parameters hold at zero.
+std::vector<std::string> held_magnetic_mode_ids(const Structure& structure);
+
 // The category a loop column's identity names, or nullptr when `tag` is not an identity column.
 const char* identity_category(const std::string& tag);
 

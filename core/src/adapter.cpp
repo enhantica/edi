@@ -361,6 +361,35 @@ crysta::CellFreedom structure_freedom(const Structure& s, const crysta::SpaceGro
                : crysta::cell_freedom(space_group);
 }
 
+void type_magnetic_family(const MagneticDescription& magnetic, crysta::Structure& built) {
+    const bool same_cell =
+        std::ranges::equal(magnetic.mode_family_cell, built.cell.parameters, std::equal_to{},
+                           std::identity{}, &crysta::Parameter::value);
+    if (same_cell && !crysta::type_kept_symmetry_mode_family(built)) {
+        return;
+    }
+    if (crysta::type_kept_symmetry_mode_family(built, false) || !same_cell ||
+        magnetic.mode_family_matrix.empty() ||
+        built.iso_magnetic_mode_matrix.get() == magnetic.mode_family_matrix) {
+        return;
+    }
+    // The import check also compares the file's amplitudes with its moments. An amplitude edit can
+    // change that comparison while leaving the basis valid at the same cell.
+    const auto realigned = built.iso_magnetic_mode_matrix.get();
+    built.iso_magnetic_mode_matrix = magnetic.mode_family_matrix;
+    try {
+        (void)crysta::check_symmetry_mode_basis(built, {}, false);
+    } catch (const std::invalid_argument&) {
+        built.iso_magnetic_mode_matrix = realigned;
+        return;
+    }
+    std::map<std::string, crysta::Parameter> state;
+    for (const crysta::SymmetryModeAmplitude& row : built.mode_amplitudes) {
+        state.emplace(row.id.value(), row.value);
+    }
+    crysta::sync_mode_amplitudes(built, state);
+}
+
 crysta::Structure to_crysta_structure(const Structure& s, bool type_mode_family = true) {
     crysta::SpaceGroup space_group = resolve_group(s);
     const crysta::CellFreedom freedom = structure_freedom(s, space_group);
@@ -411,7 +440,7 @@ crysta::Structure to_crysta_structure(const Structure& s, bool type_mode_family 
                                  // modes shown, an amplitude edit and a save all use the file's basis,
                                  // whatever the moments are now. A refused family stays text.
                                  if (type_mode_family && !s.magnetic->mode_family_refused) {
-                                     (void)crysta::type_kept_symmetry_mode_family(built, false);
+                                     type_magnetic_family(*s.magnetic, built);
                                  }
                                  if (type_mode_family) type_mode_amplitudes(s, built);
                              });
@@ -947,7 +976,11 @@ std::optional<std::string> check_mode_family(Structure& structure) {
     if (structure.magnetic->kept_iso.empty()) return std::nullopt;
     crysta::Structure built = to_crysta_structure(structure, false);
     std::optional<std::string> why = crysta::type_kept_symmetry_mode_family(built);
-    structure.magnetic.modify([&why](MagneticDescription& magnetic) { magnetic.mode_family_refused = why.has_value(); });
+    structure.magnetic.modify([&](MagneticDescription& magnetic) {
+        magnetic.mode_family_refused = why.has_value();
+        magnetic.mode_family_matrix = built.iso_magnetic_mode_matrix.get();
+        magnetic.mode_family_cell = built.iso_mode_cell.get();
+    });
     return why;
 }
 
@@ -2628,6 +2661,22 @@ bool distortion_declaration(const crysta::KeptDeclaration& declaration) {
     return false;
 }
 
+bool keep_zero_mode_count(const crysta::KeptDeclaration& declaration, const crysta::Structure& built) {
+    if (declaration.loop || declaration.names.size() != 1 || declaration.rows.size() != 1 ||
+        declaration.rows.front().size() != 1) {
+        return false;
+    }
+    std::string name = declaration.names.front();
+    std::ranges::transform(name, name.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+    return std::ranges::any_of(distortion_mode_types(), [&](const std::string& type) {
+        if (name != "_iso_" + type + "mode_number" || built.distortion_modes.get().contains(type)) {
+            return false;
+        }
+        const std::string value = crysta::kept_token_value(declaration.rows.front().front()).value;
+        return !value.empty() && value.find_first_not_of('0') == std::string::npos;
+    });
+}
+
 // The typed copy's amplitude rows, as the host keys them: a magnetic family's first (`magnetic.<number>`), then the
 // displacive, occupancy and strain families' (`<type>.<number>`).
 std::vector<std::pair<std::string, const crysta::Parameter*>> amplitude_rows_of(const crysta::Structure& built) {
@@ -2671,7 +2720,10 @@ void adopt_amplitude_rows(Structure& s, const crysta::Structure& built) {
 void adopt_family_text(Structure& s, const crysta::Structure& built) {
     std::vector<crysta::KeptDeclaration> kept;
     for (const crysta::KeptDeclaration& declaration : s.magnetic->kept_iso) {
-        if (!distortion_declaration(declaration)) kept.push_back(declaration);
+        // An explicit zero count has no typed family to write it back.
+        if (!distortion_declaration(declaration) || keep_zero_mode_count(declaration, built)) {
+            kept.push_back(declaration);
+        }
     }
     const std::string text = crysta::distortion_family_text(built);
     if (text.find("_iso_rotationalmode_ID") != std::string::npos) {
@@ -2842,8 +2894,15 @@ void adopt_magnetic_family_text(Structure& s, const crysta::Structure& built) {
             kept.push_back(std::move(declaration));
         }
     }
-    if (kept != s.magnetic->kept_iso) {
-        s.magnetic.modify([&kept](MagneticDescription& magnetic) { magnetic.kept_iso = std::move(kept); });
+    if (kept != s.magnetic->kept_iso || s.magnetic->mode_family_refused ||
+        built.iso_magnetic_mode_matrix.get() != s.magnetic->mode_family_matrix ||
+        built.iso_mode_cell.get() != s.magnetic->mode_family_cell) {
+        s.magnetic.modify([&](MagneticDescription& magnetic) {
+            magnetic.kept_iso = std::move(kept);
+            magnetic.mode_family_matrix = built.iso_magnetic_mode_matrix.get();
+            magnetic.mode_family_cell = built.iso_mode_cell.get();
+            magnetic.mode_family_refused = false;
+        });
     }
 }
 
@@ -6995,6 +7054,10 @@ std::vector<crysta::KeptDeclaration> kept_iso_declarations_of(const std::string&
     return crysta::kept_iso_declarations_of(text);
 }
 
+std::vector<std::string> held_magnetic_mode_ids(const Structure& structure) {
+    return crysta::held_mode_ids(to_crysta_structure(structure));
+}
+
 // ADR-0016: crysta's identity table and representable-id domain, for the
 // loader (identity_bridge.hpp) — one decision for both products.
 const char* identity_category(const std::string& tag) {
@@ -7253,6 +7316,7 @@ void to_crysta_magnetic(const Structure& s, crysta::Structure& built) {
         built.k_selection = magnetic.k_selection;
         built.propagation_vectors = magnetic.propagation_vectors;
         built.irrep_rows = magnetic.irrep_rows;
+        built.iso_mode_cell = magnetic.mode_family_cell;
         built.magnetic_radial_coefficients = magnetic.radial_coefficients;
         if (!magnetic.kept_iso.empty()) {
             built.kept_iso = magnetic.kept_iso;

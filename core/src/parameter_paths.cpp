@@ -1006,9 +1006,17 @@ bool copy_parameter_states(Project& to, Project& from) {
     for (std::size_t i = 0; i < to.structures.size() && i < from.structures.size(); ++i) {
         Structure& structure = *to.structures[i];
         if (structure.mode_amplitudes.empty()) continue;
-        if (structure.magnetic->kept_iso != from.structures[i]->magnetic->kept_iso) {
-            const auto kept = from.structures[i]->magnetic->kept_iso;
-            structure.magnetic.modify([&kept](MagneticDescription& magnetic) { magnetic.kept_iso = kept; });
+        const auto& modes = *from.structures[i]->magnetic;
+        if (structure.magnetic->kept_iso != modes.kept_iso ||
+            structure.magnetic->mode_family_refused != modes.mode_family_refused ||
+            structure.magnetic->mode_family_matrix != modes.mode_family_matrix ||
+            structure.magnetic->mode_family_cell != modes.mode_family_cell) {
+            structure.magnetic.modify([&modes](MagneticDescription& magnetic) {
+                magnetic.kept_iso = modes.kept_iso;
+                magnetic.mode_family_refused = modes.mode_family_refused;
+                magnetic.mode_family_matrix = modes.mode_family_matrix;
+                magnetic.mode_family_cell = modes.mode_family_cell;
+            });
         }
         try {
             (void)follow_mode_amplitudes(structure);
