@@ -57,12 +57,29 @@ the printing allowance. Both phases use primitive settings and the fully
 occupied neutron model uses the same scale convention as FullProf.
 
 The agreement check uses the all-included least-squares `Rp`, `Rwp`, `Rexp`
-and `Chi2` rows, with the printed rounding interval of 0.005 in their displayed
-units. The number of degrees of freedom must match exactly. For example, the
-two summaries report least-squares `Rwp` of 1.69% and 1.81% and `Chi2` of 3.86
-and 4.48, respectively.
+and `Chi2` rows, with an allowance of 0.005 in their displayed units. The number
+of degrees of freedom must match exactly. The summaries report `Rwp` of 1.69%
+and 1.81% and `Chi2` of 3.86 and 4.48 for HT and LT, respectively.
+
+For HT `Chi2`, the original interval was 3.855–3.865 around the restrained
+summary value of 3.86. The fit omits the linear restraints. The converged
+unrestrained FullProf output retains FCJ asymmetry and prints the conventional
+all-included `Chi2` as 3.855 at the same 349 degrees of freedom. The comparison
+now uses 3.850–3.860, centered on that value with the same two-decimal allowance
+derived from the headline in the unrestrained output. This is a comparison
+allowance at summary precision.
+
+To reproduce the unrestrained capture, set `NLI` to zero in a disposable copy
+of the HT control and remove its six linear-restraint records and coefficients.
+Set `NCY` to 3000 and the four relaxation factors to 0.02. Keep the original
+`Eps` of 0.02 and both phases' FCJ apertures. FullProf 8.50 reported convergence
+at cycle 291. The executable SHA-256 is
+`ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6`,
+the input SHA-256 is `f8647688814e09ed11fbc89cf9bf18e469558257e52d6f2d4e19c6275bf4e70c`,
+and the complete `.out` SHA-256 is
+`4dea4cc09cde0a79f682ab13fc347a8aee05d74360f307313ba91e7950bbc058`.
 
 Recreate the fixture from the extracted archive and the saved runs using
 `python tests/fixtures/symmetry_mode_fitting/capture_d1b.py EXTRACTED_CW ALL_FITS`.
 The manifest pins the source-control hashes and the exact captured input and
-output bytes.
+output bytes. The generator uses the retained unrestrained excerpt by default.

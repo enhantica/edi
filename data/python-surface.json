@@ -1100,7 +1100,7 @@
     "special_reflections": {
      "need": {
       "by": "deviation",
-      "ref": "D104",
+      "ref": "D110",
       "verdict": "keep"
      },
      "reason": "C",
@@ -2552,7 +2552,7 @@
     "special_reflections": {
      "need": {
       "by": "deviation",
-      "ref": "D104",
+      "ref": "D110",
       "verdict": "keep"
      },
      "reason": "C",
@@ -3604,7 +3604,7 @@
     "extinction": {
      "need": {
       "by": "deviation",
-      "ref": "D104",
+      "ref": "D110",
       "verdict": "keep"
      },
      "reason": "C",
@@ -4367,7 +4367,7 @@
     "special_reflections": {
      "need": {
       "by": "deviation",
-      "ref": "D104",
+      "ref": "D110",
       "verdict": "keep"
      },
      "reason": "C",
@@ -5812,7 +5812,7 @@
     "special_reflections": {
      "need": {
       "by": "deviation",
-      "ref": "D104",
+      "ref": "D110",
       "verdict": "keep"
      },
      "reason": "C",
