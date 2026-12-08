@@ -1149,6 +1149,11 @@ def oracle_input_bytes(path):
         # The BEER oracle pins the published fixture after the metadata migration.
         return path.read_bytes()
     if relative[:3] == ('docs', 'user', 'cli') and relative[3] in {
+        'pd-neut-tof_ferrite-austenite-beer',
+        'pd-neut-tof_ho2bacuo5-wish',
+    }:
+        return path.read_bytes()
+    if relative[:3] == ('docs', 'user', 'cli') and relative[3] in {
         'pd-neut-cwl_cosio-d20_2k',
         'pd-neut-cwl_cosio-d20_scan-213f',
         'sc-neut-cwl_tb2ti2o7-heidi_simulation',
@@ -1242,7 +1247,6 @@ def assert_nio_catalogue_input(nio, case):
 def registry_order_with_additions(oracle):
     from tests.fixtures.example_catalogue.current_selection import (  # noqa: PLC0415
         D20_LINKED_SCAN,
-        HO_WISH,
         LBCO_WEB,
         NIO_TYPE_IV,
     )
@@ -1254,7 +1258,6 @@ def registry_order_with_additions(oracle):
         (LBCO_WEB, 'pd-neut-cwl_lbco-hrpt_nexus'),
         ('pd-neut-cwl_lbco-hrpt_nexus', 'pd-neut-cwl_lbco-hrpt_h5'),
         ('pd-neut-cwl_cosio-d20_scan-213f', D20_LINKED_SCAN),
-        ('pd-neut-tof_ncaf-wish', HO_WISH),
     ]:
         expected_ids.insert(expected_ids.index(predecessor) + 1, addition)
     return expected_ids
@@ -1291,14 +1294,13 @@ def test_existing_projects_oracle_covers_the_registry_without_filters():
     ids = [p['id'] for p in registry['projects']]
     from tests.fixtures.example_catalogue.current_selection import (  # noqa: PLC0415
         D20_LINKED_SCAN,
-        HO_WISH,
         NIO_TYPE_IV,
         public_case_ids,
     )
 
     expected_app_ids = public_case_ids()
     historic_app_ids = [
-        case for case in expected_app_ids if case not in {NIO_TYPE_IV, D20_LINKED_SCAN, HO_WISH}
+        case for case in expected_app_ids if case not in {NIO_TYPE_IV, D20_LINKED_SCAN}
     ]
     app_only_ids = ['pd-neut-tof_ncaf-wish-5bank_synthetic-100p']
     assert oracle['app_only_ids'] == app_only_ids, (
@@ -1336,6 +1338,13 @@ def test_existing_projects_oracle_covers_the_registry_without_filters():
     for project in oracle['projects']:
         cases = [case for case in display['cases'] if case['path'] == project['path']]
         corpus = [row for row in oracle['corpus'] if row['project'] == project['path']]
+        if project['id'] == 'pd-neut-tof_ho2bacuo5-wish':
+            assert [row['experiment'] for row in corpus] == [
+                'wish_2_9',
+                'wish_3_8',
+                'wish_4_7',
+                'wish_5_6',
+            ], 'The FullProf WISH fixture has a unique oracle for each of its four bank pairs'
         data_group = (
             'extinction' if all(row.get('singleCrystal', False) for row in corpus) else 'data'
         )

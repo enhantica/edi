@@ -162,6 +162,7 @@ def macos_plan_outputs(replay_app_from=''):
 
 CADENCE_PLAN = {
     'mode': ('cadence', 'mode'),
+    'test_cadence': ('cadence', 'test_cadence'),
     'fast_crysta': ('fast-crysta', 'run'),
     **{f'fast_{group}': ('fast-inputs', group) for group in ('core', 'cli', 'app', 'lessons')},
 }
@@ -227,6 +228,7 @@ def expression_value(  # noqa: PLR0913 - each keyword is one workflow context in
         'inputs.core_only': core_only,
         'inputs.replay_app_from': replay_app_from,
         'inputs.qualify_app_cases': False,
+        'inputs.pr_cadence': False,
         'inputs.release': False,
         'inputs.scheduled': False,
         'inputs.weekly': False,
@@ -605,9 +607,15 @@ def ci_route(jobs, event, base_ref='', *, ref=None, bindings=None):
     if 'mode' in declared:
         steps = jobs['changes']['steps']
         cadence = next(step for step in steps if step.get('id') == 'cadence')
-        values['needs.changes.outputs.mode'] = expression_value(
-            cadence['env']['MODE'], event, **context, bindings=bindings
-        )
+        mode = expression_value(cadence['env']['MODE'], event, **context, bindings=bindings)
+        values['needs.changes.outputs.mode'] = mode
+        if 'test_cadence' in declared:
+            test_cadence = (
+                'night'
+                if mode == 'full' and not (bindings or {}).get('inputs.pr_cadence', False)
+                else 'pr'
+            )
+            values['needs.changes.outputs.test_cadence'] = test_cadence
         for group in ('core', 'cli', 'app', 'lessons', 'crysta'):
             values[f'needs.changes.outputs.fast_{group}'] = 'true'
     return {**context, 'bindings': values | (bindings or {})}

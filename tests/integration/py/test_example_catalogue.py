@@ -14,6 +14,7 @@ import yaml
 from tests.fixtures.example_catalogue.current_selection import (
     D20_LINKED_SCAN,
     NIO_TYPE_IV,
+    WISH_MODE_FIT,
     current_cases,
     public_case_ids,
 )
@@ -255,10 +256,9 @@ def test_magnetic_structure_membership_and_filter_counts_have_independent_expect
         'pd-neut-cwl_cosio-d20_scan-213f',
         D20_LINKED_SCAN,
         'sc-neut-cwl_cosio-heidi',
+        WISH_MODE_FIT,
     }
-    assert 'pd-neut-cwl_cosio-d20_2k' in examples, (
-        'The low-temperature magnetic example appears in Examples'
-    )
+    assert known <= examples.keys(), 'Every declared magnetic example appears in Examples'
     for name, row in examples.items():
         expected = {'crystal', 'magnetic'} if name in known else {'crystal'}
         assert set(row['values'].get('structure', [])) == expected, (

@@ -12,7 +12,11 @@ import pytest
 from bs4 import BeautifulSoup
 from defusedxml import ElementTree
 
-from tests.fixtures.example_catalogue.current_selection import D20_LINKED_SCAN, NIO_TYPE_IV
+from tests.fixtures.example_catalogue.current_selection import (
+    D20_LINKED_SCAN,
+    NIO_TYPE_IV,
+    WISH_MODE_FIT,
+)
 from tests.fixtures.tutorial_cases.contract import CASES as ALL_CASES
 from tests.fixtures.tutorial_cases.contract import ROOT, cases_for, read_records
 from tests.fixtures.tutorial_cases.install_cell import INSTALL_CELL, python_syntax
@@ -52,7 +56,7 @@ def test_notebook_source_inventory_covers_its_declared_python_cases():
     folder = ROOT / 'docs/user/tutorials'
     for suffix in ['.py', '.ipynb']:
         actual = {path.stem for path in folder.glob('*' + suffix)}
-        additions = {NIO_TYPE_IV, D20_LINKED_SCAN}
+        additions = {NIO_TYPE_IV, D20_LINKED_SCAN, WISH_MODE_FIT}
         assert {*CASES, *additions} <= actual <= {*ALL_CASES, *additions}, (
             'Gate 3: every case declaring Python has its source and notebook'
         )
