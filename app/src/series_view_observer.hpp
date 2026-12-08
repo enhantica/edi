@@ -70,6 +70,7 @@ class SeriesViewObserver final : public QObject {
     View& viewFor(QQuickItem& item);
     QJsonObject snapshotRow(const CensusView& view) const;
     void sampleInputs(bool before);
+    bool recordSampledInput(CensusView& view, const QString& after, bool invalidated, qint64 generation = -1);
     void observeInputSources(CensusView& view);
     bool recordInputChange(const QQuickItem* item, bool invalidated, qint64 generation = -1);
     void recordReportInvalidation(qint64 index_end, qint64 project_revision);

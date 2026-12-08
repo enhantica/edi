@@ -97,15 +97,8 @@ QObject* boundObject(const QObject& object, const char* property) {
     return value.value<QObject*>();
 }
 
-QQuickItem* tabContainer(QQuickItem* item) {
-    for (auto* parent = item ? item->parentItem() : nullptr; parent; parent = parent->parentItem()) {
-        if (parent->metaObject()->indexOfMethod("itemAt(int)") >= 0) return parent;
-    }
-    return nullptr;
-}
-
 void addTabRoots(QHash<const QQuickItem*, Location>& locations, const QString& page,
-                 const QQmlListReference& buttons, const QQmlListReference& items, QQuickItem* swipe, bool sidebar = false) {
+                 const QQmlListReference& buttons, const QQmlListReference& items, QQuickItem* swipe) {
     if (!buttons.canCount() || !buttons.canAt()) return;
     for (int index = 0; index < buttons.count(); ++index) {
         const QObject* button = buttons.at(index);
@@ -120,8 +113,7 @@ void addTabRoots(QHash<const QQuickItem*, Location>& locations, const QString& p
         if (!item) continue;
         const QString key = button->objectName().section(QLatin1Char('.'), -1).toLower();
         const auto* control = qobject_cast<const QQuickItem*>(button);
-        locations.insert(item, sidebar ? Location{page, QStringLiteral("sidebar"), key, true}
-                                       : Location{page, key, {}, control && control->isVisible()});
+        locations.insert(item, {page, key, {}, control && control->isVisible()});
     }
 }
 
@@ -147,9 +139,6 @@ QHash<const QQuickItem*, Location> tabLocations(QQuickWindow& window,
             addTabRoots(locations, name, QQmlListReference(page, "mainTabs"), QQmlListReference(page, "mainItems"),
                         quickProperty(*page, "defaultMainPages"));
         }
-        if (auto* sidebar = quickProperty(*page, "sideBar"))
-            addTabRoots(locations, name, QQmlListReference(sidebar, "tabs"), QQmlListReference(sidebar, "items"),
-                        tabContainer(quickProperty(*page, "displayedSidebarItem")), true);
     }
     return locations;
 }
@@ -425,6 +414,12 @@ void SeriesViewObserver::writeHierarchy(const QList<QPointer<QQuickItem>>& page_
     const auto walk = [&](const auto& descend, QQuickItem& item, Location location) -> void {
         const auto owner = locations.constFind(&item);
         if (owner != locations.constEnd()) location = owner.value();
+        const QString name = item.objectName();
+        if (!location.page.isEmpty() && name.startsWith(QLatin1String("sideBar.content."))) {
+            location.tab = QStringLiteral("sidebar");
+            location.sidebar_tab = name.section(u'.', -1);
+            location.reachable = true;
+        }
         if (const ViewKind* kind = viewKind(item)) {
             const QString id = viewFor(item).id;
             const QString type = QString::fromLatin1(kind->type);
@@ -526,10 +521,14 @@ void SeriesViewObserver::sampleInputs(bool before) {
     for (CensusView& view : census_) {
         if (!view.item) continue;
         const QString digest = inputs.digest(*view.item, view.type);
-        if (before) view.hidden = snapshotRow(view).value("shown") == false;
-        if (digest.isEmpty() || view.input_hash == digest) continue;
-        view.input_hash = digest;
-        if (!before) ++view.input_generation;
+        if (before) {
+            view.hidden = snapshotRow(view).value("shown") == false;
+            view.input_hash = digest;
+        } else {
+            // Read the final input independently. An observed change here cannot supply an invalidation
+            // that the native model did not report during the interval.
+            recordSampledInput(view, digest, false);
+        }
     }
 }
 
@@ -539,6 +538,18 @@ void SeriesViewObserver::observeInputSources(CensusView& view) {
     auto& connections = viewFor(*item).connections;
     const auto observe = [this, item = QPointer<QQuickItem>(item)](bool invalidated) {
         if (item) recordInputChange(item, invalidated);
+    };
+    const auto observeTable = [this, &connections, observe](QQuickItem& table) {
+        auto* model = displayedModel(table);
+        if (!model) return;
+        const auto changed = [observe, observed = QPointer<QQuickItem>(&table), model] {
+            if (observed && displayedModel(*observed) == model) observe(true);
+        };
+        connections.append(connect(model, &QAbstractItemModel::dataChanged, this, changed));
+        connections.append(connect(model, &QAbstractItemModel::rowsInserted, this, changed));
+        connections.append(connect(model, &QAbstractItemModel::rowsRemoved, this, changed));
+        connections.append(connect(model, &QAbstractItemModel::modelReset, this, changed));
+        connections.append(connect(model, &QAbstractItemModel::layoutChanged, this, changed));
     };
     if (view.type == QLatin1String("PatternChart") || view.type == QLatin1String("MeasCalcChart") ||
         view.type == QLatin1String("SingleCrystalChart")) {
@@ -566,6 +577,14 @@ void SeriesViewObserver::observeInputSources(CensusView& view) {
             connections.append(connect(model, &CorrelationViewModel::valuesChanged, this, [observe] { observe(false); }));
             connections.append(connect(model, &CorrelationViewModel::labelsChanged, this, [observe] { observe(false); }));
         }
+    } else if (view.type == QLatin1String("DataTable")) {
+        observeTable(*item);
+    } else if (view.type == QLatin1String("ParametersGroup") || view.type == QLatin1String("ExperimentsGroup") ||
+               view.type == QLatin1String("MeasuredRangeGroup")) {
+        for (auto* child : item->findChildren<QQuickItem*>()) {
+            const auto* kind = viewKind(*child);
+            if (kind && QLatin1String(kind->type) == QLatin1String("DataTable")) observeTable(*child);
+        }
     }
 }
 
@@ -576,15 +595,18 @@ bool SeriesViewObserver::recordInputChange(const QQuickItem* item, bool invalida
     });
     if (view == census_.end() || !view->item || view->input_hash.isEmpty()) return false;
     SeriesInputs inputs(project_, index_digest_);
-    const QString after = inputs.digest(*view->item, view->type);
-    if (after.isEmpty() || after == view->input_hash) return false;
-    const QString before = std::exchange(view->input_hash, after);
-    view->input_generation = generation >= 0 ? generation : view->input_generation + 1;
-    EDI_UI_TRACE("input-change", {{"view", view->id}, {"generation", view->input_generation},
+    return recordSampledInput(*view, inputs.digest(*view->item, view->type), invalidated, generation);
+}
+
+bool SeriesViewObserver::recordSampledInput(CensusView& view, const QString& after, bool invalidated, qint64 generation) {
+    if (after.isEmpty() || after == view.input_hash) return false;
+    const QString before = std::exchange(view.input_hash, after);
+    view.input_generation = generation >= 0 ? generation : view.input_generation + 1;
+    EDI_UI_TRACE("input-change", {{"view", view.id}, {"generation", view.input_generation},
                                   {"before_hash", before}, {"after_hash", after}});
-    if (invalidated && view->hidden) {
-        view->newest_invalidated_input = view->input_generation;
-        EDI_UI_TRACE("invalidate", {{"view", view->id}, {"generation", view->input_generation}, {"after_hash", after}});
+    if (invalidated && view.hidden) {
+        view.newest_invalidated_input = view.input_generation;
+        EDI_UI_TRACE("invalidate", {{"view", view.id}, {"generation", view.input_generation}, {"after_hash", after}});
     }
     return true;
 }
@@ -615,16 +637,15 @@ void SeriesViewObserver::finishHiddenInterval() {
 }
 
 void SeriesViewObserver::recordEvolutionInvalidation(qint64 index_end) {
-    if (phase_ != Phase::Hidden || results_generation_ == 0 || last_changed_index_end_ != index_end ||
+    if (phase_ != Phase::Hidden || !project_ || results_generation_ == 0 || last_changed_index_end_ != index_end ||
         evolution_.wanted_generation == results_generation_) return;
     for (const CensusView& view : census_) {
-        if (view.id != QLatin1String("evolution") || snapshotRow(view).value("shown") != false) continue;
-        evolution_.wanted_generation = results_generation_;
-        evolution_.wanted_index_end = index_end;
-        recordInputChange(view.item, false, results_generation_);
-        EDI_UI_TRACE("invalidate", {{"view", view.id}, {"generation", results_generation_},
-                                    {"after_hash", QString::fromLatin1(index_digest_.toHex())}});
-        break;
+        if (!view.item || view.type != QLatin1String("EvolutionChart") ||
+            boundObject(*view.item, "evolution") != project_->evolution()) continue;
+        if (recordInputChange(view.item, true, results_generation_) && view.id == QLatin1String("evolution") && view.hidden) {
+            evolution_.wanted_generation = results_generation_;
+            evolution_.wanted_index_end = index_end;
+        }
     }
 }
 
