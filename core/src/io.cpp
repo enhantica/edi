@@ -3301,39 +3301,67 @@ static void refuse_ikeda_carpenter_rate_times(const BraggPdExperiment& experimen
     const auto& peak = experiment.peak;
     const auto& instrument = experiment.instrument;
     // Each special reflection is calculated with its own additions to the bank's terms.
-    std::vector<detail::TofSpecialTerms> specials;
-    for (const auto& row : experiment.special_reflections) {
-        specials.push_back({row->broad_gauss_sigma_0.value, row->broad_lorentz_gamma_0.value,
-                            row->calib_d_to_tof_offset.value, "[" + row->id.value() + "]"});
-    }
+    // `phase` keeps only one structure's rows; empty keeps every row.
+    const auto specials_of = [&experiment](const std::string& phase) {
+        std::vector<detail::TofSpecialTerms> specials;
+        for (const auto& row : experiment.special_reflections) {
+            if (!phase.empty() && row->structure_id.value() != phase) continue;
+            specials.push_back({row->broad_gauss_sigma_0.value, row->broad_lorentz_gamma_0.value,
+                                row->calib_d_to_tof_offset.value, "[" + row->id.value() + "]"});
+        }
+        return specials;
+    };
     if (peak.type.value_or("") != kPeakTofIkedaCarpenter) {
         if (const std::string calibration = detail::tof_calibration_load_message(
                 instrument.calib_d_to_tof_offset.value, instrument.calib_d_to_tof_linear.value,
-                instrument.calib_d_to_tof_quadratic.value, grid_known, tof_min, tof_max, specials);
+                instrument.calib_d_to_tof_quadratic.value, grid_known, tof_min, tof_max,
+                specials_of({}));
             !calibration.empty())
             throw IoError(where + ": experiment '" + experiment.name + "': " + calibration);
         return;
     }
-    // crysta's 14 profile slots, kappa in the fourth (0 when unset, as crysta reads it).
-    const double kappa = peak.storage_kappa.has_value() ? peak.storage_kappa->value : 0.0;
-    const std::array<double, 14> slots{peak.rise_alpha_0.value,          peak.rise_alpha_1.value,
-                                       peak.decay_beta_0.value,          kappa,
-                                       peak.broad_gauss_sigma_0.value,   peak.broad_gauss_sigma_1.value,
-                                       peak.broad_gauss_sigma_2.value,   peak.broad_gauss_size.value,
-                                       peak.broad_gauss_strain.value,    peak.broad_lorentz_gamma_0.value,
-                                       peak.broad_lorentz_gamma_1.value, peak.broad_lorentz_gamma_2.value,
-                                       peak.broad_lorentz_size.value,    peak.broad_lorentz_strain.value};
-    if (const std::string domain = detail::ikeda_carpenter_load_message(
+    // crysta's 14 profile slots, kappa in the fourth (0 when unset, as crysta reads it). A phase
+    // with its own fixed coefficients (a later FullProf phase) is calculated with them, so it is
+    // checked with them too.
+    const auto check = [&](const detail::FixedPeakProfile& fixed, const std::string& phase) {
+        const auto value = [&fixed](const Parameter& parameter) {
+            if (parameter.spec != nullptr)
+                if (const auto found = fixed.find(parameter.spec->name); found != fixed.end())
+                    return found->second;
+            return parameter.value.get();
+        };
+        double kappa = peak.storage_kappa.has_value() ? value(*peak.storage_kappa) : 0.0;
+        if (!peak.storage_kappa.has_value())
+            if (const auto found = fixed.find("storage_kappa"); found != fixed.end())
+                kappa = found->second;
+        const std::array<double, 14> slots{
+            value(peak.rise_alpha_0),          value(peak.rise_alpha_1),
+            value(peak.decay_beta_0),          kappa,
+            value(peak.broad_gauss_sigma_0),   value(peak.broad_gauss_sigma_1),
+            value(peak.broad_gauss_sigma_2),   value(peak.broad_gauss_size),
+            value(peak.broad_gauss_strain),    value(peak.broad_lorentz_gamma_0),
+            value(peak.broad_lorentz_gamma_1), value(peak.broad_lorentz_gamma_2),
+            value(peak.broad_lorentz_size),    value(peak.broad_lorentz_strain)};
+        return detail::ikeda_carpenter_load_message(
             slots, instrument.setup_twotheta_bank.value, instrument.calib_d_to_tof_offset.value,
-            instrument.calib_d_to_tof_linear.value, instrument.calib_d_to_tof_quadratic.value, grid_known,
-            tof_min, tof_max, specials);
-        !domain.empty())
+            instrument.calib_d_to_tof_linear.value, instrument.calib_d_to_tof_quadratic.value,
+            grid_known, tof_min, tof_max, specials_of(phase));
+    };
+    if (const std::string domain = check({}, {}); !domain.empty())
         throw IoError(where + ": experiment '" + experiment.name + "': " + domain);
+    for (const auto& link : experiment.linked_structures) {
+        if (!link->enabled.get() || link->fixed_peak_profile.get().empty()) continue;
+        const auto fixed = detail::parse_fixed_peak_profile(link->fixed_peak_profile.get());
+        if (const std::string domain = check(fixed, link->structure_id.value()); !domain.empty())
+            throw IoError(where + ": experiment '" + experiment.name + "': phase '" +
+                          link->structure_id.value() + "': " + domain);
+    }
 }
 
-// Every serialized experiment is admitted here, before anything hydrates it: text, a file on its own, a project's
-// files and the Python factories all parse through this one boundary, so an experiment naming more than one source
-// for its data is refused whichever way it arrives (crysta's linked-data ADR).
+// Every serialized experiment is admitted here, before anything hydrates it: text, a file on its
+// own, a project's files and the Python factories all parse through this one boundary, so an
+// experiment naming more than one source for its data is refused whichever way it arrives
+// (crysta's linked-data ADR).
 BraggPdExperiment experiment_from_block(const Block& block, const std::string& where, bool embedded_only = false) {
     BraggPdExperiment experiment = parse_experiment_block(block, where, embedded_only);
     if (const std::string ambiguous = ambiguous_data_source(experiment); !ambiguous.empty())
