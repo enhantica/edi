@@ -78,13 +78,17 @@ Row {
             widest = Math.max(widest, lineMetrics.advanceWidth(blocks.text(i, blocksTextRole)));
         return Math.ceil(widest);
     }
-    // The widest entry's text, which a list of plain block lines (a dataset's name and file) widens to.
-    readonly property real widestText: {
-        if (chipFor !== null || lineFor || blocks === null || selector.count < 0)
+    // The widest entry's whole line as the list draws it: number, icon, Fit, name and its chip or file, and their dots.
+    // The open list widens to it (the owner, 2026-12-07).
+    readonly property real widestLine: {
+        if (lineFor || blocks === null || selector.count < 0)
             return 0;
+        const gap = EaStyle.Sizes.fontPixelSize * 0.5;
         let widest = 0;
-        for (let i = 0; i < selector.count; ++i)
-            widest = Math.max(widest, lineMetrics.advanceWidth(blocks.text(i, blocksTextRole)));
+        for (let i = 0; i < selector.count; ++i) {
+            const line = selector.segments(i, blocks.text(i, blocksTextRole), "", outcomeRole !== "" ? blocks.text(i, outcomeRole) : "", false, Number.MAX_VALUE, true);
+            widest = Math.max(widest, line.reduce((sum, piece) => sum + gap + (piece.fixed !== undefined ? piece.fixed : piece.icon !== undefined ? EaStyle.Sizes.mediumIconPixelSize * 1.25 : lineMetrics.advanceWidth(piece.text ?? "")), 0));
+        }
         return Math.ceil(widest);
     }
     readonly property real chipColumn: {
@@ -245,7 +249,7 @@ Row {
         textRole: blocksTextRole
         currentIndex: blockIndex
         // A drawn line's list as wide as its widest entry and its icons, within the window.
-        popup.width: row.chipFor !== null ? Math.min(Math.max(selector.width, row.nameColumn + row.chipColumn + EaStyle.Sizes.fontPixelSize * 9), selector.Window.width - popup.leftMargin - popup.rightMargin) : Math.min(Math.max(selector.width, row.lineFor ? selector.optionWidth + row.lineExtraWidth : row.widestText + EaStyle.Sizes.fontPixelSize * 9), selector.Window.width - popup.leftMargin - popup.rightMargin)
+        popup.width: Math.min(Math.max(selector.width, row.lineFor ? selector.optionWidth + row.lineExtraWidth : row.widestLine + EaStyle.Sizes.fontPixelSize * 2.5), selector.Window.width - popup.leftMargin - popup.rightMargin)
         // The box follows the shared index again whenever its rows come and go: emptied for a moment (the one
         // experiment replaced by Load data, every structure put back by an Undo) it drops to no entry, and the
         // shared index, unchanged, would never set it back.
