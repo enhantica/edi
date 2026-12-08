@@ -12,6 +12,7 @@ from pathlib import Path
 from types import ModuleType
 
 ROOT = Path.cwd()
+BUILD = Path('build/ci')
 ARCHIVES = ROOT / 'build/edi-native-artifact'
 TEST_BINARIES = {
     'unit': 'build/ci/core/edi_tests',
@@ -64,14 +65,23 @@ def age_inputs() -> None:
 
 
 def restore_ninja_times() -> None:
-    # The consumer restore marks every output fresh. Ninja needs their original
-    # times to match its dependency log. PAX timestamps can round up a few ns.
+    # Keep outputs no newer than the dependency records in the verified dev build.
+    deps = subprocess.check_output(
+        ['ninja', '-C', str(BUILD), '-t', 'deps'], text=True, timeout=30
+    )
+    deps_times = dict(
+        re.findall(r'^(.+): #deps \d+, deps mtime (\d+) \(\w+\)$', deps, re.MULTILINE)
+    )
     with tarfile.open(ARCHIVES / 'edi-native.tar') as archive:
         for member in archive:
             if member.isfile():
                 timestamp = Decimal(member.pax_headers.get('mtime', str(member.mtime)))
-                ns = int(timestamp * 1_000_000) * 1_000
-                os.utime(ROOT / member.name, ns=(ns, ns))
+                ns = int(timestamp * 1_000_000_000)
+                path = Path(member.name)
+                recorded = deps_times.get(path.relative_to(BUILD).as_posix())
+                if recorded is not None:
+                    ns = min(ns, int(recorded))
+                os.utime(path, ns=(ns, ns))
 
 
 def restore() -> None:
@@ -94,7 +104,7 @@ def restore() -> None:
     native_code().restore(ARCHIVES)
     if native():
         restore_ninja_times()
-        (ROOT / 'build/ci/.edi-native.json').unlink()
+        (BUILD / '.edi-native.json').unlink()
     git('switch', '--detach', head)
 
 

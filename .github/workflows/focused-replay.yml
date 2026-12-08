@@ -131,9 +131,6 @@ jobs:
         env:
           EDI_CORE_WITHOUT_CRYSTA_SOURCE: '1'
         run: |
-          if [ -f build/ci/build.ninja ]; then
-            sed -i '/cmake --build "\$EDI_BUILD_DIR"/s/$/ -- -d explain/' "$RUNNER_TEMP/core-build.sh"
-          fi
           time pixi run --skip-deps bash "$RUNNER_TEMP/core-build.sh"
           if [ -n "${CCACHE_DIR:-}" ]; then pixi run --skip-deps ccache --show-stats; fi
           pixi run --skip-deps python "$RUNNER_TEMP/focused_replay.py" prove

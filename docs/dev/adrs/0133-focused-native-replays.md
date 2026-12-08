@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-08
-- **Implementation:** 🟡 Workflow in place. Hosted timing is pending.
+- **Implementation:** 🟡 Workflow in place. Dev rollout is pending.
 - **Priority:** High
 
 ## Decision
@@ -10,8 +10,9 @@
 The Linux producer in [ADR-0121](0121-ci-builds-once-then-balanced-shards.md) already packs the Ninja build and both
 doctest runners. A focused replay takes these outputs and the qualified Crysta SDK from a specified dev Tests run.
 It verifies the producer and restores the native artifact against the producer commit before switching to the requested
-descendant. Native replays keep the original Ninja timestamps so changed sources, their dependents and the embedded
-commit are rebuilt. The native producer saves ccache after the build. Dispatching on dev makes that cache available even
+descendant. Native replays restore Ninja's output times from the build and its dependency records so changed sources,
+their dependents and the embedded commit are rebuilt. The native producer saves ccache after the build.
+Dispatching on dev makes that cache available even
 when the requested head is on a fix branch. The cache key includes the platform, Pixi lock, SDK pin and workflow branch.
 
 For Python test and fixture edits, the replay switches to the requested head with the producer binaries and skips the
