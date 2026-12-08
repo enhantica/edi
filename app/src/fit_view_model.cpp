@@ -686,6 +686,12 @@ void FitViewModel::start() {
         });
         return;
     }
+    if (!native_completion_) {
+        if (const QString why = owner_.scanFitNeedsDownload(); !why.isEmpty()) {
+            emit refused(why);
+            return;
+        }
+    }
     const auto attempt = native_completion_ ? native_attempt_ : beginAttempt();
     try { startImpl(attempt); }
     catch (...) {

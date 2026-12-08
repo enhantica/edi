@@ -2780,21 +2780,17 @@ QString ProjectViewModel::collectionTargetsChanged(const std::vector<CollectionT
     return {};
 }
 
-void ProjectViewModel::fetchCollectionData(std::function<void(const QString&)> done) {
+QString ProjectViewModel::scanFitNeedsDownload() const {
 #if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
-    // The single-thread browser build fits on the page's own thread, which cannot wait for a block mid-fit: a scan of
-    // a series still read in blocks is refused until the series is downloaded whole. A single fit reads the template,
-    // which the project already holds.
-    if (done) {
-        done = [self = QPointer<ProjectViewModel>(this), done = std::move(done)](const QString& error) {
-            if (!self || self->retired_) return;
-            if (!error.isEmpty()) return done(error);
-            if (!self->served_series_.empty() && edi::is_scan_fitting_mode(edi::fit_kind(*self->project_)))
-                return done(tr("Download the series first: this browser cannot fetch its patterns during a fit"));
-            done({});
-        };
-    }
+    // The single-thread browser build fits on the page's own thread, which cannot wait for a block mid-fit: a scan of a
+    // series still read in blocks waits for its Download. A single fit reads the template the project holds.
+    if (!served_series_.empty() && edi::is_scan_fitting_mode(edi::fit_kind(*project_)))
+        return tr("Download the series first: this browser cannot fetch its patterns during a fit");
 #endif
+    return {};
+}
+
+void ProjectViewModel::fetchCollectionData(std::function<void(const QString&)> done) {
     // The request's targets are the experiments waiting for collection data now; they stay its targets. A linked
     // scan's files follow (ADR-0130).
     const QPointer<ProjectViewModel> self(this);
