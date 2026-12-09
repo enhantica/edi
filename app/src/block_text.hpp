@@ -43,8 +43,16 @@ class BlockText : public QObject {
     // without calculating, so finding them never runs a calculation (what only a calculation writes joins once the
     // text is made). Empty when the save refuses.
     QString discoveryText() const;
-    // An edit of inputText with the text's output categories after it: what an apply writes.
+    // An edit of inputText with the text's output categories after it: what an apply writes. In a file of several
+    // datasets each block keeps its own outputs and fixed categories.
     Q_INVOKABLE QString withOutputs(const QString& edited) const;
+    // A dataset saved with others in one file (ADR-0129): its block's name. The Text tab still shows and applies the
+    // whole file; finding and editing the generated categories reads and writes this block only.
+    void setBlock(File block) { block_ = std::move(block); }
+    // The block's own part of the text (the whole text for a file of one block).
+    std::string blockText() const;
+    // The whole text with the block's part replaced by `section`.
+    std::string withBlockText(const std::string& section) const;
     // The project changed. Nobody shows the text: the next read computes it. A Text tab shows it:
     // recompute now and signal only the value that changed, so an edit in another block leaves
     // this one's readers alone.
@@ -63,6 +71,7 @@ class BlockText : public QObject {
     File file_;
     Fixed fixed_;
     Source discovery_;
+    File block_;
     mutable std::optional<QString> observed_file_;
     mutable std::optional<QString> observed_input_;
     quint64 notification_publication_ = 0;

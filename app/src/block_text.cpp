@@ -7,6 +7,7 @@
 #include <exception>
 
 #include "edi/display.hpp"
+#include "edi/io.hpp"
 
 namespace edi_app {
 
@@ -36,13 +37,36 @@ QString BlockText::inputText() const {
 
 QString BlockText::withOutputs(const QString& edited) const {
     compute();
-    return QString::fromStdString(edi::with_output_categories(edited.toStdString(), text_.toStdString(),
-                                                              fixed_ ? fixed_() : std::vector<std::string>{}));
+    const std::vector<std::string> fixed = fixed_ ? fixed_() : std::vector<std::string>{};
+    const std::string text = edited.toStdString();
+    const std::string held = text_.toStdString();
+    const std::vector<std::string> blocks = edi::data_block_names(text);
+    if (blocks.size() < 2) return QString::fromStdString(edi::with_output_categories(text, held, fixed));
+    // Each block's outputs go back into that block, never into a sibling that states the same categories.
+    std::string joined = text;
+    for (const std::string& block : blocks) {
+        const std::string section = edi::block_section(joined, block);
+        joined = edi::with_block_section(joined, block,
+                                         edi::with_output_categories(section, edi::block_section(held, block), fixed));
+    }
+    return QString::fromStdString(joined);
+}
+
+std::string BlockText::blockText() const {
+    const std::string text = this->text().toStdString();
+    if (!block_ || edi::data_block_names(text).size() < 2) return text;
+    return edi::block_section(text, block_());
+}
+
+std::string BlockText::withBlockText(const std::string& section) const {
+    const std::string text = this->text().toStdString();
+    if (!block_ || edi::data_block_names(text).size() < 2) return section;
+    return edi::with_block_section(text, block_(), section);
 }
 
 QString BlockText::discoveryText() const {
     if ((valid_ && error_.isEmpty()) || !discovery_) {
-        return text();
+        return QString::fromStdString(blockText());
     }
     try {
         return QString::fromStdString(discovery_());

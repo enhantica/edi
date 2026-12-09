@@ -4458,7 +4458,8 @@ std::string experiment_file(const Project& project, const std::string& block) {
     return fs::path(entity_path("", "experiment", block)).generic_string();
 }
 
-std::string block_section(const std::string& text, const std::string& block) {
+// Where the block `block` starts and ends in `text` (from its data_ line to the next); npos when it holds none.
+static std::pair<std::size_t, std::size_t> block_span(const std::string& text, const std::string& block) {
     const auto lower = [](std::string value) {
         std::ranges::transform(value, value.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         return value;
@@ -4482,7 +4483,38 @@ std::string block_section(const std::string& text, const std::string& block) {
         }
         at = next + 1;
     }
+    return {start, end};
+}
+
+std::string block_section(const std::string& text, const std::string& block) {
+    const auto [start, end] = block_span(text, block);
     return start == std::string::npos ? text : text.substr(start, end - start);
+}
+
+std::string with_block_section(const std::string& text, const std::string& block, const std::string& section) {
+    const auto [start, end] = block_span(text, block);
+    if (start == std::string::npos) return section;
+    std::string joined = text.substr(0, start) + section;
+    // The next block's data_ line stays on a line of its own.
+    if (end < text.size() && !joined.empty() && joined.back() != '\n') joined += '\n';
+    return joined + text.substr(end);
+}
+
+std::vector<std::string> data_block_names(const std::string& text) {
+    std::vector<std::string> names;
+    for (std::size_t at = 0; at < text.size();) {
+        std::size_t next = text.find('\n', at);
+        if (next == std::string::npos) next = text.size();
+        const std::size_t first = text.find_first_not_of(" \t", at);
+        if (first < next && next - first > 5 &&
+            std::equal(text.begin() + static_cast<std::ptrdiff_t>(first), text.begin() + static_cast<std::ptrdiff_t>(first) + 5,
+                       "data_", [](char a, char b) { return std::tolower(static_cast<unsigned char>(a)) == b; })) {
+            const std::size_t last = text.find_last_not_of(" \t\r", next - 1);
+            names.push_back(text.substr(first + 5, last + 1 - first - 5));
+        }
+        at = next + 1;
+    }
+    return names;
 }
 
 void settle_experiment_datasets(Project& project) {

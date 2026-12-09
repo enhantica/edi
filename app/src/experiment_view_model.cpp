@@ -183,6 +183,8 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
                           [&project, &experiment] { return edi::experiment_file(project, experiment.name); },
                           [&experiment] { return edi::fixed_categories(experiment); },
                           [saved, &project, &experiment] { return edi::block_section(saved.discovered(edi::experiment_file(project, experiment.name)), experiment.name); })) {
+    // A dataset saved with others in one file finds and edits its generated categories in its own block.
+    text_->setBlock([&experiment] { return std::string(experiment.name.value()); });
     capturePattern();  // the measured data shows before the first calculation is published
     // The options follow the experiment's type, which is read-only, so they are set once.
     const edi::BeamModeEnum mode = experiment_.effective_beam_mode();
