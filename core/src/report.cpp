@@ -964,11 +964,9 @@ std::string summary_line(const FitResultBase& outcome, const std::string& varian
 
 std::string sample_broadening_summary(const Project& project) {
     std::ostringstream out;
-    const auto number = [&](double value, const std::optional<double>& su) {
+    const auto number = [&](const std::string& item, double value, const std::optional<double>& su) {
         if (su && std::isfinite(*su) && *su > 0. && std::isfinite(value)) return value_su_text(value, *su, project.su_rule);
-        std::ostringstream text;
-        text << std::setprecision(6) << value;
-        return text.str();
+        return display_text("microstructure_shape." + item, value);
     };
     for (const auto& experiment : project.experiments) {
         for (const auto& row : experiment->sample_broadening) {
@@ -985,7 +983,7 @@ std::string sample_broadening_summary(const Project& project) {
             const auto values = crystallite_values(project, *experiment, row->structure_id.value());
             std::map<std::string, std::string> lvol, larea;
             for (const auto& value : values) {
-                const std::string text = number(value.value, value.uncertainty);
+                const std::string text = number(value.item, value.value, value.uncertainty);
                 if (value.item.starts_with("crystallite_lvol_")) lvol[value.item.substr(17)] = text;
                 else if (value.item.starts_with("crystallite_larea_")) larea[value.item.substr(18)] = text;
             }

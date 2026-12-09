@@ -853,8 +853,6 @@ peak_profile.function=tof_jorgensen_von_dreele	Jorgensen-Von Dreele
 peak_profile.function=tof_pseudo_voigt	Pseudo-Voigt		
 peak_profile.mixing_eta_0	Eta0		
 peak_profile.mixing_eta_1	Eta1		
-peak_profile.section.instrument	Instrument profile		
-peak_profile.section.microstructure	Microstructure		
 performance.preferences	Preferences		cog
 preferences	Preferences		
 preferences.ai.sources.add	Add skill source		plus-circle

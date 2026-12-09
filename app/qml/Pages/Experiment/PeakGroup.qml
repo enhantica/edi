@@ -68,7 +68,7 @@ Column {
     SectionTitle {
         objectName: "peak_profile.section.instrument"
         height: implicitHeight - Math.max(0, Math.round(fieldTitleMetrics.ascent + fieldTitleMetrics.tightBoundingRect("U").y))
-        text: qsTr("Instrument profile")
+        text: Session.categoryTitle("instrument_profile")
     }
     // The width (CW U V W X Y, or TOF σ), the TOF Lorentzian γ, the back-to-back exponentials α β, then the
     // asymmetry; each row's fields follow it (ParameterGrid), an empty one hidden.
@@ -87,7 +87,7 @@ Column {
     SectionTitle {
         objectName: "peak_profile.section.microstructure"
         visible: group.powder
-        text: qsTr("Microstructure")
+        text: Session.categoryTitle("microstructure")
     }
     MicrostructureTable {
         id: microstructure
