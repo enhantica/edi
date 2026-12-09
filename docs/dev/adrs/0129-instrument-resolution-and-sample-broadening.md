@@ -59,6 +59,20 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    table and no law fields. An old project's TCH X and Y move to each phase's Isotropic terms when it loads, and
    its instrument X, Y and Z are then 0. Both groups lay out as the other sidebar groups do (ADR-0017): the same
    selector rows, field grid, captions and states, and no extra notes.
+   The Experiments table's **Instrument file** cell and its menu follow one state table for every row, as the Data
+   file cell shows Load data… until it holds a file and then the file's name. The menu always has the same two
+   sections in the same order; an item that cannot act is disabled, never hidden, so the menu keeps its shape.
+
+   | Row's instrument | Cell | Instrument file · From file… | Export instrument · Export instrument as… |
+   | --- | --- | --- | --- |
+   | none yet: a new experiment without observations or an instrument file | Load instrument… ▾ | enabled | enabled |
+   | loaded from a file, locked or unlocked | the file's name ▾ | disabled | enabled |
+   | fitted or edited in the project, no file | Export instrument… ▾ | disabled | enabled |
+   | no instrument resolution (single crystal) | empty, no menu | none | none |
+   | a scan's rows | no Instrument file column | none | none |
+
+   "From file…" is enabled exactly when the core allows a first instrument file (`can_load_instrument_file`); its tool
+   tip says why when it is not. "Export instrument as…" is enabled whenever the row holds an instrument resolution.
 7. **Instrument sources.** Use "Load instrument…" to set up a new experiment before loading its observations.
    The supported sources are other programs' files and a CIF with an instrument block, of which edi takes only the instrument part
    (its beam mode and probe must match; the peak type, laws, `role: instrument` items, table and calibration law),
