@@ -30,6 +30,7 @@ Column {
 
         // Its columns by kind (the shared column model, DataTable.columnKinds; ADR-0103 decision 4).
         columnKinds: ["index", "name", "name", "control", "control"]
+        pitchedButtons: true
         columnTexts: ["",
             {
                 "role": "id",
@@ -94,12 +95,12 @@ Column {
                 value: row.model.expression
                 onCommitted: text => group.constraints.setText(row.index, "expression", text)
             }
-            EaComponents.ListViewButton {
+            EnableToggle {
                 // No box in a table row, only the icon or text (the owner, 2026-12-08).
                 background: Item {}
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `constraint.enabled.${row.index}`
-                fontIcon: row.model.enabled ? "ed:enable-an-item" : "ed:disable-an-item"
+                on: row.model.enabled
                 ToolTip.text: row.model.enabled ? qsTr("Disable this constraint") : qsTr("Enable this constraint")
                 onClicked: group.constraints.setEnabled(row.index, !row.model.enabled)
             }

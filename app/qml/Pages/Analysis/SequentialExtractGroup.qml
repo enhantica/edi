@@ -29,6 +29,7 @@ Column {
 
         // Its columns by kind (the shared column model, DataTable.columnKinds; ADR-0103 decision 4).
         columnKinds: ["index", "name", "name", "name", "control", "control"]
+        pitchedButtons: true
         columnTexts: ["",
             {
                 "role": "id",
@@ -110,12 +111,12 @@ Column {
                 value: row.model.pattern
                 onCommitted: text => group.rules.setText(row.index, "pattern", text)
             }
-            EaComponents.ListViewButton {
+            EnableToggle {
                 // No box in a table row, only the icon or text (the owner, 2026-12-08).
                 background: Item {}
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `sequentialExtract.required.${row.index}`
-                fontIcon: row.model.required ? "ed:enable-an-item" : "ed:disable-an-item"
+                on: row.model.required
                 ToolTip.text: row.model.required ? qsTr("Required: a dataset whose file has no match for this pattern fails") : qsTr("Not required: a dataset whose file has no match leaves this column empty")
                 onClicked: group.rules.setRequired(row.index, !row.model.required)
             }

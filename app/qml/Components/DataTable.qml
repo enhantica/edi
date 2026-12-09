@@ -333,7 +333,9 @@ EaComponents.ListView {
     // table (the owner, 2026-11-23; the layout check's limit).
     readonly property real contentGap: AppSizes.tableCellMargin * 2 + EaStyle.Sizes.tableColumnSpacing
     readonly property real columnSpacing: EaStyle.Sizes.tableColumnSpacing
-    property var columns: kindModel ? columnKinds.map((kind, index) => typeof kind === "number" ? kind : kind === "index" ? numberColumnWidth : kind === "control" ? controlColumnWidth + (index < columnKinds.length - 1 ? AppSizes.tableCellMargin : 0) : kind === "mark" ? AppSizes.tableControlWidth : -1) : []
+    property var columns: kindModel ? columnKinds.map((kind, index) => typeof kind === "number" ? kind : kind === "index" ? numberColumnWidth : kind === "control" ? (pitchedButtons ? AppSizes.iconButtonPitch - columnSpacing : controlColumnWidth + (index < columnKinds.length - 1 ? AppSizes.tableCellMargin : 0)) : kind === "mark" ? AppSizes.tableControlWidth : -1) : []
+    // A row ending in icon buttons alone: they stand the app bar's pitch apart (AppSizes.iconButtonPitch).
+    property bool pitchedButtons: false
     // A row button's box, as wide as a button in a data cell, and the cell margins that part it from its neighbours; the
     // last one ends at its column's edge (T1, T3). A mark's column is its icon's and the margins.
     readonly property real controlColumnWidth: EaStyle.Sizes.tableRowHeight - 4 + AppSizes.tableCellMargin

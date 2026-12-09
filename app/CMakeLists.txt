@@ -231,6 +231,7 @@ qt_add_qml_module(edi_app_module
         qml/Components/TypeTagsCell.qml
         qml/Components/ChipMenuCell.qml
         qml/Components/LoadCellButton.qml
+        qml/Components/EnableToggle.qml
         qml/Components/RowButtonCell.qml
         qml/Components/TagRowsWidth.qml
         qml/Components/DataLoadOptionsDialog.qml

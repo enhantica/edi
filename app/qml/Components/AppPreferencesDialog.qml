@@ -736,13 +736,13 @@ AppDialog {
                             }
                         }
                     }
-                    EaComponents.ListViewButton {
+                    EnableToggle {
                         // No box in a table row, only the icon or text (the owner, 2026-12-08).
                         background: Item {}
                         objectName: "preferences.online.source.enabled." + onlineRow.model.id
                         // Square, as in a one-line row, centred in the taller row.
                         height: EaStyle.Sizes.tableRowHeight
-                        fontIcon: onlineRow.model.enabled ? "ed:enable-an-item" : "ed:disable-an-item"
+                        on: onlineRow.model.enabled
                         ToolTip.text: onlineRow.model.enabled ? qsTr("Leave this source out of the From web… popup") : qsTr("Offer this source in the From web… popup")
                         onClicked: Session.onlineSources.setEnabled(onlineRow.model.id, !onlineRow.model.enabled)
                     }
@@ -970,12 +970,12 @@ AppDialog {
                             elide: Text.ElideRight
                             ToolTip.text: text + (sourceRow.status.length ? "\n" + sourceRow.status : "")
                         }
-                        EaComponents.ListViewButton {
+                        EnableToggle {
                             id: sourceEnabled
                             // No box in a table row, only the icon or text (the owner, 2026-12-08).
                             background: Item {}
                             objectName: "preferences.ai.source.enabled." + sourceRow.sourceId
-                            fontIcon: sourceRow.model.enabled ? "ed:enable-an-item" : "ed:disable-an-item"
+                            on: sourceRow.model.enabled
                             enabled: ApplicationInfo.assistantAvailable && sourceRow.original && !sourceRow.original.canCancel
                             ToolTip.text: sourceRow.model.enabled ? qsTr("Disable this skill source") : qsTr("Enable this skill source")
                             Accessible.name: ToolTip.text

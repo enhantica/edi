@@ -240,6 +240,9 @@ QtObject {
     // A table's trailing row button: its glyph with a cell margin on both sides (T1, T3).
     readonly property real tableControlWidth: Math.round(unit + 2 * tableCellMargin)
     readonly property real iconColumnWidth: EaStyle.Sizes.tableRowHeight        // a table's action-button column
+    // Icon buttons side by side, centre to centre, as the app bar's (one tool button each, no gap): a row's trailing
+    // buttons keep the same pitch (the owner, 2026-12-09).
+    readonly property real iconButtonPitch: EaStyle.Sizes.toolButtonHeight
     readonly property real iconOnlyColumnWidth: unit * 2      // an icon-only display column: the icon and a margin (note 19)
     readonly property real dataIndexColumnWidth: unit * 3.5   // a data table's row number (up to 5 digits)
     readonly property real dataColumnWidth: unit * 6          // a data table's value column

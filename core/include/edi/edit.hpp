@@ -563,6 +563,12 @@ class Edit {
     static Edit assign(detail::Written<bool>& field, bool value) {
         return Edit([&field, value] { field = value; });
     }
+    // One linked structure of an experiment enabled and every other one disabled, in one edit.
+    static Edit solo_link(ExperimentBase& experiment, const LinkedStructure* kept) {
+        return Edit([&experiment, kept] {
+            for (const auto& link : experiment.linked_structures) link->enabled = link.get() == kept;
+        });
+    }
     // Free or fix several parameters, by unique name, all or none (the parameter table's "free" header; the owner,
     // 2026-10-11): every name is resolved before any flag is written. A shared parameter's group takes the flag
     // whole, its hidden copies included (ADR-0116). Its undo is the same edit with the flags as they were.

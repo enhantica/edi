@@ -38,7 +38,34 @@ Column {
         // beside it), scale and weight fraction numbers; the rest of the row is left empty, so the remove button always
         // shows (the owner, 2026-11-21).
         // Its columns by kind (the shared column model, DataTable.columnKinds; ADR-0103 decision 4).
-        columnKinds: ["index", "mark", "name", "value", fractionWidth, 1, "control", "control"]
+        columnKinds: ["index", "mark", "name", "value", fractionWidth, 1, "control", "control", "control"]
+        pitchedButtons: true
+        // Advances on every change to the rows, so the Solo radios follow each enable or disable.
+        property int rowsRevision: 0
+        Connections {
+            target: group.rows
+            function onDataChanged() {
+                table.rowsRevision++;
+            }
+            function onRowsInserted() {
+                table.rowsRevision++;
+            }
+            function onRowsRemoved() {
+                table.rowsRevision++;
+            }
+        }
+        // The one enabled row, or -1 while none or several are.
+        readonly property int soloRow: {
+            let only = -1;
+            for (let row = 0; group.rows && rowsRevision >= 0 && row < group.rows.count; ++row) {
+                if (group.rows.text(row, "enabled") === "true") {
+                    if (only >= 0)
+                        return -1;
+                    only = row;
+                }
+            }
+            return only;
+        }
         // The fraction as wide as its values ("1", "0.734(5)") or its short title, whichever is wider (the owner,
         // 2026-12-09), not a general number's width.
         readonly property real fractionWidth: Math.ceil(Math.max(fractionMetrics.advanceWidth("0.000(00)"), fractionMetrics.advanceWidth(Session.labelForms("linked_structure.weight_fraction").shortText ?? ""))) + 2 * AppSizes.tableCellMargin
@@ -72,6 +99,10 @@ Column {
             }
             // The spare width, so the weight fraction's column stays as wide as its header and values.
             EaComponents.ListViewLabel {}
+            EaComponents.ListViewLabel {
+                elide: Text.ElideRight
+                horizontalAlignment: Text.AlignHCenter
+            }
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignHCenter
@@ -197,13 +228,29 @@ Column {
             Item {
                 height: parent.height
             }
+            // Solo: this structure alone enabled, every other linked one disabled, in one undoable click (the owner,
+            // 2026-12-09: several magnetic space groups linked for testing, one picked before a fit).
+            Item {
+                property int horizontalAlignment: Text.AlignHCenter
+                height: parent ? parent.height : 0
+                EaElements.RadioButton {
+                    objectName: `linkedStructure.solo.${row.index}`
+                    anchors.centerIn: parent
+                    checked: table.soloRow === row.index
+                    ToolTip.text: qsTr("Use only this linked structure")
+                    onClicked: {
+                        if (!group.rows.solo(row.index))
+                            checked = Qt.binding(() => table.soloRow === row.index);
+                    }
+                }
+            }
             // Disabled as a constraint is: kept and saved, but neither calculated nor fitted.
-            EaComponents.ListViewButton {
+            EnableToggle {
                 // No box in a table row, only the icon or text (the owner, 2026-12-08).
                 background: Item {}
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `linkedStructure.enabled.${row.index}`
-                fontIcon: row.model.enabled ? "ed:enable-an-item" : "ed:disable-an-item"
+                on: row.model.enabled
                 ToolTip.text: row.model.enabled ? qsTr("Disable this linked structure") : qsTr("Enable this linked structure")
                 onClicked: group.rows.setEnabled(row.index, !row.model.enabled)
             }

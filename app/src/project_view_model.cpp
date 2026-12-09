@@ -1338,7 +1338,7 @@ QString ProjectViewModel::apply_creation_control(const edi::Edit& change, bool s
     const bool scalar_control=actual.kind==Kind::AbsorptionType || actual.kind==Kind::ExtinctionType || actual.kind==Kind::MosaicDistribution || actual.kind==Kind::CutoffFwhm || actual.kind==Kind::DatasetWeight;
     // PhaseScale is the Estimate beside Add linked structure: no membership change, the common scale alone.
     const bool phase_control=actual.kind==Kind::PhaseAppend || actual.kind==Kind::PhaseRetarget ||
-        actual.kind==Kind::PhaseEnabled || actual.kind==Kind::PhaseRemove || actual.kind==Kind::PhaseScale;
+        actual.kind==Kind::PhaseEnabled || actual.kind==Kind::PhaseRemove || actual.kind==Kind::PhaseScale || actual.kind==Kind::PhaseSolo;
     const bool experiment_control=phase_control || scalar_control || actual.kind==Kind::PeakProfile || actual.kind==Kind::ExclusionAppend ||
         actual.kind==Kind::ExclusionStart || actual.kind==Kind::ExclusionEnd || actual.kind==Kind::ExclusionRemove;
     if(experiment_control) {
@@ -1375,6 +1375,8 @@ QString ProjectViewModel::apply_creation_control(const edi::Edit& change, bool s
                 refusal=tr("The linked structure flag must be boolean");
             else if(actual.kind==Kind::PhaseEnabled && actual.number==1 && link && !link->enabled.get())
                 link_refused=link_refusal(*project_,*experiment,link->structure_id.value());
+            else if(actual.kind==Kind::PhaseSolo && link && !link->enabled.get())
+                link_refused=link_refusal(*project_,*experiment,link->structure_id.value());
             else if(actual.kind==Kind::PhaseAppend) {
                 const std::string next=next_link_target(*project_,*experiment,link_refused);
                 if(!next.empty() || link_refused.empty()) {
@@ -1394,6 +1396,7 @@ QString ProjectViewModel::apply_creation_control(const edi::Edit& change, bool s
         }
         const bool equal=actual.kind==Kind::PhaseRetarget?link && edi::KeyTraits<edi::LinkedStructure>::canonical(link->structure_id.value())==actual.text.toStdString():
             actual.kind==Kind::PhaseEnabled?link && link->enabled.get()==bool(actual.number):
+            actual.kind==Kind::PhaseSolo?link && std::ranges::all_of(experiment->linked_structures,[link](const auto& held){return held->enabled.get()==(held.get()==link);}):
             actual.kind==Kind::AbsorptionType?(experiment->absorption.type?std::string_view(*experiment->absorption.type):std::string_view("none"))==actual.text.toStdString():
             actual.kind==Kind::ExtinctionType?experiment->extinction.type.value_or("none")==actual.text.toStdString():
             actual.kind==Kind::MosaicDistribution?experiment->extinction.mosaic_distribution.value_or("")==actual.text.toStdString():

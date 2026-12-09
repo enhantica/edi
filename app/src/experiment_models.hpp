@@ -371,6 +371,8 @@ class LinkedStructureListModel : public RowTableModel {
     bool extracting() const { return extracting_; }
     Q_INVOKABLE bool setStructureId(int row, const QString& id);
     Q_INVOKABLE bool setEnabled(int row, bool enabled);
+    // This row's structure alone enabled and every other linked structure disabled, one undo step.
+    Q_INVOKABLE bool solo(int row);
     Q_INVOKABLE void append();
     Q_INVOKABLE void remove(int row);
     // The common scale estimated again (the Estimate beside Add linked structure), one undo step.
