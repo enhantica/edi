@@ -40,7 +40,7 @@ Compare peak widths and shapes across the pattern before choosing parameters to 
 
 ## Set the calculation window
 
-On **Experiment → Extra**, expand **Peak cutoff**. Set how far each peak is calculated, in multiples of its full width at half maximum. Check the pattern after changing the window, especially for broad tails.
+On **Experiment → Main**, expand **Peak profile** and find **Peak cutoff** beside **Profile**. Set how far each peak is calculated, in multiples of its full width at half maximum. Check the pattern after changing the window, especially for broad tails.
 
 This controls the calculation window; fit profile parameters on [Analysis](../analysis/index.md#choose-free-parameters).
 

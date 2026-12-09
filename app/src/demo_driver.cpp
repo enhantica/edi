@@ -239,7 +239,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                                                                           "group.scattering_source"}});
     // ... then the owner's review notes, each on the page it changed (the note-to-image map is
     // docs/dev/design/app-review-captures.json): the constant-wavelength instrument, the linked structure table,
-    // the Extras peak group, the Analysis sidebar with a parameter selected, and the Report's Text at a
+    // the peak cutoff, the Analysis sidebar with a parameter selected, and the Report's Text at a
     // pinned time; then the dark theme and "system" through the platform seam, the status bar included; then
     // the Project Text tab and the new loop tables; and back to light for the rest.
     const QString analysis = QStringLiteral("appBar.tab.analysis");
@@ -247,7 +247,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"t2-01-instrument-cw", open_cli_project("pd-neut-cwl_cosio-d20_start-1")
                                                  + QStringList{experiment, basic, "group.instrument"}});
     steps_.push_back({"t2-02-linked-structure", {"group.linked_structure"}});
-    steps_.push_back({"t2-03-experiment-extras-peak", {extras, "group.peak_profile"}});
+    steps_.push_back({"t2-03-experiment-extras-peak", {basic, "expand:group.peak_profile", "peak_profile.cutoff_widths"}});
     steps_.push_back({"t2-04-analysis-slider", {analysis, basic, "parameters.row.0"}});
     // The Report page's Text tab holds the report's own settings, not the project's CIF, so nothing is scrolled to.
     steps_.push_back({"t2-05-report-text",
@@ -1404,7 +1404,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                 {QStringLiteral("structure/info"), {"space_group_symop", "expanded_atom_site"}},
                 {QStringLiteral("structure/settings"), {"appearance", "polyhedra"}},
                 {QStringLiteral("experiment/basic"), {"experiments", "background", "instrument", "peak_profile", "excluded_region", "linked_structure"}},
-                {QStringLiteral("experiment/extras"), {"peak_profile", "absorption", "preferred_orientation", "scattering_source"}},
+                {QStringLiteral("experiment/extras"), {"absorption", "preferred_orientation", "scattering_source"}},
                 {QStringLiteral("experiment/info"), {"data", "refln"}},
                 {QStringLiteral("experiment/tools"), {"background_estimate"}},
                 {QStringLiteral("analysis/extras"), {"minimizer", "fitting_mode", "alias", "constraint"}},

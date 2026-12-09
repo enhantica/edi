@@ -155,7 +155,7 @@
         ["appBar.tab.analysis", "sideBar.tab.basic", "mainArea.tab.correlations"], ["workflow.analysis.mainContent"]);
     panel("guide-project-uncertainties", "project", "extras", "group.su_format", "Choose how values and standard uncertainties are displayed", ["group.su_format"]);
     panel("guide-experiment-data-settings", "experiment", "info", "group.data", "Inspect the measured range and point data", ["group.data"]);
-    panel("guide-experiment-cutoff", "experiment", "extras", "group.peak_profile", "Choose the peak calculation window", ["peak_profile.cutoff_widths"]);
+    panel("guide-experiment-cutoff", "experiment", "basic", "group.peak_profile", "Choose the peak calculation window", ["peak_profile.cutoff_widths"]);
     panel("guide-analysis-start-values", "analysis", "info", "group.fit_parameter", "Inspect the values before the last fit", ["fitStart.list"]);
     panel("guide-analysis-shown-parameters", "analysis", "settings", "group.shownParameters", "Choose which parameter groups appear in the table", ["group.shownParameters"]);
     return steps;
