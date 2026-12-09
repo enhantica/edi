@@ -15,6 +15,13 @@
       ]
     },
     {
+      "title": "A Mode types table for a structure with a parent record: each mode type can be switched between Atom-based and Mode-based, which decomposes the structure from its parent into that type's modes, and the mode amplitudes appear in the Parameters table",
+      "interfaces": [
+        "desktop",
+        "web"
+      ]
+    },
+    {
       "title": "Magnetic symmetry analysis, propagation vector search and magnetic group selection from Python and from python -m edi",
       "interfaces": [
         "python",
@@ -32,12 +39,13 @@
       ]
     },
     {
-      "title": "Measured data from the online collection or a supported web address can be linked instead of copied: in the app, untick Copy data into the project when loading it. The project keeps the data's address and checksum, and the app, Python and python -m edi download the data again when a fit of a linked project needs it; offline, only data already in the cache can be fitted",
+      "title": "Measured data from the online collection or a supported web address can be linked instead of copied: in the app, untick Copy data into the project when loading it. The project keeps the data's address and checksum, and the app, Python, python -m edi and the standalone edi fit download the data again when a fit of a linked project needs it; offline, only data already in the cache can be fitted",
       "interfaces": [
         "desktop",
         "web",
         "python",
-        "cli-python"
+        "cli-python",
+        "cli-standalone"
       ]
     },
     {
@@ -62,30 +70,33 @@
       ]
     },
     {
-      "title": "Read powder patterns from NeXus files, including Q axes, the wavelength and bank calibration, and MAX IV DanMAX azimuthal integration files. A time-of-flight file of several banks loads as one experiment per bank in the app, or with ExperimentFactory.banks_from_data_path in Python; python -m edi runs a project prepared that way",
+      "title": "Read powder patterns from NeXus files, including Q axes, the wavelength and bank calibration, and MAX IV DanMAX azimuthal integration files. A time-of-flight file of several banks loads as one experiment per bank in the app, or with ExperimentFactory.banks_from_data_path in Python; python -m edi and the standalone edi fit a project prepared that way",
       "interfaces": [
         "desktop",
         "web",
         "python",
-        "cli-python"
+        "cli-python",
+        "cli-standalone"
       ]
     },
     {
-      "title": "Fit a NeXus series point by point. A local file is read in place, only the rows shown or fitted. A series linked from the collection or a web address is checked against its saved checksum: where the host answers range requests and the file has a checked block table, only the blocks a fit needs are downloaded; otherwise the desktop app and Python download the file whole once, and the web app refuses a file over 50 MB",
+      "title": "Fit a NeXus series point by point. A local file is read in place, only the rows shown or fitted. A series linked from the collection or a web address is checked against its saved checksum: where the host answers range requests and the file has a checked block table, only the blocks a fit needs are downloaded; otherwise the desktop app, Python and both command lines download the file whole once, and the web app refuses a file over 50 MB",
       "interfaces": [
         "desktop",
         "web",
         "python",
-        "cli-python"
+        "cli-python",
+        "cli-standalone"
       ]
     },
     {
-      "title": "Save and open a project as one NeXus (HDF5) file, in the desktop and web apps and from Python, with HRPT examples kept that way",
+      "title": "Save and open a project as one NeXus (HDF5) file, in the desktop and web apps and from Python, with HRPT examples kept that way; python -m edi and the standalone edi fit such a file",
       "interfaces": [
         "desktop",
         "web",
         "python",
-        "cli-python"
+        "cli-python",
+        "cli-standalone"
       ]
     },
     {
@@ -150,6 +161,16 @@
         "desktop",
         "web"
       ]
+    },
+    {
+      "title": "FullProf projects that describe structures by symmetry-mode amplitudes open and fit, with FullProf's four-bank Ho2BaCuO5 example from WISH among the examples",
+      "interfaces": [
+        "desktop",
+        "web",
+        "python",
+        "cli-python",
+        "cli-standalone"
+      ]
     }
   ],
   "Fixed": [
@@ -165,6 +186,13 @@
       "interfaces": [
         "desktop",
         "web"
+      ]
+    },
+    {
+      "title": "The standard fit sequence's result table shows an em dash for a parameter without an uncertainty",
+      "interfaces": [
+        "desktop",
+        "python"
       ]
     },
     {
@@ -224,11 +252,13 @@
       ]
     },
     {
-      "title": "Imported FullProf projects keep each powder phase's own peak widths, and a phase with fixed reflection intensities stays fixed, with its scale fitted instead",
+      "title": "Imported FullProf projects keep each powder phase's own peak widths, and a phase with fixed reflection intensities stays fixed, with its scale fitted instead; python -m edi and the standalone edi fit such projects the same way",
       "interfaces": [
         "desktop",
         "web",
-        "python"
+        "python",
+        "cli-python",
+        "cli-standalone"
       ]
     },
     {
@@ -260,11 +290,12 @@
       ]
     },
     {
-      "title": "Fit reports show magnetic intensities and the magnetic tick row",
+      "title": "Fit reports show magnetic intensities and the magnetic tick row, also from python -m edi report",
       "interfaces": [
         "desktop",
         "web",
-        "python"
+        "python",
+        "cli-python"
       ]
     }
   ]
