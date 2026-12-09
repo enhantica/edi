@@ -13,8 +13,7 @@ from fontTools.misc.roundTools import otRound
 from fontTools.pens.areaPen import AreaPen
 from fontTools.pens.boundsPen import BoundsPen
 from fontTools.pens.cu2quPen import Cu2QuPen
-from fontTools.pens.recordingPen import RecordingPen
-from fontTools.pens.recordingPen import DecomposingRecordingPen
+from fontTools.pens.recordingPen import DecomposingRecordingPen, RecordingPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
@@ -22,8 +21,8 @@ from fontTools.ttLib import TTFont
 FONTS = Path(__file__).resolve().parents[2] / 'app/resources/fonts'
 XITS = FONTS.parents[2] / 'third_party/jkqtmathtext/lib/jkqtmathtext/resources/xits'
 FONT_TIMESTAMP = 2082844800  # 1970-01-01 in the TrueType epoch.
-# The shared and constrained value badges: a rounded square with Font Awesome's link or equals cut out, at
-# private-use code points, drawn in the value's colour after its digits.
+# The shared and constrained value badges: a rounded square with Font Awesome's link or equals cut
+# out, at private-use code points, drawn in the value's colour after its digits.
 BADGE_ICONS = Path(__file__).with_name('badge_icons.json')
 BADGES = {0xE000: 'link', 0xE001: 'equals'}
 
@@ -103,45 +102,57 @@ def extend_cmap(font: TTFont, cmap: dict[int, str], added: dict[int, str]) -> No
             font['cmap'].tables.append(buildCmapSubTable(cmap, 12, platform, encoding))
 
 
+def draw_square(pen: TransformPen, left: float, side: float, radius: float) -> None:
+    """Draw the badge's rounded square clockwise, from its left edge."""
+    right = left + side
+    pen.moveTo((left, radius))
+    pen.lineTo((left, side - radius))
+    pen.qCurveTo((left, side), (left + radius, side))
+    pen.lineTo((right - radius, side))
+    pen.qCurveTo((right, side), (right, side - radius))
+    pen.lineTo((right, radius))
+    pen.qCurveTo((right, 0), (right - radius, 0))
+    pen.lineTo((left + radius, 0))
+    pen.qCurveTo((left, 0), (left, radius))
+    pen.closePath()
+
+
+def draw_icon(pen: TransformPen, icon: dict, left: float, side: float) -> None:
+    """Draw the icon centred in the square at 60 % of its side, its outer contours as holes."""
+    recorded = RecordingPen()
+    recorded.value = [
+        (op, tuple(tuple(point) for point in points)) for op, points in icon['outline']
+    ]
+    bounds = BoundsPen(None)
+    recorded.replay(bounds)
+    x_min, y_min, x_max, y_max = bounds.bounds
+    scale = side * 0.6 / max(x_max - x_min, y_max - y_min)
+    dx = left + side / 2 - scale * (x_min + x_max) / 2
+    dy = side / 2 - scale * (y_min + y_max) / 2
+    area = AreaPen()
+    recorded.replay(area)
+    recorded.replay(
+        Cu2QuPen(
+            TransformPen(pen, (scale, 0, 0, scale, dx, dy)),
+            1.0,
+            reverse_direction=area.value < 0,
+        )
+    )
+
+
 def add_badges(font: TTFont, cmap: dict[int, str]) -> None:
     """Add the value badges, as tall as a capital and spaced like a digit."""
     icons = json.loads(BADGE_ICONS.read_text())
-    zero = cmap[ord('0')]
-    _, bearing = font['hmtx'][zero]
+    _, bearing = font['hmtx'][cmap[ord('0')]]
     side = font['OS/2'].sCapHeight
-    radius = round(side * 0.22)
     slant = tan(radians(-font['post'].italicAngle))
     for code, key in BADGES.items():
         if code in cmap:
             raise ValueError(f'U+{code:04X} is already mapped')
-        icon = icons['glyphs'][key]
-        recorded = RecordingPen()
-        recorded.value = [(op, tuple(tuple(point) for point in points)) for op, points in icon['outline']]
-        bounds = BoundsPen(None)
-        recorded.replay(bounds)
-        x_min, y_min, x_max, y_max = bounds.bounds
-        scale = side * 0.6 / max(x_max - x_min, y_max - y_min)
-        dx = bearing + side / 2 - scale * (x_min + x_max) / 2
-        dy = side / 2 - scale * (y_min + y_max) / 2
-        area = AreaPen()
-        recorded.replay(area)
         pen = TTGlyphPen(None)
         slanted = TransformPen(pen, (1, 0, slant, 1, 0, 0))
-        # The square clockwise; the icon's outer contours the other way, so they are holes in it.
-        left, right = bearing, bearing + side
-        slanted.moveTo((left, radius))
-        slanted.lineTo((left, side - radius))
-        slanted.qCurveTo((left, side), (left + radius, side))
-        slanted.lineTo((right - radius, side))
-        slanted.qCurveTo((right, side), (right, side - radius))
-        slanted.lineTo((right, radius))
-        slanted.qCurveTo((right, 0), (right - radius, 0))
-        slanted.lineTo((left + radius, 0))
-        slanted.qCurveTo((left, 0), (left, radius))
-        slanted.closePath()
-        recorded.replay(
-            Cu2QuPen(TransformPen(slanted, (scale, 0, 0, scale, dx, dy)), 1.0, reverse_direction=area.value < 0)
-        )
+        draw_square(slanted, bearing, side, round(side * 0.22))
+        draw_icon(slanted, icons['glyphs'][key], bearing, side)
         glyph = pen.glyph()
         name = f'badge.{key}'
         font['glyf'][name] = glyph
@@ -150,7 +161,9 @@ def add_badges(font: TTFont, cmap: dict[int, str]) -> None:
         cmap[code] = name
     for record in font['name'].names:
         if record.nameID == 0:
-            record.string = record.toUnicode() + '\nValue badges after Font Awesome Free 5, SIL OFL 1.1.'
+            record.string = (
+                record.toUnicode() + '\nValue badges after Font Awesome Free 5, SIL OFL 1.1.'
+            )
 
 
 def build_face(source: Path, family: str, style: str, donors: tuple[Path, ...]) -> bytes:
