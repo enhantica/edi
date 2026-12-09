@@ -92,7 +92,7 @@ TestCase {
 
         const main = findChild(window, "workflow.experiment.mainContent");
         findChild(main, "mainArea.tab.measCalc").click();
-        tryCompare(AppState.mainView, "displayedKey", "measCalc");
+        tryCompare(AppState.mainView, "displayedKey", "meascalc");
         tryCompare(layer, "visible", false);
         findChild(main, "mainArea.tab.pattern").click();
         tryVerify(() => markVisible(secondName));
