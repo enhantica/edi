@@ -24,6 +24,7 @@
 #include "experiment_view_model.hpp"
 #include "project_view_model.hpp"
 #include "load_wait.hpp"
+#include "scan_downloader.hpp"
 #include "session.hpp"
 #include "structure_view_model.hpp"
 #include "web_files.hpp"
@@ -367,6 +368,175 @@ private slots:
         QVERIFY(!session.openProject(fixture(QStringLiteral("bad_structure"))));
         // The nested failure is announced inside the first one, so the spy, connected first, sees the first first.
         QCOMPARE(loadFailures(failed), (QStringList{"phase.edi", "bank.edi"}));
+    }
+
+    void boundedLinkedScanSaveAs_data() {
+        QTest::addColumn<bool>("archive");
+        QTest::addColumn<bool>("outage");
+        QTest::addColumn<bool>("keepLinked");
+        QTest::newRow("folder") << false << false << false;
+        QTest::newRow("zip") << true << false << false;
+        QTest::newRow("outage and retry") << false << true << false;
+        QTest::newRow("keep linked") << false << false << true;
+    }
+
+    void boundedLinkedScanSaveAs() {
+        QFETCH(bool, archive);
+        QFETCH(bool, outage);
+        QFETCH(bool, keepLinked);
+        QTemporaryDir cache;
+        QTemporaryDir root;
+        QVERIFY(cache.isValid() && root.isValid());
+        edi::online::set_cache_root(cache.path().toStdString());
+        const auto reset = qScopeGuard([] { edi::online::set_cache_root({}); });
+
+        const QString examples = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/");
+        const QDir linkedExample(examples +
+                                 QStringLiteral("pd-neut-cwl_cosio-d20_scan-linked/project"));
+        const QByteArray pattern =
+            bytes(examples +
+                  QStringLiteral(
+                      "pd-neut-cwl_cosio-d20_scan-3f/project/experiments/d20_scan/all594687.dat"));
+        QVERIFY(!pattern.isEmpty());
+        const auto sha256 = [](const QByteArray& data) {
+            return QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex();
+        };
+        const QByteArray patternDigest = sha256(pattern);
+        const auto listing = std::make_shared<ScanFiles>();
+        const QString templateName = QStringLiteral("01_213_002p3440.dat");
+        const int window = ScanDownloader::kAhead + 1;
+        const int count = window + 3;
+        QStringList names{templateName};
+        for (int i = 1; i < count; ++i)
+            names << QStringLiteral("scan-%1.dat").arg(i, 2, 10, QLatin1Char('0'));
+        QByteArray encodedList;
+        for (const QString& name : names) {
+            listing->members.push_back(
+                {name.toStdString(), patternDigest.toStdString(), pattern.size()});
+            encodedList += name.toUtf8() + '\t' + patternDigest + '\n';
+        }
+
+        const QDir source(root.filePath(QStringLiteral("source")));
+        QVERIFY(QDir().mkpath(source.path()));
+        const auto write = [&source](const QString& relative, const QByteArray& content) {
+            const QString path = source.filePath(relative);
+            QFile out(path);
+            return !content.isEmpty() && QDir().mkpath(QFileInfo(path).absolutePath()) &&
+                   out.open(QIODevice::WriteOnly) && out.write(content) == content.size();
+        };
+        for (const QString& relative :
+             {QStringLiteral("project.edi"), QStringLiteral("structures/cosio.edi")}) {
+            QVERIFY(write(relative, bytes(linkedExample.filePath(relative))));
+        }
+        const QString analysis = QStringLiteral("analysis/analysis.edi");
+        QByteArray scan = bytes(linkedExample.filePath(analysis));
+        QVERIFY(scan.contains("_sequential_fit.reverse true"));
+        QVERIFY(write(analysis, scan.replace("_sequential_fit.reverse true",
+                                             "_sequential_fit.reverse false")));
+        const QString experiment = QStringLiteral("experiments/d20.edi");
+        QByteArray model = bytes(linkedExample.filePath(experiment));
+        const auto replaceField = [&model](const QByteArray& field, const QByteArray& value) {
+            const qsizetype start = model.indexOf('\n' + field + ' ') + field.size() + 2;
+            model.replace(start, model.indexOf('\n', start) - start, value);
+        };
+        replaceField("_data_source.collection_id", "save-scan-fixture");
+        replaceField("_data_source.digest", sha256(encodedList));
+        replaceField("_data_source.bytes", QByteArray::number(pattern.size() * count));
+        replaceField("_data_source.file_count", QByteArray::number(count));
+        QVERIFY(write(experiment, model));
+
+        QStringList requested;
+        const QString refusedMember = names.at(window + 1);
+        bool available = !outage;
+        bool observedProgress = false;
+        std::function<void()> lastReply;
+        QTimer replyDeadline;
+        replyDeadline.setSingleShot(true);
+        const auto reply = [&] {
+            if (const auto pending = std::exchange(lastReply, {})) pending();
+        };
+        Session session(nullptr);
+        connect(&replyDeadline, &QTimer::timeout, &session, reply);
+        connect(&session, &Session::projectChanged, &session, [&] {
+            auto* project = session.project();
+            if (!project || project->path() != source.path()) return;
+            project->setScanListFetcher(
+                [listing](const QString&, const auto& done) { done(listing, {}); });
+            project->setScanMemberFetcher(
+                [&](const QString&, const QString& name, const auto& done) {
+                    requested << name;
+                    if (!available && name == refusedMember) {
+                        done({}, QStringLiteral("fixture offline"), true);
+                    } else if (name == names.constLast() && !observedProgress) {
+                        lastReply = [done, pattern] { done(pattern, {}, false); };
+                        replyDeadline.start(5000);
+                    } else {
+                        done(pattern, {}, false);
+                    }
+                });
+            connect(project, &ProjectViewModel::downloadChanged, &session, [&, project] {
+                if (project->saving() && project->downloadLocal() > window &&
+                    project->downloadLocal() < count) {
+                    observedProgress = true;
+                    replyDeadline.stop();
+                    reply();
+                }
+            });
+        });
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(source.path())),
+                 qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        QTRY_COMPARE_WITH_TIMEOUT(project->downloadLocal(), window, 15000);
+        QCOMPARE(project->downloadTotal(), count);
+        QCOMPARE(requested.size(), window);
+
+        const QString destination =
+            root.filePath(archive ? QStringLiteral("saved.zip") : QStringLiteral("saved"));
+        const QUrl target = QUrl::fromLocalFile(destination);
+        if (outage) {
+            session.setNextSaveData(QStringLiteral("copy"));
+            QVERIFY(!session.saveProjectAs(target, archive, false));
+            QVERIFY2(session.lastError().contains(refusedMember), qPrintable(session.lastError()));
+            QVERIFY(!QFileInfo::exists(destination));
+            QCOMPARE(session.project(), project);
+            QCOMPARE(project->path(), source.path());
+            QVERIFY(!project->saving());
+            QVERIFY(!requested.contains(names.constLast()));
+            available = true;
+        }
+        session.setNextSaveData(keepLinked ? QStringLiteral("linked") : QStringLiteral("copy"));
+        QVERIFY2(session.saveProjectAs(target, archive, false), qPrintable(session.lastError()));
+        if (keepLinked) {
+            QCOMPARE(requested.size(), window);
+            QVERIFY(bytes(QDir(destination).filePath(experiment)).contains("save-scan-fixture"));
+            QVERIFY(!QFileInfo::exists(QDir(destination).filePath(QStringLiteral("scans"))));
+            return;
+        }
+        QVERIFY(observedProgress);
+        QCOMPARE(requested.size(), count + (outage ? 1 : 0));
+        const QDir saved(archive ? QString::fromStdString(edi::unpack_project_file(
+                                       destination.toStdString(),
+                                       root.filePath(QStringLiteral("unpacked")).toStdString()))
+                                 : destination);
+        QDirIterator copied(saved.filePath(QStringLiteral("scans")), QDir::Files,
+                            QDirIterator::Subdirectories);
+        QStringList copiedNames;
+        while (copied.hasNext()) {
+            const QString file = copied.next();
+            QCOMPARE(bytes(file), pattern);
+            copiedNames << QFileInfo(file).fileName();
+        }
+        copiedNames.sort();
+        QCOMPARE(copiedNames, names);
+        QVERIFY(!bytes(saved.filePath(experiment)).contains("_data_source.collection_id"));
+
+        session.closeProject();
+        QVERIFY(QDir(cache.path()).removeRecursively());
+        const qsizetype networkReads = requested.size();
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(saved.path())),
+                 qPrintable(session.lastError()));
+        QVERIFY(!session.project()->needsCollectionData());
+        QCOMPARE(requested.size(), networkReads);
     }
 
     // A series linked from a web address, saved with its data copied in: the file goes to scans/<experiment>/, the

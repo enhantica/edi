@@ -25,6 +25,11 @@
 #include <QPair>
 #include <QPointer>
 #include <QUuid>
+#if !EDI_WORKER_OWNER_THREAD
+#include <QEventLoop>
+#include <QFutureWatcher>
+#include <QtConcurrent/QtConcurrentRun>
+#endif
 #include <algorithm>
 #include <memory>
 #include <cmath>
@@ -47,6 +52,7 @@
 #include "edi/project_archive.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/scan.hpp"
+#include "edi/scan_demand.hpp"
 #include "run_log.hpp"
 
 namespace edi_app {
@@ -1474,6 +1480,41 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
         setLastError(tr("The project's linked data changed while the save waited: save again."));
         return false;
     }
+#if !EDI_WORKER_OWNER_THREAD
+    const auto& demand = operation.snapshot->linked_scan_demand;
+    if (operation.include && demand && demand->local_count() < demand->size()) {
+        const QPointer<Session> receiver(this);
+        const quint64 revision = project_->revision();
+        QEventLoop wait;
+        QFutureWatcher<QString> download;
+        connect(&download, &QFutureWatcher<QString>::finished, &wait, &QEventLoop::quit);
+        // The fetcher and the download counter both need the owner thread. Keep the save's project
+        // hold while waiting.
+        download.setFuture(QtConcurrent::run([snapshot = operation.snapshot] {
+            try {
+                for (const std::string& file : snapshot->linked_scan_demand->names()) {
+                    snapshot->linked_scan_demand->ensure(file);
+                }
+            } catch (const std::exception& refusal) {
+                return tr("The scan data could not be downloaded for this save: %1. Retry the "
+                          "save or keep the data linked.")
+                    .arg(QString::fromUtf8(refusal.what()));
+            }
+            return QString();
+        }));
+        wait.exec(QEventLoop::ExcludeUserInputEvents);
+        if (!receiver || !owns(operation) || !download.isFinished()) return false;
+        if (const QString refusal = download.result(); !refusal.isEmpty()) {
+            setLastError(refusal);
+            return false;
+        }
+        if (project_->revision() != revision || !sameInputs(operation)) {
+            setLastError(
+                tr("The project changed while its data was being downloaded: save again."));
+            return false;
+        }
+    }
+#endif
     // What a Save writes (round, adopt, recalculate, write), done on a copy in a folder of its own, once the project
     // may be saved at all: the open project is left as it is.
     if (const QString refusal = project_->prepareSave(admitted); !refusal.isEmpty()) {
