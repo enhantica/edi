@@ -482,14 +482,14 @@ def test_no_unaccounted_project_homes_or_invented_instruments():
             | {'pd-neut-cwl_cosio-d20_2k', 'pd-neut-cwl_cosio-d20_scan-213f'}
             | {'pd-neut-tof_duplex-beer_pseudo-voigt', 'pd-neut-cwl_cosio-d20_biso-tied'}
             | {'pd-neut-cwl_nio-d20_synthetic', 'pd-neut-tof_ho2bacuo5-wish'}
+            | {'pd-neut-cwl_lamn-3t2'}
             | catalogue_fitting,
         ),
     ]:
         root = ROOT / f'knowledge/{home}/fullprof'
         assert root.is_dir(), ' both FullProf homes must exist'
         assert {p.name for p in root.iterdir() if p.is_dir()} == names, (
-            ' inventory must equal the source corpus, YAP,  shapes, '
-            ' LiF,  polarization,  LBCO texture and fitting twins'
+            f'The FullProf {home} inventory must match the source corpus and declared additions'
         )
     for pcr in (ROOT / 'knowledge').rglob('*.pcr'):
         assert pcr.relative_to(ROOT / 'knowledge').parts[:2] in {

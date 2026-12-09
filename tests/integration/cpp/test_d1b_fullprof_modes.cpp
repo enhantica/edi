@@ -115,7 +115,7 @@ edi::Project load_symmetric_ht(const std::filesystem::path& path) {
     auto project = edi::load_project(path.string());
     REQUIRE_MESSAGE(project.experiments.size() == 1,
                     "The symmetric HT control retains its observed bank");
-    REQUIRE_MESSAGE(project.experiment().peak.type.value_or("") == "cwl-tch-pseudo-voigt",
+    REQUIRE_MESSAGE(project.experiment().peak.type.value_or("") == "cwl_tch_pseudo_voigt",
                     "The HT chi-square comparison uses the symmetric TCH profile without FCJ");
     return project;
 }
