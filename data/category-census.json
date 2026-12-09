@@ -1793,6 +1793,13 @@
           "items": [
             "asym_beba_limit"
           ]
+        },
+        {
+          "member": "PeakBase::storage_kappa",
+          "type": "OptionalParameter",
+          "items": [
+            "storage_kappa"
+          ]
         }
       ],
       "owner": "PeakBase",
@@ -5203,6 +5210,11 @@
     },
     {
       "member": "PeakBase::asym_beba_limit",
+      "type": "OptionalParameter",
+      "category": "_peak"
+    },
+    {
+      "member": "PeakBase::storage_kappa",
       "type": "OptionalParameter",
       "category": "_peak"
     },

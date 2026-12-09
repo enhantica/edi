@@ -15,6 +15,7 @@ from defusedxml import ElementTree
 from tests.fixtures.example_catalogue.current_selection import (
     D20_LINKED_SCAN,
     NIO_TYPE_IV,
+    SEPD_IKEDA_CARPENTER,
     WISH_MODE_FIT,
 )
 from tests.fixtures.tutorial_cases.contract import CASES as ALL_CASES
@@ -54,9 +55,9 @@ def canonical(title):
 
 def test_notebook_source_inventory_covers_its_declared_python_cases():
     folder = ROOT / 'docs/user/tutorials'
+    additions = {D20_LINKED_SCAN, NIO_TYPE_IV, SEPD_IKEDA_CARPENTER, WISH_MODE_FIT}
     for suffix in ['.py', '.ipynb']:
         actual = {path.stem for path in folder.glob('*' + suffix)}
-        additions = {NIO_TYPE_IV, D20_LINKED_SCAN, WISH_MODE_FIT}
         assert {*CASES, *additions} <= actual <= {*ALL_CASES, *additions}, (
             'Gate 3: every case declaring Python has its source and notebook'
         )

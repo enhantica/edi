@@ -915,6 +915,8 @@ const std::set<std::string>& known_covered_tags() {
         "_peak.asym_beba_a0", "_peak.asym_beba_a1", "_peak.asym_beba_b0", "_peak.asym_beba_b1",
         "_peak.asym_beba_limit",
         "_peak.asym_fcj_1", "_peak.asym_fcj_2",
+        // The Ikeda-Carpenter storage constant (read only on that profile).
+        "_peak.storage_kappa",
     };
     return tags;
 }
@@ -1568,6 +1570,7 @@ constexpr const char* kPeakJvd = "tof-jorgensen-von-dreele";
 // token is a known file, not a typo, and loading it is refused naming the token.
 constexpr const char* kPeakCwlDefault = "cwl-tch-pseudo-voigt";
 constexpr const char* kPeakTofPseudoVoigt = "tof-pseudo-voigt";
+constexpr const char* kPeakTofIkedaCarpenter = "tof-ikeda-carpenter";
 constexpr const char* kBeamModeTof = "time-of-flight";
 constexpr const char* kBeamModeCwl = "constant wavelength";  // WITH a space — quoted on write
 
@@ -1590,6 +1593,7 @@ std::map<std::string, PeakTypeRow>& peak_type_rows() {
         {"cwl-tch-pseudo-voigt", {BeamModeEnum::CONSTANT_WAVELENGTH, true}},
         {"cwl-tch-pseudo-voigt-fcj", {BeamModeEnum::CONSTANT_WAVELENGTH, true}},
         {kPeakTofPseudoVoigt, {BeamModeEnum::TIME_OF_FLIGHT, true}},
+        {kPeakTofIkedaCarpenter, {BeamModeEnum::TIME_OF_FLIGHT, true}},
     };
     return rows;
 }
@@ -1607,8 +1611,9 @@ constexpr std::array<const char*, 2> kCwlLorentzTags{{"_peak.broad_lorentz_x",
                                                       "_peak.broad_lorentz_y"}};
 constexpr std::array<const char*, 2> kCwlInstrumentTags{{"_instrument.setup_wavelength",
                                                          "_instrument.calib_twotheta_offset"}};
-constexpr std::array<const char*, 19> kTofFamilyTags{{
+constexpr std::array<const char*, 20> kTofFamilyTags{{
     "_peak.rise_alpha_0", "_peak.rise_alpha_1", "_peak.decay_beta_0", "_peak.decay_beta_1",
+    "_peak.storage_kappa",
     "_peak.broad_gauss_sigma_0", "_peak.broad_gauss_sigma_1", "_peak.broad_gauss_sigma_2",
     "_peak.broad_gauss_size", "_peak.broad_gauss_strain", "_peak.broad_lorentz_gamma_0",
     "_peak.broad_lorentz_gamma_1", "_peak.broad_lorentz_gamma_2", "_peak.broad_lorentz_size",
@@ -1763,17 +1768,30 @@ void validate_experiment_selectors(const Block& block, const std::string& peak_t
         for (const char* tag : kCwlFamilyTags) {
             forbid_family(tag, "constant-wavelength");
         }
-        // Selector/body consistency for the Lorentzian block: the JvD selector requires every
-        // coefficient. A plain-jorgensen block may CARRY the Lorentz tags — the canonical
+        // Selector/body consistency for the Lorentzian block: the JvD and Ikeda-Carpenter selectors
+        // require every coefficient. A plain-jorgensen block may CARRY the Lorentz tags — the canonical
         // writer emits the full 14-tag TOF block for either profile — and the engine simply
         // does not evaluate the channel on a jorgensen profile (a bracketed Lorentz coefficient
         // on a jorgensen fit is still refused by crysta's own free-set builder, which is the
         // guard that matters).
         for (const char* tag : kLorentzTags) {
-            if (peak_type == kPeakJvd && !block_has_tag(block, tag)) {
+            if ((peak_type == kPeakJvd || peak_type == kPeakTofIkedaCarpenter) &&
+                !block_has_tag(block, tag)) {
                 fail_schema(where, "missing-family-tag",
-                            std::string("_peak.type 'tof-jorgensen-von-dreele' requires ") + tag);
+                            "_peak.type '" + peak_type + "' requires " + tag);
             }
+        }
+        // Ikeda-Carpenter carries kappa where the back-to-back types carry beta_1: each is refused by name on the other's types, as crysta's loader does.
+        const bool ikeda_carpenter = peak_type == kPeakTofIkedaCarpenter;
+        const char* const foreign = ikeda_carpenter ? "_peak.decay_beta_1" : "_peak.storage_kappa";
+        if (block_has_tag(block, foreign)) {
+            fail_domain(where, "tag-of-other-profile",
+                        std::string("tag ") + foreign + " is not a parameter of _peak.type '" +
+                            peak_type + "': each profile carries only its own parameters");
+        }
+        if (ikeda_carpenter && !block_has_tag(block, "_peak.storage_kappa")) {
+            fail_schema(where, "missing-family-tag",
+                        "_peak.type '" + peak_type + "' requires _peak.storage_kappa");
         }
     }
 
@@ -2843,7 +2861,12 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         read_tof(experiment.peak.rise_alpha_0);
         read_tof(experiment.peak.rise_alpha_1);
         read_tof(experiment.peak.decay_beta_0);
-        read_tof(experiment.peak.decay_beta_1);
+        if (resolved.peak_type == kPeakTofIkedaCarpenter) {
+            experiment.peak.storage_kappa =
+                require_spec_parameter(block, spec::peak_storage_kappa, where);
+        } else {
+            read_tof(experiment.peak.decay_beta_1);
+        }
         read_spec_into(block, experiment.peak.broad_gauss_sigma_0, where);
         read_spec_into(block, experiment.peak.broad_gauss_sigma_1, where);
         read_spec_into(block, experiment.peak.broad_gauss_sigma_2, where);
@@ -3297,13 +3320,105 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
     return experiment;
 }
 
-// Every serialized experiment is admitted here, before anything hydrates it: text, a file on its own, a project's
-// files and the Python factories all parse through this one boundary, so an experiment naming more than one source
-// for its data is refused whichever way it arrives (crysta's linked-data ADR).
+// By crysta's rules: every time-of-flight calibration must grow with d, for the bank and each special
+// reflection row, with both grid ends on that branch; and the Ikeda-Carpenter domain: the rate times,
+// the widths and slow time over the fast time and the storage, over the experiment's own grid when it
+// has one, else beta_0 alone (and alpha_0 when alpha_1 is 0). Run where an experiment is read and
+// again once its linked data file is, and on every imported project.
+static void refuse_ikeda_carpenter_rate_times(const BraggPdExperiment& experiment, const std::string& where) {
+    // A single crystal has no powder calibration to check.
+    if (experiment.effective_beam_mode() != BeamModeEnum::TIME_OF_FLIGHT ||
+        experiment.experiment_type.sample_form == SampleFormEnum::SINGLE_CRYSTAL)
+        return;
+    // Known once the grid is embedded, generated or read from the linked file; a supplied grid whose
+    // ends have no d under the calibration is refused, never taken as not known.
+    const bool grid_known = experiment.data.has_value() && experiment.data->time_of_flight.has_value() &&
+                            !experiment.data->time_of_flight->empty();
+    double tof_min = std::numeric_limits<double>::quiet_NaN();
+    double tof_max = tof_min;
+    if (grid_known) {
+        const auto [lo, hi] = std::minmax_element(experiment.data->time_of_flight->begin(),
+                                                  experiment.data->time_of_flight->end());
+        tof_min = *lo;
+        tof_max = *hi;
+    }
+    const auto& peak = experiment.peak;
+    const auto& instrument = experiment.instrument;
+    // Each special reflection is calculated with its own phase's coefficients plus its own
+    // additions; a phase holding fixed coefficients (a later FullProf phase) uses them.
+    const auto own_profile = [&experiment](const std::string& structure_id) {
+        return std::any_of(experiment.linked_structures.begin(),
+                           experiment.linked_structures.end(), [&structure_id](const auto& link) {
+                               return !link->fixed_peak_profile.get().empty() &&
+                                      link->structure_id.value() == structure_id;
+                           });
+    };
+    // `phase` keeps one structure's rows; empty keeps the rows calculated with the shared profile,
+    // and `all` every row (the calibration does not depend on the profile).
+    const auto specials_of = [&](const std::string& phase, bool all = false) {
+        std::vector<detail::TofSpecialTerms> specials;
+        for (const auto& row : experiment.special_reflections) {
+            const std::string& id = row->structure_id.value();
+            if (!all && (phase.empty() ? own_profile(id) : id != phase)) continue;
+            specials.push_back({row->broad_gauss_sigma_0.value, row->broad_lorentz_gamma_0.value,
+                                row->calib_d_to_tof_offset.value, "[" + row->id.value() + "]"});
+        }
+        return specials;
+    };
+    if (const std::string calibration = detail::tof_calibration_load_message(
+            instrument.calib_d_to_tof_offset.value, instrument.calib_d_to_tof_linear.value,
+            instrument.calib_d_to_tof_quadratic.value, grid_known, tof_min, tof_max,
+            specials_of({}, true));
+        !calibration.empty())
+        throw IoError(where + ": experiment '" + experiment.name + "': " + calibration);
+    if (peak.type.value_or("") != kPeakTofIkedaCarpenter) return;
+    // crysta's 14 profile slots, kappa in the fourth (0 when unset, as crysta reads it). A phase
+    // with its own fixed coefficients (a later FullProf phase) is calculated with them, so it is
+    // checked with them too.
+    const auto check = [&](const detail::FixedPeakProfile& fixed, const std::string& phase) {
+        const auto value = [&fixed](const Parameter& parameter) {
+            if (parameter.spec != nullptr)
+                if (const auto found = fixed.find(parameter.spec->name); found != fixed.end())
+                    return found->second;
+            return parameter.value.get();
+        };
+        double kappa = peak.storage_kappa.has_value() ? value(*peak.storage_kappa) : 0.0;
+        if (!peak.storage_kappa.has_value())
+            if (const auto found = fixed.find("storage_kappa"); found != fixed.end())
+                kappa = found->second;
+        const std::array<double, 14> slots{
+            value(peak.rise_alpha_0),          value(peak.rise_alpha_1),
+            value(peak.decay_beta_0),          kappa,
+            value(peak.broad_gauss_sigma_0),   value(peak.broad_gauss_sigma_1),
+            value(peak.broad_gauss_sigma_2),   value(peak.broad_gauss_size),
+            value(peak.broad_gauss_strain),    value(peak.broad_lorentz_gamma_0),
+            value(peak.broad_lorentz_gamma_1), value(peak.broad_lorentz_gamma_2),
+            value(peak.broad_lorentz_size),    value(peak.broad_lorentz_strain)};
+        return detail::ikeda_carpenter_load_message(
+            slots, instrument.setup_twotheta_bank.value, instrument.calib_d_to_tof_offset.value,
+            instrument.calib_d_to_tof_linear.value, instrument.calib_d_to_tof_quadratic.value,
+            grid_known, tof_min, tof_max, specials_of(phase));
+    };
+    if (const std::string domain = check({}, {}); !domain.empty())
+        throw IoError(where + ": experiment '" + experiment.name + "': " + domain);
+    for (const auto& link : experiment.linked_structures) {
+        if (!link->enabled.get() || link->fixed_peak_profile.get().empty()) continue;
+        const auto fixed = detail::parse_fixed_peak_profile(link->fixed_peak_profile.get());
+        if (const std::string domain = check(fixed, link->structure_id.value()); !domain.empty())
+            throw IoError(where + ": experiment '" + experiment.name + "': phase '" +
+                          link->structure_id.value() + "': " + domain);
+    }
+}
+
+// Every serialized experiment is admitted here, before anything hydrates it: text, a file on its
+// own, a project's files and the Python factories all parse through this one boundary, so an
+// experiment naming more than one source for its data is refused whichever way it arrives
+// (crysta's linked-data ADR).
 BraggPdExperiment experiment_from_block(const Block& block, const std::string& where, bool embedded_only = false) {
     BraggPdExperiment experiment = parse_experiment_block(block, where, embedded_only);
     if (const std::string ambiguous = ambiguous_data_source(experiment); !ambiguous.empty())
         throw IoError(where + ": experiment '" + experiment.name + "' " + ambiguous);
+    refuse_ikeda_carpenter_rate_times(experiment, where);
     return experiment;
 }
 
@@ -3491,7 +3606,11 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
             peak("rise_alpha_0", &experiment.peak.rise_alpha_0);
             peak("rise_alpha_1", &experiment.peak.rise_alpha_1);
             peak("decay_beta_0", &experiment.peak.decay_beta_0);
-            peak("decay_beta_1", &experiment.peak.decay_beta_1);
+            if (ikeda_carpenter_slot(experiment)) {
+                peak("storage_kappa", &*experiment.peak.storage_kappa);
+            } else {
+                peak("decay_beta_1", &experiment.peak.decay_beta_1);
+            }
             peak("broad_gauss_sigma_0", &experiment.peak.broad_gauss_sigma_0);
             peak("broad_gauss_sigma_1", &experiment.peak.broad_gauss_sigma_1);
             peak("broad_gauss_sigma_2", &experiment.peak.broad_gauss_sigma_2);
@@ -3716,6 +3835,20 @@ void refuse_older_correlation_name(const std::string& name) {
 }
 
 }  // namespace
+
+void refuse_ikeda_carpenter_domain(const BraggPdExperiment& experiment, const std::string& where) {
+    refuse_ikeda_carpenter_rate_times(experiment, where);
+}
+
+void refuse_ikeda_carpenter_grid(const BraggPdExperiment& experiment, const PdDataBase& data,
+                                 const std::string& where) {
+    if (experiment.instrument.calib_d_to_tof_linear.value == 0.0 &&
+        experiment.instrument.calib_d_to_tof_quadratic.value == 0.0)
+        return;
+    BraggPdExperiment checked(experiment);
+    checked.data = data;
+    refuse_ikeda_carpenter_rate_times(checked, where);
+}
 
 detail::ParameterRenames detail::parameter_renames(const Project& project, const char* kind, const ItemKey& key,
                                                    const std::string& to) {
@@ -4220,7 +4353,7 @@ static BraggPdExperiment load_experiment_file_unrecorded(const std::string& path
         }
         // The declared experiment, its instrument and facility included, with the file's data: reading what it
         // declares is not choosing new data.
-        read_linked_file(experiment, linked);
+        read_linked_file(experiment, linked, path);
         experiment.data_path = linked;
     }
     return experiment;
@@ -4688,7 +4821,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             const std::string linked = linked_data_file(directory, experiment.data_path);
             if (std::filesystem::is_regular_file(linked)) {
                 // The declared experiment, its instrument and facility included, with the file's data.
-                read_linked_file(experiment, linked);
+                read_linked_file(experiment, linked, file.string());
             }
         }
         if (!experiment.data.has_value() && !experiment.reflections.has_value() && experiment.data_path.empty() &&

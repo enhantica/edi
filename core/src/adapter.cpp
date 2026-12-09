@@ -90,6 +90,7 @@
 #include "crysta/project_record.hpp"
 #include "crysta/recompute.hpp"
 #include "crysta/residual.hpp"
+#include "crysta/peaks/tof_ikeda_carpenter.hpp"
 #if __has_include("crysta/cif_report.hpp")
 #include "crysta/cif_report.hpp"
 #endif
@@ -3722,6 +3723,11 @@ Index build_index(Project& model, crysta::Project& cproject) {
         index.emplace(std::string("experiment.") + detail::kPeakSlots[i].first,
                       Slot{&cexperiment.peak[i], &detail::kPeakSlots[i].second(experiment)});
     }
+    // Ikeda-Carpenter's kappa lives in crysta's fourth peak slot.
+    if (ikeda_carpenter_slot(experiment) && cexperiment.peak.size() > 3) {
+        index.emplace("experiment.peak.storage_kappa",
+                      Slot{&cexperiment.peak[3], &*experiment.peak.storage_kappa});
+    }
     index.emplace("experiment.instrument.calib_d_to_tof_offset",
                   Slot{&cexperiment.instrument[0], &experiment.instrument.calib_d_to_tof_offset});
     index.emplace("experiment.instrument.calib_d_to_tof_linear",
@@ -4080,19 +4086,30 @@ std::vector<ProjectRecordItem> project_record_items(const std::string& text) {
 }
 
 bool holds_measured_data(const BraggPdExperiment& experiment) {
-    return experiment.data.has_value() || (experiment.reflections.has_value() && experiment.reflections->size() > 0);
+    return experiment.data.has_value() ||
+           (experiment.reflections.has_value() && experiment.reflections->size() > 0);
 }
 
-void read_linked_file(BraggPdExperiment& experiment, const std::string& path) {
+void read_linked_file(BraggPdExperiment& experiment, const std::string& path,
+                      const std::string& where) {
     // An HDF5 series' template holds its template point, read once the project is whole (prepare_hdf5_series).
     if (!experiment.data_member.empty()) return;
-    PlainDataLoad read = reading_file(path, [&] { return experiment_with_plain_data(experiment, path, false); });
+    PlainDataLoad read =
+        reading_file(path, [&] { return experiment_with_plain_data(experiment, path, false); });
     if (!read.more.empty())
-        throw IoError(path + " holds several datasets: copy it into the project, one experiment per dataset");
+        throw IoError(
+            path +
+            " holds several datasets: copy it into the project, one experiment per dataset");
     if (experiment.reflections.has_value()) {
         experiment.reflections = std::move(read.experiment.reflections);
         experiment.calculation_only = !holds_measured_data(experiment);
     } else {
+        // Every way a grid arrives after the parse (a project's file, the app's cache, a download,
+        // a relocated file) passes here, so the profile is held to its domain over it once, before
+        // the experiment takes it.
+        if (read.experiment.data)
+            refuse_ikeda_carpenter_grid(experiment, *read.experiment.data,
+                                        where.empty() ? path : where);
         experiment.data = std::move(read.experiment.data);
         experiment.calculation_only = false;
     }
@@ -6610,6 +6627,7 @@ void set_scan_template_file(Project& project, const std::string& file) {
     const nexus::ServingScope pin(project.linked_series_file, project.linked_series_serving);  // its own series registration
     PdDataBase data = read_scan_dataset(directory, file, project.experiment().effective_beam_mode(),
                                         experiment_calibration(project.experiment()));
+    refuse_ikeda_carpenter_grid(project.experiment(), data, file);
     project.experiment().data = std::move(data);
     project.experiment().calculation_only = false;
     project.sequential_fit.template_file = file;
@@ -7245,6 +7263,28 @@ std::string cell_domain_message(double a, double b, double c, double alpha_deg, 
 
 std::string wavelength_domain_message(double wavelength) {
     return crysta::wavelength_domain_message(wavelength);
+}
+
+namespace {
+std::vector<crysta::TofSpecialRow> tof_special_rows(const std::vector<TofSpecialTerms>& specials) {
+    std::vector<crysta::TofSpecialRow> rows;
+    rows.reserve(specials.size());
+    for (const TofSpecialTerms& row : specials) rows.push_back({row.sigma_0, row.gamma_0, row.offset, row.name});
+    return rows;
+}
+}  // namespace
+
+std::string tof_calibration_load_message(double zero, double dtt1, double dtt2, bool grid_known, double tof_min,
+                                         double tof_max, const std::vector<TofSpecialTerms>& specials) {
+    return crysta::tof_calibration_load_message(zero, dtt1, dtt2, grid_known, tof_min, tof_max,
+                                                tof_special_rows(specials));
+}
+
+std::string ikeda_carpenter_load_message(const std::array<double, 14>& peak, double twotheta_bank, double zero,
+                                         double dtt1, double dtt2, bool grid_known, double tof_min, double tof_max,
+                                         const std::vector<TofSpecialTerms>& specials) {
+    return crysta::ikeda_carpenter_load_message(peak, twotheta_bank, zero, dtt1, dtt2, grid_known, tof_min, tof_max,
+                                                tof_special_rows(specials));
 }
 
 // The names are crysta's dictionary's; against an SDK without them every name is current.
@@ -8116,6 +8156,12 @@ crysta::BraggPdExperiment to_crysta_experiment(const ExperimentBase& e, bool for
         .scale(state(seed_scale(e)))
         .setup_twotheta_bank(e.instrument.setup_twotheta_bank.value)
         .cutoff_fwhm(e.peak.cutoff_fwhm);
+    // Ikeda-Carpenter's kappa takes beta1's slot under its own tag. The declared profile decides which one the slot
+    // holds, so a kappa missing on Ikeda-Carpenter, or left on another profile, is refused rather than read as the
+    // other quantity.
+    if (ikeda_carpenter_slot(e)) {
+        builder.storage_kappa(state(*e.peak.storage_kappa));
+    }
 
     std::vector<crysta::LineSegment> background;
     background.reserve(e.background.size());
@@ -14196,35 +14242,18 @@ std::vector<MagneticPeak> magnetic_mark_candidates(const Project& project, std::
     // pre-marked, whether the detector or the residual found it.
     std::vector<double> other_lines;
     {
-        double d_lo = std::numeric_limits<double>::infinity();
-        double d_hi = 0.0;
-        // The detectors' own interval (reviews 30 and 31): the included samples with a finite position and intensity
-        // and a positive uncertainty, from the first and the last of them whose d the calibration gives, as d is monotonic.
+        // The detectors' own points (reviews 30 and 31): the included samples with a finite position and intensity and
+        // a positive uncertainty. Each other phase's lines are the ones the calculation paints on them, where it paints them.
         const std::vector<double>& sigma = data.intensity_meas_su.get();
-        const auto usable = [&](std::size_t i) {
-            return included[i] && std::isfinite(x[i]) && i < sigma.size() && sigma[i] > 0.0 &&
-                   i < data.intensity_meas.get().size() && std::isfinite(data.intensity_meas.get()[i]);
-        };
-        const auto widen = [&](std::size_t i) {
-            if (!usable(i)) return false;
-            try {
-                const double d = crysta::peak_at(structure, k.engine.experiments.at(experiment), x[i]).d;
-                d_lo = std::min(d_lo, d);
-                d_hi = std::max(d_hi, d);
-                return true;
-            } catch (const std::invalid_argument&) {
-                return false;
-            }
-        };
-        for (std::size_t i = 0; i < x.size() && !widen(i); ++i) {
-        }
-        for (std::size_t i = x.size(); i > 0;) {
-            --i;
-            if (widen(i)) break;
-        }
-        if (d_hi > 0.0)
+        std::vector<double> points;
+        for (std::size_t i = 0; i < x.size(); ++i)
+            if (included[i] && std::isfinite(x[i]) && i < sigma.size() && sigma[i] > 0.0 &&
+                i < data.intensity_meas.get().size() && std::isfinite(data.intensity_meas.get()[i]))
+                points.push_back(x[i]);
+        if (!points.empty())
             for (const crysta::Structure* phase : others) {
-                const std::vector<double> lines = crysta::allowed_d_spacings(*phase, 0.9 * d_lo, 1.1 * d_hi);
+                const std::vector<double> lines =
+                    crysta::allowed_d_spacings(*phase, k.engine.experiments.at(experiment), points);
                 other_lines.insert(other_lines.end(), lines.begin(), lines.end());
             }
     }

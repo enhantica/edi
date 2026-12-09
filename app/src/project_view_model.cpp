@@ -3080,10 +3080,17 @@ QString ProjectViewModel::applyPreparedData(const std::vector<std::pair<const ed
         const edi::BraggPdExperiment* read = i < copy.experiments.size() ? copy.experiments[i].get() : nullptr;
         if (read != nullptr && read->data_member.empty() && live.data_member.empty() && edi::holds_measured_data(*read) &&
             edi::online::data_link(*read).digest == edi::online::data_link(live).digest) {
-            if (live.reflections.has_value())
+            if (live.reflections.has_value()) {
                 live.reflections = read->reflections;
-            else
+            } else {
+                // The profile may have been edited while the bytes were fetched.
+                try {
+                    if (read->data) edi::refuse_ikeda_carpenter_grid(live, *read->data, prepared.files[i]);
+                } catch (const std::exception& refusal) {
+                    return QString::fromUtf8(refusal.what());
+                }
                 live.data = read->data;
+            }
             live.calculation_only = read->calculation_only;
             filled = true;
             continue;
