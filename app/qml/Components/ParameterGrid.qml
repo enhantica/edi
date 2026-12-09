@@ -25,8 +25,6 @@ Grid {
     property var labels: ({})
     // A field's hover hint, by `.edi` item name.
     property var hints: ({})
-    // Each field labelled by its name (a size or strain coefficient's basis label, K41 or S400).
-    property bool namesAsLabels: false
 
     readonly property int fieldCount: fields ? fields.usedCount : 0
 
@@ -56,7 +54,7 @@ Grid {
             objectName: `${grid.prefix}.${model.name}`
             item: model.parameter
             visible: model.usedByProfile
-            label: grid.namesAsLabels ? model.name : (grid.labels[model.name] ?? model.shortName)
+            label: grid.labels[model.name] ?? model.shortName
             hint: grid.hints[model.name] ?? ""
             width: (grid.rowWidth - (grid.columns - 1) * grid.columnSpacing) / grid.columns
         }

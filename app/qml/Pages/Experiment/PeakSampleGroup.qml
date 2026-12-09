@@ -111,7 +111,6 @@ Column {
         visible: fieldCount > 0
         fields: group.experiment ? group.experiment.sizeCoefficients : null
         prefix: "microstructure_size_coefficient"
-        namesAsLabels: true
         sharedColumns: group.gridColumns
     }
 
@@ -119,7 +118,6 @@ Column {
         visible: fieldCount > 0
         fields: group.experiment ? group.experiment.strainCoefficients : null
         prefix: "microstructure_strain_coefficient"
-        namesAsLabels: true
         sharedColumns: group.gridColumns
     }
 }
