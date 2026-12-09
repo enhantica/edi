@@ -3,12 +3,16 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <string>
 #include <vector>
 
+#include "edi/data_load.hpp"
+#include "edi/edit.hpp"
 #include "edi/io.hpp"
 #include "edi/model.hpp"
 #include "edi/project_import.hpp"
+#include "edi/scan.hpp"
 
 namespace {
 struct ImportDirectory {
@@ -30,10 +34,7 @@ edi::Project stub_project() {
     structure.cell.length_a.free = true;
     return result;
 }
-}  // namespace
-
-TEST_CASE("Deferred TOF data checks the fixed phase width before publishing observations") {
-    const std::string bank_text = R"(data_bank
+const std::string tof_bank_text = R"(data_bank
 _edi.schema_version 3
 _experiment_type.sample_form powder
 _experiment_type.radiation_probe neutron
@@ -66,13 +67,16 @@ _linked_structure.scale
 _linked_structure.fixed_peak_profile
 phase 1 .
 second 1 )";
+}  // namespace
+
+TEST_CASE("Deferred TOF data checks the fixed phase width before publishing observations") {
     const auto check_arrival = [&](const std::string& declaration) {
         // At fast time 1 us, the fixed variances of 16 and 81 give sigma/tau of 4 and 9.
         for (const int variance : {16, 81}) {
             CAPTURE(variance);
             ImportDirectory scratch("deferred-width");
             auto bank = edi::experiment_from_edi_text(
-                bank_text + "\"broad_gauss_sigma_0=" + std::to_string(variance) + "\"\n" +
+                tof_bank_text + "\"broad_gauss_sigma_0=" + std::to_string(variance) + "\"\n" +
                 declaration);
             REQUIRE_FALSE_MESSAGE(
                 bank.data.has_value(),
@@ -117,6 +121,181 @@ second 1 )";
     }
     SUBCASE("Collection data awaiting a local copy") {
         check_arrival("_data_source.collection_id 'two-phase-profile'\n");
+    }
+}
+
+TEST_CASE("Incoming TOF grids check the second phase before publishing observations") {
+    ImportDirectory scratch("incoming-width");
+    const std::filesystem::path scan_directory = scratch.path / "scans";
+    REQUIRE_MESSAGE(std::filesystem::create_directory(scan_directory),
+                    "The paired grids need an empty scan folder");
+    const auto write_grid = [&](const std::string& file, const std::vector<double>& axis) {
+        std::ofstream output(scan_directory / file);
+        for (const double tof : axis) output << tof << " 12 1\n";
+        output.close();
+        REQUIRE_MESSAGE(output.good(),
+                        "The observation file must contain the complete authored grid");
+    };
+    const std::vector<double> original{3490, 3495, 3500};
+    const std::vector<double> admitted{2990, 2995, 3000};
+    const std::vector<double> rejected{990, 995, 1000};
+    write_grid("point-0.dat", original);
+    write_grid("point-1.dat", admitted);
+    write_grid("point-2.dat", rejected);
+    const std::string override = "broad_gauss_sigma_0=400 rise_alpha_1=1";
+    // At 60 degrees, lambda = d = TOF/1000. ADR-0145 gives 20/(1+d), about 5 and 10
+    // on the incoming grids. The shared profile alone is in domain on both.
+    edi::Project project;
+    project.path = scratch.path.string();
+    const edi::Project source = stub_project();
+    edi::Structure second(*source.structures.front());
+    second.name = "second";
+    project.structures.assign({std::make_shared<edi::Structure>(*source.structures.front()),
+                               std::make_shared<edi::Structure>(std::move(second))});
+    auto bank = edi::experiment_from_edi_text(tof_bank_text + "\"" + override + "\"\n");
+    edi::read_linked_file(bank, (scan_directory / "point-0.dat").string());
+    project.experiments.assign({std::make_shared<edi::BraggPdExperiment>(std::move(bank))});
+    project.adopt_experiments();
+    const auto check_bank = [&](const edi::BraggPdExperiment& experiment,
+                                const std::vector<double>& expected) {
+        REQUIRE_MESSAGE(experiment.data.has_value(),
+                        "The admitted experiment holds measured observations");
+        const auto axis = experiment.data->axis();
+        CHECK_MESSAGE(std::vector<double>(axis.begin(), axis.end()) == expected,
+                      "The experiment publishes exactly the admitted grid");
+        REQUIRE_MESSAGE(experiment.linked_structures.size() == 2,
+                        "Both phases survive grid installation");
+        CHECK_MESSAGE(experiment.linked_structures.back()->fixed_peak_profile.get() == override,
+                      "The second phase keeps its authored fast time and Gaussian variance");
+    };
+    const auto point = [&](const std::string& file) {
+        return edi::read_scan_dataset(scan_directory.string(), file,
+                                      edi::BeamModeEnum::TIME_OF_FLIGHT);
+    };
+    const auto width_refusal =
+        doctest::Contains("phase 'second': Ikeda-Carpenter Gaussian width over fast time");
+    edi::DataLoadOptions options;
+    options.excluded_regions = false;
+    options.background = false;
+    options.scale = false;
+    SUBCASE("Load data from a plain or captured file") {
+        for (const bool captured : {false, true}) {
+            CAPTURE(captured);
+            edi::Project live(project);
+            const auto load = [&](const std::string& file) {
+                const auto reader = (scan_directory / file).string();
+                auto read =
+                    captured
+                        ? edi::experiment_with_plain_data(live.experiment(), reader, file, false)
+                        : edi::experiment_with_plain_data(live.experiment(), reader, false);
+                edi::Project next(live);
+                next.experiments.replace_at(
+                    0, std::make_shared<edi::BraggPdExperiment>(std::move(read.experiment)));
+                next.adopt_experiments();
+                edi::apply_load_options(next, 0, options);
+                edi::Edit::replace_project(live, std::move(next), {0})();
+            };
+            REQUIRE_NOTHROW_MESSAGE(load("point-1.dat"),
+                                    "Load data admits a grid with sigma/tau near five");
+            check_bank(live.experiment(), admitted);
+            CHECK_THROWS_WITH_MESSAGE(load("point-2.dat"), width_refusal,
+                                      "Load data refuses a grid with sigma/tau near ten");
+            check_bank(live.experiment(), admitted);
+        }
+    }
+    SUBCASE("Read the first observations of a new joint series") {
+        const auto create = [&](edi::Project& live, const std::string& first) {
+            edi::Project next(live);
+            const auto names = edi::declare_series_of_joint_fits(
+                next, next.experiment().name, "scans", {{"point-*.dat", {first}}}, "series");
+            REQUIRE_MESSAGE(names.size() == 1, "The series declares one bank for its file group");
+            auto read = edi::experiment_with_plain_data(next.experiment(),
+                                                        (scan_directory / first).string(), false);
+            next.experiments.replace_at(
+                0, std::make_shared<edi::BraggPdExperiment>(std::move(read.experiment)));
+            next.adopt_experiments();
+            edi::apply_load_options(next, 0, options);
+            edi::Edit::replace_project(live, std::move(next))();
+        };
+        edi::Project accepted(project);
+        REQUIRE_NOTHROW_MESSAGE(create(accepted, "point-1.dat"),
+                                "A new series admits first observations with sigma/tau near five");
+        check_bank(accepted.experiment(), admitted);
+        CHECK_MESSAGE(accepted.experiment_sets.size() == 1,
+                      "The admitted series publishes its experiment set");
+        CHECK_THROWS_WITH_MESSAGE(
+            create(project, "point-2.dat"), width_refusal,
+            "A new series refuses first observations with sigma/tau near ten");
+        check_bank(project.experiment(), original);
+        CHECK_MESSAGE(project.experiment_sets.empty(),
+                      "Refusal leaves the live project without a series");
+    }
+    SUBCASE("Select a scan template file") {
+        project.sequential_fit.data_dir = "scans";
+        project.sequential_fit.file_pattern = "point-*.dat";
+        project.sequential_fit.template_file = "point-0.dat";
+        REQUIRE_NOTHROW_MESSAGE(edi::set_scan_template_file(project, "point-1.dat"),
+                                "The scan template admits a grid with sigma/tau near five");
+        check_bank(project.experiment(), admitted);
+        CHECK_MESSAGE(project.sequential_fit.template_file == "point-1.dat",
+                      "The admitted template file is selected");
+        CHECK_THROWS_WITH_MESSAGE(edi::set_scan_template_file(project, "point-2.dat"),
+                                  width_refusal,
+                                  "The scan template refuses a grid with sigma/tau near ten");
+        check_bank(project.experiment(), admitted);
+        CHECK_MESSAGE(project.sequential_fit.template_file == "point-1.dat",
+                      "Refusal preserves the template file");
+    }
+    SUBCASE("Show a scan point") {
+        const auto show = [&](const std::string& file) {
+            edi::Edit::scan_view(project, project.experiment(), {}, point(file))();
+        };
+        REQUIRE_NOTHROW_MESSAGE(show("point-1.dat"),
+                                "The scan view admits a point with sigma/tau near five");
+        check_bank(project.experiment(), admitted);
+        CHECK_THROWS_WITH_MESSAGE(show("point-2.dat"), width_refusal,
+                                  "The scan view refuses a point with sigma/tau near ten");
+        check_bank(project.experiment(), admitted);
+    }
+    SUBCASE("Promote an admitted shown point to the template") {
+        project.sequential_fit.data_dir = "scans";
+        project.sequential_fit.file_pattern = "point-*.dat";
+        project.sequential_fit.template_file = "point-0.dat";
+        const auto promote = [&](const std::string& file) {
+            edi::Project shown(project);
+            edi::Edit::scan_view(shown, shown.experiment(), {}, point(file))();
+            shown.sequential_fit.template_file = file;
+            edi::Edit::replace_project(project, std::move(shown))();
+        };
+        CHECK_THROWS_WITH_MESSAGE(
+            promote("point-2.dat"), width_refusal,
+            "An out-of-domain point cannot be displayed for template promotion");
+        check_bank(project.experiment(), original);
+        CHECK_MESSAGE(project.sequential_fit.template_file == "point-0.dat",
+                      "Refusal keeps the original template");
+        REQUIRE_NOTHROW_MESSAGE(promote("point-1.dat"),
+                                "An admitted point can become the template as shown");
+        check_bank(project.experiment(), admitted);
+        CHECK_MESSAGE(project.sequential_fit.template_file == "point-1.dat",
+                      "Promotion selects the admitted file");
+    }
+    SUBCASE("Show all banks of a joint series point") {
+        edi::BraggPdExperiment other(project.experiment());
+        other.name = "other";
+        project.experiments.push_back(std::move(other));
+        project.adopt_experiments();
+        const auto show = [&](const std::string& first, const std::string& second) {
+            edi::Edit::series_view(project, {}, {point(first), point(second)})();
+        };
+        REQUIRE_NOTHROW_MESSAGE(show("point-1.dat", "point-1.dat"),
+                                "The series view admits both in-domain banks");
+        check_bank(*project.experiments[0], admitted);
+        check_bank(*project.experiments[1], admitted);
+        CHECK_THROWS_WITH_MESSAGE(
+            show("point-0.dat", "point-2.dat"), width_refusal,
+            "The series view refuses both replacements when the second bank is out of domain");
+        check_bank(*project.experiments[0], admitted);
+        check_bank(*project.experiments[1], admitted);
     }
 }
 
