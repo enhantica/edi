@@ -85,6 +85,8 @@ class FitJob {
         // A parametric fit: the latest accepted iteration's every point, at most every 250 ms and always the last
         // (ADR-0116). Empty: no iterate is built.
         std::function<void(const ParametricIterate&)> parametric_iterate;
+        /// Work progress from a joint fit, paced before delivery on the owner thread.
+        std::function<void(const FitWorkProgress&)> work_progress;
     };
     // Test instrumentation: production constructs a FitJob without it.
     struct Seams {
@@ -126,6 +128,8 @@ class FitJob {
     bool running() const noexcept;
     // The running fit's job on the worker, or 0.
     work::Ticket ticket() const noexcept;
+    /// The joint solver's elapsed time, absent until the solver starts.
+    std::optional<double> solver_elapsed_ms() const;
 
    private:
     struct State;

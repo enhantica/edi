@@ -498,8 +498,15 @@ FitViewModel::FitViewModel(edi::Project& project, edi::work::Worker& worker, Pro
     follow_timer_.setSingleShot(true);
     connect(&follow_timer_, &QTimer::timeout, this, &FitViewModel::followLatest);
     clock_timer_.setInterval(1000);
-    connect(&clock_timer_, &QTimer::timeout, this,
-            [this] { setElapsed(duration(static_cast<double>(clock_.elapsed()) / 1000.0)); });
+    connect(&clock_timer_, &QTimer::timeout, this, [this] {
+        if (scanning_) {
+            setElapsed(duration(static_cast<double>(clock_.elapsed()) / 1000.0));
+        } else if (job_) {
+            if (const auto elapsed = job_->solver_elapsed_ms()) {
+                setElapsed(duration(*elapsed / 1000.0));
+            }
+        }
+    });
     edi::FitJob::Hooks hooks;
     hooks.started = [this](const edi::FitPreamble& preamble) { started(preamble); };
     hooks.iterated = [this](const edi::IterationRecord& record) { iterated(record); };
@@ -516,6 +523,10 @@ FitViewModel::FitViewModel(edi::Project& project, edi::work::Worker& worker, Pro
     hooks.file_frame = [this](const std::string& file, const edi::FitFrame& shown) { scanFrame(file, shown); };
     // ADR-0116: a parametric fit redraws from its latest iterate (the job sends at most four a second, and the last).
     hooks.parametric_iterate = [this](const edi::ParametricIterate& iterate) { owner_.showParametricIterate(iterate); };
+    hooks.work_progress = [this](const edi::FitWorkProgress& progress) {
+        const ProjectViewModel::PublicationScope publication(owner_);
+        if (!owner_.retired_) setWorkProgress(progress);
+    };
     job_ = std::make_unique<edi::FitJob>(project_, worker, std::move(hooks));
     job_->wait_for_patterns(waitsForView(pattern_updates_));
     job_->send_every_pattern(pattern_updates_ == kCatchUp);
@@ -607,6 +618,7 @@ void FitViewModel::close() {
     clock_timer_.stop();
     pending_frame_.reset();
     job_.reset();
+    setWorkProgress(std::nullopt);
 }
 
 std::uint64_t FitViewModel::beginAttempt() noexcept {
@@ -1055,6 +1067,7 @@ void FitViewModel::started(const edi::FitPreamble& preamble) {
     for (const std::string& message : preamble.zero_starts) {
         qCInfo(lcCrysta, "%s", message.c_str());  // a free parameter the fit starts away from 0, in the run log
     }
+    if (preamble.joint && !scanning_) clock_timer_.start();
     chi_before_ = preamble.pre_fit.reduced_chi_square;
     setProgress(QStringLiteral("0"), chi(chi_before_), tr("Running"));
 }
@@ -1062,7 +1075,10 @@ void FitViewModel::started(const edi::FitPreamble& preamble) {
 void FitViewModel::iterated(const edi::IterationRecord& record) {
     const ProjectViewModel::PublicationScope publication(owner_);
     if (owner_.retired_) return;
-    if (!scanning_) setElapsed(duration(record.elapsed_ms / 1000.0));
+    if (!scanning_) {
+        const auto elapsed = job_ ? job_->solver_elapsed_ms() : std::nullopt;
+        setElapsed(duration(elapsed.value_or(record.elapsed_ms) / 1000.0));
+    }
     if (owner_.retired_) return;
     // A parametric fit shows its joint χ² (it has no pre-fit record to start the arrow from).
     setProgress(QString::number(record.iteration),
@@ -1643,6 +1659,8 @@ void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_res
         if (owner_.retired_) return;
         return;
     }
+    setWorkProgress(std::nullopt);
+    if (owner_.retired_) return;
     setRunning(false);
     if (owner_.retired_) return;
     if (report.adopted()) {
@@ -1680,7 +1698,8 @@ void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_res
     if (owner_.retired_) return;
     setProgress(QString(), QString(), status_text(report.status), outcome_key(report.status));
     if (owner_.retired_) return;
-    setElapsed(duration(static_cast<double>(clock_.elapsed()) / 1000.0));
+    const auto elapsed = job_ ? job_->solver_elapsed_ms() : std::nullopt;
+    setElapsed(duration(elapsed.value_or(static_cast<double>(clock_.elapsed())) / 1000.0));
     if (owner_.retired_) return;
     sync();
     if (owner_.retired_) return;
@@ -1758,6 +1777,31 @@ void FitViewModel::setPatternUpdates(int mode) {
             followLatest();
         }
     }
+}
+
+QString FitViewModel::workStage() const {
+    if (!work_progress_) return {};
+    switch (work_progress_->stage) {
+        case edi::FitWorkStage::Background:
+            return tr("Background");
+        case edi::FitWorkStage::AutoProbes:
+            return tr("Auto probes");
+        case edi::FitWorkStage::Jacobian:
+            return tr("Jacobian");
+        case edi::FitWorkStage::Step:
+            return tr("Fit step");
+        case edi::FitWorkStage::Polish:
+            return tr("Polish");
+        case edi::FitWorkStage::Statistics:
+            return tr("Final statistics");
+    }
+    return {};
+}
+
+void FitViewModel::setWorkProgress(std::optional<edi::FitWorkProgress> progress) {
+    if (!progress && !work_progress_) return;
+    work_progress_ = progress;
+    emit workProgressChanged();
 }
 
 void FitViewModel::setElapsed(const QString& elapsed) {

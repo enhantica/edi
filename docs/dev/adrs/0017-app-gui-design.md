@@ -1125,7 +1125,10 @@ refuses to write its bank rows into it.
   live values, then a progress bar (`Components/FitProgressBar.qml`) with its text inside, at the right before the Fit
   button, where the values' changing width does not move it (owner, 2026-10-06): a single fit
   fills the bar with moving stripes and reads `fitting · it 12`, then `4s · χ² 12.40 → 7.50`; a scan will fill it by
-  file count. After the run the bar and the live values go, and a summary stays: the outcome, then `it 23 · 7s · χ²
+  file count. An ordinary joint fit shows the current work beside the iteration, for example
+  `it 0 · Jacobian 3/8`. The bar fills over the counted stage and uses stripes for stages without a total.
+  The Time item follows the joint solver clock (ADR-0045). Scan and download progress take precedence.
+  After the run the bar and the live values go, and a summary stays: the outcome, then `it 23 · 7s · χ²
   12.40 → 7.01`. One order everywhere: progress, then the counts, then time, then χ², every separator the same
   ` · ` (`FitOutcomes.separator`).
 - **The status bar's fit buttons** (the owner, 2026-10-26) are its last items: Reset and Follow in a scan project,

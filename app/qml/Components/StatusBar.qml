@@ -468,9 +468,8 @@ EaElements.StatusBar {
             // As tall as the status item's hover frame (the owner, 2026-10-13).
             height: statusItem.frameHeight
             anchors.verticalCenter: parent.verticalCenter
-            // A scan fills the bar by its files (S3); a single fit, whose length is unknown, with stripes.
-            indeterminate: !fitArea.scanning
-            fraction: fitArea.scanning && bar.fit.scanTotal > 0 ? bar.fit.scanProcessed / bar.fit.scanTotal : 0
+            indeterminate: !fitArea.scanning && !(bar.fit && bar.fit.workTotal > 0)
+            fraction: fitArea.scanning ? (bar.fit.scanTotal > 0 ? bar.fit.scanProcessed / bar.fit.scanTotal : 0) : (bar.fit && bar.fit.workTotal > 0 ? bar.fit.workDone / bar.fit.workTotal : 0)
             fontFamily: EaStyle.Fonts.ptMono.name
             text: ApplicationInfo.statusProgressText()
 

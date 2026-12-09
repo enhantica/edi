@@ -12262,6 +12262,44 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
     }
 }
 
+namespace {
+thread_local FitSolverClock* joint_solver_clock = nullptr;
+
+FitWorkStage to_edi(crysta::FitWorkStage stage) {
+    switch (stage) {
+        case crysta::FitWorkStage::Background:
+            return FitWorkStage::Background;
+        case crysta::FitWorkStage::AutoProbes:
+            return FitWorkStage::AutoProbes;
+        case crysta::FitWorkStage::Jacobian:
+            return FitWorkStage::Jacobian;
+        case crysta::FitWorkStage::Step:
+            return FitWorkStage::Step;
+        case crysta::FitWorkStage::Polish:
+            return FitWorkStage::Polish;
+        case crysta::FitWorkStage::Statistics:
+            return FitWorkStage::Statistics;
+    }
+    return FitWorkStage::Step;
+}
+}  // namespace
+
+struct FitWorkScope::Held {
+    explicit Held(FitWorkCallback callback)
+        : scope([callback = std::move(callback)](const crysta::FitWorkProgress& progress) {
+              if (callback) callback({to_edi(progress.stage), progress.done, progress.total});
+          }) {}
+    crysta::FitWorkScope scope;
+    FitSolverClock* previous = joint_solver_clock;
+};
+
+FitWorkScope::FitWorkScope(FitWorkCallback callback, FitSolverClock& clock)
+    : held_(std::make_unique<Held>(std::move(callback))) {
+    joint_solver_clock = &clock;
+}
+
+FitWorkScope::~FitWorkScope() { joint_solver_clock = held_->previous; }
+
 FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
                                  const IterationCallback& on_iteration,
                                  const PreambleCallback& on_start,
@@ -12402,6 +12440,8 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
                     return detail::resolve_joint_project_label(*this, label);
                 });
             const auto fit_start = std::chrono::steady_clock::now();
+            FitSolverClock* const clock = joint_solver_clock;
+            if (clock != nullptr) clock->start(fit_start);
             crysta::IterationHistoryCollector collector(dof, fit_start);
             // (F-bound) /: the same declared conditions through the same registry entry point as the
             // single-bank path above.
@@ -12416,9 +12456,10 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
             // The fit keeps every site's symmetry from its start: crysta writes the values and names any type
             // IV site that reached a special position; nothing is re-classified.
             crysta::finalize_fit(project, result);
-            const double elapsed_ms = std::chrono::duration<double, std::milli>(
-                                          std::chrono::steady_clock::now() - fit_start)
-                                          .count();
+            const auto fit_end = std::chrono::steady_clock::now();
+            if (clock != nullptr) clock->finish(fit_end);
+            const double elapsed_ms =
+                std::chrono::duration<double, std::milli>(fit_end - fit_start).count();
 
             // The rows a Le Bail or Pawley fit made, first: a Pawley intensity's label names its row.
             adopt_extracted_intensities(*this, project);

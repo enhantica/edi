@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <chrono>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
@@ -15,6 +16,7 @@
 #include <map>
 #include <atomic>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <ostream>
 #include <set>
@@ -4993,6 +4995,53 @@ class JointRoundScope {
 
    private:
     std::unique_ptr<JointRoundHeld> held_;
+};
+
+/// The solver's current work stage, separate from accepted iterations.
+enum class FitWorkStage : std::uint8_t {
+    Background,
+    AutoProbes,
+    Jacobian,
+    Step,
+    Polish,
+    Statistics
+};
+
+struct FitWorkProgress {
+    FitWorkStage stage;
+    std::size_t done = 0;
+    std::size_t total = 0;  ///< Zero means the stage has no count.
+};
+using FitWorkCallback = std::function<void(const FitWorkProgress&)>;
+
+/// A thread-safe sample of the joint solver clock (ADR-0045), in milliseconds.
+class FitSolverClock {
+   public:
+    using TimePoint = std::chrono::steady_clock::time_point;
+    void reset();
+    void start(TimePoint at);
+    void finish(TimePoint at);
+    std::optional<double> elapsed_ms() const;
+
+   private:
+    mutable std::mutex mutex_;
+    std::optional<TimePoint> start_;
+    std::optional<TimePoint> end_;
+};
+
+/// While alive, forwards joint fit work on the calling thread. The clock must outlive the scope.
+class FitWorkScope {
+   public:
+    FitWorkScope(FitWorkCallback callback, FitSolverClock& clock);
+    ~FitWorkScope();
+    FitWorkScope(const FitWorkScope&) = delete;
+    FitWorkScope& operator=(const FitWorkScope&) = delete;
+    FitWorkScope(FitWorkScope&&) = delete;
+    FitWorkScope& operator=(FitWorkScope&&) = delete;
+
+   private:
+    struct Held;
+    std::unique_ptr<Held> held_;
 };
 
 struct ScanPreamble {

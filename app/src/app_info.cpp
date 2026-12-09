@@ -8766,8 +8766,8 @@ QJSValue ApplicationInfo::statusProgressText() const {
     if (panelUsageTruth(assistantContextField(f, "fitArea", "scanning"))) return panelUsageRead(f, assistantContextField(f, "bar", "fit"), "scanText");
     const auto fitting = panelUsageGlobalCall(f, "qsTr", {QJSValue(QString::fromUtf8(QT_TRANSLATE_NOOP("StatusBar", "fitting")))}); QJSValue iterations(QStringLiteral(""));
     // A Joint fit of a scan before its first iteration is fitting each pattern at the shared start (ADR-0116).
-    if (const auto fit = assistantContextField(f, "bar", "fit"); panelUsageTruth(fit) &&
-        panelUsageTruth(panelUsageRead(f, fit, "parametric")) &&
+    const auto fit = assistantContextField(f, "bar", "fit");
+    if (panelUsageTruth(fit) && panelUsageTruth(panelUsageRead(f, fit, "parametric")) &&
         panelUsageRead(f, fit, "iterations").strictlyEquals(QJSValue(QStringLiteral("")))) {
         // What runs: the first round fits each pattern's own parameters, the shared values held, before the Joint
         // iterations; the bar says it short and its tooltip in full.
@@ -8775,17 +8775,31 @@ QJSValue ApplicationInfo::statusProgressText() const {
         const auto first = panelUsageMemberCall(f, format, "arg", {panelUsageRead(f, fit, "roundDone")});
         return panelUsageMemberCall(f, first, "arg", {panelUsageRead(f, fit, "scanTotal")});
     }
-    if (const auto fit = assistantContextField(f, "bar", "fit"); panelUsageTruth(fit) &&
-        panelUsageTruth(panelUsageRead(f, fit, "parametric"))) {
+    if (panelUsageTruth(fit) && panelUsageTruth(panelUsageRead(f, fit, "parametric"))) {
         const auto format = panelUsageGlobalCall(f, "qsTr", {QJSValue(QString::fromUtf8(QT_TRANSLATE_NOOP("StatusBar", "Joint iteration %1")))});
         return panelUsageMemberCall(f, format, "arg", {panelUsageRead(f, fit, "iterations")});
     }
-    if (panelUsageTruth(assistantContextField(f, "bar", "fit"))
-        && !panelUsageRead(f, assistantContextField(f, "bar", "fit"), "iterations").strictlyEquals(QJSValue(QStringLiteral("")))) {
+    if (panelUsageTruth(fit) &&
+        !panelUsageRead(f, fit, "iterations").strictlyEquals(QJSValue(QStringLiteral("")))) {
         const auto format = panelUsageGlobalCall(f, "qsTr", {QJSValue(QString::fromUtf8(QT_TRANSLATE_NOOP("StatusBar", "it %1")))});
-        iterations = panelUsageMemberCall(f, format, "arg", {panelUsageRead(f, assistantContextField(f, "bar", "fit"), "iterations")});
+        iterations =
+            panelUsageMemberCall(f, format, "arg", {panelUsageRead(f, fit, "iterations")});
     }
-    const auto texts = assistantGeometryArray(f, {fitting, iterations});
+    QJSValue work;
+    if (panelUsageTruth(fit)) {
+        work = panelUsageRead(f, fit, "workStage");
+        if (panelUsageTruth(work)) {
+            const int total = panelUsageRead(f, fit, "workTotal").toInt();
+            if (total > 0) {
+                work = QJSValue(QStringLiteral("%1 %2/%3")
+                                    .arg(work.toString())
+                                    .arg(panelUsageRead(f, fit, "workDone").toInt())
+                                    .arg(total));
+            }
+        }
+    }
+    const auto texts = panelUsageTruth(work) ? assistantGeometryArray(f, {iterations, work})
+                                             : assistantGeometryArray(f, {fitting, iterations});
     const auto parts = panelUsageMemberCall(f, texts, "filter", {projectGuardedClosure(f, 176, 1)});
     return panelUsageMemberCall(f, parts, "join", {assistantContextField(f, "FitOutcomes", "separator")});
 }
