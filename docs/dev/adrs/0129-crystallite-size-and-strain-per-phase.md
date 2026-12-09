@@ -47,6 +47,10 @@ terms, and its FullProf and GSAS-II imports folded anisotropic models away or re
    read on constant wavelength and time of flight, in every class whose term list FullProf states,
    and written on constant wavelength for the classes whose FullProf terms are crysta's own (2/m,
    mmm, 4/m, 4/mmm, m-3, m-3m); any other is refused at export, naming the term.
+   When a FullProf profile splits a written sum into instrument and phase terms, the importer
+   compares the decoded instrument values within one part per billion, with an absolute floor
+   of 1e-9. This also applies to the coupled CW Bérar–Baldinozzi coefficients. Refinement codes
+   and multipliers must match exactly for the instrument term to share a direction.
 5. **Shared groups across phases.** The experiment-level isotropic TOF size and strain terms of a
    file saved before this change are read into each linked phase's row as one ADR-0116 shared
    group, so the fitted value is still one number. Such a group spans the phases of one

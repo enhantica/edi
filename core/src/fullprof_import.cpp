@@ -2155,16 +2155,13 @@ void isotropic_into_harmonic(const PCR& pcr, Pattern& pattern, Refinement& refin
     }
 }
 
-// Two phases' profiles agree, to rounding in the instrument parts taken above.
-bool same_profile(const std::vector<Row>& a, const std::vector<Row>& b) {
-    if (a.size() != b.size()) return false;
-    for (std::size_t r = 0; r < a.size(); ++r) {
-        if (a[r].size() != b[r].size()) return false;
-        for (std::size_t i = 0; i < a[r].size(); ++i) {
-            if (std::abs(a[r][i] - b[r][i]) > 1e-9 * std::max({1., std::abs(a[r][i]), std::abs(b[r][i])})) return false;
-        }
-    }
-    return true;
+// TOF widths and CW Bérar–Baldinozzi A coefficients undo a coupled sum (ADR-0129).
+bool same_profile_value(const ParameterSpec* parameter, double a, double b) {
+    if (a == b) return true;
+    const bool coupled = parameter == &spec::peak_broad_gauss_sigma_2 || parameter == &spec::peak_broad_gauss_sigma_1 ||
+                         parameter == &spec::peak_broad_lorentz_gamma_2 || parameter == &spec::peak_broad_lorentz_gamma_1 ||
+                         parameter == &spec::peak_asym_beba_a0 || parameter == &spec::peak_asym_beba_a1;
+    return coupled && std::abs(a - b) <= 1e-9 * std::max({1., std::abs(a), std::abs(b)});
 }
 
 std::vector<Row> profile_signature(const CodedRow& width, const CodedRow& shape, const CodedRow& gamma) {
@@ -2182,9 +2179,7 @@ void import_phase_peak(const PCR& pcr, Pattern& pattern, LinkedStructure& link, 
         pattern.instrument_profile_rows = std::move(signature);
         return;
     }
-    const bool same_instrument = pattern.tof() ? same_profile(pattern.instrument_profile_rows, signature)
-                                               : pattern.instrument_profile_rows == signature;
-    if (same_instrument) {
+    if (pattern.instrument_profile_rows == signature) {
         link.fixed_peak_profile = experiment.linked_structures.front()->fixed_peak_profile;
         return;
     }
@@ -2209,8 +2204,8 @@ void import_phase_peak(const PCR& pcr, Pattern& pattern, LinkedStructure& link, 
         const auto common = source_code(refine, shared[i]);
         const auto specific = source_code(phase_refine, own[i]);
         const auto* name = own[i]->spec->name;
-        if (specific.value == common.value && specific.code == common.code &&
-            specific.multiplier == common.multiplier) {
+        if (specific.code == common.code && specific.multiplier == common.multiplier &&
+            same_profile_value(own[i]->spec, specific.value, common.value)) {
             continue;
         }
         if (specific.code == 0.) {
