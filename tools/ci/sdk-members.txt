@@ -98,6 +98,7 @@ header include/crysta/scale_estimate.hpp
 header include/crysta/scan_intensities.hpp
 header include/crysta/scattering.hpp
 header include/crysta/schema.hpp
+header include/crysta/sha256.hpp
 header include/crysta/sharing.hpp
 header include/crysta/single_crystal.hpp
 header include/crysta/solver_rung.hpp
