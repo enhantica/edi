@@ -756,10 +756,8 @@ void write_instprm(const ExperimentBase& experiment, const std::string& path) {
         if (held(instrument.setup_monochromator_twotheta) != 0.) {
             throw IoError("GSAS-II's polarization has no monochromator angle");
         }
-        // GSAS-II keeps its displacement and transparency with the sample, not in .instprm.
-        if (held(instrument.calib_sample_displacement) != 0. || held(instrument.calib_sample_transparency) != 0.) {
-            throw IoError("GSAS-II's .instprm holds no sample displacement or transparency shift; this experiment has one");
-        }
+        // GSAS-II keeps the sample's displacement and transparency with the sample, not in .instprm, so they are not
+        // written: each sample is fitted for its own (edi ADR-0129, the Offset role).
         out << "Type:" << (xray ? "PXC" : "PNC") << "\nBank:1.0\n";
         if (doublet) {
             put("Lam1", held(instrument.setup_wavelength));

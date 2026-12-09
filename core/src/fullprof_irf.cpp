@@ -865,11 +865,9 @@ void write_irf_file(const ExperimentBase& experiment, const std::string& path, b
         const bool g2 = peak.gauss_law == "two_theta", l2 = peak.lorentz_law == "two_theta";
         if (!table && g2 && !l2) throw IoError("FullProf has no Res for a 2θ Gaussian law with a tan Lorentzian law");
         const int res = table ? 4 : (g2 ? 3 : (l2 ? 2 : 1));
-        // A file that cannot hold an active term is refused, naming it, rather than written without it.
-        if (standalone &&
-            (held(instrument.calib_sample_displacement) != 0. || held(instrument.calib_sample_transparency) != 0.)) {
-            throw IoError("a FullProf .irf holds no sample displacement or transparency shift; this experiment has one");
-        }
+        // The sample's displacement and transparency, like the zero, belong to the sample in FullProf (its .pcr), so
+        // they are not written: each sample is fitted for its own (edi ADR-0129, the Offset role). A resolution term
+        // the file cannot hold is refused, naming it, rather than written without it.
         if (standalone && table) {
             if (type == "cwl-tch-pseudo-voigt-fcj" &&
                 (held(peak.asym_fcj_1) != 0. || held(peak.asym_fcj_2) != 0.)) {
