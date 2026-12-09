@@ -56,19 +56,30 @@ Row {
     property ProjectViewModel project: null
     readonly property bool datasetList: blockKind === "dataset" && blocks !== null
     readonly property bool experimentList: blockKind === "experiment" && project !== null && chipFor !== null
+    // Advances once per event-loop turn however many rows changed in it: a scan fit changes a row per fitted file, and
+    // each advance re-reads the chosen line.
     property int rowsRevision: 0
+    function rowsChanged() {
+        Qt.callLater(row.advanceRows);
+    }
+    function advanceRows() {
+        row.rowsRevision++;
+    }
     Connections {
         target: row.project ? row.blocks : null
         function onDataChanged() {
-            row.rowsRevision++;
+            row.rowsChanged();
         }
         function onRowsMoved() {
-            row.rowsRevision++;
+            row.rowsChanged();
         }
         function onModelReset() {
-            row.rowsRevision++;
+            row.rowsChanged();
         }
     }
+    // The widths below read every row, so they are worked out only while the list is open: a closed list over a
+    // 4000-file scan re-read them all for each fitted file and held the window for minutes.
+    readonly property bool listOpen: selector.popup.visible
 
     function widestText(role: string): real {
         let widest = 0;
@@ -80,7 +91,7 @@ Row {
     readonly property real datasetGap: EaStyle.Sizes.fontPixelSize * 0.65
     readonly property real numberWidth: Math.ceil(lineMetrics.advanceWidth("8".repeat(Math.max(3, String(selector.count).length)))) + 2
     readonly property real iconWidth: EaStyle.Sizes.fontPixelSize * 1.25
-    readonly property real datasetNameWidth: datasetList && rowsRevision >= 0 ? widestText("name") + 2 : 0
+    readonly property real datasetNameWidth: datasetList && listOpen && rowsRevision >= 0 ? widestText("name") + 2 : 0
     readonly property bool datasetStartShown: datasetList && project && project.scan && !project.series
     readonly property string startText: qsTr("Start")
     readonly property real datasetStartWidth: datasetStartShown ? Math.ceil(lineMetrics.advanceWidth(startText)) + 2 : 0
@@ -110,7 +121,7 @@ Row {
     }
     // The widest name the list shows, which the chips follow.
     readonly property real nameColumn: {
-        if (chipFor === null || blocks === null || selector.count < 0 || rowsRevision < 0)
+        if (!listOpen || chipFor === null || blocks === null || selector.count < 0 || rowsRevision < 0)
             return 0;
         let widest = 0;
         for (let i = 0; i < selector.count; ++i)
@@ -120,7 +131,7 @@ Row {
     // The widest entry's whole line as the list draws it: number, icon, Fit, name and its chip or file and the spacing between them.
     // The open list widens to it (the owner, 2026-12-07).
     readonly property real widestLine: {
-        if (lineFor || blocks === null || selector.count < 0 || rowsRevision < 0)
+        if (!listOpen || lineFor || blocks === null || selector.count < 0 || rowsRevision < 0)
             return 0;
         if (datasetList)
             return datasetPopupWidth;
@@ -133,7 +144,7 @@ Row {
         return Math.ceil(widest);
     }
     readonly property real chipColumn: {
-        if (chipFor === null || blocks === null || selector.count < 0 || rowsRevision < 0)
+        if (!listOpen || chipFor === null || blocks === null || selector.count < 0 || rowsRevision < 0)
             return 0;
         let widest = 0;
         for (let i = 0; i < selector.count; ++i)
