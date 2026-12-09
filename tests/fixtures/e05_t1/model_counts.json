@@ -14289,6 +14289,73 @@
       }
     },
     {
+      "id": "pd-neut-tof_si-sepd_ikeda-carpenter",
+      "n_parameters": 48,
+      "parameter_names": [
+        "si.cell.length_a",
+        "si.cell.length_b",
+        "si.cell.length_c",
+        "si.cell.angle_alpha",
+        "si.cell.angle_beta",
+        "si.cell.angle_gamma",
+        "si.atom_site.Si.fract_x",
+        "si.atom_site.Si.fract_y",
+        "si.atom_site.Si.fract_z",
+        "si.atom_site.Si.occupancy",
+        "si.atom_site.Si.adp_iso",
+        "sepd.linked_structure.si.scale",
+        "sepd.peak.rise_alpha_0",
+        "sepd.peak.rise_alpha_1",
+        "sepd.peak.decay_beta_0",
+        "sepd.peak.storage_kappa",
+        "sepd.peak.broad_lorentz_gamma_0",
+        "sepd.peak.broad_lorentz_gamma_1",
+        "sepd.peak.broad_lorentz_gamma_2",
+        "sepd.peak.broad_lorentz_size",
+        "sepd.peak.broad_lorentz_strain",
+        "sepd.peak.broad_gauss_sigma_0",
+        "sepd.peak.broad_gauss_sigma_1",
+        "sepd.peak.broad_gauss_sigma_2",
+        "sepd.peak.broad_gauss_size",
+        "sepd.peak.broad_gauss_strain",
+        "sepd.instrument.d_to_tof_offset",
+        "sepd.instrument.d_to_tof_linear",
+        "sepd.instrument.d_to_tof_quadratic",
+        "sepd.instrument.d_to_tof_reciprocal",
+        "sepd.background.1.intensity",
+        "sepd.background.2.intensity",
+        "sepd.background.3.intensity",
+        "sepd.background.4.intensity",
+        "sepd.background.5.intensity",
+        "sepd.background.6.intensity",
+        "sepd.background.7.intensity",
+        "sepd.background.8.intensity",
+        "sepd.background.9.intensity",
+        "sepd.background.10.intensity",
+        "sepd.background.11.intensity",
+        "sepd.background.12.intensity",
+        "sepd.background.13.intensity",
+        "sepd.background.14.intensity",
+        "sepd.peak.broad_gauss_size_g",
+        "sepd.peak.broad_gauss_strain_g",
+        "sepd.peak.broad_lorentz_size_l",
+        "sepd.peak.broad_lorentz_strain_l"
+      ],
+      "experiments": [
+        "sepd"
+      ],
+      "reference_projection": {
+        "source_case": "pd-neut-tof_si-sepd",
+        "rule": "Frozen external Si SEPD selected model. FullProf Npr 13 substitutes storage kappa for the second decay coefficient while retaining the other pulse and width slots. Structure, instrument, background and observations match.",
+        "input_sha256": {
+          "analysis/analysis.edi": "1e59c0da22d1a5246a031013c7dc61ac906ee4aa6c1cc4c72b321be27c9480d3",
+          "experiments/sepd.edi": "d975bf8819c28c82594637840368eee15522b899d1a37917bc68c59ea5af613e",
+          "project.edi": "5f28c8d191816f7b57e5f318116467ddeec97287cdeb988e2640c0ac7a2f81fb",
+          "structures/si.edi": "a873319a522398a2c26fbd3b155bb8974a9af54f4fe381277f66f72777f448bc"
+        }
+      }
+    },
+    {
       "id": "pd-neut-tof_ho2bacuo5-wish",
       "n_parameters": 525,
       "parameter_names": [

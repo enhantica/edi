@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 
 NIO_TYPE_IV = 'pd-neut-cwl_nio-d20_synthetic'
+SEPD_IKEDA_CARPENTER = 'pd-neut-tof_si-sepd_ikeda-carpenter'
 D20_LINKED_SCAN = 'pd-neut-cwl_cosio-d20_scan-linked'
 LBCO_WEB = 'pd-neut-cwl_lbco-hrpt_web'
 WISH_MODE_FIT = 'pd-neut-tof_ho2bacuo5-wish'
@@ -35,6 +36,7 @@ def current_cases():
 def public_case_ids():
     result = [row['id'] for row in current_cases()]
     result.insert(result.index('pd-neut-cwl_cosio-d20_2k') + 1, NIO_TYPE_IV)
+    result.insert(result.index('pd-neut-tof_si-sepd') + 1, SEPD_IKEDA_CARPENTER)
     result.insert(result.index('pd-neut-cwl_cosio-d20_scan-213f') + 1, D20_LINKED_SCAN)
     result.insert(result.index('pd-neut-tof_ncaf-wish') + 1, WISH_MODE_FIT)
     return result

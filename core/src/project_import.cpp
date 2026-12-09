@@ -15,6 +15,7 @@
 #include <sstream>
 
 #include "edi/edits.hpp"
+#include "edi/io.hpp"
 #include "edi/model.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/display.hpp"
@@ -261,6 +262,7 @@ void finish_imported_project(Project& project, const ProjectImporter& importer, 
                 }
             }
         }
+        refuse_ikeda_carpenter_domain(*experiment, filename);
     }
     const auto parameters = project.parameters();
     for (std::size_t i = 0; i < parameters.size(); ++i) {
