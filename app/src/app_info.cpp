@@ -11260,7 +11260,7 @@ QJSValue ApplicationInfo::nameSegments(const QJSValue& item) const {
         const auto colors = panelUsageContextRead(f, "AppColors"); categoryColor = panelUsageDeferredMemberCall(f, colors, "structure", [&] { return QJSValueList({panelUsageRead(f, item, "phaseIndex")}); });
     }
     auto block = panelUsageLiteral(f); const auto names = panelUsageContextRead(f, "names"); panelUsageWrite(f, block.value, "icon", panelUsageDeferredMemberCall(f, names, "blockIcon", [&] { return QJSValueList({panelUsageRead(f, item, "blockKind")}); }));
-    const auto colors = panelUsageContextRead(f, "AppColors"); panelUsageWrite(f, block.value, "color", panelUsageDeferredMemberCall(f, colors, "block", [&] { return QJSValueList({panelUsageRead(f, item, "blockKind"), panelUsageRead(f, item, "blockIndex")}); }));
+    const auto colors = panelUsageContextRead(f, "AppColors"); panelUsageWrite(f, block.value, "color", panelUsageDeferredMemberCall(f, colors, "parameterBlock", [&] { return QJSValueList({panelUsageRead(f, item, "blockKind"), panelUsageRead(f, item, "blockIndex")}); }));
     const auto pieces = assistantGeometryArray(f, {panelUsageComplete(f, block)});
     // A moment component names its site as the site's own parameters do: the atom, its label in the element's colour,
     // then the moment.

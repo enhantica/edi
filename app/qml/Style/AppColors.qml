@@ -80,6 +80,16 @@ QtObject {
             return dataset(index, Session.project);
         return ApplicationInfo.appColour(3, kind, index, undefined);
     }
+    // A parameter's block icon: an experiment's in the colour of its curve, a series' bank's in its bank's colour, as the
+    // selectors draw them (the owner, 2026-12-09); a scan's one experiment keeps the group's grey.
+    function parameterBlock(kind, index) {
+        const project = Session.project;
+        if (kind === "experiment" && project && project.series)
+            return block("bank", index);
+        if (kind === "experiment" && project && !project.scan)
+            return dataset(index, project);
+        return block(kind, index);
+    }
 
     // The structure view's colour scheme ("jmol" or "vesta"), which every table's atom icons follow too.
     readonly property string elementScheme: Session.project && Session.project.structureViewOptions ? Session.project.structureViewOptions.colorScheme : "jmol"
