@@ -761,16 +761,15 @@ SideBarGroup {
     // Load data… for `experiment`: the file dialog, or in the browser the page's file chooser. The answer goes to
     // that experiment wherever its row is by then, and is refused if it has gone.
     // The file types From file… takes, the one list its hint and its choosers read. The browser's chooser is one for
-    // every experiment and lists the text formats only.
-    readonly property var patternTypes: [".xye", ".xy", ".dat", ".txt", ".csv"]
-    readonly property var nexusTypes: [".nxs", ".nx5", ".h5", ".hdf5"]
+    // every experiment and lists the text formats only; the desktop's adds NeXus and HDF5 for a powder pattern.
+    readonly property string dataFilter: ".xye,.xy,.dat,.txt,.csv,.int,.hkl"
+    readonly property var webTypes: group.dataFilter.split(",")
     readonly property var reflectionTypes: [".int", ".hkl", ".dat", ".txt"]
-    readonly property var webTypes: patternTypes.concat(reflectionTypes.filter(type => !patternTypes.includes(type)))
-    readonly property string dataFilter: webTypes.join(",")
+    readonly property var patternTypes: group.webTypes.filter(type => type !== ".int" && type !== ".hkl").concat([".nxs", ".nx5", ".h5", ".hdf5"])
     function dataTypes(experiment): var {
         if (WebFiles.available)
             return group.webTypes;
-        return experiment && experiment.sampleForm === ExperimentViewModel.SingleCrystal ? group.reflectionTypes : group.patternTypes.concat(group.nexusTypes);
+        return experiment && experiment.sampleForm === ExperimentViewModel.SingleCrystal ? group.reflectionTypes : group.patternTypes;
     }
     function chooseData(experiment) {
         ApplicationInfo.chooseExperimentData(experiment);
@@ -855,6 +854,16 @@ SideBarGroup {
             file: file
         };
     }
+    function askFileSeries(experiment, file, patterns) {
+        const dialog = fileSeriesComponent.createObject(Overlay.overlay, {
+            project: group.project,
+            experiment: experiment,
+            file: file,
+            patterns: patterns,
+            copy: group.project.filesBytes([file]) <= 50 * 1024 * 1024
+        }) as AppDialog;
+        dialog.open();
+    }
     Connections {
         target: group.countedFile !== null ? group.countedFile.project : null
         function onFilePatternsCounted(request: int, patterns: int) {
@@ -868,14 +877,7 @@ SideBarGroup {
                 group.project.loadDataInto(counted.experiment, counted.file);
                 return;
             }
-            const dialog = fileSeriesComponent.createObject(Overlay.overlay, {
-                project: group.project,
-                experiment: counted.experiment,
-                file: counted.file,
-                patterns: patterns,
-                copy: group.project.filesBytes([counted.file]) <= 50 * 1024 * 1024
-            }) as AppDialog;
-            dialog.open();
+            group.askFileSeries(counted.experiment, counted.file, patterns);
         }
     }
 

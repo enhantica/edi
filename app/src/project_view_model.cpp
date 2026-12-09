@@ -3275,7 +3275,7 @@ std::optional<edi::nexus::Layout> ProjectViewModel::seriesLayout(const std::stri
 }
 
 void ProjectViewModel::noteFirstPattern(const QString& file, std::size_t patterns, const QString& experiment) {
-    emit information(tr("Only the first of the %1 patterns in %2 was loaded into '%3'").arg(patterns).arg(file, experiment));
+    emit information(tr("Only the first pattern of %1 was loaded into '%2'; the file holds %3 patterns").arg(file, experiment).arg(patterns));
 }
 
 int ProjectViewModel::previewSeriesGroups(const QList<QUrl>& files) {

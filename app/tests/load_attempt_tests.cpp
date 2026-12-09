@@ -486,7 +486,7 @@ private slots:
         QSignalSpy notes(project, &ProjectViewModel::information);
         const auto truncated = [&] {
             int count = 0;
-            for (const auto& note : notes) count += note.constFirst().toString().contains(QStringLiteral("first of the 43802 patterns"));
+            for (const auto& note : notes) count += note.constFirst().toString().contains(QStringLiteral("holds 43802 patterns"));
             return count;
         };
         const auto first = [&] { return project->loadFirstPattern(project->experimentModels().constFirst(), series); };
