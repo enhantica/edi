@@ -10,11 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-08T12:13:56Z
+# measured_utc = 2026-12-09T01:07:50Z
 #
-# Recorded from: focused Linux WISH project replay, Edi 91d3ed43a, two new nodes
-# Collected tests: 285785; with a reported duration: 94860
-# Module-scoped fixture costs recorded: 244
+# Recorded from: focused Linux promotion integration replay, Edi 6f9c5b492, three new nodes
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -29,12 +27,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 276135
+# inventory_python = 276138
 # inventory_cpp = 17
-# inventory_measured = 197053
+# inventory_measured = 197056
 # inventory_unmeasured = 79099
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94227
+# inventory_pr_python = 94230
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -193171,6 +193169,8 @@ UNMEASURED:not-completed-in-this-run	tests/integration/py/test_survey_timing.py:
 0.110	tests/integration/py/test_symmetry_mode_parameters.py::test_imported_mode_amplitudes_survive_project_save_and_reopen
 0.000	tests/integration/py/test_symmetry_mode_parameters.py::test_monoclinic_spherical_coordinates_use_the_cartesian_metric
 0.100	tests/integration/py/test_symmetry_mode_parameters.py::test_nonfinite_amplitude_edit_preserves_the_model
+0.640	tests/integration/py/test_symmetry_mode_parameters.py::test_signed_rotations_survive_calculate_fit_save_and_reopen[mixed]
+0.660	tests/integration/py/test_symmetry_mode_parameters.py::test_signed_rotations_survive_calculate_fit_save_and_reopen[rotational-only]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_table_and_about_contract.py::test_about_has_no_tabbed_or_explanatory_licence_pages
 UNMEASURED:failed-in-this-run	tests/integration/py/test_table_and_about_contract.py::test_dependency_matrix_declares_all_distribution_surfaces
 UNMEASURED:failed-in-this-run	tests/integration/py/test_table_and_about_contract.py::test_every_table_instantiates_the_one_row_type
@@ -194550,6 +194550,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_weight_fractions.py::tes
 0.000	tests/integration/py/test_windows_sdk_consumer.py::test_windows_reader_requires_runtime_and_compiler_independently_of_entry_count[wrong-id-empty]
 0.000	tests/integration/py/test_windows_sdk_consumer.py::test_windows_reader_requires_runtime_and_compiler_independently_of_entry_count[wrong-id-retained]
 0.000	tests/integration/py/test_windows_sdk_consumer.py::test_windows_reader_uses_explicit_installer_lock_and_exact_qualified_layout
+0.030	tests/integration/py/test_wish_mode_reference.py::test_wish_fullprof_inputs_and_outputs_retain_their_capture_digests
 0.020	tests/integration/py/test_workflow_reuse_observer.py::test_actual_shared_sdk_exposes_all_platform_runners_and_only_source_read_scope
 0.000	tests/integration/py/test_workflow_reuse_observer.py::test_unproved_reusable_workflow_cannot_hide_jobs[cycle]
 0.000	tests/integration/py/test_workflow_reuse_observer.py::test_unproved_reusable_workflow_cannot_hide_jobs[malformed]

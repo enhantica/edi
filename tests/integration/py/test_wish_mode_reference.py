@@ -11,10 +11,15 @@ import pytest
 from tests.fixtures.symmetry_mode_fitting import wish_reference as ref
 
 
+def capture_digest(path):
+    with path.open('rb') as capture:
+        return hashlib.file_digest(capture, 'sha256').hexdigest()
+
+
 def test_wish_fullprof_inputs_and_outputs_retain_their_capture_digests():
     manifest = json.loads((ref.ROOT / 'manifest.json').read_text())
     for name, digest in manifest['files'].items():
-        assert hashlib.sha256((ref.ROOT / name).read_bytes()).hexdigest() == digest, (
+        assert capture_digest(ref.ROOT / name) == digest, (
             'WISH mode-reference inputs and outputs retain their independent capture bytes'
         )
     assert manifest['version'] == '8.50 - Jun2026-ILL JRC', (
@@ -30,7 +35,7 @@ def test_wish_fullprof_inputs_and_outputs_retain_their_capture_digests():
     )
     for row in bank_manifest['profiles']:
         profile = ref.FIXED_PROFILES / row['profile']
-        assert hashlib.sha256(profile.read_bytes()).hexdigest() == row['profile_sha256'], (
+        assert capture_digest(profile) == row['profile_sha256'], (
             'Each fixed WISH bank retains its independent FullProf profile bytes'
         )
 

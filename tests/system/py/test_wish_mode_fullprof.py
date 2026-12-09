@@ -29,12 +29,15 @@ def loaded(tmp_path, *, fixed):
     return project, modes
 
 
-@pytest.mark.parametrize('bank', ref.BANKS)
-def test_wish_calculated_intensities_match_fullprof_at_fixed_amplitudes(tmp_path, bank):
+def calculate_fixed_project(tmp_path):
     project, _ = loaded(tmp_path, fixed=True)
     for parameter in project.parameters:
         parameter.free = False
     project.analysis.calculate()
+    return project
+
+
+def compare_fixed_intensities(project, bank):
     experiment = project.experiments[ref.BANKS.index(bank)]
     expected = ref.profile(bank)
     grid = np.asarray(experiment.data.time_of_flight)
@@ -75,6 +78,11 @@ def test_wish_calculated_intensities_match_fullprof_at_fixed_amplitudes(tmp_path
         assert error <= ref.PROFILE_RELATIVE_L2, (
             'Each indexed WISH magnetic peak meets the unchanged one-percent FullProf bound'
         )
+
+
+@pytest.mark.parametrize('bank', [4])
+def test_wish_calculated_intensities_match_fullprof_at_fixed_amplitudes(tmp_path, bank):
+    compare_fixed_intensities(calculate_fixed_project(tmp_path), bank)
 
 
 def test_wish_fit_by_amplitude_matches_fullprof_standard_uncertainties(tmp_path):

@@ -51,10 +51,13 @@ TestCase {
         Ui.click(test, Probe, app, "appBar.tab.structure");
         Ui.click(test, Probe, app, "sideBar.tab.basic");
     }
+    function visibleGroups() {
+        return Render.descendants(Ui.page(app)).filter(item => item.categoryId !== undefined && item.shown && Ui.inPane(Ui.target(item)));
+    }
     function groups(tier) {
         Ui.click(test, Probe, app, "sideBar.tab." + tier);
         verify(waitForPolish(app.contentItem), "The selected sidebar completes its category layout");
-        return Render.descendants(Ui.page(app)).filter(item => item.categoryId !== undefined && item.shown && Ui.inPane(Ui.target(item)));
+        return visibleGroups();
     }
     function group(id, tier = "basic") {
         const found = groups(tier).filter(item => item.categoryId === id);
@@ -326,12 +329,17 @@ TestCase {
     function test_m_magnetic_modes_use_species_and_conversion_controls() {
         openInput("magnetic-only");
         compare(structureType(), "Mode-based", "The magnetic family controls the Structures Type");
-        const magneticGroups = groups("basic").filter(item => item.categoryId === "iso_magneticmode");
-        Ui.expandGroup(test, Probe, app, "group.iso_magneticmode");
-        const owner = Ui.find(Ui.page(app), "group.iso_magneticmode", true);
-        verify(owner, "The magnetic mode controls are rendered on the Structure page");
-        speciesControls(owner, "symmetryModes", "Co", 4);
-        group("iso_mode_type");
+        verify(waitForPolish(app.contentItem), "The selected sidebar completes its category layout");
+        compare(visibleGroups().filter(item => item.categoryId === "iso_magneticmode").length, 0,
+                "The release hides the magnetic amplitude and species controls");
+        verify(!Ui.find(Ui.page(app), "group.iso_magneticmode", true),
+               "The magnetic mode group cannot be reached through the visible Structure page");
+        const magneticRows = Probe.rows(Session.project.parameters).filter(row => row.category === "iso_magneticmode");
+        compare(magneticRows.length, 4, "The imported cobalt family retains all four mode parameters");
+        verify(magneticRows.every(row => !row.parameter.free), "The imported cobalt modes start fixed");
+        compare(visibleGroups().filter(item => item.categoryId === "iso_mode_type").length, 1,
+                "The selected sidebar contains exactly one mode conversion group");
+        Ui.expandGroup(test, Probe, app, "group.iso_mode_type");
         choose(familyChoice("magnetic"), "Atom-based");
         tryCompare(familyChoice("magnetic"), "currentText", "Atom-based", 2000,
                    "The magnetic family converts through its own control");
@@ -339,6 +347,8 @@ TestCase {
         choose(familyChoice("magnetic"), "Mode-based");
         tryCompare(familyChoice("magnetic"), "currentText", "Mode-based", 2000,
                    "The magnetic family can be restored through the same actual control");
-        compare(magneticGroups.length, 1, "The visible sidebar lists the magnetic mode family once");
+        verify(waitForPolish(app.contentItem), "The restored family completes the sidebar layout");
+        compare(visibleGroups().filter(item => item.categoryId === "iso_magneticmode").length, 0,
+                "Restoring the magnetic family keeps its amplitude controls hidden");
     }
 }

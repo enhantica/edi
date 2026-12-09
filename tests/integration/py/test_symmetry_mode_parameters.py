@@ -179,11 +179,27 @@ def test_rotations_never_enter_the_generic_free_set(tmp_path, case, route):
     )
 
 
-@pytest.mark.parametrize('case', ['rotational-only', 'mixed'])
-def test_signed_rotations_survive_calculate_fit_save_and_reopen(tmp_path, case):
-    api = importlib.import_module(API)
+@pytest.fixture(scope='module')
+def d20_peak_window():
     experiment_file = corpus_case_dir('cosio-d20-s4') / 'project/experiments/d20.edi'
-    source = ref.project(tmp_path / 'input', case, experiment=experiment_file.read_text())
+    block = gemmi.cif.read_file(str(experiment_file)).sole_block()
+    angles = block.find_loop('_data.two_theta')
+    loop = angles.get_loop()
+    # Keep the measured peak near 28° and its surrounding baseline.
+    rows = [index for index, angle in enumerate(angles) if 26 <= float(angle) <= 31]
+    width = loop.width()
+    values = loop.values
+    loop.set_all_values([
+        [values[row * width + column] for row in rows] for column in range(width)
+    ])
+    # The scale is the only fitted parameter. Load the other D20 parameters fixed.
+    return block.as_string().replace('()', '')
+
+
+@pytest.mark.parametrize('case', ['rotational-only', 'mixed'])
+def test_signed_rotations_survive_calculate_fit_save_and_reopen(tmp_path, case, d20_peak_window):
+    api = importlib.import_module(API)
+    source = ref.project(tmp_path / 'input', case, experiment=d20_peak_window)
     project = api.Project.load(source)
     experiment = project.experiments['d20']
     project.analysis.calculate()
