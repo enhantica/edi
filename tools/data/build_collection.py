@@ -64,8 +64,8 @@ FORMATS = {
     '.zip': 'zip',
 }
 ELEMENT = re.compile(r'^[A-Z][a-z]?')
-# The onboarding tutorials' measured pattern, and lesson 3.15's instrument file: the first part's
-# export, for a learner starting the second.
+# The onboarding tutorials' measured pattern, and the instrument file lesson 3.16 starts from,
+# lesson 3.15's export.
 TUTORIAL_PATTERN = {
     'radiation': 'neutron',
     'technique': 'powder constant wavelength',
@@ -454,7 +454,7 @@ def populate(output: Path) -> int:
             count += export_measured_data(experiment, output, example, common)
         count += export_scan(project, output, example, common)
     # The tutorials' inputs: a structure CIF and a measured pattern, both of the CIF's sample, and
-    # the instrument file lesson 3.15's second part starts from.
+    # the instrument file lesson 3.16 starts from.
     tutorial_sample = sample_facts([
         f.read_text(errors='replace') for f in sorted(TUTORIAL_FILES.glob('*.cif'))
     ])

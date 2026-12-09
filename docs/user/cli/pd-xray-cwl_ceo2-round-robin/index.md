@@ -2,7 +2,7 @@
 title: "Instrument from a standard: CeO₂ size-strain round robin, laboratory X-ray"
 description: >-
   The ceria size-strain round robin measured in Le Mans: the instrument fitted on an annealed CeO₂ standard, its cell
-  fixed at the certified value, and exported as an instrument file.
+  fixed at an assumed reference value, and exported as an instrument file.
 ---
 
 # Instrument from a standard: CeO₂ size-strain round robin, laboratory X-ray
@@ -12,12 +12,13 @@ The size-strain round robin of the IUCr Commission on Powder Diffraction (D. Bal
 standard, and a nanocrystalline powder whose lines are broadened by its small crystallites. This case uses the
 Le Mans laboratory diffractometer: Cu Kα1 and Kα2 with a graphite monochromator in the diffracted beam.
 
-This is the first part of lesson 3.15, done by an instrument scientist once per instrument configuration: the
-standard alone (structure **annealed**, experiment **standard**). Its cell is fixed at the certified CeO₂ value, NIST
-SRM 674b's 5.411651 Å, written 5.41165 Å; with the known wavelengths, the zero shift and the sample displacement carry
-the angle calibration. The fit frees them with U, V, W, X, Y, the asymmetry S/L and D/L, the scale and the
+This is lesson 3.15, the first part, done by an instrument scientist once per instrument configuration: the
+standard alone (structure **annealed**, experiment **standard**). A standard's cell is fixed, never fitted: with a
+certified standard, at its certificate value. The round robin's annealed ceria has none, so its cell is fixed at an
+assumed value, NIST SRM 674b's certified 5.41153 (30) Å for another ceria. With the known wavelengths, the zero shift and
+the sample displacement carry the angle calibration. The fit frees them with U, V, W, X, Y, the asymmetry S/L and D/L, the scale and the
 background, and the instrument is exported as `lemans.irf`. At a synchrotron or a constant-wavelength neutron source,
-fit the wavelength against the fixed cell instead. The second part, a user's sample with that file, is
+fit the wavelength against the fixed cell instead. The second part, lesson 3.16, a user's sample with that file, is
 [`pd-xray-cwl_ceo2-round-robin_sample`](../pd-xray-cwl_ceo2-round-robin_sample/index.md).
 The app lists it as **CeO₂ [Fm-3m] · Laboratory X-ray**, the standard.
 

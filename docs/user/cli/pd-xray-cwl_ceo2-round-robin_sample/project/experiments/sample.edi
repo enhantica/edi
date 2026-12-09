@@ -19,13 +19,13 @@ _instrument_file.locked yes
 loop_
 _instrument_file_item.tag
 _instrument_file_item.value
-"_peak.broad_gauss_u" -8.938600670064799e-05
-"_peak.broad_gauss_v" 0.0004414905820386056
-"_peak.broad_gauss_w" 0.0009552117157346177
-"_peak.broad_lorentz_x" 0.037600113080678094
-"_peak.broad_lorentz_y" 0.011622538100436125
-"_peak.asym_fcj_1" 0.020205625590381436
-"_peak.asym_fcj_2" 0.02020562559038032
+"_peak.broad_gauss_u" -8.035329335546356e-05
+"_peak.broad_gauss_v" 0.0003758378077240593
+"_peak.broad_gauss_w" 0.0010158604744209291
+"_peak.broad_lorentz_x" 0.037578182061363576
+"_peak.broad_lorentz_y" 0.01162109559131829
+"_peak.asym_fcj_1" 0.019882440547277325
+"_peak.asym_fcj_2" 0.019882440547276073
 "_peak.broad_lorentz_z" 0.
 "_instrument.setup_wavelength" 1.54056
 "_instrument.setup_polarization_coefficient" 0.5
@@ -54,13 +54,13 @@ _linked_structure.scale
 _linked_structure.weight_fraction
 broadened 1() 1.0
 
-_peak.broad_gauss_u -0.000089386
-_peak.broad_gauss_v 0.000441491
-_peak.broad_gauss_w 0.000955212
-_peak.broad_lorentz_x 0.0376001
-_peak.broad_lorentz_y 0.0116225
-_peak.asym_fcj_1 0.0202056
-_peak.asym_fcj_2 0.0202056
+_peak.broad_gauss_u -0.0000803533
+_peak.broad_gauss_v 0.000375838
+_peak.broad_gauss_w 0.00101586
+_peak.broad_lorentz_x 0.0375782
+_peak.broad_lorentz_y 0.0116211
+_peak.asym_fcj_1 0.0198824
+_peak.asym_fcj_2 0.0198824
 _peak.broad_gauss_size 0.03(0)
 _peak.broad_gauss_strain 0
 _peak.broad_lorentz_size 0.1(0)

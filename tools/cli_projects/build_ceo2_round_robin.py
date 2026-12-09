@@ -6,9 +6,9 @@ the same instruments: an annealed one with narrow lines, used as the instrumenta
 nanocrystalline one with broadened lines. Le Mans recorded both with Cu K-alpha 1 and 2 and a
 graphite monochromator in the diffracted beam, 20 to 150 degrees in steps of 0.01 degree.
 
-The lesson has two parts, one experiment at a time. ``pd-xray-cwl_ceo2-round-robin`` is the first:
-the standard alone, its cell fixed at the certified CeO2 value (NIST SRM 674b) and the instrument's
-terms free (zero, sample displacement, U, V, W, X, Y and the FCJ asymmetry) with its scale and
+The lessons have two parts, one experiment at a time. ``pd-xray-cwl_ceo2-round-robin`` is the
+first: the standard alone, its cell fixed at an assumed reference value and the instrument's terms
+free (zero, sample displacement, U, V, W, X, Y and the FCJ asymmetry) with its scale and
 background. ``pd-xray-cwl_ceo2-round-robin_sample`` is the end of the second: the sample with
 ``lemans.irf``, the standard's fitted instrument, loaded and locked, and only its own terms free.
 The builder also writes that ``lemans.irf`` to ``app/tutorials/files``, the file a user is given
@@ -41,9 +41,10 @@ FILES = {
     'lebailbr.xy': '60f6d32786d79b27600699619b2f98e80596a679bcdfab1bdf6c399d71b4b3e3',
 }
 CHEBYSHEV_TERMS = 6
-# CeO2's certified lattice parameter, NIST SRM 674b (5.411651 A at 22.5 C). A standard's cell is
-# not fitted: the zero and the sample displacement carry the angle calibration.
-CERTIFIED_A = 5.411651
+# The round robin's annealed ceria has no certified cell (the paper gives a = 5.41 A). The lesson
+# borrows the certified value of another ceria, NIST SRM 674b (5.41153(30) A, certificate Table 3),
+# as an assumed reference: fixed, so the zero and the displacement carry the angle calibration.
+REFERENCE_A = 5.41153
 TUTORIAL_FILES = ROOT / 'app' / 'tutorials' / 'files'
 
 
@@ -160,7 +161,7 @@ def build_standard(data: edi.PdCwlData) -> edi.Project:
         'CeO₂ [Fm-3m] · Laboratory X-ray',
         'Size-strain round robin · the standard',
     )
-    standard.structures.add(structure('annealed', CERTIFIED_A))
+    standard.structures.add(structure('annealed', REFERENCE_A))
     fitted = experiment('standard', 'annealed', standard=True)
     fitted.data = data
     standard.experiments.add(fitted)

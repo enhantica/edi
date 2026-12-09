@@ -31,8 +31,11 @@ project = edi.Project(name='pd-xray-cwl_ceo2-round-robin')
 # %% [markdown]
 # ## Define the structure
 #
-# CeO₂ in Fm-3m, Ce on 4a and O on 8c. A standard's cell is its certified value and is never
-# fitted: here 5.41165 Å, CeO₂'s NIST SRM 674b value 5.411651 Å as the project file writes it.
+# CeO₂ in Fm-3m, Ce on 4a and O on 8c. A standard's cell is known, so it is fixed, never fitted.
+# With a certified standard, fix the value on its certificate: for NIST SRM 674b ceria,
+# a = 5.41153 (30) Å (certificate, Table 3). The round robin's annealed ceria is not a certified
+# standard, and its paper gives only a ≈ 5.41 Å, so this tutorial assumes the SRM 674b value for
+# it, an approximation.
 
 # %%
 path = edi.download_data('pd-xray-cwl_ceo2-round-robin-annealed', destination='data')
