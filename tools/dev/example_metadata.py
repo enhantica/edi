@@ -117,6 +117,9 @@ def generate() -> dict[str, object]:
     }
 
 
+# The longest description that stays on one line of the Examples list.
+DETAIL_LIMIT = 72
+
 # Simulations precede fits (ADR-0080). Powder fits precede single crystal; scans
 # follow other powder fits. Single-crystal cases retain their declared registry order.
 TECHNIQUES = ('neut-cwl', 'neut-tof', 'xray-cwl', 'neut-xray-cwl')
@@ -152,6 +155,18 @@ def main() -> None:
     args = parser.parse_args()
     generated = generate()
     problems = order_problems(generated['examples'])
+    # A description shows on one line of the Examples list at the default sidebar width.
+    long = [
+        f'{example_id}: {len(entry["detail"])} characters'
+        for example_id, entry in generated['examples'].items()
+        if len(entry['detail']) > DETAIL_LIMIT
+    ]
+    if long:
+        parser.exit(
+            1,
+            f'Example descriptions over {DETAIL_LIMIT} characters wrap in the Examples list; '
+            'shorten their _metadata.description:\n  ' + '\n  '.join(long) + '\n',
+        )
     if problems:
         parser.exit(
             1,

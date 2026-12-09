@@ -1144,7 +1144,7 @@
         "Co₂SiO₄ [Pnma.1]"
       ],
       "origin": "D20 @ ILL",
-      "detail": "Cooling scan · the 213 patterns linked from the data collection, fitted from 2.3 K up with the magnetic structure",
+      "detail": "Cooling scan · 213 linked patterns · Magnetic fit from 2.3 K",
       "values": {
         "sampleForm": [
           "powder"
@@ -1184,7 +1184,7 @@
       "searchAliases": [
         "pd-neut-cwl_cosio-d20_scan-linked",
         "Co₂SiO₄ [Pnma.1] · D20 @ ILL",
-        "Cooling scan · the 213 patterns linked from the data collection, fitted from 2.3 K up with the magnetic structure"
+        "Cooling scan · 213 linked patterns · Magnetic fit from 2.3 K"
       ],
       "sources": [
         "docs/user/cli/pd-neut-cwl_cosio-d20_scan-linked/project/project.edi",
