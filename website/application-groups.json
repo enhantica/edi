@@ -10,7 +10,11 @@
       "metadata",
       "experiment_type",
       "parent_space_group",
-      "save_data"
+      "save_data",
+      "iso_displacivemode",
+      "iso_occupancymode",
+      "iso_strainmode",
+      "iso_rotationalmode"
     ],
     "app_groups": []
   },
@@ -163,7 +167,10 @@
         "icon": "wave-square",
         "category": "iso_magneticmode",
         "components": [
-          "SymmetryModesGroup"
+          "SymmetryModesGroup",
+          "DistortionModesGroup",
+          "RotationalModesGroup",
+          "ModeTypesGroup"
         ],
         "when": "Magnetic structure with symmetry modes",
         "tags": {
