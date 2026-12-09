@@ -67,7 +67,7 @@ DataTable {
         IconCell {
             horizontalAlignment: Text.AlignHCenter
             objectName: `jointFit.color.${row.index}`
-            icon: table.banks ? "ed:bank-angle" : "ed:experiment"
+            icon: table.banks ? "ed:measured-data" : "ed:experiment"
             iconColor: String(AppColors.dataset(row.index, table.project))
             toolTip: qsTr("Measured pattern color")
         }

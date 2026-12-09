@@ -11205,9 +11205,9 @@ QJSValue ApplicationInfo::digitRunIsDigit(const QJSValue& text) const {
     const auto f = panelUsageEngine(this); return panelUsageDeferredMemberCall(f, panelRegex(f, QStringLiteral("^[0-9]$")), "test", [&] { return QJSValueList({text}); });
 }
 QJSValue ApplicationInfo::nameBlockIcon(const QJSValue& kind) const {
-    // A series' runs are experiments' datasets: the experiment's icon (the owner, 2026-11-17). A dataset's banks are
-    // banks, never experiments: the bank icon (the owner, 2026-12-09).
-    if (kind.strictlyEquals(QJSValue(QStringLiteral("bank")))) return QJSValue(QStringLiteral("ed:bank-angle"));
+    // A series' runs are experiments' datasets: the experiment's icon (the owner, 2026-11-17). A dataset's banks take
+    // the Datasets group's icon, in each bank's curve colour (the owner, 2026-12-09).
+    if (kind.strictlyEquals(QJSValue(QStringLiteral("bank")))) return QJSValue(QStringLiteral("ed:measured-data"));
     const bool experiment = kind.strictlyEquals(QJSValue(QStringLiteral("experiment"))) || kind.strictlyEquals(QJSValue(QStringLiteral("run")))
                             || kind.strictlyEquals(QJSValue(QStringLiteral("dataset")));
     return QJSValue(kind.strictlyEquals(QJSValue(QStringLiteral("structure"))) ? QStringLiteral("ed:structure") : experiment ? QStringLiteral("ed:experiment") : kind.strictlyEquals(QJSValue(QStringLiteral("parameter"))) ? QStringLiteral("ed:evolution") : QString());
