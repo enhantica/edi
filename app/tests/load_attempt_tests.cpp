@@ -452,6 +452,61 @@ private slots:
         QVERIFY2(!text.contains(QStringLiteral("online_links")), qPrintable(text));
     }
 
+    // The rows tests/fixtures/online_links/build_nexus.py gives series.h5; a file of one pattern counts one, and a
+    // text file is not counted.
+    void filePatternsAreCounted() {
+        const QString fixtures = QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/");
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QSignalSpy counted(project, &ProjectViewModel::filePatternsCounted);
+        const auto patterns = [&](const QString& file) {
+            counted.clear();
+            const int request = project->countFilePatterns(QUrl::fromLocalFile(fixtures + file));
+            if (request == 0 || (counted.isEmpty() && !counted.wait(15000)) || counted.constFirst().at(0).toInt() != request)
+                return -1;
+            return counted.constFirst().at(1).toInt();
+        };
+        QCOMPARE(patterns(QStringLiteral("series.h5")), 43802);
+        QCOMPARE(patterns(QStringLiteral("centres.h5")), 1);
+        QCOMPARE(patterns(QStringLiteral("missing_signal.h5")), 1);
+        QCOMPARE(project->countFilePatterns(QUrl::fromLocalFile(fixtures + QStringLiteral("pattern.xye"))), 0);
+    }
+
+    // The first pattern of a series, into an ordinary experiment and in place of a scan: one pattern, no scan, and one
+    // entry in Messages naming the file's patterns.
+    void firstPatternOfASeriesSaysSo() {
+        const QUrl series = QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/series.h5"));
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QSignalSpy notes(project, &ProjectViewModel::information);
+        const auto truncated = [&] {
+            int count = 0;
+            for (const auto& note : notes) count += note.constFirst().toString().contains(QStringLiteral("first of the 43802 patterns"));
+            return count;
+        };
+        const auto first = [&] { return project->loadFirstPattern(project->experimentModels().constFirst(), series); };
+        QVERIFY2(wait_for_load_answered(*project, first()), qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY(!project->project().sequential_fit.declared());
+        QCOMPARE(truncated(), 1);
+
+        QVERIFY2(wait_for_load_answered(*project, project->loadDatasets(project->experimentModels().constFirst(), {series}, true, false)),
+                 qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY(project->project().sequential_fit.declared());
+        QCOMPARE(truncated(), 1);
+        QVERIFY2(wait_for_load_answered(*project, first()), qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY(!project->project().sequential_fit.declared());
+        QCOMPARE(project->project().experiments.size(), std::size_t{1});
+        QCOMPARE(truncated(), 2);
+    }
+
     // Linking a web-address series enrols it for reads in blocks (ADR-0130 §5): the cache holds its table beside the
     // file and the link names the table's digest. The table is rebuilt here from the file with Qt's own SHA-256, one
     // digest per 4 MiB block, as the ADR spells its text.
