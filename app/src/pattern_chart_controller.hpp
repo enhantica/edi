@@ -4,6 +4,7 @@
 
 #include <QColor>
 #include <QFont>
+#include <QJsonObject>
 #include <QList>
 #include <QObject>
 #include <QPointF>
@@ -272,6 +273,11 @@ class PatternChartController : public QObject {
     // series holds a finite point (no fill).
     QString traceUploadIdentity() const { return trace_upload_identity_; }
     QString traceBufferIdentity() const;
+    const QString& traceViewId() const { return trace_view_id_; }
+    QJsonObject traceConsumedWork() const;
+    QJsonObject traceTabUpload() const { return trace_tab_upload_; }
+    QJsonObject traceTabBuffer() const;
+    const ExperimentViewModel* traceTabExperiment() const { return trace_tab_experiment_; }
     // The measured data as the scene draws them, read from the scene objects, for a check against the selected data
     // that does not go through this controller: the line's and the markers' points, and the band's edges at each x
     // (x, lower, upper).
@@ -560,8 +566,11 @@ class PatternChartController : public QObject {
     qint64 trace_generation_ = 0;
     qint64 trace_source_generation_ = 0;
     QString trace_identity_;
+    QString trace_view_id_;
     QList<QPointer<QXYSeries>> trace_series_;  // the series this upload filled, in a fixed order
     QString trace_upload_identity_;
+    QJsonObject trace_tab_upload_;
+    QPointer<ExperimentViewModel> trace_tab_experiment_;
 #endif
     QString x_title_, y_title_, residual_title_;
     QColor measured_color_, calculated_color_, background_color_, residual_color_, excluded_color_;

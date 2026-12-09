@@ -113,6 +113,12 @@ class ReportViewModel : public QObject {
         return {{"view", "V12/report"}, {"shown", active_}, {"dirty", !current()},
                 {"generation", static_cast<qint64>(adopted_generation_)}, {"index_end", adopted_index_end_}};
     }
+#if EDI_UI_INSTRUMENTATION
+    const QVariantMap& traceAcceptedModel() const { return model_; }
+    qint64 traceAcceptedProjectRevision() const { return trace_project_revision_; }
+    qint64 traceCompletedRefreshes() const { return trace_completed_refreshes_; }
+    QJsonObject traceCurrentWork() const;
+#endif
     int modelRevision() const {
         ensureBuilt();
         return model_revision_;
@@ -171,6 +177,9 @@ class ReportViewModel : public QObject {
     void refresh();
 
    signals:
+#if EDI_UI_INSTRUMENTATION
+    void traceIndexInvalidated(qint64 index_end, qint64 project_revision);
+#endif
     void modelChanged();
     void modelRevisionChanged();     // with modelChanged
     void hiddenChanged();
@@ -219,6 +228,7 @@ class ReportViewModel : public QObject {
     bool build() const;
     // Builds the model on a worker and announces it when it lands, unless a newer request replaced it (ADR-0102 rule 3).
     void requestBuild();
+    void startBuild(std::uint64_t generation);
     // A read while a change is pending builds the model first. A model the read changed is announced afterwards, so
     // the readers that read it before (the chart controllers) read it again.
     void ensureBuilt() const;
@@ -265,20 +275,26 @@ class ReportViewModel : public QObject {
     mutable QHash<QString, QStringList> rows_;    // long tables' rows by key, from the last build
     QHash<QString, ReportRowsModel*> rows_models_;
     // One request state for the model (ADR-0102 rules 1 and 3, ADR-0020): `build_generation_` is the newest wanted
-    // build, `adopted_generation_` the one the model holds. At most one build runs on a worker (`building_`); a change
-    // meanwhile owes one more (`rebuild_owed_`), started when it returns, so the project is copied for a worker once
-    // per build, not once per change. Hiding the page or a change while it is hidden supersedes a running build: its
-    // result is dropped, and the page catches up once when shown. `wanted_` lets a worker skip a superseded build.
+    // build, `adopted_generation_` the one the model holds. One request can run and one newer request can wait for
+    // its turn. The queued generation is issued when the request replaces its predecessor and kept when it starts.
+    // The project is copied only when starting the build. Hiding withdraws outstanding work, and the page catches up
+    // when shown. `wanted_` lets a worker skip a request that no longer needs to run.
     mutable std::uint64_t build_generation_ = 0;
     mutable std::uint64_t adopted_generation_ = 0;
     qint64 adopted_index_end_ = 0;
-    mutable bool building_ = false;
-    mutable bool rebuild_owed_ = false;
+#if EDI_UI_INSTRUMENTATION
+    mutable qint64 trace_project_revision_ = 0;
+    qint64 trace_completed_refreshes_ = 0;
+    std::uint64_t trace_work_generation_ = 0;
+#endif
+    std::uint64_t running_generation_ = 0;
+    mutable std::uint64_t queued_generation_ = 0;
+    mutable bool running_withdrawn_ = false;
     std::shared_ptr<std::atomic<std::uint64_t>> wanted_ = std::make_shared<std::atomic<std::uint64_t>>(0);
     // The model is the newest wanted one.
-    bool current() const { return !dirty_ && !rebuild_owed_ && adopted_generation_ == build_generation_; }
-    // Drops a running build's result (hidden page, hidden change).
-    void supersede() const;
+    bool current() const { return !dirty_ && adopted_generation_ == build_generation_; }
+    // Withdraws the latest request (hidden page or a synchronous save).
+    void withdrawBuilds() const;
     std::uint64_t figures_generation_ = 0;  // the build prepareSave brought the model to
     QHash<QString, QImage> figures_;  // setFigure's images, which the next save takes
     QStringList last_saved_figures_;

@@ -2,6 +2,9 @@
 #include "scan_layer.hpp"
 
 #include <QColor>
+#if EDI_UI_INSTRUMENTATION
+#include <QCryptographicHash>
+#endif
 #include <QImage>
 #include <QPainter>
 #include <QPainterPath>
@@ -18,6 +21,7 @@
 #include "edi/palette.hpp"
 #include "edi/presentation.hpp"
 #include "edi/scan_views.hpp"
+#include "ui_probe.hpp"
 
 namespace edi_app {
 
@@ -91,6 +95,17 @@ ScanLayer::ScanLayer(QQuickItem* parent)
     connect(
         lines_, &ScanLines::rendered, this,
         [this] {
+#if EDI_UI_INSTRUMENTATION
+            // The GPU node's payload revisions must still match the reductions submitted to its buffers.
+            if (ui_trace_tab_payloads() && lines_on_gpu() && lines_order_ == drawn_datasets_ &&
+                lines_fed_generations_.size() == lines_order_.size()) {
+                const bool current = std::equal(lines_order_.begin(), lines_order_.end(), lines_fed_generations_.begin(),
+                    [this](std::size_t dataset, std::uint64_t generation) {
+                        return dataset < reductions_.size() && reductions_[dataset].generation == generation;
+                    });
+                trace_consumed_payload_ = current ? traceReductionPayload() : QJsonObject();
+            }
+#endif
             ++redraws_;
             QMetaObject::invokeMethod(this, &ScanLayer::redrawCountChanged, Qt::QueuedConnection);
         },
@@ -286,6 +301,10 @@ void ScanLayer::setModel(ScanViewModel* model) {
         model_->setShown(this, false);
     }
     model_ = model;
+#if EDI_UI_INSTRUMENTATION
+    trace_accepted_payload_ = {};
+    trace_consumed_payload_ = {};
+#endif
     if (model_) model_->setShown(this, active_);
     reductions_.clear();
     lines_fed_generations_.clear();
@@ -1126,6 +1145,58 @@ std::vector<QRect> excluded_bands(const ScanViewModel& model, const std::vector<
 
 }  // namespace
 
+#if EDI_UI_INSTRUMENTATION
+QJsonObject ScanLayer::traceReductionPayload() const {
+    if (!model_ || width() <= 0.0 || height() <= 0.0) return {};
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    int demanded = 0, loaded = 0, covered = 0, failed = 0;
+    const auto add_number = [&hash](const auto& value) {
+        hash.addData(QByteArrayView(reinterpret_cast<const char*>(&value), static_cast<qsizetype>(sizeof(value))));
+    };
+    const auto add_array = [&hash, &add_number](const std::vector<float>& values) {
+        add_number(values.size());
+        hash.addData(QByteArrayView(reinterpret_cast<const char*>(values.data()),
+                                    static_cast<qsizetype>(values.size() * sizeof(float))));
+    };
+    const auto add_dataset = [&](std::size_t set) {
+        if (set >= reductions_.size()) return;
+        ++demanded;
+        if (model_->traceDatasetRead(set)) {
+            ++loaded;
+            if (model_->patterns()[set].x.empty()) ++failed;
+        }
+        const Reduction& reduction = reductions_[set];
+        if (std::ranges::any_of(reduction.v, [](float value) { return std::isfinite(value); }) ||
+            std::ranges::any_of(reduction.excluded_v, [](float value) { return std::isfinite(value); })) {
+            ++covered;
+        }
+        add_number(set);
+        add_array(reduction.x);
+        add_array(reduction.v);
+        add_array(reduction.excluded_x);
+        add_array(reduction.excluded_v);
+    };
+    const bool map = mode_ == QLatin1String("map");
+    add_number(map);
+    if (map) {
+        for (const auto& row : map_pixels_) {
+            add_number(row.band);
+            add_number(row.lower);
+            add_number(row.upper);
+            add_number(row.share);
+        }
+        for (std::size_t set = 0; set < map_demand_.size(); ++set) {
+            if (map_demand_[set]) add_dataset(set);
+        }
+    } else {
+        for (std::size_t set : drawn_datasets_) add_dataset(set);
+    }
+    return {{"count", covered}, {"demanded", demanded}, {"loaded", loaded}, {"covered", covered},
+            {"failed", failed}, {"pending", demanded - loaded},
+            {"digest", QString::fromLatin1(hash.result().toHex())}};
+}
+#endif
+
 void ScanLayer::updatePolish() {
     lines_->setObjectName(objectName() + QStringLiteral(".gpuLines"));
     // A polish asked for while the view was shown can come after it is hidden.
@@ -1137,6 +1208,9 @@ void ScanLayer::updatePolish() {
     if (lines_on_gpu() && model_) {
         feedLines();
     }
+#if EDI_UI_INSTRUMENTATION
+    if (ui_trace_tab_payloads()) trace_accepted_payload_ = traceReductionPayload();
+#endif
 }
 
 // The stacked lines to the GPU: the reductions again only when one changed or the drawing order did; every frame the
@@ -1222,6 +1296,10 @@ QSGNode* ScanLayer::updatePaintNode(QSGNode* old, UpdatePaintNodeData* data) {
     }
     QSGNode* node = QQuickPaintedItem::updatePaintNode(old, data);
     if (!lines_on_gpu()) {
+#if EDI_UI_INSTRUMENTATION
+        // The base call painted the reductions into the scene graph texture.
+        if (ui_trace_tab_payloads()) trace_consumed_payload_ = node ? traceReductionPayload() : QJsonObject();
+#endif
         ++redraws_;
         QMetaObject::invokeMethod(this, &ScanLayer::redrawCountChanged, Qt::QueuedConnection);
     }

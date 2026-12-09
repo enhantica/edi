@@ -32,6 +32,8 @@ def loaded(tmp_path, *, fixed):
 @pytest.fixture(scope='module')
 def fixed_wish_project(tmp_path_factory):
     project, _ = loaded(tmp_path_factory.mktemp('wish-fixed'), fixed=True)
+    for parameter in project.parameters:
+        parameter.free = False
     project.analysis.calculate()
     return project
 

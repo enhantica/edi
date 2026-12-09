@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "structure_view_controller.hpp"
 
+#include <QCryptographicHash>
 #include <QEasingCurve>
 #include <QStringList>
 #include <algorithm>
@@ -8,6 +9,8 @@
 #include <limits>
 #include <numbers>
 #include <vector>
+
+#include "ui_probe.hpp"
 
 namespace edi_app {
 
@@ -464,6 +467,9 @@ void StructureViewController::sourceChanged() {
         return;
     }
     source_ = next;
+#if EDI_UI_INSTRUMENTATION
+    trace_source_revision_ = structure_ ? structure_->traceSceneRevision() : 0;
+#endif
     if (!active_) {
         setCurrent(false);  // the frame shown is not yet this source's: it is presented when the view is shown
     }
@@ -574,10 +580,39 @@ void StructureViewController::draw() {
     if (polyhedra_ != nullptr) {
         polyhedra_->setPolyhedra(scene_);
     }
+#if EDI_UI_INSTRUMENTATION
+    if (ui_trace_tab_payloads()) {
+        trace_tab_structure_ = structure_;
+        trace_tab_revision_ = trace_source_revision_;
+        trace_tab_upload_ = traceTabBuffer();
+    }
+#endif
     ++revision_;
     emit revisionChanged();
     placeCamera();
 }
+
+#if EDI_UI_INSTRUMENTATION
+QJsonObject StructureViewController::traceTabBuffer() const {
+    QCryptographicHash digest(QCryptographicHash::Sha256);
+    for (const auto* table : {spheres_, cylinders_, triad_shafts_, triad_heads_}) {
+        const qint64 count = table ? table->count() : 0;
+        digest.addData(QByteArrayView(reinterpret_cast<const char*>(&count), sizeof(count)));
+        if (table) digest.addData(table->traceBuffer());
+    }
+    if (shared_) {
+        digest.addData(shared_->vertexData());
+        digest.addData(shared_->indexData());
+    }
+    if (polyhedra_) {
+        digest.addData(polyhedra_->vertexData());
+        digest.addData(polyhedra_->indexData());
+    }
+    const int count = (spheres_ ? spheres_->count() : 0) + (shared_ ? shared_->siteCount() : 0);
+    if (!count) return {};
+    return {{"count", count}, {"digest", QString::fromLatin1(digest.result().toHex())}};
+}
+#endif
 
 // One camera for the project (owner record 0958fb450 item 7): every live view of one of its structures, whichever,
 // shares it; a report's figure keeps its own.
