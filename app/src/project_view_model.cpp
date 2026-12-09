@@ -4910,10 +4910,13 @@ bool ProjectViewModel::loadDataInto(ExperimentViewModel* experiment, const QUrl&
     // assistant's pre-armed input is loaded in this call, for a scan as for any other experiment.
     const bool scan = project_->sequential_fit.declared();
     const bool joining = data_join_ != nullptr && data_join_ == experiment;
-    if (widget_file_input_) return scan || joining ? loadDatasetsNow(experiment, {file}, false, true, {}) : loadDataNow(index, file);
-    // One file added to the experiment, as a dataset of its own (ADR-0129).
-    if (scan || (data_join_ != nullptr && data_join_ == experiment)) return loadDatasets(experiment, {file}, false, true);
+    // Where the file came from goes with it on every route, so its storage choice may link it (ADR-0130).
     rememberLoadOrigin(origin, file);
+    const QList<CollectionOrigin> origins =
+        origin.id.isEmpty() && origin.url.isEmpty() ? QList<CollectionOrigin>{} : QList<CollectionOrigin>{origin};
+    if (widget_file_input_) return scan || joining ? loadDatasetsNow(experiment, {file}, false, true, origins) : loadDataNow(index, file);
+    // One file added to the experiment, as a dataset of its own (ADR-0129).
+    if (scan || joining) return loadDatasets(experiment, {file}, false, true, origins);
     return loadData(index, file);
 }
 
