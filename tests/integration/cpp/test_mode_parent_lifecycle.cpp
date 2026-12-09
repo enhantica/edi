@@ -531,6 +531,11 @@ TEST_CASE("WISH reactivates all distortion families from its authored reference 
     auto& saved = named_structure(reopened, "Ho2BaCuO5");
     REQUIRE_MESSAGE(starts(amplitude(saved, "magnetic.2")) == magnetic_start,
                     "The real magnetic fit history survives the cleared structure's save and reopen");
+    // Use the reopened magnetic amplitudes, which include ADR-0092 save rounding.
+    reopened.calculate();
+    const auto reopened_moments = moment_components(saved);
+    REQUIRE_MESSAGE(reopened_moments.size() == moments.size(),
+                    "Reopening preserves the independently identified WISH moment sites");
     const auto reopened_magnetic = magnetic_amplitudes(saved);
     const auto reopened_geometry = geometry(saved);
     // The full orthogonal Cartesian, occupancy and monoclinic-cell dimensions
@@ -550,13 +555,14 @@ TEST_CASE("WISH reactivates all distortion families from its authored reference 
     const auto restored_moments = moment_components(saved);
     REQUIRE_MESSAGE(restored_moments.size() == moments.size(),
                     "Reactivation preserves the independently identified WISH moment sites");
-    for (const auto& [id, components] : moments) {
+    for (const auto& [id, components] : reopened_moments) {
         CAPTURE(id);
-        REQUIRE_MESSAGE(restored_moments.contains(id), "The original magnetic site survives reactivation");
+        REQUIRE_MESSAGE(moments.contains(id), "Reopening retains the original magnetic site");
+        REQUIRE_MESSAGE(restored_moments.contains(id), "The reopened magnetic site survives reactivation");
         for (std::size_t axis = 0; axis < components.size(); ++axis) {
             CAPTURE(axis);
             CHECK_MESSAGE(std::abs(components[axis] - restored_moments.at(id)[axis]) < 2 * print_half_step,
-                          "The fitted moment component survives the WISH file precision and all three reactivations");
+                          "All three reactivations preserve the reopened magnetic moment component");
         }
     }
     CHECK_MESSAGE(!edi::undo_fit(reopened).was_no_op, "Fit Undo uses the surviving magnetic start");
