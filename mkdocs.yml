@@ -28,6 +28,7 @@ nav:
       - dev/index.md
       - dev/features.md
       - dev/local-crysta.md
+      - dev/app-try.md
       - dev/public-site.md
       - dev/installers.md
       - release-notes/next.md

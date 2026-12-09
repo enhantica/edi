@@ -25,6 +25,8 @@
 
 #include "edi/presentation.hpp"
 
+class QJSEngine;
+class QJSValue;
 class QQuickItem;
 class QQuickWindow;
 
@@ -48,8 +50,8 @@ class DemoDriver : public QObject {
     DemoDriver(QQuickWindow& window, const QString& output_dir, const QString& only = QString(),
                QObject* parent = nullptr);
     void start();
-    /// Load a documentation walkthrough; see ADR-0060. Refuses invalid scripts or fixture inputs.
-    bool loadDocumentationScript(const QString& path, QString* error);
+    /// Load a local demo script or a documentation walkthrough (ADR-0060).
+    bool loadScript(const QString& path, bool documentation, QString* error);
     /// The fast replay of a documentation walkthrough (ADR-0060): every action with real input, no image, no frame
     /// comparison and no animation, and a receipt per step (replay.json) for the lesson timing model.
     void setReplay(bool on);
@@ -139,6 +141,8 @@ class DemoDriver : public QObject {
     QString layout_checked_, layout_problem_;
     bool fit_seen_running_ = false;
     void fail(const QString& message);
+    void print_status_messages();
+    bool prepareDocumentationInputs(const QJSValue& declaration, QJSValue& context, QJSEngine& engine, QString* error);
     void timed_fit_then(const std::function<void()>& next, int files, int stop_after);
     bool timed_reset();
     // Polls every few milliseconds until nothing is calculating, then calls `next`.
@@ -295,6 +299,7 @@ class DemoDriver : public QObject {
     QElapsedTimer timer_;
     std::vector<double> pre_fit_values_;
     QString loaded_cli_project_;
+    bool scripted_demo_ = false;
     bool documentation_ = false;
     bool documentation_skip_ = false;
     // A simulation's tutorial: calculated without measured data, so its Analysis and Report show no fit.

@@ -102,20 +102,74 @@ bool DemoDriver::writeDocumentationJson(const QString& filename, const QJsonObje
     return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.commit();
 }
 
-bool DemoDriver::loadDocumentationScript(const QString& path, QString* error) {
+bool DemoDriver::loadScript(const QString& path, bool documentation, QString* error) {
     const auto refuse = [error](const QString& why) { if (error) *error = why; return false; };
     if (!output_dir_.entryList({"*.png", "*.webp", "manifest.json"}, QDir::Files).isEmpty())
-        return refuse("documentation output contains an earlier capture; choose an empty directory");
-    if (!loaded_files_.isValid() || !output_dir_.mkpath("inputs"))
-        return refuse("cannot create the documentation workspace");
+        return refuse("output contains an earlier capture; choose an empty directory");
     QJSEngine engine;
     QFile script(path);
-    if (!script.open(QIODevice::ReadOnly)) return refuse("cannot open documentation script " + path);
+    if (!script.open(QIODevice::ReadOnly)) return refuse("cannot open script " + path);
     const auto bytes = script.readAll();
     const auto source = QString::fromUtf8(bytes);
-    if (contains_home_path(source)) return refuse("documentation script contains a personal path");
+    if (documentation && contains_home_path(source)) return refuse("documentation script contains a personal path");
     const auto declaration = engine.evaluate(source, path);
-    if (declaration.isError()) return refuse("documentation script: " + declaration.toString());
+    if (declaration.isError()) return refuse("capture script: " + declaration.toString());
+    if (declaration.property("schema").toInt() != 2 || !declaration.property("build").isCallable())
+        return refuse("capture script requires schema 2 and a build(capture) function");
+    auto context = engine.newObject();
+    if (documentation && !prepareDocumentationInputs(declaration, context, engine, error)) return false;
+
+    const auto step_values = declaration.property("build").call({context});
+    if (step_values.isError()) return refuse("documentation plan: " + step_values.toString());
+    if (!step_values.isArray() || step_values.property("length").toInt() == 0)
+        return refuse("build(capture) must return a nonempty steps array");
+    const auto entries = QJsonArray::fromVariantList(step_values.toVariant().toList());
+    std::vector<Step> loaded;
+    QSet<QString> names;
+    const QRegularExpression safe_name("^[a-z0-9][a-z0-9_-]*$");
+    for (const auto& entry : entries) {
+        if (!entry.isObject()) return refuse("a documentation step is not an object");
+        const auto object = entry.toObject();
+        Step step;
+        step.image = object.value("id").toString();
+        step.description = object.value("description").toString();
+        step.page = object.value("page").toString();
+        step.sidebar = object.value("sidebar").toString();
+        step.capture = object.value("capture").toBool(true);
+        step.fit_phase = object.value("fitPhase").toString();
+        if (!step.fit_phase.isEmpty() && (step.fit_phase != "setup" || step.page != "analysis"))
+            return refuse("only Analysis setup scenes may precede fitting");
+        if (!safe_name.match(step.image).hasMatch() || names.contains(step.image) || !object.value("actions").isArray())
+            return refuse("documentation step ids must be unique safe filenames, with an actions array");
+        names.insert(step.image);
+        for (const auto& action : object.value("actions").toArray()) {
+            if (!action.isString() || action.toString().isEmpty()) return refuse("invalid documentation action");
+            step.actions.append(action.toString());
+        }
+        for (const auto& target : object.value("highlights").toArray()) {
+            if (!target.isString() || target.toString().isEmpty()) return refuse("invalid highlight target");
+            step.highlights.append(target.toString());
+        }
+        loaded.push_back(std::move(step));
+    }
+    if (documentation) {
+        QSaveFile retained(output_dir_.filePath("walkthrough.js"));
+        if (!retained.open(QIODevice::WriteOnly) || retained.write(bytes) != bytes.size() || !retained.commit())
+            return refuse("cannot retain the walkthrough script");
+        documentation_script_ = QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
+        window_.resize(1480, 800);
+    }
+    steps_ = std::move(loaded);
+    documentation_ = documentation;
+    scripted_demo_ = !documentation;
+    return true;
+}
+
+bool DemoDriver::prepareDocumentationInputs(const QJSValue& declaration, QJSValue& context,
+                                            QJSEngine& engine, QString* error) {
+    const auto refuse = [error](const QString& why) { if (error) *error = why; return false; };
+    if (!loaded_files_.isValid() || !output_dir_.mkpath("inputs"))
+        return refuse("cannot create the documentation workspace");
     const auto example = declaration.property("example").toString();
     const auto workflow_value = declaration.property("workflow");
     const auto workflow = workflow_value.isUndefined() ? QStringLiteral("creation") : workflow_value.toString();
@@ -123,9 +177,8 @@ bool DemoDriver::loadDocumentationScript(const QString& path, QString* error) {
     if (workflow != "creation" && workflow != "reference" && workflow != "tutorial")
         return refuse("documentation workflow must be creation, reference or tutorial");
     const QRegularExpression safe_example("^[a-z0-9][a-z0-9_-]*$");
-    if (declaration.property("schema").toInt() != 2 || !safe_example.match(example).hasMatch() ||
-        !declaration.property("build").isCallable())
-        return refuse("documentation script requires schema 2, an example id and a build(capture) function");
+    if (!safe_example.match(example).hasMatch())
+        return refuse("documentation script requires an example id");
     QFile catalogue(":/edi/examples/metadata.json");
     if (!catalogue.open(QIODevice::ReadOnly)) return refuse("cannot read the bundled example catalogue");
     const auto metadata = QJsonDocument::fromJson(catalogue.readAll()).object().value("examples").toObject().value(example).toObject();
@@ -146,7 +199,6 @@ bool DemoDriver::loadDocumentationScript(const QString& path, QString* error) {
     documentation_workflow_ = workflow;
     documentation_fixture_ = metadata;
     documentation_fixture_["id"] = example;
-    auto context = engine.newObject();
     context.setProperty("projectDirectory", loaded_files_.filePath(example));
     context.setProperty("checkpointDirectory", output_dir_.absoluteFilePath("checkpoints"));
     QStringList samples;
@@ -245,47 +297,6 @@ bool DemoDriver::loadDocumentationScript(const QString& path, QString* error) {
             return refuse("cannot prepare CIF/data teaching inputs: " + QString::fromUtf8(problem.what()));
         }
     }
-
-    const auto step_values = declaration.property("build").call({context});
-    if (step_values.isError()) return refuse("documentation plan: " + step_values.toString());
-    if (!step_values.isArray() || step_values.property("length").toInt() == 0)
-        return refuse("build(capture) must return a nonempty steps array");
-    const auto entries = QJsonArray::fromVariantList(step_values.toVariant().toList());
-    std::vector<Step> loaded;
-    QSet<QString> names;
-    const QRegularExpression safe_name("^[a-z0-9][a-z0-9_-]*$");
-    for (const auto& entry : entries) {
-        if (!entry.isObject()) return refuse("a documentation step is not an object");
-        const auto object = entry.toObject();
-        Step step;
-        step.image = object.value("id").toString();
-        step.description = object.value("description").toString();
-        step.page = object.value("page").toString();
-        step.sidebar = object.value("sidebar").toString();
-        step.capture = object.value("capture").toBool(true);
-        step.fit_phase = object.value("fitPhase").toString();
-        if (!step.fit_phase.isEmpty() && (step.fit_phase != "setup" || step.page != "analysis"))
-            return refuse("only Analysis setup scenes may precede fitting");
-        if (!safe_name.match(step.image).hasMatch() || names.contains(step.image) || !object.value("actions").isArray())
-            return refuse("documentation step ids must be unique safe filenames, with an actions array");
-        names.insert(step.image);
-        for (const auto& action : object.value("actions").toArray()) {
-            if (!action.isString() || action.toString().isEmpty()) return refuse("invalid documentation action");
-            step.actions.append(action.toString());
-        }
-        for (const auto& target : object.value("highlights").toArray()) {
-            if (!target.isString() || target.toString().isEmpty()) return refuse("invalid highlight target");
-            step.highlights.append(target.toString());
-        }
-        loaded.push_back(std::move(step));
-    }
-    QSaveFile retained(output_dir_.filePath("walkthrough.js"));
-    if (!retained.open(QIODevice::WriteOnly) || retained.write(bytes) != bytes.size() || !retained.commit())
-        return refuse("cannot retain the walkthrough script");
-    steps_ = std::move(loaded);
-    documentation_ = true;
-    documentation_script_ = QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
-    window_.resize(1480, 800);
     return true;
 }
 
