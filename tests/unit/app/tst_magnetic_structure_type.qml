@@ -293,8 +293,9 @@ TestCase {
             table.forceLayout();
             const row = table.itemAtIndex(i);
             const value = findChild(row, "rotationalMode.value." + i);
+            verify(value && value.visible, "The common mode table renders each held rotational amplitude");
             compare(Number(value.text), rotationValues[i], "The visible signed rotational value matches ISODISTORT");
-            verify(!value.activeFocusOnTab && !Render.descendants(row).some(item => item.checkable), "Rotational values offer neither an editor nor a free checkbox");
+            verify(value.readOnly && !value.clickOpensMenu && !value.activeFocusOnTab && !Render.descendants(row).some(item => item.checkable), "The shared amplitude cell leaves held rotations read-only with no popup or Free checkbox");
         }
     }
 
@@ -446,10 +447,36 @@ TestCase {
         analysisAmplitudes(witnesses);
     }
 
+    function checkPublishedMagneticModeRows() {
+        const owner = group("iso_magneticmode", "basic", false);
+        const table = findChild(owner, "symmetryModes.list");
+        verify(table, "The Magnetic modes group has a rendered table");
+        // Source: cosio-nonzero-algebraic.mcif, the four rows in its magnetic mode loop.
+        const modes = [["Ag_1(a)", "Co1", "a"], ["Ag_2(a)", "Co1", "a"], ["Ag_3(a)", "Co1", "a"], ["A'(a)", "Co2", "c"]];
+        compare(table.count, modes.length, "Each declared mode has one numbered row, with no extra irrep rows");
+        for (let index = 0; index < modes.length; ++index) {
+            table.positionViewAtIndex(index, ListView.Contain);
+            table.forceLayout();
+            const row = table.itemAtIndex(index);
+            verify(row, "Each declared magnetic mode is reachable in the rendered table");
+            const [mode, site, wyckoff] = modes[index];
+            compare(findChild(row, "symmetryMode.name." + index).text, mode, "The Mode column displays the short label from the captured row");
+            const displayed = Render.texts(row).map(item => item.text);
+            verify(displayed.includes(site) && displayed.includes(wyckoff), "The same row splits the captured site and Wyckoff letter into their own cells");
+            const irrep = findChild(row, "symmetryMode.irrep." + index);
+            verify(irrep, "Each rendered mode has an Irrep cell");
+            compare(irrep.text, "mΓ1⁺(a)", "The Irrep column retains the captured order-parameter direction");
+            compare(irrep.ToolTip.text, "Total amplitude: 2.5", "The Irrep tooltip gives the norm of the captured 1.5 and 2 amplitudes");
+        }
+        compare(Render.descendants(owner).filter(item => item.visible && item.text === "Parent: Pnma").length, 1, "The parent group appears once for the complete family");
+        return Render.descendants(table.headerItem).some(item => item.visible && item.text === "k");
+    }
+
     function test_m_magnetic_family_uses_analysis_and_one_undo() {
         openInput("magnetic-only");
         checkFamilyTables(["mag"]);
         structureModeGroup("iso_magneticmode");
+        const showsK = checkPublishedMagneticModeRows();
         analysisAmplitudes([["magnetic", 2, 1.5, 4]]);
         Ui.click(test, Probe, app, "appBar.tab.structure", true);
         Ui.selectSidebarTab(test, Ui.page(app), "basic");
@@ -464,6 +491,7 @@ TestCase {
         Session.project.undo();
         checkFamilyTables([]);
         compare(modeState(), cleared, "One Undo of activation restores the per-atom moment representation");
+        verify(!showsK, "The captured single-k structure omits the k column under the owner layout");
     }
 
     function selectStructure(name) {
