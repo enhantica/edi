@@ -446,6 +446,7 @@ private slots:
         QVERIFY(write(experiment, model));
 
         QStringList requested;
+        QStringList wrongDigest;
         const QString refusedMember = names.at(window + 1);
         bool available = !outage;
         bool observedProgress = false;
@@ -463,8 +464,10 @@ private slots:
             project->setScanListFetcher(
                 [listing](const QString&, const auto& done) { done(listing, {}); });
             project->setScanMemberFetcher(
-                [&](const QString&, const QString& name, const auto& done) {
+                [&](const QString&, const QString& name, const QString& digest, const auto& done) {
                     requested << name;
+                    // Every read asks for the digest the checked list records for that file.
+                    if (digest != QString::fromLatin1(patternDigest)) wrongDigest << name;
                     if (!available && name == refusedMember) {
                         done({}, QStringLiteral("fixture offline"), true);
                     } else if (name == names.constLast() && !observedProgress) {
@@ -514,6 +517,7 @@ private slots:
         }
         QVERIFY(observedProgress);
         QCOMPARE(requested.size(), count + (outage ? 1 : 0));
+        QVERIFY2(wrongDigest.isEmpty(), qPrintable(wrongDigest.join(u',')));
         const QDir saved(archive ? QString::fromStdString(edi::unpack_project_file(
                                        destination.toStdString(),
                                        root.filePath(QStringLiteral("unpacked")).toStdString()))
