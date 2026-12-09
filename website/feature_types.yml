@@ -133,9 +133,9 @@ rows:
   Import TOPAS projects: [pd]
   Import FullProf projects: [pd, sc]
   Import GSAS-II projects: [pd]
-  Import cryspy projects: [pd]
+  Import cryspy projects: [pd, neut, cwl]
   Import MAUD, GSAS .EXP and Jana2020 projects: [pd]
-  Export cryspy projects: [pd]
+  Export cryspy projects: [pd, neut, cwl]
   Export FullProf projects: [pd, sc]
   Export GSAS-II, MAUD, Jana2020 and TOPAS projects: [pd]
   Undo of edits and of the last fit: all
