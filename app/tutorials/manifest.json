@@ -482,11 +482,11 @@
       "tour": "lessons/3.14.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:refinement",
-        "fittingMode:single",
         "sampleForm:powder",
         "probe:neutron",
-        "beamMode:time-of-flight"
+        "beamMode:time-of-flight",
+        "purpose:refinement",
+        "fittingMode:single"
       ]
     },
     {
