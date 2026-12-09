@@ -1832,9 +1832,11 @@ bool Session::openExampleNamed(const QString& exampleId) {
 }
 
 namespace {
-// The tutorials' two inputs, by their ids in the collection and the names the tutorial text gives them.
+// The tutorials' inputs, by their ids in the collection and the names the tutorial text gives them: lesson 3.15's
+// second part starts from the Le Mans instrument file its first part exports.
 const QList<QPair<QString, QString>> kTutorialFiles{{QStringLiteral("tutorial-lbco"), QStringLiteral("lbco.cif")},
-                                                    {QStringLiteral("tutorial-hrpt"), QStringLiteral("hrpt.xye")}};
+                                                    {QStringLiteral("tutorial-hrpt"), QStringLiteral("hrpt.xye")},
+                                                    {QStringLiteral("tutorial-lemans"), QStringLiteral("lemans.irf")}};
 }  // namespace
 
 // Downloads the tutorials' files one after the other; `done` gets every (name, bytes) pair or the first error.

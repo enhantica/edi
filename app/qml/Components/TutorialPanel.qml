@@ -519,7 +519,9 @@ Popup {
         const argument = colon < 0 ? "" : check.slice(colon + 1);
         // An exported instrument file goes where a saved project goes, the tutorial's own folder.
         const savingProject = name === "saved-as" || name === "instrument-exported";
-        if ((savingProject && panel.projectSaveFolder === "") || (panel.needsFiles(name) && panel.stagedFolder === "")) {
+        // An instrument file this run did not export is the tutorial files' copy (lesson 3.15's second part).
+        const stagedInstrument = name === "instrument-file" && !panel.savedInstruments[argument];
+        if ((savingProject && panel.projectSaveFolder === "") || ((panel.needsFiles(name) || stagedInstrument) && panel.stagedFolder === "")) {
             if (panel.afterStaging !== null)
                 return;
             const waiting = {
@@ -569,7 +571,8 @@ Popup {
             // The learner chooses an outside result. A staged file cannot satisfy this action.
             return;
         // "lemans.irf": the shown experiment's instrument exported as the user exports it, into the tutorial's
-        // folder; "instrument-file:lemans.irf" loads that file back, locked (edi ADR-0129).
+        // folder; "instrument-file:lemans.irf" loads that file back, locked (edi ADR-0129), or the tutorial files'
+        // copy when this run exported none.
         case "instrument-exported":
             if (experiment !== null)
                 experiment.exportInstrument(ApplicationInfo.localPath(panel.projectSaveFolder + "/" + argument));
@@ -577,8 +580,10 @@ Popup {
         case "instrument-file":
             {
                 const saved = panel.savedInstruments[argument];
-                if (experiment !== null && saved)
-                    experiment.loadInstrumentFile(saved.path, "");
+                const staged = panel.tutorialFile(argument);
+                const path = saved ? saved.path : staged !== "" ? ApplicationInfo.localPath(staged) : "";
+                if (experiment !== null && path !== "")
+                    experiment.loadInstrumentFile(path, "");
                 return;
             }
         case "opened":

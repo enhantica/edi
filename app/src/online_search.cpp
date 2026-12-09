@@ -58,12 +58,12 @@ std::string format_of(const std::string& name) {
 }
 
 // Whether a page of `kind` loads a file of `format`: structures from CIF, experiments from .edi or CIF, measured data
-// from the plain-data formats.
+// from the plain-data formats (an instrument file, published beside the tutorials' data, is not one).
 bool kind_takes(const std::string& kind, const std::string& format) {
     if (format.empty()) return false;
     if (kind == "structure") return format == "cif";
     if (kind == "experiment") return format == "edi" || format == "cif";
-    return format != "cif" && format != "edi";
+    return format != "cif" && format != "edi" && format != "irf";
 }
 
 Q_LOGGING_CATEGORY(lcSearch, "edi.online.search")
