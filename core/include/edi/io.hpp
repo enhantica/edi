@@ -165,8 +165,8 @@ std::string block_edi_text(const Project& project, BlockKind kind, const std::st
 // polynomial quadratic and rates 0 and fixed. Throws DomainValidationError naming `where`.
 void check_instrument_readable(const ExperimentBase& experiment, const std::string& where);
 namespace detail {
-// While one lives, an experiment read leaves check_instrument_readable to its caller: an instrument file's bank is
-// read first and checked as the profile it becomes (finish_instrument_bank). A resolution table column the read
+// While one lives, an experiment read leaves the resolution and TOF domain checks to its caller so an instrument
+// CIF can report all missing terms first. A resolution table column the read
 // finds missing is listed in `missing_columns` instead of refused, so the caller can name every missing item at once;
 // it never becomes a column of zeros.
 struct DeferInstrumentCheck {

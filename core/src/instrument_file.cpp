@@ -920,6 +920,7 @@ InstrumentFile read_cif(const std::string& path) {
                                "and this one is missing " + list;
             } else {
                 try {
+                    refuse_ikeda_carpenter_domain(bank.experiment, where);
                     finish_instrument_bank(bank, where);
                 } catch (const std::exception& error) {
                     bank.refusal = error.what();
@@ -957,6 +958,7 @@ BraggPdExperiment instrument_bank_experiment(std::string text, const std::string
         try {
             deferred.missing_columns.clear();
             BraggPdExperiment experiment = experiment_from_edi_text(text, where);
+            if (missing_columns == nullptr) refuse_ikeda_carpenter_domain(experiment, where);
             for (Parameter* parameter : instrument_parameters(experiment)) {
                 if (inserted.contains(tag_of(*parameter))) parameter->placeholder = true;
             }

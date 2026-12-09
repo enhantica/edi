@@ -3813,7 +3813,7 @@ BraggPdExperiment experiment_from_block(const Block& block, const std::string& w
     BraggPdExperiment experiment = parse_experiment_block(block, where, embedded_only);
     if (const std::string ambiguous = ambiguous_data_source(experiment); !ambiguous.empty())
         throw IoError(where + ": experiment '" + experiment.name + "' " + ambiguous);
-    refuse_ikeda_carpenter_rate_times(experiment, where);
+    if (detail::DeferInstrumentCheck::current() == nullptr) refuse_ikeda_carpenter_rate_times(experiment, where);
     return experiment;
 }
 
