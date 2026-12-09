@@ -64,29 +64,44 @@ Row {
         function onDataChanged(topLeft, bottomRight) {
             if (row.listOpen || (row.blockIndex >= topLeft.row && row.blockIndex <= bottomRight.row))
                 row.rowsRevision++;
+            // A dataset's name width follows only a changed name, never a fitted mark (review 3 F5).
+            if (row.datasetList && row.listOpen) {
+                for (let index = topLeft.row; index <= bottomRight.row; ++index) {
+                    if (row.blocks.text(index, "name") !== row.measuredNames[index]) {
+                        row.namesRevision++;
+                        break;
+                    }
+                }
+            }
         }
         function onRowsMoved() {
             row.rowsRevision++;
+            row.namesRevision++;
         }
         function onModelReset() {
             row.rowsRevision++;
+            row.namesRevision++;
         }
+    }
+    // The dataset names the open list last measured, and when to measure them again: a row added, removed or moved, the
+    // model reset, or a name changed. A scan fit changes a row per fitted file without changing its name.
+    property int namesRevision: 0
+    readonly property var measuredNames: {
+        if (!datasetList || !listOpen || selector.count < 0 || namesRevision < 0)
+            return [];
+        const names = [];
+        for (let i = 0; i < selector.count; ++i)
+            names.push(blocks.text(i, "name"));
+        return names;
     }
     // The widths below read every row, so they are worked out only while the list is open: a closed list over a
     // 4000-file scan re-read them all for each fitted file and held the window for minutes.
     readonly property bool listOpen: selector.popup.visible
 
-    function widestText(role: string): real {
-        let widest = 0;
-        for (let i = 0; i < selector.count; ++i)
-            widest = Math.max(widest, lineMetrics.advanceWidth(blocks.text(i, role)));
-        return Math.ceil(widest);
-    }
-
     readonly property real datasetGap: EaStyle.Sizes.fontPixelSize * 0.65
     readonly property real numberWidth: Math.ceil(lineMetrics.advanceWidth("8".repeat(Math.max(3, String(selector.count).length)))) + 2
     readonly property real iconWidth: EaStyle.Sizes.fontPixelSize * 1.25
-    readonly property real datasetNameWidth: datasetList && listOpen && rowsRevision >= 0 ? widestText("name") + 2 : 0
+    readonly property real datasetNameWidth: datasetList && listOpen ? Math.ceil(measuredNames.reduce((widest, name) => Math.max(widest, lineMetrics.advanceWidth(name)), 0)) + 2 : 0
     readonly property bool datasetStartShown: datasetList && project && project.scan && !project.series
     readonly property string startText: qsTr("Start")
     readonly property real datasetStartWidth: datasetStartShown ? Math.ceil(lineMetrics.advanceWidth(startText)) + 2 : 0
