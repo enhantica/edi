@@ -161,16 +161,19 @@ bool ScanDemand::closed() const {
     return closed_;
 }
 
-void ScanDemand::ensure(const std::string& name) {
+void ScanDemand::ensure(const std::string& name, Slot slot) {
     const std::size_t i = index(name);
+    bool& busy = busy_[static_cast<std::size_t>(slot)];
     {
         std::unique_lock held(lock_);
-        // Woken by the other fetch, a close, or every 100 ms to see whether this wait was cancelled.
-        while (!closed_ && state_[i] == State::fetching && !scan_wait_cancelled())
+        // Woken by another fetch, a close, or every 100 ms to see whether this wait was cancelled.
+        while (!closed_ && !scan_wait_cancelled() &&
+               (state_[i] == State::fetching || (state_[i] == State::absent && busy)))
             changed_.wait_for(held, std::chrono::milliseconds(100));
         if (state_[i] == State::local) return;
         if (closed_ || scan_wait_cancelled()) throw ScanClosed(name);
         state_[i] = State::fetching;
+        busy = true;
     }
     try {
         online::demand_member(link_, members_[i], fetch_);
@@ -178,6 +181,7 @@ void ScanDemand::ensure(const std::string& name) {
         {
             const std::lock_guard held(lock_);
             state_[i] = State::absent;
+            busy = false;
         }
         changed_.notify_all();
         throw;
@@ -185,6 +189,7 @@ void ScanDemand::ensure(const std::string& name) {
     std::function<void(const std::string&)> observer;
     {
         const std::lock_guard held(lock_);
+        busy = false;
         state_[i] = State::local;
         ++local_;
         observer = observer_;

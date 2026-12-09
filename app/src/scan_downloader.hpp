@@ -15,9 +15,10 @@ class ScanDemand;
 
 namespace edi_app {
 
-// Fetches a linked scan read on demand, one file at a time on its own thread, never all at once (the owner,
-// 2026-12-09): first what a view asked for and could not wait for, then the dataset the fit is at and the few after it,
-// then the dataset the views show and the few after it. A dataset is local once every file of it is (a series point:
+// Fetches a linked scan read on demand, never all at once (the owner, 2026-12-09): one file at a time read ahead (the
+// scan's template file first, then the dataset the fit is at and the few after it, then the dataset the views show and
+// the few after it), and on a second thread one file at a time that a view asked for and could not wait for, so a
+// file slow to come holds up only its own slot. A dataset is local once every file of it is (a series point:
 // all its banks). The counts and the arrivals reach the GUI thread in batches, never once per file.
 class ScanDownloader : public QObject {
     Q_OBJECT
@@ -37,6 +38,8 @@ class ScanDownloader : public QObject {
     void setScan(const std::shared_ptr<edi::ScanDemand>& demand, std::vector<std::vector<std::string>> datasets);
     // The dataset the views show, and the one the fit is at (-1: no fit running).
     void setShown(int dataset);
+    // Read ahead before anything else (the scan's template file when the scan opens).
+    void readFirst(const std::string& file);
     void setFitAt(int dataset);
     int localCount() const;
     int total() const;

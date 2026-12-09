@@ -3226,11 +3226,12 @@ QString ProjectViewModel::applyPreparedData(const std::vector<std::pair<const ed
     if (const edi::BraggPdExperiment* scan = edi::linked_scan_experiment(target);
         scan != nullptr && !prepared.scan_folder.empty() && target.experiments.size() == 1 &&
         !target.sequential_fit.template_file.empty() && !edi::holds_measured_data(*scan)) {
-        // Read on demand, the template's file is asked for and taken when it comes (scanFilesArrived). One here that
-        // cannot be read is reported, and the scan's other files stay open.
+        // Read on demand, the template's file is read ahead first, in the read-ahead slot so a view's request never
+        // waits behind it, and taken when it comes (scanFilesArrived). One here that cannot be read is reported, and
+        // the scan's other files stay open.
         const auto& demand = prepared.scan_demand;
         if (demand && !demand->local(target.sequential_fit.template_file)) {
-            demand->want(target.sequential_fit.template_file);
+            scan_downloader_->readFirst(target.sequential_fit.template_file);
         } else {
             try {
                 edi::set_scan_template_file(target, target.sequential_fit.template_file);

@@ -1493,7 +1493,8 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
         download.setFuture(QtConcurrent::run([snapshot = operation.snapshot] {
             try {
                 for (const std::string& file : snapshot->linked_scan_demand->names()) {
-                    snapshot->linked_scan_demand->ensure(file);
+                    // Every file, so one at a time in the read-ahead slot, never in a view's.
+                    snapshot->linked_scan_demand->ensure(file, edi::ScanDemand::Slot::ahead);
                 }
             } catch (const std::exception& refusal) {
                 return tr("The scan data could not be downloaded for this save: %1. Retry the "

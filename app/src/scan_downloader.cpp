@@ -28,26 +28,36 @@ struct ScanDownloader::State {
     std::unordered_map<std::string, int> dataset_of;
     std::vector<int> local_files;  // per dataset
     int local_datasets = 0;
-    std::deque<std::string> wanted;
+    std::deque<std::string> wanted;  // asked for by a view: the asked slot's
+    std::deque<std::string> first;   // read ahead before the rest (the scan's template file)
+    std::set<std::string> fetching;  // in either slot now
     std::set<std::string> failed;  // tried and failed: not again until the shown or fit dataset moves
     int shown = 0;
     int fit_at = -1;
     std::atomic<bool> pending{false};
     QPointer<ScanDownloader> owner;  // dereferenced on the GUI thread only
 
-    // Under lock: the next file to fetch, or empty when every file in reach is local.
-    std::string next() {
-        while (!wanted.empty()) {
-            std::string name = std::move(wanted.front());
-            wanted.pop_front();
-            if (!failed.contains(name) && !demand->local(name)) return name;
+    bool due(const std::string& name) const {
+        return !failed.contains(name) && !fetching.contains(name) && !demand->local(name);
+    }
+    static std::string take(std::deque<std::string>& queue, const State& state) {
+        while (!queue.empty()) {
+            std::string name = std::move(queue.front());
+            queue.pop_front();
+            if (state.due(name)) return name;
         }
+        return {};
+    }
+    // Under lock: the next file for `slot` to fetch, or empty when it has none.
+    std::string next(edi::ScanDemand::Slot slot) {
+        if (slot == edi::ScanDemand::Slot::asked) return take(wanted, *this);
+        if (std::string name = take(first, *this); !name.empty()) return name;
         const int count = static_cast<int>(datasets.size());
         for (const int from : {fit_at, shown}) {
             if (from < 0) continue;
             for (int d = from; d < count && d <= from + kAhead; ++d)
                 for (const std::string& file : datasets[static_cast<std::size_t>(d)])
-                    if (!failed.contains(file) && !demand->local(file)) return file;
+                    if (due(file)) return file;
         }
         return {};
     }
@@ -71,21 +81,29 @@ struct ScanDownloader::State {
             Qt::QueuedConnection);
     }
 
-    static void run(const std::shared_ptr<State>& state) {
+    // One thread per slot, so a file slow to come in one holds up nothing in the other.
+    static void run(const std::shared_ptr<State>& state, edi::ScanDemand::Slot slot) {
         for (;;) {
             std::string file;
             {
                 std::unique_lock held(state->lock);
-                state->wake.wait(held, [&] { return state->stopping || !(file = state->next()).empty(); });
+                state->wake.wait(held, [&] { return state->stopping || !(file = state->next(slot)).empty(); });
                 if (state->stopping) return;
+                state->fetching.insert(file);
             }
+            bool fetched = true;
             try {
-                state->demand->ensure(file);  // counted by the observer, as a file any other reader fetched is
+                state->demand->ensure(file, slot);  // counted by the observer, as a file any other reader fetched is
             } catch (const std::exception&) {
+                fetched = false;
+            }
+            {
                 // Unreachable or refused: tried again once the shown or fit dataset moves; a view reading it says why.
                 const std::lock_guard held(state->lock);
-                state->failed.insert(file);
+                state->fetching.erase(file);
+                if (!fetched) state->failed.insert(file);
             }
+            state->wake.notify_all();
         }
     }
 };
@@ -146,9 +164,19 @@ void ScanDownloader::setScan(const std::shared_ptr<edi::ScanDemand>& demand,
             }
         });
         state_ = state;
-        std::thread([state] { State::run(state); }).detach();
+        std::thread([state] { State::run(state, edi::ScanDemand::Slot::ahead); }).detach();
+        std::thread([state] { State::run(state, edi::ScanDemand::Slot::asked); }).detach();
     }
     emit countsChanged();
+}
+
+void ScanDownloader::readFirst(const std::string& file) {
+    if (!state_) return;
+    {
+        const std::lock_guard held(state_->lock);
+        state_->first.push_back(file);
+    }
+    state_->wake.notify_all();
 }
 
 void ScanDownloader::setShown(int dataset) {

@@ -15,10 +15,14 @@
 
 namespace edi {
 
-/// A linked scan whose files are fetched one at a time, when a view or the fit needs one, never all at once (the
-/// owner, 2026-12-09). It knows the checked file list from the start; `folder` holds the files made local so far.
+/// A linked scan whose files are fetched when a view or the fit needs one, never all at once (the owner, 2026-12-09):
+/// one file at a time read ahead, and one more at a time that a view or the fit asked for, so a slow file in one slot
+/// holds up nothing in the other. It knows the checked file list from the start; `folder` holds the files made local
+/// so far.
 class ScanDemand {
    public:
+    /// Which of the two fetch slots a read takes.
+    enum class Slot : unsigned char { ahead, asked };
     /// `members` must already be the link's checked list (online::check_member_list); `folder` is its demand view.
     ScanDemand(online::DataLink link, std::vector<online::ListedFile> members, online::MemberFetch fetch,
                std::string folder);
@@ -34,9 +38,10 @@ class ScanDemand {
     std::size_t size() const { return members_.size(); }
     std::size_t local_count() const;
     bool local(const std::string& name) const;
-    /// Make `name` local, on this thread, or wait while another thread fetches it. Throws std::invalid_argument for a
-    /// name not in the list or a file that does not match its digest, online::Unreachable when it cannot be reached.
-    void ensure(const std::string& name);
+    /// Make `name` local, on this thread, or wait while another thread fetches it or while `slot` is busy. Throws
+    /// std::invalid_argument for a name not in the list or a file that does not match its digest, online::Unreachable
+    /// when it cannot be reached.
+    void ensure(const std::string& name, Slot slot = Slot::asked);
     /// Told, on the thread that fetched it, each time a file has become local, with its name.
     void set_observer(std::function<void(const std::string& name)> observer);
     /// Told when a reader that may not wait (the GUI thread) asked for a file that is not local, so it can be fetched
@@ -63,6 +68,7 @@ class ScanDemand {
     std::function<void(const std::string&)> observer_;
     std::function<void(const std::string&)> wanted_;
     bool closed_ = false;
+    bool busy_[2] = {false, false};  // per Slot
 };
 
 /// An ensure that ended without the file: its scan was closed, or the wait was cancelled (ScanWaitCancel).
