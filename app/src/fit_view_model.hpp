@@ -178,9 +178,9 @@ class FitViewModel : public QObject {
     // is its key (recorded_outcome), empty while a fit runs.
     Q_PROPERTY(QString iterations READ iterations NOTIFY iterationsChanged)
     Q_PROPERTY(QString elapsed READ elapsed NOTIFY elapsedChanged)
-    Q_PROPERTY(QString workStage READ workStage NOTIFY workProgressChanged)
-    Q_PROPERTY(int workDone READ workDone NOTIFY workProgressChanged)
-    Q_PROPERTY(int workTotal READ workTotal NOTIFY workProgressChanged)
+    Q_PROPERTY(QString workStage READ workStage NOTIFY workStageChanged)
+    Q_PROPERTY(int workDone READ workDone NOTIFY workDoneChanged)
+    Q_PROPERTY(int workTotal READ workTotal NOTIFY workTotalChanged)
     Q_PROPERTY(QString goodnessOfFit READ goodnessOfFit NOTIFY goodnessOfFitChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString outcome READ outcome NOTIFY outcomeChanged)
@@ -376,7 +376,9 @@ class FitViewModel : public QObject {
     void canUndoChanged();
     void iterationsChanged();
     void elapsedChanged();
-    void workProgressChanged();
+    void workStageChanged();
+    void workDoneChanged();
+    void workTotalChanged();
     void goodnessOfFitChanged();
     void statusChanged();
     void outcomeChanged();

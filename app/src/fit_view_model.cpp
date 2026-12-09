@@ -1804,9 +1804,19 @@ QString FitViewModel::workStage() const {
 }
 
 void FitViewModel::setWorkProgress(std::optional<edi::FitWorkProgress> progress) {
-    if (!progress && !work_progress_) return;
+    const QString stage = workStage();
+    const int done = workDone();
+    const int total = workTotal();
     work_progress_ = progress;
-    emit workProgressChanged();
+    if (stage != workStage()) {
+        emit workStageChanged();
+        if (owner_.retired_) return;
+    }
+    if (done != workDone()) {
+        emit workDoneChanged();
+        if (owner_.retired_) return;
+    }
+    if (total != workTotal()) emit workTotalChanged();
 }
 
 void FitViewModel::setElapsed(const QString& elapsed) {

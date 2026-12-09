@@ -41,7 +41,7 @@ enum class FitWorkStage : std::uint8_t {
 };
 
 struct FitWorkProgress {
-    FitWorkStage stage;
+    FitWorkStage stage = FitWorkStage::Step;
     std::size_t done = 0;
     std::size_t total = 0;  ///< Zero means the stage has no count.
 };
