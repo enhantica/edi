@@ -87,6 +87,9 @@ counts are below 1, its factors carry that rounding.
 | [`pd-neut-tof_si-sepd`](../cli/pd-neut-tof_si-sepd/index.md) | edi | 5600 | 23 | 8.19 | 6.94 | 3.65 | 3.611 |
 |  | FullProf | 5600 | 23 | 8.21 | 6.95 | 3.65 | 3.616 |
 |  | diffraction-lib | 5600 | 23 | 8.79 | 7.34 | 3.65 | 4.041 |
+| [`pd-neut-tof_si-sepd_ikeda-carpenter`](../cli/pd-neut-tof_si-sepd_ikeda-carpenter/index.md) | edi | 5600 | 21 | 8.47 | 6.85 | 3.65 | 3.517 |
+|  | FullProf | – | – | – | – | – | not compared¹ |
+|  | diffraction-lib | – | – | – | – | – | not compared¹ |
 | [`pd-neut-tof_cecoal-polaris`](../cli/pd-neut-tof_cecoal-polaris/index.md) | edi | 3692 | 32 | 3.28 | 2.08 | 1.23 | 2.853 |
 |  | FullProf | 3692 | 32 | 3.30 | 2.09 | 1.23 | 2.868 |
 |  | diffraction-lib | – | – | – | – | – | not compared¹ |
@@ -128,6 +131,8 @@ counts are below 1, its factors carry that rounding.
 - [`pd-neut-cwl_nio-d20_synthetic`](../cli/pd-neut-cwl_nio-d20_synthetic/index.md), FullProf: No FullProf run: the pattern is simulated by edi, and the fit is compared with the values it was calculated from (the case's PROVENANCE.md).
 - [`pd-neut-cwl_nio-d20_synthetic`](../cli/pd-neut-cwl_nio-d20_synthetic/index.md), diffraction-lib: Magnetic structure: diffraction-lib has no magnetic structures.
 - [`pd-neut-cwl_yalo3-al2o3-spodi`](../cli/pd-neut-cwl_yalo3-al2o3-spodi/index.md), diffraction-lib: Bérar-Baldinozzi asymmetry: diffraction-lib's profile carries the TCH widths X and Y beside it, edi's a pseudo-Voigt mixing eta, so the two programs fit different models and their minima are not compared.
+- [`pd-neut-tof_si-sepd_ikeda-carpenter`](../cli/pd-neut-tof_si-sepd_ikeda-carpenter/index.md), FullProf: Fourier cosine background: FullProf's fit of these data (its Examples/arg_si, Rwp 5.52 %) uses a seven-term Fourier cosine background, which edi does not have; edi fits a 14-point line segment.
+- [`pd-neut-tof_si-sepd_ikeda-carpenter`](../cli/pd-neut-tof_si-sepd_ikeda-carpenter/index.md), diffraction-lib: Profile: diffraction-lib has no Ikeda-Carpenter profile.
 - [`pd-neut-tof_cecoal-polaris`](../cli/pd-neut-tof_cecoal-polaris/index.md), diffraction-lib: Time-of-flight absorption: the fit frees the cylinder absorption ABSCOR1, and diffraction-lib has no time-of-flight absorption.
 - [`pd-neut-tof_ceo2-pearl`](../cli/pd-neut-tof_ceo2-pearl/index.md), diffraction-lib: Polynomial background: diffraction-lib reads line-segment and Chebyshev backgrounds only.
 - [`pd-neut-tof_ncaf-wish`](../cli/pd-neut-tof_ncaf-wish/index.md), diffraction-lib: Time-of-flight absorption: banks 1+10, 2+9 and 3+8 carry a cylinder absorption, and diffraction-lib has no time-of-flight absorption.
@@ -161,6 +166,7 @@ Examples whose programs free different numbers of parameters:
 | `pd-neut-cwl_yalo3-al2o3-spodi` | Al2O3 | 4.75840(43), 12.9668(22) | 4.75674, 12.97262 | – |
 | `pd-neut-cwl_yalo3-al2o3-spodi` | YAlO3 | 5.172477(72), 5.326738(74), 7.36083(10) | 5.17241, 5.32658, 7.36084 | – |
 | `pd-neut-tof_si-sepd` | si | 5.430881(60) | 5.43088 | 5.432100(59) |
+| `pd-neut-tof_si-sepd_ikeda-carpenter` | si | 5.426309(41) | – | – |
 | `pd-neut-tof_cecoal-polaris` | cecoal | 7.65132(65), 4.05150(35), 6.90557(59) | 7.65133, 4.05148, 6.90561 | – |
 | `pd-neut-tof_ceo2-pearl` | ceo2 | 5.41050 | 5.41050 | – |
 | `pd-neut-tof_lbco-si-mcstas` | lbco | 3.89027(14) | 3.89027 | 3.89044(14) |

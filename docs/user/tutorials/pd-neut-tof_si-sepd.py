@@ -207,6 +207,13 @@ project.display.fit.correlations()
 project.display.structure('si')
 
 # %% [markdown]
+# ## Compare the profiles
+#
+# Run the tutorial `pd-neut-tof_si-sepd_ikeda-carpenter` for the same data with the Ikeda-Carpenter
+# profile. The command-line cases record both fits: Rwp 6.94 % with 23 free parameters here, and
+# 6.85 % with 21 for Ikeda-Carpenter, whose four pulse terms are fixed.
+
+# %% [markdown]
 # ## Report
 #
 # The HTML report draws the measured, calculated and difference patterns with the reflection

@@ -15,7 +15,6 @@ from tests.fixtures.example_catalogue.current_selection import (
     D20_LINKED_SCAN,
     NIO_TYPE_IV,
     WISH_MODE_FIT,
-    current_cases,
     public_case_ids,
 )
 from tests.fixtures.example_catalogue.retained_bytes import retained_bytes
@@ -26,8 +25,7 @@ ROOT = Path(__file__).resolve().parents[3]
 CLI = ROOT / 'docs/user/cli'
 TUTORIALS = ROOT / 'docs/user/tutorials'
 FIXTURE = ROOT / 'tests/fixtures/example_catalogue'
-SELECTION = current_cases()
-SELECTED = [row['id'] for row in SELECTION]
+SELECTED = [case for case in public_case_ids() if case not in {NIO_TYPE_IV, WISH_MODE_FIT}]
 REFERENCE_SELECTED = json.loads((FIXTURE / 'catalogue-selection.json').read_text())[
     'fullprof_cases'
 ]

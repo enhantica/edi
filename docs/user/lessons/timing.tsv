@@ -25,9 +25,10 @@ tour-preferences	Preferences and the assistant	11	1.4	0.6	0.1	0.0	2.1	1	2	below	
 3.8	3.8. Time-of-flight data	17	2.0	1.1	0.4	0.0	3.5	1	4	below	0.00	10	4	0
 3.9	3.9. Calibrate with a standard	18	1.7	1.2	0.3	0.0	3.2	1	3	below	0.00	11	3	0
 3.10	3.10. X-ray data	17	2.2	1.0	0.5	0.0	3.8	1	4	below	0.04	7	1	0
-3.11	3.11. Le Bail and Pawley fitting	26	2.9	1.9	0.7	0.0	5.6	1	6	below	0.00	20	3	1
+3.11	3.11. Le Bail and Pawley fitting	26	2.9	1.9	0.7	0.0	5.5	1	6	below	0.00	20	3	1
 3.12	3.12. Link measured data from a web address	20	2.0	1.8	0.0	0.0	3.9	1	4	below	0.00	16	0	1
 3.13	3.13. Save a project as a NeXus file	13	1.3	1.0	0.0	0.0	2.3	1	2	below	0.00	11	0	1
+3.14	3.14. Ikeda-Carpenter profile	15	1.5	1.2	0.2	0.0	2.9	1	3	below	0.00	12	0	1
 4.1	4.1. Load reflections and set the experiment	28	2.9	2.0	0.6	0.0	5.6	1	6	below	0.00	15	3	0
 4.2	4.2. Your first single-crystal fit	27	2.8	2.0	0.3	0.0	5.2	1	5	below	0.00	25	2	1
 4.3	4.3. Time-of-flight single crystal	18	2.2	1.1	0.4	0.0	3.8	1	4	below	0.00	10	3	0

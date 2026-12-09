@@ -49,3 +49,8 @@ machine` linked against crysta `609586d9`, `OMP_NUM_THREADS=1`: fast-descent ite
 χ² plateau tries that step once before it ends the fit. Pins retaken with `python tools/checks/cli_projects.py` linked
 against crysta `4643af79`, `OMP_NUM_THREADS=1`: ladder reduced_chi_square 3.610947358 → 3.610941091; ladder iterations
 12 → 13; ladder rwp 0.06941010775 → 0.06941004752.
+
+**Re-pinned 2026-12-08.** A time-of-flight fit now selects its reflections from each row's own window and keeps that
+selection from its admitted start, which changes the path to the same minimum. Pins retaken with `python
+tools/checks/cli_projects.py` linked against crysta `b3c7cd56`, `OMP_NUM_THREADS=1`: ladder iterations 13 → 19; ladder rwp
+0.06941004752 → 0.06941004464; fast-descent iterations 11 → 15.
