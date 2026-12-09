@@ -77,8 +77,7 @@ WorkflowPage {
                 delegate: CategoryGroup {
                     textSource: page.structure ? page.structure.text : null
                     shownTier: "Basic"
-                    // Magnetic amplitudes stay hidden until magnetic Mode-based structures are available.
-                    admitted: categoryId !== "iso_magneticmode"
+                    admitted: categoryId !== "iso_magneticmode" || (page.structure !== null && page.structure.modeBased)
                     contents: page.contents
                 }
             }
