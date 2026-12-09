@@ -2129,7 +2129,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                            "appBar.tab.experiment", basic}});
         // Fitted with Evolution open, as a long scan is watched: every file's result reaches the window while the
         // fit goes on (the owner's freeze, 2026-12-09). Stopped after 1500 files.
-        steps_.push_back({"stall-2-evolution", {analysis, "statusBar.fit.button", "wait-files:20", "mainArea.tab.evolution"}});
+        steps_.push_back({"stall-2-evolution", {analysis, "statusBar.fit.button", "wait-files:20", "mainArea.tab.evolution", "capture-now"}});
         steps_.push_back({"stall-3-fitting", {"wait-files:1500", "capture-now"}});
         steps_.push_back({"stall-4-stopped", {"statusBar.fit.button", "wait-fit"}});
     }
