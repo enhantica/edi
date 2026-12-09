@@ -385,6 +385,8 @@ Item {
             highlight: Preferences.chartHighlightSelected
             faded: Preferences.chartFadedOpacity
             disabledColour: chart.colors.themeForegroundDisabled
+            // A series shows one bank of every run: the highlighted run in that bank's colour (the owner, 2026-12-09).
+            currentColour: chart.project !== null && chart.project.series && chart.project.currentBank >= 0 ? AppColors.block("bank", chart.project.currentBank) : "transparent"
             busy: chart.project !== null && chart.project.fit !== null && chart.project.fit.running
             // The stacked patterns' spacing, the project's step (edi::stacked_spacing_share).
             spacing: ApplicationInfo.stackedSpacingShare(chart.project ? chart.project.stackedSpacing : "wide")

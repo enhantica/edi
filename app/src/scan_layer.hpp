@@ -74,6 +74,9 @@ class ScanLayer : public QQuickPaintedItem {
     // one, and drawn thinner in it blended toward the background (the owner, 2026-10-27); the Map fades its other bands
     // by `faded`.
     Q_PROPERTY(QColor disabledColour MEMBER disabled_colour_ WRITE setDisabledColour NOTIFY disabledColourChanged)
+    // The highlighted dataset's own colour, when it has one apart from the scan's (a series' selected bank); a
+    // transparent one keeps the scan's colour.
+    Q_PROPERTY(QColor currentColour MEMBER current_colour_ WRITE setCurrentColour NOTIFY currentColourChanged)
     Q_PROPERTY(double faded MEMBER faded_ WRITE setFaded NOTIFY fadedChanged)
     // A fit holds the cores: the painter strokes the lines on one thread, not on every core, so the fit is not slowed.
     Q_PROPERTY(bool busy MEMBER busy_ WRITE setBusy NOTIFY busyChanged)
@@ -151,6 +154,7 @@ class ScanLayer : public QQuickPaintedItem {
     void setSpacing(double spacing);
     void setLabelled(bool labelled);
     void setDisabledColour(const QColor& colour);
+    void setCurrentColour(const QColor& colour);
     // A click on the Stacked legend hides a pattern, or shows it again: a hidden one is not drawn and its legend entry
     // is drawn disabled (the owner, 2026-10-27).
     Q_INVOKABLE void toggleHidden(int dataset);
@@ -203,6 +207,7 @@ class ScanLayer : public QQuickPaintedItem {
     void modelChanged();
     void labelledChanged();
     void disabledColourChanged();
+    void currentColourChanged();
     void labelGapChanged();
     void shownLabelsChanged();
     void labelledDatasetsChanged();
@@ -317,6 +322,7 @@ class ScanLayer : public QQuickPaintedItem {
     double spacing_ = 0.75;  // Wide
     bool labelled_ = false;
     QColor disabled_colour_ = QColor(0xBB, 0xBB, 0xBB);
+    QColor current_colour_;
     std::vector<int> hidden_;
     ChartLegendModel* legend_ = nullptr;
     void syncLegend();

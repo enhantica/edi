@@ -142,6 +142,14 @@ void ScanLayer::setDisabledColour(const QColor& colour) {
     syncLegend();
 }
 
+void ScanLayer::setCurrentColour(const QColor& colour) {
+    if (colour == current_colour_) return;
+    current_colour_ = colour;
+    emit currentColourChanged();
+    syncLegend();
+    redraw();
+}
+
 // Highlighting, the other Stacked lines recede (the owner, 2026-10-27): the disabled colour halfway to the plot's
 // background, opaque so a line crossing itself stays even, and half as wide as the shown line, at least 0.75 px.
 QColor ScanLayer::recededColour() const { return blendedColour(disabled_colour_, 0.5); }
@@ -974,6 +982,11 @@ QColor ScanLayer::blendedColour(const QColor& colour, double keep) const {
 QColor ScanLayer::colourOf(int dataset) const {
     if (dataset < 0 || static_cast<std::size_t>(dataset) >= colours_.size()) {
         return {};
+    }
+    // Highlighted, a series' shown run takes its selected bank's colour, as a single fit's pattern does (the owner,
+    // 2026-12-09).
+    if (highlight_ && dataset == current_ && current_colour_.isValid() && current_colour_.alpha() > 0) {
+        return current_colour_;
     }
     return colours_[static_cast<std::size_t>(dataset)];
 }
