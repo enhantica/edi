@@ -64,6 +64,21 @@ void check_io_error(const std::function<void()>& action, const std::string& frag
     CHECK_MESSAGE(raised, "the I/O refusal helper must observe an edi::IoError");
 }
 
+void check_missing_profile_field(const std::string& source, const std::string& stored_tag,
+                                 const std::string& diagnostic_tag) {
+    CAPTURE(stored_tag);
+    CAPTURE(diagnostic_tag);
+    const auto begin = source.find(stored_tag + " ");
+    REQUIRE_MESSAGE(begin != std::string::npos,
+                    "the committed fixture must carry the independently declared required field");
+    const auto end = source.find('\n', begin);
+    std::string missing = source;
+    missing.erase(begin, end - begin + 1);
+    check_io_error([&] { static_cast<void>(edi::experiment_from_edi_text(missing)); },
+                   diagnostic_tag,
+                   "the reader must name the missing required profile field in current vocabulary");
+}
+
 struct TempTree {
     std::filesystem::path path;
     ~TempTree() { std::filesystem::remove_all(path); }
@@ -217,22 +232,17 @@ TEST_CASE("E09-T55 CW experiment reader requires every independently declared pr
     const std::filesystem::path source_path =
         repo_root() / "tests/fixtures/c11_t4_cw_selection/cases/cwl_valid.edi";
     const std::string source = read_text(source_path);
-    const std::vector<std::string> tags{
-        "_instrument_profile.broad_gauss_u",   "_instrument_profile.broad_gauss_v",
-        "_instrument_profile.broad_gauss_w",   "_instrument_profile.broad_lorentz_x",
-        "_instrument_profile.broad_lorentz_y", "_instrument.calib_twotheta_offset",
-        "_instrument.setup_wavelength",
+    const std::vector<std::pair<std::string, std::string>> tags{
+        {"_peak.broad_gauss_u", "_instrument_profile.broad_gauss_u"},
+        {"_peak.broad_gauss_v", "_instrument_profile.broad_gauss_v"},
+        {"_peak.broad_gauss_w", "_instrument_profile.broad_gauss_w"},
+        {"_peak.broad_lorentz_x", "_instrument_profile.broad_lorentz_x"},
+        {"_peak.broad_lorentz_y", "_instrument_profile.broad_lorentz_y"},
+        {"_instrument.calib_twotheta_offset", "_instrument.calib_twotheta_offset"},
+        {"_instrument.setup_wavelength", "_instrument.setup_wavelength"},
     };
-    for (const std::string& tag : tags) {
-        const std::size_t begin = source.find(tag + " ");
-        REQUIRE_MESSAGE(
-            begin != std::string::npos,
-            "the committed CW fixture must carry each independently declared required tag");
-        const std::size_t end = source.find('\n', begin);
-        std::string missing = source;
-        missing.erase(begin, end - begin + 1);
-        check_io_error([&] { static_cast<void>(edi::experiment_from_edi_text(missing)); }, tag,
-                       "a missing required CW profile field must be named in the refusal");
+    for (const auto& [stored_tag, diagnostic_tag] : tags) {
+        check_missing_profile_field(source, stored_tag, diagnostic_tag);
     }
 }
 
@@ -357,8 +367,8 @@ TEST_CASE("E09-T55 writer refuses calculation-only and ragged CW observations") 
     project.experiment().peak.broad_gauss_u.reset();
     TempTree incomplete = temp_tree("incomplete-cwl-refusal");
     check_io_error([&] { edi::save_project(project, incomplete.path.string()); },
-                   "missing required field",
-                   "a programmatic CW model missing a required field must fail closed on write");
+                   "requires _instrument_profile.broad_gauss_u",
+                   "a programmatic CW model missing Caglioti U must name it and fail on write");
 }
 
 TEST_CASE("E09-T55 project metadata refreshes its public modification timestamp") {
@@ -590,8 +600,11 @@ TEST_CASE("E09-T55 experiment schema mutations fail at their declared boundary")
         return changed;
     };
     const std::vector<std::pair<std::string, std::string>> refusals{
-        {replace_one("_edi.schema_version 2", "_edi.schema_version 1"), "unsupported"},
-        {replace_one("_instrument_profile.broad_gauss_u", "_peak.not_a_real_tag"), "unknown tag"},
+        {replace_one("_edi.schema_version 2", "_edi.schema_version 999"),
+         "unsupported _edi.schema_version '999'"},
+        {replace_one("_edi.schema_version 2", "_edi.schema_version 1"),
+         "_peak.broad_gauss_u is not a name in experiment schema 1"},
+        {replace_one("_peak.broad_gauss_u", "_instrument_profile.not_a_real_tag"), "unknown tag"},
         {replace_one("_background.type line-segment\n", ""), "explicit _background.type"},
         {replace_one("_background.type line-segment", "_background.type chebyshev"),
          "chebyshev background cannot contain line-segment fields"},
@@ -899,15 +912,11 @@ TEST_CASE("E09-T55 JVD selector requires every Lorentzian profile field") {
         "tests/fixtures/c09_t6_ncaf_5bank_absorption/expected/desired_writer/jvd_absorption/"
         "experiments/wish_2_9.edi";
     const std::string source = read_text(source_path);
-    const std::string tag = "_instrument_profile.broad_lorentz_gamma_0";
-    const std::size_t begin = source.find(tag + " ");
-    REQUIRE_MESSAGE(begin != std::string::npos,
-                    "the committed JVD fixture must carry the Lorentzian mutation seam");
-    const std::size_t end = source.find('\n', begin);
-    std::string missing = source;
-    missing.erase(begin, end - begin + 1);
-    check_io_error([&] { static_cast<void>(edi::experiment_from_edi_text(missing)); }, tag,
-                   "a JVD selector must name a missing required Lorentzian field");
+    for (const std::string coefficient :
+         {"broad_lorentz_gamma_0", "broad_lorentz_gamma_1", "broad_lorentz_gamma_2"}) {
+        check_missing_profile_field(source, "_peak." + coefficient,
+                                     "_instrument_profile." + coefficient);
+    }
 }
 
 TEST_CASE("E09-T55 live peak registration is idempotent and mode-specific") {
