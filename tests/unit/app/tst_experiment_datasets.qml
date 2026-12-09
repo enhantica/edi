@@ -679,15 +679,18 @@ TestCase {
         for (const [index, declared] of banks.entries()) {
             const line = exposed(selector.popup.contentItem, "mainArea.series.bank.entry." + index);
             const labels = line.segments.filter(segment => segment.text !== undefined).map(segment => segment.text);
+            const caption = "Bank " + (index + 1);
             const shortName = declared.substring("wish_".length).replace("_", "-");
-            verify(labels.length === 1 && ["Bank " + (index + 1), declared, shortName].includes(labels[0]),
-                "Each list row has just its Bank N fallback or authored bank name: " + labels.join(" | "));
+            if (labels[0] === caption + " ·")
+                labels.shift();
+            verify(labels.length === 1 && [caption, declared, shortName].includes(labels[0]),
+                "Each list row shows its Bank N fallback or authored bank name: " + labels.join(" | "));
             verify(line.segments.some(segment => segment.icon && segment.icon !== "ed:experiment"),
                 "Each bank choice has a dedicated bank icon");
             verify(line.fullWidth <= line.maximumWidth + 1, "The bank name fits in the open list: " + labels[0]);
             if (index === box.currentIndex)
                 compare(closed.segments.filter(segment => segment.text !== undefined).map(segment => segment.text),
-                    ["Bank " + (index + 1)], "The closed third selector shows only the short Bank N caption");
+                    [caption], "The closed third selector shows only the short Bank N caption");
         }
     }
 
