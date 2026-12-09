@@ -19,7 +19,7 @@
         },
         {
           "title": "Open the WISH example",
-          "text": "Click **Na₂Ca₃Al₂F₁₄ [I2₁3] · WISH @ ISIS** to open it: one structure with five experiments, one per pair of detector banks.",
+          "text": "Click **Na₂Ca₃Al₂F₁₄ [I2₁3] · WISH @ ISIS** to open it: one structure and one WISH experiment with five bank-pair datasets.",
           "page": "project",
           "target": "examples.open.pd-neut-tof_ncaf-wish",
           "check": "example:pd-neut-tof_ncaf-wish"
@@ -33,7 +33,7 @@
         },
         {
           "title": "Show the parameters of wish_1_10",
-          "text": "Choose **wish_1_10** in the experiment filter, the first box above the **Parameters** table. It holds banks 1 and 10. The filter changes only the table; the chart keeps its own selector.",
+          "text": "Choose **wish_1_10** in the block filter, the first box above the **Parameters** table. It holds banks 1 and 10. The filter changes only the table; the chart keeps its own selector.",
           "page": "analysis",
           "target": "parameters.datablock",
           "check": "pick:parameters.datablock=wish_1_10",
@@ -56,7 +56,7 @@
         },
         {
           "title": "Show the parameters of wish_2_9",
-          "text": "Choose **wish_2_9** in the experiment filter, the first box above the **Parameters** table.",
+          "text": "Choose **wish_2_9** in the block filter, the first box above the **Parameters** table.",
           "page": "analysis",
           "target": "parameters.datablock",
           "check": "pick:parameters.datablock=wish_2_9",
@@ -122,7 +122,7 @@
         },
         {
           "title": "Show the parameters of wish_1_10",
-          "text": "Choose **wish_1_10** in the experiment filter again.",
+          "text": "Choose **wish_1_10** in the block filter again.",
           "page": "analysis",
           "target": "parameters.datablock",
           "check": "pick:parameters.datablock=wish_1_10",

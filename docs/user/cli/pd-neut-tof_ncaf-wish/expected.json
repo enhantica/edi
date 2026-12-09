@@ -9,7 +9,8 @@
     },
     "engine": "FullProf 8.40 (references); edi (regression pins)",
     "artifact": "../../../../knowledge/fitting/fullprof/pd-neut-tof_ncaf-wish/reference.json",
-    "provenance": "PROVENANCE.md"
+    "provenance": "PROVENANCE.md",
+    "bank_blocks": "project/experiments/wish.edi"
   },
   "quantities": {
     "n_free": {

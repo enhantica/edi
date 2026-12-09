@@ -12,6 +12,7 @@ from dataclasses import dataclass as _dataclass
 from pathlib import Path as _Path
 from typing import TYPE_CHECKING
 
+from edi import _experiments_blocks
 from edi._edi import _report_view_html
 
 if TYPE_CHECKING:
@@ -175,12 +176,20 @@ class Display:
         x_min: float | None = None,
         x_max: float | None = None,
     ) -> View | None:
-        """The experiment's chart: measured, calculated, difference and Bragg ticks.
+        """The experiment or bank's chart: measured, calculated, difference and Bragg ticks.
 
-        ``x_min`` and ``x_max`` zoom the x axis. Without ``expt_name``, the only experiment.
+        An experiment name selects its first dataset. A bank name selects that bank.
+        Without ``expt_name``, the project must have one experiment.
+        ``x_min`` and ``x_max`` zoom the x axis.
         """
-        names = [experiment.name for experiment in self._project.experiments]
-        index = _index(names, expt_name, 'experiment')
+        project = self._project
+        groups = project._experiment_groups()
+        names = [name for name, _ in groups]
+        if expt_name is None or expt_name in names:
+            index = groups[_index(names, expt_name, 'experiment')][1][0]
+        else:
+            blocks = _experiments_blocks.__get__(project)
+            index = _index(list(blocks.names), expt_name, 'experiment or bank')
         return _view(self._project, 'pattern', index=index, x_min=x_min, x_max=x_max)
 
     def structure(self, struct_name: str | None = None) -> View | None:

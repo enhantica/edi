@@ -21,6 +21,9 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tools/dev'))
+from example_metadata import experiment_blocks  # noqa: E402
+
 REGISTRY = Path('docs/user/cli/projects.yml')
 CLI_DIR = Path('docs/user/cli')
 SCHEMA = 'edi-case/1'
@@ -134,14 +137,12 @@ def record(root: Path, row: dict, order: int) -> dict:
         'experiments': [
             f'{case}-{f.stem}' for f in sorted((project / 'experiments').glob('*.edi'))
         ],
-        # The measured pattern of each experiment that holds one, as the collection exports it.
+        # The measured data of each bank that holds them, as the collection exports them.
         'data': [
-            f'{case}-{f.stem}-data'
+            f'{case}-{name}-data'
             for f in sorted((project / 'experiments').glob('*.edi'))
-            if any(
-                tag in f.read_text(encoding='utf-8')
-                for tag in ('_data.intensity_meas', '_refln.intensity_meas')
-            )
+            for name, text in experiment_blocks(f)
+            if any(tag in text for tag in ('_data.intensity_meas', '_refln.intensity_meas'))
         ],
         # How every interface's tutorial gets its inputs (the owner, 2026-11-08): the structure
         # built by hand or loaded from the collection's CIF; the data from the collection, and for
