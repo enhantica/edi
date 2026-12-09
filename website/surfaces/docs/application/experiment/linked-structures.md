@@ -17,7 +17,7 @@ Disable a link to keep it in the project without contributing to calculation or 
 
 For several phases, fit their scales deliberately. Weight fractions are calculated from the model and scales rather than entered independently. See [scale and phase fractions](../../physics/diffraction.md#phase-fractions).
 
-For a structure whose **Calculation** is Le Bail or Pawley ([Structures](../structure/structures.md)), the scale cannot be fitted: its free box is disabled with the reason, because the extracted intensities take its place. That experiment shows every weight fraction as "—": weight fractions come from the scales, and such a scale has no meaning. A single crystal cannot link such a structure.
+For a structure whose **Calculation** is Le Bail or Pawley ([Structures](../structure/structures.md)), the scale cannot be fitted: its free box is disabled with the reason, because the extracted intensities take its place. The exception is a Pawley structure whose intensities in this experiment are all held, as a FullProf phase with fixed relative intensities imports: its scale can be fitted. That experiment shows every weight fraction as "—": weight fractions come from the scales, and such a scale has no meaning. A single crystal cannot link such a structure.
 
 With several experiments and several linked structures, **Phase ratios** on **Experiment → Extra** shares this experiment's ratios between the phases with the set: the other experiments keep their own overall scale and take these ratios.
 

@@ -9,7 +9,7 @@ EasyDiffraction calculates and fits commensurate magnetic structures from unpola
 
 !!! note "Current coverage"
 
-    The calculation covers a commensurate structure with propagation vector $\mathbf k=0$, whose magnetic space group's spatial operations form a setting of the space-group table. Non-zero $\mathbf k$, grey groups, operators that form no table setting, magCIF import and [polarised diffraction](diffraction.md#polarised-diffraction) are not available yet. A neutron single-crystal experiment linked to a magnetic structure adds the magnetic intensity $|\mathbf M_\perp|^2$ to each reflection, and its fit can free the moments.
+    The calculation covers commensurate structures, with $\mathbf k=0$ or a non-zero $\mathbf k$, and with one arm or several arms of the star of $\mathbf k$. When a magnetic space group's operations form no setting of the space-group table, as for a type IV group, its symmetry comes from the operators alone. A magnetic CIF (`.mcif`) opens as a magnetic structure. Incommensurate structures and [polarised diffraction](diffraction.md#polarised-diffraction) are not available yet. A neutron single-crystal experiment linked to a magnetic structure adds the magnetic intensity $|\mathbf M_\perp|^2$ to each reflection, and its fit can free the moments.
 
 ## The magnetic cell {#magnetic-cell}
 

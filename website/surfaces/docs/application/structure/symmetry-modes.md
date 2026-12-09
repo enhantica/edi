@@ -14,3 +14,5 @@ Shown: magnetic structure with symmetry modes.
 On **Structure → Main**, expand **Symmetry modes** when the selected magnetic structure includes modes. The table groups modes by irreducible representation (irrep). Each group shows its order-parameter direction and total amplitude. Each mode shows its short name, site and amplitude. Hover over the short name to see the full ISODISTORT name.
 
 Edit a mode's **Amplitude** in Bohr magnetons (μB) to update the moments shown in [Magnetic moments](magnetic-moments.md). The group total is the square root of the sum of its squared mode amplitudes.
+
+To switch the magnetic family between Atom-based and Mode-based, use the **Modes** cell of the [Structures](structures.md) table; the displacive, occupancy and strain families are described in [Mode types](mode-types.md).

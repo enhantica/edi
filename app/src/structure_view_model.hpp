@@ -13,6 +13,8 @@
 #include <map>
 #include <optional>
 #include <random>
+#include <string>
+#include <vector>
 
 #include "block_text.hpp"
 #include "category_list_model.hpp"
@@ -367,21 +369,30 @@ class SymmetryModeListModel : public RowTableModel {
     QML_UNCREATABLE("Belongs to a structure")
     Q_PROPERTY(QString refusal READ refusal NOTIFY refusalChanged)
     Q_PROPERTY(int modeCount READ modeCount NOTIFY modeCountChanged)
+    Q_PROPERTY(QStringList species READ species NOTIFY speciesChanged)
 
    public:
-    SymmetryModeListModel(edi::Structure& structure, ParameterRegistry& registry, QObject* parent);
+    SymmetryModeListModel(edi::Structure& structure, ProjectEditor& editor, ParameterRegistry& registry, QObject* parent);
     void sync();
     QString refusal() const { return refusal_; }
     int modeCount() const { return count(); }
+    QStringList species() const { return species_; }
+    Q_INVOKABLE int speciesFree(const QString& species) const;
+    Q_INVOKABLE QString setSpeciesFree(const QString& species, bool free);
 
    signals:
     void refusalChanged();
     void modeCountChanged();
+    void speciesChanged();
 
    private:
+    std::vector<edi::Parameter*> speciesParameters(const QString& species) const;
     edi::Structure& structure_;
+    ProjectEditor& editor_;
     ParameterRegistry& registry_;
     QString refusal_;
+    QStringList species_;
+    std::map<QString, std::vector<std::string>> species_modes_;
 };
 
 // Displacive, occupancy or strain modes with their ISODISTORT labels and amplitude parameters (ADR-0078).
@@ -582,6 +593,9 @@ class StructureViewModel : public QObject {
     // view-model is created and in the publication hook, and nowhere else. Between an admitted edit that
     // stales the geometry and its publication, the source is marked not current.
     const edi::SceneSource& sceneSource() const { return scene_source_; }
+#if EDI_UI_INSTRUMENTATION
+    qint64 traceSceneRevision() const { return trace_scene_revision_; }
+#endif
     void captureScene();
     void markSceneStale();
 
@@ -614,6 +628,9 @@ class StructureViewModel : public QObject {
 
     edi::Structure& structure_;
     edi::SceneSource scene_source_;
+#if EDI_UI_INSTRUMENTATION
+    qint64 trace_scene_revision_ = 0;
+#endif
     QStringList atom_types_;
     ProjectEditor& editor_;
     QString name_;

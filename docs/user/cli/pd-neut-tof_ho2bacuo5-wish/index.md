@@ -24,11 +24,13 @@ The app lists it as **Ho₂BaCuO₅ [P2₁'/c] / Ho₂O₃ [Ia-3] · WISH @ ISIS
 python -m edi fit docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project --dry
 ```
 
-`--dry` leaves the project unchanged; drop it to write the fitted values back. To open FullProf's files directly:
+`--dry` leaves the project unchanged; drop it to write the fitted values back. To open FullProf's files directly, fit them into a new folder:
 
 ```bash
-python -m edi fit docs/user/cli/pd-neut-tof_ho2bacuo5-wish/fullprof/Ho2BaCuO5_1p5K_modes.pcr --dry
+python -m edi fit docs/user/cli/pd-neut-tof_ho2bacuo5-wish/fullprof/Ho2BaCuO5_1p5K_modes.pcr --output ho2bacuo5-fitted
 ```
+
+`python -m edi` takes `--dry` only for a saved project; the standalone `edi fit` also runs a `.pcr` dry.
 
 ## What is checked
 

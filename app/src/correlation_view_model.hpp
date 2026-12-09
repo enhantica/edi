@@ -3,6 +3,9 @@
 #define EDI_APP_CORRELATION_VIEW_MODEL_HPP
 
 #include <QList>
+#if EDI_UI_INSTRUMENTATION
+#include <QJsonObject>
+#endif
 #include <QObject>
 #include <QString>
 #include <QStringList>
@@ -61,6 +64,16 @@ class CorrelationViewModel : public QObject {
                  const QString& absent = {});
     // A scan dataset's correlations as its fit made them (ADR-0034): the matrix comes from the numbers.
     void setTable(const edi::CorrelationTable& table);
+
+#if EDI_UI_INSTRUMENTATION
+    // The source is captured as the model accepts it. The session can sample its selection independently with
+    // the same encoding. The payload is the filtered matrix published to the chart, including its labels.
+    const QJsonObject& traceSource() const { return trace_source_; }
+    static QJsonObject traceSource(const edi::CorrelationTable& table);
+    static QJsonObject traceSource(const std::vector<std::shared_ptr<const edi::FitParameterCorrelation>>& rows);
+    QJsonObject traceAcceptedPayload() const { return tracePayload(labels_, values_); }
+    static QJsonObject tracePayload(const QStringList& labels, const QList<qreal>& values);
+#endif
 
     QStringList labels() const { return labels_; }
     QList<qreal> values() const { return values_; }
@@ -131,6 +144,9 @@ class CorrelationViewModel : public QObject {
         std::vector<double> values;
     };
     std::map<std::string, Numbers> numbers_;
+#if EDI_UI_INSTRUMENTATION
+    QJsonObject trace_source_;
+#endif
 };
 
 }  // namespace edi_app
