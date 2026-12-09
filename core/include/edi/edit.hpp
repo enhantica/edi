@@ -93,6 +93,27 @@ inline PreparedScanView prepare_scan_view(Project& project, ExperimentBase& expe
         if (const auto found = by_name.find(value.unique_name); found != by_name.end())
             prepared.targets.push_back({found->second, value.value, value.uncertainty, value.start});
     }
+    // The values the dataset is shown with, over its grid, are held to the profile's domain as any
+    // grid's arrival is: put in place for the check only, and taken back before anything is
+    // written.
+    std::vector<decltype(Parameter::value)> held;
+    held.reserve(prepared.targets.size());
+    for (const auto& target : prepared.targets) {
+        held.push_back(target.parameter->value);
+        target.parameter->value = target.value;
+    }
+    const auto restore = [&] {
+        for (std::size_t i = held.size(); i-- > 0;) prepared.targets[i].parameter->value = held[i];
+    };
+    try {
+        for (const auto& powder : project.experiments)
+            if (static_cast<const ExperimentBase*>(powder.get()) == &experiment)
+                refuse_ikeda_carpenter_grid(*powder, *prepared.data, experiment.name.value());
+    } catch (...) {
+        restore();
+        throw;
+    }
+    restore();
     return prepared;
 }
 } // namespace detail

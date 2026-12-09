@@ -10,6 +10,7 @@
 #include "edi/background_estimate.hpp"
 #include "edi/calculation.hpp"
 #include "edi/display.hpp"
+#include "edi/io.hpp"
 
 namespace edi {
 
@@ -355,6 +356,16 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
         CalibrationWrites checked(writes.begin(), writes.end());
         if (const auto refusals = calibration_refusals(experiment, checked); !refusals.empty())
             throw std::invalid_argument(refusals.front().second);
+    }
+    // The loaded grid under the calibration the answers complete, before any is written.
+    if (const BraggPdExperiment& powder = *project.experiments[index];
+        powder.data.has_value() && !powder.calculation_only) {
+        BraggPdExperiment checked(powder);
+        for (const auto& [item, value] : writes)
+            assign_value(*essential_parameter(checked, item), value);
+        refuse_ikeda_carpenter_grid(
+            checked, *checked.data,
+            checked.data_file.empty() ? checked.name.value() : checked.data_file);
     }
     for (const auto& [item, value] : writes) assign_value(*essential_parameter(experiment, item), value);
     for (const EssentialValue& value : essential_values(experiment))

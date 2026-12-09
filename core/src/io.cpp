@@ -3796,6 +3796,16 @@ void refuse_ikeda_carpenter_domain(const BraggPdExperiment& experiment, const st
     refuse_ikeda_carpenter_rate_times(experiment, where);
 }
 
+void refuse_ikeda_carpenter_grid(const BraggPdExperiment& experiment, const PdDataBase& data,
+                                 const std::string& where) {
+    if (experiment.instrument.calib_d_to_tof_linear.value == 0.0 &&
+        experiment.instrument.calib_d_to_tof_quadratic.value == 0.0)
+        return;
+    BraggPdExperiment checked(experiment);
+    checked.data = data;
+    refuse_ikeda_carpenter_rate_times(checked, where);
+}
+
 detail::ParameterRenames detail::parameter_renames(const Project& project, const char* kind, const ItemKey& key,
                                                    const std::string& to) {
     KeyRename rename;

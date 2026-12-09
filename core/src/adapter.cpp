@@ -4101,9 +4101,9 @@ void read_linked_file(BraggPdExperiment& experiment, const std::string& path,
         // Every way a grid arrives after the parse (a project's file, the app's cache, a download,
         // a relocated file) passes here, so the profile is held to its domain over it once, before
         // the experiment takes it.
-        BraggPdExperiment checked(experiment);
-        checked.data = read.experiment.data;
-        refuse_ikeda_carpenter_domain(checked, where.empty() ? path : where);
+        if (read.experiment.data)
+            refuse_ikeda_carpenter_grid(experiment, *read.experiment.data,
+                                        where.empty() ? path : where);
         experiment.data = std::move(read.experiment.data);
         experiment.calculation_only = false;
     }
@@ -6075,6 +6075,7 @@ void set_scan_template_file(Project& project, const std::string& file) {
         crysta::resolve_sequential_scan_dir(project.scan_data_root.empty() ? project.path : project.scan_data_root,
                                             project.sequential_fit.data_dir);
     PdDataBase data = read_scan_dataset(directory, file, project.experiment().effective_beam_mode());
+    refuse_ikeda_carpenter_grid(project.experiment(), data, file);
     project.experiment().data = std::move(data);
     project.experiment().calculation_only = false;
     project.sequential_fit.template_file = file;
