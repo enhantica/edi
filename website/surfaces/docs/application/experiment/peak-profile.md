@@ -11,7 +11,7 @@ template: gui.html
 
 ## Choose a profile
 
-On **Experiment → Main**, expand **Peak profile · Instrument**. Choose a profile appropriate to the experiment, then inspect or edit the displayed width, mixing and asymmetry parameters. The selector follows the experiment type.
+On **Experiment → Main**, expand **Peak profile**. Choose a profile in **Function**, then inspect or edit the displayed width, mixing and asymmetry parameters. The selector follows the experiment type.
 
 The choices shown for this experiment link to their equations:
 
@@ -40,7 +40,7 @@ Compare peak widths and shapes across the pattern before choosing parameters to 
 
 ## Set the calculation window
 
-On **Experiment → Main**, expand **Peak profile** and find **Peak cutoff** beside **Profile**. Set how far each peak is calculated, in multiples of its full width at half maximum. Check the pattern after changing the window, especially for broad tails.
+On **Experiment → Main**, expand **Peak profile** and find **Cutoff widths** beside **Function**. Set how far each peak is calculated, in multiples of its full width at half maximum. Check the pattern after changing the window, especially for broad tails.
 
 This controls the calculation window; fit profile parameters on [Analysis](../analysis/index.md#choose-free-parameters).
 
