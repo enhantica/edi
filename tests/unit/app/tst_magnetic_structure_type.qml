@@ -45,7 +45,7 @@ TestCase {
             app.destroy();
     }
     function openInput(name) {
-        verify(Session.openProject(SettingsProof.copyProject(Probe.referenceUrl(name))), "The app opens the independently authored " + name + " input");
+        verify(Session.openProject(SettingsProof.copyProject(Probe.referenceUrl(name))), "The app opens the independently authored " + name + " input: " + Session.lastError);
         tryVerify(() => app.pagesWanted > 0 && app.pagesBuilt === app.pagesWanted, 10000, "The magnetic input's real workflow pages finish preparing");
         tryCompare(Session.project, "calculating", false, 15000, "The magnetic input calculation finishes before editing");
         Ui.click(test, Probe, app, "appBar.tab.structure");
@@ -361,5 +361,51 @@ TestCase {
         verify(waitForPolish(app.contentItem), "The restored family completes the sidebar layout");
         verify(Ui.find(pane, "group.iso_magneticmode", true),
                 "Converting back to Mode-based restores the magnetic amplitude and species controls");
+    }
+
+    function checkAmplitudeControl(groupId, prefix, requirement) {
+        const owner = group(groupId);
+        let control;
+        tryVerify(() => {
+            control = Render.descendants(owner).find(item =>
+                item.objectName.startsWith(prefix) && item.enabled && item.editable && Ui.inPane(item));
+            return !!control;
+        }, 2000, requirement);
+        Ui.scrollIntoView(control);
+        tryVerify(() => Ui.exposed(control), 2000, requirement);
+    }
+
+    function test_n_magnetic_conversion_preserves_displacive_modes() {
+        openInput("wish");
+        const project = Session.project;
+        const ho = project.structureIndex("Ho2BaCuO5");
+        verify(ho >= 0, "The WISH project contains the published Ho2BaCuO5 phase");
+        project.currentStructureIndex = ho;
+        verify(waitForPolish(app.contentItem), "The selected WISH phase completes its sidebar layout");
+
+        group("iso_mode_type");
+        compare(familyChoice("magnetic").currentText, "Mode-based", "The published WISH magnetic family starts Mode-based");
+        compare(familyChoice("displacive").currentText, "Mode-based", "The published WISH displacive family starts Mode-based");
+        checkAmplitudeControl("iso_magneticmode", "symmetryMode.amplitude.",
+                              "Before conversion, the magnetic amplitude editor is visible and reachable");
+        checkAmplitudeControl("iso_displacivemode", "distortionMode.displacive.amplitude.",
+                              "Before conversion, the displacive amplitude editor is visible and reachable");
+
+        group("iso_mode_type");
+        choose(familyChoice("magnetic"), "Atom-based");
+        tryCompare(familyChoice("magnetic"), "currentText", "Atom-based", 2000,
+                   "The magnetic family converts through its own selector");
+        compare(familyChoice("displacive").currentText, "Mode-based",
+                "Converting Magnetic preserves the displacive family's Mode-based selector");
+        const pane = Ui.selectSidebarTab(test, Ui.page(app), "basic");
+        verify(waitForPolish(app.contentItem), "The converted WISH phase completes its sidebar layout");
+        verify(!Ui.find(pane, "group.iso_magneticmode", true),
+               "With Displacive still Mode-based, the Atom-based magnetic family has no visible amplitude group");
+        verify(!Render.descendants(pane).some(item => Ui.inPane(item) &&
+            (item.objectName.startsWith("symmetryMode.amplitude.") ||
+             item.objectName.startsWith("symmetryModes.species."))),
+               "The Structure sidebar has no reachable magnetic amplitude editor or species control");
+        checkAmplitudeControl("iso_displacivemode", "distortionMode.displacive.amplitude.",
+                              "After magnetic conversion, the displacive amplitude editor stays visible and reachable");
     }
 }

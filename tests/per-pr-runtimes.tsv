@@ -28,12 +28,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 287535
+# inventory_python = 287536
 # inventory_cpp = 23
 # inventory_measured = 206733
-# inventory_unmeasured = 80825
+# inventory_unmeasured = 80826
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 97227
+# inventory_pr_python = 97228
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -203153,6 +203153,7 @@ UNMEASURED:not-completed-in-this-run	tests/system/app/test_magnetic_structure_ty
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[k_rotational_import_uses_atom_type_and_read_only_rows]
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[l_mixed_modes_use_per_family_controls]
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[m_magnetic_modes_use_species_and_conversion_controls]
+UNMEASURED:not-completed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[n_magnetic_conversion_preserves_displacive_modes]
 0.000	tests/system/app/test_monoclinic_sidebar.py::test_candidate_groups_follow_the_info_and_extra_order
 0.000	tests/system/app/test_monoclinic_sidebar.py::test_candidate_has_the_tabulated_and_operator_derived_symbols
 0.004	tests/system/app/test_monoclinic_sidebar.py::test_candidate_settings_are_right_handed_and_monoclinic

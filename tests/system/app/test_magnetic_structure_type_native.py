@@ -1,14 +1,16 @@
 """Structure type and magnetic categories through rendered application controls."""
 
 import os
+from shutil import copytree
 from unittest import mock
 
 import pytest
 
 from tests.fixtures.magnetic_type.inputs import generate
 from tests.fixtures.symmetry_mode_fitting import rotational
-from tests.integration.app.native_actor import NativeActor
+from tests.integration.app.native_actor import ROOT, NativeActor
 
+WISH_CASE = 'n_magnetic_conversion_preserves_displacive_modes'
 CASES = [
     'a_create_defaults_to_crystal',
     'b_magnetic_cif_selects_magnetic',
@@ -23,6 +25,7 @@ CASES = [
     'k_rotational_import_uses_atom_type_and_read_only_rows',
     'l_mixed_modes_use_per_family_controls',
     'm_magnetic_modes_use_species_and_conversion_controls',
+    WISH_CASE,
 ]
 NATIVE_FILE = 'tst_magnetic_structure_type.qml'
 NATIVE_SELECTORS = {
@@ -44,6 +47,9 @@ def actor(request, tmp_path_factory):
     inputs = generate(tmp_path_factory.mktemp('magnetic-types'))
     for case in ('rotational-only', 'mixed', 'magnetic-only'):
         rotational.project(inputs / case, case)
+    if f'test_magnetic_structure_controls[{WISH_CASE}]' in selected:
+        wish = ROOT / 'docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project'
+        copytree(wish, inputs / 'wish')
     with mock.patch.dict(os.environ, {'EDI_ACCEPTANCE_REFERENCE': str(inputs)}):
         native = NativeActor(
             tmp_path_factory.mktemp('magnetic-type-owner'),
