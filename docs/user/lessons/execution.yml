@@ -326,19 +326,25 @@
 
 '3.15':
   app:
-    manual: Check that the new X-ray experiment lists lemans.irf and is Locked before loading its first observations. Run the sample fit and verify Success and the reduced chi-square shown in the lesson.
+    manual: Check that the standard's fit ends with Success and a flat residual, and that its instrument exports as lemans.irf. In Part 2, check that the new X-ray experiment lists lemans.irf and is Locked before its first observations, then run the sample fit and verify Success and the reduced chi-square shown in the lesson.
   python:
     result:
-      step-04:
+      step-05:
         - '^lemans\.irf True$'
-      step-07:
+      step-08:
         - '^volume-weighted size: 228 Å$'
   cli:
-    commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07, step-08]
+    commands: [step-01, step-02, step-04, step-05, step-06, step-07, step-08]
     result:
+      step-02:
+        - '^_fit_result\.success true$'
+        - '^_fit_result\.reduced_chi_square 8\.1[67]\d*$'
       step-07:
-        - '^_peak\.broad_gauss_size 0\.0417[0-9]*\([0-9]+\)$'
-        - '^_peak\.broad_lorentz_size 0\.150[0-9]*\([0-9]+\)$'
+        - '^_fit_result\.success true$'
+        - '^_fit_result\.reduced_chi_square 8\.(?:49|50)\d*$'
+      step-08:
+        - '^_peak\.broad_gauss_size 0\.041[45][0-9]*\([0-9]+\)$'
+        - '^_peak\.broad_lorentz_size 0\.151[0-9]*\([0-9]+\)$'
 
 '4.1':
   app:

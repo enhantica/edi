@@ -1,13 +1,13 @@
 id: '3.15'
 section: 3
 title: Instrument from a standard
-summary: Calibrate the instrument on a standard and fit only the sample's broadening
+summary: Calibrate the instrument on a standard, then fit only a sample's broadening with its instrument file
 level: Advanced
 purpose:
 - refinement
 tags:
   fittingMode:
-  - joint
+  - single
   sampleForm:
   - powder
   probe:
@@ -24,25 +24,23 @@ interfaces:
 - python
 - cli
 learn:
-- Fit the instrument on a standard and save it as an instrument file.
-- Load the instrument file for a sample, locked, and fit only the sample's terms.
+- 'Part 1, for instrument scientists: fit the instrument on a standard and export it as an instrument file.'
+- 'Part 2, for users: load a provided instrument file with a sample, locked, and fit only the sample''s terms.'
 start:
-  note: 'The CeO₂ size-strain round robin measured in Le Mans: the experiment **standard**, an annealed powder with narrow
-    lines, and the experiment **sample**, a nanocrystalline powder whose lines its small crystallites broaden. Each has its
-    own structure, so a joint fit of the two shares no parameter. The example opens with the standard''s widths, scale,
-    zero, background and cell free, and everything of the sample fixed.'
+  note: 'The CeO₂ size-strain round robin measured in Le Mans with the Cu Kα doublet. Part 1 uses the annealed standard,
+    whose lines are as narrow as the instrument makes them. Part 2 uses the nanocrystalline sample, whose small crystallites
+    broaden its lines, and starts from the instrument file Part 1 exports. Part 2 also runs on its own: the tutorial files
+    include that file, `lemans.irf`.'
   cases:
   - case: pd-xray-cwl_ceo2-round-robin
     files:
     - analysis/analysis.edi
-    - experiments/sample.edi
     - experiments/standard.edi
     - project.edi
     - structures/annealed.edi
-    - structures/broadened.edi
 steps:
 - id: step-01
-  action: Open the ceria round-robin example.
+  action: 'Part 1, for instrument scientists: open the CeO₂ standard.'
   interfaces:
   - app
   - python
@@ -67,15 +65,19 @@ steps:
     page: project
     target: examples.search
     check: examples-search:pd-xray-cwl_ceo2-round-robin
-  - title: Open the round-robin example
-    text: Click the **CeO₂ [Fm-3m] · Laboratory X-ray** row to open it, with its two experiments and their measured data.
+  - title: Open the standard
+    text: Click the **CeO₂ [Fm-3m] · Laboratory X-ray** row described as **the standard, for the instrument file**. It
+      opens the structure **annealed** and the experiment **standard** with its measured data.
     page: project
     target: examples.open.pd-xray-cwl_ceo2-round-robin
     check: example:pd-xray-cwl_ceo2-round-robin
-  explain: The standard and the sample were measured on the same diffractometer with the Cu Kα doublet. The standard's
-    lines are as narrow as the instrument makes them, so its widths are the instrument's.
+  explain: 'An instrument scientist does this part once per instrument configuration and gives the instrument file to the
+    users. The standard''s cell is fixed at its certified value, a = 5.411651 Å (CeO₂, NIST SRM 674b): a standard''s lattice
+    is known, so it is never fitted. With the known Cu Kα1 and Kα2 wavelengths, the zero shift and the sample displacement
+    carry the angle calibration. At a synchrotron or a constant-wavelength neutron source, fit the wavelength against the
+    fixed cell instead.'
 - id: step-02
-  action: Fit the standard to calibrate the instrument.
+  action: Fit the standard's instrument terms.
   interfaces:
   - app
   - python
@@ -84,8 +86,9 @@ steps:
   cli: python -m edi fit ceo2
   callouts:
   - title: Open the Analysis page
-    text: Open the **Analysis** page. The **Parameters** table shows the standard's widths U, V, W, X and Y free, with its
-      scale, zero, background and the cell of **annealed**.
+    text: Open the **Analysis** page. The **Parameters** table shows the free instrument terms of **standard**, its zero
+      shift, sample displacement, U, V, W, X, Y and the asymmetry S/L and D/L, with its scale and background. The cell
+      of **annealed** is fixed.
     page: project
     target: appBar.tab.analysis
     check: page:analysis
@@ -95,8 +98,8 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the calibration result
-    expectChi2: 16.79
-    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 16.79.
+    expectChi2: 8.17
+    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 8.17.
     page: analysis
     target: fit.results.list
   - title: Close the fit results
@@ -104,20 +107,30 @@ steps:
     page: analysis
     target: fit.results.ok
     check: results-closed
-  explain: The fit varies 14 parameters of the standard. The sample's are fixed and its widths are not yet the
-    instrument's, so the reduced χ² of about 16.8 includes its misfit.
+  explain: The fit varies 16 parameters of the standard.
 - id: step-03
+  action: Check that the standard is fitted well.
+  interfaces:
+  - app
+  - python
+  python: project.display.pattern('standard')
+  callouts:
+  - title: Inspect the residual
+    text: 'The lower panel of the **Pattern** view shows the residual, measured minus calculated. It stays flat across the
+      whole range, with no wave at the peaks that a wrong zero, width or asymmetry would leave. The line above the chart
+      reads Rwp about 12.2 % and reduced χ² about 8.17.'
+    page: analysis
+    target: chart.view.residual
+  explain: Export the instrument only from a fit this good. A residual that rises and falls at each peak means a width,
+    the asymmetry or the angle calibration is still wrong, and the file would pass that error to every sample.
+- id: step-04
   action: Export the standard's instrument as an instrument file.
   interfaces:
   - app
   - python
   - cli
-  python: |
-    standard.instrument_locked = True
-    standard.save_instrument_file('lemans.irf')
-  cli: |
-    python -m edi instrument lock ceo2 standard
-    python -m edi instrument save ceo2 standard lemans.irf
+  python: standard.save_instrument_file('lemans.irf')
+  cli: python -m edi instrument save ceo2 standard lemans.irf
   callouts:
   - title: Open the Experiment page
     text: Open the **Experiment** page.
@@ -125,22 +138,10 @@ steps:
     target: appBar.tab.experiment
     check: page:experiment
     tab: basic
-  - title: Select the standard
-    text: Select **standard** in **Experiments**.
-    page: experiment
-    target: experiments.list
-    check: current:experiments.list=1
-    tab: basic
-  - title: Lock the calibration
-    text: In **Peak profile · Instrument**, set **Lock** to **Locked** to hold the fitted instrument.
-    page: experiment
-    target: peak.instrumentLock
-    check: token:peak.instrumentLock=locked
-    tab: basic
   - title: Open the standard's instrument menu
-    text: Click **Instrument…** in the **Instrument file** cell of **standard**.
+    text: Click **Export instrument…** in the **Instrument file** cell of **standard**.
     page: experiment
-    target: experiments.loadInstrument.1
+    target: experiments.loadInstrument.0
     check: menu:experiments.instrument.export
     tab: basic
   - title: Export the instrument
@@ -149,67 +150,148 @@ steps:
     target: experiments.instrument.export
     check: menu-closed:experiments.instrument.export;instrument-exported:lemans.irf
     tab: basic
-  explain: The file holds the fitted U, V, W, X and Y, the two wavelengths with their ratio and the monochromator.
-- id: step-04
-  action: Load the instrument file into a fresh sample experiment.
+  explain: The file holds the fitted U, V, W, X, Y and asymmetry, the two wavelengths with their ratio and the monochromator.
+    The zero shift and the displacement stay out of it, as FullProf keeps them with each sample.
+- id: step-05
+  action: 'Part 2, for users: start a sample from the instrument file.'
   interfaces:
   - app
   - python
   - cli
   python: |
-    from pathlib import Path
-
-    project.save_as('ceo2_work')
-    sample_file = Path('ceo2_work/experiments/sample.edi')
-    setup = sample_file.read_text(encoding='utf-8').partition('\nloop_\n_data.two_theta\n')[0]
-    path = edi.download_data('pd-xray-cwl_ceo2-round-robin-sample-data', destination='data')
-    observations = edi.ExperimentFactory.from_data_path(
-        name='sample_observations', data_path=path, beam_mode='constant wavelength', radiation_probe='xray',
+    # The instrument file from Part 1. To start here instead, use the provided copy:
+    # irf = shutil.copy(edi.download_data('tutorial-lemans', destination='data'), 'lemans.irf')
+    irf = 'lemans.irf'
+    project = edi.Project(name='ceo2_sample')
+    path = edi.download_data('pd-xray-cwl_ceo2-round-robin_sample-broadened', destination='data')
+    project.structures.add_from_edi_path(path)
+    sample = edi.ExperimentFactory.from_scratch(
+        name='sample', sample_form='powder', beam_mode='constant wavelength', radiation_probe='xray',
+    )
+    sample.load_instrument_file(irf)
+    path = edi.download_data('pd-xray-cwl_ceo2-round-robin_sample-sample-data', destination='data')
+    sample.data = edi.ExperimentFactory.from_data_path(
+        name='observations', data_path=path, beam_mode='constant wavelength', radiation_probe='xray',
     ).data
-    del project.experiments['sample']
-    sample = edi.ExperimentFactory.from_cif_str(setup)
-    sample.load_instrument_file('lemans.irf')
-    sample.data = observations
+    sample.linked_structures.create(structure_id='broadened', scale=1)
+    sample.peak.cutoff_fwhm = 30
+    sample.background.type = 'chebyshev'
+    sample.background_x_min = 20
+    sample.background_x_max = 150
+    terms = []
+    for order in range(6):
+        term = edi.PolynomialTerm()
+        term.order = order
+        term.coef = 100.0 if order == 0 else 0.0
+        terms.append(term)
+    sample.background_terms = terms
     project.experiments.add(sample)
     print(sample.instrument_file, sample.instrument_locked)
   cli: |
+    # The instrument file from Part 1. To start here instead, get the provided copy:
+    # python -m edi download-data tutorial-lemans -d downloads && cp downloads/*/tutorial-lemans.irf lemans.irf
     python - <<'PY'
-    from pathlib import Path
-
     import easydiffraction as edi
 
-    project = edi.Project.load('ceo2')
-    sample_file = Path('ceo2/experiments/sample.edi')
-    setup = sample_file.read_text(encoding='utf-8').partition('\nloop_\n_data.two_theta\n')[0]
-    path = edi.download_data('pd-xray-cwl_ceo2-round-robin-sample-data', destination='downloads')
-    observations = edi.ExperimentFactory.from_data_path(
-        name='sample_observations', data_path=path, beam_mode='constant wavelength', radiation_probe='xray',
-    ).data
-    del project.experiments['sample']
-    sample = edi.ExperimentFactory.from_cif_str(setup)
+    project = edi.Project(name='ceo2_sample')
+    path = edi.download_data('pd-xray-cwl_ceo2-round-robin_sample-broadened', destination='downloads')
+    project.structures.add_from_edi_path(path)
+    sample = edi.ExperimentFactory.from_scratch(
+        name='sample', sample_form='powder', beam_mode='constant wavelength', radiation_probe='xray',
+    )
     sample.load_instrument_file('lemans.irf')
-    sample.data = observations
+    path = edi.download_data('pd-xray-cwl_ceo2-round-robin_sample-sample-data', destination='downloads')
+    sample.data = edi.ExperimentFactory.from_data_path(
+        name='observations', data_path=path, beam_mode='constant wavelength', radiation_probe='xray',
+    ).data
+    sample.linked_structures.create(structure_id='broadened', scale=1)
+    sample.peak.cutoff_fwhm = 30
+    sample.background.type = 'chebyshev'
+    sample.background_x_min = 20
+    sample.background_x_max = 150
+    terms = []
+    for order in range(6):
+        term = edi.PolynomialTerm()
+        term.order = order
+        term.coef = 100.0 if order == 0 else 0.0
+        terms.append(term)
+    sample.background_terms = terms
     project.experiments.add(sample)
-    project.save()
+    project.save_as('ceo2_sample')
     PY
   callouts:
-  - title: Remove the reference sample row
-    text: Click **Remove** on the original **sample** row. It was included for comparison during the standard fit.
+  - title: Remove the standard's experiment
+    text: Part 2 is what a user does with the instrument file. If you skipped Part 1, the tutorial files below include
+      `lemans.irf`. Click **Remove** on the **standard** row.
     page: experiment
     target: experiments.remove.0
-    check: rows-at-most:experiments.list=1
+    check: rows-at-most:experiments.list=0
     tab: basic
-  - title: Create a fresh experiment
-    text: Click **Create experiment**. The App adds and selects the new sample row.
+  - title: Open the Structure page
+    text: Open the **Structure** page.
+    page: experiment
+    target: appBar.tab.structure
+    check: page:structure
+  - title: Remove the standard's structure
+    text: Click **Remove** on the **annealed** row.
+    page: structure
+    target: structures.remove.0
+    check: rows-at-most:structures.list=0
+    tab: basic
+  - title: Save the tutorial files
+    text: 'Click **Save tutorial files** below and choose a folder: **lemans.irf** is saved there.'
+    page: structure
+    files: true
+    check: files-saved
+  - title: Open the Load menu
+    text: In **Structures**, click **Load**. The button opens a menu.
+    page: structure
+    target: structures.load
+    tab: basic
+    check: menu:structures.load.web
+  - title: Choose From web
+    text: Choose **From web…**.
+    page: structure
+    target: structures.load.web
+    tab: basic
+    check: web-dialog:structure
+  - title: Choose the source
+    text: Choose **EasyDiffraction Database** as the **Source**.
+    page: structure
+    target: onlineLoad.source
+    check: pick:onlineLoad.source=EasyDiffraction Database
+  - title: Enter the structure ID
+    text: Enter `pd-xray-cwl_ceo2-round-robin_sample-broadened` in the **ID** field.
+    page: structure
+    target: onlineLoad.field.id
+    check: field:onlineLoad.field.id=pd-xray-cwl_ceo2-round-robin_sample-broadened
+  - title: Search the collection
+    text: Press **Search**.
+    page: structure
+    target: onlineLoad.search
+    check: web-search:structure:pd-xray-cwl_ceo2-round-robin_sample-broadened
+  - title: Load the sample's structure
+    text: Click the **CeO₂ [Fm-3m]** row. It is added as **broadened**, the sample's preliminary structure.
+    page: structure
+    target: onlineLoad.row.0
+    check: web-row:structure:pd-xray-cwl_ceo2-round-robin_sample-broadened=broadened
+  - title: Open the Experiment page
+    text: Open the **Experiment** page.
+    page: structure
+    target: appBar.tab.experiment
+    check: page:experiment
+    tab: basic
+  - title: Create the sample's experiment
+    text: Click **Create experiment**. The App adds and selects the new row.
     page: experiment
     target: experiments.create
-    check: rows:experiments.create=2;current:experiments.list=1
+    check: rows:experiments.create=1;current:experiments.list=0
     tab: basic
-  - title: Name the new sample
+  - title: Name the sample
     text: Name the new row **sample**.
     page: experiment
-    target: experiments.name.1
-    check: field:experiments.name.1=sample
+    target: experiments.name.0
+    check: field:experiments.name.0=sample
     tab: basic
   - title: Set the radiation
     text: In **Experiment type**, choose **X-ray**. The new row is already **Powder** and **Constant wavelength**.
@@ -217,26 +299,20 @@ steps:
     target: experimentType.radiationProbe
     check: token:experimentType.radiationProbe=xray
     tab: basic
-  - title: Keep the broadened structure
-    text: In **Linked structures**, remove the **annealed** row. The sample uses only **broadened**.
-    page: experiment
-    target: linkedStructure.remove.0
-    check: rows-at-most:linkedStructure.list=1;pick:linkedStructure.structureId.0=broadened
-    tab: basic
   - title: Open the instrument menu
-    text: Click **Load instrument…** in the fresh experiment's row.
+    text: Click **Load instrument…** in the sample's row.
     page: experiment
-    target: experiments.loadInstrument.1
+    target: experiments.loadInstrument.0
     check: menu:experiments.instrument.fromFile
     tab: basic
-  - title: Load the instrument
+  - title: Load the instrument file
     text: Choose **From file…** and open `lemans.irf`.
     page: experiment
     target: experiments.instrument.fromFile
     check: menu-closed:experiments.instrument.fromFile;instrument-file:lemans.irf;token:peak.instrumentLock=locked
     tab: basic
   - title: See the instrument locked
-    text: In **Peak profile · Instrument**, **Lock** reads **Locked**.
+    text: In **Peak profile · Instrument**, **Lock** reads **Locked**. A fit leaves every term the file set as it is.
     page: experiment
     target: peak.instrumentLock
     tab: basic
@@ -253,31 +329,31 @@ steps:
     check: token:background.type=chebyshev
     tab: basic
   - title: Open the Load data menu
-    text: Click **Load data…** on the new **sample** row.
+    text: Click **Load data…** on the **sample** row.
     page: experiment
-    target: experiments.loadData.1
+    target: experiments.loadData.0
     check: menu:experiments.load.dataWeb
     tab: basic
   - title: Choose From web
-    text: Choose **From web…** to find the broadened pattern.
+    text: Choose **From web…** to find the sample's pattern.
     page: experiment
     target: experiments.load.dataWeb
     check: web-dialog:data
   - title: Enter the sample data ID
-    text: Enter `pd-xray-cwl_ceo2-round-robin-sample-data` in **ID**.
+    text: Enter `pd-xray-cwl_ceo2-round-robin_sample-sample-data` in **ID**.
     page: experiment
     target: onlineLoad.field.id
-    check: field:onlineLoad.field.id=pd-xray-cwl_ceo2-round-robin-sample-data
+    check: field:onlineLoad.field.id=pd-xray-cwl_ceo2-round-robin_sample-sample-data
   - title: Search for the sample data
     text: Press **Search**.
     page: experiment
     target: onlineLoad.search
-    check: web-search:data:pd-xray-cwl_ceo2-round-robin-sample-data
+    check: web-search:data:pd-xray-cwl_ceo2-round-robin_sample-sample-data
   - title: Choose the sample data
     text: Click the **CeO₂ [Fm-3m]** result.
     page: experiment
     target: onlineLoad.row.0
-    check: load-options:data:pd-xray-cwl_ceo2-round-robin-sample-data
+    check: load-options:data:pd-xray-cwl_ceo2-round-robin_sample-sample-data
   - title: Keep the full angular range
     text: Clear **Automatic excluded regions** to fit the full pattern.
     page: experiment
@@ -288,32 +364,34 @@ steps:
     page: experiment
     target: dataLoad.background
     check: checked:dataLoad.background=false;checked:dataLoad.scale=true
-  - title: Load the first observations
-    text: Click **OK**. The new **sample** row now holds the broadened observations and the locked instrument.
+  - title: Load the observations
+    text: Click **OK**. The **sample** row now holds the broadened pattern and the locked instrument.
     page: experiment
     target: dataLoad.options.ok
-    check: web-row:data:pd-xray-cwl_ceo2-round-robin-sample-data=sample;data-file:pd-xray-cwl_ceo2-round-robin-sample.xye
+    check: web-row:data:pd-xray-cwl_ceo2-round-robin_sample-sample-data=sample;data-file:pd-xray-cwl_ceo2-round-robin_sample-sample.xye
   - title: Add six background terms
     text: In **Background**, click **Add term** until orders **0** through **5** are listed.
     page: experiment
     target: background.appendTerm
     check: rows:background.appendTerm=6
     tab: basic
-  explain: The new experiment takes the instrument before its first observations. The standard keeps its own data and calibration.
-- id: step-05
-  action: Fix the standard and free the sample's terms.
+  explain: An experiment takes its instrument file before its first observations, so the file sets up the experiment the
+    data then fill.
+- id: step-06
+  action: Free only the sample's terms.
   interfaces:
   - app
   - python
   - cli
-  python: "for parameter in project.free_parameters:\n    parameter.free = False\nfor parameter in [\n    sample.peak.broad_lorentz_size,\n\
-    \    sample.peak.broad_gauss_size,\n    sample.linked_structures['broadened'].scale,\n    sample.instrument.calib_twotheta_offset,\n\
-    \    project.structures['broadened'].cell.length_a,\n    *[term.coef for term in sample.background_terms],\n]:\n    parameter.free\
-    \ = True\nproject.display.parameters.free()"
-  cli: python -c "import easydiffraction as edi; p = edi.Project.load('ceo2'); s = p.experiments['sample']; [setattr(q,
-    'free', False) for q in p.free_parameters]; [setattr(q, 'free', True) for q in [s.peak.broad_lorentz_size, s.peak.broad_gauss_size,
-    s.linked_structures['broadened'].scale, s.instrument.calib_twotheta_offset, p.structures['broadened'].cell.length_a,
-    *[t.coef for t in s.background_terms]]]; p.save()"
+  python: "for parameter in project.free_parameters:\n    parameter.free = False\nsample.peak.broad_lorentz_size = 0.1\n\
+    sample.peak.broad_gauss_size = 0.03\nfor parameter in [\n    sample.peak.broad_lorentz_size,\n    sample.peak.broad_gauss_size,\n\
+        sample.linked_structures['broadened'].scale,\n    sample.instrument.calib_twotheta_offset,\n    project.structures['broadened'].cell.length_a,\n\
+    \    *[term.coef for term in sample.background_terms],\n]:\n    parameter.free = True\nproject.display.parameters.free()"
+  cli: python -c "import easydiffraction as edi; p = edi.Project.load('ceo2_sample'); s = p.experiments['sample']; [setattr(q,
+    'free', False) for q in p.free_parameters]; s.peak.broad_lorentz_size = 0.1; s.peak.broad_gauss_size = 0.03; [setattr(q,
+    'free', True) for q in [s.peak.broad_lorentz_size, s.peak.broad_gauss_size, s.linked_structures['broadened'].scale,
+    s.instrument.calib_twotheta_offset, p.structures['broadened'].cell.length_a, *[t.coef for t in s.background_terms]]];
+    p.save()"
   callouts:
   - title: Open the Analysis page
     text: Open the **Analysis** page.
@@ -327,16 +405,10 @@ steps:
     check: free-menu
     tab: basic
   - title: Fix every parameter
-    text: Choose **Fixed · all**. The standard has done its job; the next steps free the sample's terms.
+    text: Choose **Fixed · all**. The next steps free the sample's own terms.
     page: analysis
     target: parameters.freeHeader.fixed
     check: free-choice:fixed:All categories
-    tab: basic
-  - title: Show the sample's parameters
-    text: Choose **sample** as the datablock filter above **Parameters**.
-    page: analysis
-    target: parameters.datablock
-    check: pick:parameters.datablock=sample
     tab: basic
   - title: Show the Background parameters
     text: Choose **Background** as the category filter above **Parameters**.
@@ -350,13 +422,13 @@ steps:
     target: parameters.freeHeader
     check: free-menu
     tab: basic
-  - title: Free the sample's background
+  - title: Free the background
     text: Choose **Free · all**.
     page: analysis
     target: parameters.freeHeader.free
-    check: free-choice:free:Background:sample
+    check: free-choice:free:Background
     tab: basic
-  - title: Show all the sample's parameters
+  - title: Show all the parameters
     text: Choose **All categories** as the category filter.
     page: analysis
     target: parameters.category
@@ -393,16 +465,10 @@ steps:
     check: tick:experiments.sample.linked_structures.broadened.scale
     tab: basic
   - title: Free the zero
-    text: Tick **Free** for the sample's **2θ offset**.
+    text: Tick **Free** for the sample's **2θ offset**. The instrument file holds no zero shift, as each mounting has its own.
     page: analysis
     target: parameters.free@experiments.sample.instrument.calib_twotheta_offset
     check: tick:experiments.sample.instrument.calib_twotheta_offset
-    tab: basic
-  - title: Show the sample's structure
-    text: Choose **broadened** as the datablock filter, the sample's structure.
-    page: analysis
-    target: parameters.datablock
-    check: pick:parameters.datablock=broadened
     tab: basic
   - title: Free the sample's cell
     text: Tick **Free** for **a** of **broadened**.
@@ -410,15 +476,16 @@ steps:
     target: parameters.free@structures.broadened.cell.length_a
     check: tick:structures.broadened.cell.length_a
     tab: basic
-  explain: U, V, W, X, Y and Z stay fixed while the instrument is locked. Eleven sample parameters are free.
-- id: step-06
+  explain: Everything the instrument file set stays fixed while the instrument is locked. 11 sample parameters
+    are free. The atomic displacements stay fixed, as on these data without an absorption correction they would go negative.
+- id: step-07
   action: Fit the sample.
   interfaces:
   - app
   - python
   - cli
   python: "project.analysis.fit()\nproject.display.fit.results()\nproject.display.pattern('sample')"
-  cli: python -m edi fit ceo2
+  cli: python -m edi fit ceo2_sample
   callouts:
   - title: Run the sample's fit
     text: Press **Fit** in the status bar.
@@ -426,9 +493,8 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the sample's result
-    expectChi2: 9.28
-    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 9.28, both
-      patterns now described by the standard's instrument.
+    expectChi2: 8.50
+    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 8.50.
     page: analysis
     target: fit.results.list
   - title: Close the fit results
@@ -436,8 +502,9 @@ steps:
     page: analysis
     target: fit.results.ok
     check: results-closed
-  explain: The fit changes the sample terms. In the Python and CLI walkthroughs, Size L ends near 0.150° and Size G near 0.0418°².
-- id: step-07
+  explain: The fit changes only the sample's terms. In the Python and CLI walkthroughs, Size L ends near 0.151° and Size
+    G near 0.0415°².
+- id: step-08
   action: Turn the size terms into a crystallite size.
   interfaces:
   - python
@@ -446,33 +513,16 @@ steps:
     gauss = math.sqrt(sample.peak.broad_gauss_size.value) / 2 * math.sqrt(math.pi / math.log(2))\nk = lorentz / (math.sqrt(math.pi)\
     \ * gauss)\nbreadth = gauss * math.exp(-k * k) / math.erfc(k)\nprint(f'volume-weighted size: {wavelength / math.radians(breadth):.0f}\
     \ Å')"
-  cli: grep '^_peak.broad_.*_size' ceo2/experiments/sample.edi
-  explain: 'The two widths combine into the integral breadth of the size profile (the round robin''s equation 18), and the
-    volume-weighted size is λ divided by it at cos θ = 1: about 228 Å. The round robin found 224 (1) Å on this instrument
-    with the standard''s strain, and between 216 Å and 227 Å on the others (D. Balzar et al., J. Appl. Cryst. 37, 911
-    (2004), Table 4).'
-- id: step-08
-  action: Unlock the instrument for another calibration fit.
-  interfaces:
-  - app
-  - python
-  - cli
-  python: sample.instrument_locked = False
-  cli: python -m edi instrument unlock ceo2 sample
-  callouts:
-  - title: Unlock the instrument
-    text: In **Peak profile · Instrument**, set **Lock** to **Unlocked**. The instrument keeps its values and becomes available for refinement.
-    page: experiment
-    target: peak.instrumentLock
-    check: token:peak.instrumentLock=unlocked
-    tab: basic
-  explain: Lock and Unlock control which instrument terms a fit may vary in the current experiment.
+  cli: grep '^_peak.broad_.*_size' ceo2_sample/experiments/sample.edi
+  explain: "The two widths give the size profile's integral breadth, and the volume-weighted size follows as λ/β, the round robin's equation 18 at cos θ = 1: about 228 Å. The round robin found 224 (1) Å on this instrument with the standard's strain, and between 216 Å and 227 Å on the other laboratory instruments."
 results:
-- 'Calibration: **Success**, 14 free parameters, reduced χ² 16.79 with the sample not yet calibrated.'
-- 'App sample fit: **Success**, 11 free sample parameters, reduced χ² 9.28 over both patterns.'
-- 'Python and CLI sample fit: **Success**, 11 free sample parameters, reduced χ² 9.38 over both patterns, Size L 0.1502°
-  and Size G 0.04178°², volume-weighted size 228 Å.'
+- 'Part 1, the standard: **Success**, 16 free parameters, reduced χ² 8.17, Rwp 12.2 %.'
+- 'Part 2 in the App: **Success**, 11 free sample parameters, reduced χ² 8.50.'
+- 'Part 2 in Python and the CLI: **Success**, 11 free sample parameters, reduced χ² 8.50, Size L 0.151°
+  and Size G 0.0415°², volume-weighted size 228 Å.'
 - A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters and points match exactly.
 data:
-- Catalogue project `pd-xray-cwl_ceo2-round-robin` → `projects/pd-xray-cwl_ceo2-round-robin.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue project `pd-xray-cwl_ceo2-round-robin` → `projects/pd-xray-cwl_ceo2-round-robin.zip`; the sample's structure
+  `pd-xray-cwl_ceo2-round-robin_sample-broadened` and data `pd-xray-cwl_ceo2-round-robin_sample-sample-data`; the instrument
+  file `tutorial-lemans`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 next: '4.1'

@@ -18,15 +18,15 @@
           "check": "examples-search:pd-xray-cwl_ceo2-round-robin"
         },
         {
-          "title": "Open the round-robin example",
-          "text": "Click the **CeO₂ [Fm-3m] · Laboratory X-ray** row to open it, with its two experiments and their measured data.",
+          "title": "Open the standard",
+          "text": "Click the **CeO₂ [Fm-3m] · Laboratory X-ray** row described as **the standard, for the instrument file**. It opens the structure **annealed** and the experiment **standard** with its measured data.",
           "page": "project",
           "target": "examples.open.pd-xray-cwl_ceo2-round-robin",
           "check": "example:pd-xray-cwl_ceo2-round-robin"
         },
         {
           "title": "Open the Analysis page",
-          "text": "Open the **Analysis** page. The **Parameters** table shows the standard's widths U, V, W, X and Y free, with its scale, zero, background and the cell of **annealed**.",
+          "text": "Open the **Analysis** page. The **Parameters** table shows the free instrument terms of **standard**, its zero shift, sample displacement, U, V, W, X, Y and the asymmetry S/L and D/L, with its scale and background. The cell of **annealed** is fixed.",
           "page": "project",
           "target": "appBar.tab.analysis",
           "check": "page:analysis"
@@ -40,8 +40,8 @@
         },
         {
           "title": "Read the calibration result",
-          "expectChi2": 16.79,
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 16.79.",
+          "expectChi2": 8.17,
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 8.17.",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -53,6 +53,12 @@
           "check": "results-closed"
         },
         {
+          "title": "Inspect the residual",
+          "text": "The lower panel of the **Pattern** view shows the residual, measured minus calculated. It stays flat across the whole range, with no wave at the peaks that a wrong zero, width or asymmetry would leave. The line above the chart reads Rwp about 12.2 % and reduced χ² about 8.17.",
+          "page": "analysis",
+          "target": "chart.view.residual"
+        },
+        {
           "title": "Open the Experiment page",
           "text": "Open the **Experiment** page.",
           "page": "analysis",
@@ -61,26 +67,10 @@
           "tab": "basic"
         },
         {
-          "title": "Select the standard",
-          "text": "Select **standard** in **Experiments**.",
-          "page": "experiment",
-          "target": "experiments.list",
-          "check": "current:experiments.list=1",
-          "tab": "basic"
-        },
-        {
-          "title": "Lock the calibration",
-          "text": "In **Peak profile · Instrument**, set **Lock** to **Locked** to hold the fitted instrument.",
-          "page": "experiment",
-          "target": "peak.instrumentLock",
-          "check": "token:peak.instrumentLock=locked",
-          "tab": "basic"
-        },
-        {
           "title": "Open the standard's instrument menu",
-          "text": "Click **Instrument…** in the **Instrument file** cell of **standard**.",
+          "text": "Click **Export instrument…** in the **Instrument file** cell of **standard**.",
           "page": "experiment",
-          "target": "experiments.loadInstrument.1",
+          "target": "experiments.loadInstrument.0",
           "check": "menu:experiments.instrument.export",
           "tab": "basic"
         },
@@ -93,27 +83,102 @@
           "tab": "basic"
         },
         {
-          "title": "Remove the reference sample row",
-          "text": "Click **Remove** on the original **sample** row. It was included for comparison during the standard fit.",
+          "title": "Remove the standard's experiment",
+          "text": "Part 2 is what a user does with the instrument file. If you skipped Part 1, the tutorial files below include `lemans.irf`. Click **Remove** on the **standard** row.",
           "page": "experiment",
           "target": "experiments.remove.0",
-          "check": "rows-at-most:experiments.list=1",
+          "check": "rows-at-most:experiments.list=0",
           "tab": "basic"
         },
         {
-          "title": "Create a fresh experiment",
-          "text": "Click **Create experiment**. The App adds and selects the new sample row.",
+          "title": "Open the Structure page",
+          "text": "Open the **Structure** page.",
+          "page": "experiment",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Remove the standard's structure",
+          "text": "Click **Remove** on the **annealed** row.",
+          "page": "structure",
+          "target": "structures.remove.0",
+          "check": "rows-at-most:structures.list=0",
+          "tab": "basic"
+        },
+        {
+          "title": "Save the tutorial files",
+          "text": "Click **Save tutorial files** below and choose a folder: **lemans.irf** is saved there.",
+          "page": "structure",
+          "files": true,
+          "check": "files-saved",
+          "target": ""
+        },
+        {
+          "title": "Open the Load menu",
+          "text": "In **Structures**, click **Load**. The button opens a menu.",
+          "page": "structure",
+          "target": "structures.load",
+          "tab": "basic",
+          "check": "menu:structures.load.web"
+        },
+        {
+          "title": "Choose From web",
+          "text": "Choose **From web…**.",
+          "page": "structure",
+          "target": "structures.load.web",
+          "tab": "basic",
+          "check": "web-dialog:structure"
+        },
+        {
+          "title": "Choose the source",
+          "text": "Choose **EasyDiffraction Database** as the **Source**.",
+          "page": "structure",
+          "target": "onlineLoad.source",
+          "check": "pick:onlineLoad.source=EasyDiffraction Database"
+        },
+        {
+          "title": "Enter the structure ID",
+          "text": "Enter `pd-xray-cwl_ceo2-round-robin_sample-broadened` in the **ID** field.",
+          "page": "structure",
+          "target": "onlineLoad.field.id",
+          "check": "field:onlineLoad.field.id=pd-xray-cwl_ceo2-round-robin_sample-broadened"
+        },
+        {
+          "title": "Search the collection",
+          "text": "Press **Search**.",
+          "page": "structure",
+          "target": "onlineLoad.search",
+          "check": "web-search:structure:pd-xray-cwl_ceo2-round-robin_sample-broadened"
+        },
+        {
+          "title": "Load the sample's structure",
+          "text": "Click the **CeO₂ [Fm-3m]** row. It is added as **broadened**, the sample's preliminary structure.",
+          "page": "structure",
+          "target": "onlineLoad.row.0",
+          "check": "web-row:structure:pd-xray-cwl_ceo2-round-robin_sample-broadened=broadened"
+        },
+        {
+          "title": "Open the Experiment page",
+          "text": "Open the **Experiment** page.",
+          "page": "structure",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment",
+          "tab": "basic"
+        },
+        {
+          "title": "Create the sample's experiment",
+          "text": "Click **Create experiment**. The App adds and selects the new row.",
           "page": "experiment",
           "target": "experiments.create",
-          "check": "rows:experiments.create=2;current:experiments.list=1",
+          "check": "rows:experiments.create=1;current:experiments.list=0",
           "tab": "basic"
         },
         {
-          "title": "Name the new sample",
+          "title": "Name the sample",
           "text": "Name the new row **sample**.",
           "page": "experiment",
-          "target": "experiments.name.1",
-          "check": "field:experiments.name.1=sample",
+          "target": "experiments.name.0",
+          "check": "field:experiments.name.0=sample",
           "tab": "basic"
         },
         {
@@ -125,23 +190,15 @@
           "tab": "basic"
         },
         {
-          "title": "Keep the broadened structure",
-          "text": "In **Linked structures**, remove the **annealed** row. The sample uses only **broadened**.",
-          "page": "experiment",
-          "target": "linkedStructure.remove.0",
-          "check": "rows-at-most:linkedStructure.list=1;pick:linkedStructure.structureId.0=broadened",
-          "tab": "basic"
-        },
-        {
           "title": "Open the instrument menu",
-          "text": "Click **Load instrument…** in the fresh experiment's row.",
+          "text": "Click **Load instrument…** in the sample's row.",
           "page": "experiment",
-          "target": "experiments.loadInstrument.1",
+          "target": "experiments.loadInstrument.0",
           "check": "menu:experiments.instrument.fromFile",
           "tab": "basic"
         },
         {
-          "title": "Load the instrument",
+          "title": "Load the instrument file",
           "text": "Choose **From file…** and open `lemans.irf`.",
           "page": "experiment",
           "target": "experiments.instrument.fromFile",
@@ -150,7 +207,7 @@
         },
         {
           "title": "See the instrument locked",
-          "text": "In **Peak profile · Instrument**, **Lock** reads **Locked**.",
+          "text": "In **Peak profile · Instrument**, **Lock** reads **Locked**. A fit leaves every term the file set as it is.",
           "page": "experiment",
           "target": "peak.instrumentLock",
           "tab": "basic"
@@ -173,39 +230,39 @@
         },
         {
           "title": "Open the Load data menu",
-          "text": "Click **Load data…** on the new **sample** row.",
+          "text": "Click **Load data…** on the **sample** row.",
           "page": "experiment",
-          "target": "experiments.loadData.1",
+          "target": "experiments.loadData.0",
           "check": "menu:experiments.load.dataWeb",
           "tab": "basic"
         },
         {
           "title": "Choose From web",
-          "text": "Choose **From web…** to find the broadened pattern.",
+          "text": "Choose **From web…** to find the sample's pattern.",
           "page": "experiment",
           "target": "experiments.load.dataWeb",
           "check": "web-dialog:data"
         },
         {
           "title": "Enter the sample data ID",
-          "text": "Enter `pd-xray-cwl_ceo2-round-robin-sample-data` in **ID**.",
+          "text": "Enter `pd-xray-cwl_ceo2-round-robin_sample-sample-data` in **ID**.",
           "page": "experiment",
           "target": "onlineLoad.field.id",
-          "check": "field:onlineLoad.field.id=pd-xray-cwl_ceo2-round-robin-sample-data"
+          "check": "field:onlineLoad.field.id=pd-xray-cwl_ceo2-round-robin_sample-sample-data"
         },
         {
           "title": "Search for the sample data",
           "text": "Press **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
-          "check": "web-search:data:pd-xray-cwl_ceo2-round-robin-sample-data"
+          "check": "web-search:data:pd-xray-cwl_ceo2-round-robin_sample-sample-data"
         },
         {
           "title": "Choose the sample data",
           "text": "Click the **CeO₂ [Fm-3m]** result.",
           "page": "experiment",
           "target": "onlineLoad.row.0",
-          "check": "load-options:data:pd-xray-cwl_ceo2-round-robin-sample-data"
+          "check": "load-options:data:pd-xray-cwl_ceo2-round-robin_sample-sample-data"
         },
         {
           "title": "Keep the full angular range",
@@ -222,11 +279,11 @@
           "check": "checked:dataLoad.background=false;checked:dataLoad.scale=true"
         },
         {
-          "title": "Load the first observations",
-          "text": "Click **OK**. The new **sample** row now holds the broadened observations and the locked instrument.",
+          "title": "Load the observations",
+          "text": "Click **OK**. The **sample** row now holds the broadened pattern and the locked instrument.",
           "page": "experiment",
           "target": "dataLoad.options.ok",
-          "check": "web-row:data:pd-xray-cwl_ceo2-round-robin-sample-data=sample;data-file:pd-xray-cwl_ceo2-round-robin-sample.xye"
+          "check": "web-row:data:pd-xray-cwl_ceo2-round-robin_sample-sample-data=sample;data-file:pd-xray-cwl_ceo2-round-robin_sample-sample.xye"
         },
         {
           "title": "Add six background terms",
@@ -253,18 +310,10 @@
         },
         {
           "title": "Fix every parameter",
-          "text": "Choose **Fixed · all**. The standard has done its job; the next steps free the sample's terms.",
+          "text": "Choose **Fixed · all**. The next steps free the sample's own terms.",
           "page": "analysis",
           "target": "parameters.freeHeader.fixed",
           "check": "free-choice:fixed:All categories",
-          "tab": "basic"
-        },
-        {
-          "title": "Show the sample's parameters",
-          "text": "Choose **sample** as the datablock filter above **Parameters**.",
-          "page": "analysis",
-          "target": "parameters.datablock",
-          "check": "pick:parameters.datablock=sample",
           "tab": "basic"
         },
         {
@@ -284,15 +333,15 @@
           "tab": "basic"
         },
         {
-          "title": "Free the sample's background",
+          "title": "Free the background",
           "text": "Choose **Free · all**.",
           "page": "analysis",
           "target": "parameters.freeHeader.free",
-          "check": "free-choice:free:Background:sample",
+          "check": "free-choice:free:Background",
           "tab": "basic"
         },
         {
-          "title": "Show all the sample's parameters",
+          "title": "Show all the parameters",
           "text": "Choose **All categories** as the category filter.",
           "page": "analysis",
           "target": "parameters.category",
@@ -341,18 +390,10 @@
         },
         {
           "title": "Free the zero",
-          "text": "Tick **Free** for the sample's **2θ offset**.",
+          "text": "Tick **Free** for the sample's **2θ offset**. The instrument file holds no zero shift, as each mounting has its own.",
           "page": "analysis",
           "target": "parameters.free@experiments.sample.instrument.calib_twotheta_offset",
           "check": "tick:experiments.sample.instrument.calib_twotheta_offset",
-          "tab": "basic"
-        },
-        {
-          "title": "Show the sample's structure",
-          "text": "Choose **broadened** as the datablock filter, the sample's structure.",
-          "page": "analysis",
-          "target": "parameters.datablock",
-          "check": "pick:parameters.datablock=broadened",
           "tab": "basic"
         },
         {
@@ -372,8 +413,8 @@
         },
         {
           "title": "Read the sample's result",
-          "expectChi2": 9.28,
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 9.28, both patterns now described by the standard's instrument.",
+          "expectChi2": 8.5,
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 8.50.",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -383,14 +424,6 @@
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
-        },
-        {
-          "title": "Unlock the instrument",
-          "text": "In **Peak profile · Instrument**, set **Lock** to **Unlocked**. The instrument keeps its values and becomes available for refinement.",
-          "page": "experiment",
-          "target": "peak.instrumentLock",
-          "check": "token:peak.instrumentLock=unlocked",
-          "tab": "basic"
         }
       ]
     }
