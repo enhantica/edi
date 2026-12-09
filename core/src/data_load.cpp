@@ -364,9 +364,13 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
         BraggPdExperiment checked(powder);
         for (const auto& [item, value] : writes)
             assign_value(*essential_parameter(checked, item), value);
-        refuse_ikeda_carpenter_grid(
-            checked, *checked.data,
-            checked.data_file.empty() ? checked.name.value() : checked.data_file);
+        // A NeXus Q or d axis waiting for these answers is checked as the TOF it becomes, not as read.
+        // Still unconverted, it is refused below for what is missing.
+        if (missing_essential_values(checked).empty()) convert_pending_axis(checked);
+        if (checked.pending_axis.empty())
+            refuse_ikeda_carpenter_grid(
+                checked, *checked.data,
+                checked.data_file.empty() ? checked.name.value() : checked.data_file);
     }
     for (const auto& [item, value] : writes) assign_value(*essential_parameter(experiment, item), value);
     for (const EssentialValue& value : essential_values(experiment))
