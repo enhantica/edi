@@ -8,6 +8,7 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <iterator>
 #include <map>
 #include <optional>
@@ -315,20 +316,28 @@ TEST_CASE("Clearing and restoring strain keeps sibling fit history in the parent
                       edi::Dependence::Constrained, "An unchanged sibling relation remains bound");
     const auto output = scratch.root / "recreated-strain";
     edi::save_project(project, output.string());
-    CHECK_MESSAGE(read(output / "structures/parent-record-control.edi").find("0.031(14)") !=
+    // The projected s.u. is in [0.010, 0.099], so iucr_99 uses a 0.001 step.
+    REQUIRE_MESSAGE((predicted_su >= 0.010 && predicted_su <= 0.099),
+                    "The independent strain s.u. exercises the thousandths place");
+    const double saved_strain = std::round(held * 1000) / 1000;
+    const auto su_digits = static_cast<int>(std::ceil(predicted_su * 1000));
+    const double saved_su = su_digits / 1000.0;
+    std::ostringstream strain_token;
+    strain_token << std::fixed << std::setprecision(3) << saved_strain << '(' << su_digits << ')';
+    CHECK_MESSAGE(read(output / "structures/parent-record-control.edi").find(strain_token.str()) !=
                       std::string::npos, "ADR-0092 iucr_99 writes the strain value and its two-digit s.u.");
     auto reopened = edi::load_project(output.string());
     auto& reopened_strain = amplitude(reopened.structure(), "strain.1");
-    CHECK_MESSAGE((reopened_strain.value.get() == 0.031 &&
-                   reopened_strain.uncertainty.get() == 0.014),
-                  "The reopened strain reads back the value and s.u. from 0.031(14)");
+    CHECK_MESSAGE((reopened_strain.value.get() == saved_strain &&
+                   reopened_strain.uncertainty.get() == saved_su),
+                  "The reopened strain reads back the independently rounded value and s.u.");
     CHECK_MESSAGE(starts(amplitude(reopened.structure(), "occupancy.1")) == old_sibling,
                   "The sibling fit history survives reopening the selected families");
     CHECK_MESSAGE(!edi::undo_fit(reopened).was_no_op, "Fit Undo restores the unaffected occupancy start");
     CHECK_MESSAGE(std::abs(amplitude(reopened.structure(), "occupancy.1").value.get() -
                            *old_sibling.first) < print_half_step,
                   "Fit Undo restores the sibling's original value");
-    CHECK_MESSAGE(reopened_strain.value.get() == 0.031,
+    CHECK_MESSAGE(reopened_strain.value.get() == saved_strain,
                   "Fit Undo keeps the persisted strain value in the new basis");
     moved.uncertainty = std::nullopt;
     for (const bool free : {false, true}) {
@@ -2219,13 +2228,13 @@ std::string edit_admission(std::string text, std::string_view edit) {
         const auto first = text.rfind('\n', label) + 1;
         return std::pair{first, text.find('\n', label) + 1 - first};
     };
-    const auto [gamma, gamma_width] = row("mGM~1(g)");
+    const auto [gamma, gamma_width] = row("mGM1(g)");
     if (edit == "subset") {
         text.erase(gamma, gamma_width);
     } else {
         const auto declaration = text.substr(gamma, gamma_width);
         text.erase(gamma, gamma_width);
-        const auto [next, width] = row("m[0,1/2,0]~1(y)");
+        const auto [next, width] = row("mY1(y)");
         text.insert(next + width, declaration);
     }
     return text;
