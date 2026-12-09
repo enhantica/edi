@@ -94,26 +94,24 @@ inline PreparedScanView prepare_scan_view(Project& project, ExperimentBase& expe
             prepared.targets.push_back({found->second, value.value, value.uncertainty, value.start});
     }
     // The values the dataset is shown with, over its grid, are held to the profile's domain as any
-    // grid's arrival is: put in place for the check only, and taken back before anything is
-    // written.
-    std::vector<decltype(Parameter::value)> held;
-    held.reserve(prepared.targets.size());
-    for (const auto& target : prepared.targets) {
-        held.push_back(target.parameter->value);
-        target.parameter->value = target.value;
+    // grid's arrival is, on a copy: the live parameters keep their values and write identities.
+    for (std::size_t at = 0; at < project.experiments.size(); ++at) {
+        const BraggPdExperiment& live = *project.experiments[at];
+        if (static_cast<const ExperimentBase*>(&live) != &experiment ||
+            (live.instrument.calib_d_to_tof_linear.value == 0.0 &&
+             live.instrument.calib_d_to_tof_quadratic.value == 0.0))
+            continue;
+        Project detached(project);
+        std::map<std::string, Parameter*> detached_by_name;
+        for (const NamedSlot& slot : named_slots(detached))
+            detached_by_name.emplace(slot.unique_name, slot.parameter);
+        for (const auto& value : values)
+            if (const auto found = detached_by_name.find(value.unique_name);
+                found != detached_by_name.end())
+                found->second->value = value.value;
+        refuse_ikeda_carpenter_grid(*detached.experiments[at], *prepared.data,
+                                    experiment.name.value());
     }
-    const auto restore = [&] {
-        for (std::size_t i = held.size(); i-- > 0;) prepared.targets[i].parameter->value = held[i];
-    };
-    try {
-        for (const auto& powder : project.experiments)
-            if (static_cast<const ExperimentBase*>(powder.get()) == &experiment)
-                refuse_ikeda_carpenter_grid(*powder, *prepared.data, experiment.name.value());
-    } catch (...) {
-        restore();
-        throw;
-    }
-    restore();
     return prepared;
 }
 } // namespace detail
