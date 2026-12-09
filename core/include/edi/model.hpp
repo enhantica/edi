@@ -7560,7 +7560,7 @@ inline std::string peak_slots_mismatch(const ExperimentBase& experiment) {
         }
         if (field.has_value() && field->spec != nullptr && field->spec != slot.spec) {
             std::string message = where;
-            message.append("the parameter in ").append(tag).append(" carries the metadata of '");
+            message.append("the peak profile parameter ").append(tag).append(" carries the metadata of '");
             message.append(field->spec->name).append("', another parameter");
             return message;
         }
