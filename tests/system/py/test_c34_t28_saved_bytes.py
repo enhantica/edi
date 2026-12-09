@@ -596,9 +596,9 @@ def require_current_input(case, source):
         assert row['before'] == BASELINE['post_feature_fixed_points'].get(case), (
             'A current-input adaptation retains the complete historical byte witness unchanged'
         )
-    assert REFERENCE.hashes(source) == NEW_FIXED_POINTS[case]['input_sha256'], (
-        'the current fixed-point witness retains the complete independently recorded input bytes'
-    )
+    assert (
+        REFERENCE.hashes(source, historical_banks=True) == NEW_FIXED_POINTS[case]['input_sha256']
+    ), 'the current fixed-point witness retains the complete independently recorded input bytes'
 
 
 @pytest.mark.parametrize('damage', ['value', 'row-order', 'missing', 'extra', 'data'])
