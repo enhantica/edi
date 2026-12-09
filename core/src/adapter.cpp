@@ -3081,6 +3081,18 @@ std::vector<std::string> detail::infer_mode_families(const Structure& structure)
     return listed;
 }
 
+void detail::reconcile_text_magnetic_moments(Structure& s) {
+    if (std::ranges::find(s.mode_families, "mag") == s.mode_families.end()) return;
+    auto built = to_crysta_structure(s, false);
+    if (const auto refusal = crysta::type_kept_symmetry_mode_family(built, false)) {
+        throw std::invalid_argument(*refusal);
+    }
+    const auto moments = crysta::symmetry_mode_values(built);
+    (void)crysta::check_symmetry_mode_basis(built, moments.amplitudes);
+    crysta::sync_mode_amplitudes(built);
+    adopt_amplitude_rows(s, built, "magnetic");
+}
+
 std::vector<std::string> detail::changed_mode_bases(const Structure& before, const Structure& after) {
     if (before.mode_amplitudes.empty() && after.mode_amplitudes.empty()) return {};
     const auto old = to_crysta_structure(before);

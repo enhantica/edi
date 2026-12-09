@@ -35,6 +35,7 @@ void discard_mode_relations(Structure& structure, const std::string& family,
                             bool remove_magnetic_rows = false);
 void discard_mode_starts(Structure& structure, const std::string& family);
 std::vector<std::string> changed_mode_bases(const Structure& before, const Structure& after);
+void reconcile_text_magnetic_moments(Structure& structure);
 struct ModeFamilyRead {
     bool consumed_reference = false;
     std::vector<std::string> rebased;

@@ -1305,35 +1305,42 @@ bool keep_text_parameter(Parameter& edited, const Parameter& live, const Paramet
     return keep_value || keep_su;
 }
 
-// The unchanged numbers in Text are rounded views of the live targets. Restore them before
-// deriving a reference or reconciling moments against a changed basis (ADR-0078).
+// Restore untouched geometry before building a mode reference from the rounded Text view (ADR-0078).
 void keep_text_targets(Structure& edited, const Structure& live, const Structure& shown) {
-    const auto keep_row = [](auto& row, const auto& original, const auto& printed, const auto& members) {
-        for (auto member : members) {
-            keep_text_parameter(row.*member, original.*member, printed.*member);
+    for (auto member : {&Cell::length_a, &Cell::length_b, &Cell::length_c,
+                        &Cell::angle_alpha, &Cell::angle_beta, &Cell::angle_gamma}) {
+        keep_text_parameter(edited.cell.*member, live.cell.*member, shown.cell.*member);
+    }
+    for (const auto& site : edited.atom_sites) {
+        const auto same_id = [&site](const auto& item) { return item->id.value() == site->id.value(); };
+        const auto original = std::ranges::find_if(live.atom_sites, same_id);
+        const auto printed = std::ranges::find_if(shown.atom_sites, same_id);
+        if (original == live.atom_sites.end() || printed == shown.atom_sites.end()) continue;
+        for (auto member : {&AtomSite::fract_x, &AtomSite::fract_y, &AtomSite::fract_z, &AtomSite::occupancy}) {
+            keep_text_parameter((*site).*member, (**original).*member, (**printed).*member);
         }
-    };
-    keep_row(edited.cell, live.cell, shown.cell,
-             std::array{&Cell::length_a, &Cell::length_b, &Cell::length_c,
-                        &Cell::angle_alpha, &Cell::angle_beta, &Cell::angle_gamma});
-    const auto keep_rows = [&keep_row](auto& rows, const auto& original, const auto& printed,
-                                       const auto& members, const auto& match) {
-        for (const auto& row : rows) {
-            const auto matches = [&](const auto& item) { return row->id.value() == item->id.value() && match(*row, *item); };
-            const auto old = std::ranges::find_if(original, matches);
-            const auto text = std::ranges::find_if(printed, matches);
-            if (old != original.end() && text != printed.end()) keep_row(*row, **old, **text, members);
+    }
+}
+
+bool keep_text_moments(Structure& edited, const Structure& live, const Structure& shown) {
+    bool restored = false;
+    for (const auto& row : edited.atom_site_moment) {
+        if (row->spherical_form.get()) continue;
+        const auto matches = [&row](const auto& item) {
+            return item->id.value() == row->id.value() && !item->spherical_form.get();
+        };
+        const auto original = std::ranges::find_if(live.atom_site_moment, matches);
+        const auto printed = std::ranges::find_if(shown.atom_site_moment, matches);
+        if (original == live.atom_site_moment.end() || printed == shown.atom_site_moment.end()) continue;
+        for (auto member : {&AtomSiteMoment::crystalaxis_x, &AtomSiteMoment::crystalaxis_y,
+                            &AtomSiteMoment::crystalaxis_z}) {
+            auto& field = (*row).*member;
+            const double parsed = field.value.get();
+            keep_text_parameter(field, (**original).*member, (**printed).*member);
+            restored |= field.value.get() != parsed;
         }
-    };
-    keep_rows(edited.atom_sites, live.atom_sites, shown.atom_sites,
-              std::array{&AtomSite::fract_x, &AtomSite::fract_y, &AtomSite::fract_z, &AtomSite::occupancy},
-              [](const AtomSite&, const AtomSite&) { return true; });
-    const auto cartesian = [](const AtomSiteMoment& a, const AtomSiteMoment& b) {
-        return !a.spherical_form.get() && !b.spherical_form.get();
-    };
-    keep_rows(edited.atom_site_moment, live.atom_site_moment, shown.atom_site_moment,
-              std::array{&AtomSiteMoment::crystalaxis_x, &AtomSiteMoment::crystalaxis_y, &AtomSiteMoment::crystalaxis_z},
-              cartesian);
+    }
+    return restored;
 }
 
 struct StructureTextEdit {
@@ -7207,6 +7214,17 @@ Project project_with_file_text(const Project& project, const std::string& relati
                 }
                 const auto& baseline = exact_before ? *exact_before : before;
                 replaced = detail::changed_mode_bases(baseline, *edited);
+                if (keep_text_moments(*edited, **held, before) &&
+                    std::ranges::find(replaced, "magnetic") != replaced.end()) {
+                    // The file check compares its rounded targets and coefficients. Once
+                    // accepted, express the live moments in the replacement basis.
+                    try {
+                        detail::reconcile_text_magnetic_moments(*edited);
+                    } catch (const std::invalid_argument& error) {
+                        fail_schema(relative, "mode-family-refused",
+                                    std::string(detail::kModeFamiliesKey) + ": " + error.what());
+                    }
+                }
                 keep_unedited_mode_values(*edited, **held, baseline, replaced);
             }
             // Old relations and fit IDs can prevent opening the candidate if a column was removed.
