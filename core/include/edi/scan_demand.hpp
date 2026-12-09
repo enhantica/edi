@@ -65,9 +65,9 @@ struct ScanFileNotLocal : std::invalid_argument {
     explicit ScanFileNotLocal(const std::string& name) : std::invalid_argument(name + " is still downloading") {}
 };
 
-/// The scans read on demand, by their folder: prepare_scan registers each; a reader of a file in that folder makes
-/// it local first (read_scan_dataset).
-void register_scan_demand(const std::shared_ptr<ScanDemand>& demand);
+/// The scans read on demand, by their folder: prepare_scan registers each, for as long as it keeps the returned
+/// handle; a reader of a file in that folder makes it local first (read_scan_dataset).
+[[nodiscard]] std::shared_ptr<const void> register_scan_demand(const std::shared_ptr<ScanDemand>& demand);
 std::shared_ptr<ScanDemand> scan_demand_for(const std::string& folder);
 /// Make `file` of `directory` local if it is a file of a scan read on demand: waiting for it on a thread that may
 /// wait, else asking for it and throwing ScanFileNotLocal. Nothing for any other folder.

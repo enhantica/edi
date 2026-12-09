@@ -172,6 +172,9 @@ NOT_STORAGE = {
     'Project::linked_scan_folder_hold': (
         "what keeps the scan folder's checked view while a project copy reads it: never saved"
     ),
+    'Project::linked_scan_demand': (
+        "the linked scan's files fetched as views and fits need them, in memory only: never saved"
+    ),
     'Project::linked_series_file_hold': (
         "what keeps the series file's checked view while a project copy reads it: never saved"
     ),

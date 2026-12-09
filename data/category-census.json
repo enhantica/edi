@@ -7154,6 +7154,11 @@
       "category": "project"
     },
     {
+      "member": "Project::linked_scan_demand",
+      "type": "std::shared_ptr<ScanDemand>",
+      "not_storage": "the linked scan's files fetched as views and fits need them, in memory only: never saved"
+    },
+    {
       "member": "Project::linked_series_file",
       "type": "std::string",
       "category": "project"

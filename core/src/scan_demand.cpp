@@ -19,25 +19,43 @@ std::mutex& registry_lock() {
     static std::mutex lock;
     return lock;
 }
-std::vector<std::weak_ptr<ScanDemand>>& registry() {
-    static std::vector<std::weak_ptr<ScanDemand>> demands;
+// Each registered scan under the handle that keeps it listed.
+std::vector<std::pair<const void*, std::shared_ptr<ScanDemand>>>& registry() {
+    static std::vector<std::pair<const void*, std::shared_ptr<ScanDemand>>> demands;
     return demands;
 }
 }  // namespace
 
 void set_scan_reads_wait(bool wait) { reads_wait = wait; }
 
-void register_scan_demand(const std::shared_ptr<ScanDemand>& demand) {
-    const std::lock_guard held(registry_lock());
-    auto& demands = registry();
-    std::erase_if(demands, [](const std::weak_ptr<ScanDemand>& each) { return each.expired(); });
-    demands.push_back(demand);
+std::shared_ptr<const void> register_scan_demand(const std::shared_ptr<ScanDemand>& demand) {
+    auto handle = std::make_shared<char>();
+    const void* key = handle.get();
+    {
+        const std::lock_guard held(registry_lock());
+        registry().emplace_back(key, demand);
+    }
+    // The demand is released outside the lock: its last owner may be this entry.
+    return {handle.get(), [handle, key](const void*) mutable {
+                std::shared_ptr<ScanDemand> released;
+                {
+                    const std::lock_guard held(registry_lock());
+                    auto& demands = registry();
+                    for (auto it = demands.begin(); it != demands.end(); ++it)
+                        if (it->first == key) {
+                            released = std::move(it->second);
+                            demands.erase(it);
+                            break;
+                        }
+                }
+                handle.reset();
+            }};
 }
 
 std::shared_ptr<ScanDemand> scan_demand_for(const std::string& folder) {
     const std::lock_guard held(registry_lock());
-    for (const std::weak_ptr<ScanDemand>& each : registry())
-        if (std::shared_ptr<ScanDemand> demand = each.lock(); demand && demand->folder() == folder) return demand;
+    for (const auto& [key, demand] : registry())
+        if (demand->folder() == folder) return demand;
     return nullptr;
 }
 

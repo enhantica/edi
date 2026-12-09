@@ -6616,7 +6616,9 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
     std::vector<std::string> names;
     std::error_code ec;
     if (demand) {
-        register_scan_demand(demand);
+        // Registered while the project's hold on the folder lives.
+        demand_lease = std::make_shared<std::pair<std::shared_ptr<const void>, std::shared_ptr<const void>>>(
+            std::move(demand_lease), register_scan_demand(demand));
         names = demand->names();
     } else {
         for (std::filesystem::directory_iterator it(*folder, ec), end; !ec && it != end; it.increment(ec))
