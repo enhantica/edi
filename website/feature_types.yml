@@ -8,6 +8,7 @@ rows:
   # Crystal structures
   From a CIF file: all
   From the Crystallography Open Database: all
+  From a web address: all
   From EasyDiffraction’s collection: {occurrences: [all, [neut]]}
   Created by hand: {occurrences: [all, [neut], all]}
   From a saved project: {occurrences: [all, [neut], all]}
@@ -19,8 +20,13 @@ rows:
   A full experiment from the web: all
   Measured data from a file: all
   Measured data from the web: all
+  Measured data from a NeXus file: [pd]
+  Linked measured data, not copied: all
   Several datasets as experiments: all
   Several datasets as a scan: [pd]
+  Measured data from instrument and GSAS formats: [pd]
+  A NeXus series as a scan: [pd]
+  Several datasets in one experiment: all
   # Structure model
   Space group and setting: all
   Unit-cell lengths and angles: all
