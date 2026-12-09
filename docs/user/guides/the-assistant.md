@@ -16,7 +16,7 @@ The chevrons inside the composer browse previous or next user messages. Send/Sto
 
 Conversation activity is saved separately from the project on this computer. **Clear** retires the assistant conversation and selected inputs, removes its archive and starts fresh; it does not clear the scientific project or sign you out. Sign out asks the official runtime to sign out of its managed account. The displayed archive is not automatically sent in a new app session.
 
-The assistant works on its own copy of the project's files and declines requests that need wider permissions than the app gives it. Its changes reach the open project only through the app's own actions, and those that change the project ask for your approval first. To answer a question it uses edi's own sources first and may read public web pages, as described below.
+The assistant works on its own copy of the project's files and declines requests that need wider permissions than the app gives it. Its changes reach the open project only through the app's own actions. When you ask it to create a project or run a fit, it makes those changes and saves the project without a further prompt, and **Undo** reverses the fit; it asks you, with a question card or an approval, when it needs a decision only you can make, such as a fact about the sample or a plan of trial fits. To answer a question it uses edi's own sources first and may read public web pages, as described below.
 
 
 ## ChatGPT, Claude or GitHub Copilot
