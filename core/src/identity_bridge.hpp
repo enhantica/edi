@@ -23,6 +23,30 @@ struct Structure;
 
 namespace edi::detail {
 
+inline constexpr char kModeFamiliesKey[] = "_edi_structure.mode_families";
+inline constexpr char kModeReferenceKey[] = "_edi_structure.mode_reference";
+inline constexpr std::array kMomentTargetUncertainties{
+    "_atom_site_moment.crystalaxis_x_uncertainty",
+    "_atom_site_moment.crystalaxis_y_uncertainty",
+    "_atom_site_moment.crystalaxis_z_uncertainty"};
+
+// Remove fit relations that name coordinates replaced by a mode conversion.
+void discard_mode_relations(Structure& structure, const std::string& family,
+                            bool remove_magnetic_rows = false);
+void discard_mode_starts(Structure& structure, const std::string& family);
+std::vector<std::string> changed_mode_bases(const Structure& before, const Structure& after);
+void reconcile_text_magnetic_moments(Structure& structure);
+struct ModeFamilyRead {
+    bool consumed_reference = false;
+    std::vector<std::string> rebased;
+    std::vector<std::string> activated;
+};
+std::vector<std::string> infer_mode_families(const Structure& structure);
+void suspend_text_mode_families(Structure& incoming, const Structure& live, const Structure& saved,
+                               const std::vector<std::string>& listed);
+ModeFamilyRead restore_mode_families(Structure& structure, const std::vector<std::string>& listed);
+
+
 // Whether a lone token is crysta's unknown or inapplicable marker (`?`, `.`) and not a literal; throws
 // std::invalid_argument for text that is no token on its own.
 bool is_kept_marker(const std::string& lexeme);

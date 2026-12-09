@@ -87,11 +87,21 @@ MagneticCandidateGraph magnetic_candidate_graph(const Structure& parent, const s
 /// Throws std::invalid_argument with crysta's message for a k it does not read.
 std::vector<std::string> magnetic_star_arms(const Structure& parent, const std::string& k);
 
+/// The declared label and its display parts, keyed by the magnetic amplitude's mode number.
+struct MagneticModeLabel {
+    std::string number;
+    std::string label;
+    std::string irrep;
+    std::string direction;
+    std::string short_name;
+};
+std::vector<MagneticModeLabel> magnetic_mode_labels(const Structure& structure);
+
 /// One symmetry mode of a Magnetic structure (ADR-0078), its amplitude derived from the current
 /// moments.
 struct SymmetryModeRow {
     std::string name;       ///< ISODISTORT's mode name
-    std::string irrep;      ///< the irrep's label as crysta spells it (ASCII, `mGM1+`)
+    std::string irrep;      ///< the irrep in the mode label (ASCII, `mGM1+`)
     std::string direction;  ///< the group's order-parameter direction in the irrep, `(a)`
     std::string k;          ///< the sector the irrep is listed at, `0,0,0`; over several arms, every arm the mode
                             ///< is nonzero on, `;` between them
@@ -101,6 +111,7 @@ struct SymmetryModeRow {
     double amplitude_ap = 0.0;    ///< Ap = As √(Vp/Vs)
     double uncertainty_as = 0.0;  ///< through the free moment parameters' s.u.; 0 when none
     double norm = 0.0;            ///< ISODISTORT's modenorm
+    std::string short_name;       ///< the name after the site, such as m2(a)
 };
 /// The modes of a Magnetic structure's own group over every Fourier sector of its cell, in crysta's
 /// order. Throws std::invalid_argument with crysta's reason for a structure whose modes crysta does not

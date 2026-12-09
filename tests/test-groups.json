@@ -56,7 +56,8 @@
         "tests/system/py/test_tutorial_command_line_workflows.py",
         "tests/system/py/test_tutorial_recipe_native_states.py",
         "tests/system/py/test_tutorial_assistant_create.py",
-        "tests/system/slow/seeded_series.py"
+        "tests/system/slow/seeded_series.py",
+        "tests/system/slow/wish_mode_fullprof.py"
       ],
       "app_builders": [
         "tests/fixtures/plain_data/build_probe.py",
@@ -69,7 +70,8 @@
       "task": "group-nightly-only",
       "gap_to_merge": "Full CI includes these files. The hosted fast route leaves them to full CI. app_builders names the only files that may compile an app.",
       "slow_paths": [
-        "tests/system/slow/seeded_series.py"
+        "tests/system/slow/seeded_series.py",
+        "tests/system/slow/wish_mode_fullprof.py"
       ],
       "slow_task": "slow-seeded-series",
       "report_only": {

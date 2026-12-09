@@ -65,7 +65,8 @@ Python, command line and importers.
    owner, 2026-11-29); the fit results window has an Extracted intensities row with the count and the method, and the
    reduced χ² keeps fitted Pawley intensities in its degrees of freedom, as its tooltip says. Pawley rows belonging to
    the same structure and experiment stay held when every row is held, as with FullProf `Jbt=3`. The link's Scale
-   can then be fitted. If any row is free, the fit frees the remaining rows. While a structure is Le Bail
+   can then be fitted. If any row is free, the fit frees the remaining rows. The fit table has no action to fix all
+   intensities at once. While a structure is Le Bail
    or Pawley, the table and its datablock, category and parameter selectors leave out what crysta's method rule marks
    idle: the structure's atom sites, coordinates, occupancies, displacements and moments, and an idle link Scale (the
    owner, 2026-11-28). Their values and free flags stay in the model and the file and come back on the switch to
