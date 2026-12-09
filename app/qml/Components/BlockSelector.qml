@@ -59,8 +59,11 @@ Row {
     property int rowsRevision: 0
     Connections {
         target: row.project ? row.blocks : null
-        function onDataChanged() {
-            row.rowsRevision++;
+        // A changed row other than the chosen one matters only to the open list: a scan fit changes a row per fitted
+        // file, and re-reading the chosen line for each held back the fit's deliveries.
+        function onDataChanged(topLeft, bottomRight) {
+            if (row.listOpen || (row.blockIndex >= topLeft.row && row.blockIndex <= bottomRight.row))
+                row.rowsRevision++;
         }
         function onRowsMoved() {
             row.rowsRevision++;
