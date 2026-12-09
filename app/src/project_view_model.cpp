@@ -10804,7 +10804,8 @@ void ProjectViewModel::setModified(bool modified) {
     const bool changed = modified != modified_;
     modified_ = modified;
     if (modified) {
-        ++revision_;
+        // Showing another dataset is no edit: a fit, save or download that started before it goes on.
+        if (!applying_view_) ++revision_;
         retireKMarks();  // the marks describe the project before this edit
         emit edited();
         if (retired_) return;
