@@ -69,7 +69,7 @@
     "app/tutorials/lessons/3.1.json",
     "app/tutorials/lessons/3.10.json",
     "app/tutorials/lessons/3.11.json",
-    "app/tutorials/lessons/3.14.json",
+    "app/tutorials/lessons/3.16.json",
     "app/tutorials/lessons/3.2.json",
     "app/tutorials/lessons/3.6.json",
     "app/tutorials/lessons/3.7.json",
@@ -173,6 +173,7 @@
     "app/tutorials/lessons/3.12.json",
     "app/tutorials/lessons/3.13.json",
     "app/tutorials/lessons/3.14.json",
+    "app/tutorials/lessons/3.16.json",
     "app/tutorials/lessons/3.3.json",
     "app/tutorials/lessons/3.4.json",
     "app/tutorials/lessons/3.5.json",
@@ -374,6 +375,7 @@
     "app/tutorials/lessons/3.12.json",
     "app/tutorials/lessons/3.13.json",
     "app/tutorials/lessons/3.14.json",
+    "app/tutorials/lessons/3.16.json",
     "app/tutorials/lessons/3.3.json",
     "app/tutorials/lessons/3.6.json",
     "app/tutorials/lessons/3.7.json",
@@ -826,6 +828,7 @@
     "app/examples/metadata.json",
     "app/qml/Pages/Structure/CellGroup.qml",
     "app/tutorials/lessons/3.10.json",
+    "app/tutorials/lessons/3.14.json",
     "app/tutorials/manifest.json"
    ],
    "drawn_by": "Edi Sans",
@@ -851,7 +854,8 @@
     "app/examples/metadata.json",
     "app/qml/Pages/Structure/CellGroup.qml",
     "app/src/parameter_item.cpp",
-    "app/tutorials/lessons/2.4.json"
+    "app/tutorials/lessons/2.4.json",
+    "app/tutorials/lessons/3.14.json"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -941,6 +945,28 @@
    "weight": 200
   },
   {
+   "char": "κ",
+   "code": "U+03BA",
+   "font": "Edi Sans",
+   "sites": [
+    "crysta:data/dictionary/parameters.yaml",
+    "app/data/labels.tsv",
+    "app/tutorials/lessons/3.14.json"
+   ],
+   "drawn_by": "Edi Sans",
+   "weight": 400
+  },
+  {
+   "char": "κ",
+   "code": "U+03BA",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "crysta:data/dictionary/parameters.yaml"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "λ",
    "code": "U+03BB",
    "font": "Edi Sans",
@@ -950,6 +976,7 @@
     "app/qml/Components/PatternChart.qml",
     "app/qml/Components/ScanViewChart.qml",
     "app/src/demo_driver.cpp",
+    "app/tutorials/lessons/3.14.json",
     "app/tutorials/lessons/4.1.json",
     "app/tutorials/lessons/4.2.json",
     "app/tutorials/lessons/4.3.json",
@@ -1147,6 +1174,7 @@
     "app/tutorials/lessons/3.12.json",
     "app/tutorials/lessons/3.13.json",
     "app/tutorials/lessons/3.14.json",
+    "app/tutorials/lessons/3.16.json",
     "app/tutorials/lessons/3.3.json",
     "app/tutorials/lessons/3.4.json",
     "app/tutorials/lessons/3.5.json",
@@ -1247,6 +1275,7 @@
     "app/src/assistant_native_create.cpp",
     "app/src/assistant_native_tools.cpp",
     "app/src/fit_view_model.cpp",
+    "app/tutorials/lessons/3.14.json",
     "app/tutorials/lessons/3.6.json",
     "app/tutorials/lessons/5.1.json",
     "app/tutorials/lessons/5.3.json",
@@ -1524,6 +1553,7 @@
     "app/tutorials/lessons/3.10.json",
     "app/tutorials/lessons/3.11.json",
     "app/tutorials/lessons/3.14.json",
+    "app/tutorials/lessons/3.16.json",
     "app/tutorials/lessons/3.2.json",
     "app/tutorials/lessons/3.3.json",
     "app/tutorials/lessons/3.4.json",
@@ -1812,6 +1842,7 @@
     "app/tutorials/lessons/3.11.json",
     "app/tutorials/lessons/3.12.json",
     "app/tutorials/lessons/3.13.json",
+    "app/tutorials/lessons/3.14.json",
     "app/tutorials/lessons/3.2.json",
     "app/tutorials/lessons/3.3.json",
     "app/tutorials/lessons/3.6.json",
@@ -1847,6 +1878,7 @@
     "app/src/experiment_view_model.cpp",
     "app/tutorials/lessons/3.10.json",
     "app/tutorials/lessons/3.14.json",
+    "app/tutorials/lessons/3.16.json",
     "app/tutorials/lessons/3.6.json",
     "app/tutorials/lessons/4.3.json",
     "app/tutorials/lessons/5.7.json",
@@ -1884,7 +1916,7 @@
     "app/tutorials/lessons/2.4.json",
     "app/tutorials/lessons/2.5.json",
     "app/tutorials/lessons/3.10.json",
-    "app/tutorials/lessons/3.14.json",
+    "app/tutorials/lessons/3.16.json",
     "app/tutorials/lessons/3.6.json",
     "app/tutorials/lessons/3.7.json",
     "app/tutorials/lessons/3.9.json",
@@ -1936,7 +1968,7 @@
     "app/tutorials/lessons/3.11.json",
     "app/tutorials/lessons/3.12.json",
     "app/tutorials/lessons/3.13.json",
-    "app/tutorials/lessons/3.14.json",
+    "app/tutorials/lessons/3.16.json",
     "app/tutorials/lessons/3.2.json",
     "app/tutorials/lessons/3.3.json",
     "app/tutorials/lessons/3.6.json",
@@ -2068,7 +2100,7 @@
    "font": "Edi Sans",
    "sites": [
     "app/data/labels.tsv",
-    "app/tutorials/lessons/3.14.json"
+    "app/tutorials/lessons/3.16.json"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -2079,7 +2111,7 @@
    "font": "Edi Sans",
    "sites": [
     "app/data/labels.tsv",
-    "app/tutorials/lessons/3.14.json",
+    "app/tutorials/lessons/3.16.json",
     "app/tutorials/lessons/3.3.json"
    ],
    "drawn_by": "Edi Sans",
@@ -2399,7 +2431,7 @@
    "font": "Edi Sans",
    "sites": [
     "app/src/parameter_item.cpp",
-    "app/tutorials/lessons/3.14.json"
+    "app/tutorials/lessons/3.16.json"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400

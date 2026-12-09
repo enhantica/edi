@@ -10,7 +10,7 @@
 #
 # The project is FullProf's `lamn_str` example, started at FullProf's own refined values. It is
 # the catalogue case `pd-neut-cwl_lamn-3t2`: the same project the command line fits and the
-# app's Examples open. In the app, lesson 3.14 walks through the same fit. The guide
+# app's Examples open. In the app, lesson 3.16 walks through the same fit. The guide
 # Crystallite size and strain describes every model.
 
 # %% [markdown]

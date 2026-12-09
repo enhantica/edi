@@ -361,7 +361,7 @@ steps:
       free intensity is a fit parameter: the first row, 1 0 1 at 16.428°, has 464.537 with an s.u. of 18.359. An intensity
       held at zero has no s.u. The table has 389 rows, the last at 163.098°. The fit counts 397 intensities: the other 8 lie
       above 164°, past the last measured point at 160°. The app has no export of this table; the Python and command-line versions
-      of this step write it to a file. Next: lesson 3.14, **3.14. Crystallite size and strain**, in **Home › Tutorials**.'
+      of this step write it to a file. Next: lesson 3.14, **3.14. Ikeda-Carpenter profile**, in **Home › Tutorials**.'
     page: experiment
     target: reflections.list
     tab: info
@@ -381,4 +381,4 @@ results:
 data:
 - Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`, 16 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 - Catalogue project `pd-xray-cwl_pbso4-lab` → `projects/pd-xray-cwl_pbso4-lab.zip`, 43 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
-next: '3.12'
+next: '3.14'

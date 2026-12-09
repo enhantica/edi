@@ -20,6 +20,7 @@
     "tests/fixtures/e05_t1/sc-neut-cwl_tb2ti2o7-heidi_exclusions.record": "daf70f19a9d7c8a9c518b188ddaea6fc0e103a5f753167c0454ef827c5eedb9a",
     "tests/fixtures/e05_t1/pd-neut-cwl_lbco-hrpt_le-bail.record": "f8bb2af187d0497ab3ec15e24f87814d1e78bebca43b7389c0b64f683f60d6f2",
     "tests/fixtures/e05_t1/pd-xray-cwl_pbso4-lab_pawley.record": "3ff6fcac0696d04abc1cee149f175157f827feb836b3a6e3eeed3eda49f52f08",
+    "tests/fixtures/e05_t1/pd-neut-tof_si-sepd_ikeda-carpenter.record": "f98017fabca4324b0a984aad0e54ef9890acf4b93109a22272d792d1850d0d16",
     "tests/fixtures/e05_t1/pd-neut-tof_ho2bacuo5-wish.record": "776b1a2ecf586c07df78ffefad14ab99299c94ffda463a2e23c42817570cf340",
     "tests/fixtures/e05_t1/pd-neut-cwl_lamn-3t2.record": "0259b659284c8a622003376a2c505ba2fd7e24aebb770b5fad4a80384682786e",
     "tests/fixtures/e05_t1/pd-neut-tof_lamn-pol-str.record": "a51a4540aa8344ad5b12586c376277003c682f24449acbac1fd0d27715c4b1d7"
@@ -28,13 +29,14 @@
     "ids": [
       "pd-neut-cwl_lbco-hrpt_le-bail",
       "pd-xray-cwl_pbso4-lab_pawley",
+      "pd-neut-tof_si-sepd_ikeda-carpenter",
       "pd-neut-tof_ho2bacuo5-wish",
       "pd-neut-cwl_lamn-3t2",
       "pd-neut-tof_lamn-pol-str"
     ],
     "sha256": {
-      "tests/fixtures/e05_t1/cli.json": "10baecc38c718540b772ec2e2ed250417a7c2d15e5700d9feff4ebb8de5c3e46",
-      "tests/fixtures/e05_t1/cli.hpp": "3b280fb96e4a1b182d0fb55bfd8e47c5eadfa2b16cb1d413b5c094f05ea94c91"
+      "tests/fixtures/e05_t1/cli.json": "d5f58f2a6a8236577f289632fffc3d88a101dc7fb129a876ed9ffdd5bbc6ee67",
+      "tests/fixtures/e05_t1/cli.hpp": "172ed3f11ac185de80af5c9d2beb5040e86dd6d31fb67c74177fba2cf694321b"
     }
   }
 }

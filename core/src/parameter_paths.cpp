@@ -306,6 +306,10 @@ std::optional<ResolvedParameter> resolve_instrument_label(ExperimentBase& experi
         {"asym_bb_limit",
          {+[](ExperimentBase& e) -> OptionalParameter& { return e.peak.asym_beba_limit; },
           "instrument_profile.asym_bb_limit"}},
+        // The Ikeda-Carpenter storage constant, present only on that profile.
+        {"storage_kappa",
+         {+[](ExperimentBase& e) -> OptionalParameter& { return e.peak.storage_kappa; },
+          "instrument_profile.storage_kappa"}},
         {"abscor1",
          {+[](ExperimentBase& e) -> OptionalParameter& { return e.absorption.abscor1; },
           "absorption.abscor1"}},

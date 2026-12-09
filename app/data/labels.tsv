@@ -596,6 +596,7 @@ instrument_profile.kind=law	law
 instrument_profile.kind=table	table		
 instrument_profile.rise_alpha_0	α₀		shapes
 instrument_profile.rise_alpha_1	α₁		shapes
+instrument_profile.storage_kappa	κ		shapes
 instrument_profile_table	Instrument profile table		table
 instrument_profile_table.broad_gauss_fwhm	H_G		
 instrument_profile_table.broad_gauss_variance	σ²		
@@ -832,6 +833,7 @@ peak_profile.function=cwl_pseudo_voigt	Pseudo-Voigt
 peak_profile.function=cwl_pseudo_voigt_berar_baldinozzi	Pseudo-Voigt + Bérar-Baldinozzi asymmetry		
 peak_profile.function=cwl_tch_pseudo_voigt	Thompson-Cox-Hastings pseudo-Voigt (TCH)		
 peak_profile.function=cwl_tch_pseudo_voigt_fcj	Thompson-Cox-Hastings pseudo-Voigt (TCH) + Finger-Cox-Jephcoat asymmetry (FCJ)		
+peak_profile.function=tof_ikeda_carpenter	Ikeda-Carpenter		
 peak_profile.function=tof_jorgensen	Jorgensen		
 peak_profile.function=tof_jorgensen_von_dreele	Jorgensen-Von Dreele		
 peak_profile.function=tof_pseudo_voigt	Pseudo-Voigt		

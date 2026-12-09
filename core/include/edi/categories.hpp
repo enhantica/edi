@@ -75,7 +75,8 @@ inline std::vector<std::pair<const char*, Parameter PeakBase::*>> tof_peak_field
 
 // Which TOF coefficients each profile declares (diffraction-lib 0ffba46f peak/tof.py: Jorgensen =
 // Gaussian + back-to-back; Jorgensen-Von Dreele adds the Lorentzian; pseudo-Voigt = Gaussian +
-// Lorentzian, no back-to-back).
+// Lorentzian, no back-to-back). Ikeda-Carpenter declares all but decay_beta_1: its rate slots hold
+// FullProf's alph0, alph1 and beta0, and its own storage_kappa takes beta_1's place.
 inline bool tof_profile_declares(const std::string& profile, const std::string& field) {
     const bool back_to_back = field.rfind("rise_alpha", 0) == 0 || field.rfind("decay_beta", 0) == 0;
     const bool lorentzian = field.rfind("broad_lorentz", 0) == 0;
@@ -139,7 +140,16 @@ inline Category instrument_profile_category(ExperimentBase& experiment, bool eve
             detail::add_if_shown(category.fields, name, peak.*member, false);
         }
     } else {
+        // The fourth slot is kappa on Ikeda-Carpenter and beta_1 on every other profile, never both, so every list
+        // of the experiment's values names the one its file, fit and Python view carry.
+        const bool kappa = profile == "tof_ikeda_carpenter";
         for (const auto& [name, member] : detail::tof_peak_fields()) {
+            if (std::string_view(name) == "decay_beta_1") {
+                if (kappa) {
+                    detail::add_optional(category.fields, "storage_kappa", peak.storage_kappa);
+                    continue;
+                }
+            }
             detail::add_if_shown(category.fields, name, peak.*member,
                                  detail::tof_profile_declares(profile, name), every_carried);
         }

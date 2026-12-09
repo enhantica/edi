@@ -30,6 +30,14 @@ def retained_bytes(relative, data):
     assert hashlib.sha256(after).hexdigest() == row['after_sha256'], (
         'A retained adaptation must bind its complete decided committed replacement'
     )
+    if retake := row.get('later_retake'):
+        assert retake['before_sha256'] == row['after_sha256'], (
+            'A later retake must start at the complete committed replacement it extends'
+        )
+        after = retake['after'].encode()
+        assert hashlib.sha256(after).hexdigest() == retake['after_sha256'], (
+            'A later retake must bind all bytes of its committed replacement'
+        )
     assert data == after, (
         'Only the exact committed pin or descriptive adaptation may replace retained bytes'
     )

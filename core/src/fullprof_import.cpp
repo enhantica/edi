@@ -1636,6 +1636,7 @@ std::array<Coded, 4> tof_profile(const PCR& pcr, const Pattern& pattern, BraggPd
     switch (pattern.profile) {
         case 7: profile = "tof_pseudo_voigt"; break;
         case 9: profile = "tof_jorgensen_von_dreele"; break;
+        case 13: profile = "tof_ikeda_carpenter"; break;
         default: pcr.fail("Unsupported FullProf TOF profile Npr=" + std::to_string(pattern.profile));
     }
     select_peak_profile(exp, profile);
@@ -1670,7 +1671,12 @@ std::array<Coded, 4> tof_profile(const PCR& pcr, const Pattern& pattern, BraggPd
         refine.set(peak.rise_alpha_0, exponential(0));
         refine.set(peak.decay_beta_0, exponential(1));
         refine.set(peak.rise_alpha_1, exponential(2));
-        refine.set(peak.decay_beta_1, exponential(3));
+        // Npr 13 reads the same row as alph0, beta0, alph1 and kappa.
+        if (pattern.profile == 13) {
+            refine.set(peak.storage_kappa, exponential(3));
+        } else {
+            refine.set(peak.decay_beta_1, exponential(3));
+        }
         pcr.zero(shape.values, 6, shape.values.size(), "TOF wavelength-dependent shape terms");
         pcr.zero(shape.codes, 6, shape.codes.size(), "TOF wavelength-dependent shape code");
     }

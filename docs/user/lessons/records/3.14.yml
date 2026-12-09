@@ -1,7 +1,7 @@
 id: '3.14'
 section: 3
-title: Crystallite size and strain
-summary: Fit isotropic and anisotropic size and strain, and read the sizes each reflection sees
+title: Ikeda-Carpenter profile
+summary: Switch a time-of-flight fit to the Ikeda-Carpenter pulse profile and compare it
 level: Advanced
 purpose:
 - refinement
@@ -13,36 +13,33 @@ tags:
   probe:
   - neutron
   beamMode:
-  - constant wavelength
+  - time-of-flight
 minutes: 20
 prerequisites:
-- '3.3'
-- '3.6'
-before: Fit peak widths and read a powder profile (3.3, 3.6).
+- '3.8'
+before: Read time-of-flight data and its Jorgensen–Von Dreele fit (3.8).
 interfaces:
 - app
 - python
 - cli
-interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. The command line edits the experiment
-  file with awk and reads the sizes per reflection from the report.
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. On the command line the profile
+  is changed by editing the saved experiment file.
 learn:
-- Choose a size and a strain model per phase.
-- Tell isotropic from anisotropic strain by the fit.
-- Fit a crystallite shape and read the sizes each reflection sees.
-- Recognise size and strain that the data cannot separate.
+- Change the peak profile of a time-of-flight experiment.
+- Read the Ikeda–Carpenter pulse terms α₀, α₁, β₀ and κ.
+- Compare two profiles on the same data by Rwp.
 start:
-  note: 'The LaMnO₃ example measured on 3T2, FullProf''s `lamn_str` example started at FullProf''s refined values: Isotropic
-    size and Stephens strain with S040 free.'
+  note: The silicon example measured on SEPD, by time of flight, with the Jorgensen–Von Dreele profile of lesson 3.8.
   cases:
-  - case: pd-neut-cwl_lamn-3t2
+  - case: pd-neut-tof_si-sepd
     files:
     - analysis/analysis.edi
-    - experiments/pattern.edi
+    - experiments/sepd.edi
     - project.edi
-    - structures/LaMnO3.edi
+    - structures/si.edi
 steps:
 - id: step-01
-  action: Open the LaMnO₃ example.
+  action: Open the silicon example.
   interfaces:
   - app
   - python
@@ -56,555 +53,201 @@ steps:
   - reveal:group.examples
   - expand:group.examples
   - reveal:examples.search
-  - fill:examples.search=pd-neut-cwl_lamn-3t2
-  - reveal:examples.open.pd-neut-cwl_lamn-3t2
-  - examples.open.pd-neut-cwl_lamn-3t2
-  python: 'path = edi.download_data(''pd-neut-cwl_lamn-3t2'', destination=''data'')
+  - fill:examples.search=pd-neut-tof_si-sepd
+  - reveal:examples.open.pd-neut-tof_si-sepd
+  - examples.open.pd-neut-tof_si-sepd
+  python: 'path = edi.download_data(''pd-neut-tof_si-sepd'', destination=''data'')
 
     project = edi.Project.load(path)
 
-    experiment = project.experiments[''pattern'']
-
-    broadening = experiment.microstructure[''LaMnO3'']'
+    experiment = project.experiments[''sepd'']'
   cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
 
-    python -m edi download-data pd-neut-cwl_lamn-3t2 -d downloads
+    python -m edi download-data pd-neut-tof_si-sepd -d downloads
 
-    mv downloads/*/pd-neut-cwl_lamn-3t2 lamn'
+    mv downloads/*/pd-neut-tof_si-sepd si'
   callouts:
   - title: Start on the Project page
-    text: 'Before this: lessons 3.3 and 3.6. This lesson opens the LaMnO₃ example, so it needs nothing saved from them. Click
-      **Start** to begin on the Project page.'
+    text: 'Before this: lesson 3.8. This lesson opens the silicon SEPD example again, so it needs nothing saved from it.
+      Click **Start** to begin on the Project page.'
     page: home
     target: home.start
     check: page:project
-  - title: Open Examples
-    text: Open **Examples** in the Project sidebar.
-    page: project
-    target: group.examples
-    check: open:group.examples
-    tab: basic
   - title: Search the examples
-    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lamn-3t2**.
+    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-tof_si-sepd**.
     page: project
     target: examples.search
-    check: examples-search:pd-neut-cwl_lamn-3t2
-  - title: Open the LaMnO₃ example
-    text: 'Click **LaMnO₃ [Pbnm] · 3T2 @ LLB** to open it: LaMnO₃ measured on 3T2 at LLB, FullProf''s `lamn_str` example,
-      started at FullProf''s refined values.'
+    check: examples-search:pd-neut-tof_si-sepd
+  - title: Open the silicon example
+    text: 'The search shows two **Silicon [Fd-3m] · SEPD @ Argonne** examples. Click the one whose detail reads **Silicon
+      standard · Jorgensen–Von Dreele profile**: the example of lesson 3.8.'
     page: project
-    target: examples.open.pd-neut-cwl_lamn-3t2
-    check: example:pd-neut-cwl_lamn-3t2
-  explain: 'The project is FullProf''s `lamn_str` example: LaMnO₃ (Pbnm) on 3T2, started at the values FullProf refined, with
-    27 free parameters.'
+    target: examples.open.pd-neut-tof_si-sepd
+    check: example:pd-neut-tof_si-sepd
 - id: step-02
-  action: Read the size and strain models.
+  action: Change the profile to Ikeda-Carpenter.
   interfaces:
   - app
   - python
   - cli
-  page: experiment
-  python: 'print(''size model:'', broadening.size_model)
-
-    print(''strain model:'', broadening.strain_model)
-
-    print(broadening.size_lorentz)'
-  cli: "# A small awk program that reads or sets items of the LaMnO3 rows of the microstructure loops\ncat > sample.awk <<'EOF'\n\
-    # awk -f sample.awk -v get='size_model strain_model' FILE       prints those items\n# awk -f sample.awk -v set='strain_model=isotropic'\
-    \ FILE > NEW  the file with those items set\n# A file has only the items its models use, so an item set here that a loop\
-    \ lacks is added\n# (other rows get .), and a shape item adds the _microstructure_shape loop if there is none.\nBEGIN {\n\
-    \  shape = \" shape shape_axis length_1 length_2 length_3 angle_1 angle_2 angle_3 size_tau \"\n  n = split(get, names, \"\
-    \ \")\n  m = split(set, pairs, \" \")\n  for (i = 1; i <= m; i++) {\n    split(pairs[i], kv, \"=\")\n    item[i] = kv[1];\
-    \ want[kv[1]] = kv[2]\n    home[kv[1]] = index(shape, \" \" kv[1] \" \") ? \"_microstructure_shape\" : \"_microstructure\"\
-    \n  }\n}\nfunction flush(   i, j, k, line, it) {\n  if (!cols) return\n  for (i = 1; i <= m; i++) if (home[item[i]] == cat)\
-    \ {\n    for (j = 1; j <= cols && col[j] != cat \".\" item[i]; j++);\n    if (j > cols) col[++cols] = cat \".\" item[i]\n\
-    \  }\n  if (m) { print \"loop_\"; for (j = 1; j <= cols; j++) print col[j] }\n  for (r = 1; r <= rows; r++) {\n    k = split(row[r],\
-    \ cell, \" \")\n    for (j = k + 1; j <= cols; j++) cell[j] = \".\"\n    if (cell[1] == \"LaMnO3\") for (j = 1; j <= cols;\
-    \ j++) {\n      it = substr(col[j], length(cat) + 2)\n      if (it in want) cell[j] = want[it]\n      for (i = 1; i <= n;\
-    \ i++) if (it == names[i]) print it, cell[j]\n    }\n    line = cell[1]; for (j = 2; j <= cols; j++) line = line \" \" cell[j]\n\
-    \    if (m) print line\n  }\n  done[cat] = 1; cols = 0; rows = 0\n}\n/^loop_/ { flush(); pending = 1; next }\npending &&\
-    \ /^_/ {\n  if (!cols) { cat = $1; sub(/\\.[^.]*$/, \"\", cat) }\n  if (cat == \"_microstructure\" || cat == \"_microstructure_shape\"\
-    ) { col[++cols] = $1; next }\n  if (m) print \"loop_\"; pending = 0\n}\ncols && NF && !/^_/ { row[++rows] = $0; next }\n\
-    cols { flush(); pending = 0 }\n{ pending = 0; if (m) print }\nEND {\n  flush()\n  for (i = 1; i <= m; i++) if (home[item[i]]\
-    \ == \"_microstructure_shape\" && !done[\"_microstructure_shape\"]) {\n    cat = \"_microstructure_shape\"; col[++cols]\
-    \ = cat \".structure_id\"; row[++rows] = \"LaMnO3\"\n    if (m) print \"\"\n    flush()\n  }\n}\nEOF\nawk -f sample.awk\
-    \ -v get='size_model strain_model size_lorentz' lamn/experiments/pattern.edi\n# The Stephens coefficients; () marks\
-    \ the free one\ngrep '^LaMnO3 S' lamn/experiments/pattern.edi"
+  python: |-
+    experiment.peak_profile.function = 'tof_ikeda_carpenter'
+    # The profile decides which fields the peak has, so read it again after the change.
+    profile = experiment.instrument_profile
+    experiment.peak_profile.show_supported()
+  cli: |-
+    # The profile type, and kappa in the line beta_1 had: Ikeda-Carpenter has no beta_1.
+    experiment=si/experiments/sepd.edi
+    sed -E -e 's/^_peak(_profile\.function|\.type) .*/_peak_profile.function tof_ikeda_carpenter/' \
+        -e 's/^_(instrument_profile|peak)\.decay_beta_1 .*/_instrument_profile.storage_kappa 0/' "$experiment" > "$experiment.tmp"
+    mv "$experiment.tmp" "$experiment"
+    grep '^_peak_profile\.function' "$experiment"
   callouts:
   - title: Open the Experiment page
     text: Open the **Experiment** page.
     page: project
     target: appBar.tab.experiment
     check: page:experiment
-  - title: Open Peak profile
-    text: 'Open the **Peak profile** group in the sidebar: its **Microstructure** table holds the size and strain of the phase.'
+  - title: Read the present profile
+    text: '**Profile** reads **Jorgensen-Von Dreele**: back-to-back exponentials, a sharp rise and a slower decay, on a
+      pseudo-Voigt.'
     page: experiment
-    target: group.peak_profile
-    check: open:group.peak_profile
+    target: peak_profile.function
     tab: basic
-  - title: Read the two models
-    text: '**Size model** is **Isotropic**, with **Lₛ**, the Lorentzian size FullProf calls Y, at about 0.034°. **Strain model** is
-      **Stephens**: one coefficient per term the orthorhombic class keeps, of which FullProf fits S040.'
+  - title: Choose Ikeda-Carpenter
+    text: 'Choose **Ikeda-Carpenter** in **Profile**. It describes the neutron pulse leaving the moderator: a fast rise,
+      a slow decay and a storage term that mixes the two, again on a pseudo-Voigt.'
     page: experiment
-    target: microstructure.strain_model.0
+    target: peak_profile.function
     tab: basic
-  explain: Each phase linked to an experiment has its own size and strain. Here the size model is Isotropic, its Lorentzian
-    size 0.033741° (FullProf's Y), and the strain model is Stephens with S040 free at 1656.
+    check: token:peak_profile.function=tof_ikeda_carpenter
+  explain: The experiment now uses `tof_ikeda_carpenter`. In the Python list, the asterisk marks it. The width terms σ and γ
+    are shared by both profiles and keep their values.
 - id: step-03
-  action: Choose the Isotropic strain model and free its Lorentzian term.
+  action: Read the pulse terms.
   interfaces:
   - app
   - python
   - cli
-  page: experiment
-  python: 'broadening.strain_model = ''isotropic''
+  python: 'print(profile.rise_alpha_0)
 
-    broadening.strain_lorentz.free = True'
-  cli: '# Isotropic strain, its Lorentzian term free at 0, and no Stephens coefficients
+    print(profile.rise_alpha_1)
 
-    awk -f sample.awk -v set=''strain_model=isotropic strain_lorentz=0()'' lamn/experiments/pattern.edi > pattern.edi
+    print(profile.decay_beta_0)
 
-    mv pattern.edi lamn/experiments/pattern.edi
-
-    awk ''BEGIN {RS = ""; ORS = "\n\n"} !/^loop_\n_microstructure_strain_coefficient\./'' lamn/experiments/pattern.edi > pattern.edi
-
-    mv pattern.edi lamn/experiments/pattern.edi
-
-    awk -f sample.awk -v get=''strain_model strain_lorentz'' lamn/experiments/pattern.edi'
+    print(profile.storage_kappa)'
+  cli: grep -E '^_(instrument_profile|peak)\.(rise|decay|storage)' si/experiments/sepd.edi
   callouts:
-  - title: Choose Isotropic strain
-    text: 'Choose **Isotropic** in **Strain model**: one strain for every direction. The Stephens coefficients go, and **Gₑ** and **Lₑ**, its Gaussian and Lorentzian strain, appear.'
+  - title: Read the pulse terms
+    text: 'The first row holds the pulse. The rise rate is α = 1/(α₀ + λ·α₁), with λ the neutron wavelength, the decay rate
+      β = 1/β₀, and **κ** sets the storage term. α₀ reads 0, α₁ 0.5971 and β₀ 0.04: the values the Jorgensen-Von Dreele
+      fields had, which mean something else here. κ starts at 0, which turns the storage term off.'
     page: experiment
-    target: microstructure.strain_model.0
-    check: pick:microstructure.strain_model.0=Isotropic
+    target: instrument_profile.rise_alpha_1
     tab: basic
-  - title: Open the Analysis page
-    text: Open the **Analysis** page.
-    page: experiment
-    target: appBar.tab.analysis
-    check: page:analysis
-  - title: Show the microstructure parameters
-    text: Choose **Microstructure** in the category filter above the **Parameters** table.
-    page: analysis
-    target: parameters.category
-    check: pick:parameters.category=Microstructure
-    tab: basic
-  - title: Free Lₑ
-    text: Tick **Free** for **LaMnO3 Lₑ** in the **Parameters** table.
-    page: analysis
-    target: parameters.free@experiment.microstructure.LaMnO3.strain_lorentz
-    check: tick:experiment.microstructure.LaMnO3.strain_lorentz
-    tab: basic
-  explain: The Isotropic strain model has a Gaussian and a Lorentzian term; the Lorentzian one is now free, beside the Lorentzian
-    size.
+  explain: α₀ is 0, α₁ 0.5971 and β₀ 0.04, kept from the Jorgensen–Von Dreele fields, and κ is 0. In this profile α = 1/(α₀
+    + λ·α₁) and β = 1/β₀, as in FullProf's profile 13, so the kept numbers do not describe this pulse yet.
 - id: step-04
-  action: Fit with isotropic size and strain.
+  action: Enter FullProf's pulse terms for this instrument.
   interfaces:
   - app
   - python
   - cli
-  page: analysis
   python: |-
-    result = project.analysis.fit()
-    project.display.fit.results()
-    project.display.pattern('pattern')
-    print(f'reduced χ² {result.reduced_chi_square:.2f}, Rwp {result.rwp:.2%}')
-    print(broadening.size_lorentz)
-    print(broadening.strain_lorentz)
+    profile.rise_alpha_1 = 0.879
+    profile.decay_beta_0 = 21.668
+    profile.storage_kappa = 75.32
+    print(profile.rise_alpha_1)
+    print(profile.decay_beta_0)
+    print(profile.storage_kappa)
   cli: |-
-    python -m edi fit lamn
-
-    # The saved reduced χ²
-    grep '^_fit_result.reduced_chi_square' lamn/analysis/analysis.edi
-    awk -f sample.awk -v get='size_lorentz strain_lorentz' lamn/experiments/pattern.edi
-
-    # Open lamn-isotropic.html to see the fitted pattern and residual.
-    python -m edi report lamn --offline --output lamn-isotropic.html
+    # beta_0 is written without brackets, so it is fixed.
+    experiment=si/experiments/sepd.edi
+    sed -E -e 's/^_(instrument_profile|peak)\.rise_alpha_1 .*/_instrument_profile.rise_alpha_1 0.879/' \
+        -e 's/^_(instrument_profile|peak)\.decay_beta_0 .*/_instrument_profile.decay_beta_0 21.668/' \
+        -e 's/^_instrument_profile\.storage_kappa .*/_instrument_profile.storage_kappa 75.32/' "$experiment" > "$experiment.tmp"
+    mv "$experiment.tmp" "$experiment"
+    grep -E '^_(instrument_profile|peak)\.(rise|decay|storage)' "$experiment"
   callouts:
-  - title: Fit
-    text: Press **Fit** in the status bar.
-    page: analysis
-    target: statusBar.fit.button
-    check: fit-done
-  - title: Read the fit result
-    expectChi2: 2.54
-    text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.54, above
-      the 2.48 the project started at. In the table, **Lₑ** comes out negative, about -0.019°: one strain for every
-      direction does not describe this sample.'
-    page: analysis
-    target: fit.results.list
-  - title: Close the fit results
-    text: Close the results with **OK** in the dialog.
-      Compare the measured and calculated patterns.
-    page: analysis
-    target: fit.results.ok
-    check: results-closed
-  explain: 'The fit ends at reduced χ² 2.54 and Rwp 6.33 %, higher than the Stephens model it replaced, and the Lorentzian
-    strain comes out negative, -0.0188(94)°. A width term below zero means the model is wrong, not the sample: the strain
-    is not the same along every direction.'
+  - title: Enter α₁
+    text: Enter `0.879` as **α₁**. With α₀ at 0, this gives the same rise on this bank as the Jorgensen-Von Dreele fit.
+    page: experiment
+    target: instrument_profile.rise_alpha_1
+    tab: basic
+    check: field:instrument_profile.rise_alpha_1=0.879
+  - title: Enter β₀
+    text: Enter `21.668` as **β₀**.
+    page: experiment
+    target: instrument_profile.decay_beta_0
+    tab: basic
+    check: field:instrument_profile.decay_beta_0=21.668
+  - title: Enter κ
+    text: Enter `75.32` as **κ**.
+    page: experiment
+    target: instrument_profile.storage_kappa
+    tab: basic
+    check: field:instrument_profile.storage_kappa=75.32
+  explain: 'These are the four pulse terms of FullProf''s fit of these data with its profile 13: α₀ 0, α₁ 0.879, β₀ 21.668
+    and κ 75.32. They stay fixed: freed together with the widths, they trade off against σ and γ and the fit does not
+    settle.'
 - id: step-05
-  action: Go back to Stephens strain and free S040.
+  action: Fix the decay term.
   interfaces:
   - app
   - python
-  - cli
-  page: analysis
-  python: "# An isotropic term must be 0 and fixed before another model of its kind is chosen\nbroadening.strain_lorentz\
-    \ = 0\nbroadening.strain_lorentz.free = False\nbroadening.strain_model = 'stephens'\nfor coefficient in experiment.microstructure_strain_coefficients:\n\
-    \    coefficient.value.free = coefficient.basis_label == 'S040'\n    print(coefficient.basis_label, coefficient.value)"
-  cli: '# Stephens strain, the isotropic term back at 0 and fixed, and its six coefficients with S040 free
-
-    awk -f sample.awk -v set=''strain_model=stephens strain_lorentz=0'' lamn/experiments/pattern.edi > pattern.edi
-
-    mv pattern.edi lamn/experiments/pattern.edi
-
-    cat >> lamn/experiments/pattern.edi <<''EOF''
-
-    loop_
-
-    _microstructure_strain_coefficient.structure_id
-
-    _microstructure_strain_coefficient.basis_label
-
-    _microstructure_strain_coefficient.value
-
-    LaMnO3 S400 0
-
-    LaMnO3 S040 0()
-
-    LaMnO3 S004 0
-
-    LaMnO3 S220 0
-
-    LaMnO3 S202 0
-
-    LaMnO3 S022 0
-
-    EOF
-
-    grep ''^LaMnO3 S'' lamn/experiments/pattern.edi'
   callouts:
-  - title: Fix Lₑ
-    text: Clear **Free** for **LaMnO3 Lₑ**.
-    page: analysis
-    target: parameters.free@experiment.microstructure.LaMnO3.strain_lorentz
-    check: untick:experiment.microstructure.LaMnO3.strain_lorentz
-    tab: basic
-  - title: Open the Experiment page
-    text: Open the **Experiment** page.
-    page: analysis
-    target: appBar.tab.experiment
-    check: page:experiment
-  - title: Set Lₑ to 0
-    text: Enter `0` in **Lₑ** under the **Microstructure** table. Another strain model can be chosen only once both isotropic
-      terms are 0 and fixed, so no width is dropped unseen.
-    page: experiment
-    target: microstructure.LaMnO3.strain.strain_lorentz
-    check: field:microstructure.LaMnO3.strain.strain_lorentz=0
-    tab: basic
-  - title: Choose Stephens strain
-    text: 'Choose **Stephens** in **Strain model**. Its six coefficients appear at 0: S400, S040, S004, S220, S202
-      and S022.'
-    page: experiment
-    target: microstructure.strain_model.0
-    check: pick:microstructure.strain_model.0=Stephens
-    tab: basic
   - title: Open the Analysis page
     text: Open the **Analysis** page.
     page: experiment
     target: appBar.tab.analysis
     check: page:analysis
-  - title: Show the strain coefficients
-    text: Choose **Strain coefficients** in the category filter above the **Parameters** table.
+  - title: Fix β₀
+    text: Clear **Free** for **β₀**. It was free in the Jorgensen-Von Dreele start.
     page: analysis
-    target: parameters.category
-    check: pick:parameters.category=Strain coefficients
+    target: parameters.free@experiment.instrument_profile.decay_beta_0
+    check: untick:experiment.instrument_profile.decay_beta_0
     tab: basic
-  - title: Free S040
-    text: Tick **Free** for **LaMnO3 S040**, the coefficient FullProf fits.
-    page: analysis
-    target: parameters.free@experiment.microstructure_strain_coefficient.LaMnO3.S040
-    check: tick:experiment.microstructure_strain_coefficient.LaMnO3.S040
-    tab: basic
-  explain: Stephens' model gives each direction its own strain through one coefficient per term the Laue class keeps; orthorhombic
-    mmm keeps six. They start at 0, and S040 is free.
+  python: |-
+    profile.decay_beta_0.free = False
+    print(len(project.free_parameters))
+  explain: 21 parameters are free, the same set as the Jorgensen–Von Dreele fit without its two decay terms. β₁ was
+    fixed by the switch, as Ikeda-Carpenter has no β₁. On the command line, step 4 already fixed β₀, and β₁ is gone
+    from the file.
 - id: step-06
-  action: Fit with Stephens strain.
+  action: Run the fit and compare it with the Jorgensen-Von Dreele fit.
   interfaces:
   - app
   - python
   - cli
-  page: analysis
-  python: |-
-    result = project.analysis.fit()
-    project.display.fit.results()
-    project.display.pattern('pattern')
-    print(f'reduced χ² {result.reduced_chi_square:.2f}, Rwp {result.rwp:.2%}')
-    for coefficient in experiment.microstructure_strain_coefficients:
-        print(coefficient.basis_label, coefficient.value)
+  python: 'result = project.analysis.fit()
+
+    print(f''reduced chi2 {result.reduced_chi_square:.2f}, Rwp {100 * result.rwp:.2f} %'')'
   cli: |-
-    python -m edi fit lamn
-
-    # The saved reduced χ²
-    grep '^_fit_result.reduced_chi_square' lamn/analysis/analysis.edi
-    grep '^LaMnO3 S040' lamn/experiments/pattern.edi
-
-    # Open lamn-stephens.html to see the fitted pattern and residual.
-    python -m edi report lamn --offline --output lamn-stephens.html
+    python -m edi fit si
+    grep -E '^_fit_result\.(success|reduced_chi_square) ' si/analysis/analysis.edi
   callouts:
-  - title: Fit
+  - title: Run the fit
     text: Press **Fit** in the status bar.
     page: analysis
     target: statusBar.fit.button
     check: fit-done
   - title: Read the fit result
-    expectChi2: 2.48
-    text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.48 again.
-      **S040** is about 1630 with an s.u. of about 210: the strain is along b.'
+    text: '**Overall status** reads **Success**, **Goodness-of-fit (reduced χ²)** is about 3.51 and Rwp about 6.85 %. The
+      Jorgensen-Von Dreele fit of lesson 3.8 ended at 3.61 and 6.94 %, with two more free parameters.'
     page: analysis
     target: fit.results.list
   - title: Close the fit results
-    text: Close the results with **OK** in the dialog.
-      Compare the measured and calculated patterns using Stephens strain.
+    text: 'Close the results with **OK** in the dialog. Next: lesson 4.1, **4.1. Load reflections and set the experiment**,
+      in **Home › Tutorials**.'
     page: analysis
     target: fit.results.ok
     check: results-closed
-  explain: The fit ends at reduced χ² 2.48 and Rwp 6.25 %, and S040 at 1630(210), FullProf's 1634(212) in edi's units. The
-    strain is along b.
-- id: step-07
-  action: Choose an ellipsoid crystallite shape and free its lengths.
-  interfaces:
-  - app
-  - python
-  - cli
-  page: analysis
-  python: 'broadening.size_lorentz = 0
-
-    broadening.size_lorentz.free = False
-
-    broadening.size_model = ''shape''
-
-    shape = experiment.microstructure_shape[''LaMnO3'']
-
-    shape.shape = ''ellipsoid''
-
-    # A new shape with no size to take over starts too large to broaden; start it at 50, 80 and 120 nm along a, b and c
-
-    shape.length_1 = 50
-
-    shape.length_2 = 80
-
-    shape.length_3 = 120
-
-    shape.length_1.free = True
-
-    shape.length_2.free = True
-
-    shape.length_3.free = True'
-  cli: '# An ellipsoid of three free lengths in nm along a, b and c, the isotropic size back at 0 and fixed
-
-    awk -f sample.awk -v set=''size_model=shape shape=ellipsoid size_lorentz=0 length_1=50() length_2=80() length_3=120()''
-    lamn/experiments/pattern.edi > pattern.edi
-
-    mv pattern.edi lamn/experiments/pattern.edi
-
-    awk -f sample.awk -v get=''size_model shape length_1 length_2 length_3'' lamn/experiments/pattern.edi'
-  callouts:
-  - title: Show the microstructure parameters
-    text: Choose **Microstructure** in the category filter above the **Parameters** table.
-    page: analysis
-    target: parameters.category
-    check: pick:parameters.category=Microstructure
-    tab: basic
-  - title: Fix Lₛ
-    text: Clear **Free** for **LaMnO3 Lₛ**.
-    page: analysis
-    target: parameters.free@experiment.microstructure.LaMnO3.size_lorentz
-    check: untick:experiment.microstructure.LaMnO3.size_lorentz
-    tab: basic
-  - title: Open the Experiment page
-    text: Open the **Experiment** page.
-    page: analysis
-    target: appBar.tab.experiment
-    check: page:experiment
-  - title: Set Lₛ to 0
-    text: Enter `0` in **Lₛ** under the **Microstructure** table.
-    page: experiment
-    target: microstructure.LaMnO3.size.size_lorentz
-    check: field:microstructure.LaMnO3.size.size_lorentz=0
-    tab: basic
-  - title: Choose a crystallite shape
-    text: 'Choose **Crystallite shape** in **Size model**. The **Form** column shows **Ellipsoid**, with its three lengths
-      along a, b and c at **∞**: with no size to take over, the shape starts too large to broaden, so the pattern stays
-      as it was.'
-    page: experiment
-    target: microstructure.size_model.0
-    check: pick:microstructure.size_model.0=Crystallite shape
-    tab: basic
-  - title: Set L₁ to 50
-    text: Enter `50` in **L₁**, the length along a in nm.
-    page: experiment
-    target: microstructure.LaMnO3.size.length_1
-    check: field:microstructure.LaMnO3.size.length_1=50
-    tab: basic
-  - title: Set L₂ to 80
-    text: Enter `80` in **L₂**, the length along b.
-    page: experiment
-    target: microstructure.LaMnO3.size.length_2
-    check: field:microstructure.LaMnO3.size.length_2=80
-    tab: basic
-  - title: Set L₃ to 120
-    text: Enter `120` in **L₃**, the length along c. Each length now has its own effect.
-    page: experiment
-    target: microstructure.LaMnO3.size.length_3
-    check: field:microstructure.LaMnO3.size.length_3=120
-    tab: basic
-  - title: Open the Analysis page
-    text: Open the **Analysis** page.
-    page: experiment
-    target: appBar.tab.analysis
-    check: page:analysis
-  - title: Show the crystallite shapes
-    text: Choose **Crystallite shapes** in the category filter above the **Parameters** table.
-    page: analysis
-    target: parameters.category
-    check: pick:parameters.category=Crystallite shapes
-    tab: basic
-  - title: Free L₁
-    text: Tick **Free** for **LaMnO3 L₁**, the length along a.
-    page: analysis
-    target: parameters.free@experiment.microstructure_shape.LaMnO3.length_1
-    check: tick:experiment.microstructure_shape.LaMnO3.length_1
-    tab: basic
-  - title: Free L₂
-    text: Tick **Free** for **LaMnO3 L₂**, the length along b.
-    page: analysis
-    target: parameters.free@experiment.microstructure_shape.LaMnO3.length_2
-    check: tick:experiment.microstructure_shape.LaMnO3.length_2
-    tab: basic
-  - title: Free L₃
-    text: Tick **Free** for **LaMnO3 L₃**, the length along c.
-    page: analysis
-    target: parameters.free@experiment.microstructure_shape.LaMnO3.length_3
-    check: tick:experiment.microstructure_shape.LaMnO3.length_3
-    tab: basic
-  explain: 'The size now comes from the shape of the crystallites: an ellipsoid whose three lengths are fitted. Each reflection
-    sees the ellipsoid along its own direction.'
-- id: step-08
-  action: Fit the crystallite shape.
-  interfaces:
-  - app
-  - python
-  - cli
-  page: analysis
-  python: |-
-    result = project.analysis.fit()
-    project.display.fit.results()
-    project.display.pattern('pattern')
-    print(f'reduced χ² {result.reduced_chi_square:.2f}, Rwp {result.rwp:.2%}')
-    print(shape.length_1)
-    print(shape.length_2)
-    print(shape.length_3)
-    for coefficient in experiment.microstructure_strain_coefficients:
-        print(coefficient.basis_label, coefficient.value)
-  cli: |-
-    python -m edi fit lamn
-
-    # The saved reduced χ²
-    grep '^_fit_result.reduced_chi_square' lamn/analysis/analysis.edi
-    awk -f sample.awk -v get='length_1 length_2 length_3' lamn/experiments/pattern.edi
-    grep '^LaMnO3 S040' lamn/experiments/pattern.edi
-
-    # Open lamn-shape.html to see the fitted pattern and residual.
-    python -m edi report lamn --offline --output lamn-shape.html
-  callouts:
-  - title: Fit
-    text: Press **Fit** in the status bar.
-    page: analysis
-    target: statusBar.fit.button
-    check: fit-done
-  - title: Read the fit result
-    expectChi2: 2.34
-    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.34, the lowest
-      yet. **L₁**, **L₂** and **L₃** are about 155, 80 and 122 nm, and **S040** has fallen to about 0 with an s.u. near 300.
-    page: analysis
-    target: fit.results.list
-  - title: Close the fit results
-    text: Close the results with **OK** in the dialog.
-      Inspect the fitted pattern before reading the sizes per reflection.
-    page: analysis
-    target: fit.results.ok
-    check: results-closed
-  explain: 'The fit ends at reduced χ² 2.34 and Rwp 6.07 %. The crystallite is about 155(14), 80(3) and 122(7) nm along a,
-    b and c, shortest along b, and S040 falls to about 0 with an s.u. near 300. A crystallite short along b widens the 0k0
-    peaks as the strain along b did, and these data cannot tell the two apart: fix one of them, or keep the model with the
-    lower reduced χ², and say which when you report the sizes.'
-- id: step-09
-  action: Read the sizes each reflection sees.
-  interfaces:
-  - app
-  - python
-  - cli
-  page: experiment
-  python: "sizes = experiment.apparent_sizes('LaMnO3')\n# Each reflection: hkl, d in Å, LVol and LArea in nm, the apparent\
-    \ strain in 10⁻⁶\nfor i in range(8):\n    print(sizes['index_h'][i], sizes['index_k'][i], sizes['index_l'][i],\n     \
-    \     round(sizes['d_spacing'][i], 3), round(sizes['size_lvol'][i], 1),\n          round(sizes['size_larea'][i], 1), round(sizes['strain'][i]))\n\
-    for name, (value, uncertainty) in experiment.crystallite('LaMnO3').items():\n    print(name, value, uncertainty)"
-  cli: '# The report lists every reflection with its LVol, LArea (nm) and apparent strain (10⁻⁶)
-
-    python -m edi report lamn
-
-    ls lamn/reports'
-  callouts:
-  - title: Open the Experiment page
-    text: Open the **Experiment** page.
-    page: analysis
-    target: appBar.tab.experiment
-    check: page:experiment
-  - title: Open the Settings tab
-    text: Open the **Settings** tab of the sidebar.
-    page: experiment
-    target: sideBar.tab.settings
-    check: open:sideBar.tab.settings
-  - title: Open Reflection columns
-    text: Open **Reflection columns** on the Settings tab.
-    page: experiment
-    target: group.reflectionColumns
-    check: open:group.reflectionColumns
-    tab: settings
-  - title: Show the sizes
-    text: Make sure **Sizes and strain** is ticked in **Reflection columns**.
-    page: experiment
-    target: experiment.show.reflectionSizes
-    check: checked:experiment.show.reflectionSizes=true
-    tab: settings
-  - title: Open the Info tab
-    text: Open the **Info** tab of the sidebar.
-    page: experiment
-    target: sideBar.tab.info
-    check: open:sideBar.tab.info
-  - title: Open Reflections
-    text: Open **Reflections** on the Info tab.
-    page: experiment
-    target: group.refln
-    check: open:group.refln
-    tab: info
-  - title: Read the sizes per reflection
-    text: 'The **Reflections** table now gives each reflection **LVol** and **LArea**, the volume- and area-weighted sizes
-      it sees in nm, and its apparent strain. 2 0 0, along a, sees about 116 nm LVol; 0 2 0, along b, about 60 nm; 0 0 2,
-      along c, about 91 nm. Next: lesson 4.1, **4.1. Load reflections and set the experiment**, in **Home › Tutorials**.'
-    page: experiment
-    target: reflections.list
-    tab: info
-  explain: 'Each reflection sees the crystallite along its own direction. For an ellipsoid LVol is three quarters of the length:
-    2 0 0 sees 116 nm, 0 2 0 60 nm and 0 0 2 91 nm, and a mixed reflection lies between. The crystallite is about 787 000
-    nm³, a sphere of the same volume 115 nm across.'
+  explain: The fit ends with a reduced χ² of 3.51 and Rwp 6.85 %, against 3.61 and 6.94 % for the Jorgensen–Von Dreele fit
+    with 23 free parameters. FullProf finds the same order on these data.
 results:
-- 'Isotropic size and strain: **Success**, reduced χ² 2.54, Rwp 6.33 %, Lorentzian strain -0.0188(94)°.'
-- 'Stephens strain: **Success**, reduced χ² 2.48, Rwp 6.25 %, S040 1630(210).'
-- 'Ellipsoid shape: **Success**, reduced χ² 2.34, Rwp 6.07 %, lengths 155(14), 79.7(33) and 121.9(74) nm along a, b and c;
-  S040 about 0 with an s.u. near 300.'
+- The Ikeda–Carpenter fit ends at reduced χ² 3.51 and Rwp 6.85 % with 21 free parameters. The Jorgensen–Von Dreele fit of
+  lesson 3.8 ends at 3.61 and 6.94 % with 23.
 - A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters, points and rows match exactly.
 data:
-- Catalogue project `pd-neut-cwl_lamn-3t2` → `projects/pd-neut-cwl_lamn-3t2.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue project `pd-neut-tof_si-sepd` → `projects/pd-neut-tof_si-sepd.zip`, 33 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 next: '4.1'

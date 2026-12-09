@@ -470,8 +470,8 @@
     },
     {
       "id": "lesson-3.14",
-      "title": "3.14. Crystallite size and strain",
-      "description": "Fit isotropic and anisotropic size and strain, and read the sizes each reflection sees",
+      "title": "3.14. Ikeda-Carpenter profile",
+      "description": "Switch a time-of-flight fit to the Ikeda-Carpenter pulse profile and compare it",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -480,6 +480,27 @@
       ],
       "stop": "restore-user-project",
       "tour": "lessons/3.14.json",
+      "tags": [
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "fittingMode:single",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:time-of-flight"
+      ]
+    },
+    {
+      "id": "lesson-3.16",
+      "title": "3.16. Crystallite size and strain",
+      "description": "Fit isotropic and anisotropic size and strain, and read the sizes each reflection sees",
+      "project": "temporary",
+      "start": "aside",
+      "completion": [
+        "keep",
+        "discard"
+      ],
+      "stop": "restore-user-project",
+      "tour": "lessons/3.16.json",
       "tags": [
         "tutorial:Lesson",
         "purpose:refinement",

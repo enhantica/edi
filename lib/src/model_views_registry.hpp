@@ -57,6 +57,12 @@ struct TofPseudoVoigt final : PeakNode {
     const char* profile() const override { return "tof_pseudo_voigt"; }
 };
 
+// Every TOF slot; the rate slots hold FullProf's Npr 13 alph0, alph1, beta0 and kappa.
+struct TofIkedaCarpenter final : PeakNode {
+    using PeakNode::PeakNode;
+    const char* profile() const override { return "tof_ikeda_carpenter"; }
+};
+
 inline const bool tof_jorgensen_registered = PeakFactory::register_type(
     "tof_jorgensen",
     {[](edi::ExperimentBase* experiment) -> std::unique_ptr<PeakNode> {
@@ -109,6 +115,12 @@ inline const bool tof_pseudo_voigt_registered = PeakFactory::register_type(
     "tof_pseudo_voigt",
     {[](edi::ExperimentBase* experiment) -> std::unique_ptr<PeakNode> {
         return std::make_unique<TofPseudoVoigt>(experiment);
+    }});
+
+inline const bool tof_ikeda_carpenter_registered = PeakFactory::register_type(
+    "tof_ikeda_carpenter",
+    {[](edi::ExperimentBase* experiment) -> std::unique_ptr<PeakNode> {
+        return std::make_unique<TofIkedaCarpenter>(experiment);
     }});
 
 // ---- Instrument concretes --------------------------------------------------------------------

@@ -50,12 +50,12 @@ QStringList to_qt(const std::vector<std::string>& tokens) {
     return out;
 }
 
-// A peak field's family, its sidebar row (edi ADR-0017 §5): 0 the back-to-back exponentials (α₀ α₁ β₀ β₁), 1 the
+// A peak field's family, its sidebar row (edi ADR-0017 §5): 0 the pulse shape (α₀ α₁ β₀ and β₁ or κ), 1 the
 // widths, Gaussian then Lorentzian (CW U V W X Y Z, TOF σ₀² σ₁² σ₂² γ₀ γ₁ γ₂, each on one row), 3 the pseudo-Voigt
 // mixing and any other; 2 is left empty.
 int peak_family(const std::string& name) {
     const auto starts = [&name](const char* prefix) { return name.rfind(prefix, 0) == 0; };
-    if (starts("rise_") || starts("decay_")) {
+    if (starts("rise_") || starts("decay_") || starts("storage_")) {
         return 0;
     }
     if (starts("broad_gauss_") || starts("broad_lorentz_")) {

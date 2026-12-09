@@ -257,6 +257,7 @@ from edi._edi import (  # noqa: E402 - the __path__ resolution above must run fi
     StructureGeometry,
     Structures,
     SyntaxValidationError,
+    TofIkedaCarpenter,
     TofJorgensen,
     TofJorgensenVonDreele,
     TofPdInstrument,
@@ -450,6 +451,7 @@ __all__ = [
     'StructureGeometry',
     'Structures',
     'SyntaxValidationError',
+    'TofIkedaCarpenter',
     'TofJorgensen',
     'TofJorgensenVonDreele',
     'TofPdInstrument',
@@ -1269,6 +1271,8 @@ _EXPERIMENT_TYPE_KEYS = frozenset({
     'scattering_type',
 })
 _PEAK_PROFILE_KEYS = frozenset({'function', 'cutoff_widths'})
+
+_IKEDA_CARPENTER_PEAK_KEYS = (_TOF_PEAK_PARAM_KEYS - {'decay_beta_1'}) | {'storage_kappa'}
 _TOF_INSTRUMENT_KEYS = frozenset({
     'calib_d_to_tof_offset',
     'calib_d_to_tof_linear',
@@ -1284,7 +1288,12 @@ _LINKED_STRUCTURE_KEYS = frozenset({'structure_id', 'scale'})
 # four-case matrix. The CW peak/instrument key sets replace (never extend) the TOF ones when the
 # peak type selects CW — a TOF key on a CW spec is rejected exactly as any other unknown key, and
 # vice versa — and each CW profile adds only its own keys.
-_TOF_PEAK_TYPES = frozenset({'tof_jorgensen', 'tof_jorgensen_von_dreele', 'tof_pseudo_voigt'})
+_TOF_PEAK_TYPES = frozenset({
+    'tof_jorgensen',
+    'tof_jorgensen_von_dreele',
+    'tof_pseudo_voigt',
+    'tof_ikeda_carpenter',
+})
 _CW_PEAK_TYPES = frozenset({
     'cwl_gaussian',
     'cwl_lorentzian',
@@ -1363,6 +1372,7 @@ _PEAK_PROFILE_BY_TOKEN = {
     'cwl_tch_pseudo_voigt': PeakProfileTypeEnum.CWL_TCH_PSEUDO_VOIGT,
     'cwl_tch_pseudo_voigt_fcj': PeakProfileTypeEnum.CWL_TCH_PSEUDO_VOIGT_FCJ,
     'tof_pseudo_voigt': PeakProfileTypeEnum.TOF_PSEUDO_VOIGT,
+    'tof_ikeda_carpenter': PeakProfileTypeEnum.TOF_IKEDA_CARPENTER,
 }
 _BEAM_MODE_BY_TOKEN = {
     _BEAM_MODE_TOF: BeamModeEnum.TIME_OF_FLIGHT,
@@ -1844,7 +1854,11 @@ class ExperimentFactory:
             for name, default in own.items():
                 setattr(experiment.instrument_profile, name, Parameter(default))
         else:
-            profile_keys = _TOF_PEAK_PARAM_KEYS
+            profile_keys = (
+                _IKEDA_CARPENTER_PEAK_KEYS
+                if peak_type == 'tof_ikeda_carpenter'
+                else _TOF_PEAK_PARAM_KEYS
+            )
             instrument_keys = _TOF_INSTRUMENT_KEYS
         _reject_unknown(
             profile_spec, profile_keys, 'ExperimentFactory.from_dict instrument_profile'

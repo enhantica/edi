@@ -16,7 +16,11 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.fixtures.example_catalogue.current_selection import D20_LINKED_SCAN, LAMN_3T2
+from tests.fixtures.example_catalogue.current_selection import (
+    D20_LINKED_SCAN,
+    LAMN_3T2,
+    SEPD_IKEDA_CARPENTER,
+)
 from tests.fixtures.example_catalogue.tutorial_assets import assets
 from tests.fixtures.example_catalogue.tutorial_identity import assert_case_downloads
 from tests.fixtures.example_catalogue.tutorial_identity_cases import (
@@ -42,6 +46,7 @@ EXPECTED = {
     'pd-neut-cwl_y2o3-spodi': 'tutorial-runner',
     'pd-neut-cwl_yalo3-al2o3-spodi': 'tutorial-runner',
     'pd-neut-tof_si-sepd': 'tutorial-runner',
+    SEPD_IKEDA_CARPENTER: 'tutorial-runner',
     'pd-neut-tof_cecoal-polaris': 'tutorial-runner',
     'pd-neut-tof_ceo2-pearl': 'tutorial-runner',
     'pd-neut-tof_lbco-si-mcstas': 'tutorial-runner',

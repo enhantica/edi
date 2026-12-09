@@ -1,13 +1,13 @@
 ---
 title: Examples
 description: >-
-  The example catalogue: 24 complete projects, each fitted or calculated from the command line, opened in the app
+  The example catalogue: 26 complete projects, each fitted or calculated from the command line, opened in the app
   and worked through in a tutorial.
 ---
 
 # Examples
 
-Twenty-four complete projects, from a calculation without data to sequential fits of whole scans. Each is one project
+Twenty-six complete projects, from a calculation without data to sequential fits of whole scans. Each is one project
 you can use three ways: fit it from the command line, open it in the app from the Examples on the Home page, or work
 through its tutorial, which loads the same files.
 
@@ -44,6 +44,7 @@ differently and why.
 | example | app title | tutorial |
 | --- | --- | --- |
 | [Rietveld fit: Si, SEPD](pd-neut-tof_si-sepd/index.md) | Silicon [Fd-3m] · SEPD @ Argonne | [pd-neut-tof_si-sepd](../tutorials/pd-neut-tof_si-sepd.ipynb) |
+| [Rietveld fit: Si, SEPD, Ikeda-Carpenter](pd-neut-tof_si-sepd_ikeda-carpenter/index.md) | Silicon [Fd-3m] · SEPD @ Argonne | [pd-neut-tof_si-sepd_ikeda-carpenter](../tutorials/pd-neut-tof_si-sepd_ikeda-carpenter.ipynb) |
 | [Rietveld fit: CeCoAl₃, POLARIS](pd-neut-tof_cecoal-polaris/index.md) | CeCoAl₃ [Pmma] · POLARIS @ ISIS | [pd-neut-tof_cecoal-polaris](../tutorials/pd-neut-tof_cecoal-polaris.ipynb) |
 | [Calibration fit: CeO₂, PEARL](pd-neut-tof_ceo2-pearl/index.md) | CeO₂ [Fm-3m] · PEARL @ ISIS | [pd-neut-tof_ceo2-pearl](../tutorials/pd-neut-tof_ceo2-pearl.ipynb) |
 | [Two-phase fit: La₀.₅Ba₀.₅CoO₃ and Si, McStas](pd-neut-tof_lbco-si-mcstas/index.md) | La₀.₅Ba₀.₅CoO₃ [Pm-3m] / Silicon [Fd-3m] · McStas simulation | [pd-neut-tof_lbco-si-mcstas](../tutorials/pd-neut-tof_lbco-si-mcstas.ipynb) |

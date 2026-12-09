@@ -54,6 +54,11 @@
    ["powder", "constant wavelength", "xray"],
    ["single crystal", "constant wavelength", "neutron"]
   ],
+  "peak_profile.function=tof_ikeda_carpenter": [
+   ["powder", "time-of-flight", "neutron"],
+   ["powder", "time-of-flight", "xray"],
+   ["single crystal", "time-of-flight", "neutron"]
+  ],
   "peak_profile.function=tof_jorgensen": [
    ["powder", "time-of-flight", "neutron"],
    ["powder", "time-of-flight", "xray"],

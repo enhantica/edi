@@ -225,6 +225,7 @@ nav:
           - user/cli/pd-neut-cwl_y2o3-spodi/index.md
           - "YAlO₃ and Al₂O₃, SPODI": user/cli/pd-neut-cwl_yalo3-al2o3-spodi/index.md
           - user/cli/pd-neut-tof_si-sepd/index.md
+          - "Si, SEPD, Ikeda-Carpenter": user/cli/pd-neut-tof_si-sepd_ikeda-carpenter/index.md
           - user/cli/pd-neut-tof_cecoal-polaris/index.md
           - user/cli/pd-neut-tof_ceo2-pearl/index.md
           - "LBCO and Si, McStas": user/cli/pd-neut-tof_lbco-si-mcstas/index.md
@@ -276,6 +277,7 @@ nav:
           - "Rietveld fit: Y₂O₃, SPODI": user/tutorials/pd-neut-cwl_y2o3-spodi.ipynb
           - "YAlO₃ and Al₂O₃, SPODI": user/tutorials/pd-neut-cwl_yalo3-al2o3-spodi.ipynb
           - "Rietveld fit: Si, SEPD": user/tutorials/pd-neut-tof_si-sepd.ipynb
+          - "Si, SEPD, Ikeda-Carpenter": user/tutorials/pd-neut-tof_si-sepd_ikeda-carpenter.ipynb
           - "Rietveld fit: CeCoAl₃, POLARIS": user/tutorials/pd-neut-tof_cecoal-polaris.ipynb
           - "Calibration fit: CeO₂, PEARL": user/tutorials/pd-neut-tof_ceo2-pearl.ipynb
           - "LBCO and Si, McStas": user/tutorials/pd-neut-tof_lbco-si-mcstas.ipynb

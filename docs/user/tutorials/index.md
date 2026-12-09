@@ -34,6 +34,7 @@ lists each one with what it waits for.
 | tutorial | what it shows |
 | --- | --- |
 | [Rietveld fit: Si, SEPD](pd-neut-tof_si-sepd.ipynb) | Silicon [Fd-3m] · SEPD @ Argonne |
+| [Rietveld fit: Si, SEPD, Ikeda-Carpenter](pd-neut-tof_si-sepd_ikeda-carpenter.ipynb) | Silicon [Fd-3m] · SEPD @ Argonne |
 | [Rietveld fit: CeCoAl₃, POLARIS](pd-neut-tof_cecoal-polaris.ipynb) | CeCoAl₃ [Pmma] · POLARIS @ ISIS |
 | [Calibration fit: CeO₂, PEARL](pd-neut-tof_ceo2-pearl.ipynb) | CeO₂ [Fm-3m] · PEARL @ ISIS |
 | [Two-phase fit: La₀.₅Ba₀.₅CoO₃ and Si, McStas](pd-neut-tof_lbco-si-mcstas.ipynb) | La₀.₅Ba₀.₅CoO₃ [Pm-3m] / Silicon [Fd-3m] · McStas simulation |

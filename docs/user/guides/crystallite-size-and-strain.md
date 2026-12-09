@@ -87,6 +87,7 @@ range; the warning does not check that a reflection there is strong or resolved,
 
 The CLI project `docs/user/cli/pd-neut-cwl_lamn-3t2` (LaMnO₃ on 3T2) fits one Stephens coefficient and matches FullProf's refinement of the same model. `docs/user/cli/pd-neut-tof_lamn-pol-str` (LaMnO₃ on
 POLARIS) fits three Stephens coefficients on time-of-flight data, also against FullProf's refinement.
+Follow [lesson 3.16, Crystallite size and strain](../lessons/index.md) to work through the 3T2 case.
 
 ## Importing and exporting
 

@@ -4217,7 +4217,8 @@ NB_MODULE(_edi, m) {
         .value("CWL_PSEUDO_VOIGT_BERAR_BALDINOZZI", edi::PeakProfileTypeEnum::CWL_PSEUDO_VOIGT_BERAR_BALDINOZZI)
         .value("CWL_TCH_PSEUDO_VOIGT", edi::PeakProfileTypeEnum::CWL_TCH_PSEUDO_VOIGT)
         .value("CWL_TCH_PSEUDO_VOIGT_FCJ", edi::PeakProfileTypeEnum::CWL_TCH_PSEUDO_VOIGT_FCJ)
-        .value("TOF_PSEUDO_VOIGT", edi::PeakProfileTypeEnum::TOF_PSEUDO_VOIGT);
+        .value("TOF_PSEUDO_VOIGT", edi::PeakProfileTypeEnum::TOF_PSEUDO_VOIGT)
+        .value("TOF_IKEDA_CARPENTER", edi::PeakProfileTypeEnum::TOF_IKEDA_CARPENTER);
 
     // The experiment-type category: presence-tracked axes read as their EFFECTIVE value (the
     // declared edi defaults) and engage on assignment; the writer round-trips presence.
@@ -4303,7 +4304,8 @@ NB_MODULE(_edi, m) {
                       edi::PeakProfileTypeEnum::CWL_PSEUDO_VOIGT_BERAR_BALDINOZZI,
                       edi::PeakProfileTypeEnum::CWL_TCH_PSEUDO_VOIGT,
                       edi::PeakProfileTypeEnum::CWL_TCH_PSEUDO_VOIGT_FCJ,
-                      edi::PeakProfileTypeEnum::TOF_PSEUDO_VOIGT}) {
+                      edi::PeakProfileTypeEnum::TOF_PSEUDO_VOIGT,
+                      edi::PeakProfileTypeEnum::TOF_IKEDA_CARPENTER}) {
                     if (stored == edi::token(profile)) {
                         return nb::cast(profile);
                     }
@@ -4475,6 +4477,50 @@ NB_MODULE(_edi, m) {
                              &edi::PeakBase::broad_lorentz_gamma_1);
     def_view_parameter_field(tof_pseudo_voigt, "broad_lorentz_gamma_2",
                              &edi::PeakBase::broad_lorentz_gamma_2);
+
+    // Ikeda-Carpenter: FullProf's alph0, alph1, beta0 and kappa, then the JvD widths.
+    nb::class_<edi::views::TofIkedaCarpenter, edi::views::PeakNode> tof_ikeda_carpenter(
+        m, "TofIkedaCarpenter");
+    tof_ikeda_carpenter.def(nb::init<edi::ExperimentBase*>(), "experiment"_a,
+                            nb::keep_alive<1, 2>());
+    def_view_parameter_field(tof_ikeda_carpenter, "rise_alpha_0", &edi::PeakBase::rise_alpha_0);
+    def_view_parameter_field(tof_ikeda_carpenter, "rise_alpha_1", &edi::PeakBase::rise_alpha_1);
+    def_view_parameter_field(tof_ikeda_carpenter, "decay_beta_0", &edi::PeakBase::decay_beta_0);
+    // kappa is the fourth slot while the profile is Ikeda-Carpenter and absent otherwise, so it can be neither
+    // cleared on that profile nor set through a view kept from before a switch away.
+    tof_ikeda_carpenter.def_prop_rw(
+        "storage_kappa",
+        [](edi::views::TofIkedaCarpenter& self) -> edi::Parameter* {
+            edi::OptionalParameter& field = self.storage().storage_kappa;
+            if (!field) {
+                return nullptr;
+            }
+            field->category.point_at(self.storage().row);
+            held_by_experiment(self, *field);
+            return &*field;
+        },
+        [](edi::views::TofIkedaCarpenter& self, std::optional<ParameterOrNumber> incoming) {
+            refuse_detached(self.storage().row.detached(), "storage_kappa");
+            if (edi::effective_peak_type_view(*self.experiment) != "tof_ikeda_carpenter") {
+                throw nb::attribute_error(
+                    "storage_kappa: the peak type is no longer tof_ikeda_carpenter; read experiment.instrument_profile again");
+            }
+            if (!incoming) {
+                throw nb::value_error("storage_kappa: an Ikeda-Carpenter profile always has kappa; set a value");
+            }
+            assign_optional_parameter_slot(self.storage().storage_kappa, std::move(incoming),
+                                           edi::spec::peak_storage_kappa, "storage_kappa");
+        },
+        nb::rv_policy::reference_internal);
+    for (const auto& [name, member] :
+         {std::pair{"broad_gauss_sigma_0", &edi::PeakBase::broad_gauss_sigma_0},
+          std::pair{"broad_gauss_sigma_1", &edi::PeakBase::broad_gauss_sigma_1},
+          std::pair{"broad_gauss_sigma_2", &edi::PeakBase::broad_gauss_sigma_2},
+          std::pair{"broad_lorentz_gamma_0", &edi::PeakBase::broad_lorentz_gamma_0},
+          std::pair{"broad_lorentz_gamma_1", &edi::PeakBase::broad_lorentz_gamma_1},
+          std::pair{"broad_lorentz_gamma_2", &edi::PeakBase::broad_lorentz_gamma_2}}) {
+        def_view_parameter_field(tof_ikeda_carpenter, name, member);
+    }
 
     // The instrument category: the d<->TOF calibration + bank take-off angle, CW pair
     // presence-tracked.
@@ -5451,6 +5497,7 @@ NB_MODULE(_edi, m) {
     (*g_peak_registry)["cwl_tch_pseudo_voigt"] = m.attr("CwlTchPseudoVoigt");
     (*g_peak_registry)["cwl_tch_pseudo_voigt_fcj"] = m.attr("CwlTchPseudoVoigtFcj");
     (*g_peak_registry)["tof_pseudo_voigt"] = m.attr("TofPseudoVoigt");
+    (*g_peak_registry)["tof_ikeda_carpenter"] = m.attr("TofIkedaCarpenter");
     g_instrument_registry = new nb::object(nb::dict());
     (*g_instrument_registry)["tof-pd"] = m.attr("TofPdInstrument");
     (*g_instrument_registry)["cwl-pd-neutron"] = m.attr("CwlPdNeutronInstrument");

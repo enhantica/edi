@@ -92,6 +92,7 @@ inline constexpr const char* kDecayBeta0[] = {"_instrument_profile.decay_beta_0"
 inline constexpr const char* kDecayBeta0Cif[] = {"_easydiffraction_peak.decay_beta_0"};
 inline constexpr const char* kDecayBeta1[] = {"_instrument_profile.decay_beta_1"};
 inline constexpr const char* kDecayBeta1Cif[] = {"_easydiffraction_peak.decay_beta_1"};
+inline constexpr const char* kStorageKappa[] = {"_instrument_profile.storage_kappa"};  // no upstream spelling
 inline constexpr const char* kGaussSigma0[] = {"_instrument_profile.broad_gauss_sigma_0"};
 inline constexpr const char* kGaussSigma0Cif[] = {"_easydiffraction_peak.broad_gauss_sigma_0"};
 inline constexpr const char* kGaussSigma1[] = {"_instrument_profile.broad_gauss_sigma_1"};
@@ -273,6 +274,7 @@ inline const ParameterSpec peak_broad_gauss_sigma_2{"instrument_profile", "broad
 inline const ParameterSpec peak_broad_lorentz_gamma_0{"instrument_profile", "broad_lorentz_gamma_0", "microseconds", detail::kUnbounded, detail::kLorentzGamma0, detail::kLorentzGamma0Cif};
 inline const ParameterSpec peak_broad_lorentz_gamma_1{"instrument_profile", "broad_lorentz_gamma_1", "microseconds_per_angstrom", detail::kUnbounded, detail::kLorentzGamma1, detail::kLorentzGamma1Cif};
 inline const ParameterSpec peak_broad_lorentz_gamma_2{"instrument_profile", "broad_lorentz_gamma_2", "microseconds_squared_per_angstrom_squared", detail::kUnbounded, detail::kLorentzGamma2, detail::kLorentzGamma2Cif};
+inline const ParameterSpec peak_storage_kappa{"instrument_profile", "storage_kappa", "millielectronvolts", detail::kUnbounded, detail::kStorageKappa, {}};
 
 inline const ParameterSpec peak_broad_gauss_u{"instrument_profile", "broad_gauss_u", "degrees_squared", detail::kUnbounded, detail::kGaussU, detail::kGaussUCif};
 inline const ParameterSpec peak_broad_gauss_v{"instrument_profile", "broad_gauss_v", "degrees_squared", detail::kUnbounded, detail::kGaussV, detail::kGaussVCif};

@@ -5,32 +5,24 @@
       "steps": [
         {
           "title": "Start on the Project page",
-          "text": "Before this: lessons 3.3 and 3.6. This lesson opens the LaMnO₃ example, so it needs nothing saved from them. Click **Start** to begin on the Project page.",
+          "text": "Before this: lesson 3.8. This lesson opens the silicon SEPD example again, so it needs nothing saved from it. Click **Start** to begin on the Project page.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
         },
         {
-          "title": "Open Examples",
-          "text": "Open **Examples** in the Project sidebar.",
-          "page": "project",
-          "target": "group.examples",
-          "check": "open:group.examples",
-          "tab": "basic"
-        },
-        {
           "title": "Search the examples",
-          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lamn-3t2**.",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-tof_si-sepd**.",
           "page": "project",
           "target": "examples.search",
-          "check": "examples-search:pd-neut-cwl_lamn-3t2"
+          "check": "examples-search:pd-neut-tof_si-sepd"
         },
         {
-          "title": "Open the LaMnO₃ example",
-          "text": "Click **LaMnO₃ [Pbnm] · 3T2 @ LLB** to open it: LaMnO₃ measured on 3T2 at LLB, FullProf's `lamn_str` example, started at FullProf's refined values.",
+          "title": "Open the silicon example",
+          "text": "The search shows two **Silicon [Fd-3m] · SEPD @ Argonne** examples. Click the one whose detail reads **Silicon standard · Jorgensen–Von Dreele profile**: the example of lesson 3.8.",
           "page": "project",
-          "target": "examples.open.pd-neut-cwl_lamn-3t2",
-          "check": "example:pd-neut-cwl_lamn-3t2"
+          "target": "examples.open.pd-neut-tof_si-sepd",
+          "check": "example:pd-neut-tof_si-sepd"
         },
         {
           "title": "Open the Experiment page",
@@ -40,27 +32,50 @@
           "check": "page:experiment"
         },
         {
-          "title": "Open Peak profile",
-          "text": "Open the **Peak profile** group in the sidebar: its **Microstructure** table holds the size and strain of the phase.",
+          "title": "Read the present profile",
+          "text": "**Profile** reads **Jorgensen-Von Dreele**: back-to-back exponentials, a sharp rise and a slower decay, on a pseudo-Voigt.",
           "page": "experiment",
-          "target": "group.peak_profile",
-          "check": "open:group.peak_profile",
+          "target": "peak_profile.function",
           "tab": "basic"
         },
         {
-          "title": "Read the two models",
-          "text": "**Size model** is **Isotropic**, with **Lₛ**, the Lorentzian size FullProf calls Y, at about 0.034°. **Strain model** is **Stephens**: one coefficient per term the orthorhombic class keeps, of which FullProf fits S040.",
+          "title": "Choose Ikeda-Carpenter",
+          "text": "Choose **Ikeda-Carpenter** in **Profile**. It describes the neutron pulse leaving the moderator: a fast rise, a slow decay and a storage term that mixes the two, again on a pseudo-Voigt.",
           "page": "experiment",
-          "target": "microstructure.strain_model.0",
+          "target": "peak_profile.function",
+          "tab": "basic",
+          "check": "token:peak_profile.function=tof_ikeda_carpenter"
+        },
+        {
+          "title": "Read the pulse terms",
+          "text": "The first row holds the pulse. The rise rate is α = 1/(α₀ + λ·α₁), with λ the neutron wavelength, the decay rate β = 1/β₀, and **κ** sets the storage term. α₀ reads 0, α₁ 0.5971 and β₀ 0.04: the values the Jorgensen-Von Dreele fields had, which mean something else here. κ starts at 0, which turns the storage term off.",
+          "page": "experiment",
+          "target": "instrument_profile.rise_alpha_1",
           "tab": "basic"
         },
         {
-          "title": "Choose Isotropic strain",
-          "text": "Choose **Isotropic** in **Strain model**: one strain for every direction. The Stephens coefficients go, and **Gₑ** and **Lₑ**, its Gaussian and Lorentzian strain, appear.",
+          "title": "Enter α₁",
+          "text": "Enter `0.879` as **α₁**. With α₀ at 0, this gives the same rise on this bank as the Jorgensen-Von Dreele fit.",
           "page": "experiment",
-          "target": "microstructure.strain_model.0",
-          "check": "pick:microstructure.strain_model.0=Isotropic",
-          "tab": "basic"
+          "target": "instrument_profile.rise_alpha_1",
+          "tab": "basic",
+          "check": "field:instrument_profile.rise_alpha_1=0.879"
+        },
+        {
+          "title": "Enter β₀",
+          "text": "Enter `21.668` as **β₀**.",
+          "page": "experiment",
+          "target": "instrument_profile.decay_beta_0",
+          "tab": "basic",
+          "check": "field:instrument_profile.decay_beta_0=21.668"
+        },
+        {
+          "title": "Enter κ",
+          "text": "Enter `75.32` as **κ**.",
+          "page": "experiment",
+          "target": "instrument_profile.storage_kappa",
+          "tab": "basic",
+          "check": "field:instrument_profile.storage_kappa=75.32"
         },
         {
           "title": "Open the Analysis page",
@@ -70,23 +85,15 @@
           "check": "page:analysis"
         },
         {
-          "title": "Show the microstructure parameters",
-          "text": "Choose **Microstructure** in the category filter above the **Parameters** table.",
+          "title": "Fix β₀",
+          "text": "Clear **Free** for **β₀**. It was free in the Jorgensen-Von Dreele start.",
           "page": "analysis",
-          "target": "parameters.category",
-          "check": "pick:parameters.category=Microstructure",
+          "target": "parameters.free@experiment.instrument_profile.decay_beta_0",
+          "check": "untick:experiment.instrument_profile.decay_beta_0",
           "tab": "basic"
         },
         {
-          "title": "Free Lₑ",
-          "text": "Tick **Free** for **LaMnO3 Lₑ** in the **Parameters** table.",
-          "page": "analysis",
-          "target": "parameters.free@experiment.microstructure.LaMnO3.strain_lorentz",
-          "check": "tick:experiment.microstructure.LaMnO3.strain_lorentz",
-          "tab": "basic"
-        },
-        {
-          "title": "Fit",
+          "title": "Run the fit",
           "text": "Press **Fit** in the status bar.",
           "page": "analysis",
           "target": "statusBar.fit.button",
@@ -94,267 +101,16 @@
         },
         {
           "title": "Read the fit result",
-          "expectChi2": 2.54,
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.54, above the 2.48 the project started at. In the table, **Lₑ** comes out negative, about -0.019°: one strain for every direction does not describe this sample.",
+          "text": "**Overall status** reads **Success**, **Goodness-of-fit (reduced χ²)** is about 3.51 and Rwp about 6.85 %. The Jorgensen-Von Dreele fit of lesson 3.8 ended at 3.61 and 6.94 %, with two more free parameters.",
           "page": "analysis",
           "target": "fit.results.list"
         },
         {
           "title": "Close the fit results",
-          "text": "Close the results with **OK** in the dialog. Compare the measured and calculated patterns.",
+          "text": "Close the results with **OK** in the dialog. Next: lesson 4.1, **4.1. Load reflections and set the experiment**, in **Home › Tutorials**.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
-        },
-        {
-          "title": "Fix Lₑ",
-          "text": "Clear **Free** for **LaMnO3 Lₑ**.",
-          "page": "analysis",
-          "target": "parameters.free@experiment.microstructure.LaMnO3.strain_lorentz",
-          "check": "untick:experiment.microstructure.LaMnO3.strain_lorentz",
-          "tab": "basic"
-        },
-        {
-          "title": "Open the Experiment page",
-          "text": "Open the **Experiment** page.",
-          "page": "analysis",
-          "target": "appBar.tab.experiment",
-          "check": "page:experiment"
-        },
-        {
-          "title": "Set Lₑ to 0",
-          "text": "Enter `0` in **Lₑ** under the **Microstructure** table. Another strain model can be chosen only once both isotropic terms are 0 and fixed, so no width is dropped unseen.",
-          "page": "experiment",
-          "target": "microstructure.LaMnO3.strain.strain_lorentz",
-          "check": "field:microstructure.LaMnO3.strain.strain_lorentz=0",
-          "tab": "basic"
-        },
-        {
-          "title": "Choose Stephens strain",
-          "text": "Choose **Stephens** in **Strain model**. Its six coefficients appear at 0: S400, S040, S004, S220, S202 and S022.",
-          "page": "experiment",
-          "target": "microstructure.strain_model.0",
-          "check": "pick:microstructure.strain_model.0=Stephens",
-          "tab": "basic"
-        },
-        {
-          "title": "Open the Analysis page",
-          "text": "Open the **Analysis** page.",
-          "page": "experiment",
-          "target": "appBar.tab.analysis",
-          "check": "page:analysis"
-        },
-        {
-          "title": "Show the strain coefficients",
-          "text": "Choose **Strain coefficients** in the category filter above the **Parameters** table.",
-          "page": "analysis",
-          "target": "parameters.category",
-          "check": "pick:parameters.category=Strain coefficients",
-          "tab": "basic"
-        },
-        {
-          "title": "Free S040",
-          "text": "Tick **Free** for **LaMnO3 S040**, the coefficient FullProf fits.",
-          "page": "analysis",
-          "target": "parameters.free@experiment.microstructure_strain_coefficient.LaMnO3.S040",
-          "check": "tick:experiment.microstructure_strain_coefficient.LaMnO3.S040",
-          "tab": "basic"
-        },
-        {
-          "title": "Fit",
-          "text": "Press **Fit** in the status bar.",
-          "page": "analysis",
-          "target": "statusBar.fit.button",
-          "check": "fit-done"
-        },
-        {
-          "title": "Read the fit result",
-          "expectChi2": 2.48,
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.48 again. **S040** is about 1630 with an s.u. of about 210: the strain is along b.",
-          "page": "analysis",
-          "target": "fit.results.list"
-        },
-        {
-          "title": "Close the fit results",
-          "text": "Close the results with **OK** in the dialog. Compare the measured and calculated patterns using Stephens strain.",
-          "page": "analysis",
-          "target": "fit.results.ok",
-          "check": "results-closed"
-        },
-        {
-          "title": "Show the microstructure parameters",
-          "text": "Choose **Microstructure** in the category filter above the **Parameters** table.",
-          "page": "analysis",
-          "target": "parameters.category",
-          "check": "pick:parameters.category=Microstructure",
-          "tab": "basic"
-        },
-        {
-          "title": "Fix Lₛ",
-          "text": "Clear **Free** for **LaMnO3 Lₛ**.",
-          "page": "analysis",
-          "target": "parameters.free@experiment.microstructure.LaMnO3.size_lorentz",
-          "check": "untick:experiment.microstructure.LaMnO3.size_lorentz",
-          "tab": "basic"
-        },
-        {
-          "title": "Open the Experiment page",
-          "text": "Open the **Experiment** page.",
-          "page": "analysis",
-          "target": "appBar.tab.experiment",
-          "check": "page:experiment"
-        },
-        {
-          "title": "Set Lₛ to 0",
-          "text": "Enter `0` in **Lₛ** under the **Microstructure** table.",
-          "page": "experiment",
-          "target": "microstructure.LaMnO3.size.size_lorentz",
-          "check": "field:microstructure.LaMnO3.size.size_lorentz=0",
-          "tab": "basic"
-        },
-        {
-          "title": "Choose a crystallite shape",
-          "text": "Choose **Crystallite shape** in **Size model**. The **Form** column shows **Ellipsoid**, with its three lengths along a, b and c at **∞**: with no size to take over, the shape starts too large to broaden, so the pattern stays as it was.",
-          "page": "experiment",
-          "target": "microstructure.size_model.0",
-          "check": "pick:microstructure.size_model.0=Crystallite shape",
-          "tab": "basic"
-        },
-        {
-          "title": "Set L₁ to 50",
-          "text": "Enter `50` in **L₁**, the length along a in nm.",
-          "page": "experiment",
-          "target": "microstructure.LaMnO3.size.length_1",
-          "check": "field:microstructure.LaMnO3.size.length_1=50",
-          "tab": "basic"
-        },
-        {
-          "title": "Set L₂ to 80",
-          "text": "Enter `80` in **L₂**, the length along b.",
-          "page": "experiment",
-          "target": "microstructure.LaMnO3.size.length_2",
-          "check": "field:microstructure.LaMnO3.size.length_2=80",
-          "tab": "basic"
-        },
-        {
-          "title": "Set L₃ to 120",
-          "text": "Enter `120` in **L₃**, the length along c. Each length now has its own effect.",
-          "page": "experiment",
-          "target": "microstructure.LaMnO3.size.length_3",
-          "check": "field:microstructure.LaMnO3.size.length_3=120",
-          "tab": "basic"
-        },
-        {
-          "title": "Open the Analysis page",
-          "text": "Open the **Analysis** page.",
-          "page": "experiment",
-          "target": "appBar.tab.analysis",
-          "check": "page:analysis"
-        },
-        {
-          "title": "Show the crystallite shapes",
-          "text": "Choose **Crystallite shapes** in the category filter above the **Parameters** table.",
-          "page": "analysis",
-          "target": "parameters.category",
-          "check": "pick:parameters.category=Crystallite shapes",
-          "tab": "basic"
-        },
-        {
-          "title": "Free L₁",
-          "text": "Tick **Free** for **LaMnO3 L₁**, the length along a.",
-          "page": "analysis",
-          "target": "parameters.free@experiment.microstructure_shape.LaMnO3.length_1",
-          "check": "tick:experiment.microstructure_shape.LaMnO3.length_1",
-          "tab": "basic"
-        },
-        {
-          "title": "Free L₂",
-          "text": "Tick **Free** for **LaMnO3 L₂**, the length along b.",
-          "page": "analysis",
-          "target": "parameters.free@experiment.microstructure_shape.LaMnO3.length_2",
-          "check": "tick:experiment.microstructure_shape.LaMnO3.length_2",
-          "tab": "basic"
-        },
-        {
-          "title": "Free L₃",
-          "text": "Tick **Free** for **LaMnO3 L₃**, the length along c.",
-          "page": "analysis",
-          "target": "parameters.free@experiment.microstructure_shape.LaMnO3.length_3",
-          "check": "tick:experiment.microstructure_shape.LaMnO3.length_3",
-          "tab": "basic"
-        },
-        {
-          "title": "Fit",
-          "text": "Press **Fit** in the status bar.",
-          "page": "analysis",
-          "target": "statusBar.fit.button",
-          "check": "fit-done"
-        },
-        {
-          "title": "Read the fit result",
-          "expectChi2": 2.34,
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.34, the lowest yet. **L₁**, **L₂** and **L₃** are about 155, 80 and 122 nm, and **S040** has fallen to about 0 with an s.u. near 300.",
-          "page": "analysis",
-          "target": "fit.results.list"
-        },
-        {
-          "title": "Close the fit results",
-          "text": "Close the results with **OK** in the dialog. Inspect the fitted pattern before reading the sizes per reflection.",
-          "page": "analysis",
-          "target": "fit.results.ok",
-          "check": "results-closed"
-        },
-        {
-          "title": "Open the Experiment page",
-          "text": "Open the **Experiment** page.",
-          "page": "analysis",
-          "target": "appBar.tab.experiment",
-          "check": "page:experiment"
-        },
-        {
-          "title": "Open the Settings tab",
-          "text": "Open the **Settings** tab of the sidebar.",
-          "page": "experiment",
-          "target": "sideBar.tab.settings",
-          "check": "open:sideBar.tab.settings"
-        },
-        {
-          "title": "Open Reflection columns",
-          "text": "Open **Reflection columns** on the Settings tab.",
-          "page": "experiment",
-          "target": "group.reflectionColumns",
-          "check": "open:group.reflectionColumns",
-          "tab": "settings"
-        },
-        {
-          "title": "Show the sizes",
-          "text": "Make sure **Sizes and strain** is ticked in **Reflection columns**.",
-          "page": "experiment",
-          "target": "experiment.show.reflectionSizes",
-          "check": "checked:experiment.show.reflectionSizes=true",
-          "tab": "settings"
-        },
-        {
-          "title": "Open the Info tab",
-          "text": "Open the **Info** tab of the sidebar.",
-          "page": "experiment",
-          "target": "sideBar.tab.info",
-          "check": "open:sideBar.tab.info"
-        },
-        {
-          "title": "Open Reflections",
-          "text": "Open **Reflections** on the Info tab.",
-          "page": "experiment",
-          "target": "group.refln",
-          "check": "open:group.refln",
-          "tab": "info"
-        },
-        {
-          "title": "Read the sizes per reflection",
-          "text": "The **Reflections** table now gives each reflection **LVol** and **LArea**, the volume- and area-weighted sizes it sees in nm, and its apparent strain. 2 0 0, along a, sees about 116 nm LVol; 0 2 0, along b, about 60 nm; 0 0 2, along c, about 91 nm. Next: lesson 4.1, **4.1. Load reflections and set the experiment**, in **Home › Tutorials**.",
-          "page": "experiment",
-          "target": "reflections.list",
-          "tab": "info"
         }
       ]
     }

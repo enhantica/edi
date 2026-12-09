@@ -2052,6 +2052,13 @@
           ]
         },
         {
+          "member": "PeakBase::storage_kappa",
+          "type": "OptionalParameter",
+          "items": [
+            "storage_kappa"
+          ]
+        },
+        {
           "member": "PeakBase::broad_gauss_sigma_0",
           "type": "Parameter",
           "items": [
@@ -5604,6 +5611,11 @@
     },
     {
       "member": "PeakBase::asym_beba_limit",
+      "type": "OptionalParameter",
+      "category": "_instrument_profile"
+    },
+    {
+      "member": "PeakBase::storage_kappa",
       "type": "OptionalParameter",
       "category": "_instrument_profile"
     },
