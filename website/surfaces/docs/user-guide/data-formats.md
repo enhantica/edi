@@ -154,12 +154,17 @@ magnetic structures. FullProf codewords become free parameters and constraints.
   phase (`Irf=2`) is not read, so its intensities start again.
 - **Profile matching with constant relative intensities (`Jbt=3`)** is read for a constant-wavelength neutron powder
   pattern with `Ilo=0`, and needs its intensity file (`Irf=2`). It becomes a Pawley structure whose intensities are all
-  held at the file's values. Its phase scale can be fitted and keeps its FullProf codeword. Any other `Jbt=3` pattern
+  held. Each held value is the file's intensity divided by the reflection's multiplicity and the Lorentz factor at the
+  starting cell, so it is an F², comparable with the **Reflections** table and the Python API rather than with the
+  numbers in the `.hkl` file. Held intensities have no s.u. The phase scale keeps its FullProf codeword and can be
+  fitted when that codeword frees it. Any other `Jbt=3` pattern
   is refused with the reason.
-- **Symmetry-mode phases** become structures with mode families, the atoms at their reference positions: `Jbt=-6`
-  with `Isy=2` reads nuclear and magnetic modes (`V_MODES`, `A_MODES`, `M_MODES`, `MA_MODES`), its group and parent
-  from FullProf's database, and in a single-pattern file `Jbt=6` with `Isy=0` reads the displacive modes of a nuclear
-  phase in its own space group. See [Mode types](../application/structure/mode-types.md).
+- **Symmetry-mode phases** in an orthogonal cell (all angles 90°) become structures with displacive and magnetic mode
+  families, the atoms at their reference positions: `Jbt=-6` with `Isy=2` reads nuclear and magnetic modes (`V_MODES`,
+  `A_MODES`, `M_MODES`, `MA_MODES`), its group and parent from FullProf's database, and a file in the classic
+  single-pattern layout (not the multi-pattern layout, even with one dataset) reads `Jbt=6` with `Isy=0` as the
+  displacive modes of a nuclear phase in its own space group. A mode phase in a cell that is not orthogonal is
+  refused. See [Mode types](../application/structure/mode-types.md).
 - **Peak widths per phase.** Each powder phase keeps its own fixed peak coefficients when they differ from the other
   phases of its pattern. Phases of one pattern with different peak profile families, or one coefficient refined
   separately in several phases, are refused, and need converting by hand.
@@ -176,10 +181,13 @@ project.save_as('converted-project')
 
 ```sh
 python -m edi fit input.pcr --output fitted-project   # fit and save the result in a new folder
-python -m edi fit input.pcr --dry                     # a trial fit that writes nothing
 edi fit input.pcr --output fitted-project
-edi fit input.pcr --dry
+edi fit input.pcr --dry                               # a trial fit that writes nothing
 ```
+
+`python -m edi fit --dry` needs a saved project: for a trial fit with the Python package, first convert the file once
+(`python -m edi fit input.pcr --output converted-project`, or `save_as` in Python) and run
+`python -m edi fit converted-project --dry`. The same holds for `.rcif` and `.gpx` files.
 
 ### GSAS-II
 

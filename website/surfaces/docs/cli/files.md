@@ -27,7 +27,7 @@ The standalone executable has `fit`; the Python package has `fit` and `calc`. Th
     python -m edi calc project.h5 --dry
     ```
 
-A folder holds `project.edi`, `structures/`, `experiments/`, `analysis/` and `reports/`. Its entry file opens that complete folder. A zip packages the project files together, and a `.h5` file holds the whole project as one NeXus (HDF5) file, as the apps and Python save it. Give a `.h5` project `--output DIR` or `--dry`: the standalone `edi fit` then runs dry when neither is given, as for a zip, but `python -m edi fit` saves a successful fit back into the `.h5` file itself, and `python -m edi calc` of a powder project needs one of the two options. A cryspy `.rcif`, FullProf `.pcr` or GSAS-II `.gpx` file is imported first, as the desktop app's import does, into a project that is not saved anywhere yet; give it `--output DIR` to keep the result, or `--dry` for a trial; without either, the standalone `edi fit` runs dry and `python -m edi` cannot save the result. See [projects from other programs](../user-guide/data-formats.md#other-programs).
+A folder holds `project.edi`, `structures/`, `experiments/`, `analysis/` and `reports/`. Its entry file opens that complete folder. A zip packages the project files together, and a `.h5` file holds the whole project as one NeXus (HDF5) file, as the apps and Python save it. Give a `.h5` project `--output DIR` or `--dry`: the standalone `edi fit` then runs dry when neither is given, as for a zip, but `python -m edi fit` saves a successful fit back into the `.h5` file itself, and `python -m edi calc` of a powder project needs one of the two options. A cryspy `.rcif`, FullProf `.pcr` or GSAS-II `.gpx` file is imported first, as the desktop app's import does, into a project that is not saved anywhere yet; give it `--output DIR` to keep the result. The standalone `edi fit` also takes `--dry` for a trial, and runs dry when neither option is given. `python -m edi` needs `--output DIR`: for a dry run, convert the file once with `--output` and run `--dry` on that folder. See [projects from other programs](../user-guide/data-formats.md#other-programs).
 
 `structures/` and `experiments/` can hold CIF files as well as `.edi` ones. When both `lbco.edi` and `lbco.cif` are there, the `.edi` file is read and the `.cif` one is named in a warning on stderr. Items a CIF gives that EasyDiffraction does not read are reported the same way. Writing results back saves every member as `.edi`. See [CIF files](../user-guide/data-formats.md#cif-files).
 
@@ -41,7 +41,7 @@ A folder holds `project.edi`, `structures/`, `experiments/`, `analysis/` and `re
 | Zip, no `--output` | Keeps the archive unchanged; warns that results are not written back. |
 | `.h5`, no `--output` or `--dry` | Standalone `edi fit`: runs dry and warns. `python -m edi fit`: saves a successful fit back into the `.h5`. `python -m edi calc`: give `--output DIR` or `--dry`. |
 | Zip or `.h5` with `--output DIR` | Keeps the input file unchanged and retains results in the folder. |
-| `.rcif`, `.pcr` or `.gpx`, no `--output` or `--dry` | Standalone `edi fit`: runs dry and warns. `python -m edi`: has nowhere to save the imported project, so give `--output DIR`. |
+| `.rcif`, `.pcr` or `.gpx`, no `--output` or `--dry` | Standalone `edi fit`: runs dry and warns. `python -m edi`: has nowhere to save the imported project, so give `--output DIR`; its `--dry` also needs a saved project. |
 
 `--dry` takes precedence over writing an output folder. For scans it also prevents retaining progress files.
 
