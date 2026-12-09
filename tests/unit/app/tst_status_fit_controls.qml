@@ -348,6 +348,25 @@ TestCase {
         compare(Session.project.fit.scanFitted, 2, "Status Fit continues the partial scan through the newly added measured dataset");
         fitState("Fit");
     }
+    function test_local_scan_uses_normal_fit_bar() {
+        open("scan");
+        const project = Session.project;
+        verify(SettingsProof.armScanStop(project), "The genuine local scan is held at the next file");
+        try {
+            project.fit.start();
+            tryVerify(() => SettingsProof.scanStopReady(project), 5000,
+                "A folder scan reaches the ordinary live fit bar");
+            const progress = findChild(appWindow, "statusBar.fit.progress");
+            const download = EaStyle.Fonts.icon("ed:download").text;
+            verify(progress && progress.visible && !progress.indeterminate && /\d+%/.test(progress.text) &&
+                   !progress.text.includes(download),
+                   "An all-local scan uses the ordinary determinate fit bar without a download counter");
+        } finally {
+            project.fit.cancel();
+            SettingsProof.releaseScanStop();
+        }
+        finish();
+    }
     function test_running_action_data() {
         return [
             {

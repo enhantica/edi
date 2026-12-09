@@ -2,6 +2,7 @@
 
 import importlib
 import json
+import shutil
 import zipfile
 from pathlib import Path
 
@@ -77,6 +78,127 @@ def test_app_cold_reopen_keeps_saved_scan_template(online_dataset_host, tmp_path
     )
     assert not (project / SCAN).exists(), 'Offline Save keeps the scan linked'
     assert not (project / 'analysis/results.csv').exists(), 'Offline Save produces no fit output'
+
+
+def stage_series_seed(project, banks):
+    series = Path(__file__).resolve().parents[3] / (
+        'docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project'
+    )
+    shutil.copytree(series, project, ignore=shutil.ignore_patterns('data', 'results*.csv'))
+    for bank in banks:
+        experiment = project / f'experiments/{bank}.edi'
+        text = experiment.read_text()
+        experiment.write_text(text.split('loop_\n_data.time_of_flight\n', 1)[0])
+    return (series / 'data' / 'p001_wish_1_10.xye').read_bytes()
+
+
+def stage_read_ahead_project(tmp_path, count, bank_names, example):
+    project = tmp_path / 'scan'
+    if bank_names:
+        pattern = stage_series_seed(project, bank_names)
+        experiment = project / f'experiments/{bank_names[0]}.edi'
+    else:
+        original = scan_project(project, template=None)
+        pattern = original[NAMES[0]]
+        experiment = None
+    member_names = [
+        f'p{point:05}{"_" + bank if bank else ""}.xye'
+        for point in range(count)
+        for bank in (bank_names or [''])
+    ]
+    bad_name = member_names[-1] if not bank_names else ''
+    different = bytes([65 if pattern[0] != 65 else 66]) + pattern[1:]
+    members = {name: different if name == bad_name else pattern for name in member_names}
+    checksum = file_list_digest(members)
+    tags = {
+        'collection_id': ENTRY,
+        'digest': checksum,
+        'bytes': sum(map(len, members.values())),
+        'file_count': len(members),
+    }
+    if experiment is None:
+        link_experiment(project, **tags)
+    else:
+        with experiment.open('a') as stream:
+            stream.writelines(f'_data_source.{key} {value}\n' for key, value in tags.items())
+    entries = [
+        {
+            'id': ENTRY,
+            'kind': 'data',
+            'name': 'Linked test scan',
+            'files': [
+                {
+                    'path': f'data/{name}',
+                    'format': 'xye',
+                    'sha256': digest(body),
+                    'bytes': len(body),
+                }
+                for name, body in sorted(members.items())
+            ],
+        }
+    ]
+    archive = tmp_path / 'scan.zip'
+    if example:
+        with zipfile.ZipFile(archive, 'w') as bundle:
+            for path in project.rglob('*.edi'):
+                bundle.write(path, path.relative_to(project))
+        entries.append({
+            'id': 'pd-neut-cwl_cosio-d20_scan-linked',
+            'kind': 'project',
+            'name': 'Linked test scan example',
+            'files': [
+                {
+                    'path': 'projects/scan.zip',
+                    'format': 'zip',
+                    'sha256': digest(archive.read_bytes()),
+                    'bytes': archive.stat().st_size,
+                }
+            ],
+        })
+    path = tmp_path / 'member.xye'
+    path.write_bytes(pattern)
+    return {
+        'project': project.as_uri(),
+        'archive': archive.as_uri() if example else None,
+        'index': {'schema': 'edi-data-index/1', 'entries': entries},
+        'pattern': path.as_uri(),
+        'count': count,
+        'banks': bank_names,
+        'focus': [name for name in member_names if name.startswith(f'p{count // 2:05}')],
+        'bad': bad_name,
+        'first': sorted(member_names)[: len(bank_names) or 1],
+        'checksum': checksum,
+    }
+
+
+@pytest.mark.parametrize(
+    'vehicle', ['213-open', '213-progress', '44000-example', 'five-bank-points']
+)
+def test_linked_scan_read_ahead_and_priority(tmp_path, monkeypatch, vehicle):
+    banks = (
+        ['wish_1_10', 'wish_2_9', 'wish_3_8', 'wish_4_7', 'wish_5_6']
+        if vehicle == ('five-bank-points')
+        else []
+    )
+    count = {
+        '213-open': 213,
+        '213-progress': 213,
+        '44000-example': 44_000,
+        'five-bank-points': 11,
+    }[vehicle]
+    fixture = stage_read_ahead_project(tmp_path, count, banks, vehicle == '44000-example')
+    cache = tmp_path / 'cache'
+    monkeypatch.setenv('EDI_CACHE_DIR', str(cache))
+    fixture['cache'] = (cache / 'data' / fixture['checksum']).as_uri()
+    fixture['progress'] = vehicle == '213-progress'
+    with run_online_host(
+        tmp_path / 'host',
+        failure_entries=False,
+        offline_http=True,
+        session_type='OnlineLinkDatasetSession',
+    ) as host:
+        (host.mailbox / 'online-link.json').write_text(json.dumps(fixture))
+        host.check('linked_read_ahead')
 
 
 def test_single_measured_file_has_one_working_storage_choice(tmp_path):

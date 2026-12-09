@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-08T12:13:56Z
+# measured_utc = 2026-12-09T09:51:19Z
 #
-# Recorded from: carried measurements and a focused linked-series round trip; focused Linux WISH project replay, Edi 91d3ed43a, two new nodes
-# Collected tests: 285785; with a reported duration: 94860
+# Recorded from: scoped linked-scan red-first replay
+# Collected tests: 287554; with a reported duration: 95817
 # Module-scoped fixture costs recorded: 247
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 287550
+# inventory_python = 287554
 # inventory_cpp = 23
 # inventory_measured = 198318
-# inventory_unmeasured = 89255
+# inventory_unmeasured = 89259
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 97242
+# inventory_pr_python = 97246
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -621,6 +621,10 @@ UNMEASURED:not-completed-in-this-run	tests/integration/app/test_onboarding_views
 0.250	tests/integration/app/test_online_copy_choice.py::test_app_cold_reopen_keeps_saved_scan_template
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_app_embeds_verified_scan_members[False]
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_app_embeds_verified_scan_members[True]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_linked_scan_read_ahead_and_priority[213-open]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_linked_scan_read_ahead_and_priority[213-progress]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_linked_scan_read_ahead_and_priority[44000-example]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_linked_scan_read_ahead_and_priority[five-bank-points]
 0.199	tests/integration/app/test_online_copy_choice.py::test_one_online_entry_copy_defaults[20-52428800-True]
 0.510	tests/integration/app/test_online_copy_choice.py::test_one_online_entry_copy_defaults[20-52428801-False]
 0.250	tests/integration/app/test_online_copy_choice.py::test_one_online_entry_copy_defaults[21-52428800-False]
@@ -287609,6 +287613,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 0.000	tests/unit/py/test_workflow_event_context.py::test_ref_prefix_observer_still_refuses_unresolved_expressions[true || ({})-startsWith(github.ref, vars.PREFIX)]
 0.000	tests/unit/py/test_workflow_event_context.py::test_ref_prefix_observer_still_refuses_unresolved_expressions[true || ({})-startsWith(github.repository, 'enhantica')]
 0.000	tests/unit/py/test_workflow_event_context.py::test_unknown_condition_cannot_invent_reachability
+
 # Module-scoped fixture costs, from tools/checks/fixture_costs.py:
 # paid ONCE per module by whichever test triggers them, so they cannot be
 # per-test rows (and are spelled as comments so per-test consumers are

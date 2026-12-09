@@ -2738,7 +2738,7 @@ def test_ordinary_measurement_picker_keeps_its_original_experiment_intent(
     answer = actor.command(
         'file_answer',
         path=str(data),
-        physical=boundary == 'current_changes',
+        physical=boundary != 'rejected',
         reject=boundary == 'rejected',
     )['reply']
     if boundary != 'removed':

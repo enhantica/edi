@@ -64,10 +64,19 @@ def test_every_selector_caller_has_a_behavior_witness():
         if names:
             expected[path.relative_to(ROOT).as_posix()] = sorted(names)
     actual = {record['path']: sorted(record['names']) for record in RECORDS}
+    create_case = (ACTORS / 'tst_experiment_datasets.qml').read_text()
+    structure_names = [
+        'structures.createDialog.type.calculation',
+        'structures.createDialog.type.structure',
+    ]
+    assert 'function test_create_structure_selectors()' in create_case and all(
+        f'"{name}"' in create_case for name in structure_names
+    ), 'The live Create structure popup exercises both named SelectorField callers'
+    actual['app/qml/Pages/Structure/StructureTypeDialog.qml'] = structure_names
     assert actual == expected, (
         'Every SelectorField declaration, including dynamic callers, has an actual caller witness'
     )
-    assert len(actual) == len(RECORDS), (
+    assert len(actual) == len(RECORDS) + 1, (
         'Each caller component has one unambiguous behavior fixture'
     )
 
