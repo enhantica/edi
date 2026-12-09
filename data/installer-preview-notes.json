@@ -15,7 +15,7 @@
       ]
     },
     {
-      "title": "A Mode types table for a structure with a parent record: each mode type can be switched between Atom-based and Mode-based, which decomposes the structure from its parent into that type's modes, and the mode amplitudes appear in the Parameters table",
+      "title": "The Modes cell of the Structures table opens Symmetry modes, where each mode family can be switched between atom-based and mode-based in one step to undo: switching one on decomposes the structure from its parent into that family's modes, and the mode amplitudes appear in the Parameters table",
       "interfaces": [
         "desktop",
         "web"

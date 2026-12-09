@@ -496,7 +496,6 @@ geom_bond.site_symmetry_1	Symmetry 1	Sym 1
 geom_bond.site_symmetry_2	Symmetry 2	Sym 2	
 group.examples	Examples		database
 group.getStarted	Get started		rocket
-group.iso_mode_type	Mode types		wave-square
 group.magnetic_analysis	Magnetic symmetry analysis		magnet
 group.patternUpdates	Pattern updates during a scan		chart-line
 group.performance	Performance		tachometer-alt

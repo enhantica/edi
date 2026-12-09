@@ -171,9 +171,9 @@ without computing any of them itself.
   values aligned at the right of their content-width columns. They show the mode label, the sites it moves where
   applicable, and its amplitude. On Main and in the Analysis category selector, mode groups follow
   the other structure groups in this order: magnetic, displacive, occupancy, strain and rotational.
-  The Structures table's Modes cell opens the **Symmetry modes** popup for the displacive, occupancy, strain
-  and magnetic families, and **Mode types** at the bottom of Main selects Atom-based or Mode-based for one
-  family; each is a single undoable edit of the same selection. The structure block stores its selection in
+  The Structures table's Modes cell opens the **Symmetry modes** popup, the one control for the displacive,
+  occupancy, strain and magnetic families (the owner, 2026-12-09); applying it is a single undoable edit.
+  The structure block stores its selection in
   `_edi_structure.mode_families` as a space-separated list in the order `displ occ strain mag`.
   An absent item takes the selection from the admitted mode loops in an older file. A bare dot
   selects no families. With any explicit list, unselected loops stay in the file and only the
