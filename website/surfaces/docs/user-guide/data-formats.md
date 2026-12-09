@@ -4,7 +4,7 @@ icon: fa5/file-code
 
 # Data formats
 
-EasyDiffraction keeps a saved analysis as an **Edi project**. It reads crystal structures and experiments from **CIF**, imports measured patterns from plain text, and exports reports as readable documents. Use the complete project to continue an analysis; use the other formats to bring data in or to share a result.
+EasyDiffraction keeps a saved analysis as an **Edi project**. It reads crystal structures and experiments from **CIF**, imports measured patterns from plain text and NeXus files, and exports reports as readable documents. Use the complete project to continue an analysis; use the other formats to bring data in or to share a result.
 
 ## Edi and CIF
 
@@ -16,7 +16,7 @@ In short, Edi round-trips the whole project — structures, experiments, data, a
 
 ## In a project, only Edi
 
-A saved project contains only `.edi` files:
+A saved project folder contains only `.edi` files:
 
 ```text
 project/
@@ -27,9 +27,9 @@ project/
 └── reports/
 ```
 
-`project.edi` carries the project-level information; the other folders hold the structures, experiments and fitting settings, and the reports when you ask for them. The folder can be packaged as a `.zip` archive, and the app, Python and Command line all accept a project folder, its `project.edi`, or an archive.
+`project.edi` carries the project-level information; the other folders hold the structures, experiments and fitting settings, and the reports when you ask for them. The folder can be packaged as a `.zip` archive or saved as one NeXus (HDF5) `.h5` file, which holds the same files beside a NeXus description of the data. The desktop and web apps and Python save and open all three, and both command lines accept a project folder, its `project.edi`, a `.zip` or a `.h5` file.
 
-You can still bring in data from other formats for convenience — a crystal structure or an experiment from CIF, and measured points from a text file — but EasyDiffraction writes everything back as `.edi` when it saves. If a folder holds both `lbco.edi` and `lbco.cif`, the `.edi` file is read and a warning names the `.cif` one, so a saved project never keeps CIF files.
+You can still bring in data from other formats for convenience — a crystal structure or an experiment from CIF, and measured points from a text or NeXus file — but EasyDiffraction writes everything back as `.edi` when it saves. If a folder holds both `lbco.edi` and `lbco.cif`, the `.edi` file is read and a warning names the `.cif` one, so a saved project never keeps CIF files.
 
 | Format | What you use it for |
 | --- | --- |
@@ -37,6 +37,7 @@ You can still bring in data from other formats for convenience — a crystal str
 | Structure from CIF or `.edi` | Import one crystal structure into the project, for convenience |
 | Experiment from CIF or `.edi` | Import one experiment with its settings and any stored data, for convenience |
 | Measured-pattern text file | Supply observations to an experiment, for convenience |
+| NeXus or HDF5 pattern (`.nxs`, `.nx5`, `.h5`, `.hdf5`) | Supply one pattern, one per bank, or a series of patterns to an experiment |
 | HTML, PDF or CIF report | Export a readable account of the analysis to share |
 
 A structure imported from CIF is a starting point. It still needs an experiment, instrument settings and measured data or a calculation range before it describes a complete analysis.
@@ -218,7 +219,17 @@ Powder observations can be supplied as plain text columns for `x`, intensity, an
 - For time-of-flight data, `x` is time of flight in microseconds.
 - A supplied uncertainty is used as the observation's standard uncertainty. Check it as carefully as the intensity.
 
-After loading, the measured data are stored in the experiment's `.edi` file. The project keeps the source filename as context but does not depend on that original text file to reopen the stored measurement.
+After loading, the measured data are stored in the experiment's `.edi` file. The project keeps the source filename as context but does not depend on that original text file to reopen the stored measurement. In the desktop app you can instead link the file, so the project reads it where it is (see the documentation's guide *Copy or link online data*).
+
+## NeXus pattern files {#nexus}
+
+A NeXus file gives the pattern of its entry's default `NXdata` group: the signal, the x axis its `axes` attribute names, and the errors when there are any. The axis may be 2θ in degrees, time of flight in µs, or Q in Å⁻¹, which becomes 2θ through the wavelength the file gives. The file's wavelength, and for time-of-flight data each bank's d-to-TOF calibration and 2θ, preset the experiment's values, which stay editable. MAX IV DanMAX azimuthal integration files are read too.
+
+- A time-of-flight file of several banks loads as one experiment per bank in the app, or with `ExperimentFactory.banks_from_data_path` in Python.
+- A signal with two dimensions is a series, one pattern per row, fitted point by point. A local file is read in place, only the rows shown or fitted.
+- `python -m edi` and the standalone `edi fit` fit a project prepared this way.
+
+The documentation's guide *A project from scratch in the app* gives the full reading rules.
 
 !!! note "Check the imported pattern"
 
