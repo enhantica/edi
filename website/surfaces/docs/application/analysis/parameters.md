@@ -15,7 +15,7 @@ On **Analysis → Main**, use the table filters to find a parameter. Edit its va
 
 The displayed minimum and maximum describe admissible model values. See [parameters](../../user-guide/parameters.md) and [fit a pattern](index.md#choose-free-parameters).
 
-A Pawley structure's intensities are one row per structure and experiment, **Pawley intensities (N)**, with one free box for all N. A partly checked box means some are free. Le Bail intensities are not parameters and are not listed. The atoms, displacements and moments of a Le Bail or Pawley structure keep their rows and free marks, but the fit leaves them out; they show under **Not measured in this fit**.
+Le Bail and Pawley intensities have no rows here; the Experiment page's **Reflections** table shows them, Pawley's with their s.u. A fit frees every Pawley intensity of a structure in an experiment, unless all of them are held, as for a FullProf phase with fixed relative intensities: then they stay held and the link's **Scale** row can be fitted. The status bar names the intensities after its parameter count, for example "27 in this fit (25 free, 2 fixed) + 247 intensities". While a structure is Le Bail or Pawley, the table leaves out its atom sites, coordinates, occupancies, displacements and moments, and a link scale the fit does not use; their values and free marks stay in the project and come back when you switch to Rietveld.
 
 <!-- gui-guide:choose-independent-parameters -->
 <div class="gui-viewer" markdown="1">

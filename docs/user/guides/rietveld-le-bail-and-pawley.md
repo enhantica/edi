@@ -14,10 +14,13 @@ mix them: a Rietveld main phase beside a Le Bail impurity, for example.
 
 - **Le Bail** shares the measured counts out between the reflections after each fit step. It is fast and stable.
   Its intensities have no uncertainties and do not count as fitted parameters.
-- **Pawley** fits every intensity as a parameter. It gives uncertainties, but it is slower and less stable where
+- **Pawley** fits every intensity as a parameter. When every intensity of a Pawley structure in an experiment is held,
+  as for a FullProf phase with fixed relative intensities (see below), they all stay held and the structure's phase
+  scale is fitted instead. Fitted Pawley intensities give uncertainties, but it is slower and less stable where
   peaks overlap. No intensity goes below zero. Reflections that always sit at the same position share one value.
-- **Neither** gives a phase scale, weight fractions, R Bragg or R F. The scale of a Le Bail or Pawley structure
-  cannot be fitted.
+- **Neither** gives a phase scale, weight fractions, R Bragg or R F. The scale of a Le Bail structure, or of a
+  Pawley structure whose intensities are fitted, cannot be fitted; a Pawley structure with all its intensities held
+  fits its scale.
 
 ## Le Bail first, then Rietveld
 
@@ -49,19 +52,21 @@ For a Le Bail or Pawley structure:
 
 - The **Atom sites**, **Atomic displacement** and **Magnetic moments** groups on the Structure page are hidden. Their
   values are kept.
-- In **Linked structures**, the scale's free box is disabled with the reason, and the experiment shows every weight
+- In **Linked structures**, the scale's free box is disabled with the reason (except for a Pawley structure with
+  all its intensities held, whose scale can be fitted), and the experiment shows every weight
   fraction as "—".
 - In **Reflections**, the rows show **F² extracted**, and for Pawley its **s.u.**, in place of the calculated F, F²
   and |F_M⊥|². The values are in the units of F² calc, so they compare directly with a Rietveld F².
 - R Bragg, R F and the magnetic R show "—" in the **Least-squares fit results** window.
 - Once a fit has extracted them, the Experiment page's **Extra** tab has an **Extracted intensities** group with
   the saved values.
-- Le Bail and Pawley intensities are always fitted, so the Analysis page has no rows for them. The status bar counts
+- Le Bail and Pawley intensities have no rows on the Analysis page: they are fitted, or, for a Pawley structure
+  with all of them held, kept at their values. The status bar counts
   the Analysis page's rows and names the intensities after them, for example "27 in this fit (25 free, 2 fixed) + 247
   intensities", with "(extracted)" after a Le Bail count. The **Least-squares fit results** window has an **Extracted
-  intensities** row, and the reduced χ² counts the Pawley intensities in its degrees of freedom. The Analysis page
-  also leaves out the structure's atom sites, displacements, moments and its link's scale, which these fits do not
-  use. They come back when you switch to Rietveld.
+  intensities** row, and the reduced χ² counts fitted Pawley intensities in its degrees of freedom. The Analysis page
+  also leaves out the structure's atom sites, displacements and moments, and its link's scale unless it can be
+  fitted, which these fits do not use. They come back when you switch to Rietveld.
 
 ## Fits and files
 
@@ -78,7 +83,9 @@ For a Le Bail or Pawley structure:
   reflection, and the next fit starts from them. The report writes the standard `_pd_calc.method` and
   `_refln.F_squared_meas`.
 - **FullProf:** a phase with `Jbt=2` imports as Le Bail, with its atoms when it has any, and a Le Bail structure exports
-  as `Jbt=2`. A magnetic one exports without its atoms, with the reflections of its magnetic group in a reflection
+  as `Jbt=2`. A phase with fixed relative intensities (`Jbt=3` with its `Irf=2` intensity file, in a
+  constant-wavelength neutron powder pattern with `Ilo=0`) imports as a Pawley structure with every intensity held at
+  the file's values; its phase scale can be fitted and keeps its FullProf codeword. A magnetic one exports without its atoms, with the reflections of its magnetic group in a reflection
   file beside the `.pcr` and the group itself in comment lines, and imports back the same way. FullProf's own `.new`
   file after a run drops those lines, so it imports under the plain space group without the magnetic-only
   reflections. FullProf has no Pawley mode, so a Pawley structure does not export.
