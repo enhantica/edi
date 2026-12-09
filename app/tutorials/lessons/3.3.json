@@ -162,48 +162,56 @@
           "check": "results-closed"
         },
         {
-          "title": "Show the Peak profile parameters",
-          "text": "Choose **Peak profile** as the category filter above the **Parameters** table.",
+          "title": "Show the Instrument profile parameters",
+          "text": "Choose **Instrument profile** as the category filter above the **Parameters** table.",
           "page": "analysis",
           "target": "parameters.category",
-          "check": "pick:parameters.category=Peak profile",
+          "check": "pick:parameters.category=Instrument profile",
           "tab": "basic"
         },
         {
-          "title": "Free U",
-          "text": "Tick **Free** for **U**. U, V and W set the width of the bell-shaped (Gaussian) part of each peak and how it changes with 2θ.",
+          "title": "Show the Gaussian widths",
+          "text": "Enter `broad_gauss_` in **Filter by name** to show only the Gaussian width terms.",
           "page": "analysis",
-          "target": "parameters.free@experiment.instrument_profile.broad_gauss_u",
-          "check": "tick:experiment.instrument_profile.broad_gauss_u",
+          "target": "parameters.nameFilter",
+          "check": "name-filter:broad_gauss_",
           "tab": "basic"
         },
         {
-          "title": "Free V",
-          "text": "Tick **Free** for **V**.",
+          "title": "Open the Free column menu",
+          "text": "Click the **Free** column header of the **Parameters** table.",
           "page": "analysis",
-          "target": "parameters.free@experiment.instrument_profile.broad_gauss_v",
-          "check": "tick:experiment.instrument_profile.broad_gauss_v",
+          "target": "parameters.freeHeader",
+          "check": "free-menu",
           "tab": "basic"
         },
         {
-          "title": "Free W",
-          "text": "Tick **Free** for **W**.",
+          "title": "Free the Gaussian peak widths",
+          "text": "Choose **Free · all**. The three Gaussian terms set the widths of the peak cores and how they change with 2θ.",
           "page": "analysis",
-          "target": "parameters.free@experiment.instrument_profile.broad_gauss_w",
-          "check": "tick:experiment.instrument_profile.broad_gauss_w",
+          "target": "parameters.freeHeader.free",
+          "check": "free-choice:free:Instrument profile::broad_gauss_",
           "tab": "basic"
         },
         {
-          "title": "Show the Peak profile · Microstructure parameters",
-          "text": "Choose **Peak profile · Microstructure** as the category filter above the **Parameters** table.",
+          "title": "Clear the parameter filters",
+          "text": "Click **Clear filters** to show the other parameters again.",
+          "page": "analysis",
+          "target": "parameters.clearFilters",
+          "check": "filters-clear",
+          "tab": "basic"
+        },
+        {
+          "title": "Show the Microstructure parameters",
+          "text": "Choose **Microstructure** as the category filter above the **Parameters** table.",
           "page": "analysis",
           "target": "parameters.category",
-          "check": "pick:parameters.category=Peak profile · Microstructure",
+          "check": "pick:parameters.category=Microstructure",
           "tab": "basic"
         },
         {
           "title": "Free Lₛ",
-          "text": "Tick **Free** for **Lₛ**. It widens the long-tailed (Lorentzian) part of the peaks, the broadening that small crystallites give; keep it fixed when the pattern shows no such tails or the fit becomes unstable.",
+          "text": "Tick **Free** for **lbco Lₛ**. It widens the long-tailed (Lorentzian) part of the peaks, the broadening that small crystallites give; keep it fixed when the pattern shows no such tails or the fit becomes unstable.",
           "page": "analysis",
           "target": "parameters.free@experiment.microstructure.lbco.size_lorentz",
           "check": "tick:experiment.microstructure.lbco.size_lorentz",

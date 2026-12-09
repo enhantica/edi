@@ -194,17 +194,14 @@ project.display.pattern('d20')
 # %% [markdown]
 # ### Peak widths
 #
-# The fourth stage frees the peak profile: the Gaussian widths U, V and W
-# and the phase's Lorentzian size.
+# In the fourth stage, fit the Gaussian widths U, V and W with the phase's Lorentzian size so
+# that the fit can use both the peak cores and their tails.
 
 # %%
-for parameter in (
-    experiment.instrument_profile.broad_gauss_u,
-    experiment.instrument_profile.broad_gauss_v,
-    experiment.instrument_profile.broad_gauss_w,
-    experiment.microstructure['cosio'].size_lorentz,
-):
-    parameter.free = True
+experiment.instrument_profile.broad_gauss_u.free = True
+experiment.instrument_profile.broad_gauss_v.free = True
+experiment.instrument_profile.broad_gauss_w.free = True
+experiment.microstructure['cosio'].size_lorentz.free = True
 
 # %%
 project.analysis.fit()

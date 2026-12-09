@@ -162,16 +162,14 @@ project.display.pattern('p021')
 # %% [markdown]
 # ### Peak widths
 #
-# The Gaussian widths and the phase's Lorentzian strain.
+# Fit the Gaussian instrument widths and the phase's Lorentzian strain together so that the
+# fit can use the peak cores and how the tails grow with angle.
 
 # %%
-for parameter in (
-    experiment.instrument_profile.broad_gauss_u,
-    experiment.instrument_profile.broad_gauss_v,
-    experiment.instrument_profile.broad_gauss_w,
-    experiment.microstructure['lam7o3'].strain_lorentz,
-):
-    parameter.free = True
+experiment.instrument_profile.broad_gauss_u.free = True
+experiment.instrument_profile.broad_gauss_v.free = True
+experiment.instrument_profile.broad_gauss_w.free = True
+experiment.microstructure['lam7o3'].strain_lorentz.free = True
 
 # %%
 project.analysis.fit()

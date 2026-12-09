@@ -169,7 +169,7 @@ steps:
     print('mixing_eta_0', experiment.peak_profile.mixing_eta_0.value)
   cli: '# one set of peak widths for the whole experiment, shared by both phases
 
-    grep ''^_peak\.'' yap/experiments/spodi.edi'
+    grep -E ''^_(peak_profile|instrument_profile)\.'' yap/experiments/spodi.edi'
   interfaces:
   - app
   - python

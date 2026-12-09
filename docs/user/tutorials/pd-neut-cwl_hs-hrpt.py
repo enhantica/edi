@@ -124,8 +124,8 @@ project.display.pattern('hrpt')
 # %% [markdown]
 # ### Peak widths
 #
-# The Gaussian widths and the mixing η₀, with the background staying free. diffraction-lib frees
-# the Lorentzian Y where this profile has η₀.
+# Fit the Gaussian widths with the profile mixing η₀ because both affect the peak shape.
+# The background stays free. diffraction-lib frees the Lorentzian Y where this profile has η₀.
 
 # %%
 for parameter in (

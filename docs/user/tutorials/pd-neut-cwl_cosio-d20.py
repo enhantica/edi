@@ -117,17 +117,15 @@ project.display.pattern('d20')
 # %% [markdown]
 # ### Peak widths
 #
-# The profile terms now fit the widths and shapes of the peaks. diffraction-lib's tutorial also
-# fits a peak asymmetry; this case's profile has none.
+# Fit the Gaussian instrument widths and the phase's Lorentzian size together so that the fit
+# can use both the peak cores and their tails. diffraction-lib's tutorial also fits peak
+# asymmetry. This case's profile has no asymmetry term.
 
 # %%
-for parameter in (
-    experiment.instrument_profile.broad_gauss_u,
-    experiment.instrument_profile.broad_gauss_v,
-    experiment.instrument_profile.broad_gauss_w,
-    experiment.microstructure['cosio'].size_lorentz,
-):
-    parameter.free = True
+experiment.instrument_profile.broad_gauss_u.free = True
+experiment.instrument_profile.broad_gauss_v.free = True
+experiment.instrument_profile.broad_gauss_w.free = True
+experiment.microstructure['cosio'].size_lorentz.free = True
 
 # %%
 project.analysis.fit()

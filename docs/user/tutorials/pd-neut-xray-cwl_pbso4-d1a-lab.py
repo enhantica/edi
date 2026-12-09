@@ -171,6 +171,9 @@ project.display.pattern('lab')
 
 # %% [markdown]
 # ### Peak widths
+#
+# Fit each pattern's Gaussian widths with its profile mixing η₀ because both terms affect
+# peak shape. Each pattern keeps its own profile parameters.
 
 # %%
 for parameter in (

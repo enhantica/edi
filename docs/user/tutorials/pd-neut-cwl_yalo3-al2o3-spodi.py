@@ -156,7 +156,8 @@ project.display.pattern('spodi')
 # %% [markdown]
 # ### Peak widths
 #
-# The Gaussian widths and the mixing η₀.
+# Fit the Gaussian widths with the profile mixing η₀ because both affect the shape of the
+# peaks shared by the two phases.
 
 # %%
 for parameter in (

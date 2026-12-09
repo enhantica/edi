@@ -50,7 +50,7 @@ successors:
       peak-widths:
         lesson: '3.3'
         step: step-08
-        action: Free the peak widths U, V, W and Y.
+        action: Free the peak widths U, V, W and the Lorentzian size.
       displacements:
         lesson: '3.3'
         step: step-10
@@ -419,11 +419,11 @@ successors:
         action: Compare the two sets of saved coefficients.
       gaussian-widths:
         # Lesson 6.3 covers the data and the joint fit. Use the TOF reference for the individual profile terms.
-        reference: physics/parameters/#peak-broad-gauss-sigma-0
+        reference: physics/parameters/#instrument-profile-broad-gauss-sigma-0
       lorentzian-width:
-        reference: physics/parameters/#peak-broad-lorentz-gamma-0
+        reference: physics/parameters/#instrument-profile-broad-lorentz-gamma-0
       peak-asymmetry:
-        reference: physics/parameters/#peak-rise-alpha-0
+        reference: physics/parameters/#instrument-profile-rise-alpha-0
     overview:
       - absorption
       - atom-positions

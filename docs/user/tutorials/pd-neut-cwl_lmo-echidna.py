@@ -170,15 +170,15 @@ project.display.pattern('echidna')
 
 # %% [markdown]
 # ### Peak widths
+#
+# Fit the Gaussian instrument widths and the phase's Lorentzian size together so that the fit
+# can use both the peak cores and their tails.
 
 # %%
-for parameter in (
-    experiment.instrument_profile.broad_gauss_u,
-    experiment.instrument_profile.broad_gauss_v,
-    experiment.instrument_profile.broad_gauss_w,
-    experiment.microstructure['lmo'].size_lorentz,
-):
-    parameter.free = True
+experiment.instrument_profile.broad_gauss_u.free = True
+experiment.instrument_profile.broad_gauss_v.free = True
+experiment.instrument_profile.broad_gauss_w.free = True
+experiment.microstructure['lmo'].size_lorentz.free = True
 
 # %%
 project.analysis.fit()

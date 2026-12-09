@@ -222,6 +222,8 @@ project.display.pattern('bm01')
 
 # %% [markdown]
 # ### Peak widths
+#
+# Fit the Gaussian widths with the profile mixing η₀ because both affect the peak shape.
 
 # %%
 for parameter in (
