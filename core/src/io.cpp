@@ -6957,6 +6957,31 @@ std::vector<std::string> given_item_names(const std::string& text, bool every_na
     }
     return names;
 }
+
+void keep_unedited_mode_values(Structure& edited, const Structure& live, const Structure& saved,
+                               const std::vector<std::string>& replaced) {
+    bool changed = false;
+    for (const auto& row : edited.mode_amplitudes) {
+        if (row->type() == "rotational" || std::ranges::find(replaced, row->type()) != replaced.end()) continue;
+        const auto same_id = [&row](const auto& item) { return item->id.value() == row->id.value(); };
+        const auto old = std::ranges::find_if(live.mode_amplitudes, same_id);
+        const auto printed = std::ranges::find_if(saved.mode_amplitudes, same_id);
+        if (old == live.mode_amplitudes.end() || printed == saved.mode_amplitudes.end()) continue;
+
+        // Text uses the save's precision. Applying another item must keep this mode's live digits.
+        auto& parameter = row->value;
+        if (parameter.value.get() == (*printed)->value.value.get() &&
+            parameter.value.get() != (*old)->value.value.get()) {
+            parameter.value = (*old)->value.value.get();
+            changed = true;
+        }
+        if (parameter.uncertainty.get() == (*printed)->value.uncertainty.get() &&
+            parameter.uncertainty.get() != (*old)->value.uncertainty.get()) {
+            parameter.uncertainty = (*old)->value.uncertainty.get();
+        }
+    }
+    if (changed) (void)follow_mode_amplitudes(edited);
+}
 }  // namespace
 
 UnappliedItems unapplied_items(const Project& read, const std::string& relative, const std::string& text,
@@ -7029,7 +7054,7 @@ Project project_with_file_text(const Project& project, const std::string& relati
         });
         if (held != project.structures.end()) {
             const auto saved = save.text(relative);
-            if (saved != text) {
+            if (saved != text || !(*held)->mode_amplitudes.empty()) {
                 const auto before = structure_from_edi_text(saved, relative);
                 const StructureTextEdit edit{**held, before, &mode_result};
                 const auto warn = [&](const std::string& message) {
@@ -7039,6 +7064,7 @@ Project project_with_file_text(const Project& project, const std::string& relati
                 const auto block = edi_text_block(text, relative, false, warn);
                 edited.emplace(structure_from_block(block, relative, warn, &edit));
                 replaced = detail::changed_mode_bases(before, *edited);
+                keep_unedited_mode_values(*edited, **held, before, replaced);
             }
             // Old relations and fit IDs can prevent opening the candidate if a column was removed.
             if (!replaced.empty()) {
