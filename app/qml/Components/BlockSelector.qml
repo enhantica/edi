@@ -56,25 +56,17 @@ Row {
     property ProjectViewModel project: null
     readonly property bool datasetList: blockKind === "dataset" && blocks !== null
     readonly property bool experimentList: blockKind === "experiment" && project !== null && chipFor !== null
-    // Advances once per event-loop turn however many rows changed in it: a scan fit changes a row per fitted file, and
-    // each advance re-reads the chosen line.
     property int rowsRevision: 0
-    function rowsChanged() {
-        Qt.callLater(row.advanceRows);
-    }
-    function advanceRows() {
-        row.rowsRevision++;
-    }
     Connections {
         target: row.project ? row.blocks : null
         function onDataChanged() {
-            row.rowsChanged();
+            row.rowsRevision++;
         }
         function onRowsMoved() {
-            row.rowsChanged();
+            row.rowsRevision++;
         }
         function onModelReset() {
-            row.rowsChanged();
+            row.rowsRevision++;
         }
     }
     // The widths below read every row, so they are worked out only while the list is open: a closed list over a
