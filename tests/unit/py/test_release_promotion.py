@@ -56,6 +56,13 @@ def test_cli_delivery_requires_the_executed_identity_and_unchanged_zip(tmp_path)
 
 
 def test_preview_notes_use_canonical_interfaces_and_recover_early_cli_drafts():
+    committed_notes = json.loads(
+        (ROOT / 'data/installer-preview-notes.json').read_text(encoding='utf-8')
+    )
+    assert all(
+        PLAN.note_interfaces(entry) for entries in committed_notes.values() for entry in entries
+    ), 'Every committed preview note declares canonical interfaces.'
+
     cli = {'title': 'Run projects from the standalone CLI.', 'interfaces': ['cli-standalone']}
     notes = {
         'Added': [cli],
