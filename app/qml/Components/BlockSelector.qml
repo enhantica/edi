@@ -256,11 +256,14 @@ Row {
             if (row.numberPrefix === "" || line.length < 2)
                 return line;
             // A dataset's bank reads "Bank 3" in the closed box, its label only in the list (the owner, 2026-12-09).
+            // The bank icon first, where the flask stands in the other boxes, and the text in the line's own colour.
             if (row.blockKind === "bank" && !inList) {
                 const bankIcon = line.find(piece => piece.icon !== undefined && piece.slot !== true);
-                return [Object.assign({}, line[0], {
-                        "text": `${row.numberPrefix} ${line[0].text}`
-                    })].concat(bankIcon ? [bankIcon] : []);
+                const caption = Object.assign({}, line[0], {
+                    "text": `${row.numberPrefix} ${line[0].text}`
+                });
+                delete caption.color;
+                return (bankIcon ? [bankIcon] : []).concat([caption]);
             }
             // The word before the number, the icon kept after it, coloured as the run's or bank's curve (the owner,
             // 2026-11-17).
