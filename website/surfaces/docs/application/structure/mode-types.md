@@ -29,5 +29,5 @@ The [Structures](structures.md) table's **Type** column shows **Mode-based** whe
 Each Mode-based family adds its own group on **Main**, after the other structure groups, in this order: magnetic, displacive, occupancy, strain and rotational.
 
 - **Displacive modes**, **Occupancy modes** and **Strain modes** list each mode's label, the sites it moves where that applies, and its amplitude, which you can edit and fit.
-- **Rotational modes** appears with an active displacive family when the structure's file holds rotational modes, for example an imported ISODISTORT or FullProf file. Their amplitudes follow from the displacive modes, so they are shown, not edited or fitted.
+- **Rotational modes** appears with an active displacive family when the structure's file holds rotational modes, for example an imported ISODISTORT file. Their amplitudes follow from the displacive modes, so they are shown, not edited or fitted.
 - The magnetic family's group is [Symmetry modes](symmetry-modes.md).
