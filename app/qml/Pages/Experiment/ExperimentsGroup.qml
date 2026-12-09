@@ -410,6 +410,7 @@ SideBarGroup {
     function openDataMenu(experiment: ExperimentViewModel, anchor: Item, replacing: bool, adding = false): void {
         if (group.project)
             group.project.setDataJoin(null);
+        group.seriesWanted = false;
         dataMenu.target = experiment;
         dataMenu.replacing = replacing;
         dataMenu.adding = adding;
@@ -475,8 +476,11 @@ SideBarGroup {
             toolTip: qsTr("Choose the files of every point: they are grouped by name, one experiment for each name pattern")
             onTriggered: {
                 const target = dataMenu.target;
-                group.seriesWanted = true;
-                group.confirmScanReplacement(() => group.chooseData(target));
+                // Asked as a series only once the scan replacement is confirmed: a declined one leaves no intent.
+                group.confirmScanReplacement(() => {
+                    group.seriesWanted = true;
+                    group.chooseData(target);
+                });
             }
         }
         LoadMenuItem {
@@ -501,10 +505,8 @@ SideBarGroup {
             toolTip: qsTr("Search EasyDiffraction's collection for measured data")
             onTriggered: {
                 const target = dataMenu.target;
-                group.confirmScanReplacement(() => {
-                    dataMenu.join(target);
-                    onlineLoad.openFor("data", target);
-                });
+                const adding = dataMenu.adding;
+                group.confirmScanReplacement(() => onlineLoad.openFor("data", target, adding));
             }
         }
     }
@@ -548,9 +550,12 @@ SideBarGroup {
     OnlineLoadDialog {
         id: onlineLoad
         project: group.project
-        onDatasetsReady: (files, experiment, origins) => {
-            if (experiment !== null && group.project !== null)
-                group.askDatasets(experiment, files, origins);
+        onDatasetsReady: (files, experiment, origins, joining) => {
+            if (experiment === null || group.project === null)
+                return;
+            group.seriesWanted = false;
+            group.project.setDataJoin(joining ? experiment : null);
+            group.askDatasets(experiment, files, origins);
         }
     }
 
@@ -608,10 +613,12 @@ SideBarGroup {
         function onFailed(request) {
             ApplicationInfo.formFilesCancelled(request, true);
             group.project?.setDataJoin(null);
+            group.seriesWanted = false;
         }
         function onCancelled(request) {
             ApplicationInfo.formFilesCancelled(request, true);
             group.project?.setDataJoin(null);
+            group.seriesWanted = false;
         }
     }
 
@@ -654,6 +661,7 @@ SideBarGroup {
         onRejected: {
             ApplicationInfo.rejectExperimentDataFile();
             group.project?.setDataJoin(null);
+            group.seriesWanted = false;
         }
     }
 

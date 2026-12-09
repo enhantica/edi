@@ -22,6 +22,9 @@ AppDialog {
     property ProjectViewModel project: null
     // The experiment measured data goes into; null creates one from the entry's radiation and technique.
     property ExperimentViewModel targetExperiment: null
+    // Whether the measured data is added to the target as datasets of it (ADR-0129): the menu's intent, held here and
+    // handed to the project only with the delivered files, so a closed or failed search leaves none behind.
+    property bool joining: false
     readonly property OnlineSearch search: Session.onlineSearch
     // The source row that reads a typed web address instead of a collection.
     readonly property bool webAddress: search.sourceId === "web"
@@ -34,7 +37,7 @@ AppDialog {
     readonly property int selectedRow: selectedRows.length === 1 ? selectedRows[0] : -1
     readonly property bool canLoad: (selectedRow >= 0 || (kind === "data" && selectedRows.length > 1)) && !search.busy && project !== null
     // Several measured data files downloaded for the page to ask how to load (Load N datasets as).
-    signal datasetsReady(var files, var experiment, var origins)
+    signal datasetsReady(var files, var experiment, var origins, bool joining)
     // Closed, the window's loads in flight end: they neither write nor report (edi ADR-0069 operations).
     onClosed: dialog.search.cancelLoads()
 
@@ -75,9 +78,10 @@ AppDialog {
         }
     }
 
-    function openFor(kind, experiment) {
+    function openFor(kind, experiment, joining = false) {
         dialog.kind = kind;
         dialog.targetExperiment = experiment ?? null;
+        dialog.joining = joining;
         dialog.deliveryMessage = "";
         results.clearSelection();
         search.kind = kind;
@@ -238,7 +242,7 @@ AppDialog {
                 return;
             dialog.close();
             // The entries count as loaded only when the load the recipient starts with them ends with the data in.
-            dialog.datasetsReady(files, target, origins);
+            dialog.datasetsReady(files, target, origins, dialog.joining);
         }
         function onFileReady(kind, file, entry, project, target, newTarget) {
             if (!dialog.visible || dialog.project === null)
@@ -256,9 +260,10 @@ AppDialog {
             else if (!newTarget && target === null) {
                 dialog.deliveryMessage = qsTr("The experiment the data was for is no longer in the project; nothing was loaded");
                 return;
-            } else if (!newTarget)
+            } else if (!newTarget) {
+                dialog.project.setDataJoin(dialog.joining ? target : null);
                 done = dialog.project.loadDataInto(target, file, entry.origin);
-            else {
+            } else {
                 const type = dialog.typeTokens(entry);
                 done = dialog.project.loadDataIntoNewExperiment(file, type.sampleForm, type.beamMode, type.radiationProbe, entry.origin);
             }

@@ -3609,7 +3609,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
 }
 
 bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan,
-                                       bool copy, const QList<CollectionOrigin>& origins) {
+                                       bool copy, const QList<CollectionOrigin>& origins, bool joining) {
     LoadAttempt attempt(this);  // a refusal while it lasts attaches only this load's failed file (takeRefusedFile)
     const PublicationScope publication(*this);
     const QPointer<ProjectViewModel> self(this);
@@ -3954,8 +3954,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         }
         plan.files = std::move(sources);
         // Added to the chosen experiment, the files are datasets of it (ADR-0129); otherwise experiments of their own.
-        const QPointer<ExperimentViewModel> join = data_join_ == experiment ? experiment : nullptr;
-        data_join_.clear();
+        const QPointer<ExperimentViewModel> join = joining ? experiment : nullptr;
         plan.publish = [this, self, refuse, count, join](const LoadPlan& done, const LoadNotes& notes) {
             edi::Project& live = *project_;
             std::vector<edi::BraggPdExperiment> prepared;
@@ -4909,14 +4908,16 @@ bool ProjectViewModel::loadDataInto(ExperimentViewModel* experiment, const QUrl&
     // Into a scan project the file replaces the scan, whichever way it came (file, browser, web, assistant). The
     // assistant's pre-armed input is loaded in this call, for a scan as for any other experiment.
     const bool scan = project_->sequential_fit.declared();
+    // The menu's intent is this request's alone: taken now, so a refusal or a cancel leaves none for the next load.
     const bool joining = data_join_ != nullptr && data_join_ == experiment;
+    data_join_.clear();
     // Where the file came from goes with it on every route, so its storage choice may link it (ADR-0130).
     rememberLoadOrigin(origin, file);
     const QList<CollectionOrigin> origins =
         origin.id.isEmpty() && origin.url.isEmpty() ? QList<CollectionOrigin>{} : QList<CollectionOrigin>{origin};
-    if (widget_file_input_) return scan || joining ? loadDatasetsNow(experiment, {file}, false, true, origins) : loadDataNow(index, file);
+    if (widget_file_input_) return scan || joining ? loadDatasetsNow(experiment, {file}, false, true, origins, joining) : loadDataNow(index, file);
     // One file added to the experiment, as a dataset of its own (ADR-0129).
-    if (scan || joining) return loadDatasets(experiment, {file}, false, true, origins);
+    if (scan || joining) return loadDatasetsJoining(experiment, {file}, false, true, origins, joining);
     return loadData(index, file);
 }
 
@@ -5060,9 +5061,17 @@ bool ProjectViewModel::loadDataIntoNewExperiment(const QUrl& file, const QString
 
 bool ProjectViewModel::loadDatasets(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,
                                     const QList<CollectionOrigin>& origins) {
+    // The menu's intent is this request's alone: taken now, so a refusal or a cancel leaves none for the next load.
+    const bool joining = experiment != nullptr && data_join_ == experiment;
+    data_join_.clear();
+    return loadDatasetsJoining(experiment, files, asScan, copy, origins, joining);
+}
+
+bool ProjectViewModel::loadDatasetsJoining(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan,
+                                           bool copy, const QList<CollectionOrigin>& origins, bool joining) {
     started_load_ = 0;
     const int index = static_cast<int>(experiment_models_.indexOf(experiment));
-    const auto now = [&] { return loadDatasetsNow(experiment, files, asScan, copy, origins); };
+    const auto now = [&] { return loadDatasetsNow(experiment, files, asScan, copy, origins, joining); };
     // Refusals the route makes before reading stay in this call, and so does the assistant's pre-armed input.
     if (retired_ || widget_file_input_ || index < 0 || files.isEmpty()) return now();
     for (const QUrl& file : files)
@@ -5138,14 +5147,14 @@ bool ProjectViewModel::loadDatasets(ExperimentViewModel* experiment, const QList
         order.scan = scan;
     }
     const QPointer<ExperimentViewModel> target(experiment);
-    order.second = [this, target, files, asScan, copy, origins] {
+    order.second = [this, target, files, asScan, copy, origins, joining] {
         if (!target || !experiment_models_.contains(target)) {
             const QString refusal = tr("The experiment the data was chosen for is no longer in the project");
             setLastError(refusal);
             announceRefused(refusal);
             return false;
         }
-        return loadDatasetsNow(target, files, asScan, copy, origins);
+        return loadDatasetsNow(target, files, asScan, copy, origins, joining);
     };
     return startDataLoad(std::move(order));
 }

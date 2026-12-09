@@ -1953,8 +1953,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void rememberLoadOrigin(const CollectionOrigin& origin, const QUrl& file);
     bool loadDataIntoNewExperimentNow(const QUrl& file, const QString& sampleForm, const QString& beamMode,
                                       const QString& radiationProbe);
+    // `joining`: the files are added to `experiment` as datasets of it (ADR-0129), decided when the request arrived.
+    bool loadDatasetsJoining(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,
+                             const QList<CollectionOrigin>& origins, bool joining);
     bool loadDatasetsNow(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,
-                         const QList<CollectionOrigin>& origins);
+                         const QList<CollectionOrigin>& origins, bool joining);
     std::optional<PendingLoad> pending_load_;
     // The origin of the single file the load starting in this call reads (loadDataInto, loadDataIntoNewExperiment).
     CollectionOrigin load_origin_;
