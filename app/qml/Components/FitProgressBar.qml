@@ -18,6 +18,21 @@ Item {
     property bool indeterminate: false
     property string text: ""
     property string toolTipHelp: ""
+    property bool fitting: true
+    property int fittedCount: 0
+    property int downloadLocal: 0
+    property int downloadTotal: 0
+
+    readonly property bool buffering: downloadTotal > 0 && downloadLocal < downloadTotal
+    readonly property real bufferFraction: buffering ? Math.max(0, downloadLocal) / downloadTotal : 0
+    readonly property real fittedFraction: buffering && fitting ? Math.max(0, Math.min(1, fittedCount / downloadTotal)) : 0
+    readonly property string downloadText: Math.max(0, downloadLocal) + "/" + downloadTotal
+    readonly property string fittedText: fittedCount + "/" + downloadTotal + " · " + Math.round(fittedFraction * 100) + "%"
+    readonly property string displayText: !buffering ? text : fitting ? fittedText + " · " + downloadText : downloadText
+    readonly property bool striped: indeterminate && !buffering
+
+    visible: fitting || buffering
+
     // The count and percentage lead and the file's distinguishing end closes the text: a narrow bar cuts the middle,
     // the whole text in the tooltip (the owner, 2026-11-17).
     HoverHandler {
@@ -25,7 +40,7 @@ Item {
     }
     Loader {
         readonly property bool showsHelp: bar.toolTipHelp !== "" && EaGlobals.Vars.toolTipAllowed(false, !bar.enabled)
-        active: progressHover.hovered && (showsHelp || bar.text !== "")
+        active: progressHover.hovered && (showsHelp || bar.displayText !== "")
         sourceComponent: showsHelp ? progressHelp : progressData
     }
     component ProgressToolTip: EaElements.ToolTip {
@@ -35,20 +50,20 @@ Item {
     Component {
         id: progressHelp
         ProgressToolTip {
-            text: EaGlobals.Vars.toolTipComposed(bar.toolTipHelp, bar.text, true)
+            text: EaGlobals.Vars.toolTipComposed(bar.toolTipHelp, bar.displayText, true)
         }
     }
     Component {
         id: progressData
         ProgressToolTip {
-            text: bar.text
+            text: bar.displayText
             data: true
         }
     }
     property string fontFamily: EaStyle.Fonts.fontFamily
     property real pixelSize: EaStyle.Sizes.fontPixelSize * 0.85
 
-    readonly property real fillWidth: indeterminate ? width : width * Math.max(0, Math.min(1, fraction))
+    readonly property real fillWidth: striped ? width : width * (buffering ? fittedFraction : Math.max(0, Math.min(1, fraction)))
     readonly property color accent: EaStyle.Colors.themeAccent
     readonly property color stripe: Qt.tint(EaStyle.Colors.themeAccent, Qt.rgba(1, 1, 1, 0.38))
     // The text's baseline, so that its digits sit in the bar's middle: the font's line box, with its taller ascent,
@@ -62,7 +77,7 @@ Item {
 
     // What the bar shows, for screen readers and the browser checks.
     Accessible.role: Accessible.ProgressBar
-    Accessible.name: bar.text
+    Accessible.name: bar.displayText
 
     // The track.
     Rectangle {
@@ -72,6 +87,14 @@ Item {
         Behavior on color {
             EaAnimations.ThemeChange {}
         }
+    }
+
+    Rectangle {
+        width: bar.width * bar.bufferFraction
+        height: bar.height
+        visible: width > 0
+        radius: height / 2
+        color: Qt.rgba(bar.accent.r, bar.accent.g, bar.accent.b, 0.38)
     }
 
     // The fill: a plain pill for a scan, stripes for a single fit, clipped to the pill on a canvas.
@@ -102,7 +125,7 @@ Item {
             context.closePath();
             context.fillStyle = bar.accent;
             context.fill();
-            if (!bar.indeterminate)
+            if (!bar.striped)
                 return;
             context.clip();
             context.fillStyle = bar.stripe;
@@ -119,7 +142,7 @@ Item {
         }
 
         NumberAnimation on offset {
-            running: bar.indeterminate && bar.visible
+            running: bar.striped && bar.visible
             loops: Animation.Infinite
             from: 0
             to: bar.height * 1.25
@@ -132,32 +155,72 @@ Item {
         font.family: bar.fontFamily
         font.pixelSize: bar.pixelSize
     }
-    Text {
+    component CaptionText: Text {
+        y: bar.textBaseline - baselineOffset
+        font.family: bar.fontFamily
+        font.pixelSize: bar.pixelSize
+    }
+    component PlainCaption: CaptionText {
         x: bar.height / 2
         width: Math.max(0, bar.width - bar.height)
         elide: Text.ElideMiddle
         horizontalAlignment: Text.AlignHCenter
-        y: bar.textBaseline - baselineOffset
-        font.family: bar.fontFamily
-        font.pixelSize: bar.pixelSize
-        color: EaStyle.Colors.themeForeground
+        visible: !bar.buffering
         text: bar.text
+    }
+    component CaptionIcon: Text {
+        required property string iconName
+        readonly property var icon: EaStyle.Fonts.icon(iconName)
+        anchors.verticalCenter: parent.verticalCenter
+        font.family: icon.family
+        font.styleName: icon.style
+        font.pixelSize: bar.pixelSize
+        text: icon.text
+    }
+    component BufferCaption: Row {
+        id: caption
+
+        required property color ink
+        x: Math.round((bar.width - width) / 2)
+        height: bar.height
+        spacing: Math.round(bar.pixelSize * 0.4)
+        visible: bar.buffering
+
+        CaptionIcon {
+            visible: bar.fitting
+            iconName: "ed:minimizer"
+            color: caption.ink
+        }
+        CaptionText {
+            visible: bar.fitting
+            text: bar.fittedText + " ·"
+            color: caption.ink
+        }
+        CaptionIcon {
+            iconName: "ed:download"
+            color: caption.ink
+        }
+        CaptionText {
+            text: bar.downloadText
+            color: caption.ink
+        }
+    }
+    PlainCaption {
+        color: EaStyle.Colors.themeForeground
+    }
+    BufferCaption {
+        ink: EaStyle.Colors.themeForeground
     }
     Item {
         width: bar.fillWidth
         height: bar.height
         clip: true
 
-        Text {
-            x: bar.height / 2
-            width: Math.max(0, bar.width - bar.height)
-            elide: Text.ElideMiddle
-            horizontalAlignment: Text.AlignHCenter
-            y: bar.textBaseline - baselineOffset
-            font.family: bar.fontFamily
-            font.pixelSize: bar.pixelSize
+        PlainCaption {
             color: EaStyle.Colors.mainContentBackground
-            text: bar.text
+        }
+        BufferCaption {
+            ink: EaStyle.Colors.mainContentBackground
         }
     }
 }

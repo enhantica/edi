@@ -21,6 +21,8 @@ EaElements.StatusBar {
     objectName: "statusBar"
 
     readonly property ProjectViewModel project: Session.project
+    property alias downloadLocal: progress.downloadLocal
+    property alias downloadTotal: progress.downloadTotal
     // The assistant, in a build that carries it (ADR-0023 §6); null on the web, where its group never shows.
     readonly property var assistant: ApplicationInfo.assistantBuilt ? Session.assistant : null
     // Whether the assistant's working indicator is active; false without the assistant.
@@ -316,8 +318,8 @@ EaElements.StatusBar {
         anchors.verticalCenter: parent.verticalCenter
         spacing: Math.round(EaStyle.Sizes.fontPixelSize * 1.2)
         // Shown whenever the Analysis page is, for its Fit button, and while a fit runs or after one; hidden while a
-        // project opens.
-        visible: !bar.onHome && !bar.opening && bar.fit !== null && (AppState.analysisPageEnabled || running || bar.fit.outcome !== "")
+        // project opens. The download buffer can show before Analysis is available.
+        visible: !bar.onHome && !bar.opening && (progress.buffering || (bar.fit !== null && (AppState.analysisPageEnabled || running || bar.fit.outcome !== "")))
 
         readonly property bool running: bar.fit !== null && bar.fit.running
         // A Joint fit of a scan runs as one fit of every pattern, so it shows iterations and χ² as a joint fit does.
@@ -464,7 +466,8 @@ EaElements.StatusBar {
         FitProgressBar {
             id: progress
             objectName: "statusBar.fit.progress"
-            visible: fitArea.running
+            fitting: fitArea.running
+            fittedCount: !progress.fitting ? 0 : bar.fit.parametric ? bar.fit.roundDone : fitArea.scanning ? bar.fit.scanProcessed : 0
             width: EaStyle.Sizes.fontPixelSize * 20
             // As tall as the status item's hover frame (the owner, 2026-10-13).
             height: statusItem.frameHeight
@@ -476,7 +479,7 @@ EaElements.StatusBar {
             text: ApplicationInfo.statusProgressText()
 
             // A Joint fit's first round in full; the bar says it short.
-            readonly property bool firstRound: bar.fit !== null && bar.fit.parametric && bar.fit.iterations === ""
+            readonly property bool firstRound: progress.fitting && bar.fit.parametric && bar.fit.iterations === ""
             toolTipHelp: firstRound ? qsTr("Fitting each pattern's own parameters, shared values held") : ""
         }
         // Last, at the bar's right end whatever the area's width (the owner, 2026-10-26): Reset and Follow in a scan
