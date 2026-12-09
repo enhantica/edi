@@ -133,8 +133,8 @@ EasyDiffraction repository under
     {
      "path": "experiments/lbco-hrpt.edi",
      "format": "edi",
-     "sha256": "f0c0e3839ffa3b6043992fb768eef3794ced6c869ceb7da52a57b8a387cac3f2",
-     "bytes": 46359
+     "sha256": "564162164d1229bc136c1770cb882d4f9246cf6ae3efb48967fa7761ea8eb076",
+     "bytes": 46623
     }
    ]
   },
