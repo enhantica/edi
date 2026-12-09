@@ -100,13 +100,29 @@ SideBarGroup {
                     width += Math.ceil(chipFont.advanceWidth(tag.label) + (tag.glyph ? EaStyle.Sizes.smallIconPixelSize + AppSizes.fieldSpacing / 2 : 0) + 2 * AppSizes.fieldSpacing) + AppSizes.fieldSpacing / 2;
                 return width;
             }
-            function widestRole(role: string, title: string, extra: real): real {
+            // A Load… button's or a loaded file's text with its ▾, as LoadCellButton draws them.
+            function loadWidth(text: string): real {
+                return advance(text) + EaStyle.Sizes.fontPixelSize * 1.6;
+            }
+            // `cut`: a name at its narrowest, half a dozen characters at each end and the ellipsis, as TextCell cuts it.
+            function widestRole(role: string, title: string, extra: real, cut = false): real {
                 let widest = advance(title);
                 const rows = group.project ? group.project.experimentGroups : null;
                 for (let row = 0; rows && rowsRevision >= 0 && modelRevision >= 0 && row < rows.count; ++row) {
-                    widest = Math.max(widest, role === "name" ? advance(rows.text(row, role)) : role === "datasetsTag" && table.loadsData(row) ? advance(qsTr("Load…")) + EaStyle.Sizes.fontPixelSize * 1.6 : chipsWidth(rows.tagsAt(row, role)) + extra);
+                    const text = role === "name" || role === "resolution" ? rows.text(row, role) : "";
+                    widest = Math.max(widest, role === "name" ? (cut && text.length > 12 ? Math.min(advance(text), advance(text.slice(0, 6) + "…" + text.slice(-6))) : advance(text)) : role === "resolution" ? loadWidth(text !== "" ? text : qsTr("Load…")) : role === "datasetsTag" && table.loadsData(row) ? loadWidth(qsTr("Load…")) : chipsWidth(rows.tagsAt(row, role)) + extra);
                 }
                 return Math.ceil(widest) + 2 * AppSizes.tableCellMargin;
+            }
+            readonly property real typeWidth: widestRole("typeTags", qsTr("Type"), caretWidth)
+            readonly property real datasetsWidth: widestRole("datasetsTag", qsTr("Datasets"), caretWidth)
+            readonly property real resolutionWidth: widestRole("resolution", qsTr("Resolution"), 0)
+            // The columns fit the sidebar at any width (the owner, 2026-12-09): the name gives way first, down to its cut
+            // form, and every other column keeps its content's width, so the Datasets chip and Resolution are never cut.
+            readonly property real nameWidth: {
+                const others = [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, typeWidth, datasetsWidth, resolutionWidth, controlColumnWidth];
+                const room = width - 2 * rowPadding - others.reduce((sum, column) => sum + column, 0) - others.length * EaStyle.Sizes.tableColumnSpacing;
+                return Math.max(widestRole("name", qsTr("Name"), 0, true), Math.min(widestRole("name", qsTr("Name"), 0), Math.floor(room)));
             }
             // An experiment without measured data loads them from its Datasets cell.
             function loadsData(row: int): bool {
@@ -116,7 +132,7 @@ SideBarGroup {
             readonly property real caretWidth: EaStyle.Sizes.fontPixelSize * 1.2
             insetButtons: true
             autoColumnPadding: 0
-            columns: [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, widestRole("name", qsTr("Name"), 0), widestRole("typeTags", qsTr("Type"), caretWidth), widestRole("datasetsTag", qsTr("Datasets"), caretWidth), -1, controlColumnWidth]
+            columns: [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, nameWidth, typeWidth, datasetsWidth, -1, controlColumnWidth]
             columnTypes: ["", "", "", "", "", "", "", ""]
 
             FontMetrics {

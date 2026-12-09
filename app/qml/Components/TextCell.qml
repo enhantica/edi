@@ -164,6 +164,17 @@ EaComponents.ListViewTextInput {
             }
         }
     }
+    // A cut name shows whole in its tooltip.
+    Loader {
+        anchors.fill: parent
+        active: cell.cut && cell.refusal === "" && cell.hovered
+        sourceComponent: Component {
+            EaElements.ToolTip {
+                text: cell.shown
+                requested: cell.hovered
+            }
+        }
+    }
     readonly property alias fullMetrics: metrics
     FontMetrics {
         id: metrics
