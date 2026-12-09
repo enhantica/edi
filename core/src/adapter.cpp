@@ -8156,7 +8156,7 @@ const Parameter& seed_scale(const ExperimentBase& e) {
 //   absorption    the per-bank ABSCOR1; absent/0 means mu*R = 0, i.e. A == 1;
 //   dataset_weight, excluded_regions  the per-bank joint weight and mask;
 //   data_file     the plain-data file the measured data came from, which the save writes back.
-void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& built, bool for_relations) {
+void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& built) {
     built.name = e.name;
     // Each token below crosses through crysta's converter (crossed, above).
     if (e.peak.type) {
@@ -8358,8 +8358,8 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
                               std::array<int, 3>{row.index_h, row.index_k, row.index_l});
     }
     built.preferred_orientations.assign(textures);
-    // ADR-0129: a relation-only view may omit links while examining other parameters. Its profile
-    // rows follow the links that cross into the engine.
+    // ADR-0129: each structure's size and strain model and the models' coefficients. A row or a
+    // coefficient must name a structure the experiment links; crysta checks the rest.
     {
         const auto linked = [&](const std::string& id) {
             return std::any_of(e.linked_structures.begin(), e.linked_structures.end(), [&](const auto& link) {
@@ -8370,7 +8370,6 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
         for (const auto& item : e.sample_broadening) {
             const SampleBroadening& row = *item;
             if (!linked(row.structure_id.value())) {
-                if (for_relations) continue;
                 fail_domain("experiment '" + e.name + "'", "sample-broadening-structure",
                             std::string(crysta::microstructure::kStructureIdTag) + " '" + row.structure_id.value() +
                                 "' is not a structure the experiment links");
@@ -8393,7 +8392,6 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
         for (const auto& item : e.microstructure_shape) {
             const MicrostructureShape& row = *item;
             if (!linked(row.structure_id.value())) {
-                if (for_relations) continue;
                 fail_domain("experiment '" + e.name + "'", "sample-broadening-structure",
                             std::string(crysta::microstructure::kShapeStructureIdTag) + " '" + row.structure_id.value() +
                                 "' is not a structure the experiment links");
@@ -8416,7 +8414,6 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
             std::vector<Built> out;
             for (const auto& item : from) {
                 if (!linked(item->structure_id.value())) {
-                    if (for_relations) continue;
                     fail_domain("experiment '" + e.name + "'", "broadening-coefficient-structure",
                                 std::string(category) + ".structure_id '" + item->structure_id.value() +
                                     "' is not a structure the experiment links");
@@ -8467,7 +8464,7 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
 // take. No value transformation happens here beyond marshalling (Fork 2's parity gate is what
 // would catch one). A programmatic CW model with a missing field fails closed; a loaded one cannot
 // reach that error (the per-family registry requires all seven).
-crysta::BraggPdExperiment to_crysta_cwl_experiment(const ExperimentBase& e, bool for_relations) {
+crysta::BraggPdExperiment to_crysta_cwl_experiment(const ExperimentBase& e, bool /*for_relations*/) {
     require_peak_slots_fit_type(e);
     const auto required = [&](const OptionalParameter& field,
                               const char* name) -> const Parameter& {
@@ -8557,7 +8554,7 @@ crysta::BraggPdExperiment to_crysta_cwl_experiment(const ExperimentBase& e, bool
     built.cutoff_fwhm = e.peak.cutoff_fwhm;
     built.kind = crysta::BeamModeEnum::ConstantWavelength;  // before the post-build fill: the
     // TOF-only abscor guard reads it
-    apply_post_build_fields(e, built, for_relations);
+    apply_post_build_fields(e, built);
     if (!e.peak.type) {
         built.peak_type = "cwl_tch_pseudo_voigt";  // never leave the TOF default on a CW experiment
     }
@@ -8794,7 +8791,7 @@ crysta::BraggPdExperiment to_crysta_experiment(const ExperimentBase& e, bool for
     }
     builder.background(std::move(background));
     crysta::BraggPdExperiment built = builder.build();
-    apply_post_build_fields(e, built, for_relations);
+    apply_post_build_fields(e, built);
     return crysta::BraggPdExperiment(built);  // a copy: an experiment never moves
 }
 
