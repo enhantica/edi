@@ -4,9 +4,10 @@
 
 For every example with measured data, the fitted curves of edi and diffraction-lib are read from
 ``knowledge/comparison/<case>/`` and FullProf's from its fitting reference under
-``knowledge/fitting/fullprof/<case>/``. Every factor is recomputed here, pooled over banks, on the
-points edi fits, with the measured sigma, w = 1/sigma^2, N the points and P the program's free
-parameters:
+``knowledge/fitting/fullprof/<case>/``. A case without a FullProf fitting reference records the
+reason under ``knowledge/comparison/<case>/fullprof/``. Every factor is recomputed here, pooled
+over banks, on the points edi fits, with the measured sigma, w = 1/sigma^2, N the points and P
+the program's free parameters:
 
 - R_p = sum |y_o - y_c| / sum y_o
 - R_wp = sqrt(sum w (y_o - y_c)^2 / sum w y_o^2)
@@ -268,6 +269,17 @@ def diffraction_lib_curves(root: Path, case: str, grids: dict) -> dict[str, np.n
     return curves
 
 
+def read_fullprof_reference(root: Path, case: str) -> dict:
+    """Read the fitting reference or the record of why one is unavailable."""
+    try:
+        return read_json(root / FULLPROF / case / 'reference.json')
+    except FileNotFoundError:
+        reference = read_json(root / COMPARISON / case / 'fullprof' / 'reference.json')
+    if reference.get('model_compatible') is not False:
+        raise ValueError(f'{case}: expected a FullProf incompatibility record')
+    return reference
+
+
 def compare(root: Path, case: str) -> dict:
     """Every program's factors for one case, on the points edi fits.
 
@@ -278,7 +290,7 @@ def compare(root: Path, case: str) -> dict:
     edi = read_json(edi_dir / 'reference.json')
     banks = edi['banks']
     grids = {bank: read_curves(edi_dir / f'{bank}.csv') for bank in banks}
-    fullprof = read_json(root / FULLPROF / case / 'reference.json')
+    fullprof = read_fullprof_reference(root, case)
     reasons = {}
     calculated = {'edi': {bank: grids[bank]['calculated'] for bank in banks}}
     free = {'edi': edi['n_free']}

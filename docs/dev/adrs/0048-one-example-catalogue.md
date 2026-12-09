@@ -71,6 +71,9 @@ matched neither. A user could not tell which example showed a technique, and a f
     AlPO₄ cells and the P1 Biso that moves with them are the one such case. A unit may name the status its fit ends with (`"status": "max_iter"`) when
     crysta's limit on resumed descents stops a fit whose values have settled.
 
+When a case cannot supply a FullProf fitting reference for its comparison model, record the reason in
+`knowledge/comparison/<case>/fullprof/reference.json` with `model_compatible` set to `false`.
+
 ### Lessons reuse cases (amendment, 2026-12-01)
 
 A lesson of the learning path ([ADR-0119](0119-lesson-records.md)) has its own id (`3.3`) and reuses a catalogue case
