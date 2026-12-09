@@ -7,6 +7,7 @@
 #include <QQmlApplicationEngine>
 #include <QScreen>
 #include <QSettings>
+#include <QStandardPaths>
 #include <QQuickWindow>
 #include <QStyleHints>
 #include <QSurfaceFormat>
@@ -21,6 +22,7 @@
 #endif
 
 #include "app_info.hpp"
+#include "edi/online_link.hpp"
 #include "edi/symmetry.hpp"
 #include "demo_driver.hpp"
 #include "web_page_hooks.hpp"
@@ -91,6 +93,9 @@ int main(int argc, char* argv[]) {
 #endif
     QGuiApplication::setOrganizationName(edi_app::settings_organisation());
     QGuiApplication::setApplicationName(QStringLiteral("EasyDiffraction"));
+    // Linked data is cached where Qt keeps the app's cache, unless EDI_CACHE_DIR names another folder (ADR-0130).
+    if (qEnvironmentVariableIsEmpty("EDI_CACHE_DIR"))
+        edi::online::set_cache_root(QStandardPaths::writableLocation(QStandardPaths::CacheLocation).toStdString());
     edi_app::use_design_font();
     edi_app::require_freetype_engine();
     const QStringList arguments = QGuiApplication::arguments();

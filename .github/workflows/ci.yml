@@ -597,6 +597,8 @@ jobs:
     steps: &test-steps
       - *native-checkout
       - uses: ./.github/actions/setup-pixi
+        with:
+          environments: default h5tools
       - name: Keep the selected Bash available to test subprocesses
         shell: bash
         run: python tools/ci/native_shell.py "$BASH"
@@ -1400,6 +1402,8 @@ jobs:
         with:
           fetch-depth: 0
       - uses: ./.github/actions/setup-pixi
+        with:
+          environments: default h5tools
       # The compiler cache (core), between runs: the native job keeps it; this job only reads it.
       - id: ccache
         uses: ./.github/actions/ccache
@@ -1970,6 +1974,8 @@ jobs:
       - *native-checkout
       - *windows-compiler
       - uses: ./.github/actions/setup-pixi
+        with:
+          environments: default h5tools
       - name: Keep the selected Bash available to test subprocesses
         shell: bash
         run: python tools/ci/native_shell.py "$BASH"
@@ -2414,6 +2420,12 @@ jobs:
         run: >-
           pixi run --skip-deps wasm-check "$RUNNER_TEMP/edi-webapp-checks/first-click" tests/system/manual/e04_t11_browser.mjs
           --project-open-click-only
+      # The browser's kept data cache: its page code over the pinned WasmFS, the origin private file system,
+      # IndexedDB and Web Locks.
+      - name: Check the browser's kept data cache
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
+        timeout-minutes: 10
+        run: pixi run --skip-deps bash tools/ci/web-data-cache-check.sh
       # Each phase uses the same kit and source pin. The timing step runs only the short NCAF pair.
       - name: Check the parallel engine in the browser
         timeout-minutes: 20

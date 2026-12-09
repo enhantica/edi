@@ -786,6 +786,11 @@
    "file": "app/qml/Pages/Structure/SymmetryModesGroup.qml",
    "literal": "magnetic",
    "reason": "the mode's type column, ISODISTORT's kind of mode, not the structure-type option"
+  },
+  {
+   "file": "app/src/range_fetch.cpp",
+   "literal": "Range",
+   "reason": "the HTTP request header asking a host for one block of a file, not the Evolution chart range"
   }
  ]
 }

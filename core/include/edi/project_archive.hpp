@@ -34,8 +34,8 @@ std::string project_archive_bytes(const std::string& directory);
 // downloads when it hands over several files at once. Throws IoError.
 std::string archive_bytes(const std::vector<std::pair<std::string, std::string>>& members);
 
-// Write the archive of the project folder `directory` to `archive`, replacing it. Refuses an
-// archive inside the folder. Throws IoError.
+// Write the archive of the project folder `directory` to `archive`, replacing it: a .zip, or an HDF5 project
+// when `archive` ends in `.h5` (ADR-0130). Refuses an archive inside the folder. Throws IoError.
 void write_project_archive(const std::string& directory, const std::string& archive);
 
 // Unpack an archive's bytes into `target` (created when absent) and return the project folder in
@@ -48,8 +48,13 @@ void write_project_archive(const std::string& directory, const std::string& arch
 std::string unpack_project_archive(std::string_view bytes, const std::string& target,
                                    NameRule rule = NameRule::project);
 
-// Whether `path` names a project archive: a regular file whose name ends in `.zip`, in any case.
+// Whether `path` names a project archive: a regular file whose name ends in `.zip`, or `.h5` for a project saved as
+// HDF5 (ADR-0130), in any case.
 bool is_project_archive(const std::string& path);
+
+// Unpack the project archive at `path` into `target` as unpack_project_archive does, under the project grammar: a
+// `.zip`'s members, or the files an HDF5 project holds in `/entry/edi_project`. Throws IoError.
+std::string unpack_project_file(const std::string& path, const std::string& target);
 
 // A new, empty directory under the system's temporary directory for an unpacked archive; `kind`
 // starts its name, which also carries this process's id. Each one this process makes is removed

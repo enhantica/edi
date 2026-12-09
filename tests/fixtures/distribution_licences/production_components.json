@@ -21,6 +21,13 @@
       "witness": "cmake/edi_core_sources.cmake compiles core/third_party/miniz/miniz.c into edi's core, which reads and writes project .zip archives (edi ADR-0052) in the app, the Python package and the web app."
     },
     {
+      "witness": "cmake/EdiHdf5.cmake builds the pinned HDF5 C library and exposes the pinned HighFive headers; edi_core links HDF5 statically and compiles against HighFive to read NeXus data and read and write .h5 projects (edi ADR-0130 and ADR-0131).",
+      "components": [
+        "HDF5",
+        "HighFive"
+      ]
+    },
+    {
       "witness": "app/CMakeLists.txt and cmake/EdiGuiBase.cmake link or embed the Qt modules and the shared QML components. The web kit embeds its C/C++ runtime; tools/ci/wasm-build.sh supplies its service worker.",
       "components": [
         "Qt",
