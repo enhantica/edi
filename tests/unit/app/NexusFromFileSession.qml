@@ -107,15 +107,17 @@ OnlineLoadSession {
         compare(seriesQuestion(), null, "Loading completes without another series question");
         const expected = asScan ? input.patterns : input.patterns.slice(0, 1);
         compare(project.experiments.count, expected.length, "The experiment table has one row per requested pattern");
+        const pattern = () => Probe.rows(project.currentExperiment.pattern).map(row => [row.x, row.intensityMeas]);
         for (let index = 0; index < expected.length; ++index) {
             if (asScan) {
                 project.currentExperimentIndex = index;
-                tryVerify(() => project.currentExperimentIndex === index && Probe.datasetReady(project),
-                          5000, "The scan can display the selected point through the ordinary dataset route");
+                const wanted = JSON.stringify(expected[index]);
+                tryVerify(() => project.currentExperimentIndex === index && Probe.datasetReady(project)
+                          && JSON.stringify(pattern()) === wanted,
+                          5000, "The ordinary dataset route displays the selected point's independent pattern");
+            } else {
+                compare(pattern(), expected[index], "The loaded pattern has the independently written axis and intensities");
             }
-            const pattern = Probe.rows(project.currentExperiment.pattern)
-                .map(row => [row.x, row.intensityMeas]);
-            compare(pattern, expected[index], "Each displayed point has the independently written axis and intensities");
         }
         if (data.tag === "first") {
             const messages = Probe.rows(Session.loadWarnings).filter(row => !initialMessages.includes(row.message));
