@@ -237,7 +237,7 @@ CATALOGUE_INPUTS = [
 
 
 def catalogue_source(name):
-    data = wish_banks.read_source(ROOT / name)
+    data = experiment_blocks.read_source(ROOT / name)
     return retired_source_fields.previous_bytes(
         name, metadata_bytes.previous_example_description(data)
     )
@@ -374,6 +374,17 @@ def test_catalogue_reversal_refuses_cross_source_pair_and_leaves_unlisted_paths_
 def test_catalogue_complete_input_pin_needs_only_its_description_lineage(project, pin):
     digest = hashlib.sha256()
     source = ROOT / project
+    packed = experiment_blocks.packed_experiment(source)
+    if packed is not None:
+        declaration = b'_edi.dataset_id wish\n'
+        for block in experiment_blocks.unpack(packed.read_bytes()).values():
+            for damaged in (
+                block.replace(declaration, b'', 1),
+                block.replace(declaration, b'_edi.dataset_id wrong\n', 1),
+                block.replace(declaration, declaration * 2, 1),
+            ):
+                with pytest.raises(AssertionError, match="declare dataset 'wish' exactly once"):
+                    experiment_blocks.historical_bank_bytes(damaged, 'wish')
     for path in sorted(experiment_blocks.source_files(source)):
         digest.update(path.relative_to(source).as_posix().encode() + b'\0')
         digest.update(metadata_bytes.pre_catalogue_bytes(path))

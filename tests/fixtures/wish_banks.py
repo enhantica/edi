@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PROJECT = Path('docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project')
 BANKS = ('wish_1_10', 'wish_2_9', 'wish_3_8', 'wish_4_7', 'wish_5_6')
 EXPERIMENT = Path('experiments/wish.edi')
+DATASET = 'wish'
 
 
 def bank_paths(project):
@@ -17,7 +18,7 @@ def bank_paths(project):
 
 
 def unpack(data):
-    """Remove only the four separators added by the WISH grouping commit."""
+    """Check the WISH layout and project each bank onto its frozen byte reference."""
     blocks = experiment_blocks.unpack(data)
     assert tuple(blocks) == BANKS, (
         'The packed WISH experiment preserves exactly the five original bank block IDs in order'
@@ -25,7 +26,10 @@ def unpack(data):
     assert all(blocks[name].endswith(b'\n') for name in BANKS[:-1]), (
         'WISH bank blocks have a separate joining newline'
     )
-    return blocks
+    return {
+        bank: experiment_blocks.historical_bank_bytes(block, DATASET)
+        for bank, block in blocks.items()
+    }
 
 
 def read_banks(project, *, saved=False):

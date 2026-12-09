@@ -328,7 +328,11 @@ def restore(source, destination):
     for path in experiment_blocks.source_files(source, root=ROOT):
         name = path.relative_to(ROOT).as_posix()
         if packed is not None and path.parent == packed.parent and path.suffix == '.edi':
-            banks.append(pre_catalogue_bytes(path))
+            bank = pre_catalogue_bytes(path)
+            header, newline, body = bank.partition(b'\n')
+            banks.append(
+                header + newline + experiment_blocks.dataset_declaration(packed.stem) + body
+            )
         elif name in pins or name in migration or name in updates or name in uncertainties:
             (destination / path.relative_to(source)).write_bytes(pre_catalogue_bytes(path))
     if packed is not None:
@@ -348,8 +352,8 @@ def expand_saved_banks(live_input, old, new):
     )
     for name in old_banks:
         relative_bank = f'experiments/{name}.edi'
-        old[relative_bank] = old_banks[name]
-        new[relative_bank] = new_banks[name]
+        old[relative_bank] = experiment_blocks.historical_bank_bytes(old_banks[name], packed.stem)
+        new[relative_bank] = experiment_blocks.historical_bank_bytes(new_banks[name], packed.stem)
 
 
 def check_saved(live_input, old_saved, new_saved):

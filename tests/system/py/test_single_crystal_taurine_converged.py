@@ -1,4 +1,4 @@
-"""The six-dataset taurine example against the sealed converged independent fit."""
+"""The six-bank taurine example against the sealed converged independent fit."""
 
 import hashlib
 import json
@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from tests.fixtures import experiment_blocks
 from tests.fixtures.metadata_transition.source_bytes import read_previous
 from tests.fixtures.single_crystal.freeze_taurine_converged import extract
 from tests.integration.py.test_single_crystal import engine
@@ -25,7 +26,7 @@ def parameter(model, path):
         structure = model.structures[block]
         rows = structure.atom_sites if category == 'atom_site' else structure.atom_site_aniso
         return getattr(next(a for a in rows if a.id == items[0]), items[1])
-    experiment = next(e for e in model.experiments if e.name == block)
+    experiment = model.experiments[block]
     if category == 'extinction':
         return getattr(experiment.extinction, items[0])
     return experiment.linked_structure.scale
@@ -80,6 +81,10 @@ def test_actual_taurine_fit_matches_all_fullprof_parameters_and_uncertainties(tm
     staged = tmp_path / 'project'
     shutil.copytree(source, staged)
     model = engine().Project.load(staged)
+    banks = experiment_blocks.patterns(model)
+    assert [bank.name for bank in banks] == [f'senju_{i}' for i in range(1, 7)], (
+        'The converged fit reaches every independently named SENJU bank in order'
+    )
     displacement = {
         'taurine.atom_site.S1.fract_x': 0.005,
         'taurine.atom_site.O1.fract_y': -0.005,
@@ -99,9 +104,9 @@ def test_actual_taurine_fit_matches_all_fullprof_parameters_and_uncertainties(tm
         )
     assert all(
         getattr(experiment.extinction, 'coefficient_' + component).value == 0
-        for experiment in model.experiments
+        for experiment in banks
         for component in ('11', '22', '33', '12', '13', '23')
-    ), 'Every dataset must start with all extinction coefficients zero, including fixed slots'
+    ), 'Every bank must start with all extinction coefficients zero, including fixed slots'
     model._minimizer_chi_square_tolerance = model._minimizer_chi_square_tolerance or 1e-6
     model._minimizer_max_iterations = model._minimizer_max_iterations or 50
     result = model.analysis.fit()
@@ -130,7 +135,7 @@ def test_actual_taurine_fit_matches_all_fullprof_parameters_and_uncertainties(tm
     residual = denominator = 0.0
     n = 0
     model.analysis.calculate()
-    for experiment in model.experiments:
+    for experiment in banks:
         observed = np.asarray(experiment.refln.intensity_meas)
         sigma = np.asarray(experiment.refln.intensity_meas_su)
         calculated = np.asarray(experiment.refln.intensity_calc)
@@ -163,7 +168,7 @@ def test_actual_taurine_fit_matches_all_fullprof_parameters_and_uncertainties(tm
         parameter(model, p['path']).value = p['value']
     model.analysis.calculate()
     reference_difference = reference_observed = 0.0
-    for experiment in model.experiments:
+    for experiment in banks:
         observed = np.asarray(experiment.refln.intensity_meas)
         sigma = np.asarray(experiment.refln.intensity_meas_su)
         calculated = np.asarray(experiment.refln.intensity_calc)

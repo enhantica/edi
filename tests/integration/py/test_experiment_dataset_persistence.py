@@ -35,31 +35,42 @@ def assert_wish(project):
         'Five WISH banks belong to one named experiment and keep one measurement setup'
     )
     datasets = list(experiments[0].datasets)
-    assert tuple(dataset.name for dataset in datasets) == BANKS, (
-        'The experiment owns the five original banks in their original order'
+    assert [dataset.name for dataset in datasets] == ['wish'], (
+        'The WISH measurement has one dataset named wish'
+    )
+    banks = datasets[0].banks
+    assert tuple(bank.name for bank in banks) == BANKS, (
+        'The dataset owns the five original banks in their original order'
     )
     reference = source_rows()
-    for dataset in datasets:
-        observed = list(zip(*(getattr(dataset.data, column) for column in COLUMNS), strict=True))
-        expected = reference[dataset.name]
+    for bank in banks:
+        assert project.experiments[bank.name].name == bank.name, (
+            'Each original bank is still directly addressable by its block ID'
+        )
+        observed = list(zip(*(getattr(bank.data, column) for column in COLUMNS), strict=True))
+        expected = reference[bank.name]
         assert len(expected) > 10 and len(observed) == len(expected), (
-            f'Bank {dataset.name} preserves the original number of observations'
+            f'Bank {bank.name} preserves the original number of observations'
         )
         for position in (0, len(expected) // 2, len(expected) - 1):
             assert observed[position] == pytest.approx(expected[position], rel=1e-10), (
-                f'Bank {dataset.name} retains time, intensity and uncertainty at {position}'
+                f'Bank {bank.name} retains time, intensity and uncertainty at {position}'
             )
 
 
-def assert_experiment_blocks(project_dir, experiment_name, dataset_names):
+def assert_experiment_blocks(project_dir, experiment_name, block_names, *, dataset_id=None):
     experiment_file = project_dir / 'experiments' / f'{experiment_name}.edi'
     assert sorted(experiment_file.parent.rglob('*.edi')) == [experiment_file], (
         f'The project stores its one experiment in {experiment_file.name}'
     )
     document = gemmi.cif.read_file(str(experiment_file))
-    assert tuple(block.name for block in document) == dataset_names, (
-        f'{experiment_file.name} holds one data_ block for each dataset in order'
+    assert tuple(block.name for block in document) == block_names, (
+        f'{experiment_file.name} holds one data_ block for each pattern in order'
     )
+    for block in document:
+        assert cif_values(block, '_edi.dataset_id') == ([dataset_id] if dataset_id else []), (
+            f'{block.name} preserves its declared dataset membership'
+        )
     for path in project_dir.rglob('*.edi'):
         assert not re.search(r'(?im)^[ \t]*_experiment\.datasets(?=\s|$)', path.read_text()), (
             f'Saving datasets adds no membership field to {path.name}'
@@ -87,7 +98,8 @@ def test_python_wish_experiment_retains_all_banks_after_save(tmp_path):
     project = edi.Project.load(WISH)
     destination = tmp_path / 'python-save'
     project.save_as(destination)
-    assert_experiment_blocks(destination, 'wish', BANKS)
+    assert_experiment_blocks(WISH, 'wish', BANKS, dataset_id='wish')
+    assert_experiment_blocks(destination, 'wish', BANKS, dataset_id='wish')
     assert_wish(project)
     assert_wish(edi.Project.load(destination))
 

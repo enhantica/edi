@@ -1,4 +1,4 @@
-"""The public CLI reads and writes every bank of a multi-dataset experiment."""
+"""The public CLI reads and writes every bank of a banked dataset."""
 
 import os
 import subprocess
@@ -39,5 +39,5 @@ def test_cli_preserves_datasets_through_calculation_and_save(tmp_path):
     assert result.returncode == 0, (
         'The public CLI opens and saves the WISH setup: ' + result.stderr
     )
-    assert_experiment_blocks(destination, 'wish', BANKS)
+    assert_experiment_blocks(destination, 'wish', BANKS, dataset_id='wish')
     assert_wish(edi.Project.load(destination))

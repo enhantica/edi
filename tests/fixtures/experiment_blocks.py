@@ -1,5 +1,6 @@
 """Resolve the bank identities used by frozen inputs through grouped example files."""
 
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -17,6 +18,7 @@ PACKED_FILES = {
     'pd-neut-tof_ncaf-wish-5bank_synthetic-100p': 'wish.edi',
     'sc-neut-tof_taurine-senju': 'senju.edi',
 }
+DATASET_ID = re.compile(rb'^[ \t]*_edi\.dataset_id(?=\s|$)', re.IGNORECASE)
 
 
 def packed_experiment(project, *, root=ROOT):
@@ -28,7 +30,7 @@ def packed_experiment(project, *, root=ROOT):
 
 
 def unpack(data):
-    """Split at the joining newlines while retaining the original bank bytes."""
+    """Split at the joining newlines while retaining each complete bank."""
     first, *following = data.split(b'\ndata_')
     blocks = [first, *(b'data_' + block for block in following)]
     names = [block.partition(b'\n')[0] for block in blocks]
@@ -39,11 +41,35 @@ def unpack(data):
     return {name[5:].decode(): block for name, block in zip(names, blocks, strict=True)}
 
 
+def dataset_declaration(dataset):
+    return b'_edi.dataset_id ' + dataset.encode() + b'\n'
+
+
+def historical_bank_bytes(block, dataset):
+    """Verify the declared owner before comparing with a pre-membership bank pin."""
+    declaration = dataset_declaration(dataset)
+    records = [line for line in block.splitlines(keepends=True) if DATASET_ID.match(line)]
+    assert records == [declaration], (
+        f'Each packed bank must declare dataset {dataset!r} exactly once'
+    )
+    return block.replace(declaration, b'', 1)
+
+
+def patterns(project):
+    """List each physical pattern while retaining the legacy unbanked block shape."""
+    return [
+        bank
+        for experiment in project.experiments
+        for dataset in getattr(experiment, 'datasets', (experiment,))
+        for bank in getattr(dataset, 'banks', (dataset,))
+    ]
+
+
 def read_source(path, *, root=ROOT):
     if path.suffix == '.edi' and path.parent.name == 'experiments':
         packed = packed_experiment(path.parent.parent, root=root)
         if packed is not None and path != packed and (root == ROOT or packed.is_file()):
-            return unpack(packed.read_bytes())[path.stem]
+            return historical_bank_bytes(unpack(packed.read_bytes())[path.stem], packed.stem)
     return path.read_bytes()
 
 

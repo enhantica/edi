@@ -6,6 +6,7 @@ from collections import UserDict
 from contextlib import suppress
 from pathlib import Path
 
+from tests.fixtures import experiment_blocks
 from tests.fixtures.tutorial_cases.install_cell import python_syntax
 
 
@@ -423,12 +424,11 @@ class AppPopulation(UserDict):
     def __init__(self, project):
         super().__init__()
         self.project = project
+        self.patterns = experiment_blocks.patterns(project)
         self.table_names = set()
         self.table_members = {}
         self.datablock_names = {
-            str(block.name)
-            for blocks in [project.structures, project.experiments]
-            for block in blocks
+            str(block.name) for blocks in [project.structures, self.patterns] for block in blocks
         }
 
 
@@ -448,7 +448,7 @@ def app_population(case=None, *, project=None):  # noqa: PLR0912 - explicit cate
         )
     )
     adp_labels = dict(re.findall(r'\{"atom_site.adp_type", "([^"\n]+)", "([^"\n]+)"\}', reference))
-    for kind, blocks in [('structure', project.structures), ('experiment', project.experiments)]:  # noqa: PLR1702 - finite model walk
+    for kind, blocks in [('structure', project.structures), ('experiment', population.patterns)]:  # noqa: PLR1702 - finite model walk
         for block in blocks:
             for owner in [
                 'cell',
@@ -528,13 +528,15 @@ def app_population(case=None, *, project=None):  # noqa: PLR0912 - explicit cate
 
 
 def app_cycles(steps, population=None):  # noqa: PLR0912, PLR0914, PLR0915 - ordered manifest effects
+    patterns = getattr(population, 'patterns', ())
+
     def canonical(value):
         value = re.sub(r"\[['\"]?([^]\"']+)['\"]?\]", r'.\1', value)
         if model is not None:
             value = re.sub(r'^(?:structures|experiments)\.', '', value)
             for kind, blocks in [
                 ('structure', model.structures),
-                ('experiment', model.experiments),
+                ('experiment', patterns),
             ]:
                 if len(blocks) == 1 and value.startswith(blocks[0].name + '.'):
                     value = kind + value[len(blocks[0].name) :]

@@ -80,6 +80,12 @@ def test_each_tracked_record_migrates_all_experiments_and_preserves_scientific_b
         assert tuple(block.name for block in document) == expected_banks, (
             'The saved grouped experiment retains every original bank in source order'
         )
+        for block in document:
+            assert [
+                gemmi.cif.as_string(value) for value in block.find_values('_edi.dataset_id')
+            ] == [packed.stem], (
+                'Saving experiment descriptions preserves the dataset declaration in each bank'
+            )
     for experiment in row['experiments']:
         name = Path(experiment['path'])
         values = (
