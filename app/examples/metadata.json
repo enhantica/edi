@@ -908,8 +908,7 @@
       "sources": [
         "docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project/project.edi",
         "docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project/analysis/analysis.edi",
-        "docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project/experiments/expt_n2.edi",
-        "docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project/experiments/expt_s2.edi",
+        "docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project/experiments/beer.edi",
         "docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project/structures/austenite.edi",
         "docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project/structures/ferrite.edi"
       ]
