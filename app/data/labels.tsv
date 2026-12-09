@@ -779,6 +779,7 @@ peak.rise_epithermal_0	Rise time ε₀
 peak.rise_epithermal_1	Rise time ε₁		
 peak.rise_thermal_0	Rise time θ₀		
 peak.rise_thermal_1	Rise time θ₁		
+peak.storage_kappa	κ		shapes
 peak.type	Profile		
 peak.type=cwl-gaussian	Gaussian		
 peak.type=cwl-lorentzian	Lorentzian		
@@ -787,6 +788,7 @@ peak.type=cwl-pseudo-voigt-berar-baldinozzi	Pseudo-Voigt + Bérar-Baldinozzi asy
 peak.type=cwl-pseudo-voigt-fcj	Pseudo-Voigt + Finger-Cox-Jephcoat asymmetry (FCJ)		
 peak.type=cwl-tch-pseudo-voigt	Thompson-Cox-Hastings pseudo-Voigt (TCH)		
 peak.type=cwl-tch-pseudo-voigt-fcj	Thompson-Cox-Hastings pseudo-Voigt (TCH) + Finger-Cox-Jephcoat asymmetry (FCJ)		
+peak.type=tof-ikeda-carpenter	Ikeda-Carpenter		
 peak.type=tof-jorgensen	Jorgensen		
 peak.type=tof-jorgensen-von-dreele	Jorgensen-Von Dreele		
 peak.type=tof-pseudo-voigt	Pseudo-Voigt		

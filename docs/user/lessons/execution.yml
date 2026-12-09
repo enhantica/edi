@@ -310,6 +310,22 @@
 
 '3.14':
   app:
+    manual: Inspect the pulse terms or fit values in the App.
+  python:
+    result:
+      step-05:
+        - '^21$'
+      step-06:
+        - '^reduced chi2 3\.51, Rwp 6\.85 %$'
+  cli:
+    commands: [step-01, step-02, step-03, step-04, step-06]
+    result:
+      step-06:
+        - '^_fit_result\.success true$'
+        - '^_fit_result\.reduced_chi_square 3\.51\d*$'
+
+'3.15':
+  app:
     manual: Check that the new X-ray experiment lists lemans.irf and is Locked before loading its first observations. Run the sample fit and verify Success and the reduced chi-square shown in the lesson.
   python:
     result:

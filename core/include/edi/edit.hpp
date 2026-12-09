@@ -100,6 +100,25 @@ inline PreparedScanView prepare_scan_view(Project& project, ExperimentBase& expe
         });
         if (!held) prepared.targets.push_back({found->second, value.value, value.uncertainty, value.start});
     }
+    // The values the dataset is shown with, over its grid, are held to the profile's domain as any
+    // grid's arrival is, on a copy: the live parameters keep their values and write identities.
+    for (std::size_t at = 0; at < project.experiments.size(); ++at) {
+        const BraggPdExperiment& live = *project.experiments[at];
+        if (static_cast<const ExperimentBase*>(&live) != &experiment ||
+            (live.instrument.calib_d_to_tof_linear.value == 0.0 &&
+             live.instrument.calib_d_to_tof_quadratic.value == 0.0))
+            continue;
+        Project detached(project);
+        std::map<std::string, Parameter*> detached_by_name;
+        for (const NamedSlot& slot : named_slots(detached))
+            detached_by_name.emplace(slot.unique_name, slot.parameter);
+        for (const auto& value : values)
+            if (const auto found = detached_by_name.find(value.unique_name);
+                found != detached_by_name.end())
+                found->second->value = value.value;
+        refuse_ikeda_carpenter_grid(*detached.experiments[at], *prepared.data,
+                                    experiment.name.value());
+    }
     return prepared;
 }
 } // namespace detail

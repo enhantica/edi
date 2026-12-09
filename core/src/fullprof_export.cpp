@@ -320,6 +320,8 @@ Bank bank_for(BraggPdExperiment& experiment, std::size_t index) {
         } else if (peak == "tof-jorgensen" || peak == "tof-jorgensen-von-dreele") {
             // The crossover law is FullProf's Npr 10 (TOF manual, Panels 9-10).
             npr = experiment.instrument.calib_d_to_tof_law == "crossover" ? 10 : 9;
+        } else if (peak == "tof-ikeda-carpenter") {
+            npr = 13;
         } else {
             unsupported(prefix + "peak profile " + peak);
         }
@@ -751,6 +753,12 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
                        rate(peak.correction_decay_thermal_0, peak.decay_thermal_0, "betat0"),
                        rate(peak.correction_rise_thermal_1, peak.rise_thermal_1, "alpht1"),
                        rate(peak.correction_decay_thermal_1, peak.decay_thermal_1, "betat1")});
+        } else if (bank.npr == 13) {
+            pair_rows(out, codes, "Pref1 Pref2 alph0 beta0 alph1 Kappa alphQ betaQ",
+                      {{0.}, {0.}, rate(peak.correction_rise_alpha_0, peak.rise_alpha_0, "alph0"),
+                       rate(peak.correction_decay_beta_0, peak.decay_beta_0, "beta0"),
+                       rate(peak.correction_rise_alpha_1, peak.rise_alpha_1, "alph1"),
+                       peak_field(peak.storage_kappa), {0.}, {0.}});
         } else {
             pair_rows(out, codes, "Pref1 Pref2 alph0 beta0 alph1 beta1 alphQ betaQ",
                       {{0.}, {0.}, rate(peak.correction_rise_alpha_0, peak.rise_alpha_0, "alph0"),

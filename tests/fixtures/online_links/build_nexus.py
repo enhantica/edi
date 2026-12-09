@@ -63,6 +63,7 @@ def build():
 
     build_tof_banks(HERE / 'tof_bank.h5')
     build_tof_banks(HERE / 'tof_missing_unit.h5', calibrated=False)
+    build_uncalibrated_d_bank(HERE / 'tof_d_without_calibration.h5')
 
 
 def build_tof_banks(path, *, calibrated=True):
@@ -83,6 +84,13 @@ def build_tof_banks(path, *, calibrated=True):
             field = bank.create_dataset(key, data=value)
             if calibrated or key != 'difc':
                 field.attrs['units'] = unit
+
+
+def build_uncalibrated_d_bank(path):
+    with h5py.File(path, 'w') as archive:
+        entry = archive.create_group('entry')
+        entry.attrs['NX_class'] = 'NXentry'
+        nxdata(entry, 'data', 'd_spacing', [2.0, 2.5, 3.0], 'Angstrom', [9.0, 16.0, 25.0])
 
 
 def series(path):

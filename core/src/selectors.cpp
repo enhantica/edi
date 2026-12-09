@@ -33,7 +33,7 @@ const std::vector<std::string>& shipped_peak_profiles(BeamModeEnum mode) {
         "cwl-pseudo-voigt-berar-baldinozzi", "cwl-pseudo-voigt-fcj",
         "cwl-tch-pseudo-voigt",              "cwl-tch-pseudo-voigt-fcj"};
     static const std::vector<std::string> time_of_flight{
-        "tof-jorgensen", "tof-jorgensen-von-dreele", "tof-pseudo-voigt"};
+        "tof-jorgensen", "tof-jorgensen-von-dreele", "tof-pseudo-voigt", "tof-ikeda-carpenter"};
     return mode == BeamModeEnum::CONSTANT_WAVELENGTH ? constant_wavelength : time_of_flight;
 }
 
@@ -154,6 +154,16 @@ bool tch_z_missing(const PeakBase& peak, const std::string& token) {
 
 void conform_peak_slots(PeakBase& peak, const std::string& token) {
     if (peak_type_beam_mode(token) != BeamModeEnum::CONSTANT_WAVELENGTH) {
+        // The fourth slot changes quantity between beta_1 and Ikeda-Carpenter's kappa, so the new one starts at 0,
+        // as crysta's switch does: kappa engaged at 0 on a switch to it, beta_1 back at 0 on a switch away.
+        const bool kappa = token == "tof-ikeda-carpenter";
+        if (kappa != peak.storage_kappa.has_value()) {
+            // In place, so a held reference to the slot stays valid.
+            peak.decay_beta_1.value = 0.0;
+            peak.decay_beta_1.uncertainty = 0.0;
+            peak.decay_beta_1.free = false;
+        }
+        keep_if(peak.storage_kappa, kappa, spec::peak_storage_kappa);
         return;
     }
     // The slots the new CW profile carries, U, V, W on every one.

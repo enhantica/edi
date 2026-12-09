@@ -192,9 +192,9 @@ class ExperimentViewModel : public QObject {
     Q_PROPERTY(edi_app::ParameterListModel* instrument READ instrument CONSTANT)
     Q_PROPERTY(edi_app::ParameterListModel* peak READ peak CONSTANT)
     Q_PROPERTY(edi_app::ParameterListModel* peakAsymmetry READ peakAsymmetry CONSTANT)
-    // `peak`'s fields by family, one sidebar row each (edi ADR-0017 §5): the back-to-back exponentials
-    // (`rise_*`, `decay_*`), the Gaussian broadening (`broad_gauss_*`), the Lorentzian (`broad_lorentz_*`), and
-    // any other field.
+    // `peak`'s fields by family, one sidebar row each (edi ADR-0017 §5): the pulse shape (`rise_*`, `decay_*`,
+    // `storage_*`), the Gaussian broadening (`broad_gauss_*`), the Lorentzian (`broad_lorentz_*`), and any other
+    // field.
     Q_PROPERTY(edi_app::ParameterListModel* peakBackToBack READ peakBackToBack CONSTANT)
     Q_PROPERTY(edi_app::ParameterListModel* peakGaussian READ peakGaussian CONSTANT)
     Q_PROPERTY(edi_app::ParameterListModel* peakLorentzian READ peakLorentzian CONSTANT)

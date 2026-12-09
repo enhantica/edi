@@ -46,12 +46,11 @@ std::vector<std::string> option_tokens(const char* uid) {
     return tokens;
 }
 
-// A peak field's family, its sidebar row (edi ADR-0017 §5; owner 2026-12-05, six columns): 0 the back-to-back
-// exponentials, 1 the Gaussian broadening with the CW instrument Lorentzian (U V W X Y Z on one row), 2 the TOF
-// Lorentzian, 3 the pseudo-Voigt mixing and any other.
+// Sidebar rows (ADR-0017 §5): pulse shape first, then Gaussian broadening with the CW
+// Lorentzian terms (U V W X Y Z), then TOF Lorentzian broadening, then mixing and other terms.
 int peak_family(const std::string& name) {
     const auto starts = [&name](const char* prefix) { return name.rfind(prefix, 0) == 0; };
-    if (starts("rise_") || starts("decay_")) {
+    if (starts("rise_") || starts("decay_") || starts("storage_")) {
         return 0;
     }
     if (starts("broad_gauss_") || name == "broad_lorentz_x" || name == "broad_lorentz_y" ||

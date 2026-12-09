@@ -1,478 +1,253 @@
 id: '3.14'
 section: 3
-title: Instrument from a standard
-summary: Calibrate the instrument on a standard and fit only the sample's broadening
+title: Ikeda-Carpenter profile
+summary: Switch a time-of-flight fit to the Ikeda-Carpenter pulse profile and compare it
 level: Advanced
 purpose:
 - refinement
 tags:
   fittingMode:
-  - joint
+  - single
   sampleForm:
   - powder
   probe:
-  - xray
+  - neutron
   beamMode:
-  - constant wavelength
+  - time-of-flight
 minutes: 20
 prerequisites:
-- '3.3'
-- '3.6'
-before: Free parameters in stages and read peak profiles (3.3, 3.6).
+- '3.8'
+before: Read time-of-flight data and its Jorgensen–Von Dreele fit (3.8).
 interfaces:
 - app
 - python
 - cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. On the command line the profile
+  is changed by editing the saved experiment file.
 learn:
-- Fit the instrument on a standard and save it as an instrument file.
-- Load the instrument file for a sample, locked, and fit only the sample's terms.
+- Change the peak profile of a time-of-flight experiment.
+- Read the Ikeda–Carpenter pulse terms α₀, α₁, β₀ and κ.
+- Compare two profiles on the same data by Rwp.
 start:
-  note: 'The CeO₂ size-strain round robin measured in Le Mans: the experiment **standard**, an annealed powder with narrow
-    lines, and the experiment **sample**, a nanocrystalline powder whose lines its small crystallites broaden. Each has its
-    own structure, so a joint fit of the two shares no parameter. The example opens with the standard''s widths, scale,
-    zero, background and cell free, and everything of the sample fixed.'
+  note: The silicon example measured on SEPD, by time of flight, with the Jorgensen–Von Dreele profile of lesson 3.8.
   cases:
-  - case: pd-xray-cwl_ceo2-round-robin
+  - case: pd-neut-tof_si-sepd
     files:
     - analysis/analysis.edi
-    - experiments/sample.edi
-    - experiments/standard.edi
+    - experiments/sepd.edi
     - project.edi
-    - structures/annealed.edi
-    - structures/broadened.edi
+    - structures/si.edi
 steps:
 - id: step-01
-  action: Open the ceria round-robin example.
+  action: Open the silicon example.
   interfaces:
   - app
   - python
   - cli
-  python: |
-    path = edi.download_data('pd-xray-cwl_ceo2-round-robin', destination='data')
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=pd-neut-tof_si-sepd
+  - reveal:examples.open.pd-neut-tof_si-sepd
+  - examples.open.pd-neut-tof_si-sepd
+  python: 'path = edi.download_data(''pd-neut-tof_si-sepd'', destination=''data'')
+
     project = edi.Project.load(path)
-    standard = project.experiments['standard']
+
+    experiment = project.experiments[''sepd'']'
   cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
 
-    python -m edi download-data pd-xray-cwl_ceo2-round-robin -d downloads
+    python -m edi download-data pd-neut-tof_si-sepd -d downloads
 
-    mv downloads/*/pd-xray-cwl_ceo2-round-robin ceo2'
+    mv downloads/*/pd-neut-tof_si-sepd si'
   callouts:
   - title: Start on the Project page
-    text: 'Before this: lessons 3.3 and 3.6. Click **Start** to begin on the Project page.'
+    text: 'Before this: lesson 3.8. This lesson opens the silicon SEPD example again, so it needs nothing saved from it.
+      Click **Start** to begin on the Project page.'
     page: home
     target: home.start
     check: page:project
   - title: Search the examples
-    text: In **Examples** on the Project page, replace any text in the search with **pd-xray-cwl_ceo2-round-robin**.
+    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-tof_si-sepd**.
     page: project
     target: examples.search
-    check: examples-search:pd-xray-cwl_ceo2-round-robin
-  - title: Open the round-robin example
-    text: Click the **CeO₂ [Fm-3m] · Laboratory X-ray** row to open it, with its two experiments and their measured data.
+    check: examples-search:pd-neut-tof_si-sepd
+  - title: Open the silicon example
+    text: 'The search shows two **Silicon [Fd-3m] · SEPD @ Argonne** examples. Click the one whose detail reads **Silicon
+      standard · Jorgensen–Von Dreele profile**: the example of lesson 3.8.'
     page: project
-    target: examples.open.pd-xray-cwl_ceo2-round-robin
-    check: example:pd-xray-cwl_ceo2-round-robin
-  explain: The standard and the sample were measured on the same diffractometer with the Cu Kα doublet. The standard's
-    lines are as narrow as the instrument makes them, so its widths are the instrument's.
+    target: examples.open.pd-neut-tof_si-sepd
+    check: example:pd-neut-tof_si-sepd
 - id: step-02
-  action: Fit the standard to calibrate the instrument.
+  action: Change the profile to Ikeda-Carpenter.
   interfaces:
   - app
   - python
   - cli
-  python: "project.analysis.fit()\nproject.display.fit.results()"
-  cli: python -m edi fit ceo2
-  callouts:
-  - title: Open the Analysis page
-    text: Open the **Analysis** page. The **Parameters** table shows the standard's widths U, V, W, X and Y free, with its
-      scale, zero, background and the cell of **annealed**.
-    page: project
-    target: appBar.tab.analysis
-    check: page:analysis
-  - title: Run the calibration fit
-    text: Press **Fit** in the status bar.
-    page: analysis
-    target: statusBar.fit.button
-    check: fit-done
-  - title: Read the calibration result
-    expectChi2: 16.79
-    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 16.79.
-    page: analysis
-    target: fit.results.list
-  - title: Close the fit results
-    text: Close the results with **OK** in the dialog.
-    page: analysis
-    target: fit.results.ok
-    check: results-closed
-  explain: The fit varies 14 parameters of the standard. The sample's are fixed and its widths are not yet the
-    instrument's, so the reduced χ² of about 16.8 includes its misfit.
-- id: step-03
-  action: Export the standard's instrument as an instrument file.
-  interfaces:
-  - app
-  - python
-  - cli
-  python: |
-    standard.instrument_locked = True
-    standard.save_instrument_file('lemans.irf')
-  cli: |
-    python -m edi instrument lock ceo2 standard
-    python -m edi instrument save ceo2 standard lemans.irf
+  python: |-
+    experiment.peak.type = 'tof-ikeda-carpenter'
+    # The profile decides which fields the peak has, so read it again after the change.
+    peak = experiment.peak
+    peak.show_supported()
+  cli: |-
+    # The profile type, and kappa in the line beta_1 had: Ikeda-Carpenter has no beta_1.
+    experiment=si/experiments/sepd.edi
+    sed -e 's/^_peak\.type .*/_peak.type tof-ikeda-carpenter/' \
+        -e 's/^_peak\.decay_beta_1 .*/_peak.storage_kappa 0/' "$experiment" > "$experiment.tmp"
+    mv "$experiment.tmp" "$experiment"
+    grep '^_peak\.type' "$experiment"
   callouts:
   - title: Open the Experiment page
     text: Open the **Experiment** page.
-    page: analysis
+    page: project
     target: appBar.tab.experiment
     check: page:experiment
-    tab: basic
-  - title: Select the standard
-    text: Select **standard** in **Experiments**.
+  - title: Read the present profile
+    text: '**Profile** reads **Jorgensen-Von Dreele**: back-to-back exponentials, a sharp rise and a slower decay, on a
+      pseudo-Voigt.'
     page: experiment
-    target: experiments.list
-    check: current:experiments.list=1
+    target: peak.type
     tab: basic
-  - title: Lock the calibration
-    text: In **Peak profile · Instrument**, set **Lock** to **Locked** to hold the fitted instrument.
+  - title: Choose Ikeda-Carpenter
+    text: 'Choose **Ikeda-Carpenter** in **Profile**. It describes the neutron pulse leaving the moderator: a fast rise,
+      a slow decay and a storage term that mixes the two, again on a pseudo-Voigt.'
     page: experiment
-    target: peak.instrumentLock
-    check: token:peak.instrumentLock=locked
+    target: peak.type
     tab: basic
-  - title: Open the standard's instrument menu
-    text: Click **Instrument…** in the **Instrument file** cell of **standard**.
-    page: experiment
-    target: experiments.loadInstrument.1
-    check: menu:experiments.instrument.export
-    tab: basic
-  - title: Export the instrument
-    text: Choose **Export instrument as…** and save the file as `lemans.irf`, FullProf's instrument resolution format.
-    page: experiment
-    target: experiments.instrument.export
-    check: menu-closed:experiments.instrument.export;instrument-exported:lemans.irf
-    tab: basic
-  explain: The file holds the fitted U, V, W, X and Y, the two wavelengths with their ratio and the monochromator.
-- id: step-04
-  action: Load the instrument file into a fresh sample experiment.
+    check: token:peak.type=tof-ikeda-carpenter
+  explain: The experiment now uses `tof-ikeda-carpenter`. In the Python list, the asterisk marks it. The width terms σ and γ
+    are shared by both profiles and keep their values.
+- id: step-03
+  action: Read the pulse terms.
   interfaces:
   - app
   - python
   - cli
-  python: |
-    from pathlib import Path
+  python: 'print(peak.rise_alpha_0)
 
-    project.save_as('ceo2_work')
-    sample_file = Path('ceo2_work/experiments/sample.edi')
-    setup = sample_file.read_text(encoding='utf-8').partition('\nloop_\n_data.two_theta\n')[0]
-    path = edi.download_data('pd-xray-cwl_ceo2-round-robin-sample-data', destination='data')
-    observations = edi.ExperimentFactory.from_data_path(
-        name='sample_observations', data_path=path, beam_mode='constant wavelength', radiation_probe='xray',
-    ).data
-    del project.experiments['sample']
-    sample = edi.ExperimentFactory.from_cif_str(setup)
-    sample.load_instrument_file('lemans.irf')
-    sample.data = observations
-    project.experiments.add(sample)
-    print(sample.instrument_file, sample.instrument_locked)
-  cli: |
-    python - <<'PY'
-    from pathlib import Path
+    print(peak.rise_alpha_1)
 
-    import easydiffraction as edi
+    print(peak.decay_beta_0)
 
-    project = edi.Project.load('ceo2')
-    sample_file = Path('ceo2/experiments/sample.edi')
-    setup = sample_file.read_text(encoding='utf-8').partition('\nloop_\n_data.two_theta\n')[0]
-    path = edi.download_data('pd-xray-cwl_ceo2-round-robin-sample-data', destination='downloads')
-    observations = edi.ExperimentFactory.from_data_path(
-        name='sample_observations', data_path=path, beam_mode='constant wavelength', radiation_probe='xray',
-    ).data
-    del project.experiments['sample']
-    sample = edi.ExperimentFactory.from_cif_str(setup)
-    sample.load_instrument_file('lemans.irf')
-    sample.data = observations
-    project.experiments.add(sample)
-    project.save()
-    PY
+    print(peak.storage_kappa)'
+  cli: grep -E '^_peak\.(rise|decay|storage)' si/experiments/sepd.edi
   callouts:
-  - title: Remove the reference sample row
-    text: Click **Remove** on the original **sample** row. It was included for comparison during the standard fit.
+  - title: Read the pulse terms
+    text: 'The first row holds the pulse. The rise rate is α = 1/(α₀ + λ·α₁), with λ the neutron wavelength, the decay rate
+      β = 1/β₀, and **κ** sets the storage term. α₀ reads 0, α₁ 0.5971 and β₀ 0.04: the values the Jorgensen-Von Dreele
+      fields had, which mean something else here. κ starts at 0, which turns the storage term off.'
     page: experiment
-    target: experiments.remove.0
-    check: rows-at-most:experiments.list=1
+    target: peak.rise_alpha_1
     tab: basic
-  - title: Create a fresh experiment
-    text: Click **Create experiment**. The App adds and selects the new sample row.
-    page: experiment
-    target: experiments.create
-    check: rows:experiments.create=2;current:experiments.list=1
-    tab: basic
-  - title: Name the new sample
-    text: Name the new row **sample**.
-    page: experiment
-    target: experiments.name.1
-    check: field:experiments.name.1=sample
-    tab: basic
-  - title: Set the radiation
-    text: In **Experiment type**, choose **X-ray**. The new row is already **Powder** and **Constant wavelength**.
-    page: experiment
-    target: experimentType.radiationProbe
-    check: token:experimentType.radiationProbe=xray
-    tab: basic
-  - title: Keep the broadened structure
-    text: In **Linked structures**, remove the **annealed** row. The sample uses only **broadened**.
-    page: experiment
-    target: linkedStructure.remove.0
-    check: rows-at-most:linkedStructure.list=1;pick:linkedStructure.structureId.0=broadened
-    tab: basic
-  - title: Open the instrument menu
-    text: Click **Load instrument…** in the fresh experiment's row.
-    page: experiment
-    target: experiments.loadInstrument.1
-    check: menu:experiments.instrument.fromFile
-    tab: basic
-  - title: Load the instrument
-    text: Choose **From file…** and open `lemans.irf`.
-    page: experiment
-    target: experiments.instrument.fromFile
-    check: menu-closed:experiments.instrument.fromFile;instrument-file:lemans.irf;token:peak.instrumentLock=locked
-    tab: basic
-  - title: See the instrument locked
-    text: In **Peak profile · Instrument**, **Lock** reads **Locked**.
-    page: experiment
-    target: peak.instrumentLock
-    tab: basic
-  - title: Set the peak window
-    text: In **Extras**, set the peak window to **30** FWHM, as in the standard.
-    page: experiment
-    target: peak.cutoff_fwhm
-    check: field:peak.cutoff_fwhm=30
-    tab: extras
-  - title: Set the background type
-    text: In **Background**, choose **Chebyshev**.
-    page: experiment
-    target: background.type
-    check: token:background.type=chebyshev
-    tab: basic
-  - title: Open the Load data menu
-    text: Click **Load data…** on the new **sample** row.
-    page: experiment
-    target: experiments.loadData.1
-    check: menu:experiments.load.dataWeb
-    tab: basic
-  - title: Choose From web
-    text: Choose **From web…** to find the broadened pattern.
-    page: experiment
-    target: experiments.load.dataWeb
-    check: web-dialog:data
-  - title: Enter the sample data ID
-    text: Enter `pd-xray-cwl_ceo2-round-robin-sample-data` in **ID**.
-    page: experiment
-    target: onlineLoad.field.id
-    check: field:onlineLoad.field.id=pd-xray-cwl_ceo2-round-robin-sample-data
-  - title: Search for the sample data
-    text: Press **Search**.
-    page: experiment
-    target: onlineLoad.search
-    check: web-search:data:pd-xray-cwl_ceo2-round-robin-sample-data
-  - title: Choose the sample data
-    text: Click the **CeO₂ [Fm-3m]** result.
-    page: experiment
-    target: onlineLoad.row.0
-    check: load-options:data:pd-xray-cwl_ceo2-round-robin-sample-data
-  - title: Keep the full angular range
-    text: Clear **Automatic excluded regions** to fit the full pattern.
-    page: experiment
-    target: dataLoad.excludedRegions
-    check: checked:dataLoad.excludedRegions=false
-  - title: Leave the background for the fit
-    text: Clear **Automatic background**. Keep **Automatic scale** selected.
-    page: experiment
-    target: dataLoad.background
-    check: checked:dataLoad.background=false;checked:dataLoad.scale=true
-  - title: Load the first observations
-    text: Click **OK**. The new **sample** row now holds the broadened observations and the locked instrument.
-    page: experiment
-    target: dataLoad.options.ok
-    check: web-row:data:pd-xray-cwl_ceo2-round-robin-sample-data=sample;data-file:pd-xray-cwl_ceo2-round-robin-sample.xye
-  - title: Add six background terms
-    text: In **Background**, click **Add term** until orders **0** through **5** are listed.
-    page: experiment
-    target: background.appendTerm
-    check: rows:background.appendTerm=6
-    tab: basic
-  explain: The new experiment takes the instrument before its first observations. The standard keeps its own data and calibration.
-- id: step-05
-  action: Fix the standard and free the sample's terms.
+  explain: α₀ is 0, α₁ 0.5971 and β₀ 0.04, kept from the Jorgensen–Von Dreele fields, and κ is 0. In this profile α = 1/(α₀
+    + λ·α₁) and β = 1/β₀, as in FullProf's profile 13, so the kept numbers do not describe this pulse yet.
+- id: step-04
+  action: Enter FullProf's pulse terms for this instrument.
   interfaces:
   - app
   - python
   - cli
-  python: "for parameter in project.free_parameters:\n    parameter.free = False\nfor parameter in [\n    sample.peak.broad_lorentz_size,\n\
-    \    sample.peak.broad_gauss_size,\n    sample.linked_structures['broadened'].scale,\n    sample.instrument.calib_twotheta_offset,\n\
-    \    project.structures['broadened'].cell.length_a,\n    *[term.coef for term in sample.background_terms],\n]:\n    parameter.free\
-    \ = True\nproject.display.parameters.free()"
-  cli: python -c "import easydiffraction as edi; p = edi.Project.load('ceo2'); s = p.experiments['sample']; [setattr(q,
-    'free', False) for q in p.free_parameters]; [setattr(q, 'free', True) for q in [s.peak.broad_lorentz_size, s.peak.broad_gauss_size,
-    s.linked_structures['broadened'].scale, s.instrument.calib_twotheta_offset, p.structures['broadened'].cell.length_a,
-    *[t.coef for t in s.background_terms]]]; p.save()"
+  python: |-
+    peak.rise_alpha_1 = 0.879
+    peak.decay_beta_0 = 21.668
+    peak.storage_kappa = 75.32
+    print(peak.rise_alpha_1)
+    print(peak.decay_beta_0)
+    print(peak.storage_kappa)
+  cli: |-
+    # beta_0 is written without brackets, so it is fixed.
+    experiment=si/experiments/sepd.edi
+    sed -e 's/^_peak\.rise_alpha_1 .*/_peak.rise_alpha_1 0.879/' \
+        -e 's/^_peak\.decay_beta_0 .*/_peak.decay_beta_0 21.668/' \
+        -e 's/^_peak\.storage_kappa .*/_peak.storage_kappa 75.32/' "$experiment" > "$experiment.tmp"
+    mv "$experiment.tmp" "$experiment"
+    grep -E '^_peak\.(rise|decay|storage)' "$experiment"
+  callouts:
+  - title: Enter α₁
+    text: Enter `0.879` as **α₁**. With α₀ at 0, this gives the same rise on this bank as the Jorgensen-Von Dreele fit.
+    page: experiment
+    target: peak.rise_alpha_1
+    tab: basic
+    check: field:peak.rise_alpha_1=0.879
+  - title: Enter β₀
+    text: Enter `21.668` as **β₀**.
+    page: experiment
+    target: peak.decay_beta_0
+    tab: basic
+    check: field:peak.decay_beta_0=21.668
+  - title: Enter κ
+    text: Enter `75.32` as **κ**.
+    page: experiment
+    target: peak.storage_kappa
+    tab: basic
+    check: field:peak.storage_kappa=75.32
+  explain: 'These are the four pulse terms of FullProf''s fit of these data with its profile 13: α₀ 0, α₁ 0.879, β₀ 21.668
+    and κ 75.32. They stay fixed: freed together with the widths, they trade off against σ and γ and the fit does not
+    settle.'
+- id: step-05
+  action: Fix the decay term.
+  interfaces:
+  - app
+  - python
   callouts:
   - title: Open the Analysis page
     text: Open the **Analysis** page.
     page: experiment
     target: appBar.tab.analysis
     check: page:analysis
-  - title: Open the Free column menu
-    text: Click the **Free** column header of the **Parameters** table.
+  - title: Fix β₀
+    text: Clear **Free** for **β₀**. It was free in the Jorgensen-Von Dreele start.
     page: analysis
-    target: parameters.freeHeader
-    check: free-menu
+    target: parameters.free@experiment.peak.decay_beta_0
+    check: untick:experiment.peak.decay_beta_0
     tab: basic
-  - title: Fix every parameter
-    text: Choose **Fixed · all**. The standard has done its job; the next steps free the sample's terms.
-    page: analysis
-    target: parameters.freeHeader.fixed
-    check: free-choice:fixed:All categories
-    tab: basic
-  - title: Show the sample's parameters
-    text: Choose **sample** as the datablock filter above **Parameters**.
-    page: analysis
-    target: parameters.datablock
-    check: pick:parameters.datablock=sample
-    tab: basic
-  - title: Show the Background parameters
-    text: Choose **Background** as the category filter above **Parameters**.
-    page: analysis
-    target: parameters.category
-    check: pick:parameters.category=Background
-    tab: basic
-  - title: Open the Free column menu
-    text: Click the **Free** column header of the **Parameters** table.
-    page: analysis
-    target: parameters.freeHeader
-    check: free-menu
-    tab: basic
-  - title: Free the sample's background
-    text: Choose **Free · all**.
-    page: analysis
-    target: parameters.freeHeader.free
-    check: free-choice:free:Background:sample
-    tab: basic
-  - title: Show all the sample's parameters
-    text: Choose **All categories** as the category filter.
-    page: analysis
-    target: parameters.category
-    check: pick:parameters.category=All categories
-    tab: basic
-  - title: Start Size L
-    text: Set **Size L** to **0.1**.
-    page: analysis
-    target: parameters.value@experiments.sample.peak.broad_lorentz_size
-    check: field:parameters.value@experiments.sample.peak.broad_lorentz_size=0.1
-    tab: basic
-  - title: Start Size G
-    text: Set **Size G** to **0.03**.
-    page: analysis
-    target: parameters.value@experiments.sample.peak.broad_gauss_size
-    check: field:parameters.value@experiments.sample.peak.broad_gauss_size=0.03
-    tab: basic
-  - title: Free Size L
-    text: Tick **Free** for **Size L**, the Lorentzian width the crystallite size adds.
-    page: analysis
-    target: parameters.free@experiments.sample.peak.broad_lorentz_size
-    check: tick:experiments.sample.peak.broad_lorentz_size
-    tab: basic
-  - title: Free Size G
-    text: Tick **Free** for **Size G**, the square of its Gaussian width.
-    page: analysis
-    target: parameters.free@experiments.sample.peak.broad_gauss_size
-    check: tick:experiments.sample.peak.broad_gauss_size
-    tab: basic
-  - title: Free the scale
-    text: Tick **Free** for **broadened Scale**, the sample's scale.
-    page: analysis
-    target: parameters.free@experiments.sample.linked_structures.broadened.scale
-    check: tick:experiments.sample.linked_structures.broadened.scale
-    tab: basic
-  - title: Free the zero
-    text: Tick **Free** for the sample's **2θ offset**.
-    page: analysis
-    target: parameters.free@experiments.sample.instrument.calib_twotheta_offset
-    check: tick:experiments.sample.instrument.calib_twotheta_offset
-    tab: basic
-  - title: Show the sample's structure
-    text: Choose **broadened** as the datablock filter, the sample's structure.
-    page: analysis
-    target: parameters.datablock
-    check: pick:parameters.datablock=broadened
-    tab: basic
-  - title: Free the sample's cell
-    text: Tick **Free** for **a** of **broadened**.
-    page: analysis
-    target: parameters.free@structures.broadened.cell.length_a
-    check: tick:structures.broadened.cell.length_a
-    tab: basic
-  explain: U, V, W, X, Y and Z stay fixed while the instrument is locked. Eleven sample parameters are free.
+  python: |-
+    peak.decay_beta_0.free = False
+    print(len(project.free_parameters))
+  explain: 21 parameters are free, the same set as the Jorgensen–Von Dreele fit without its two decay terms. β₁ was
+    fixed by the switch, as Ikeda-Carpenter has no β₁. On the command line, step 4 already fixed β₀, and β₁ is gone
+    from the file.
 - id: step-06
-  action: Fit the sample.
+  action: Run the fit and compare it with the Jorgensen-Von Dreele fit.
   interfaces:
   - app
   - python
   - cli
-  python: "project.analysis.fit()\nproject.display.fit.results()\nproject.display.pattern('sample')"
-  cli: python -m edi fit ceo2
+  python: 'result = project.analysis.fit()
+
+    print(f''reduced chi2 {result.reduced_chi_square:.2f}, Rwp {100 * result.rwp:.2f} %'')'
+  cli: |-
+    python -m edi fit si
+    grep -E '^_fit_result\.(success|reduced_chi_square) ' si/analysis/analysis.edi
   callouts:
-  - title: Run the sample's fit
+  - title: Run the fit
     text: Press **Fit** in the status bar.
     page: analysis
     target: statusBar.fit.button
     check: fit-done
-  - title: Read the sample's result
-    expectChi2: 9.28
-    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 9.28, both
-      patterns now described by the standard's instrument.
+  - title: Read the fit result
+    text: '**Overall status** reads **Success**, **Goodness-of-fit (reduced χ²)** is about 3.51 and Rwp about 6.85 %. The
+      Jorgensen-Von Dreele fit of lesson 3.8 ended at 3.61 and 6.94 %, with two more free parameters.'
     page: analysis
     target: fit.results.list
   - title: Close the fit results
-    text: Close the results with **OK** in the dialog.
+    text: 'Close the results with **OK** in the dialog. Next: lesson 4.1, **4.1. Load reflections and set the experiment**,
+      in **Home › Tutorials**.'
     page: analysis
     target: fit.results.ok
     check: results-closed
-  explain: The fit changes the sample terms. In the Python and CLI walkthroughs, Size L ends near 0.150° and Size G near 0.0418°².
-- id: step-07
-  action: Turn the size terms into a crystallite size.
-  interfaces:
-  - python
-  - cli
-  python: "import math\n\nwavelength = sample.instrument.setup_wavelength.value\nlorentz = math.pi / 2 * sample.peak.broad_lorentz_size.value\n\
-    gauss = math.sqrt(sample.peak.broad_gauss_size.value) / 2 * math.sqrt(math.pi / math.log(2))\nk = lorentz / (math.sqrt(math.pi)\
-    \ * gauss)\nbreadth = gauss * math.exp(-k * k) / math.erfc(k)\nprint(f'volume-weighted size: {wavelength / math.radians(breadth):.0f}\
-    \ Å')"
-  cli: grep '^_peak.broad_.*_size' ceo2/experiments/sample.edi
-  explain: 'The two widths combine into the integral breadth of the size profile (the round robin''s equation 18), and the
-    volume-weighted size is λ divided by it at cos θ = 1: about 228 Å. The round robin found 224 (1) Å on this instrument
-    with the standard''s strain, and between 216 Å and 227 Å on the others (D. Balzar et al., J. Appl. Cryst. 37, 911
-    (2004), Table 4).'
-- id: step-08
-  action: Unlock the instrument for another calibration fit.
-  interfaces:
-  - app
-  - python
-  - cli
-  python: sample.instrument_locked = False
-  cli: python -m edi instrument unlock ceo2 sample
-  callouts:
-  - title: Unlock the instrument
-    text: In **Peak profile · Instrument**, set **Lock** to **Unlocked**. The instrument keeps its values and becomes available for refinement.
-    page: experiment
-    target: peak.instrumentLock
-    check: token:peak.instrumentLock=unlocked
-    tab: basic
-  explain: Lock and Unlock control which instrument terms a fit may vary in the current experiment.
+  explain: The fit ends with a reduced χ² of 3.51 and Rwp 6.85 %, against 3.61 and 6.94 % for the Jorgensen–Von Dreele fit
+    with 23 free parameters. FullProf finds the same order on these data.
 results:
-- 'Calibration: **Success**, 14 free parameters, reduced χ² 16.79 with the sample not yet calibrated.'
-- 'App sample fit: **Success**, 11 free sample parameters, reduced χ² 9.28 over both patterns.'
-- 'Python and CLI sample fit: **Success**, 11 free sample parameters, reduced χ² 9.38 over both patterns, Size L 0.1502°
-  and Size G 0.04178°², volume-weighted size 228 Å.'
-- A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters and points match exactly.
+- The Ikeda–Carpenter fit ends at reduced χ² 3.51 and Rwp 6.85 % with 21 free parameters. The Jorgensen–Von Dreele fit of
+  lesson 3.8 ends at 3.61 and 6.94 % with 23.
+- A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters, points and rows match exactly.
 data:
-- Catalogue project `pd-xray-cwl_ceo2-round-robin` → `projects/pd-xray-cwl_ceo2-round-robin.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
-next: '4.1'
+- Catalogue project `pd-neut-tof_si-sepd` → `projects/pd-neut-tof_si-sepd.zip`, 33 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: '3.15'

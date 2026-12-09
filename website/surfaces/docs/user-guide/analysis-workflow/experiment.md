@@ -28,7 +28,7 @@ The instrument's part can come from a file another program wrote: FullProf's `.i
 `.instprm`, a MAUD `.par` or a CIF with an instrument block. A loaded file is **locked**: its values are read only and
 stay fixed in a fit until you unlock them. An instrument fitted on a standard can be exported as an `.irf` or
 `.instprm` file and loaded for a sample measured on the same instrument, so a fit of the sample changes only its own
-terms. [Lesson 3.14](../../application/tutorials/lessons/3.14.md) goes through it.
+terms. [Lesson 3.15](../../application/tutorials/lessons/3.15.md) goes through it.
 
 ## Background and excluded regions
 

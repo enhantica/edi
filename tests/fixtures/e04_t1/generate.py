@@ -65,6 +65,7 @@ PROFILES = {
     'cwl-pseudo-voigt-berar-baldinozzi': CW[:3] + ['mixing_eta_0', 'mixing_eta_1'] + BEBA,
     'tof-jorgensen': B2B + GAUSS,
     'tof-jorgensen-von-dreele': B2B + GAUSS + LORENTZ,
+    'tof-ikeda-carpenter': [*B2B[:3], 'storage_kappa', *GAUSS, *LORENTZ],
     'tof-pseudo-voigt': GAUSS + LORENTZ,
 }
 INSTRUMENT = {
@@ -655,6 +656,9 @@ def generate(  # noqa: PLR0912, PLR0914, PLR0915 - one input capture retains old
             raise ValueError('Project addition cannot omit or introduce another registry identity')
         retained['projects'] = [by_id[identity] for identity in included]
         retained['corpus'].extend(corpus)
+        retained['profiles'].update({
+            row['peakType']: PROFILES[row['peakType']] for row in corpus if row['peakType']
+        })
         data = retained
     data = update_project_oracle(
         output, projects, corpus, updated_project, data, catalogue=catalogue
@@ -686,7 +690,7 @@ def generate(  # noqa: PLR0912, PLR0914, PLR0915 - one input capture retains old
     extend_xray_instrument_oracle(data)
     output.write_text(
         '// Independent category oracle. Regenerate only with generate.py.\nvar frozen = '
-        + json.dumps(data, indent=2, ensure_ascii=current_catalogue)
+        + json.dumps(data, indent=2, ensure_ascii=current_catalogue and not new_ids)
         + ';\n'
     )
 

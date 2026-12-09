@@ -1929,6 +1929,13 @@
           ]
         },
         {
+          "member": "PeakBase::storage_kappa",
+          "type": "OptionalParameter",
+          "items": [
+            "storage_kappa"
+          ]
+        },
+        {
           "member": "PeakBase::gauss_law",
           "type": "std::string",
           "items": [
@@ -6001,6 +6008,11 @@
     {
       "member": "PeakBase::resolution_kind",
       "type": "std::string",
+      "category": "_peak"
+    },
+    {
+      "member": "PeakBase::storage_kappa",
+      "type": "OptionalParameter",
       "category": "_peak"
     },
     {

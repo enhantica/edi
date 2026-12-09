@@ -16,6 +16,7 @@ from tests.fixtures.example_catalogue.current_selection import (
     CERIA_ROUND_ROBIN,
     D20_LINKED_SCAN,
     NIO_TYPE_IV,
+    SEPD_IKEDA_CARPENTER,
     WISH_MODE_FIT,
 )
 from tests.fixtures.tutorial_cases.contract import CASES as ALL_CASES
@@ -55,7 +56,13 @@ def canonical(title):
 
 def test_notebook_source_inventory_covers_its_declared_python_cases():
     folder = ROOT / 'docs/user/tutorials'
-    authored_cases = {NIO_TYPE_IV, D20_LINKED_SCAN, WISH_MODE_FIT, CERIA_ROUND_ROBIN}
+    authored_cases = {
+        CERIA_ROUND_ROBIN,
+        D20_LINKED_SCAN,
+        NIO_TYPE_IV,
+        SEPD_IKEDA_CARPENTER,
+        WISH_MODE_FIT,
+    }
     for suffix in ['.py', '.ipynb']:
         actual = {path.stem for path in folder.glob('*' + suffix)}
         assert {*CASES, *authored_cases} <= actual <= {*ALL_CASES, *authored_cases}, (

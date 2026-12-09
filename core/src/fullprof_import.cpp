@@ -1677,6 +1677,7 @@ void tof_profile(const PCR& pcr, const Pattern& pattern, BraggPdExperiment& exp,
         case 9: profile = "tof-jorgensen-von-dreele"; break;
         // Npr 10 is the same profile with the thermal/epithermal crossover law (FullProf TOF manual, Panels 9-10).
         case 10: profile = "tof-jorgensen-von-dreele"; break;
+        case 13: profile = "tof-ikeda-carpenter"; break;
         default: pcr.fail("Unsupported FullProf TOF profile Npr=" + std::to_string(pattern.profile));
     }
     select_peak_profile(exp, profile);
@@ -1732,7 +1733,11 @@ void tof_profile(const PCR& pcr, const Pattern& pattern, BraggPdExperiment& exp,
         instrument_term(peak.correction_rise_alpha_0, peak.rise_alpha_0, shape.at(2));
         instrument_term(peak.correction_decay_beta_0, peak.decay_beta_0, shape.at(3));
         instrument_term(peak.correction_rise_alpha_1, peak.rise_alpha_1, shape.at(4));
-        instrument_term(peak.correction_decay_beta_1, peak.decay_beta_1, shape.at(5));
+        if (pattern.profile == 13) {
+            refine.set(peak.storage_kappa, spec::peak_storage_kappa, shape.at(5));
+        } else {
+            instrument_term(peak.correction_decay_beta_1, peak.decay_beta_1, shape.at(5));
+        }
         pcr.zero(shape.values, 6, shape.values.size(), "TOF wavelength-dependent shape terms");
         pcr.zero(shape.codes, 6, shape.codes.size(), "TOF wavelength-dependent shape code");
     }
