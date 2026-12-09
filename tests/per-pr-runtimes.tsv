@@ -10,7 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-09T09:51:19Z
+# measured_utc = 2026-12-09T16:21:46Z
 #
 # Rows merged by node id from two records, both kept:
 # Recorded from: scoped linked-scan red-first replay
@@ -18,6 +18,7 @@
 # Recorded from: focused Linux deferred NeXus and retained collection replay (final-edi-native.log, final-existing-collection.log)
 #   Collected tests: 288075; with a reported duration: 96030; Module-scoped fixture costs recorded: 248
 # Then merged with development rows (measured_utc 2026-12-09T05:03:03Z, "Merged task and development runtime inventories").
+# Magnetic structure actor rows reconciled to the merged native cases.
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -32,12 +33,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 288077
+# inventory_python = 288073
 # inventory_cpp = 41
 # inventory_measured = 198764
-# inventory_unmeasured = 89354
+# inventory_unmeasured = 89350
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 97529
+# inventory_pr_python = 97525
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -203581,14 +203582,8 @@ UNMEASURED:not-completed-in-this-run	tests/system/app/test_magnetic_structure_ty
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[i_parent_is_always_on_extra]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[j_sites_show_the_published_wyckoff_positions_and_fit_freedom]
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[k_rotational_import_holds_signed_file_rows]
-UNMEASURED:not-completed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[k_rotational_import_uses_atom_type_and_read_only_rows]
-UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[k_rotational_import_uses_none_and_read_only_rows]
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[l_mixed_file_import_sets_families_and_analysis_controls]
-UNMEASURED:not-completed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[l_mixed_modes_use_per_family_controls]
-UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[l_mixed_modes_use_the_modes_menu_and_species_controls]
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[m_magnetic_family_uses_analysis_and_one_undo]
-UNMEASURED:not-completed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[m_magnetic_modes_use_species_and_conversion_controls]
-UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[m_magnetic_modes_use_the_modes_menu_and_species_controls]
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[n_mixed_modes_reopen_held_rotations]
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[o_parent_record_converts_all_families]
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[p_each_family_set_and_clear_has_one_undo]
@@ -203596,6 +203591,8 @@ UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnet
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[r_no_modes_refuses_a_mixed_list_atomically]
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[s_created_general_site_is_its_own_reference]
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[t_structure_text_admits_saved_family_metadata]
+UNMEASURED:not-completed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[u_text_family_inverse_retains_signed_amplitude]
+UNMEASURED:not-completed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[v_text_resumes_held_reference_with_one_undo]
 1.195	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[w_text_admits_fixed_cell_uncertainty_companions]
 0.000	tests/system/app/test_monoclinic_sidebar.py::test_candidate_groups_follow_the_info_and_extra_order
 0.000	tests/system/app/test_monoclinic_sidebar.py::test_candidate_has_the_tabulated_and_operator_derived_symbols
