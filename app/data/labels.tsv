@@ -746,6 +746,7 @@ peak.mixing_eta_0	Eta0
 peak.mixing_eta_1	Eta1		
 peak.rise_alpha_0	α₀		shapes
 peak.rise_alpha_1	α₁		shapes
+peak.storage_kappa	κ		shapes
 peak.type	Profile		
 peak.type=cwl-gaussian	Gaussian		
 peak.type=cwl-lorentzian	Lorentzian		
@@ -753,6 +754,7 @@ peak.type=cwl-pseudo-voigt	Pseudo-Voigt
 peak.type=cwl-pseudo-voigt-berar-baldinozzi	Pseudo-Voigt + Bérar-Baldinozzi asymmetry		
 peak.type=cwl-tch-pseudo-voigt	Thompson-Cox-Hastings pseudo-Voigt (TCH)		
 peak.type=cwl-tch-pseudo-voigt-fcj	Thompson-Cox-Hastings pseudo-Voigt (TCH) + Finger-Cox-Jephcoat asymmetry (FCJ)		
+peak.type=tof-ikeda-carpenter	Ikeda-Carpenter		
 peak.type=tof-jorgensen	Jorgensen		
 peak.type=tof-jorgensen-von-dreele	Jorgensen-Von Dreele		
 peak.type=tof-pseudo-voigt	Pseudo-Voigt		

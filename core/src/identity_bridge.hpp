@@ -78,6 +78,22 @@ std::string cell_domain_message(double a, double b, double c, double alpha_deg, 
                                 double gamma_deg);
 std::string wavelength_domain_message(double wavelength);
 
+// One special reflection's additions to the bank's TOF terms, and the name a refusal gives the row.
+struct TofSpecialTerms {
+    double sigma_0 = 0.0;
+    double gamma_0 = 0.0;
+    double offset = 0.0;
+    std::string name;
+};
+
+// Crysta's reader checks of a TOF bank and its special rows: the calibration for every profile, and
+// the Ikeda-Carpenter domain over its 14 profile slots. The refusal text, or empty when admissible.
+std::string tof_calibration_load_message(double zero, double dtt1, double dtt2, bool grid_known, double tof_min,
+                                         double tof_max, const std::vector<TofSpecialTerms>& specials);
+std::string ikeda_carpenter_load_message(const std::array<double, 14>& peak, double twotheta_bank, double zero,
+                                         double dtt1, double dtt2, bool grid_known, double tof_min, double tof_max,
+                                         const std::vector<TofSpecialTerms>& specials);
+
 // The current `.edi` name `tag` reads as by crysta's dictionary: an older `.edi` spelling's, and with `every_name` (a
 // structure or experiment block) any name an item lists, `.edi` or CIF, in either notation; else `tag` itself.
 std::string current_edi_name(const std::string& tag, bool every_name);

@@ -30,6 +30,8 @@ excluded:
     unblocked_by: tutorial-runner
   - notebook: pd-neut-tof_si-sepd.ipynb
     unblocked_by: tutorial-runner
+  - notebook: pd-neut-tof_si-sepd_ikeda-carpenter.ipynb
+    unblocked_by: tutorial-runner
   - notebook: pd-neut-tof_cecoal-polaris.ipynb
     unblocked_by: tutorial-runner
   - notebook: pd-neut-tof_ceo2-pearl.ipynb
