@@ -1,38 +1,40 @@
 # pd-xray-cwl_ceo2-round-robin — provenance
 
-**Built, not copied**, by `tools/cli_projects/build_ceo2_round_robin.py` from two files of the round robin.
+**Built, not copied**, by `tools/cli_projects/build_ceo2_round_robin.py` from one file of the round robin.
 
-## Sources
+## Source
 
 | file | what | sha256 |
 | --- | --- | --- |
 | `lebailsh.xy` | the annealed standard measured in Le Mans: 13 001 points, 20° to 150° in steps of 0.01° | `68f40c766077489fc57f0a4de8f3e1ea689645bc8179ccbed8f56878e9722f5b` |
-| `lebailbr.xy` | the broadened sample measured in Le Mans, the same range and step | `60f6d32786d79b27600699619b2f98e80596a679bcdfab1bdf6c399d71b4b3e3` |
 
-The files are the round robin's "representative" patterns, published with D. Balzar et al., J. Appl. Cryst. 37, 911
-(2004). Each uncertainty is the square root of its count.
+The file is one of the round robin's "representative" patterns, published with D. Balzar et al., J. Appl. Cryst. 37,
+911 (2004). Each uncertainty is the square root of its count.
 
 ## The model
 
-The structures are the round robin's: Fm-3m, a ≈ 5.41 Å, Ce on 4a and O on 8c, one structure per powder. The
-displacements are fixed at 0.3 and 0.6 Å²: fitted on these laboratory data without an absorption or roughness term,
-Ce's goes negative. The instrument is the paper's Table 1: Cu Kα1 and Kα2 at the ratio 0.5 and a graphite
-monochromator in the diffracted beam (2θ_M 26.57°). The profile is the TCH pseudo-Voigt; the background a 6-term
-Chebyshev polynomial.
+The structure is the round robin's: Fm-3m, Ce on 4a and O on 8c, displacements fixed at 0.3 and 0.6 Å² (fitted on these
+laboratory data without an absorption or roughness term, Ce's goes negative). A standard's cell is its certified value
+and stays fixed. The paper gives only a ≈ 5.41 Å, so the cell is CeO₂'s NIST SRM 674b value, 5.411651 Å, written
+5.41165 Å. The instrument is the paper's Table 1: Cu Kα1 and Kα2 at the ratio 0.5 and a graphite monochromator in the
+diffracted beam (2θ_M 26.57°). The profile is the TCH pseudo-Voigt with the Finger-Cox-Jephcoat asymmetry; the
+background a 6-term Chebyshev polynomial.
 
 ## The start
 
-The standard's U, V, W, X and Y, its scale, zero and background and the cell of **annealed** are free: 14
-parameters. The sample's parameters are fixed: its scale, zero, background and the cell of **broadened** at the values
-of the builder's fit of the sample with the instrument file, its widths at the defaults until the instrument file is
-loaded, Size L and Size G at 0.1° and 0.03°². The fitting mode is joint, the one the app offers for two experiments.
+The zero shift, the sample displacement, U, V, W, X, Y, the asymmetry S/L and D/L, the scale and the background are
+free: 16 parameters. With the wavelengths known and the cell fixed, the zero and the displacement carry the angle
+calibration. The builder fits a copy of this project and saves its instrument as `lemans.irf`
+(`app/tutorials/files/lemans.irf`, published as `tutorial-lemans`), the file
+[the sample case](../pd-xray-cwl_ceo2-round-robin_sample/PROVENANCE.md) loads.
 
 ## Expected values
 
 | quantity | kind | value | source |
 | --- | --- | --- | --- |
-| `n_points_fitted` | reference | 26002 | the points of the two files |
-| `n_free` | reference | 14 | this project's declaration |
-| `iterations`, `reduced_chi_square`, `rwp` | regression pin | 3, 16.79263271, 0.1743117428 | edi `python -m edi fit --dry --report machine`, measured 2026-12-05 |
+| `n_points_fitted` | reference | 13001 | the points of `lebailsh.xy` |
+| `n_free` | reference | 16 | this project's declaration |
+| `iterations`, `reduced_chi_square`, `rwp` | regression pin | 7, 8.171452707, 0.1223208147 | edi `python -m edi fit --dry --report machine`, measured 2026-12-09 |
 
-The reduced chi-square includes the sample, whose widths are not yet the instrument's. The pins gate drift only.
+With the cell free instead, the same fit gives a = 5.41253 Å and reduced χ² 10.4 without the displacement and the
+asymmetry; fixing the cell and adding them is the better calibration. The pins gate drift only.

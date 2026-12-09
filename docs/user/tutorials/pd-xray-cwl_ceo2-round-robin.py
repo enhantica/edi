@@ -2,14 +2,14 @@
 # %% [markdown]
 # # Instrument from a standard: CeO₂ size-strain round robin, laboratory X-ray
 #
-# A peak's width has two causes: the instrument and the sample. To measure the sample's, fit the
-# instrument first on a standard whose lines are as narrow as the instrument allows, save that
-# calibration as an instrument file, and load it, locked, for the sample. Only the sample's terms
-# are then fitted.
+# A peak's width has two causes: the instrument and the sample. An instrument scientist fits the
+# instrument once per configuration on a standard whose lines are as narrow as the instrument
+# allows, and gives the users the result as an instrument file. This tutorial is that first part.
+# Its second part, a user fitting a sample with the file, is
+# [pd-xray-cwl_ceo2-round-robin_sample](pd-xray-cwl_ceo2-round-robin_sample.ipynb).
 #
 # The data are the CeO₂ size-strain round robin (D. Balzar et al., J. Appl. Cryst. 37, 911 (2004))
-# measured in Le Mans with the Cu K-alpha doublet: an annealed powder with narrow lines, the
-# standard, and a nanocrystalline powder whose small crystallites broaden its lines, the sample.
+# measured in Le Mans with the Cu K-alpha doublet. The standard is its annealed powder.
 #
 # It builds the catalogue case `pd-xray-cwl_ceo2-round-robin` step by step: the same project the
 # command line fits and the app's Examples open.
@@ -18,127 +18,75 @@
 # ## Import the library
 
 # %%
-import math
 from pathlib import Path
 
 import easydiffraction as edi
 
 # %% [markdown]
 # ## Define the project
-#
-# A new project is empty: it holds no structure and no experiment until you add them.
 
 # %%
 project = edi.Project(name='pd-xray-cwl_ceo2-round-robin')
 
 # %% [markdown]
-# ## Define the structures
+# ## Define the structure
 #
-# Each powder has its own structure, so the two fits share no parameter: the annealed standard
-# and the broadened sample. Both are CeO₂ in Fm-3m, Ce on 4a and O on 8c.
+# CeO₂ in Fm-3m, Ce on 4a and O on 8c. A standard's cell is its certified value and is never
+# fitted: here 5.41165 Å, CeO₂'s NIST SRM 674b value 5.411651 Å as the project file writes it.
 
 # %%
 path = edi.download_data('pd-xray-cwl_ceo2-round-robin-annealed', destination='data')
 project.structures.add_from_edi_path(path)
-path = edi.download_data('pd-xray-cwl_ceo2-round-robin-broadened', destination='data')
-project.structures.add_from_edi_path(path)
 annealed = project.structures['annealed']
-broadened = project.structures['broadened']
+print(annealed.cell.length_a.value, annealed.cell.length_a.free)
 
 # %% [markdown]
-# ## Define the experiments
+# ## Define the experiment
 #
-# Load the measured standard. Read the sample's starting settings separately from its observations.
+# The measured standard, with the Le Mans setup: the two wavelengths, their ratio and the
+# monochromator.
 
 # %%
 path = edi.download_data('pd-xray-cwl_ceo2-round-robin-standard', destination='data')
 project.experiments.add_from_edi_path(path)
-path = edi.download_data('pd-xray-cwl_ceo2-round-robin-sample', destination='data')
 standard = project.experiments['standard']
-setup, _, _ = Path(path).read_text(encoding='utf-8').partition('\nloop_\n_data.two_theta\n')
-
-# %%
-project.display.pattern('standard')
 
 # %% [markdown]
-# ## Calibrate the instrument on the standard
+# ## Fit the scale, the background and the angle calibration
 #
-# Free the standard's widths U, V, W, X and Y, with its scale, zero, background and cell.
-
-# %%
-calibration = [
-    standard.peak.broad_gauss_u,
-    standard.peak.broad_gauss_v,
-    standard.peak.broad_gauss_w,
-    standard.peak.broad_lorentz_x,
-    standard.peak.broad_lorentz_y,
-    standard.linked_structures['annealed'].scale,
-    standard.instrument.calib_twotheta_offset,
-    annealed.cell.length_a,
-    *[term.coef for term in standard.background_terms],
-]
-for parameter in calibration:
-    parameter.free = True
-
-# %%
-project.display.parameters.free()
-
-# %%
-project.analysis.fit()
-project.display.fit.results()
-
-# %%
-project.display.pattern('standard')
-
-# %% [markdown]
-# ## Save the instrument as a file
-#
-# The fitted widths, the wavelengths and the monochromator are the instrument. Save them as a
-# FullProf instrument resolution file after locking the standard's instrument.
-
-# %%
-standard.instrument_locked = True
-standard.save_instrument_file('lemans.irf')
-print(Path('lemans.irf').read_text(encoding='utf-8'))
-
-# %% [markdown]
-# ## Load the instrument file for the sample
-#
-# Load the file into a fresh experiment. The instrument arrives locked. Read the broadened
-# pattern from its own XYE file and give the sample experiment its first observations.
-
-# %%
-sample = edi.ExperimentFactory.from_cif_str(setup)
-sample.load_instrument_file('lemans.irf')
-path = edi.download_data('pd-xray-cwl_ceo2-round-robin-sample-data', destination='data')
-observations = edi.ExperimentFactory.from_data_path(
-    name='sample_observations',
-    data_path=path,
-    beam_mode='constant wavelength',
-    radiation_probe='xray',
-).data
-sample.data = observations
-project.experiments.add(sample)
-project.analysis.fitting_mode = 'joint'
-print(sample.instrument_file, sample.instrument_locked)
-
-# %% [markdown]
-# ## Fit only the sample's terms
-#
-# Fix the standard's parameters, then free the sample's size terms with its scale, zero,
-# background and cell. Size L is the Lorentzian width the crystallite size adds and Size G its
-# Gaussian width, squared.
+# With the wavelengths known and the cell fixed, the zero shift and the sample displacement carry
+# the angle calibration. At a synchrotron or a constant-wavelength neutron source, fit the
+# wavelength against the fixed cell instead.
 
 # %%
 for parameter in project.free_parameters:
     parameter.free = False
 for parameter in [
-    sample.peak.broad_lorentz_size,
-    sample.peak.broad_gauss_size,
-    sample.linked_structures['broadened'].scale,
-    sample.instrument.calib_twotheta_offset,
-    broadened.cell.length_a,
-    *[term.coef for term in sample.background_terms],
+    standard.instrument.calib_twotheta_offset,
+    standard.instrument.calib_sample_displacement,
+    standard.linked_structures['annealed'].scale,
+    *[term.coef for term in standard.background_terms],
+]:
+    parameter.free = True
+
+# %%
+project.analysis.fit()
+project.display.fit.results()
+
+# %% [markdown]
+# ## Fit the instrument's widths and asymmetry
+#
+# Free the widths U, V, W, X and Y and the asymmetry S/L and D/L, and fit again.
+
+# %%
+for parameter in [
+    standard.peak.broad_gauss_u,
+    standard.peak.broad_gauss_v,
+    standard.peak.broad_gauss_w,
+    standard.peak.broad_lorentz_x,
+    standard.peak.broad_lorentz_y,
+    standard.peak.asym_fcj_1,
+    standard.peak.asym_fcj_2,
 ]:
     parameter.free = True
 
@@ -149,39 +97,27 @@ project.display.parameters.free()
 project.analysis.fit()
 project.display.fit.results()
 
+# %% [markdown]
+# ## Check the fit
+#
+# Export the instrument only from a good fit: the residual stays flat across the whole range, with
+# no wave at the peaks that a wrong zero, width or asymmetry would leave.
+
 # %%
-project.display.pattern('sample')
+project.display.pattern('standard')
 
 # %% [markdown]
-# ## The crystallite size
+# ## Export the instrument file
 #
-# The two widths give the size profile's integral breadth, from which the volume-weighted size
-# follows as λ/β (the round robin's equation 18, at cos θ = 1). The round robin found 224 (1) Å
-# on this instrument with the standard's strain, between 216 Å and 227 Å on the others.
+# The file holds the fitted widths and asymmetry, the wavelengths and the monochromator. The zero
+# shift and the displacement stay out of it: FullProf keeps them with each sample.
 
 # %%
-wavelength = sample.instrument.setup_wavelength.value
-lorentz = math.pi / 2 * sample.peak.broad_lorentz_size.value
-gauss = math.sqrt(sample.peak.broad_gauss_size.value) / 2 * math.sqrt(math.pi / math.log(2))
-k = lorentz / (math.sqrt(math.pi) * gauss)
-breadth = gauss * math.exp(-k * k) / math.erfc(k)
-print(f'volume-weighted size: {wavelength / math.radians(breadth):.0f} Å')
-
-# %% [markdown]
-# ## Report
-#
-# The HTML report draws the measured, calculated and difference patterns with the reflection
-# positions, and lists the structures, the experiments and the fit. Open it in a browser.
-
-# %%
-project.report.save_html('pd-xray-cwl_ceo2-round-robin.html')
+standard.save_instrument_file('lemans.irf')
+print(Path('lemans.irf').read_text(encoding='utf-8'))
 
 # %% [markdown]
 # ## Save the project
 
 # %%
 project.save_as('pd-xray-cwl_ceo2-round-robin')
-
-# %% [markdown]
-# Lock and Unlock control the instrument terms in the current experiment. Unlocking makes those
-# terms available for refinement again.

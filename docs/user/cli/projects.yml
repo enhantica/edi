@@ -103,10 +103,6 @@ projects:
     # The LBCO HRPT project as a Le Bail fit, its atoms kept for the switch back to Rietveld, against FullProf's Le Bail
     # fit.
     executing: true
-  - id: pd-xray-cwl_ceo2-round-robin_sample
-    # The ceria size-strain round robin's broadened sample with the Le Mans instrument file loaded and locked: only
-    # its size terms, scale, zero, cell and background free (the end of the round-robin tutorial).
-    executing: true
   - id: pd-xray-cwl_pbso4-lab_pawley
     # PbSO4 laboratory X-ray as a Pawley fit of a structure without atoms: its cell against FullProf's Rietveld fit of
     # the same pattern, its R_wp against FullProf's Le Bail fit.
@@ -245,10 +241,18 @@ projects:
     executing: true
     user-facing: true
   - id: pd-xray-cwl_ceo2-round-robin
-    title: "CeO₂ round robin on a laboratory diffractometer"
-    short-name: "CeO₂ round robin"
-    # The instrument fitted on an annealed standard, exported as an instrument file and loaded, locked, for a
-    # broadened sample whose size terms alone are fitted.
+    title: "CeO₂ round robin standard on a laboratory diffractometer"
+    short-name: "CeO₂ round robin standard"
+    # Lesson 3.15's first part: the annealed standard alone, its cell fixed at the certified value, the instrument
+    # fitted and exported as an instrument file.
+    follows-diffraction-lib: refine-pbso4-xray
+    executing: true
+    user-facing: true
+  - id: pd-xray-cwl_ceo2-round-robin_sample
+    title: "CeO₂ round robin sample with the Le Mans instrument file"
+    short-name: "CeO₂ round robin sample"
+    # Lesson 3.15's second part: the broadened sample with the instrument file loaded and locked, only its size
+    # terms, scale, zero, cell and background free.
     follows-diffraction-lib: refine-pbso4-xray
     executing: true
     user-facing: true

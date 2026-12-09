@@ -6,19 +6,16 @@ the same instruments: an annealed one with narrow lines, used as the instrumenta
 nanocrystalline one with broadened lines. Le Mans recorded both with Cu K-alpha 1 and 2 and a
 graphite monochromator in the diffracted beam, 20 to 150 degrees in steps of 0.01 degree.
 
-``pd-xray-cwl_ceo2-round-robin`` is the tutorial's start: the experiment ``standard`` (the annealed
-powder, structure ``annealed``) with the instrument's widths free, and the experiment ``sample``
-(the broadened powder, structure ``broadened``) with everything fixed, fitted jointly. Each powder
-has its own structure, so the two fits do not share a parameter. The tutorial fits the standard,
-exports its instrument as ``lemans.irf``, loads that file into the sample, locked, and fits the
-sample's size terms.
+The lesson has two parts, one experiment at a time. ``pd-xray-cwl_ceo2-round-robin`` is the first:
+the standard alone, its cell fixed at the certified CeO2 value (NIST SRM 674b) and the instrument's
+terms free (zero, sample displacement, U, V, W, X, Y and the FCJ asymmetry) with its scale and
+background. ``pd-xray-cwl_ceo2-round-robin_sample`` is the end of the second: the sample with
+``lemans.irf``, the standard's fitted instrument, loaded and locked, and only its own terms free.
+The builder also writes that ``lemans.irf`` to ``app/tutorials/files``, the file a user is given
+to start the second part without the first.
 
-``pd-xray-cwl_ceo2-round-robin_sample`` is that end: the sample alone, its instrument from
-``lemans.irf`` and locked, its size terms, scale, zero, cell and background free.
-
-The builder fits the standard once to write ``lemans.irf`` and the sample once for the starting
-values of its scale, zero, cell and background. The patterns are the round robin's ``.xy`` files,
-checked by their SHA-256; each uncertainty is the square root of the count.
+The patterns are the round robin's ``.xy`` files, checked by their SHA-256; each uncertainty is the
+square root of the count.
 
 Usage (writes both projects under ``docs/user/cli/``; neither directory may exist)::
 
@@ -29,6 +26,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -43,6 +41,10 @@ FILES = {
     'lebailbr.xy': '60f6d32786d79b27600699619b2f98e80596a679bcdfab1bdf6c399d71b4b3e3',
 }
 CHEBYSHEV_TERMS = 6
+# CeO2's certified lattice parameter, NIST SRM 674b (5.411651 A at 22.5 C). A standard's cell is
+# not fitted: the zero and the sample displacement carry the angle calibration.
+CERTIFIED_A = 5.411651
+TUTORIAL_FILES = ROOT / 'app' / 'tutorials' / 'files'
 
 
 def read_pattern(path: Path) -> edi.PdCwlData:
@@ -61,13 +63,13 @@ def read_pattern(path: Path) -> edi.PdCwlData:
     )
 
 
-def structure(name: str) -> edi.Structure:
-    # Fm-3m, a about 5.41 A, Ce on 4a and O on 8c (the round robin's page). The displacements stay
-    # fixed: on these data, without an absorption or roughness term, Ce's goes negative.
+def structure(name: str, length_a: float) -> edi.Structure:
+    # Fm-3m, Ce on 4a and O on 8c (the round robin's page). The displacements stay fixed: on these
+    # data, without an absorption or roughness term, Ce's goes negative.
     return edi.StructureFactory.from_dict({
         'name': name,
         'space_group': {'name_h_m': 'F m -3 m'},
-        'cell': {'length_a': 5.411},
+        'cell': {'length_a': length_a},
         'atom_sites': [
             {
                 'id': 'Ce',
@@ -89,8 +91,19 @@ def structure(name: str) -> edi.Structure:
     })
 
 
-def experiment(name: str, structure_id: str) -> edi.ExperimentBase:
-    """A Le Mans experiment with the widths, scale, zero and background free."""
+def experiment(name: str, structure_id: str, *, standard: bool) -> edi.ExperimentBase:
+    """A Le Mans experiment with its scale and background free.
+
+    The standard's also has its instrument terms free: the widths, the FCJ asymmetry, the zero and
+    the sample displacement. The sample's resolution comes from the instrument file instead, and it
+    has no displacement, as an experiment created in the app has none.
+    """
+    shape = (
+        '_peak.type cwl-tch-pseudo-voigt-fcj\n_peak.asym_fcj_1 0.02()\n_peak.asym_fcj_2 0.02()'
+        if standard
+        else '_peak.type cwl-tch-pseudo-voigt'
+    )
+    shift = '\n_instrument.calib_sample_displacement 0.0()' if standard else ''
     terms = '\n'.join(
         f'{order + 1} {order} {100.0 if order == 0 else 0.0}()' for order in range(CHEBYSHEV_TERMS)
     )
@@ -100,14 +113,14 @@ _experiment_type.sample_form powder
 _experiment_type.radiation_probe xray
 _experiment_type.scattering_type bragg
 _experiment_type.beam_mode "constant wavelength"
-_peak.type cwl-tch-pseudo-voigt
+{shape}
 _peak.cutoff_fwhm 30.0
 _peak.broad_gauss_u 0.004()
 _peak.broad_gauss_v -0.002()
 _peak.broad_gauss_w 0.002()
 _peak.broad_lorentz_x 0.01()
 _peak.broad_lorentz_y 0.02()
-_instrument.calib_twotheta_offset 0.0()
+_instrument.calib_twotheta_offset 0.0(){shift}
 _instrument.setup_wavelength 1.540560
 _instrument.setup_wavelength_2 1.544400
 _instrument.setup_wavelength_2_to_1_ratio 0.5
@@ -140,32 +153,54 @@ def project(name: str, title: str, description: str = '') -> edi.Project:
     return built
 
 
-def fix_all(experiment: edi.ExperimentBase) -> None:
-    for parameter in experiment.parameters:
-        parameter.free = False
+def build_standard(data: edi.PdCwlData) -> edi.Project:
+    """The first part's start: the standard alone, its cell fixed, the instrument's terms free."""
+    standard = project(
+        CASE_ID,
+        'CeO₂ [Fm-3m] · Laboratory X-ray',
+        'Size-strain round robin · the standard',
+    )
+    standard.structures.add(structure('annealed', CERTIFIED_A))
+    fitted = experiment('standard', 'annealed', standard=True)
+    fitted.data = data
+    standard.experiments.add(fitted)
+    return standard
 
 
-def build_sample(standard: edi.ExperimentBase, data: edi.PdCwlData) -> edi.Project:
+def build_sample(irf: Path, data: edi.PdCwlData) -> edi.Project:
+    """The second part's end: the sample with the instrument file, only its own terms free."""
     sample = project(
         SAMPLE_ID,
         'CeO₂ [Fm-3m] · Laboratory X-ray',
-        'Size-strain round robin · broadened sample, instrument file',
+        'Size-strain round robin · the sample',
     )
-    sample.structures.add(structure('broadened'))
-    fitted = experiment('sample', 'broadened')
-    with tempfile.TemporaryDirectory() as folder:
-        irf = Path(folder) / 'lemans.irf'
-        standard.instrument_locked = True
-        standard.save_instrument_file(str(irf))
-        fitted.load_instrument_file(str(irf))
+    sample.structures.add(structure('broadened', 5.41))
+    fitted = experiment('sample', 'broadened', standard=False)
+    fitted.load_instrument_file(str(irf))
     fitted.data = data
     sample.experiments.add(fitted)
-    sample.structures['broadened'].cell.length_a.free = True
+    free_sample_terms(sample)
+    return sample
+
+
+def free_sample_terms(sample: edi.Project) -> None:
+    """The sample's own terms: size, cell, scale, zero and background.
+
+    The strain stays the standard's, part of the instrument, as in the round robin's model: freed
+    on these data, a strain term goes negative.
+    """
+    fitted = sample.experiments['sample']
     fitted.peak.broad_lorentz_size = 0.1
     fitted.peak.broad_gauss_size = 0.03
-    fitted.peak.broad_lorentz_size.free = True
-    fitted.peak.broad_gauss_size.free = True
-    return sample
+    for parameter in (
+        fitted.peak.broad_lorentz_size,
+        fitted.peak.broad_gauss_size,
+        fitted.linked_structures['broadened'].scale,
+        fitted.instrument.calib_twotheta_offset,
+        sample.structures['broadened'].cell.length_a,
+        *[term.coef for term in fitted.background_terms],
+    ):
+        parameter.free = True
 
 
 def main(argv: list[str]) -> int:
@@ -182,48 +217,18 @@ def main(argv: list[str]) -> int:
     standard_data = read_pattern(source / 'lebailsh.xy')
     sample_data = read_pattern(source / 'lebailbr.xy')
 
-    # The calibration: the standard alone, its cell free with the instrument.
-    calibration = project('calibration', 'calibration')
-    calibration.structures.add(structure('annealed'))
-    standard = experiment('standard', 'annealed')
-    standard.data = standard_data
-    calibration.experiments.add(standard)
-    calibration.structures['annealed'].cell.length_a.free = True
-    calibration.analysis.fit()
+    build_standard(standard_data).save_as(str(targets[CASE_ID]))
+    # The reference fit of the first part, on a copy so the example keeps its start, and the
+    # instrument file it exports.
+    irf = TUTORIAL_FILES / 'lemans.irf'
+    with tempfile.TemporaryDirectory() as folder:
+        copy = Path(folder) / CASE_ID
+        shutil.copytree(targets[CASE_ID], copy)
+        calibration = edi.Project.load(str(copy))
+        calibration.analysis.fit()
+        calibration.experiments['standard'].save_instrument_file(str(irf))
 
-    sample = build_sample(standard, sample_data)
-    sample.save_as(str(targets[SAMPLE_ID]))
-
-    # The tutorial's start: the standard to calibrate, the sample fixed at the scale, zero, cell
-    # and background of its fit, its widths the defaults until the instrument file arrives.
-    start = edi.Project.load(str(targets[SAMPLE_ID]))
-    start.analysis.fit()
-    case = project(
-        CASE_ID,
-        'CeO₂ [Fm-3m] · Laboratory X-ray',
-        'Size-strain round robin · instrument from a standard',
-    )
-    case.structures.add(structure('annealed'))
-    case.structures.add(structure('broadened'))
-    standard = experiment('standard', 'annealed')
-    standard.data = standard_data
-    case.experiments.add(standard)
-    fitted = experiment('sample', 'broadened')
-    fitted.data = sample_data
-    case.experiments.add(fitted)
-    case.structures['annealed'].cell.length_a.free = True
-    case.structures['broadened'].cell.length_a = start.structures['broadened'].cell.length_a.value
-    settled = start.experiments['sample']
-    scale = settled.linked_structures['broadened'].scale.value
-    fitted.linked_structures['broadened'].scale = scale
-    fitted.instrument.calib_twotheta_offset = settled.instrument.calib_twotheta_offset.value
-    for term, value in zip(fitted.background_terms, settled.background_terms, strict=True):
-        term.coef = value.coef.value
-    fitted.peak.broad_lorentz_size = 0.1
-    fitted.peak.broad_gauss_size = 0.03
-    fix_all(fitted)
-    case.analysis.fitting_mode = 'joint'
-    case.save_as(str(targets[CASE_ID]))
+    build_sample(irf, sample_data).save_as(str(targets[SAMPLE_ID]))
     return 0
 
 

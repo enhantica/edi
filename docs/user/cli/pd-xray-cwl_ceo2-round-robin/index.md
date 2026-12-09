@@ -1,8 +1,8 @@
 ---
 title: "Instrument from a standard: CeO₂ size-strain round robin, laboratory X-ray"
 description: >-
-  The ceria size-strain round robin measured in Le Mans: the instrument fitted on an annealed CeO₂ standard, saved as
-  an instrument file and loaded, locked, for a nanocrystalline CeO₂ whose size terms alone are fitted.
+  The ceria size-strain round robin measured in Le Mans: the instrument fitted on an annealed CeO₂ standard, its cell
+  fixed at the certified value, and exported as an instrument file.
 ---
 
 # Instrument from a standard: CeO₂ size-strain round robin, laboratory X-ray
@@ -12,27 +12,23 @@ The size-strain round robin of the IUCr Commission on Powder Diffraction (D. Bal
 standard, and a nanocrystalline powder whose lines are broadened by its small crystallites. This case uses the
 Le Mans laboratory diffractometer: Cu Kα1 and Kα2 with a graphite monochromator in the diffracted beam.
 
-The project holds both: the experiment **standard** (structure **annealed**) and the experiment **sample** (structure
-**broadened**). Each powder has its own structure, so a joint fit of the two shares no parameter. The tutorial fits
-the standard's instrument widths and locks them before exporting `lemans.irf`. It loads that file into a fresh X-ray
-experiment, reads the broadened sample's own XYE as its first observations and fits only the sample's parameters.
-The size terms are compared with the round robin's in `PROVENANCE.md`.
-The app lists it as **CeO₂ [Fm-3m] · Laboratory X-ray**.
+This is the first part of lesson 3.15, done by an instrument scientist once per instrument configuration: the
+standard alone (structure **annealed**, experiment **standard**). Its cell is fixed at the certified CeO₂ value, NIST
+SRM 674b's 5.411651 Å, written 5.41165 Å; with the known wavelengths, the zero shift and the sample displacement carry
+the angle calibration. The fit frees them with U, V, W, X, Y, the asymmetry S/L and D/L, the scale and the
+background, and the instrument is exported as `lemans.irf`. At a synchrotron or a constant-wavelength neutron source,
+fit the wavelength against the fixed cell instead. The second part, a user's sample with that file, is
+[`pd-xray-cwl_ceo2-round-robin_sample`](../pd-xray-cwl_ceo2-round-robin_sample/index.md).
+The app lists it as **CeO₂ [Fm-3m] · Laboratory X-ray**, the standard.
 
 ## Run it
 
 ```bash
 python -m edi fit docs/user/cli/pd-xray-cwl_ceo2-round-robin/project --dry
+python -m edi instrument save docs/user/cli/pd-xray-cwl_ceo2-round-robin/project standard lemans.irf
 ```
 
-The project as saved fits the standard's calibration (the sample's parameters are fixed). The end of the tutorial,
-the sample with the instrument file, is the fixture
-[`pd-xray-cwl_ceo2-round-robin_sample`](../pd-xray-cwl_ceo2-round-robin_sample/README.md).
-
-To set up an instrument from a file, use `python -m edi instrument load PROJECT EXPERIMENT FILE [--bank N]`
-while the new experiment holds a calculation grid. Load its first observations after the instrument.
-Use `instrument save` to export the calibration, and `instrument lock` or `instrument unlock` to control
-refinement of an experiment's current instrument. The native `edi instrument` commands work the same way.
+The `instrument save` command exports the calibration; the native `edi instrument` commands work the same way.
 
 ## What is checked
 

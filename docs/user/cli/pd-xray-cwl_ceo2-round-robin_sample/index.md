@@ -1,17 +1,17 @@
 ---
-title: CeO₂ size-strain round robin, broadened sample with the Le Mans instrument file
+title: "A sample with an instrument file: CeO₂ size-strain round robin, laboratory X-ray"
 description: >-
-  The nanocrystalline CeO₂ of the size-strain round robin with the instrument loaded, locked, from the file fitted on
-  the annealed standard: only the sample's Lorentzian and Gaussian size terms, the scale, the zero, the cell and the
-  background are fitted.
+  The nanocrystalline CeO₂ of the size-strain round robin with the instrument loaded, locked, from the Le Mans
+  instrument file: only the sample's size terms, the scale, the zero, the cell and the background are fitted.
 ---
 
-# CeO₂ size-strain round robin, broadened sample with the Le Mans instrument file
+# A sample with an instrument file: CeO₂ size-strain round robin, laboratory X-ray
 
-The end of the [round-robin tutorial](../pd-xray-cwl_ceo2-round-robin/index.md): the broadened CeO₂ powder of the
+The second part of lesson 3.15, what a user does with the instrument file: the broadened CeO₂ powder of the
 size-strain round robin (D. Balzar et al., J. Appl. Cryst. 37, 911 (2004)) measured in Le Mans, with the instrument
-from `lemans.irf`, the standard's fitted widths saved as an instrument file. The instrument is locked: a fit leaves
-it as the file gives it. Size L and Size G are free with the scale, the zero, the cell and the background,
+from `lemans.irf`. The file is the one [the standard's case](../pd-xray-cwl_ceo2-round-robin/index.md) exports; it
+runs on its own, as the collection holds that file as `tutorial-lemans`. The instrument is locked: a fit leaves it as
+the file gives it. Size L and Size G are free with the scale, the zero, the cell and the background,
 **11 parameters**.
 
 ## Run it
