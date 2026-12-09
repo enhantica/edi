@@ -27,6 +27,10 @@ FullProf 8.50, `~/Applications/fullprof/fp2k`, run once at authoring time and ne
 so it writes the refined file as `lamn_str.new`. `fullprof/` holds that input, the `.new` and the `.sum`. Five cycles,
 Rwp 6.25 %, χ² 2.48. Output `.prf` sha256 `1c22e389433ce4b9ad12e3f40f7de9571de9dafcf881e00be92f85a92e6305f2`.
 
+The [fit-quality comparison](../../guides/fit-quality.md) uses a rerun with `Prf` set to `2` for IGOR output. The
+fitted `.new` differs only in that output flag. The IGOR profile and its checksum are in
+`knowledge/fitting/fullprof/pd-neut-cwl_lamn-3t2/`.
+
 ## Check run
 
 `edi fit <copy> --dry --report machine --verbosity full` (edi CLI at `0c3f2cdc4`, crysta `f9f073cee`): `status=done`,
@@ -34,6 +38,9 @@ Rwp 6.25 %, χ² 2.48. Output `.prf` sha256 `1c22e389433ce4b9ad12e3f40f7de9571de
 is within FullProf's σ, and S040 is 1628.6(209.3) against FullProf's 0.117858(15274), which is 1633.9(211.7) in edi's
 units. The cell lengths are each about 1σ from FullProf's, in step with the zero shift (edi −0.0102(8)°, FullProf
 −0.0096(8)°), which correlates with them.
+
+For the comparison, `edi fit <project> --output <directory> --report machine --verbosity full --cores 4` saves the
+fitted curve. The comparison recomputes the agreement factors from the saved intensities and the measured uncertainties.
 
 ## expected.json
 
