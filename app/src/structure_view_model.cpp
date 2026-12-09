@@ -967,43 +967,16 @@ QString SymmetryModeListModel::setAmplitude(int row, double value) {
     QString refusal;
     const QVariant index = get(row, QStringLiteral("modeIndex"));
     const int p = index.isValid() ? index.toInt() : -1;
-    if (p < 0 || static_cast<std::size_t>(p) >= modes_.size()) {
+    edi::ModeAmplitude* amplitude = p >= 0 && static_cast<std::size_t>(p) < modes_.size()
+                                        ? magnetic_amplitude(structure_, static_cast<std::size_t>(p))
+                                        : nullptr;
+    if (amplitude == nullptr) {
         refusal = tr("This row has no amplitude to edit");
     } else if (!std::isfinite(value)) {
         refusal = tr("Not a number");
-    } else if (edi::ModeAmplitude* amplitude = magnetic_amplitude(structure_, static_cast<std::size_t>(p))) {
+    } else {
         // The amplitude is a parameter: the moments follow it, as after a fit.
         refusal = editor_.apply(edi::Edit::mode_amplitude(structure_, *amplitude, value), false);
-    } else {
-        std::vector<double> amplitudes;
-        amplitudes.reserve(modes_.size());
-        for (const edi::SymmetryModeRow& mode : modes_) {
-            amplitudes.push_back(mode.amplitude_as);
-        }
-        amplitudes[static_cast<std::size_t>(p)] = value;
-        try {
-            const std::vector<edi::SymmetryModeMoment> moments = edi::symmetry_mode_moments(structure_, amplitudes);
-            std::vector<std::pair<edi::Parameter*, double>> writes;
-            for (const edi::SymmetryModeMoment& written : moments) {
-                const edi::AtomSiteMoment* moment = nullptr;
-                for (const auto& site : structure_.atom_sites) {
-                    if (site->id.value() == written.site_id) {
-                        moment = moment_of(structure_, site.get());
-                        break;
-                    }
-                }
-                if (moment == nullptr) {
-                    continue;
-                }
-                const std::vector<edi::Parameter*> components = const_cast<edi::AtomSiteMoment*>(moment)->parameters();
-                for (std::size_t c = 0; c < 3 && c < components.size(); ++c) {
-                    writes.emplace_back(components[c], written.moment[c]);
-                }
-            }
-            refusal = editor_.apply(edi::Edit::values(std::move(writes)), false);
-        } catch (const std::exception& why) {
-            refusal = QString::fromUtf8(why.what());
-        }
     }
     refusal = plain_refusal(refusal);
     if (refusal != refusal_) {

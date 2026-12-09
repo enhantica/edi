@@ -77,7 +77,7 @@ WorkflowPage {
                 delegate: CategoryGroup {
                     textSource: page.structure ? page.structure.text : null
                     shownTier: "Basic"
-                    admitted: categoryId !== "iso_magneticmode" || (page.structure !== null && page.structure.modeBased)
+                    admitted: categoryId !== "iso_magneticmode" || (page.structure !== null && page.structure.modeBased && page.structure.hasModes("magnetic"))
                     contents: page.contents
                 }
             }

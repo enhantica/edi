@@ -133,8 +133,7 @@ Column {
                 horizontalAlignment: Text.AlignLeft
                 text: row.irrepRow ? "" : row.site
             }
-            // The amplitude by its item's display format with the s.u. the moments carry; a mode's is edited here,
-            // an irrep's total is read-only.
+            // Only a mode with a fitted amplitude parameter can be edited.
             DerivedCell {
                 objectName: `symmetryMode.amplitude.${row.index}`
                 shownValue: Session.valueText("iso_magneticmode.value", row.amplitude, row.uncertainty)
@@ -143,10 +142,10 @@ Column {
                 uid: "iso_magneticmode.value"
                 derivedName: row.irrepRow ? qsTr("total amplitude") : Session.label("iso_magneticmode.value")
                 derivedUnits: "μB"
-                editable: !row.irrepRow
+                editable: row.refinable
                 editText: String(row.amplitude)
                 ToolTip.text: row.irrepRow ? qsTr("The root of the sum of the squared amplitudes of this irrep's modes") : qsTr("ISODISTORT's As, in Bohr magnetons: editing it sets the moments through the mode basis")
-                onCommitted: number => group.modes.setAmplitude(row.index, number)
+                onCommitted: number => group.report(group.modes.setAmplitude(row.index, number))
             }
             // The Parameters table's Free box, in the free value's green; only a Mode-based amplitude is fitted.
             EaComponents.ListViewCheckBox {
