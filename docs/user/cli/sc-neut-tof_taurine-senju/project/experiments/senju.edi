@@ -1,6 +1,7 @@
 data_senju_1
 
 _edi.schema_version 3
+_edi.dataset_id senju
 
 _experiment_type.sample_form "single crystal"
 _experiment_type.beam_mode "time-of-flight"
@@ -325,6 +326,7 @@ _refln.wavelength
 data_senju_2
 
 _edi.schema_version 3
+_edi.dataset_id senju
 
 _experiment_type.sample_form "single crystal"
 _experiment_type.beam_mode "time-of-flight"
@@ -618,6 +620,7 @@ _refln.wavelength
 data_senju_3
 
 _edi.schema_version 3
+_edi.dataset_id senju
 
 _experiment_type.sample_form "single crystal"
 _experiment_type.beam_mode "time-of-flight"
@@ -932,6 +935,7 @@ _refln.wavelength
 data_senju_4
 
 _edi.schema_version 3
+_edi.dataset_id senju
 
 _experiment_type.sample_form "single crystal"
 _experiment_type.beam_mode "time-of-flight"
@@ -1191,6 +1195,7 @@ _refln.wavelength
 data_senju_5
 
 _edi.schema_version 3
+_edi.dataset_id senju
 
 _experiment_type.sample_form "single crystal"
 _experiment_type.beam_mode "time-of-flight"
@@ -1471,6 +1476,7 @@ _refln.wavelength
 data_senju_6
 
 _edi.schema_version 3
+_edi.dataset_id senju
 
 _experiment_type.sample_form "single crystal"
 _experiment_type.beam_mode "time-of-flight"

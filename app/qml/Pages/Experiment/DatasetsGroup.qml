@@ -10,7 +10,7 @@ import EasyApplication.Gui.Components as EaComponents
 
 import edi.app
 
-// Datasets (N), under Experiments (edi ADR-0134): the current experiment's datasets, its banks or a scan's files, each
+// Datasets (N), under Experiments (edi ADR-0134): the current experiment's datasets, including scan points, each
 // with how the last fit ended on it, its name and the file its data is in; a scan's also with the dataset it starts
 // from and the values its extract rules read. One Load data ▾ adds data to the experiment. Shown only for an experiment
 // with several datasets (the owner, 2026-12-07).
@@ -36,19 +36,7 @@ SideBarGroup {
     readonly property var scanColumns: project ? project.datasets.columns : []
     readonly property real startColumnWidth: Math.ceil(startTitle.advanceWidth) + AppSizes.tableCellMargin * 2
     readonly property real fitColumnWidth: Math.ceil(fitTitle.advanceWidth) + AppSizes.tableCellMargin * 2
-    // The dataset shown: a scan's by its place, else the row holding the current experiment block.
-    readonly property int currentRow: {
-        if (!project)
-            return -1;
-        const index = project.currentExperimentIndex;
-        if (scan)
-            return index;
-        const rows = project.datasets;
-        for (let row = 0; row < rows.count; ++row)
-            if (Number(rows.text(row, "block")) === index)
-                return row;
-        return -1;
-    }
+    readonly property int currentRow: project ? project.currentDatasetIndex : -1
     function blockOf(row: int): int {
         return scan ? row : Number(project.datasets.text(row, "block"));
     }
@@ -293,6 +281,7 @@ SideBarGroup {
                 required property ExperimentViewModel experiment
                 required property string fitOutcome
                 required property bool fitted
+                required property bool banked
                 required property string file
                 required property string fileLabel
                 required property var extracted
@@ -339,7 +328,7 @@ SideBarGroup {
                     value: row.name
                     readOnly: group.series || locked
                     // A scan's names come from its files and are not renamed (the owner, 2026-12-08).
-                    locked: group.scan
+                    locked: group.scan || row.banked
                     onActiveFocusChanged: ApplicationInfo.finishUiEvent(12, undefined)
                     onCommitted: text => row.experiment.name = text
                 }
@@ -425,7 +414,7 @@ SideBarGroup {
                     fontIcon: "ed:fit-skipped-or-superseded"
                     background: Item {}
                     ToolTip.text: qsTr("Remove this dataset")
-                    onClicked: group.project.removeExperiment(row.block)
+                    onClicked: group.project.removeDataset(row.index)
                 }
             }
         }

@@ -1912,7 +1912,7 @@ static void def_collection_views(nb::module_& m) {
         [](ExperimentsView& self, const std::filesystem::path& edi_path) {
             // A file of several datasets adds them all, as one experiment named by the file (ADR-0134); a file of one
             // keeps the single experiment's route, which replaces one of the same name.
-            if (edi::experiment_edi_block_count(edi_path.string()) > 1) {
+            if (edi::experiment_edi_is_grouped(edi_path.string())) {
                 std::vector<edi::ExperimentDataset> members;
                 auto several = edi::load_experiment_edi_files(*self.owner, {edi_path.string()}, {}, &members);
                 // All of them and their membership rows as one change, proven on a copy first.
@@ -5901,10 +5901,10 @@ NB_MODULE(_edi, m) {
                  nb::list out;
                  for (const edi::ExperimentGroup& group : edi::experiment_groups(p)) {
                      nb::list datasets;
-                     for (const std::size_t index : group.datasets) {
-                         datasets.append(index);
+                     for (const edi::DatasetGroup& dataset : group.datasets) {
+                         datasets.append(nb::make_tuple(dataset.name, dataset.blocks, dataset.banked));
                      }
-                     out.append(nb::make_tuple(group.name, datasets));
+                     out.append(nb::make_tuple(group.name, datasets, group.blocks.front()));
                  }
                  return out;
              })

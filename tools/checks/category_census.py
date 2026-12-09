@@ -144,7 +144,7 @@ NOT_MODEL = {
     'AbsorptionRetirement': 'an absorption parameter an Undo retires (ADR-0012)',
     'ExtinctionRetirement': 'an extinction parameter an Undo retires (ADR-0012)',
     'ExperimentDataset': (
-        "a dataset's experiment, saved as the experiment file holding its block (ADR-0134)"
+        'associates a block with its experiment file and shared dataset (ADR-0134)'
     ),
 }
 # Members of a model class that are not model storage, each with its reason.

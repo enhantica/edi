@@ -178,15 +178,15 @@ class Display:
     ) -> View | None:
         """The experiment or bank's chart: measured, calculated, difference and Bragg ticks.
 
-        An experiment name selects its first dataset. A bank name selects that bank.
+        An experiment name selects its first pattern. A bank name selects that bank.
         Without ``expt_name``, the project must have one experiment.
         ``x_min`` and ``x_max`` zoom the x axis.
         """
         project = self._project
         groups = project._experiment_groups()
-        names = [name for name, _ in groups]
+        names = [name for name, _, _ in groups]
         if expt_name is None or expt_name in names:
-            index = groups[_index(names, expt_name, 'experiment')][1][0]
+            index = groups[_index(names, expt_name, 'experiment')][2]
         else:
             blocks = _experiments_blocks.__get__(project)
             index = _index(list(blocks.names), expt_name, 'experiment or bank')

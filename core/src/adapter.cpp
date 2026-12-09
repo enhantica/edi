@@ -7167,22 +7167,18 @@ void fill_crysta_relations(const Project& model, crysta::Project& converted) {
     for (const auto& member : model.experiment_set_members) {
         converted.experiment_set_members.push_back({member->experiment_id.value(), member->set_id.value()});
     }
-    // ADR-0134: crysta saves each dataset in its experiment's file; a dataset of no experiment keeps a file of its own,
-    // never one an experiment of several datasets is saved in.
+    // ADR-0134: crysta writes the file membership and each bank's dataset identity.
     require_distinct_experiment_files(model);
-    std::map<std::string, std::string> file_of;
+    std::map<std::string, const ExperimentDataset*> members;
     for (const auto& member : model.experiment_datasets) {
-        file_of[KeyTraits<BraggPdExperiment>::canonical(member->dataset_id.value())] = member->experiment_id.value();
+        members[KeyTraits<BraggPdExperiment>::canonical(member->dataset_id.value())] = member.get();
     }
-    // A crysta SDK before the field saves one file per block, as before.
-    const auto place = [&file_of](auto& dataset) {
-        if constexpr (requires { dataset.experiment_file; }) {
-            const auto found = file_of.find(KeyTraits<BraggPdExperiment>::canonical(dataset.name.value()));
-            dataset.experiment_file = found != file_of.end() ? found->second : std::string();
+    for (auto& block : converted.experiments) {
+        const auto found = members.find(KeyTraits<BraggPdExperiment>::canonical(block.name.value()));
+        if (found != members.end()) {
+            block.experiment_file = found->second->experiment_id.value();
+            block.dataset_id = found->second->shared_dataset;
         }
-    };
-    for (auto& dataset : converted.experiments) {
-        place(dataset);
     }
 }
 

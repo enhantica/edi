@@ -66,10 +66,9 @@ QtObject {
         return EaStyle.Colors.blue;
     }
 
-    // An experiment's flask: grey for a group of several datasets, else its one dataset's colour, the colour of its
-    // curve (the owner, 2026-12-08).
-    function experimentFlask(datasetCount: int, firstDataset: int, project: ProjectViewModel): color {
-        return datasetCount > 1 ? experimentGroupIcon : dataset(firstDataset, project);
+    // An experiment's flask is grey for several patterns. A single pattern supplies its curve colour.
+    function experimentFlask(patterns: int, firstBlock: int, project: ProjectViewModel): color {
+        return patterns > 1 ? experimentGroupIcon : dataset(firstBlock, project);
     }
 
     // The flask represents an experiment group or an individual dataset.

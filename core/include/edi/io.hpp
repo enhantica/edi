@@ -125,10 +125,9 @@ BraggPdExperiment load_experiment_edi_file(const std::string& path);
 // A batch, checked as a whole before anything is added: every file as above, each name unique
 // against the project and within the batch, and each linked structure one the project holds. The
 // first refusal names its file.
-// ADR-0134: a file of several data_ blocks is an experiment of several datasets, named by the file: its blocks are
-// loaded in order and `members` gets their membership rows (a caller passing none refuses such a file).
-// How many experiment data blocks the .edi file at `path` holds: one is an ordinary experiment, more a group of datasets.
-std::size_t experiment_edi_block_count(const std::string& path);
+// ADR-0134: a file with several blocks or a declared bank dataset carries file membership.
+bool experiment_edi_is_grouped(const std::string& path);
+// Grouped blocks are loaded in file order. A caller must supply `members` to take their membership.
 std::vector<BraggPdExperiment> load_experiment_edi_files(const Project& project,
                                                          const std::vector<std::string>& paths,
                                                          const WarningSink& on_warning = {},
@@ -152,10 +151,18 @@ void add_loaded_experiment(Project& project, BraggPdExperiment experiment);
 // Rename an experiment of the project, the adder's rule: refused when the new name is already in the
 // project, so a rename never makes two experiments share one name.
 void rename_experiment(Project& project, ExperimentBase& experiment, const std::string& name);
-// ADR-0134: an experiment and its datasets, each dataset an index into `project.experiments`, in the blocks' order.
+// ADR-0134: a dataset is an independent block or several detector banks sharing a name.
+struct DatasetGroup {
+    std::string name;
+    std::vector<std::size_t> blocks;
+    bool banked = false;
+};
+
+// Indices refer to `project.experiments`; the flat list preserves the file's block order.
 struct ExperimentGroup {
     std::string name;
-    std::vector<std::size_t> datasets;
+    std::vector<std::size_t> blocks;
+    std::vector<DatasetGroup> datasets;
 };
 // The project's experiments: each file of several data_ blocks one experiment (named by the file), and each other block
 // an experiment of its own. The experiments follow the order of their first datasets; a row naming no block is ignored.
@@ -176,8 +183,7 @@ std::vector<std::string> data_block_names(const std::string& text);
 // a text of one block or none comes back whole.
 std::vector<std::string> data_block_sections(const std::string& text);
 // ADR-0134: the membership rows made true again after blocks were removed or replaced: a row naming no block goes, and
-// an experiment left with one dataset loses its row, so that dataset is an experiment of its own, named and saved as
-// its block, as a reopen reads it.
+// an experiment left with one unlabelled block loses its row, as a reopen reads it.
 void settle_experiment_datasets(Project& project);
 // ADR-0134: refuses (IoError) a dataset of no experiment named as an experiment of several datasets: both would be
 // saved as experiments/<name>.edi.

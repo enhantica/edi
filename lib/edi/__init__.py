@@ -763,11 +763,29 @@ def _analysis(self: Project) -> Analysis:
 Project.analysis = property(_analysis)
 
 
-class ExperimentGroup:
-    """An experiment holding several datasets (ADR-0134).
+class _BankedDataset:
+    """A measured dataset with one block per detector bank."""
 
-    Each dataset is an experiment block. The group's other attributes are its first dataset's.
-    """
+    def __init__(self, name: str, banks: tuple) -> None:
+        self._name = name
+        self._banks = banks
+
+    @property
+    def name(self) -> str:
+        """The dataset's name."""
+        return self._name
+
+    @property
+    def banks(self) -> tuple:
+        """The detector banks in file order."""
+        return self._banks
+
+    def __getattr__(self, attribute: str) -> object:
+        return getattr(self._banks[0], attribute)
+
+
+class ExperimentGroup:
+    """An experiment holding datasets, each with its own data or detector banks."""
 
     def __init__(self, name: str, datasets: tuple) -> None:
         self._name = name
@@ -780,7 +798,7 @@ class ExperimentGroup:
 
     @property
     def datasets(self) -> tuple:
-        """The experiment's datasets, each an experiment block, in order."""
+        """The experiment's measured datasets in file order."""
         return self._datasets
 
     def __getattr__(self, attribute: str) -> object:
@@ -805,9 +823,14 @@ class _GroupedExperiments:
     def _entries(self) -> list:
         blocks = list(self._blocks.values())
         entries = []
-        for name, indices in self._project._experiment_groups():
-            members = tuple(blocks[index] for index in indices)
-            if len(members) == 1 and members[0].name == name:
+        for name, datasets, _ in self._project._experiment_groups():
+            members = tuple(
+                _BankedDataset(dataset_name, tuple(blocks[index] for index in indices))
+                if banked
+                else blocks[indices[0]]
+                for dataset_name, indices, banked in datasets
+            )
+            if len(datasets) == 1 and not datasets[0][2] and members[0].name == name:
                 entries.append((name, members[0]))
             else:
                 entries.append((name, ExperimentGroup(name, members)))
@@ -859,8 +882,10 @@ def _experiments(self: Project) -> object:
     """The project's experiments; an experiment holding several datasets lists once (ADR-0134)."""
     blocks = _experiments_blocks.__get__(self)
     groups = self._experiment_groups()
-    names = [name for name, _ in groups]
-    if all(len(indices) == 1 for _, indices in groups) and names == list(blocks.names):
+    names = [name for name, _, _ in groups]
+    if all(
+        len(datasets) == 1 and not datasets[0][2] for _, datasets, _ in groups
+    ) and names == list(blocks.names):
         return blocks
     return _GroupedExperiments(self, blocks)
 

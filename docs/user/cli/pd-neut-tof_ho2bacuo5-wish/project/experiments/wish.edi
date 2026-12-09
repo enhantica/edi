@@ -118,6 +118,7 @@ _scattering_source.neutron_scattering_length sears1992
 _calculator.type crysta
 
 _edi.schema_version 3
+_edi.dataset_id wish
 
 _data_source.file_name 44565-2_9raw.gss
 
@@ -4421,6 +4422,7 @@ _scattering_source.neutron_scattering_length sears1992
 _calculator.type crysta
 
 _edi.schema_version 3
+_edi.dataset_id wish
 
 _data_source.file_name 44565-3_8raw.gss
 
@@ -8533,6 +8535,7 @@ _scattering_source.neutron_scattering_length sears1992
 _calculator.type crysta
 
 _edi.schema_version 3
+_edi.dataset_id wish
 
 _data_source.file_name 44565-4_7raw.gss
 
@@ -12724,6 +12727,7 @@ _scattering_source.neutron_scattering_length sears1992
 _calculator.type crysta
 
 _edi.schema_version 3
+_edi.dataset_id wish
 
 _data_source.file_name 44565-5_6raw.gss
 

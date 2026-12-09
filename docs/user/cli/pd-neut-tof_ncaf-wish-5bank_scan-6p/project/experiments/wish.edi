@@ -1,6 +1,7 @@
 data_wish_1_10
 
 _edi.schema_version 2
+_edi.dataset_id wish
 
 _experiment_type.sample_form powder
 _experiment_type.beam_mode time-of-flight
@@ -4290,6 +4291,7 @@ _data.intensity_meas_su
 data_wish_2_9
 
 _edi.schema_version 2
+_edi.dataset_id wish
 
 _experiment_type.sample_form powder
 _experiment_type.beam_mode time-of-flight
@@ -8549,6 +8551,7 @@ _data.intensity_meas_su
 data_wish_3_8
 
 _edi.schema_version 2
+_edi.dataset_id wish
 
 _experiment_type.sample_form powder
 _experiment_type.beam_mode time-of-flight
@@ -12612,6 +12615,7 @@ _data.intensity_meas_su
 data_wish_4_7
 
 _edi.schema_version 2
+_edi.dataset_id wish
 
 _experiment_type.sample_form powder
 _experiment_type.beam_mode time-of-flight
@@ -16754,6 +16758,7 @@ _data.intensity_meas_su
 data_wish_5_6
 
 _edi.schema_version 2
+_edi.dataset_id wish
 
 _experiment_type.sample_form powder
 _experiment_type.beam_mode time-of-flight

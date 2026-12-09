@@ -220,6 +220,7 @@ SideBarGroup {
                 required property ExperimentViewModel experiment
                 required property string fitOutcome
                 required property int datasetCount
+                required property int bankCount
                 required property var typeTags
                 required property string resolution
                 required property var datasetsTag
@@ -238,7 +239,7 @@ SideBarGroup {
                     horizontalAlignment: Text.AlignHCenter
                     objectName: `experiments.color.${row.index}`
                     icon: "ed:experiment"
-                    iconColor: String(AppColors.experimentFlask(row.datasetCount, row.firstDataset, group.project))
+                    iconColor: String(AppColors.experimentFlask(Math.max(row.datasetCount, row.bankCount), row.firstDataset, group.project))
                     toolTip: qsTr("Experiment")
                 }
                 // Fitted: a status, never a control. One dataset, or all or none of several fitted: the round mark its
@@ -293,8 +294,15 @@ SideBarGroup {
                         visible: !row.loadsData
                         tags: [row.datasetsTag]
                         editable: row.experiment !== null && row.experiment.canLoadData
-                        toolTip: row.datasetCount === 1 && !group.scan ? qsTr("Replace the measured data") : qsTr("Load more measured data")
-                        onClicked: group.openDataMenu(row.experiment, datasetsCell, row.datasetCount === 1 && !group.scan, row.datasetCount > 1 && !group.scan)
+                        toolTip: row.bankCount > 1 ? qsTr("Replace the selected bank's measured data") : row.datasetCount === 1 && !group.scan ? qsTr("Replace the measured data") : qsTr("Load more measured data")
+                        onClicked: {
+                            let experiment = row.experiment;
+                            if (row.bankCount > 1) {
+                                group.project.selectExperimentGroup(row.index);
+                                experiment = group.project.currentExperiment;
+                            }
+                            group.openDataMenu(experiment, datasetsCell, row.datasetCount === 1 && !group.scan, row.datasetCount > 1 && !group.scan);
+                        }
                     }
                     LoadCellButton {
                         id: loadDataButton
