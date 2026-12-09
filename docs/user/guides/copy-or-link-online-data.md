@@ -29,7 +29,7 @@ measured data can be linked.
 
 The popup that opens for one measured-data file ends with **Copy data into the project**. It is ticked for data up
 to 50 MiB and not ticked above. It does not appear when the load gives several experiments, as a NeXus file of
-several banks does, or for a NeXus series, which has its own **Keep linked** choice; a load of several files offers
+several banks does, or for a NeXus series loaded into a scan, which is always copied; a load of several files offers
 it in **Load N datasets as**. Untick it to link the data: the experiment shows it as usual in this session, and the
 saved project keeps only the link, written in the experiment's `_data_source` category:
 

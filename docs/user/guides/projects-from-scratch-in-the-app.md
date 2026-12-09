@@ -42,19 +42,23 @@ reads them too, and both command lines fit projects that use them. The example
 [La₀.₅Ba₀.₅CoO₃ on HRPT, pattern read from a NeXus file](../cli/pd-neut-cwl_lbco-hrpt_nexus/README.md) links such a file
 and fits it as the pattern held in the project.
 
-A NeXus file whose signal has two dimensions holds a series, one pattern per row. To fit it point by
-point, keep only the template experiment in the project (a scan fits one experiment; otherwise the load
-is refused and says so), then **Load data…** with **Keep linked** makes it the experiment's scan: the experiment links the file and the signal
+A NeXus file whose signal has two dimensions holds a series, one pattern per row. **Load data…** into
+an ordinary experiment reads its first pattern only, in place of the experiment's data. To fit every
+row, open a project whose scan already declares the file, or load the file into an experiment that is
+already a scan, such as one of the bundled scan examples, in a project holding only that experiment (a
+scan fits one experiment; otherwise the load is refused and says so). The file then replaces the scan
+and is copied into the project, under `scans/<name>/` once the project is saved. Choose **Sequential**
+on the Analysis page to fit the points. In such a scan the experiment refers to the file and the signal
 dataset (`_data_source.path` and `_data_source.member`), its points are the rows, keyed `0`, `1`, …
 (zero-padded to the same width, `00000` to `43801` for 43 802 rows), and the first point is the
 template. A MAX IV DanMAX file (an `NXazint1d` entry, or the older `data1d` and `dataxrd1d` groups)
 names its points as plaid-xrd exports them, `<file name>_0`, `<file name>_1`, … in the order of the
 rows. Without stored errors, its uncertainties are √(I / norm), from the `norm` dataset beside the
 intensities, and the bins no detector pixel reached are left out. The scan reads only the rows it
-shows or fits, a whole chunk of the file at a time, and nothing is copied. With **Copy data
-into the project**, a saved project copies the file into its `scans/<name>/` folder and reads the
-series there. A series loaded from the data collection or a web address links its entry or address
-and the file's checksum instead of a path. Where the host answers range requests and the file has a
+shows or fits, a whole chunk of the file at a time. A load from **From web…** into a scan reads the
+whole file first, which the web app allows up to 50 MB, and copies it the same way. A saved project
+can also link a series from the data collection or a web address, by its entry or address and the
+file's checksum instead of a path. Where the host answers range requests and the file has a
 checked block table (saved with the project, or `<address>.blocks` beside the file), the series is
 read in 4 MiB blocks, each checked against the table, and only the blocks of the rows a fit reads are
 downloaded. Otherwise the desktop app, Python and both command lines download the whole file once
@@ -84,7 +88,7 @@ One message in the status bar's Messages says how many points were loaded and wh
 changed. The data replaces the simulation's range, whose fields then show the data's start, end
 and step, and the experiment's type can no longer change. Its peak profile stays as it was. The
 loading popup can change the rest: a value you enter there sets the wavelength or d-to-TOF
-conversion, and its checked steps replace the excluded regions with those found in the data, set the
+conversion, and its checked steps replace the excluded regions with those found in the data (none, if nothing is found), set the
 background to automatic estimation and bring the scale to the data's level. Uncheck a step to keep
 what the experiment had. An experiment still called `experimentN` takes the file's name;
 a name you gave it stays.

@@ -50,7 +50,15 @@ The powder reader accepts plain `x y` or `x y sigma` rows, separated by whitespa
 
 The factory creates the experiment and reads its data. You still need to choose its instrument/profile settings and link a structure before treating it as a complete model.
 
-`from_data_path` also reads a NeXus or HDF5 pattern (`.nxs`, `.nx5`, `.h5`, `.hdf5`), with the wavelength or the bank's d-to-TOF calibration the file gives. For a series (a signal with two dimensions) it reads the first pattern only; to fit a series point by point, open a project whose scan already links the file, for example one set up in the desktop app, with `edi.Project.load`. A time-of-flight file of several banks gives one experiment per bank:
+`from_data_path` also reads a NeXus or HDF5 pattern (`.nxs`, `.nx5`, `.h5`, `.hdf5`), with the wavelength or the bank's d-to-TOF calibration the file gives. For a series (a signal with two dimensions) it reads the first pattern only; to fit a series point by point, open a project whose scan already declares the file, for example one set up in the desktop app, and fit it in a scan mode:
+
+```python
+project = edi.Project.load('series-project')
+project.analysis.fitting_mode = 'sequential'
+project.analysis.fit()
+```
+
+ A time-of-flight file of several banks gives one experiment per bank:
 
 ```python
 banks = edi.ExperimentFactory.banks_from_data_path(

@@ -40,7 +40,7 @@ Use [experiment types and labels](../../user-guide/glossary.md#experiment-types-
 
 ## Load a powder pattern
 
-Create or select an experiment first. Open **Load ▾** and choose **From file…** under **Measured data**. Text files may contain `x y` or `x y sigma` columns separated by spaces, tabs or commas. In the desktop app the file dialog also lists NeXus and HDF5 files (`.nxs`, `.nx5`, `.h5`, `.hdf5`), which give their pattern with the x axis they declare, 2θ, time of flight or Q, which becomes 2θ through the file's wavelength. A file's wavelength or bank calibration presets the experiment's values. A time-of-flight file of several banks loads as one experiment per bank. A file whose signal has two dimensions is a series: with only the template experiment in the project, it loads as that experiment's scan, to fit point by point. In the web app the browser's file chooser lists the text formats only and reads a chosen file whole, up to 50 MB; load NeXus data there with **From web…**, or open a project that holds it.
+Create or select an experiment first. Open **Load ▾** and choose **From file…** under **Measured data**. Text files may contain `x y` or `x y sigma` columns separated by spaces, tabs or commas. In the desktop app the file dialog also lists NeXus and HDF5 files (`.nxs`, `.nx5`, `.h5`, `.hdf5`), which give their pattern with the x axis they declare, 2θ, time of flight or Q, which becomes 2θ through the file's wavelength. A file's wavelength or bank calibration presets the experiment's values. A time-of-flight file of several banks loads as one experiment per bank. A file whose signal has two dimensions is a series: loaded into an ordinary experiment it gives the first pattern only. To fit every row, load it into an experiment that is already a scan, in a project holding only that experiment, where it replaces the scan and is copied into the project, or open a project whose scan already declares it; then choose **Sequential** in Analysis. In the web app the browser's file chooser lists the text formats only and reads a chosen file whole, up to 50 MB; load NeXus data there with **From web…**, or open a project that holds it.
 
 | Measurement | x axis |
 | --- | --- |
@@ -57,9 +57,9 @@ the intervals afterwards in [Excluded regions](excluded-regions.md)), **Automati
 estimates it from the data outside the excluded regions, and **Automatic scale** brings the calculated pattern to the
 data's level. A checked step computes its result for the new data in place of what the experiment had for earlier data;
 unchecking it keeps the existing values. For a time-of-flight pattern, **Automatic excluded regions** uses the
-noisy ends of the pattern instead. The **Estimate** button in Excluded regions, by contrast, adds what it finds and
-keeps the regions already there. For one measured-data file the popup ends with **Copy data into the project**
-(not for a load that gives several bank experiments, or a NeXus series, which has its own **Keep linked** choice).
+noisy ends of the pattern instead. When nothing is found, the checked step leaves the experiment with no excluded regions. The **Estimate** button in
+Excluded regions, by contrast, adds what it finds and keeps the regions already there. For one measured-data file the popup ends with **Copy data into the project**
+(not for a load that gives several bank experiments, or a NeXus series loaded into a scan, which is always copied).
 Untick it to link instead of copying the data: data from the collection or a web address is saved as its address and
 checksum and downloaded again when needed, and in the desktop app a file from your computer is saved as its location
 and read from there when the project opens. In the web app keep the box ticked for a file from your computer, which
