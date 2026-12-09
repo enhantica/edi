@@ -16,6 +16,15 @@ T.AbstractButton {
     id: cell
 
     property var tags: []
+    // How many chips show when the column is narrower than all of them, followed by a "+N" chip for the rest; -1
+    // shows every chip (the owner, 2026-12-09). The cell's menu still lists them all.
+    property int shownCount: -1
+    readonly property var shownTags: shownCount < 0 || shownCount >= (tags ?? []).length ? (tags ?? []) : tags.slice(0, shownCount).concat([
+        {
+            "label": `+${tags.length - shownCount}`,
+            "outlined": true
+        }
+    ])
     property bool editable: true
     property string toolTip: ""
     property int horizontalAlignment: Text.AlignLeft
@@ -44,7 +53,7 @@ T.AbstractButton {
         anchors.verticalCenter: parent.verticalCenter
         spacing: Math.round(AppSizes.fieldSpacing / 2)
         Repeater {
-            model: cell.tags
+            model: cell.shownTags
             delegate: TagChip {
                 required property var modelData
                 anchors.verticalCenter: parent ? parent.verticalCenter : undefined

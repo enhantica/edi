@@ -117,10 +117,39 @@ SideBarGroup {
             readonly property real typeWidth: widestRole("typeTags", qsTr("Type"), caretWidth)
             readonly property real datasetsWidth: widestRole("datasetsTag", qsTr("Datasets"), caretWidth)
             readonly property real resolutionWidth: widestRole("resolution", qsTr("Resolution"), 0)
+            // The Type column's width: its chips', or, when even the cut name leaves too little room, what is left; its
+            // rows then show the chips that fit and "+N" (the owner, 2026-12-09).
+            readonly property real typeColumnWidth: {
+                const others = [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, widestRole("name", qsTr("Name"), 0, true), datasetsWidth, resolutionWidth, controlColumnWidth];
+                const room = width - 2 * rowPadding - others.reduce((sum, column) => sum + column, 0) - others.length * EaStyle.Sizes.tableColumnSpacing;
+                const least = chipsWidth([
+                    {
+                        "label": "+0"
+                    }
+                ]) + caretWidth + 2 * AppSizes.tableCellMargin;
+                return Math.min(typeWidth, Math.max(least, Math.floor(room)));
+            }
+            // How many of a row's chips fit the Type column with a "+N" chip after them; -1 when all fit.
+            function typeChipsShown(tags: var, column: real): int {
+                const all = tags ?? [];
+                const fits = shown => chipsWidth(shown) + caretWidth + 2 * AppSizes.tableCellMargin <= column + 0.5;
+                if (fits(all))
+                    return -1;
+                for (let n = all.length - 1; n > 0; --n) {
+                    if (fits(all.slice(0, n).concat([
+                        {
+                            "label": `+${all.length - n}`
+                        }
+                    ])))
+                        return n;
+                }
+                return 0;
+            }
             // The columns fit the sidebar at any width (the owner, 2026-12-09): the name gives way first, down to its cut
-            // form, and every other column keeps its content's width, so the Datasets chip and Resolution are never cut.
+            // form, then the Type chips; every other column keeps its content's width, so the Datasets chip and
+            // Resolution are never cut.
             readonly property real nameWidth: {
-                const others = [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, typeWidth, datasetsWidth, resolutionWidth, controlColumnWidth];
+                const others = [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, typeColumnWidth, datasetsWidth, resolutionWidth, controlColumnWidth];
                 const room = width - 2 * rowPadding - others.reduce((sum, column) => sum + column, 0) - others.length * EaStyle.Sizes.tableColumnSpacing;
                 return Math.max(widestRole("name", qsTr("Name"), 0, true), Math.min(widestRole("name", qsTr("Name"), 0), Math.floor(room)));
             }
@@ -132,7 +161,7 @@ SideBarGroup {
             readonly property real caretWidth: EaStyle.Sizes.fontPixelSize * 1.2
             insetButtons: true
             autoColumnPadding: 0
-            columns: [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, nameWidth, typeWidth, datasetsWidth, -1, controlColumnWidth]
+            columns: [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, nameWidth, typeColumnWidth, datasetsWidth, -1, controlColumnWidth]
             columnTypes: ["", "", "", "", "", "", "", ""]
 
             FontMetrics {
@@ -247,6 +276,7 @@ SideBarGroup {
                 TypeTagsCell {
                     objectName: `experiments.type.${row.index}`
                     tags: row.typeTags
+                    shownCount: table.typeChipsShown(row.typeTags, table.typeColumnWidth)
                     toolTip: qsTr("Change type")
                     onClicked: group.openType(row.index, row.experiment)
                 }
