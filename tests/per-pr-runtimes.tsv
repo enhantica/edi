@@ -10,9 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-09T15:53:35Z
+# measured_utc = 2026-12-09T16:17:55Z
 #
-# Merged runtime inventories; existing branch records retained on overlaps.
+# Banked development and task-branch rows, with the superseded tutorial inventory identity removed.
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -27,12 +27,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 288467
+# inventory_python = 288466
 # inventory_cpp = 51
-# inventory_measured = 199046
+# inventory_measured = 199045
 # inventory_unmeasured = 89472
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 97917
+# inventory_pr_python = 97916
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -202525,7 +202525,6 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_case_records.py
 UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_case_records.py::test_each_record_carries_the_complete_ordered_tag_set[sc-neut-cwl_tb2ti2o7-heidi_simulation]
 0.160	tests/integration/py/test_tutorial_case_records.py::test_each_record_carries_the_complete_ordered_tag_set[sc-neut-tof_taurine-senju]
 0.310	tests/integration/py/test_tutorial_case_records.py::test_owner_inventory_has_every_public_case_once_in_order
-0.320	tests/integration/py/test_tutorial_case_records.py::test_owner_inventory_has_exactly_twenty_four_unique_case_records
 0.030	tests/integration/py/test_tutorial_case_records.py::test_tutorial_intro_retains_caveats_without_code_or_stage_content
 UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_docs_presentation.py::test_built_navigation_groups_short_titles_under_the_five_iconed_sections[Application]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_docs_presentation.py::test_built_navigation_groups_short_titles_under_the_five_iconed_sections[Command line]
