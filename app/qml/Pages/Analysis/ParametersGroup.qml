@@ -654,8 +654,10 @@ SideBarGroup {
             // Nothing shared out before the columns are measured: a leftover of columns of nothing overran the row.
             readonly property bool measuredColumns: (contentWidths[3] ?? 0) > 0
             // The name takes what is left up to the name budget (the widest bundled example's name), so at the Auto stop
-            // the space before Free is at most one column gap for every example (W5); more is spare before Free (T4).
-            readonly property real nameGrow: Math.min(Math.max(0, leftOver), Math.max(0, AppSizes.nameBudget - baseColumns[1]))
+            // the space before Free is at most one column gap for every example (W5); more is spare before Free (T4). A
+            // name wider than the budget takes the room up to its own width first: no name is cut while space is spare
+            // (the owner, 2026-12-08).
+            readonly property real nameGrow: Math.min(Math.max(0, leftOver), Math.max(0, Math.max(AppSizes.nameBudget, Math.ceil(nameContent)) - baseColumns[1]))
             readonly property real afterName: leftOver - nameGrow
             // With Shared shown the spare would sit between Max and Shared, reading as a wide Shared column: the name
             // takes it instead (the owner, 2026-11-28).
