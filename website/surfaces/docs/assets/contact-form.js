@@ -84,7 +84,7 @@
 
   // Attach files: the link under the message (its tooltip the app's), the browser's picker, a drop on the form, the
   // list with Remove, and the app's limits, a refused limit keeping Send off. Returns the files as the form holds them.
-  function attachments(form) {
+  function attachments(form, isSending) {
     const files = [];
     const box = form.querySelector('.ed-contact-files');
     if (!box || !app || !app.files || !rules) return files;
@@ -97,6 +97,9 @@
     link.append(app.files.attach);
     link.title = app.files.tooltip;
     link.setAttribute('aria-label', `${app.files.attach}. ${app.files.tooltip}`);
+    const updateSend = () => {
+      send.disabled = isSending() || Boolean(rules.filesProblem(files));
+    };
     const render = unreadable => {
       list.replaceChildren(...files.map((file, index) => {
         const item = document.createElement('li');
@@ -114,7 +117,7 @@
       const problem = rules.filesProblem(files);
       error.textContent = problem ? app.files.refused.replace('%1', problem)
         : unreadable && unreadable.length ? app.files.unreadable.replace('%1', unreadable.join(', ')) : '';
-      send.disabled = Boolean(problem);
+      updateSend();
     };
     const add = async chosen => {
       const read = await Promise.all(Array.from(chosen || []).map(readFile));
@@ -143,6 +146,7 @@
       add(event.dataTransfer.files);
     });
     files.render = render;
+    files.updateSend = updateSend;
     return files;
   }
 
@@ -151,14 +155,14 @@
       if (form.dataset.ready) return;
       form.dataset.ready = 'true';
       fill(form);
-      const files = attachments(form);
+      let pending = false;
+      const files = attachments(form, () => pending);
       const status = document.createElement('p');
       status.className = 'ed-contact-status';
       status.setAttribute('role', 'status');
       form.querySelector('button[type="submit"]').after(status);
       const endpoint = app ? app.endpoint : '';
       const show = app ? noticeFor(form) : null;
-      let pending = false;
       form.addEventListener('submit', async event => {
         event.preventDefault();
         if (pending) return;
@@ -166,10 +170,12 @@
           status.textContent = 'Sending is not available on this copy of the site.';
           return;
         }
-        // The fields stay as sent until the answer arrives, so clearing them after a success never loses a later edit.
         const controls = Array.from(form.elements).filter(element => !element.disabled);
+        const draft = form.elements.message;
+        const sentText = draft?.value;
+        const sentFiles = new Set(files);
         const message = payload(form, files);
-        const names = files.map(file => file.name);
+        const names = [...sentFiles].map(file => file.name);
         pending = true;
         controls.forEach(element => (element.disabled = true));
         status.textContent = app.status.sending;
@@ -196,20 +202,23 @@
         }
         const missing = code === 201 && rules ? rules.unconfirmedFiles(names, text) : [];
         if (missing.length) detail = (missing.length === 1 ? app.files.notAttached : app.files.notAttachedMany).replace('%1', missing.join(', '));
-        // The answer is the one to this request: the fields stayed as sent while it was pending.
         // The answer shows only in the notice, so the line under Send is cleared rather than repeating it.
         let words = answer(code, detail);
         status.textContent = '';
         if (code === 201) {
-          // Only the message is cleared: the contact details stay for the next one.
+          // A file can arrive from a drop or a pending read while this request is in flight.
           words += ' You can send another message.';
-          if (form.elements.message) form.elements.message.value = '';
-          files.splice(0, files.length);
-          if (files.render) files.render([]);
+          if (draft && draft.value === sentText) draft.value = '';
+          const remaining = files.filter(file => !sentFiles.has(file));
+          if (remaining.length !== files.length) {
+            files.splice(0, files.length, ...remaining);
+            files.render([]);
+          }
         }
         show(code, words);
         controls.forEach(element => (element.disabled = false));
         pending = false;
+        files.updateSend?.();
       });
     });
   }

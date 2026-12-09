@@ -54,6 +54,7 @@ EaComponents.MainContent {
     readonly property string currentKey: allKeys[tabIndex] ?? ""
     readonly property SwipeView pagesView: view.children.length > 1 ? view.children[1] as SwipeView : null
     readonly property string displayedKey: pagesView ? allKeys[pagesView.currentIndex] ?? "" : ""
+    readonly property Item displayedItem: pagesView && pagesView.currentIndex === tabIndex ? pagesView.currentItem : null
 
     readonly property ProjectViewModel project: Session.project
     readonly property bool hasStructures: project !== null && project.structures.count > 0
@@ -130,6 +131,8 @@ EaComponents.MainContent {
     onProjectChanged: openDefaultTab()
     onShownChanged: {
         openDefaultTab();
+        if (shown)
+            showCurrentPage();
         Qt.callLater(showCurrentPage);
     }
     onBarChanged: openDefaultTab()

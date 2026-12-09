@@ -8,6 +8,7 @@ import "UiInteraction.js" as Ui
 import "E04Review.js" as Review
 import "DisplayedText.js" as Displayed
 import "FileSpelling.js" as FileSpelling
+import "MeasuredLoad.js" as MeasuredLoad
 
 Item {
 TestCase {
@@ -156,8 +157,9 @@ TestCase {
         const directory = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/loop_parameter_ids/line-segment"));
         verify(SettingsProof.write(directory, "pattern.xye", "10 21 2\n11 24 3\n12 26 4\n"),
                "The data-file control writes an independently authored measured pattern");
-        verify(Session.project.loadData(0, String(directory) + "/pattern.xye"),
-               "The data-file control loads an authored measured pattern");
+        MeasuredLoad.run(this, appWindow, Session.project, () =>
+            verify(Session.project.loadData(0, String(directory) + "/pattern.xye"),
+               "The data-file control loads an authored measured pattern"));
         verify(facility.enabled && instrument.enabled, "Data-file descriptions can be selected");
         compare(facility.token, "", "A data-file facility starts unspecified");
         compare(instrument.token, "", "A data-file instrument starts unspecified");
@@ -327,8 +329,9 @@ TestCase {
                 Session.project.currentExperiment.instrumentToken = single ? "HEiDi" : "HRPT";
                 compare(instrument.token, single ? "HEiDi" : "HRPT", "The replacement control starts with nonempty metadata");
             }
-            verify(Session.project.loadData(0, String(directory) + "/" + file),
-                   "The public data-file entrance loads observations for both sample forms");
+            MeasuredLoad.run(this, appWindow, Session.project, () =>
+                verify(Session.project.loadData(0, String(directory) + "/" + file),
+                   "The public data-file entrance loads observations for both sample forms"));
             verify(facility.enabled && instrument.enabled, "A current data-file load enables both description selectors");
             compare(facility.token, "", "Every data-file transition resets facility to Not specified");
             compare(instrument.token, "", "Every data-file transition resets instrument to Not specified");

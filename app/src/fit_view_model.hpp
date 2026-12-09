@@ -5,6 +5,9 @@
 #include <QByteArray>
 #include <QElapsedTimer>
 #include <QList>
+#if EDI_UI_INSTRUMENTATION
+#include <QJsonObject>
+#endif
 #include <QObject>
 #include <QString>
 #include <QTimer>
@@ -228,6 +231,9 @@ class FitViewModel : public QObject {
     bool outOfDate() const { return out_of_date_; }
     // The files the scan has processed (fitted or skipped), and those it has fitted, of all its files.
     int scanProcessed() const { return scan_.processed(); }
+#if EDI_UI_INSTRUMENTATION
+    const QJsonObject& traceScanCompletion() const { return trace_scan_completion_; }
+#endif
     int scanFitted() const { return scan_.fitted; }
     int scanTotal() const { return scan_.files; }
     int roundDone() const { return round_done_; }
@@ -464,7 +470,12 @@ class FitViewModel : public QObject {
         double seconds = 0.0;
         bool automatic_results = false;
         int projection_dataset = -1;
+        std::uint64_t attempt = 0;
+        std::uint64_t preview_generation = 0;
     };
+#if EDI_UI_INSTRUMENTATION
+    QJsonObject trace_scan_completion_;
+#endif
     bool finishScanProjection(std::uint64_t request, int index, bool published, const QString& refusal = {}) noexcept;
     void scanEnded(const ScanEnding& ending, const QString& projection_refusal = {});
     void setScanning(bool scanning);
@@ -485,6 +496,7 @@ class FitViewModel : public QObject {
     edi::Project& project_;
     std::uint64_t collection_wait_ = 0;  // the newest fit waiting for collection data
     bool waiting_for_data_ = false;
+    bool data_prepared_ = false;  // the start that follows a preparation it asked for
     void setWaitingForData(bool waiting);
     ProjectViewModel& owner_;
     std::unique_ptr<edi::FitJob> job_;

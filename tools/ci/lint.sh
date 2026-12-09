@@ -5,7 +5,7 @@
 set -u
 style=(check format-check entity-path-check)
 policy=(weakref-policy tutorial-exclusions tutorial-code notebook-outputs wheel-packages report-pattern-panes
-        generated-regions motif-sync-test category-census-check parameter-links-check issue-forms no-isodistort-check skill-ui-ids)
+        generated-regions motif-sync-test category-census-check parameter-links-check issue-forms no-isodistort-check skill-ui-ids linked-data-owner-check)
 case "${1:-all}" in
     style) tasks=("${style[@]}") ;;
     policy) tasks=("${policy[@]}") ;;
@@ -30,6 +30,11 @@ if [ "${1:-all}" != style ]; then
     if ! "${with[@]}" tools/ci/ci_shape.py; then
         status=1
         failed+=(ci-shape)
+    fi
+    if ! PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 pixi run --skip-deps python -m pytest --noconftest \
+        -o addopts= tests/fixtures/ci/check_cadence.py tests/fixtures/ci/check_workflow_conditions.py -q; then
+        status=1
+        failed+=(ci-cadence)
     fi
     if ! "${with[@]}" tools/docs/app_builtin_tutorials.py --check; then
         status=1
@@ -58,6 +63,10 @@ if [ "${1:-all}" != style ]; then
     if ! pixi run motif-check "${motif[@]}"; then
         status=1
         failed+=(motif-check)
+    fi
+    if ! pixi run --locked -e font-tools check-fallback-fonts; then
+        status=1
+        failed+=(check-fallback-fonts)
     fi
 fi
 for task in "${tasks[@]}"; do

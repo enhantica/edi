@@ -163,6 +163,11 @@ nav:
           - "ADR-0125 Bundled fonts for public text": dev/adrs/0125-bundled-fonts-for-public-text.md
           - "ADR-0126 Loading measured data": dev/adrs/0126-loading-measured-data-essential-values-and-automatic-options.md
           - "ADR-0127 Shared icon fonts": dev/adrs/0127-shared-icon-fonts.md
+          - "ADR-0128 Fast dev checks and full CI": dev/adrs/0128-fast-dev-checks-and-full-ci.md
+          - "ADR-0130 Copy or link online data": dev/adrs/0130-copy-or-link-online-data.md
+          - "ADR-0131 One HDF5 build for every platform": dev/adrs/0131-one-hdf5-build-for-every-platform.md
+          - "ADR-0132 Text fonts with built-in fallback": dev/adrs/0132-text-fonts-with-built-in-fallback.md
+          - "ADR-0133 Reuse dev's Linux native build for focused replays": dev/adrs/0133-focused-native-replays.md
           - dev/adrs/template.md
       - Design:
           - dev/design/api-types.md
@@ -218,15 +223,18 @@ nav:
           - user/cli/pd-neut-cwl_y2o3-spodi/index.md
           - "YAlO₃ and Al₂O₃, SPODI": user/cli/pd-neut-cwl_yalo3-al2o3-spodi/index.md
           - user/cli/pd-neut-tof_si-sepd/index.md
+          - "Si, SEPD, Ikeda-Carpenter": user/cli/pd-neut-tof_si-sepd_ikeda-carpenter/index.md
           - user/cli/pd-neut-tof_cecoal-polaris/index.md
           - user/cli/pd-neut-tof_ceo2-pearl/index.md
           - "LBCO and Si, McStas": user/cli/pd-neut-tof_lbco-si-mcstas/index.md
           - user/cli/pd-neut-tof_ncaf-wish/index.md
+          - "Ho₂BaCuO₅, WISH": user/cli/pd-neut-tof_ho2bacuo5-wish/index.md
           - "Ferrite and austenite, BEER": user/cli/pd-neut-tof_ferrite-austenite-beer/index.md
           - "PbSO₄, laboratory X-ray": user/cli/pd-xray-cwl_pbso4-lab/index.md
           - "Perovskite, P02.1": user/cli/pd-xray-cwl_lam7o3-p021/index.md
           - "PbSO₄, neutron and X-ray": user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/index.md
           - "Co₂SiO₄ D20 scan": user/cli/pd-neut-cwl_cosio-d20_scan-213f/index.md
+          - "Co₂SiO₄ D20 scan, linked": user/cli/pd-neut-cwl_cosio-d20_scan-linked/index.md
           - user/cli/pd-xray-cwl_latp-bm01_scan/index.md
           - user/cli/sc-neut-cwl_tb2ti2o7-heidi/index.md
           - "Tb₂Ti₂O₇, HEiDi (calc.)": user/cli/sc-neut-cwl_tb2ti2o7-heidi_simulation/index.md
@@ -236,6 +244,7 @@ nav:
       - Guides:
           - user/guides/complete-project-loading.md
           - user/guides/reading-cif-files.md
+          - "Copy or link online data": user/guides/copy-or-link-online-data.md
           - user/guides/sequential-fitting-in-the-app.md
           - user/guides/series-of-joint-fits.md
           - "Shared parameters": user/guides/shared-parameters-and-the-parametric-fit.md
@@ -264,15 +273,18 @@ nav:
           - "Rietveld fit: Y₂O₃, SPODI": user/tutorials/pd-neut-cwl_y2o3-spodi.ipynb
           - "YAlO₃ and Al₂O₃, SPODI": user/tutorials/pd-neut-cwl_yalo3-al2o3-spodi.ipynb
           - "Rietveld fit: Si, SEPD": user/tutorials/pd-neut-tof_si-sepd.ipynb
+          - "Si, SEPD, Ikeda-Carpenter": user/tutorials/pd-neut-tof_si-sepd_ikeda-carpenter.ipynb
           - "Rietveld fit: CeCoAl₃, POLARIS": user/tutorials/pd-neut-tof_cecoal-polaris.ipynb
           - "Calibration fit: CeO₂, PEARL": user/tutorials/pd-neut-tof_ceo2-pearl.ipynb
           - "LBCO and Si, McStas": user/tutorials/pd-neut-tof_lbco-si-mcstas.ipynb
           - "Joint fit: Na₂Ca₃Al₂F₁₄, WISH": user/tutorials/pd-neut-tof_ncaf-wish.ipynb
+          - "Symmetry-mode fit: Ho₂BaCuO₅, WISH": user/tutorials/pd-neut-tof_ho2bacuo5-wish.ipynb
           - "Ferrite and austenite, BEER": user/tutorials/pd-neut-tof_ferrite-austenite-beer.ipynb
           - "PbSO₄, laboratory X-ray": user/tutorials/pd-xray-cwl_pbso4-lab.ipynb
           - "Perovskite, P02.1": user/tutorials/pd-xray-cwl_lam7o3-p021.ipynb
           - "PbSO₄, neutron and X-ray": user/tutorials/pd-neut-xray-cwl_pbso4-d1a-lab.ipynb
           - "Co₂SiO₄ D20 scan": user/tutorials/pd-neut-cwl_cosio-d20_scan-213f.ipynb
+          - "Co₂SiO₄ D20 scan, linked": user/tutorials/pd-neut-cwl_cosio-d20_scan-linked.ipynb
           - "Sequential fit: LATP, BM01": user/tutorials/pd-xray-cwl_latp-bm01_scan.ipynb
           - "Single-crystal fit: Tb₂Ti₂O₇, HEiDi": user/tutorials/sc-neut-cwl_tb2ti2o7-heidi.ipynb
           - "Tb₂Ti₂O₇, HEiDi (calc.)": user/tutorials/sc-neut-cwl_tb2ti2o7-heidi_simulation.ipynb

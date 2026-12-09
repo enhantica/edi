@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #pragma once
 
+#include <cstdint>
 #include <QByteArray>
 #include <QHash>
 #include <QList>
@@ -15,6 +16,7 @@
 
 #include "edi/online_index.hpp"
 #include "online_fetch.hpp"
+#include "scan_files.hpp"
 
 class QNetworkAccessManager;
 
@@ -27,12 +29,20 @@ class OnlineSourcesModel;
 /// examples the bundled catalogue lists; a project the catalogue does not list is not an example (owner record
 /// 2026-11-09: the Examples list shows exactly the tutorial cases). A download is checked against the size and digest the index records before it is used.
 /// When no source holding projects could be read, `notice` says so and names the failures.
+/// Which file of a collection entry, and at most how many bytes: an example's first file, or a linked experiment's
+/// own file by its name, never more than its link records (edi ADR-0130).
+struct CollectionWanted {
+    QString member;
+    std::uint64_t limit = UINT64_MAX;
+};
+
 class CollectionExamples : public QObject {
     Q_OBJECT
 
 public:
     using BytesDone = std::function<void(const QByteArray& bytes, const QString& error)>;
     using ProjectDone = std::function<void(const QUrl& archive, const QString& error)>;
+    using FilesDone = std::function<void(std::shared_ptr<const ScanFiles> files, const QString& error)>;
 
     CollectionExamples(OnlineSourcesModel* sources, QObject* parent = nullptr);
     ~CollectionExamples() override;
@@ -48,9 +58,20 @@ public:
     /// Calls `then` once the sources have been read: at once when the entry is known, after the current read when
     /// one is under way, else after a fresh read, so an outage at start-up is retried by the next request.
     void whenRead(const QString& id, std::function<void()> then);
+    using Wanted = CollectionWanted;
     /// Download (or copy) the entry's file, checked against the index; `done` gets the bytes or an error.
-    void fetchBytes(const QString& id, BytesDone done, FetchProgress progress = {});
+    void fetchBytes(const QString& id, BytesDone done, FetchProgress progress = {}, Wanted wanted = {});
+    /// The web addresses the entry's file `member` is read from in blocks by range, one per line in the order to try
+    /// them; `done` gets them, empty when no index lists it or there is no web location, or an error when no index
+    /// could be read.
+    void addressOf(const QString& id, const QString& member, const std::function<void(const QString&, const QString&)>& done);
     bool heldHere(const QString& id, const QString& path) const;
+    /// Download every file of an entry of several files, each checked against the index; `done` gets them in the
+    /// entry's order or an error. A location that cannot be reached, or that leaves a file out, hands over to the next.
+    void fetchFiles(const QString& id, const FilesDone& done);
+    // The files of a folder linked by its web address (a GitHub folder at its commit or a listed HTTP folder): listed
+    // again from the address, then each read; prepare_scan checks them against the saved file list (ADR-0130).
+    void fetchWebFiles(const QString& address, const FilesDone& done);
     /// The entry's zip in a temporary folder; `done` gets the archive or an error.
     void fetchProject(const QString& id, ProjectDone done, FetchProgress progress = {});
     /// The file name the entry's path ends with; empty for an unknown entry.
@@ -67,10 +88,13 @@ private:
         QString sha256;
     };
     void updateNotice();
+    void addressesFrom(const QString& id, const QString& member, const QStringList& bases, int at, const QString& failed,
+                       const QStringList& found, const std::function<void(const QString&, const QString&)>& done);
     // `omitted`: a location on this computer did not hold the file (left out of the app for its size), so a failure of
     // the online ones is said as the download it is.
     void fetchPaired(const QString& id, const QStringList& bases, int at, bool retried, BytesDone done, FetchProgress progress,
-                     bool omitted = false);
+                     bool omitted = false, Wanted wanted = {});
+    void fetchFilesAt(const QString& id, const QStringList& bases, int at, const FilesDone& done);
     void settle();
     void checkOnline(int generation, const QStringList& online, const edi::online::Index& bundled);
 

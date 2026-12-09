@@ -86,8 +86,8 @@ TestCase {
             const popup = Probe.objectsWithProperty(app, "objectName").find(item => item.objectName === "whatsNew");
             verify(popup !== undefined, "What's new has its own actual changes popup");
             tryCompare(popup, "opened", true, 2000, "The changes popup is open before its documentation link receives input");
-            const link = Probe.objectsWithProperty(popup, "objectName").find(item => item.objectName === "whatsNew.page");
-            verify(link !== undefined, "The changes popup exposes its full documentation page link");
+            const link = findChild(popup.contentItem, "whatsNew.page");
+            verify(link !== null, "The changes popup exposes its full documentation page link");
             Ui.scrollIntoView(link);
             verify(waitForPolish(link), "The changes-page link finishes layout after scrolling into view");
             const point = Ui.clickPoint(link);
@@ -96,9 +96,8 @@ TestCase {
         }
         const urls = OnboardingProbe.urls();
         compare(urls.length, 1, "Each documentation action dispatches exactly one URL");
-        verify(/^https:\/\/enhantica\.github\.io\/edi(?:\/|$)/.test(urls[0]), "Home documentation actions use the public edi documentation origin and path");
-        if (data.tag === "changes")
-            verify(/changelog|whats-new|what.s.new|changes/.test(urls[0]), "The popup's full-page link opens the documentation's changes page");
+        const expected = data.tag === "changes" ? "https://easydiffraction.org/changelog/" : "https://easydiffraction.org/";
+        compare(urls[0], expected, "The observed Home link opens its exact public documentation destination");
     }
     function stubFeedback() {
         const form = Probe.objectsWithProperty(app, "objectName").find(item => item.objectName === "feedback.form");

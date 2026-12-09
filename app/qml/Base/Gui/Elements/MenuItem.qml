@@ -1,9 +1,12 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Templates as T
 import QtQuick.Controls
 import QtQuick.Controls.impl
 
 import EasyApplication.Gui.Style as EaStyle
+import EasyApplication.Gui.Globals as EaGlobals
 import EasyApplication.Gui.Animations as EaAnimations
 import EasyApplication.Gui.Elements as EaElements
 
@@ -17,6 +20,39 @@ T.MenuItem {
 
     property int textFormat: Text.RichText
     property int elide: Text.ElideMiddle
+    property string elidedToolTipText: ""
+    property bool warned: false
+    property bool toolTipSelfExplanatory: false
+
+    HoverHandler {
+        id: toolTipHover
+        blocking: false
+    }
+    Loader {
+        id: toolTipLoader
+        readonly property bool showsHelp: !control.warned && control.ToolTip.text !== "" && EaGlobals.Vars.toolTipAllowed(control.toolTipSelfExplanatory, !control.enabled)
+        active: toolTipHover.hovered && (control.warned ? control.ToolTip.text !== "" : showsHelp || control.elidedToolTipText !== "")
+        sourceComponent: control.warned ? refusalTip : itemTip
+    }
+    Component {
+        id: refusalTip
+        EaElements.ToolTip {
+            parent: control
+            requested: control.warned && toolTipHover.hovered
+            text: control.ToolTip.text
+            warning: true
+        }
+    }
+    Component {
+        id: itemTip
+        EaElements.ToolTip {
+            parent: control
+            requested: !control.warned && toolTipHover.hovered
+            text: toolTipLoader.showsHelp ? EaGlobals.Vars.toolTipComposed(control.ToolTip.text, control.elidedToolTipText, control.elidedToolTipText !== "") : control.elidedToolTipText
+            selfExplanatory: control.toolTipSelfExplanatory
+            data: !toolTipLoader.showsHelp
+        }
+    }
 
     implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset, implicitContentWidth + leftPadding + rightPadding)
     implicitHeight: Math.max(implicitBackgroundHeight + topInset + bottomInset, implicitContentHeight + topPadding + bottomPadding, implicitIndicatorHeight + topPadding + bottomPadding)

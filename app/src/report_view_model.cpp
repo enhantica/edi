@@ -67,12 +67,13 @@ void ReportViewModel::setColourScheme(const QString& scheme) {
 void ReportViewModel::setActive(bool active) {
     if (active != active_) {
         active_ = active;
-        emit activeChanged();
+        EDI_UI_TRACE("view-visibility", {{"view", "V12/report"}, {"shown", active_}});
         if (!active_) {
-            supersede();  // a hidden page takes no model; it catches up when shown
+            supersede();
         } else if (!current()) {
-            refresh();
+            requestBuild();
         }
+        emit activeChanged();
     }
 }
 
@@ -106,6 +107,7 @@ void ReportViewModel::refresh() {
     publish(published_writes_pdf_, writesPdf(), &ReportViewModel::writesPdfChanged);
     publish(published_writes_cif_, writesCif(), &ReportViewModel::writesCifChanged);
     dirty_ = true;
+    EDI_UI_TRACE("view-invalidation", traceViewState());
     // A hidden page waits: its saved reports' states need the model, and building it for every change of a running
     // scan made each fitted dataset rebuild the whole report. The page builds once when shown (setActive); a build
     // running when the change came is superseded.
@@ -350,7 +352,11 @@ void ReportViewModel::requestBuild() {
     building_ = true;
     EDI_UI_TRACE("request", {{"builder", "report"}, {"view", "V12/report"}, {"generation", static_cast<double>(generation)}});
     const QPointer<ReportViewModel> self(this);
-    run_in_background([self, generation, wanted = wanted_, inputs = prepare()]() {
+    const auto* session = project_.scanSession();
+    const qint64 index_end = session ? session->index().end : 0;
+    EDI_UI_TRACE("view-refresh", {{"view", "V12/report"}, {"generation", static_cast<qint64>(generation)},
+                                  {"index_end", index_end}});
+    run_in_background([self, generation, index_end, wanted = wanted_, inputs = prepare()]() {
         // A build superseded while it waited for a worker is not made.
         std::shared_ptr<Built> built;
         if (wanted->load() == generation) {
@@ -360,7 +366,7 @@ void ReportViewModel::requestBuild() {
         }
         QMetaObject::invokeMethod(
             QCoreApplication::instance(),
-            [self, generation, built]() {
+            [self, generation, index_end, built]() {
                 if (!self) return;  // the page is gone
                 self->building_ = false;
                 EDI_UI_TRACE("result-arrival", {{"builder", "report"}, {"view", "V12/report"},
@@ -371,6 +377,8 @@ void ReportViewModel::requestBuild() {
                                              {"generation", static_cast<double>(generation)}});
                     const bool changed = self->adopt(std::move(*built));
                     self->adopted_generation_ = generation;
+                    self->adopted_index_end_ = index_end;
+                    EDI_UI_TRACE("view-publication", self->traceViewState());
                     if (changed) {
                         self->publishModel();
                         if (!self) return;

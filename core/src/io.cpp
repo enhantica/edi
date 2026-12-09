@@ -8,6 +8,7 @@
 // than a parity to prove.
 
 #include "edi/io.hpp"
+#include "edi/calculation.hpp"
 #include "edi/data_load.hpp"
 
 #include "edi/project_import.hpp"
@@ -25,11 +26,13 @@
 #include "edi/parameter_spec.hpp"
 #include "edi/edits.hpp"
 #include "edi/scan.hpp"
+#include "edi/online_link.hpp"
 #include "edi/selectors.hpp"
 #include "edi/symmetry.hpp"
 #include "edi/worker.hpp"
 #include "assistant_project_io.hpp"
 #include "identity_bridge.hpp"  // Crysta's identity rules, via the adapter
+#include "import_symmetry.hpp"
 #include "number_token.hpp"
 
 #include <algorithm>
@@ -831,7 +834,7 @@ const std::set<std::string>& known_covered_tags() {
         "_atom_site_moment.label", "_atom_site_moment.crystalaxis_x",
         "_atom_site_moment.crystalaxis_y", "_atom_site_moment.crystalaxis_z",
         "_atom_site_moment.symmform",
-        // The derived spherical form crysta's writer adds: never read back.
+        // The spherical form crysta's writer adds: derived beside numeric components, the parameters beside `.` ones.
         "_atom_site_moment.spherical_modulus", "_atom_site_moment.spherical_polar",
         "_atom_site_moment.spherical_azimuthal",
         // _background
@@ -862,6 +865,8 @@ const std::set<std::string>& known_covered_tags() {
         "_instrument.setup_wavelength_2_to_1_ratio", "_instrument.name", "_instrument.facility",
         // _data_source (the plain-data file the measured data was read from)
         "_data_source.file_name", "_data_source.path", "_data_source.collection_id", "_data_source.digest",
+        "_data_source.url", "_data_source.bytes", "_data_source.blocks_digest", "_data_source.member",
+        "_data_source.file_count",
         // _background_estimate (the automatic background estimate's settings, ADR-0040)
         "_background_estimate.in_peaks", "_background_estimate.inputs_digest", "_background_estimate.max_terms",
         "_background_estimate.method", "_background_estimate.mode", "_background_estimate.n_points",
@@ -869,7 +874,9 @@ const std::set<std::string>& known_covered_tags() {
         "_background_estimate.smoothness", "_background_estimate.tolerance", "_background_estimate.use_model",
         "_background_estimate.width",
         // _linked_structure
-        "_linked_structure.enabled", "_linked_structure.scale", "_linked_structure.structure_id",
+        "_linked_structure.enabled", "_linked_structure.extinction", "_linked_structure.fixed_peak_profile",
+        "_linked_structure.scale",
+        "_linked_structure.structure_id",
         // The derived Hill-Howard weight fraction crysta's writer adds: never read back.
         "_linked_structure.weight_fraction",
         // _preferred_orientation (diffraction-lib's category, CW only)
@@ -892,6 +899,10 @@ const std::set<std::string>& known_covered_tags() {
         // _extracted_intensity (the intensities a Le Bail or Pawley fit holds)
         "_extracted_intensity.structure_id", "_extracted_intensity.index_h", "_extracted_intensity.index_k",
         "_extracted_intensity.index_l", "_extracted_intensity.f_squared",
+        // _special_reflection
+        "_special_reflection.structure_id", "_special_reflection.index_h", "_special_reflection.index_k",
+        "_special_reflection.index_l", "_special_reflection.broad_gauss_sigma_0",
+        "_special_reflection.broad_lorentz_gamma_0", "_special_reflection.calib_d_to_tof_offset",
         // _peak
         "_peak.broad_gauss_sigma_0", "_peak.broad_gauss_sigma_1", "_peak.broad_gauss_sigma_2",
         "_peak.broad_gauss_size", "_peak.broad_gauss_strain", "_peak.broad_gauss_u",
@@ -904,6 +915,8 @@ const std::set<std::string>& known_covered_tags() {
         "_peak.asym_beba_a0", "_peak.asym_beba_a1", "_peak.asym_beba_b0", "_peak.asym_beba_b1",
         "_peak.asym_beba_limit",
         "_peak.asym_fcj_1", "_peak.asym_fcj_2",
+        // The Ikeda-Carpenter storage constant (read only on that profile).
+        "_peak.storage_kappa",
     };
     return tags;
 }
@@ -996,8 +1009,22 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
                                   "_space_group_symop_magn_operation.xyz");
     magnetic.centerings = id_text("_space_group_symop_magn_centering.id",
                                   "_space_group_symop_magn_centering.xyz");
+    magnetic.k_selection = {text("_edi_k_selection.admits")};
     magnetic.propagation_vectors =
         id_text("_parent_propagation_vector.id", "_parent_propagation_vector.kxkykz");
+    if (const Loop* loop = block.loop_with("_irrep_id")) {
+        for (const auto& row : loop->rows) {
+            const auto cell = [&](const char* tag) {
+                const std::string value = given(*loop, row, tag);
+                return value.empty() ? value : representable(value, tag);
+            };
+            magnetic.irrep_rows.push_back({key(*loop, row, "_irrep_id"),
+                                           {cell("_irrep_dimension"), cell("_irrep_small_dimension"),
+                                            cell("_irrep_direction_type"), cell("_irrep_action"),
+                                            cell("_irrep_modes_number"), cell("_irrep_presence"),
+                                            cell("_irrep_direction")}});
+        }
+    }
     if (const Loop* loop = block.loop_with("_space_group_magn_transforms.id")) {
         for (const auto& row : loop->rows) {
             const auto cell = [&](const char* tag) {
@@ -1121,7 +1148,31 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
             AtomSiteMoment moment;
             moment.id = key(*loop, row, "_atom_site_moment.label");
             const std::vector<Parameter*> components = moment.parameters();
-            for (std::size_t k = 0; k < 3; ++k) {
+            // A moment crysta fitted in spherical form: its components are `.` and its modulus and angles are the
+            // parameters, read as crysta reads them. The components follow once the structure is read.
+            const ParameterSpec* const spherical_specs[3] = {&spec::atom_site_moment_spherical_modulus,
+                                                             &spec::atom_site_moment_spherical_polar,
+                                                             &spec::atom_site_moment_spherical_azimuthal};
+            const auto marker = [&](const std::string& tag) {
+                if (loop->column(tag) < 0) return false;
+                const std::string cell = loop_cell(*loop, row, tag, where);
+                return cell == "." || cell == "?";
+            };
+            const bool spherical =
+                std::all_of(std::begin(specs), std::end(specs), [&](const ParameterSpec* s) { return marker(s->edi_names[0]); }) &&
+                std::all_of(std::begin(spherical_specs), std::end(spherical_specs),
+                            [&](const ParameterSpec* s) { return loop->column(s->edi_names[0]) >= 0 && !marker(s->edi_names[0]); });
+            if (spherical) {
+                moment.spherical_form = true;
+                const std::vector<Parameter*> values = moment.spherical_parameters();
+                for (std::size_t k = 0; k < 3; ++k) {
+                    const std::string tag = spherical_specs[k]->edi_names[0];
+                    std::string at = where;
+                    at.append(": site '").append(moment.id.value()).append("' ").append(tag);
+                    read_into(*values[k], parse_parameter(loop_cell(*loop, row, tag, where), at), at);
+                }
+            }
+            for (std::size_t k = 0; !spherical && k < 3; ++k) {
                 // A refusal names the site and the component, as crysta's reader does.
                 const std::string tag = specs[k]->edi_names[0];
                 std::string at = where;
@@ -1139,6 +1190,7 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
             }
             structure.atom_site_moment.push_back(moment);
         }
+        (void)follow_spherical_moments(structure);
     }
 }
 
@@ -1306,13 +1358,18 @@ Structure structure_from_block(const Block& block, const std::string& where) {
     // A site keeps the type its file declares (ADR-0027): `adp_iso` is read in that type,
     // and a file that declares none is Biso. An unknown type refuses.
     const int adp_type_column = loop != nullptr ? loop->column("_atom_site.adp_type") : -1;
+    const int wyckoff = loop != nullptr ? loop->column("_atom_site.wyckoff_letter") : -1;
+    std::vector<std::size_t> sites_without_letter;
     for (const auto& row : loop != nullptr ? loop->rows : std::vector<std::vector<std::string>>{}) {
         AtomSite site;
         site.id = loop_cell(*loop, row, "_atom_site.id", where);
         site.type_symbol = loop_cell(*loop, row, "_atom_site.type_symbol", where);
-        const int wyckoff = loop->column("_atom_site.wyckoff_letter");
         if (wyckoff >= 0) {
             site.wyckoff_letter = row[static_cast<std::size_t>(wyckoff)];
+        }
+        const std::size_t index = structure.atom_sites.size();
+        if (wyckoff < 0 || loop->bare_markers.contains({index, static_cast<std::size_t>(wyckoff)})) {
+            sites_without_letter.push_back(index);
         }
         // A type IV site's saved symmetry, restored as written.
         if (const int symmetry = loop->column("_atom_site.signed_site_symmetry"); symmetry >= 0) {
@@ -1410,6 +1467,12 @@ Structure structure_from_block(const Block& block, const std::string& where) {
         fail_domain(where, "inconsistent-bns-transform",
                     "the BNS transform does not map the BNS standard setting onto the magnetic operations");
     }
+    if (structure.magnetic->operations.empty()) {
+        for (const std::size_t index : sites_without_letter) {
+            AtomSite& site = *structure.atom_sites[index];
+            site.wyckoff_letter = detail::inferred_wyckoff_letter(structure, site);
+        }
+    }
     // An anisotropic site without a tensor row gets the tensor of its isotropic value, and every tensor loads as
     // its resolved site symmetry ties it, with adp_iso its equivalent (ADR 0027).
     add_missing_aniso_rows(structure);
@@ -1436,6 +1499,12 @@ Structure structure_from_block(const Block& block, const std::string& where) {
                 fail_schema(where, "magnetic-refused", error.what());
             }
         }
+    }
+    // A displacive, occupancy or strain family in the `_iso_` text gives the structure its amplitude rows.
+    try {
+        sync_mode_amplitudes(structure);
+    } catch (const std::invalid_argument& error) {
+        fail_schema(where, "mode-family-refused", error.what());
     }
 
     // The optional declared scattering-length map (`Structure.scattering_lengths_fm`). Absent
@@ -1501,6 +1570,7 @@ constexpr const char* kPeakJvd = "tof-jorgensen-von-dreele";
 // token is a known file, not a typo, and loading it is refused naming the token.
 constexpr const char* kPeakCwlDefault = "cwl-tch-pseudo-voigt";
 constexpr const char* kPeakTofPseudoVoigt = "tof-pseudo-voigt";
+constexpr const char* kPeakTofIkedaCarpenter = "tof-ikeda-carpenter";
 constexpr const char* kBeamModeTof = "time-of-flight";
 constexpr const char* kBeamModeCwl = "constant wavelength";  // WITH a space — quoted on write
 
@@ -1523,6 +1593,7 @@ std::map<std::string, PeakTypeRow>& peak_type_rows() {
         {"cwl-tch-pseudo-voigt", {BeamModeEnum::CONSTANT_WAVELENGTH, true}},
         {"cwl-tch-pseudo-voigt-fcj", {BeamModeEnum::CONSTANT_WAVELENGTH, true}},
         {kPeakTofPseudoVoigt, {BeamModeEnum::TIME_OF_FLIGHT, true}},
+        {kPeakTofIkedaCarpenter, {BeamModeEnum::TIME_OF_FLIGHT, true}},
     };
     return rows;
 }
@@ -1540,8 +1611,9 @@ constexpr std::array<const char*, 2> kCwlLorentzTags{{"_peak.broad_lorentz_x",
                                                       "_peak.broad_lorentz_y"}};
 constexpr std::array<const char*, 2> kCwlInstrumentTags{{"_instrument.setup_wavelength",
                                                          "_instrument.calib_twotheta_offset"}};
-constexpr std::array<const char*, 19> kTofFamilyTags{{
+constexpr std::array<const char*, 20> kTofFamilyTags{{
     "_peak.rise_alpha_0", "_peak.rise_alpha_1", "_peak.decay_beta_0", "_peak.decay_beta_1",
+    "_peak.storage_kappa",
     "_peak.broad_gauss_sigma_0", "_peak.broad_gauss_sigma_1", "_peak.broad_gauss_sigma_2",
     "_peak.broad_gauss_size", "_peak.broad_gauss_strain", "_peak.broad_lorentz_gamma_0",
     "_peak.broad_lorentz_gamma_1", "_peak.broad_lorentz_gamma_2", "_peak.broad_lorentz_size",
@@ -1696,17 +1768,30 @@ void validate_experiment_selectors(const Block& block, const std::string& peak_t
         for (const char* tag : kCwlFamilyTags) {
             forbid_family(tag, "constant-wavelength");
         }
-        // Selector/body consistency for the Lorentzian block: the JvD selector requires every
-        // coefficient. A plain-jorgensen block may CARRY the Lorentz tags — the canonical
+        // Selector/body consistency for the Lorentzian block: the JvD and Ikeda-Carpenter selectors
+        // require every coefficient. A plain-jorgensen block may CARRY the Lorentz tags — the canonical
         // writer emits the full 14-tag TOF block for either profile — and the engine simply
         // does not evaluate the channel on a jorgensen profile (a bracketed Lorentz coefficient
         // on a jorgensen fit is still refused by crysta's own free-set builder, which is the
         // guard that matters).
         for (const char* tag : kLorentzTags) {
-            if (peak_type == kPeakJvd && !block_has_tag(block, tag)) {
+            if ((peak_type == kPeakJvd || peak_type == kPeakTofIkedaCarpenter) &&
+                !block_has_tag(block, tag)) {
                 fail_schema(where, "missing-family-tag",
-                            std::string("_peak.type 'tof-jorgensen-von-dreele' requires ") + tag);
+                            "_peak.type '" + peak_type + "' requires " + tag);
             }
+        }
+        // Ikeda-Carpenter carries kappa where the back-to-back types carry beta_1: each is refused by name on the other's types, as crysta's loader does.
+        const bool ikeda_carpenter = peak_type == kPeakTofIkedaCarpenter;
+        const char* const foreign = ikeda_carpenter ? "_peak.decay_beta_1" : "_peak.storage_kappa";
+        if (block_has_tag(block, foreign)) {
+            fail_domain(where, "tag-of-other-profile",
+                        std::string("tag ") + foreign + " is not a parameter of _peak.type '" +
+                            peak_type + "': each profile carries only its own parameters");
+        }
+        if (ikeda_carpenter && !block_has_tag(block, "_peak.storage_kappa")) {
+            fail_schema(where, "missing-family-tag",
+                        "_peak.type '" + peak_type + "' requires _peak.storage_kappa");
         }
     }
 
@@ -1990,6 +2075,41 @@ std::optional<PdDataBase> parse_measured_data(const Block& block, BeamModeEnum m
 // ADR-0054: an experiment's description, each item as declared: `1d` the only
 // dimensionality, `unpolarised` the polarisation of a neutron experiment and `.` that of an X-ray
 // one, the instrument and facility any text (`?` an unknown one).
+// Where an experiment's data comes from (crysta's linked-data ADR, ADR-0130). The two counts are whole numbers so a
+// save writes back what was read; what the tags mean together is checked by ambiguous_data_source.
+void read_data_source(const Block& block, ExperimentBase& experiment, const std::string& where) {
+    const auto text = [&block](const char* tag) {
+        const std::string* value = block.find(tag);
+        return value == nullptr ? std::string() : *value;
+    };
+    const auto count = [&](const char* tag) -> std::optional<std::uint64_t> {
+        const std::string* value = block.find(tag);
+        if (value == nullptr) return std::nullopt;
+        std::uint64_t number = 0;
+        const auto [end, error] = std::from_chars(value->data(), value->data() + value->size(), number);
+        if (error != std::errc() || end != value->data() + value->size())
+            throw IoError(where + ": " + tag + " is '" + *value + "', not a whole number");
+        return number;
+    };
+    experiment.data_file = text("_data_source.file_name");
+    experiment.data_path = text("_data_source.path");
+    experiment.collection_id = text("_data_source.collection_id");
+    // A SHA-256 is hexadecimal in any case on file and kept, and so written again, in lowercase.
+    const auto digest = [&](const char* tag) {
+        std::string value = text(tag);
+        std::transform(value.begin(), value.end(), value.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return value;
+    };
+    experiment.data_digest = digest("_data_source.digest");
+    experiment.data_url = text("_data_source.url");
+    experiment.data_bytes = count("_data_source.bytes");
+    experiment.data_blocks_digest = digest("_data_source.blocks_digest");
+    experiment.data_blocks = text("_data_source.blocks");
+    experiment.data_member = text("_data_source.member");
+    experiment.data_file_count = count("_data_source.file_count");
+}
+
 void read_description(const Block& block, ExperimentBase& experiment, const std::string& where) {
     if (const std::string* dimensionality = block.find("_experiment_type.dimensionality")) {
         if (*dimensionality != "1d") {
@@ -2166,6 +2286,24 @@ std::vector<std::shared_ptr<LinkedStructure>> read_linked_structures(const Block
             }
             link->enabled = token == "true";
         }
+        const std::string profile_tag = "_linked_structure.fixed_peak_profile";
+        if (linked->column(profile_tag) >= 0) {
+            try {
+                link->fixed_peak_profile =
+                    detail::format_fixed_peak_profile(
+                        detail::parse_fixed_peak_profile(loop_cell(*linked, row, profile_tag, where)));
+            } catch (const std::invalid_argument& error) {
+                fail_schema(where, "invalid-fixed-peak-profile", error.what());
+            }
+        }
+        // A time-of-flight phase's Sabine extinction; `.` or `?` declares none.
+        if (linked->column(spec::linked_structure_extinction.edi_names[0]) >= 0) {
+            const std::string token =
+                loop_cell(*linked, row, spec::linked_structure_extinction.edi_names[0], where);
+            if (token != "." && token != "?") {
+                read_into(link->extinction, parse_parameter(token, where), where);
+            }
+        }
         links.push_back(std::move(link));
     }
     return links;
@@ -2207,6 +2345,10 @@ BraggPdExperiment single_crystal_from_block(const Block& block, const std::strin
         fail_schema(where, "pattern-category-on-single-crystal",
                     "_extracted_intensity on a single crystal, which has no powder pattern");
     }
+    if (block_has_tag(block, "_special_reflection.structure_id")) {
+        fail_schema(where, "pattern-category-on-single-crystal",
+                    "_special_reflection on a single crystal, which has no powder pattern");
+    }
     if (const std::string* probe = block.find("_experiment_type.radiation_probe")) {
         if (*probe != "neutron") {
             fail_schema(where, "unknown-radiation-probe",
@@ -2228,10 +2370,7 @@ BraggPdExperiment single_crystal_from_block(const Block& block, const std::strin
     }
     read_description(block, experiment, where);
     // A single crystal's reflection file, linked as a powder pattern's file is (crysta's linked-data ADR).
-    if (const std::string* file = block.find("_data_source.file_name")) experiment.data_file = *file;
-    if (const std::string* path = block.find("_data_source.path")) experiment.data_path = *path;
-    if (const std::string* id = block.find("_data_source.collection_id")) experiment.collection_id = *id;
-    if (const std::string* digest = block.find("_data_source.digest")) experiment.data_digest = *digest;
+    read_data_source(block, experiment, where);
     if (cw) {
         experiment.instrument.setup_wavelength =
             require_spec_parameter(block, spec::instrument_wavelength, where);
@@ -2443,11 +2582,26 @@ std::string ambiguous_data_source(const BraggPdExperiment& experiment) {
     const bool own = holds_measured_data(experiment);
     const bool path = !experiment.data_path.empty();
     const bool collection = !experiment.collection_id.empty();
+    const bool url = !experiment.data_url.empty();
     if (path && collection)
         return "names both a linked data file (_data_source.path) and a collection entry (_data_source.collection_id); "
                "keep one";
-    if (own && (path || collection))
-        return "declares both its own data and a linked data source (_data_source.path or collection_id); keep one";
+    if (url && (path || collection))
+        return std::string("names both a web address (_data_source.url) and ") +
+               (path ? "a linked data file (_data_source.path)" : "a collection entry (_data_source.collection_id)") +
+               "; keep one";
+    if (own && (path || collection || url))
+        return "declares both its own data and a linked data source (_data_source.path, collection_id or url); keep "
+               "one";
+    // ADR-0130's meaning table: the tags alone say what a link is, so a combination no row admits is refused here.
+    if (const std::string problem = online::link_problem(online::data_link(experiment)); !problem.empty())
+        return problem;
+    if (experiment.data_file_count && *experiment.data_file_count > 1 && !experiment.data_member.empty())
+        return "declares both several files (_data_source.file_count) and an HDF5 dataset (_data_source.member); "
+               "keep one";
+    if (!experiment.data_member.empty() && !path && !collection && !url)
+        return "names an HDF5 dataset (_data_source.member) without the file holding it (_data_source.path, "
+               "collection_id or url)";
     return {};
 }
 
@@ -2532,14 +2686,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
                                                          : experiment.neutron_scattering_length) = *value;
     }
     read_description(block, experiment, where);
-    if (const std::string* file = block.find("_data_source.file_name")) {
-        experiment.data_file = *file;
-    }
-    if (const std::string* path = block.find("_data_source.path")) {
-        experiment.data_path = *path;  // read by the project's loader
-    }
-    if (const std::string* id = block.find("_data_source.collection_id")) experiment.collection_id = *id;
-    if (const std::string* digest = block.find("_data_source.digest")) experiment.data_digest = *digest;
+    read_data_source(block, experiment, where);  // a path is read by the project's loader
     read_background_estimate(block, experiment, where);
     validate_experiment_selectors(block, resolved.peak_type, resolved.mode, where);
     experiment.peak.cutoff_fwhm = to_double(block.require("_peak.cutoff_fwhm", where), where);
@@ -2714,7 +2861,12 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         read_tof(experiment.peak.rise_alpha_0);
         read_tof(experiment.peak.rise_alpha_1);
         read_tof(experiment.peak.decay_beta_0);
-        read_tof(experiment.peak.decay_beta_1);
+        if (resolved.peak_type == kPeakTofIkedaCarpenter) {
+            experiment.peak.storage_kappa =
+                require_spec_parameter(block, spec::peak_storage_kappa, where);
+        } else {
+            read_tof(experiment.peak.decay_beta_1);
+        }
         read_spec_into(block, experiment.peak.broad_gauss_sigma_0, where);
         read_spec_into(block, experiment.peak.broad_gauss_sigma_1, where);
         read_spec_into(block, experiment.peak.broad_gauss_sigma_2, where);
@@ -2974,6 +3126,49 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         }
     }
 
+    // FullProf's special reflections: one loop of a time-of-flight powder, its three terms each optional, as 0.
+    // crysta keys each row by its orbit and checks its structure when the project is calculated.
+    {
+        static const std::string prefix = "_special_reflection.";
+        const Loop* special = nullptr;
+        for (const Loop& loop : block.loops) {
+            if (std::none_of(loop.tags.begin(), loop.tags.end(),
+                             [](const std::string& tag) { return tag.rfind(prefix, 0) == 0; })) {
+                continue;
+            }
+            if (special != nullptr) {
+                fail_schema(where, "duplicate-loop", "a second _special_reflection loop; the special reflections are one loop");
+            }
+            special = &loop;
+        }
+        if (special != nullptr) {
+            const auto miller = [&](const std::vector<std::string>& row, const char* tag) {
+                const std::string text = loop_cell(*special, row, tag, where);
+                const double value = to_double(text, where);
+                if (value != std::floor(value) || std::abs(value) > 1.0e6) {
+                    fail_schema(where, "invalid-miller-index", std::string(tag) + " '" + text + "' is not a Miller index");
+                }
+                return static_cast<int>(value);
+            };
+            std::vector<std::shared_ptr<SpecialReflection>> rows;
+            for (const auto& row : special->rows) {
+                auto item = std::make_shared<SpecialReflection>();
+                item->structure_id = loop_cell(*special, row, "_special_reflection.structure_id", where);
+                item->index_h = miller(row, "_special_reflection.index_h");
+                item->index_k = miller(row, "_special_reflection.index_k");
+                item->index_l = miller(row, "_special_reflection.index_l");
+                for (Parameter* term : item->parameters()) {
+                    const std::string tag = term->spec->edi_names[0];
+                    if (special->column(tag) >= 0) {
+                        read_into(*term, parse_parameter(loop_cell(*special, row, tag, where), where), where);
+                    }
+                }
+                rows.push_back(std::move(item));
+            }
+            experiment.special_reflections.assign(std::move(rows));
+        }
+    }
+
     experiment.carried_calculation =
         block_has_tag(block, "_data.intensity_calc") || block_has_tag(block, "_refln.intensity_calc");
 
@@ -3125,13 +3320,105 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
     return experiment;
 }
 
-// Every serialized experiment is admitted here, before anything hydrates it: text, a file on its own, a project's
-// files and the Python factories all parse through this one boundary, so an experiment naming more than one source
-// for its data is refused whichever way it arrives (crysta's linked-data ADR).
+// By crysta's rules: every time-of-flight calibration must grow with d, for the bank and each special
+// reflection row, with both grid ends on that branch; and the Ikeda-Carpenter domain: the rate times,
+// the widths and slow time over the fast time and the storage, over the experiment's own grid when it
+// has one, else beta_0 alone (and alpha_0 when alpha_1 is 0). Run where an experiment is read and
+// again once its linked data file is, and on every imported project.
+static void refuse_ikeda_carpenter_rate_times(const BraggPdExperiment& experiment, const std::string& where) {
+    // A single crystal has no powder calibration to check.
+    if (experiment.effective_beam_mode() != BeamModeEnum::TIME_OF_FLIGHT ||
+        experiment.experiment_type.sample_form == SampleFormEnum::SINGLE_CRYSTAL)
+        return;
+    // Known once the grid is embedded, generated or read from the linked file; a supplied grid whose
+    // ends have no d under the calibration is refused, never taken as not known.
+    const bool grid_known = experiment.data.has_value() && experiment.data->time_of_flight.has_value() &&
+                            !experiment.data->time_of_flight->empty();
+    double tof_min = std::numeric_limits<double>::quiet_NaN();
+    double tof_max = tof_min;
+    if (grid_known) {
+        const auto [lo, hi] = std::minmax_element(experiment.data->time_of_flight->begin(),
+                                                  experiment.data->time_of_flight->end());
+        tof_min = *lo;
+        tof_max = *hi;
+    }
+    const auto& peak = experiment.peak;
+    const auto& instrument = experiment.instrument;
+    // Each special reflection is calculated with its own phase's coefficients plus its own
+    // additions; a phase holding fixed coefficients (a later FullProf phase) uses them.
+    const auto own_profile = [&experiment](const std::string& structure_id) {
+        return std::any_of(experiment.linked_structures.begin(),
+                           experiment.linked_structures.end(), [&structure_id](const auto& link) {
+                               return !link->fixed_peak_profile.get().empty() &&
+                                      link->structure_id.value() == structure_id;
+                           });
+    };
+    // `phase` keeps one structure's rows; empty keeps the rows calculated with the shared profile,
+    // and `all` every row (the calibration does not depend on the profile).
+    const auto specials_of = [&](const std::string& phase, bool all = false) {
+        std::vector<detail::TofSpecialTerms> specials;
+        for (const auto& row : experiment.special_reflections) {
+            const std::string& id = row->structure_id.value();
+            if (!all && (phase.empty() ? own_profile(id) : id != phase)) continue;
+            specials.push_back({row->broad_gauss_sigma_0.value, row->broad_lorentz_gamma_0.value,
+                                row->calib_d_to_tof_offset.value, "[" + row->id.value() + "]"});
+        }
+        return specials;
+    };
+    if (const std::string calibration = detail::tof_calibration_load_message(
+            instrument.calib_d_to_tof_offset.value, instrument.calib_d_to_tof_linear.value,
+            instrument.calib_d_to_tof_quadratic.value, grid_known, tof_min, tof_max,
+            specials_of({}, true));
+        !calibration.empty())
+        throw IoError(where + ": experiment '" + experiment.name + "': " + calibration);
+    if (peak.type.value_or("") != kPeakTofIkedaCarpenter) return;
+    // crysta's 14 profile slots, kappa in the fourth (0 when unset, as crysta reads it). A phase
+    // with its own fixed coefficients (a later FullProf phase) is calculated with them, so it is
+    // checked with them too.
+    const auto check = [&](const detail::FixedPeakProfile& fixed, const std::string& phase) {
+        const auto value = [&fixed](const Parameter& parameter) {
+            if (parameter.spec != nullptr)
+                if (const auto found = fixed.find(parameter.spec->name); found != fixed.end())
+                    return found->second;
+            return parameter.value.get();
+        };
+        double kappa = peak.storage_kappa.has_value() ? value(*peak.storage_kappa) : 0.0;
+        if (!peak.storage_kappa.has_value())
+            if (const auto found = fixed.find("storage_kappa"); found != fixed.end())
+                kappa = found->second;
+        const std::array<double, 14> slots{
+            value(peak.rise_alpha_0),          value(peak.rise_alpha_1),
+            value(peak.decay_beta_0),          kappa,
+            value(peak.broad_gauss_sigma_0),   value(peak.broad_gauss_sigma_1),
+            value(peak.broad_gauss_sigma_2),   value(peak.broad_gauss_size),
+            value(peak.broad_gauss_strain),    value(peak.broad_lorentz_gamma_0),
+            value(peak.broad_lorentz_gamma_1), value(peak.broad_lorentz_gamma_2),
+            value(peak.broad_lorentz_size),    value(peak.broad_lorentz_strain)};
+        return detail::ikeda_carpenter_load_message(
+            slots, instrument.setup_twotheta_bank.value, instrument.calib_d_to_tof_offset.value,
+            instrument.calib_d_to_tof_linear.value, instrument.calib_d_to_tof_quadratic.value,
+            grid_known, tof_min, tof_max, specials_of(phase));
+    };
+    if (const std::string domain = check({}, {}); !domain.empty())
+        throw IoError(where + ": experiment '" + experiment.name + "': " + domain);
+    for (const auto& link : experiment.linked_structures) {
+        if (!link->enabled.get() || link->fixed_peak_profile.get().empty()) continue;
+        const auto fixed = detail::parse_fixed_peak_profile(link->fixed_peak_profile.get());
+        if (const std::string domain = check(fixed, link->structure_id.value()); !domain.empty())
+            throw IoError(where + ": experiment '" + experiment.name + "': phase '" +
+                          link->structure_id.value() + "': " + domain);
+    }
+}
+
+// Every serialized experiment is admitted here, before anything hydrates it: text, a file on its
+// own, a project's files and the Python factories all parse through this one boundary, so an
+// experiment naming more than one source for its data is refused whichever way it arrives
+// (crysta's linked-data ADR).
 BraggPdExperiment experiment_from_block(const Block& block, const std::string& where, bool embedded_only = false) {
     BraggPdExperiment experiment = parse_experiment_block(block, where, embedded_only);
     if (const std::string ambiguous = ambiguous_data_source(experiment); !ambiguous.empty())
         throw IoError(where + ": experiment '" + experiment.name + "' " + ambiguous);
+    refuse_ikeda_carpenter_rate_times(experiment, where);
     return experiment;
 }
 
@@ -3269,6 +3556,12 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
             add(&moment.crystalaxis_x,[&] {return std::pair<std::string,std::string>{prefix() + "crystalaxis_x",unique() + "crystalaxis_x"};});
             add(&moment.crystalaxis_y,[&] {return std::pair<std::string,std::string>{prefix() + "crystalaxis_y",unique() + "crystalaxis_y"};});
             add(&moment.crystalaxis_z,[&] {return std::pair<std::string,std::string>{prefix() + "crystalaxis_z",unique() + "crystalaxis_z"};});
+            // A moment in spherical form: its three values after its components, as crysta lists them.
+            if (moment.spherical_form.get()) {
+                add(&moment.spherical_modulus,[&] {return std::pair<std::string,std::string>{prefix() + "spherical_modulus",unique() + "spherical_modulus"};});
+                add(&moment.spherical_polar,[&] {return std::pair<std::string,std::string>{prefix() + "spherical_polar",unique() + "spherical_polar"};});
+                add(&moment.spherical_azimuthal,[&] {return std::pair<std::string,std::string>{prefix() + "spherical_azimuthal",unique() + "spherical_azimuthal"};});
+            }
         }
         // The magnetic atom types' form-factor coefficients, after every moment (crysta's order).
         for (auto& row_item : structure.magnetic_form_factors) {
@@ -3278,6 +3571,12 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
             add(&row.j2_coefficient,[&] {return std::pair<std::string,std::string>{prefix() + "j2_coefficient",unique() + "j2_coefficient"};});
             add(&row.j4_coefficient,[&] {return std::pair<std::string,std::string>{prefix() + "j4_coefficient",unique() + "j4_coefficient"};});
             add(&row.j6_coefficient,[&] {return std::pair<std::string,std::string>{prefix() + "j6_coefficient",unique() + "j6_coefficient"};});
+        }
+        // A Mode-based structure's amplitudes, `iso_<type>mode.<number>.value`, after every form factor (crysta's order).
+        for (auto& row_item : structure.mode_amplitudes) {
+            auto& row = *row_item;
+            const std::string name = "iso_" + row.type() + "mode." + row.number() + ".value";
+            add(&row.value,[&, name] {return std::pair<std::string,std::string>{base() + name,block() + "." + name};});
         }
     }
     for (auto& experiment_item : project.experiments) {
@@ -3307,7 +3606,11 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
             peak("rise_alpha_0", &experiment.peak.rise_alpha_0);
             peak("rise_alpha_1", &experiment.peak.rise_alpha_1);
             peak("decay_beta_0", &experiment.peak.decay_beta_0);
-            peak("decay_beta_1", &experiment.peak.decay_beta_1);
+            if (ikeda_carpenter_slot(experiment)) {
+                peak("storage_kappa", &*experiment.peak.storage_kappa);
+            } else {
+                peak("decay_beta_1", &experiment.peak.decay_beta_1);
+            }
             peak("broad_gauss_sigma_0", &experiment.peak.broad_gauss_sigma_0);
             peak("broad_gauss_sigma_1", &experiment.peak.broad_gauss_sigma_1);
             peak("broad_gauss_sigma_2", &experiment.peak.broad_gauss_sigma_2);
@@ -3386,6 +3689,22 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
         // One scale per linked structure; several links name theirs by structure.
         for (auto& link : experiment.linked_structures) {
             add(&link->scale,[&] {return std::pair<std::string,std::string>{phase_prefix(link->structure_id) + "scale",prefix() + "linked_structure." + entry_of(link->structure_id.value()) + ".scale"};});
+            if (link->has_extinction()) {
+                add(&link->extinction,[&] {return std::pair<std::string,std::string>{phase_prefix(link->structure_id) + "extinction",prefix() + "linked_structure." + entry_of(link->structure_id.value()) + ".extinction"};});
+            }
+        }
+        // FullProf's special reflections, each named by its structure and row.
+        for (auto& row : experiment.special_reflections) {
+            for (const char* term : {"broad_gauss_sigma_0", "broad_lorentz_gamma_0", "calib_d_to_tof_offset"}) {
+                Parameter* slot = std::string(term) == "broad_gauss_sigma_0"     ? &row->broad_gauss_sigma_0
+                                  : std::string(term) == "broad_lorentz_gamma_0" ? &row->broad_lorentz_gamma_0
+                                                                                  : &row->calib_d_to_tof_offset;
+                add(slot, [&] {
+                    return std::pair<std::string, std::string>{
+                        phase_prefix(row->structure_id) + "special_reflection[" + row->id.value() + "]." + term,
+                        prefix() + "special_reflection." + row->id.value() + "." + term};
+                });
+            }
         }
         if (experiment.absorption.abscor1) {
             absorption("abscor1", &*experiment.absorption.abscor1);
@@ -3464,16 +3783,48 @@ void refuse_older(const std::string& name, const std::regex& older) {
 // experiment's `<experiment>.scale`, `.march_r`, `.march_random_fract`) is refused, naming it: the project was saved
 // by an older version. Any other name is left to the caller's own resolution. The loader checks every alias and
 // `_fit_parameter.id`, and each correlation endpoint with refuse_older_correlation_name.
-void refuse_older_parameter_name(Project& project, const std::string& name) {
+bool check_saved_parameter_name(Project& project, const std::string& name) {
     for (auto& slot : parameter_slots(project)) {
         if (slot.id == name || slot.unique_name == name) {
-            return;
+            return true;
         }
     }
     static const std::regex older(
         R"(^[^.]+\.(background\[[0-9]+\](\.[a-z_]+)?|background\.[0-9]+\.(coef|intensity))"
         R"(|(linked_structure|preferred_orientation)\.[0-9]+\.[a-z_]+|scale|march_r|march_random_fract)$)");
     refuse_older(name, older);
+    return false;
+}
+
+void refuse_held_mode_alias(const Project& project, const std::string& name, const std::string& alias,
+                            const std::string& where) {
+    constexpr std::string_view category = ".iso_magneticmode.";
+    constexpr std::string_view field = ".value";
+    const std::size_t at = name.find(category);
+    if (at == std::string::npos || !name.ends_with(field) || name.size() <= at + category.size() + field.size()) {
+        return;
+    }
+    const std::string_view prefix = std::string_view(name).substr(0, at);
+    const std::string id = name.substr(at + category.size(), name.size() - at - category.size() - field.size());
+    for (const auto& structure : project.structures) {
+        if (structure->magnetic->k_selection.admits != "listed") {
+            continue;
+        }
+        const std::string block = datablock_key(structure->name, "structure");
+        const std::string fit_prefix = project.structures.size() > 1 ? "structure." + block : "structure";
+        if (prefix != block && prefix != fit_prefix) {
+            continue;
+        }
+        const auto held = detail::held_magnetic_mode_ids(*structure);
+        if (std::ranges::find(held, id) != held.end()) {
+            std::string message = "alias '";
+            message.append(alias).append("' names mode ").append(id);
+            message.append(" of structure '").append(structure->name.value());
+            message.append("', which its listed order parameters hold at 0 (selection_held_binding)");
+            throw DomainValidationError({Diagnostic{
+                "crysta.domain.selection_held_binding", Severity::Error, where, std::move(message), {}, "crysta"}});
+        }
+    }
 }
 
 // A fit correlation's endpoint may name a parameter the project no longer has: the coefficient is history. Only the
@@ -3484,6 +3835,20 @@ void refuse_older_correlation_name(const std::string& name) {
 }
 
 }  // namespace
+
+void refuse_ikeda_carpenter_domain(const BraggPdExperiment& experiment, const std::string& where) {
+    refuse_ikeda_carpenter_rate_times(experiment, where);
+}
+
+void refuse_ikeda_carpenter_grid(const BraggPdExperiment& experiment, const PdDataBase& data,
+                                 const std::string& where) {
+    if (experiment.instrument.calib_d_to_tof_linear.value == 0.0 &&
+        experiment.instrument.calib_d_to_tof_quadratic.value == 0.0)
+        return;
+    BraggPdExperiment checked(experiment);
+    checked.data = data;
+    refuse_ikeda_carpenter_rate_times(checked, where);
+}
 
 detail::ParameterRenames detail::parameter_renames(const Project& project, const char* kind, const ItemKey& key,
                                                    const std::string& to) {
@@ -3970,7 +4335,7 @@ static BraggPdExperiment load_experiment_file_unrecorded(const std::string& path
     // load_project's rule for every experiment of a project: measured data, a calculation grid, or a linked data
     // file the project reads.
     if (!experiment.data.has_value() && !experiment.reflections.has_value() && experiment.data_path.empty() &&
-        experiment.collection_id.empty()) {
+        experiment.collection_id.empty() && experiment.data_url.empty()) {
         throw IoError(path + ": experiment '" + experiment.name +
                       "' declares neither an embedded _data loop nor a _data_range grid - an "
                       "experiment must say what it computes over");
@@ -3988,7 +4353,7 @@ static BraggPdExperiment load_experiment_file_unrecorded(const std::string& path
         }
         // The declared experiment, its instrument and facility included, with the file's data: reading what it
         // declares is not choosing new data.
-        read_linked_file(experiment, linked);
+        read_linked_file(experiment, linked, path);
         experiment.data_path = linked;
     }
     return experiment;
@@ -4028,6 +4393,13 @@ void add_loaded_structure(Project& project, Structure structure) {
                     })) {
         throw IoError("a structure named '" + detail::printable_id(structure.name) +
                       "' is already in the project");
+    }
+    if ((!structure.magnetic->mode_family_refused && !structure.magnetic->kept_iso.empty()) ||
+        detail::has_magnetic_mode_families(project)) {
+        Project candidate = project;
+        candidate.structures.push_back(structure);
+        (void)apply_relations(candidate);
+        detail::check_mode_amplitude_edit(project, candidate);
     }
     project.structures.push_back(structure);
 }
@@ -4449,11 +4821,11 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             const std::string linked = linked_data_file(directory, experiment.data_path);
             if (std::filesystem::is_regular_file(linked)) {
                 // The declared experiment, its instrument and facility included, with the file's data.
-                read_linked_file(experiment, linked);
+                read_linked_file(experiment, linked, file.string());
             }
         }
         if (!experiment.data.has_value() && !experiment.reflections.has_value() && experiment.data_path.empty() &&
-            experiment.collection_id.empty() && whole) {
+            experiment.collection_id.empty() && experiment.data_url.empty() && whole) {
             throw IoError("project " + directory + ": experiment '" + experiment.name +
                           "' (" + file.string() +
                           ") declares neither an embedded _data loop nor a _data_range grid - a "
@@ -4763,9 +5135,10 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             for (const auto& row : aliases->rows) {
                 ParameterAlias alias;
                 alias.id = loop_cell(*aliases, row, "_alias.id", analysis_file.string());
-                // An older file's position name is refused, never guessed.
                 const std::string name = loop_cell(*aliases, row, "_alias.parameter_unique_name", analysis_file.string());
-                refuse_older_parameter_name(project, name);
+                if (!check_saved_parameter_name(project, name)) {
+                    refuse_held_mode_alias(project, name, alias.id.value(), analysis_file.string());
+                }
                 alias.parameter_unique_name = name;
                 project.aliases.push_back(alias);
             }
@@ -5036,7 +5409,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             for (const auto& row : fit_rows->rows) {
                 // An older file's position name is refused, never guessed.
                 const std::string id = loop_cell(*fit_rows, row, "_fit_parameter.id", analysis_file.string());
-                refuse_older_parameter_name(project, id);
+                check_saved_parameter_name(project, id);
                 const auto slot = slot_map.find(id);
                 if (slot == slot_map.end()) {
                     throw IoError("analysis.edi: _fit_parameter row '" + id +
@@ -5390,7 +5763,8 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     project.path = directory;
     project.metadata.path = directory;
     project.scan_data_root = data_root;
-    // A declared template dataset must be one of the scan's files.
+    // A linked scan's declaration, then a declared template dataset checked by the scan's source (ADR-0130).
+    check_linked_scan_declaration(project);
     if (!project.sequential_fit.template_file.empty()) {
         check_scan_template_file(project, project.sequential_fit.template_file);
     }
@@ -5524,7 +5898,7 @@ Project load_project(const std::string& path, ProjectLoadMode mode, const Warnin
         return load_project_folder(folder.string(), on_warning,policy);
     }
     if (is_project_archive(path)) {
-        const std::string folder = unpack_project_archive(read_file(path), fresh_archive_directory("open"));
+        const std::string folder = unpack_project_file(path, fresh_archive_directory("open"));
         Project project = load_project_folder(folder, on_warning,policy);
         // The unpacked folder is temporary: the project has no directory of its own until it is saved somewhere, and
         // reads its scan data from the unpacked folder meanwhile.
@@ -5989,6 +6363,7 @@ void save_project(const Project& project, const std::string& directory) {
         refuse_reserved_name(experiment_item->name, "experiment");
     }
     try {
+        detail::check_mode_amplitude_save(project);
         save_project_via_crysta(project, directory);
     } catch (const IoError&) {  // a coded refusal (a ValidationError) keeps its codes
         throw;
@@ -6049,6 +6424,30 @@ bool adopt_values(Project& project, const Project& saved) {
         }
         if (parameter.uncertainty != found->second->uncertainty.get()) {
             parameter.uncertainty = found->second->uncertainty.get();
+            changed = true;
+        }
+    }
+    // A Mode-based structure's values come with the family text that gives them (follow_mode_amplitudes): the file's
+    // is taken with them, so the two still agree.
+    for (const auto& structure : project.structures) {
+        if (structure->mode_amplitudes.empty()) continue;
+        for (const auto& stored : saved.structures) {
+            if (stored->name.value() != structure->name.value()) {
+                continue;
+            }
+            const auto& from = *stored->magnetic;
+            if (from.kept_iso == structure->magnetic->kept_iso &&
+                from.mode_family_refused == structure->magnetic->mode_family_refused &&
+                from.mode_family_matrix == structure->magnetic->mode_family_matrix &&
+                from.mode_family_cell == structure->magnetic->mode_family_cell) {
+                continue;
+            }
+            structure->magnetic.modify([&from](MagneticDescription& magnetic) {
+                magnetic.kept_iso = from.kept_iso;
+                magnetic.mode_family_refused = from.mode_family_refused;
+                magnetic.mode_family_matrix = from.mode_family_matrix;
+                magnetic.mode_family_cell = from.mode_family_cell;
+            });
             changed = true;
         }
     }
@@ -6192,63 +6591,75 @@ bool adopt_values(Project& project, const Project& saved) {
 
 namespace {
 
-// What a save's recalculation rewrites, as it was: the fit's agreement records, each bank's calculated columns and
-// each structure's geometry, every one as a step that puts it back.
+// Every field a save's recalculation rewrites, of `project` and, beside it, the same field of `other`, a copy of the
+// same project: the fit's agreement records, each bank's calculated columns and each structure's geometry.
+template <class Visit>
+void calculation_fields(Project& project, const Project& other, Visit&& visit) {
+    visit(project.fit_result.prof_wr_factor, other.fit_result.prof_wr_factor);
+    visit(project.fit_result.prof_r_factor, other.fit_result.prof_r_factor);
+    visit(project.fit_result.prof_wr_expected, other.fit_result.prof_wr_expected);
+    visit(project.fit_result.prof_cr_factor, other.fit_result.prof_cr_factor);
+    visit(project.fit_result.prof_cwr_factor, other.fit_result.prof_cwr_factor);
+    visit(project.fit_result.reduced_chi_square, other.fit_result.reduced_chi_square);
+    visit(project.fit_result.objective_value, other.fit_result.objective_value);
+    visit(project.fit_result.n_data_points, other.fit_result.n_data_points);
+    visit(project.fit_result.degrees_of_freedom, other.fit_result.degrees_of_freedom);
+    for (std::size_t e = 0; e < project.experiments.size() && e < other.experiments.size(); ++e) {
+        auto& experiment = *project.experiments[e];
+        const auto& same = *other.experiments[e];
+        visit(experiment.fit_n_data_points, same.fit_n_data_points);
+        visit(experiment.fit_prof_r_factor, same.fit_prof_r_factor);
+        visit(experiment.fit_prof_wr_factor, same.fit_prof_wr_factor);
+        visit(experiment.fit_prof_wr_expected, same.fit_prof_wr_expected);
+        visit(experiment.fit_prof_cr_factor, same.fit_prof_cr_factor);
+        visit(experiment.fit_prof_cwr_factor, same.fit_prof_cwr_factor);
+        visit(experiment.fit_chi_square, same.fit_chi_square);
+        for (std::size_t l = 0; l < experiment.linked_structures.size() && l < same.linked_structures.size(); ++l) {
+            auto& link = *experiment.linked_structures[l];
+            const auto& held = *same.linked_structures[l];
+            visit(link.fit_bragg_r_factor, held.fit_bragg_r_factor);
+            visit(link.fit_f_r_factor, held.fit_f_r_factor);
+            visit(link.fit_magnetic_r_factor, held.fit_magnetic_r_factor);
+        }
+        if (experiment.data.has_value() && same.data.has_value()) {
+            PdDataBase& data = *experiment.data;
+            const PdDataBase& from = *same.data;
+            visit(data.d_spacing, from.d_spacing);
+            visit(data.intensity_calc, from.intensity_calc);
+            visit(data.intensity_bkg, from.intensity_bkg);
+            visit(data.calc_status, from.calc_status);
+            visit(data.component_intensities_net, from.component_intensities_net);
+            visit(data.component_intensities_magnetic, from.component_intensities_magnetic);
+            visit(data.component_intensities_nuclear, from.component_intensities_nuclear);
+            visit(data.component_order, from.component_order);
+            visit(data.residual, from.residual);
+        }
+        if (experiment.reflections.has_value() && same.reflections.has_value()) {
+            ReflnDataBase& reflections = *experiment.reflections;
+            const ReflnDataBase& from = *same.reflections;
+            visit(reflections.d_spacing, from.d_spacing);
+            visit(reflections.sin_theta_over_lambda, from.sin_theta_over_lambda);
+            visit(reflections.intensity_calc, from.intensity_calc);
+            visit(reflections.generated_index_h, from.generated_index_h);
+            visit(reflections.generated_index_k, from.generated_index_k);
+            visit(reflections.generated_index_l, from.generated_index_l);
+        }
+        visit(experiment.refln, same.refln);
+        visit(experiment.computed_source, same.computed_source);
+        visit(experiment.carried_calculation, same.carried_calculation);
+    }
+    for (std::size_t s = 0; s < project.structures.size() && s < other.structures.size(); ++s) {
+        visit(project.structures[s]->geometry, other.structures[s]->geometry);
+        visit(project.structures[s]->geometry_source, other.structures[s]->geometry_source);
+    }
+}
+
+// What a save's recalculation rewrites, as it was: every one of those fields as a step that puts it back.
 std::vector<std::function<void()>> hold_calculation(Project& project) {
     std::vector<std::function<void()>> back;
-    const auto keep = [&back](auto& field) { back.emplace_back([&field, value = field] { field = value; }); };
-    FitResultRecord& result = project.fit_result;
-    keep(result.prof_wr_factor);
-    keep(result.prof_r_factor);
-    keep(result.prof_wr_expected);
-    keep(result.prof_cr_factor);
-    keep(result.prof_cwr_factor);
-    keep(result.reduced_chi_square);
-    keep(result.objective_value);
-    keep(result.n_data_points);
-    keep(result.degrees_of_freedom);
-    for (const auto& experiment : project.experiments) {
-        keep(experiment->fit_n_data_points);
-        keep(experiment->fit_prof_r_factor);
-        keep(experiment->fit_prof_wr_factor);
-        keep(experiment->fit_prof_wr_expected);
-        keep(experiment->fit_prof_cr_factor);
-        keep(experiment->fit_prof_cwr_factor);
-        keep(experiment->fit_chi_square);
-        for (const auto& link : experiment->linked_structures) {
-            keep(link->fit_bragg_r_factor);
-            keep(link->fit_f_r_factor);
-            keep(link->fit_magnetic_r_factor);
-        }
-        if (std::optional<PdDataBase>& held = experiment->data; held.has_value()) {
-            PdDataBase& data = *held;
-            keep(data.d_spacing);
-            keep(data.intensity_calc);
-            keep(data.intensity_bkg);
-            keep(data.calc_status);
-            keep(data.component_intensities_net);
-            keep(data.component_intensities_magnetic);
-            keep(data.component_intensities_nuclear);
-            keep(data.component_order);
-            keep(data.residual);
-        }
-        if (std::optional<ReflnDataBase>& held = experiment->reflections; held.has_value()) {
-            ReflnDataBase& reflections = *held;
-            keep(reflections.d_spacing);
-            keep(reflections.sin_theta_over_lambda);
-            keep(reflections.intensity_calc);
-            keep(reflections.generated_index_h);
-            keep(reflections.generated_index_k);
-            keep(reflections.generated_index_l);
-        }
-        keep(experiment->refln);
-        keep(experiment->computed_source);
-        keep(experiment->carried_calculation);
-    }
-    for (const auto& structure : project.structures) {
-        keep(structure->geometry);
-        keep(structure->geometry_source);
-    }
+    calculation_fields(project, project, [&back](auto& field, const auto&) {
+        back.emplace_back([&field, value = field] { field = value; });
+    });
     return back;
 }
 
@@ -6324,6 +6735,31 @@ void settle_saved_values(Project& project, const std::string& directory) {
     if (adopt_values(project, read_saved_project(directory))) {
         save_project(project, directory);
     }
+}
+
+void adopt_settled_project(Project& project, const Project& settled) {
+    // The settled copy's calculation sources name the copy's own collections and records, so `project` takes the
+    // values and is then stamped current against its own; a calculation the copy did not hold current keeps the
+    // source `project` already had.
+    std::vector<bool> computed;
+    std::vector<std::shared_ptr<const detail::ComputedSource>> computed_before;
+    for (std::size_t e = 0; e < settled.experiments.size(); ++e) {
+        computed.push_back(settled.experiments[e]->computed_current());
+        computed_before.push_back(e < project.experiments.size() ? project.experiments[e]->computed_source : nullptr);
+    }
+    std::vector<bool> geometry;
+    std::vector<std::shared_ptr<const detail::GeometrySource>> geometry_before;
+    for (std::size_t s = 0; s < settled.structures.size(); ++s) {
+        geometry.push_back(settled.structures[s]->geometry_current());
+        geometry_before.push_back(s < project.structures.size() ? project.structures[s]->geometry_source : nullptr);
+    }
+    adopt_values(project, settled);
+    calculation_fields(project, settled, [](auto& field, const auto& value) { field = value; });
+    for (std::size_t e = 0; e < project.experiments.size() && e < computed.size(); ++e)
+        if (!computed[e]) project.experiments[e]->computed_source = computed_before[e];
+    for (std::size_t s = 0; s < project.structures.size() && s < geometry.size(); ++s)
+        if (!geometry[s]) project.structures[s]->geometry_source = geometry_before[s];
+    mark_calculation_current(project, computed, geometry);
 }
 
 bool adopt_saved_project(Project& project, const std::string& directory) {

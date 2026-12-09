@@ -113,6 +113,7 @@ ExperimentBase.linked_structure	other-public
 ExperimentBase.name	other-public
 ExperimentBase.parameters	other-public
 ExperimentFactory	other-public
+ExperimentFactory.banks_from_data_path	other-public
 ExperimentFactory.create	other-public
 ExperimentFactory.create_default_for	other-public
 ExperimentFactory.default_tag	other-public
@@ -268,6 +269,7 @@ PeakFactory.show_supported	other-public
 PeakFactory.supported_tags	other-public
 PeakProfileTypeEnum	other-public
 PeakProfileTypeEnum.CWL_TCH_PSEUDO_VOIGT	other-public
+PeakProfileTypeEnum.TOF_IKEDA_CARPENTER	other-public
 PeakProfileTypeEnum.TOF_JORGENSEN	other-public
 PeakProfileTypeEnum.TOF_JORGENSEN_VON_DREELE	other-public
 Project	other-public
@@ -371,6 +373,25 @@ SyntaxValidationError	other-public
 SyntaxValidationError.add_note	other-public
 SyntaxValidationError.args	other-public
 SyntaxValidationError.with_traceback	other-public
+TofIkedaCarpenter	other-public
+TofIkedaCarpenter.broad_gauss_sigma_0	other-public
+TofIkedaCarpenter.broad_gauss_sigma_1	other-public
+TofIkedaCarpenter.broad_gauss_sigma_2	other-public
+TofIkedaCarpenter.broad_gauss_size	other-public
+TofIkedaCarpenter.broad_gauss_strain	other-public
+TofIkedaCarpenter.broad_lorentz_gamma_0	other-public
+TofIkedaCarpenter.broad_lorentz_gamma_1	other-public
+TofIkedaCarpenter.broad_lorentz_gamma_2	other-public
+TofIkedaCarpenter.broad_lorentz_size	other-public
+TofIkedaCarpenter.broad_lorentz_strain	other-public
+TofIkedaCarpenter.cutoff_fwhm	other-public
+TofIkedaCarpenter.decay_beta_0	other-public
+TofIkedaCarpenter.parameters	other-public
+TofIkedaCarpenter.rise_alpha_0	other-public
+TofIkedaCarpenter.rise_alpha_1	other-public
+TofIkedaCarpenter.show_supported	other-public
+TofIkedaCarpenter.storage_kappa	other-public
+TofIkedaCarpenter.type	other-public
 TofJorgensen	other-public
 TofJorgensen.broad_gauss_sigma_0	other-public
 TofJorgensen.broad_gauss_sigma_1	other-public
@@ -891,6 +912,10 @@ ScExperimentBase.xray_form_factor	other-public
 
 # Derived moment views and project-owned experiment sets.
 AtomSiteMoment.spherical	other-public
+AtomSiteMoment.spherical_azimuthal	other-public
+AtomSiteMoment.spherical_form	other-public
+AtomSiteMoment.spherical_modulus	other-public
+AtomSiteMoment.spherical_polar	other-public
 DerivedQuantity	other-public
 DerivedQuantity.uncertainty	other-public
 DerivedQuantity.value	other-public
@@ -906,3 +931,10 @@ PdExperimentBase.excluded_reflections	other-public
 PdExperimentBase.reflns_absences	other-public
 PdExperimentBase.reflns_merge	other-public
 Project.reflection_admission	other-public
+
+# Project-owned special reflection lists and phase extinction.
+BraggPdExperiment.special_reflections	other-public
+ExperimentBase.special_reflections	other-public
+LinkedStructure.extinction	other-public
+PdExperimentBase.special_reflections	other-public
+ScExperimentBase.special_reflections	other-public

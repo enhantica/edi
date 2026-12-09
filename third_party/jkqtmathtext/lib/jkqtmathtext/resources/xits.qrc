@@ -1,10 +1,10 @@
 <RCC>
     <qresource prefix="/JKQTMathText/fonts">
-        <file alias="xits-bold.otf">xits/XITS-Bold.otf</file>
-        <file alias="xits-bolditalic.otf">xits/XITS-BoldItalic.otf</file>
-        <file alias="xits-italic.otf">xits/XITS-Italic.otf</file>
-        <file alias="xits-math.otf">xits/XITSMath-Regular.otf</file>
-        <file alias="xits-mathbold.otf">xits/XITSMath-Bold.otf</file>
-        <file alias="xits-regular.otf">xits/XITS-Regular.otf</file>
+        <file alias="xits-bold.otf">xits/EdiFormula-Bold.otf</file>
+        <file alias="xits-bolditalic.otf">xits/EdiFormula-BoldItalic.otf</file>
+        <file alias="xits-italic.otf">xits/EdiFormula-Italic.otf</file>
+        <file alias="xits-math.otf">xits/EdiFormulaMath-Regular.otf</file>
+        <file alias="xits-mathbold.otf">xits/EdiFormulaMath-Bold.otf</file>
+        <file alias="xits-regular.otf">xits/EdiFormula-Regular.otf</file>
     </qresource>
 </RCC>

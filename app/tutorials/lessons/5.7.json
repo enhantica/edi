@@ -1,0 +1,88 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Begin on the Project page",
+          "text": "This lesson follows lessons 5.1 and 6.3. Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Search the examples",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-tof_ho2bacuo5-wish**.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-tof_ho2bacuo5-wish"
+        },
+        {
+          "title": "Open the Ho₂BaCuO₅ example",
+          "text": "Click **Ho₂BaCuO₅ [P2₁'/c] / Ho₂O₃ [Ia-3] · WISH @ ISIS** to open it: two structures and four experiments, one for each pair of WISH detector banks.",
+          "page": "project",
+          "target": "examples.open.pd-neut-tof_ho2bacuo5-wish",
+          "check": "example:pd-neut-tof_ho2bacuo5-wish"
+        },
+        {
+          "title": "Open the Structure page",
+          "text": "Open the **Structure** page. It shows Ho2BaCuO5, the first structure.",
+          "page": "project",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Read the symmetry modes",
+          "text": "**Symmetry modes** lists the magnetic modes of the parent group Pnma, grouped by irrep: mY1 and mGM4-. Each mode's **Amplitude** is its size in μB. The moments of the sites follow from these amplitudes.",
+          "page": "structure",
+          "target": "symmetryModes.list",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the displacive modes",
+          "text": "**Displacive modes** lists the displacive modes of Pnma. The atom coordinates follow from their amplitudes, so the fit refines amplitudes instead of coordinates.",
+          "page": "structure",
+          "target": "distortionModes.displacive.list",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page.",
+          "page": "structure",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Run the fit",
+          "text": "Press **Fit** in the status bar. The fit takes about one minute.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the fit results",
+          "expectChi2": 5.73,
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 5.73. Then close the results with **OK** in the dialog.",
+          "page": "analysis",
+          "target": "fit.results.list",
+          "check": "results-closed"
+        },
+        {
+          "title": "Show the Symmetry modes parameters",
+          "text": "Choose **Symmetry modes** as the category filter above the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.category",
+          "check": "pick:parameters.category=Symmetry modes",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the fitted amplitude of mode 2",
+          "text": "The amplitude of mode 2 is about 14.23 μB. FullProf gives 14.21 μB with an s.u. of 0.85 μB in the same convention, so the two agree. Next is lesson 6.1, Two phases in one pattern.",
+          "page": "analysis",
+          "target": "parameters.value@iso_magneticmode.2.value",
+          "tab": "basic"
+        }
+      ]
+    }
+  ]
+}

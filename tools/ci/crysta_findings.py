@@ -21,8 +21,9 @@ KIND is
     quiet       nothing but the exit code
 
 --root makes the paths printed relative to DIR. `run` prints the findings and exits with the
-command's own code; doctest reports older than the command are left out. A command that failed
-shows the end of its output, which the step's filter still checks line by line.
+command's own code, with exceptions for registered pytest failures and a post-summary crash
+after coverage has been saved. Doctest reports older than the command are left out. Failed
+commands show the end of their output, which the step's filter still checks line by line.
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -187,17 +189,20 @@ def pytest(report: Path) -> tuple[list[str], Counter]:
     found, counts = [], Counter()
     for row in records(report):
         when, outcome = row.get('when'), row.get('outcome')
-        if outcome == 'skipped':
-            counts['skipped'] += 1
-        elif when == 'call':
+        if when is None:
+            continue
+        if outcome == 'known-red' and when == 'setup':
+            counts['known-red in setup'] += 1
+        elif outcome == 'skipped' or when == 'call':
             counts[str(outcome)] += 1
         else:
             counts[f'error in {when}'] += 1
-        if outcome == 'failed':
+        if outcome in {'failed', 'known-red'}:
+            label = 'KNOWN RED' if outcome == 'known-red' else 'FAILED'
             error = f', {row["error"]}' if row.get('error') else ''
             error += f', missing {row["missing"]}' if row.get('missing') else ''
             found.append(
-                f'FAILED {row.get("nodeid")} ({row.get("file")}:{row.get("line")}, {when}{error})'
+                f'{label} {row.get("nodeid")} ({row.get("file")}:{row.get("line")}, {when}{error})'
             )
     return found, counts
 
@@ -252,14 +257,64 @@ def show(
         raise SystemExit(f'crysta_findings: unknown kind {kind}')
     for line in found:
         print(f'{kind}: {line}')
+    findings = (
+        sum(line.startswith('FAILED ') for line in found) if kind == 'pytest' else len(found)
+    )
     tally = ', '.join(f'{n} {name}' for name, n in sorted(counts.items()))
-    print(f'{kind}: {len(found)} finding(s){"; " + tally if tally else ""}')
+    print(f'{kind}: {findings} finding(s){"; " + tally if tally else ""}')
     # A warning or a passed workload fails nothing, so the end of the output still shows.
     if kind == 'build':
         return sum(' warning' not in line for line in found)
     if kind == 'perf':
         return sum(' FAIL' in line for line in found)
-    return len(found)
+    return findings
+
+
+def pytest_tail(lines: list[str], report: Path) -> list[str]:
+    """The original pytest summary also labels known cases as failures."""
+    summaries = {'known-red': set(), 'failed': set()}
+    for row in records(report):
+        if row.get('outcome') in summaries:
+            result = 'FAILED' if row.get('when') == 'call' else 'ERROR'
+            summaries[row['outcome']].add((result, row['nodeid']))
+    known = summaries['known-red'] - summaries['failed']
+    kept = []
+    for line in lines:
+        result, _, detail = line.partition(' ')
+        if not any(
+            result == kind and (detail == node or detail.startswith(node + ' - '))
+            for kind, node in known
+        ):
+            kept.append(line)
+    return kept
+
+
+def pytest_exit(status: int, report: Path, findings: int) -> int:
+    """Preserve pytest's verdict after a segfault following a completed coverage save."""
+    rows = records(report)
+    known_only = bool(rows and rows[-1] == {'session': 'complete-known-reds'})
+    if status == -signal.SIGSEGV:
+        receipt = next(
+            (row for row in reversed(rows) if row.get('session') == 'coverage-saved'), {}
+        )
+        saved_status, data_file = receipt.get('status'), receipt.get('data_file')
+        if (
+            type(saved_status) is int
+            and saved_status in {0, 1}
+            and isinstance(data_file, str)
+            and Path(data_file).is_file()
+        ):
+            status = saved_status
+            known_only = receipt.get('known_only') is True
+            print(f'pytest: SIGSEGV after saving coverage; using completed pytest exit {status}')
+        else:
+            print('pytest: SIGSEGV without a completed summary and saved coverage')
+    if findings:
+        return status or 1
+    if status == 1 and known_only:
+        print('pytest: completed with only registered failures (command exit 1)')
+        return 0
+    return status
 
 
 def run(kind: str, report: Path, command: list[str], root: Path | None) -> int:
@@ -267,15 +322,23 @@ def run(kind: str, report: Path, command: list[str], root: Path | None) -> int:
     kept = Path(os.environ.get('RUNNER_TEMP', report.parent)) / 'findings'
     log = report if kind in OUTPUT_KINDS else kept / f'{kind}.log'
     log.parent.mkdir(parents=True, exist_ok=True)
+    if kind == 'pytest':
+        report.unlink(missing_ok=True)
     started = time.time() - 1
     with log.open('wb') as sink:
         status = subprocess.run(
             command, stdout=sink, stderr=subprocess.STDOUT, check=False
         ).returncode
-    show(kind, report, root, started, named(command), console_log=log if status else None)
+    findings = show(
+        kind, report, root, started, named(command), console_log=log if status else None
+    )
+    if kind == 'pytest':
+        status = pytest_exit(status, report, findings)
     if status:
         print(f'{kind}: the command ended with exit {status}; the end of its output:')
         lines = log.read_text(encoding='utf-8', errors='replace').splitlines()
+        if kind == 'pytest':
+            lines = pytest_tail(lines, report)
         for line in lines[-TAIL:]:
             print(f'  {line}')
     print(f'{kind}: exit {status}')

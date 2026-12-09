@@ -41,8 +41,8 @@ assistant.question.sending	Sending…
 assistant.reportPageUnavailable	Report page unavailable		
 assistant.send	Send		arrow-up
 assistant.sessionAccountSwitch	Switch account		
-assistant.sessionAccountSwitch.cancel	Cancel		
-assistant.sessionAccountSwitch.switch	Switch account		
+assistant.sessionAccountSwitch.cancel	Cancel		ed:close
+assistant.sessionAccountSwitch.switch	Switch account		ed:account
 assistant.sessions	Sessions		history
 assistant.sessionsDialog	Assistant sessions		
 assistant.showActions	Show actions		eye
@@ -249,6 +249,7 @@ data.time_of_flight	TOF
 data.two_theta	2θ		
 dataLoad.background	Automatic background		
 dataLoad.background.note	Estimates the background from the new data and keeps it estimated. You can remove, re-estimate or adjust it in the sidebar's Background group.		
+dataLoad.copy	Copy data into the project		
 dataLoad.excludedRegions	Automatic excluded regions		
 dataLoad.options	Load measured data		
 dataLoad.scale	Automatic scale		
@@ -266,10 +267,16 @@ data_range.two_theta_max	Max
 data_range.two_theta_min	Min		
 data_range.two_theta_step	Step		
 data_source	Data source		file-import
+data_source.blocks	Block table		
+data_source.blocks_digest	Block table digest		
+data_source.bytes	Data size		
 data_source.collection_id	Collection entry		
 data_source.digest	Data digest		
+data_source.file_count	File count		
 data_source.file_name	Data file		
+data_source.member	Data member		
 data_source.path	Data path		
+data_source.url	Data address		
 datasets.copy	Copy data into the project		
 datasets.replaceScan	Replace the scan		
 datasets.scan	Sequential fit: one experiment for all datasets		
@@ -491,9 +498,11 @@ header.component	Component
 header.data_file	Data file		
 header.datablock	Datablock		
 header.dataset	Dataset		
+header.description	Description		
 header.experiment	Experiment		
 header.fit	Fit		
 header.formula	Formula		
+header.free	Free		
 header.group	Group		
 header.h_k_l	h k l		
 header.id	ID		
@@ -505,9 +514,11 @@ header.licence	Licence
 header.magnetic_cell	Magnetic cell		
 header.max	Max		
 header.min	Min		
+header.mode	Mode		
 header.name	Name		
 header.name_description	Name / description		
 header.net_moment	Net moment		
+header.parent	Parent		
 header.residual	Residual		
 header.role	Role		
 header.s_u	s.u.		
@@ -550,10 +561,23 @@ instrument.setup_wavelength	Wavelength		radiation
 instrument.setup_wavelength@doublet	Wavelength 1		radiation
 instrument.setup_wavelength_2	Wavelength 2		radiation
 instrument.setup_wavelength_2_to_1_ratio	Intensity ratio 2/1		radiation
+irrep	Order parameters		long-arrow-alt-right
+irrep.action	Action		
+irrep.dimension	Dimension		
+irrep.direction	Direction		
+irrep.direction_type	Direction type		
+irrep.id	Irrep		
+irrep.modes_number	Modes		
+irrep.presence	Presence		
+irrep.small_dimension	Small dimension		
 iso_deltamoment	Deltamoments		wave-square
 iso_deltamoment.id	ID		
 iso_deltamoment.label	Component		
 iso_deltamoment.value	Deltamoment		
+iso_displacivemode	Displacive modes		wave-square
+iso_displacivemode.id	ID		
+iso_displacivemode.label	Mode		
+iso_displacivemode.value	Amplitude		
 iso_magneticmode	Symmetry modes		wave-square
 iso_magneticmode.id	ID		
 iso_magneticmode.label	Mode		
@@ -568,9 +592,23 @@ iso_magneticmodenorm.value	Norm
 iso_moment	Moment formulas		wave-square
 iso_moment.formula	Formula		
 iso_moment.label	Component		
+iso_occupancymode	Occupancy modes		wave-square
+iso_occupancymode.id	ID		
+iso_occupancymode.label	Mode		
+iso_occupancymode.value	Amplitude		
+iso_rotationalmode	Rotational modes		wave-square
+iso_rotationalmode.id	ID		
+iso_rotationalmode.label	Mode		
+iso_rotationalmode.value	Amplitude		
+iso_strainmode	Strain modes		wave-square
+iso_strainmode.id	ID		
+iso_strainmode.label	Mode		
+iso_strainmode.value	Amplitude		
 joint_fit	Joint-fit weights		link
 joint_fit.weight	Weight		
 kSearch.findK	Find k		search
+k_selection	k selection		long-arrow-alt-right
+k_selection.admits	Admits		
 likes.no	Not really		thumbs-down
 likes.unsure	Not sure		question
 likes.yes	Yes		thumbs-up
@@ -579,6 +617,7 @@ linkedStructure.estimate	Estimate		magic
 linkedStructure.phaseRatiosShared	Share phase ratios		
 linked_structure	Linked structures		link
 linked_structure.enabled	Enabled		
+linked_structure.extinction	Extinction		
 linked_structure.scale	Scale		weight
 linked_structure.structure_id	Structure		
 linked_structure.weight_fraction	Weight fraction		
@@ -693,6 +732,7 @@ peak.mixing_eta_0	Eta0
 peak.mixing_eta_1	Eta1		
 peak.rise_alpha_0	α₀		shapes
 peak.rise_alpha_1	α₁		shapes
+peak.storage_kappa	κ		shapes
 peak.type	Profile		
 peak.type=cwl-gaussian	Gaussian		
 peak.type=cwl-lorentzian	Lorentzian		
@@ -700,6 +740,7 @@ peak.type=cwl-pseudo-voigt	Pseudo-Voigt
 peak.type=cwl-pseudo-voigt-berar-baldinozzi	Pseudo-Voigt + Bérar-Baldinozzi asymmetry		
 peak.type=cwl-tch-pseudo-voigt	Thompson-Cox-Hastings pseudo-Voigt (TCH)		
 peak.type=cwl-tch-pseudo-voigt-fcj	Thompson-Cox-Hastings pseudo-Voigt (TCH) + Finger-Cox-Jephcoat asymmetry (FCJ)		
+peak.type=tof-ikeda-carpenter	Ikeda-Carpenter		
 peak.type=tof-jorgensen	Jorgensen		
 peak.type=tof-jorgensen-von-dreele	Jorgensen-Von Dreele		
 peak.type=tof-pseudo-voigt	Pseudo-Voigt		
@@ -708,6 +749,7 @@ preferences	Preferences
 preferences.ai.sources.add	Add skill source		plus-circle
 preferences.ai.sources.folder	Choose a skill folder or collection		
 preferences.ai.sources.webDialog	Add skills from web		
+preferences.dataCache.clear	Clear data cache		eraser
 preferences.diagnostics	Show diagnostics		info-circle
 preferences.includeTestBuilds	Include test builds		
 preferences.online.sources.add	Add online source		plus-circle
@@ -743,6 +785,7 @@ project.openZipChooser	Open an edi project archive
 project.saveAs	Save project as		file-export
 project.saveAs.copy	Save a copy		
 project.saveAs.folder	As project folder…		folder-open
+project.saveAs.h5	As NeXus file…		archive
 project.saveAs.zip	As project zip…		archive
 propagationVectors.append	Add vector		plus-circle
 refine_ls	Fitted reflections		cut
@@ -805,6 +848,7 @@ saveAs.copy	Save a copy
 saveAs.dataCopy	Copy into the project		
 saveAs.dataLinked	Keep linked		
 saveAs.folder	Folder		
+saveAs.h5	NeXus file (.h5)		
 saveAs.zip	Zip archive		
 scatteringLengths.append	Append a scattering length		plus-circle
 scattering_length	Scattering lengths		ruler
@@ -877,6 +921,14 @@ space_group_symop_magn_centering.xyz	Operation
 space_group_symop_magn_operation	Magnetic operators		sync-alt
 space_group_symop_magn_operation.id	ID		
 space_group_symop_magn_operation.xyz	Operation		
+special_reflection	Special reflections		shapes
+special_reflection.broad_gauss_sigma_0	Δσ₀²		
+special_reflection.broad_lorentz_gamma_0	Δγ₀		
+special_reflection.calib_d_to_tof_offset	Δ TOF		
+special_reflection.index_h	h		
+special_reflection.index_k	k		
+special_reflection.index_l	l		
+special_reflection.structure_id	Structure		
 structure	Calculation		calculator
 structure.appearance.axes	Axes		
 structure.appearance.bonds	Bonds		

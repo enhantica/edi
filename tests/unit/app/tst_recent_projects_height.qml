@@ -12,6 +12,7 @@ TestCase {
     when: windowShown
     property var app
     property var savedPaths
+    readonly property int seededCount: 80
     Component {
         id: application
         Main {}
@@ -19,8 +20,9 @@ TestCase {
     function init() {
         savedPaths = RecentProjects.settings.recent.slice();
         RecentProjects.settings.recent = Array.from({
-            length: 40
+            length: seededCount
         }, (_, i) => "/missing/onboarding/project-" + i);
+        RecentProjects.refresh();
         app = application.createObject(null);
         verify(app !== null, "Recent projects acceptance opens the production window");
         AppState.open(AppState.Page.Project);
@@ -46,28 +48,45 @@ TestCase {
         verify(status.toolTip.length > 0, "The headerless status remains explained by its tooltip");
     }
     function test_recent_table_grows_when_sidebar_grows() {
+        app.width = 1450;
+        app.height = 650;
+        let sidebar, main, point;
+        tryVerify(() => {
+            sidebar = findChild(Ui.page(app), "workflow.project.manualSidebar");
+            main = sidebar && findChild(sidebar, "sideBar.tab.basic");
+            point = Ui.clickPoint(main);
+            return point !== null && main.enabled;
+        }, 5000, "The active Project sidebar exposes Main at the smaller window size");
+        mouseClick(main, point.x, point.y);
+        tryCompare(main, "checked", true, 2000, "Pointer input selects the active Project sidebar Main tab");
         Ui.expandGroup(test, Probe, app, "group.recentProjects");
-        const table = Ui.control(Probe, app, "recentProjects.list");
+        const group = findChild(sidebar, "group.recentProjects");
+        verify(group !== null, "Recent projects belongs to the active Project sidebar");
+        const table = findChild(group, "recentProjects.list");
         verify(table !== null, "The resize check reaches the actual Recent projects table");
-        const heights = [];
-        for (const size of [
-            {
-                width: 1100,
-                height: 760
-            },
-            {
-                width: 1480,
-                height: 1080
-            }
-        ]) {
-            app.width = size.width;
-            app.height = size.height;
-            verify(waitForRendering(app.contentItem) && waitForPolish(table), "Recent projects is measured after each real window resize");
-            heights.push(table.height);
-            verify(table.height > table.tableRowHeight * 2, "The populated Recent projects table uses room for more than two rows");
+        tryCompare(table, "count", seededCount, 2000, "The settings-backed table loads every seeded project");
+        tryVerify(() => table.roomColumn && table.roomColumn.height > 0 && table.roomShown > 2,
+                  3000, "The populated table lays out more than two rows in its live sidebar viewport");
+        const small = {viewport: table.roomColumn.height, rows: table.roomShown, height: table.height};
+        function contained() {
             const bottom = table.mapToItem(app.contentItem, 0, table.height).y;
-            verify(bottom <= app.contentItem.height, "Recent projects remains within the visible application after resizing");
+            return bottom <= app.contentItem.height;
         }
-        verify(heights[1] > heights[0], "Recent projects unfolds into additional sidebar height when the window grows");
+        verify(contained(), "Recent projects remains within the smaller visible application");
+        for (let expansion = 0; expansion < 2; ++expansion) {
+            app.height = 950;
+            tryVerify(() => table.roomColumn.height > small.viewport, 3000,
+                      "The live sidebar viewport grows before measuring its Recent projects table");
+            tryVerify(() => table.roomShown > small.rows && table.height > small.height, 4000,
+                      "Recent projects displays more rows after the actual sidebar grows");
+            verify(waitForRendering(app.contentItem) && contained(),
+                   "The expanded Recent projects remains within the rendered application");
+            if (expansion === 0) {
+                app.height = 650;
+                tryCompare(table.roomColumn, "height", small.viewport, 3000, "The active sidebar returns to its original viewport height");
+                tryCompare(table, "roomShown", small.rows, 4000, "The table gives back the rows from its first expansion");
+                tryCompare(table, "height", small.height, 4000, "The table returns to its original rendered height");
+            }
+        }
     }
 }

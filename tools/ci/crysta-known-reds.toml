@@ -1,0 +1,4 @@
+# Exact Crysta failures with earlier run evidence or identical production across pins.
+# Linux nightly Python only. UTC expiries are exclusive.
+
+test = []

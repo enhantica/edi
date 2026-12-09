@@ -16,6 +16,10 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tests.fixtures.example_catalogue.current_selection import (
+    D20_LINKED_SCAN,
+    SEPD_IKEDA_CARPENTER,
+)
 from tests.fixtures.example_catalogue.tutorial_assets import assets
 from tests.fixtures.example_catalogue.tutorial_identity import assert_case_downloads
 from tests.fixtures.example_catalogue.tutorial_identity_cases import (
@@ -40,15 +44,18 @@ EXPECTED = {
     'pd-neut-cwl_y2o3-spodi': 'tutorial-runner',
     'pd-neut-cwl_yalo3-al2o3-spodi': 'tutorial-runner',
     'pd-neut-tof_si-sepd': 'tutorial-runner',
+    SEPD_IKEDA_CARPENTER: 'tutorial-runner',
     'pd-neut-tof_cecoal-polaris': 'tutorial-runner',
     'pd-neut-tof_ceo2-pearl': 'tutorial-runner',
     'pd-neut-tof_lbco-si-mcstas': 'tutorial-runner',
     'pd-neut-tof_ncaf-wish': 'tutorial-runner',
+    'pd-neut-tof_ho2bacuo5-wish': 'tutorial-runner',
     'pd-neut-tof_ferrite-austenite-beer': 'tutorial-runner',
     'pd-xray-cwl_pbso4-lab': 'tutorial-runner',
     'pd-xray-cwl_lam7o3-p021': 'tutorial-runner',
     'pd-neut-xray-cwl_pbso4-d1a-lab': 'tutorial-runner',
     'pd-neut-cwl_cosio-d20_scan-213f': 'sequential-scan-tutorial',
+    D20_LINKED_SCAN: 'sequential-scan-tutorial',
     'pd-xray-cwl_latp-bm01_scan': 'sequential-scan-tutorial',
     'sc-neut-cwl_tb2ti2o7-heidi': 'tutorial-runner',
     'sc-neut-cwl_pr2nio4-5c2': 'tutorial-runner',

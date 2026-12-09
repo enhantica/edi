@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
+pragma ComponentBehavior: Bound
 import QtQuick
 
 import EasyApplication.Gui.Style as EaStyle
+import EasyApplication.Gui.Globals as EaGlobals
 import EasyApplication.Gui.Animations as EaAnimations
 import EasyApplication.Gui.Elements as EaElements
 
@@ -15,14 +17,33 @@ Item {
     property real fraction: 0
     property bool indeterminate: false
     property string text: ""
+    property string toolTipHelp: ""
     // The count and percentage lead and the file's distinguishing end closes the text: a narrow bar cuts the middle,
     // the whole text in the tooltip (the owner, 2026-11-17).
     HoverHandler {
         id: progressHover
     }
-    EaElements.ToolTip {
-        text: bar.text
-        requested: progressHover.hovered && bar.text !== ""
+    Loader {
+        readonly property bool showsHelp: bar.toolTipHelp !== "" && EaGlobals.Vars.toolTipAllowed(false, !bar.enabled)
+        active: progressHover.hovered && (showsHelp || bar.text !== "")
+        sourceComponent: showsHelp ? progressHelp : progressData
+    }
+    component ProgressToolTip: EaElements.ToolTip {
+        parent: bar
+        requested: true
+    }
+    Component {
+        id: progressHelp
+        ProgressToolTip {
+            text: EaGlobals.Vars.toolTipComposed(bar.toolTipHelp, bar.text, true)
+        }
+    }
+    Component {
+        id: progressData
+        ProgressToolTip {
+            text: bar.text
+            data: true
+        }
     }
     property string fontFamily: EaStyle.Fonts.fontFamily
     property real pixelSize: EaStyle.Sizes.fontPixelSize * 0.85

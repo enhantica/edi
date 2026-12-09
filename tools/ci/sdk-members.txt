@@ -60,6 +60,7 @@ header include/crysta/legacy_metadata.hpp
 header include/crysta/magnetic.hpp
 header include/crysta/magnetic_irreps.hpp
 header include/crysta/magnetic_modes.hpp
+header include/crysta/magnetic_selection.hpp
 header include/crysta/magnetic_subgroups.hpp
 header include/crysta/magnetic_type_iv.hpp
 header include/crysta/magnetic_types.hpp
@@ -77,6 +78,7 @@ header include/crysta/peaks/cwl_pseudo_voigt.hpp
 header include/crysta/peaks/cwl_pseudo_voigt_berar_baldinozzi.hpp
 header include/crysta/peaks/cwl_tch_pseudo_voigt.hpp
 header include/crysta/peaks/cwl_tch_pseudo_voigt_fcj.hpp
+header include/crysta/peaks/tof_ikeda_carpenter.hpp
 header include/crysta/peaks/tof_jorgensen.hpp
 header include/crysta/peaks/tof_jorgensen_von_dreele.hpp
 header include/crysta/peaks/tof_pseudo_voigt.hpp

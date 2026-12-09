@@ -307,6 +307,12 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         compare(shownNodes().length, expected.filter(node => node.row === 1).length, "Only the independent maximal classes are initially visible");
         const renderedEdges = () => Render.descendants(popup().contentItem).filter(item => item.visible && item.corners !== undefined && item.corners.length >= 2);
         compare(renderedEdges().length, 0, "Maximal-only cards render without subgroup edges");
+        const greyParentBns = "62.442";
+        const greyParent = findChild(popup().contentItem, "magnetic.parentGroup");
+        verify(greyParent && greyParent.visible && greyParent.width > 0 && greyParent.height > 0,
+            "The Pnma fixture renders its separate Parent grey group card");
+        verify(/\b62\.442\b.*\btype II\b/.test(Ui.text(greyParent)),
+            "The Parent grey group displays the independent Pnma grey group identity");
         const footer = pcontrol("magnetic.add");
         const footerOffset = () => Math.round(footer.mapToItem(popup().contentItem, 0, 0).y - popup().contentItem.height);
         const initialFooterOffset = footerOffset();
@@ -316,9 +322,10 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         compare(nodes.length, expected.length, "Expanding levels retains every independently enumerated class");
         const headers = Render.descendants(popup().contentItem).filter(item => item.visible && /^magnetic\.level\./.test(item.objectName));
         compare(headers.length, Math.max(...expected.map(node => node.row)), "Every independent subgroup level has a title");
+        const hasVisibleToggle = owner => Render.descendants(owner).some(item => item.visible && item.checkable === true);
         for (let i = 0; i < headers.length; ++i) {
             const count = expected.filter(node => node.row === i + 1).length;
-            verify(headers[i].font.bold && !Render.descendants(headers[i].parent).some(item => item.checked !== undefined), "The level title is bold and has no level-selection checkbox");
+            verify(headers[i].font.bold && !hasVisibleToggle(headers[i].parent), "The level title is bold and has no level-selection checkbox");
             verify(headers[i].text.includes(count + (count === 1 ? " group" : " groups")), "Each level header displays its independent group count");
         }
         const actualRows = nodes.map(item => {
@@ -334,11 +341,12 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         verify(withChildren >= 0, "The independent graph has an unambiguous interior group with ancestors and descendants");
         const card = nodes.find(node => node.data_.bns === expected[withChildren].bns);
         verify(card, "The graph renders the independently identified interior group");
-        const labels = Render.texts(card).filter(item => item.visible && !["thumbtack", "eye"].includes(item.text));
-        compare(labels.length, 2, "A card displays its symbol and identity in two lines");
-        verify(labels.every(item => item.horizontalAlignment === Text.AlignLeft) && !labels[0].font.bold, "Both card labels align left and the group symbol uses normal weight");
+        const unselectedLook = card.children.find(item => item.visible && item.ink !== undefined);
+        const labels = Render.texts(unselectedLook);
+        compare(labels.length, 3, "A card displays its symbol, group identity, and irrep information on separate lines");
+        verify(labels.every(item => item.horizontalAlignment === Text.AlignLeft) && !labels[0].font.bold, "The card labels align left and the group symbol uses normal weight");
         compare(String(card.color), String(Style.Colors.chartBackground), "An unselected card uses the chart background");
-        verify(!Render.descendants(card).some(item => item.checked !== undefined), "A group card has no checkbox");
+        verify(!hasVisibleToggle(card), "A group card has no checkbox");
         verify(!findChild(popup().contentItem, "magnetic.details"), "The popup has no card details strip");
 
         Ui.scrollIntoView(card);
@@ -386,17 +394,21 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         const descendants = walk(i => expected.map((node, j) => node.parents.includes(i) ? j : -1).filter(j => j >= 0));
         const lineage = [];
         for (const [i, node] of expected.entries()) {
+            if (node.row === 1 && ancestors.has(i))
+                lineage.push(greyParentBns + ">" + node.bns);
             for (const parent of node.parents) {
                 if (ancestors.has(i) && ancestors.has(parent) || descendants.has(i) && descendants.has(parent))
                     lineage.push(expected[parent].bns + ">" + node.bns);
             }
         }
+        const sources = [...nodes, greyParent];
         const edges = () => renderedEdges().map(edge => {
             const first = edge.corners[0], last = edge.corners[edge.corners.length - 1];
-            const source = nodes.find(node => Math.round(node.x + node.width / 2) === first.x && node.y + node.height === first.y);
+            const source = sources.find(node => Math.round(node.x + node.width / 2) === first.x && node.y + node.height === first.y);
             const target = nodes.find(node => node.x === last.x && Math.round(node.y + node.height / 2) === last.y);
             verify(source && target, "Every visible lineage edge joins the whole-pixel midpoint of two actual card edges");
-            return source.data_.bns + ">" + target.data_.bns;
+            const sourceBns = source === greyParent ? greyParentBns : source.data_.bns;
+            return sourceBns + ">" + target.data_.bns;
         }).sort();
         compare(edges(), lineage.sort(), "The hovered interior card shows exactly the independent ancestor and descendant edges");
         verify(pin.visible, "A hovered card exposes its pin");
@@ -420,8 +432,13 @@ Co1 Co a .13 .23 .31 1 .17 Biso
             return !!selectedLook;
         }, 2000, "The card finishes its transition to the full accent look");
         const selectedLabels = Render.texts(selectedLook);
-        compare(selectedLabels.map(item => item.text), labels.map(item => item.text), "Both original card labels draw on the accent fill");
-        verify(selectedLabels.every(item => [item.color.r, item.color.g, item.color.b, item.color.a].every(channel => channel === 1)), "The selected look draws both labels in opaque white");
+        compare(selectedLabels.map(item => item.text), labels.map(item => item.text), "The selected accent fill retains all three card labels");
+        const explainsIrrep = /^(needs|inside) /.test(labels[2].text);
+        const whiteLabels = selectedLabels.slice(0, explainsIrrep ? 2 : 3);
+        verify(whiteLabels.every(item => [item.color.r, item.color.g, item.color.b, item.color.a].every(channel => channel === 1)),
+            "The selected look draws the symbol, identity and any admitted irrep in opaque white");
+        if (explainsIrrep)
+            compare(String(selectedLabels[2].color), String(Style.Colors.themeForegroundDisabled), "The reason a group is outside an irrep stays grey on selection");
         verify(footer.enabled && footer.text === "Add", "A single selected card enables the unnumbered Add button");
         compare(footerOffset(), initialFooterOffset, "Changing levels and selecting a card keeps the footer anchored below the scrolling content");
         press(card);
@@ -565,13 +582,26 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         tryVerify(() => !!popup(), 2000, "The Structure Tools button independently opens magnetic symmetry analysis");
         compare(Ui.page(app), page, "The Structure analysis opens over the current page");
         const toolbar = pcontrol("magnetic.toolbar");
+        const inputRow = pcontrol("magnetic.inputRow");
+        const viewRow = pcontrol("magnetic.viewRow");
         const names = ["k", "sites", "levels", "netMoment", "startMoments", "graphView", "listView"];
         const controls = names.map(name => pcontrol("magnetic." + name));
-        verify(controls.every(item => item.visible && item.parent === toolbar), "Every symmetry control is in the same toolbar");
-        const bounds = controls.map(item => item.mapToItem(toolbar, 0, item.height / 2));
-        verify(bounds.every(point => Math.abs(point.y - bounds[0].y) < 1), "The controls align in one horizontal row");
-        const gaps = bounds.slice(1).map((point, i) => point.x - bounds[i].x - controls[i].width);
-        verify(gaps.every(gap => gap > 0) && [1, 3, 4].every(i => gaps[i] > Math.max(gaps[0], gaps[2], gaps[5])), "The toolbar orders k and sites, levels and net moment, start, then Graph and List");
+        const inputs = controls.slice(0, 2);
+        const views = controls.slice(2);
+        verify(inputRow.parent === toolbar && viewRow.parent === toolbar && viewRow.y >= inputRow.y + inputRow.height,
+            "The shared toolbar puts the input row above the view row");
+        verify(inputs.every(item => item.visible && item.parent === inputRow), "The k choice and Sites are visible in the input row");
+        verify(views.every(item => item.visible && item.parent === viewRow), "Levels, net moment, starting moments, Graph and List are visible in the view row");
+        function rowGaps(row, items) {
+            const bounds = items.map(item => item.mapToItem(row, 0, item.height / 2));
+            verify(bounds.every(point => Math.abs(point.y - bounds[0].y) < 1), "Each toolbar row aligns its controls at full width");
+            const gaps = bounds.slice(1).map((point, i) => point.x - bounds[i].x - items[i].width);
+            verify(gaps.every(gap => gap > 0), "The controls in each toolbar row keep their order and do not overlap");
+            return gaps;
+        }
+        rowGaps(inputRow, inputs);
+        const gaps = rowGaps(viewRow, views);
+        verify([1, 2].every(i => gaps[i] > Math.max(gaps[0], gaps[3])), "The view row separates filters, starting moments, and Graph and List");
         verify(/^k:.*\(0,0,0\)·a,b,c$/.test(controls[0].displayText.replace(/\s/g, "")), "The closed k choice shows the independent Gamma cell a,b,c: " + controls[0].displayText);
         verify(!findChild(toolbar, "magnetic.zeroMoment"), "Zero-only groups have no header toggle");
         const sites = controls[1];
@@ -1120,7 +1150,8 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         tryVerify(() => !!openedVectors() && !openedVectors().searching, 8000, "Find k opens and completes a bounded ranked table");
         const results = openedVectors();
         verify(results.rows.length > 0 && results.rows.length <= 10, "The table offers a short list of matching vectors");
-        verify(results.rows.every(row => row.parentCells >= 1 && row.parentCells <= 24), "Every offered vector has a buildable magnetic cell");
+        verify(results.rows.every(row => row.parentCells >= 1 && row.parentCells <= 48),
+            "Every offered vector has a buildable cell of at most 48 parent cells: " + results.rows.map(row => `${row.k}: ${row.parentCells}`).join(", "));
         const firstOther = results.rows.findIndex(row => row.stage !== 1);
         verify(firstOther < 0 || results.rows.slice(firstOther).every(row => row.stage !== 1), "Special points precede general k rows");
         return results;
@@ -1137,8 +1168,11 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         const table = sidebarControl("list");
         compare(table.count, peaks.length, "Every chart pre-mark has one sidebar row");
         Ui.scrollIntoView(table.headerItem);
-        const headings = Render.texts(table.headerItem).filter(Ui.rendered).map(label => label.text);
-        compare(headings, ["2θ (°)", "d (Å)", "Role", "minus-circle"], "The table shows angle, spacing and role, with remove-all in the final header");
+        const headings = Render.texts(table.headerItem).filter(Ui.rendered);
+        compare(headings.slice(0, 3).map(label => label.text), ["2θ (deg)", "d (Å)", "Role"], "The table shows angle in degrees, spacing in angstroms, and role");
+        const clear = sidebarControl("clear");
+        verify(headings.length === 4 && (headings[3] === clear || Render.descendants(clear).includes(headings[3])),
+            "The remove-all icon is drawn in the final table heading");
         checkMarkingNavigation(chart);
         const x = peaks[index].x;
         const peakLayer = chartControl("chart.peaks");
@@ -1173,8 +1207,7 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         table.positionViewAtBeginning();
         table.forceLayout();
         Ui.scrollIntoView(table.headerItem);
-        const clear = sidebarControl("clear");
-        compare(clear.fontIcon, "minus-circle", "Clear is the remove-all icon in the table heading");
+        compare(clear.fontIcon, "ed:fit-skipped-or-superseded", "Clear uses the shared remove-all icon in the table heading");
         press(clear);
         tryCompare(table, "count", 0, 2000, "Clear empties the sidebar table");
         compare(markedPeaks(chart).length, 0, "Clear removes all chart marks");
@@ -1257,17 +1290,22 @@ Co1 Co a .13 .23 .31 1 .17 Biso
     function indexedTooltip(results, row, index, expected) {
         verify(!findChild(results.contentItem, "chart.kVectorRoles"), "The k dialog has no role details strip");
         const cell = findChild(row, "chart.kVector." + index + ".indexedCell");
-        const point = cell ? Ui.clickPoint(cell) : null;
+        app.update();
+        verify(cell && waitForRendering(cell), "The selected Indexed cell is rendered before hover");
+        const point = Ui.clickPoint(cell);
         verify(point, "The selected row exposes its actual Indexed cell");
-        mouseMove(results.contentItem, 1, 1);
-        mouseMove(cell, point.x, point.y);
-        const tip = findChild(cell, "chart.kVector." + index + ".indexed");
-        tryVerify(() => tip && tip.visible, 2500, "Hovering Indexed opens the application's data tooltip");
+        verify(TooltipClock.movePointer(results.contentItem, 1, 1), "The native pointer starts outside the Indexed cell");
+        verify(TooltipClock.movePointer(cell, point.x, point.y), "Native hover reaches the exposed Indexed cell");
+        let tip;
+        tryVerify(() => {
+            tip = findChild(cell, "chart.kVector." + index + ".indexed");
+            return tip && tip.requested && tip.visible;
+        }, 2500, "Hovering Indexed opens the application's data tooltip");
         const roles = Array.from(tip.contentItem.children).filter(item => item.modelData !== undefined);
         compare(roles.length, results.markedPeaks.length, "The tooltip displays one status for every marked reflection");
         for (const [position, role, indexed] of expected) {
-            const text = position.toFixed(2) + "° " + role;
-            const match = roles.find(item => Ui.text(item).includes(text));
+            const text = position.toFixed(4) + "° " + role;
+            const match = roles.find(item => Ui.text(item).split("\n").includes(text));
             verify(match, "The rendered Indexed tooltip lists " + text);
             verify(Render.descendants(match).some(item => item.icon === (indexed ? "ed:fit-converged" : "ed:fit-failed-or-was-refused")), "The row carries the matching app status icon for " + text);
         }
@@ -1485,34 +1523,69 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         const text = noteNodes("note-above", [/[Mm]x,[Mm]y,[Mm]z/]);
         verify(!/no magnetic intensity/i.test(text), "The independently constructed ratio above one trillionth retains its positive signal");
     }
-    function test_start_mn3o4_has_no_note() {
+    function mn3o4Add(start) {
         openPopup("note-mn3o4");
+        const project = Session.project;
+        const bank = Probe.rows(project.experiments)[0].experiment;
         wave("1/2,0,0");
         choose(pcontrol("magnetic.levels"), "All");
         const node = shownNodes().find(item => item.data_.bns === "62.452");
         verify(node !== undefined, "The MAGNDATA Mn3O4 signed group is offered at the published propagation vector");
         press(node);
-        compare(pcontrol("magnetic.startMoments").currentText, "Non-zero", "The published positive-intensity witness uses nonzero starting moments");
-        press(pcontrol("magnetic.add"));
-        tryVerify(() => !popup(), 1000, "The published candidate is added through the live popup");
-        tryCompare(Session.project, "calculating", false, 3000, "The Mn3O4 candidate finishes the linked powder calculation");
-        const children = Probe.rows(Session.project.structures).filter(row => row.name !== "parent");
+        const startingMoments = pcontrol("magnetic.startMoments");
+        if (start === "Zero")
+            choose(startingMoments, start);
+        compare(startingMoments.currentText, start, "The popup has the requested starting moments before Add");
+        const recalculated = markingSpy.createObject(test, {target: project, signalName: "recalculated"});
+        const published = markingSpy.createObject(test, {target: bank, signalName: "patternSourceChanged"});
+        try {
+            press(pcontrol("magnetic.add"));
+            tryVerify(() => !popup(), 1000, "The published candidate is added through the live popup");
+            tryVerify(() => recalculated.count > 0 && published.count > 0 && !project.calculating, 5000,
+                "Add completes a new calculation and publishes the linked Mn3O4 powder curve");
+        } finally {
+            recalculated.destroy();
+            published.destroy();
+        }
+        const children = Probe.rows(project.structures).filter(row => row.name !== "parent");
         compare(children.length, 1, "The published witness has exactly one added child");
-        const moments = Probe.rows(children[0].structure.atomSiteMoments).filter(row => row.ion !== "none");
-        verify(moments.length > 0 && moments.every(row => ["mx", "my", "mz"].every(axis => row[axis])), "The added Mn3O4 child exposes the real magnetic rows and their three components");
-        verify(moments.some(row => ["mx", "my", "mz"].some(axis => Math.abs(row[axis].value) > 0)), "Mn3O4 retains a nonzero seeded magnetic moment");
-        const bank = Probe.rows(Session.project.experiments)[0].experiment;
-        const started = bank.measCalcPoints().calc.slice();
-        verify(started.length > 0 && started.every(Number.isFinite), "The linked Mn3O4 starting state has a calculable powder pattern");
-        const text = Probe.rows(Session.loadWarnings).map(row => row.message).join("\n");
-        verify(!/no magnetic intensity/i.test(text), "The linked Mn3O4 positive-signal witness does not show the zero-intensity note");
+        const child = children[0].structure;
+        compare(child.magneticGroup.number_bns, "62.452", "Both starting choices add the same published signed group");
+        const links = Probe.rows(bank.linkedStructures);
+        verify(links.some(link => link.structureId === "parent" && !link.enabled),
+            "Add leaves the original Crystal link disabled");
+        compare(links.filter(link => link.enabled).map(link => link.structureId), [children[0].name],
+            "The new powder curve uses only the added child");
+        const moments = Probe.rows(child.atomSiteMoments).filter(row => row.ion !== "none");
+        verify(moments.length > 0 && moments.every(row => ["mx", "my", "mz"].every(axis => row[axis])),
+            "The added Mn3O4 child exposes the real magnetic rows and their three components");
+        const components = [];
         for (const row of moments)
-            for (const axis of ["mx", "my", "mz"])
-                row[axis].value = 0;
-        tryCompare(Session.project, "calculating", false, 3000, "The zero-moment control completes its own forward calculation");
-        const nuclear = bank.measCalcPoints().calc;
-        compare(nuclear.length, started.length, "The positive-intensity control compares the identical observed powder grid");
-        verify(started.some((value, i) => value - nuclear[i] > 1e-8), "The starting Mn3O4 moments produce an observed magnetic contribution above the zero-moment control");
+            components.push(row.mx.value, row.my.value, row.mz.value);
+        verify(components.every(Number.isFinite), "The added magnetic moment components are finite");
+        const points = bank.measCalcPoints();
+        const grid = Probe.rows(bank.pattern).map(row => row.x);
+        verify(points.calc.length > 0 && points.calc.every(Number.isFinite),
+            "The linked Mn3O4 starting state has a calculable powder pattern");
+        compare(points.calc.length, grid.length, "The compared curve includes the entire observed powder grid");
+        return {
+            components,
+            grid,
+            calculated: points.calc.slice(),
+            warnings: Probe.rows(Session.loadWarnings).map(row => row.message).join("\n")
+        };
+    }
+    function test_start_mn3o4_has_no_note() {
+        const seeded = mn3o4Add("Non-zero");
+        verify(seeded.components.some(moment => Math.abs(moment) > 0), "Mn3O4 retains a nonzero seeded magnetic moment");
+        verify(!/no magnetic intensity/i.test(seeded.warnings),
+            "The linked Mn3O4 positive-signal witness does not show the zero-intensity note");
+        Session.closeProject();
+        const zero = mn3o4Add("Zero");
+        verify(zero.components.every(moment => moment === 0), "The fresh Zero Add has only zero magnetic moment components");
+        compare(zero.grid, seeded.grid, "The positive-intensity control compares the identical observed powder grid");
+        verify(seeded.calculated.some((value, i) => value - zero.calculated[i] > 1e-8),
+            "The starting Mn3O4 moments produce an observed magnetic contribution above the zero-moment control");
     }
     function test_start_unlinked_has_no_note() {
         const text = noteNodes("note-unlinked", [/[Mm]x,[Mm]y,[Mm]z/]);

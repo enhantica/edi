@@ -130,11 +130,18 @@ TestCase {
                 "One estimation undo must restore the prior history availability without extra point operations");
         Session.closeProject();
         verify(Session.openProject(destination), "The estimated project must reload");
-        compare(JSON.stringify(points()), JSON.stringify(estimated),
-                "Saving and reloading must preserve every estimated point exactly");
+        // Crysta ADR-0092 spells fixed intensities at six significant digits in an ordinary save.
+        const saved = estimated.map(point => ({
+            id: point.id,
+            position: point.position,
+            intensity: Number(point.intensity.toPrecision(6)),
+            free: point.free
+        }));
+        compare(JSON.stringify(points()), JSON.stringify(saved),
+                "Reload preserves each ID, axis position, fixed flag and saved intensity exactly");
         console.log("BACKGROUND_ESTIMATE_RECEIPT " + JSON.stringify({
             case: data.tag,
-            points: points()
+            points: estimated
         }));
     }
 }

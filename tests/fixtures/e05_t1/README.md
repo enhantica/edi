@@ -180,3 +180,10 @@ No profile metric is re-captured or promoted to an independent accuracy referenc
 The real CLI paths run as two bounded workflows: fit/save/reopen and fit/save/Undo. Each performs the
 complete fit-result and bank checks before its final action. The independent CIF reader inspects bank loops
 without Python-tokenizing unrelated correlation rows; no native save/load behavior is mocked.
+
+The Ho2BaCuO5 WISH case uses the ordinary CLI capture for its wiring pin.
+`append_wish_model_count.py` projects the two phases and four banks from the
+FullProf project independently of the fit. It counts every declared slot,
+including fixed and dependent parameters. The WISH Save witness checks the
+declared magnetic and displacive mode values at their original precision,
+and checks the magnetic moments from the saved basis and rounded cell.

@@ -33,10 +33,12 @@ lists each one with what it waits for.
 | tutorial | what it shows |
 | --- | --- |
 | [Rietveld fit: Si, SEPD](pd-neut-tof_si-sepd.ipynb) | Silicon [Fd-3m] · SEPD @ Argonne |
+| [Rietveld fit: Si, SEPD, Ikeda-Carpenter](pd-neut-tof_si-sepd_ikeda-carpenter.ipynb) | Silicon [Fd-3m] · SEPD @ Argonne |
 | [Rietveld fit: CeCoAl₃, POLARIS](pd-neut-tof_cecoal-polaris.ipynb) | CeCoAl₃ [Pmma] · POLARIS @ ISIS |
 | [Calibration fit: CeO₂, PEARL](pd-neut-tof_ceo2-pearl.ipynb) | CeO₂ [Fm-3m] · PEARL @ ISIS |
 | [Two-phase fit: La₀.₅Ba₀.₅CoO₃ and Si, McStas](pd-neut-tof_lbco-si-mcstas.ipynb) | La₀.₅Ba₀.₅CoO₃ [Pm-3m] / Silicon [Fd-3m] · McStas simulation |
 | [Joint fit: Na₂Ca₃Al₂F₁₄, WISH](pd-neut-tof_ncaf-wish.ipynb) | Na₂Ca₃Al₂F₁₄ [I2₁3] · WISH @ ISIS |
+| [Symmetry-mode fit: Ho₂BaCuO₅, WISH](pd-neut-tof_ho2bacuo5-wish.ipynb) | Ho₂BaCuO₅ [P2₁'/c] / Ho₂O₃ [Ia-3] · WISH @ ISIS |
 | [Joint fit: ferrite and austenite, BEER](pd-neut-tof_ferrite-austenite-beer.ipynb) | Ferrite [Im-3m] / Austenite [Fm-3m] · BEER @ ESS |
 
 ## X-ray
@@ -57,6 +59,7 @@ lists each one with what it waits for.
 | tutorial | what it shows |
 | --- | --- |
 | [Sequential magnetic fit: Co₂SiO₄, D20 scan from 2.3 K](pd-neut-cwl_cosio-d20_scan-213f.ipynb) | Co₂SiO₄ [Pnma.1] · D20 @ ILL |
+| [Sequential magnetic fit: Co₂SiO₄, D20 scan linked from the data collection](pd-neut-cwl_cosio-d20_scan-linked.ipynb) | Co₂SiO₄ [Pnma.1] · D20 @ ILL |
 | [Sequential fit: LATP, BM01](pd-xray-cwl_latp-bm01_scan.ipynb) | LATP [R-3c] / AlPO₄ [C222₁] / AlPO₄ [P6₃mc] · BM01 @ ESRF |
 
 ## Single crystal

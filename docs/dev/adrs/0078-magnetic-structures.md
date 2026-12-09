@@ -51,6 +51,12 @@ without computing any of them itself.
   that depends on it shows an undefined s.u., and a missing correlation withholds the s.u. it would need rather than
   falling back to uncorrelated propagation. A component no fitted parameter moves contributes nothing; a component
   tied by symmetry or set by a constraint takes its s.u. from the parameters it follows, whatever its free flag says.
+  An edit that changes the inputs to an admitted magnetic mode basis checks the completed candidate
+  before writing values or relations. Cell, site and moment inputs include changes propagated from
+  other structures or experiments. A new basis is checked on import, and Undo checks the state it
+  would restore. The moment components have the physical range in [ADR-0010](0010-parameter-metadata-and-vocabulary.md).
+  Fit and changes to the uncertainty rule also check that the affected basis reopens after the writer rounds its inputs.
+  An explicit conversion to Crystal removes the magnetic basis. Save refuses a project that would lose a typed basis.
 - **Form factors.** The moments table chooses each site's ion, shared by its atom type. The Magnetic form factors group
   on Extra has one row per magnetic atom type: the type and its ion, read only; the
   approximation, ⟨j0⟩ alone, the dipole ⟨j0⟩ + C₂⟨j2⟩ or beyond the dipole up to ⟨j6⟩; and the coefficients it uses,
@@ -88,6 +94,8 @@ without computing any of them itself.
   that older declaration must not select different tensor ties. Resolve the magnetic family before completing
   displacement tensors, including when a tensor row is missing. Without a BNS number, a matching declared family
   identifies the magnetic group before a save drops the declaration.
+  For a Crystal structure, the loader infers an omitted Wyckoff letter or bare missing-value marker once from
+  the cell and coordinates before completing the displacement tensors. It uses each supplied letter as written.
   Bundled magnetic CLI inputs retain an explicit matching family declaration for compatibility with readers that
   do not infer the family from BNS metadata, including the independently loaded engine references. The canonical
   writer still omits it; both input forms must load with the same ties and intensities.
@@ -113,12 +121,15 @@ without computing any of them itself.
   whether to add non-zero starting moments. crysta finds the magnetic groups k allows off the GUI thread; the popup
   draws them as rows of maximal groups and their subgroups with the covering edges, each node with its BNS symbol and
   number, `#n` for a second embedding, its type, FM when a net moment is allowed, and the allowed moment components
-  of each split site. Greyed nodes (groups without moments, unidentified classes) cannot be selected. **Add** makes
+  of each split site. The edges run from the bottom midpoint of the source card to the left midpoint of the child.
+  Where rows wrap, the edge descends through the column gutter to keep the cards clear.
+  Greyed nodes (groups without moments, unidentified classes) cannot be selected. **Add** makes
   one structure per selected group, named `<parent>_<BNS>` (a second embedding `_2`), and, as one undoable change,
   links each to every powder experiment linking the parent at scale S/N² (N parent cells), only the first enabled,
-  keeps the parent's link disabled, and carries a March-Dollase texture row with its axis in the child's basis. A
-  texture axis component above 1000, a child that cannot be built, or a link to a single-crystal experiment refuses
-  the whole Add, naming the reason.
+  keeps the parent's link disabled, and carries a March-Dollase texture row with its axis in the child's basis. Before
+  publication, Add resolves the candidate's k rows against the live parent through the engine's exact selection
+  and checks that the candidate has the resulting cell. A texture axis component above 1000, a child that cannot
+  be built, or a link to a single-crystal experiment refuses the whole Add, naming the reason.
 - **The irreps on the cards** (2026-11-30, the owner's direction of the same day). Every card of the magnetic popup
   carries a third line: the irrep of the little group on the arm ±k and the order-parameter direction (`mΓ1⁺ (a)`)
   the group is the isotropy subgroup of, or, greyed, why it is none: the irreps it needs together (`needs mΓ5⁺ ⊕
@@ -142,11 +153,30 @@ without computing any of them itself.
   moments derived, grey and read-only, and the 3D view follows them. Fitting by amplitude is a later task. A structure
   built from the magnetic dialog carries crysta's canonical basis; an imported ISODISTORT file keeps its own when
   crysta's checks accept it.
+- **Partial magnetic mode selections.** Edi loads and saves `_edi_k_selection.admits` and the `_irrep` rows with
+  the magnetic structure. Crysta uses those declarations to classify the family and adapt mixed columns
+  (Crysta ADR-0143). Edi publishes the resulting amplitude parameters by mode ID. Held columns stay in the saved
+  family at zero.
+- **Mode-based structures.** The Structures table's Type reads Mode-based for a structure whose file holds a
+  displacive, occupancy or strain mode family, whose amplitudes crysta fits; every other structure reads Atom-based.
+  The basis stays in the structure's `_iso_` text and each mode's amplitude is a parameter row (`iso_<type>mode`, by
+  mode number), listed, edited and freed in the Parameters table like any other. Every calculation, fit and save
+  takes the values the amplitudes give; the structure's own coordinates, occupancies and cell follow them after an
+  edit in the mode group and after a fit, with the family text rewritten to match, so the two never disagree when
+  the file is read back. Main shows one group per mode type: a row per mode (label, the sites it moves, amplitude,
+  Free) under a row of species that frees or fixes every mode moving one species (the type x species grid; strain's
+  one column is the cell). A structure with a parent record also shows Mode types, which turns each type Mode-based
+  by decomposing the structure (ISODISTORT's method 4) from that record's undistorted positions and averaged cell or
+  from another structure in the parent's cell and group, and back to Atom-based; neither changes the values.
+  The engine adapter keeps the admitted magnetic basis at its original cell. A cell change carries the basis
+  into the new cell using the same rule as the engine.
 - **Find k from data.** Beside the k list, Find k from data offers each powder experiment linking the parent whose
   kept fit still matches its inputs (recorded when a fit is kept, compared again before a row is chosen; Calculate
   records nothing). It lists the peaks the fit leaves unexplained, ticked by default, and ranks propagation vectors
-  for the ticked ones by crysta's search. Only a buildable row can be chosen; it sets k. A row that needs more than
-  24 parent cells, is underdetermined or incommensurate at this resolution says so.
+  for the ticked ones by crysta's search. Only a buildable row can be chosen; it sets k. A row that exceeds the
+  engine's parent-cell limit, is underdetermined or incommensurate at this resolution says so.
+  On the experiment pattern, **Find k** applies the last pending plot tap before taking its search snapshot.
+  A double-click on the plot still resets the view.
 - **Find k at the command line.** `magnetic peaks` and `magnetic find-k` use the named powder
   bank. The forward calculation uses that bank and its linked phases, after applying any declared
   relations that supply their values. If the bank cannot calculate, measured peak marks still work

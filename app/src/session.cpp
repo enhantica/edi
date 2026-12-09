@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "session.hpp"
+#include "online_fetch.hpp"
 #include "load_attempt.hpp"
+#include "irrep_label.hpp"
 #include "label_case.hpp"
 #include "label_registry.hpp"
 #include "project_folder_lock.hpp"
@@ -1517,6 +1519,16 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
     // What the save wrote itself (a linked scan copied into scans/<name>) is not a carried file.
     QStringList written;
     if (!included.isEmpty() && staged.project) written << QString::fromStdString(staged.project->sequential_fit.data_dir);
+    // So is a linked HDF5 series' file, copied in where the series now reads it.
+    if (includedAny && staged.project && operation.snapshot) {
+        const auto& before = operation.snapshot->experiments;
+        const auto& after = staged.project->experiments;
+        for (std::size_t i = 0; i < before.size() && i < after.size(); ++i) {
+            const bool was_linked = !before[i]->collection_id.empty() || !before[i]->data_url.empty();
+            if (was_linked && !after[i]->data_member.empty() && !after[i]->data_path.empty())
+                written << QString::fromStdString(after[i]->data_path);
+        }
+    }
     if (const QString changed = project_->carriedBytesDiffer(operation.inputs, staged.folder, written);
         !changed.isEmpty()) {
         edi::remove_archive_directory(staged.root.toStdString());
@@ -2969,17 +2981,50 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
     warnings_->setMessages(warnings, warningSources);
     if(!current() || project_!=target)return false;
     if (project_ != nullptr) {
-        // Collection-linked data is fetched through the collections the app reads (edi ADR-0069).
-        project_->setCollectionFetcher([examples = QPointer<CollectionExamples>(collection_examples_)](
-                                           const QString& id, const std::function<void(const QByteArray&, const QString&)>& done) {
+        // Collection-linked data is fetched through the collections the app reads (edi ADR-0069); data linked to a web
+        // address from that address (ADR-0130). The project checks the bytes against the link's digest.
+        project_->setCollectionFetcher([this, examples = QPointer<CollectionExamples>(collection_examples_)](
+                                           const QString& id, const QString& member, std::uint64_t limit,
+                                           const std::function<void(const QByteArray&, const QString&)>& done) {
+            if (id.startsWith(QLatin1String("https://")) || id.startsWith(QLatin1String("http://"))) {
+                edi_app::fetch_url(this, link_network_, QUrl(id), limit,
+                                   [done](const QByteArray& bytes, const QString& error, bool) { done(bytes, error); });
+                return;
+            }
             if (examples.isNull()) {
                 done({}, tr("The data collections are not available"));
                 return;
             }
+            examples->whenRead(id, [examples, id, member, limit, done] {
+                if (examples.isNull()) return done({}, tr("The data collections are not available"));
+                if (!examples->knows(id)) return done({}, tr("No data collection holds %1").arg(id));
+                // The experiment's own file by its name, within what its link records.
+                examples->fetchBytes(id, done, {}, CollectionExamples::Wanted{member, limit});
+            });
+        });
+        // Where a collection file is read by range from (ADR-0130): its web address, or none for a folder source.
+        project_->setCollectionAddresser([examples = QPointer<CollectionExamples>(collection_examples_)](
+                                             const QString& id, const QString& member,
+                                             const std::function<void(const QString&, const QString&)>& done) {
+            if (examples.isNull()) return done({}, tr("The data collections are not available"));
+            examples->whenRead(id, [examples, id, member, done] {
+                if (examples.isNull()) return done({}, tr("The data collections are not available"));
+                if (!examples->knows(id)) return done({}, tr("No data collection holds %1").arg(id));
+                examples->addressOf(id, member, done);
+            });
+        });
+        // A linked scan's files come from the same collections (ADR-0130).
+        project_->setScanFilesFetcher([examples = QPointer<CollectionExamples>(collection_examples_)](
+                                          const QString& id,
+                                          const std::function<void(std::shared_ptr<const ScanFiles>, const QString&)>& done) {
+            if (examples.isNull()) return done({}, tr("The data collections are not available"));
+            // A folder linked by its web address is listed from there; a collection entry from the collections.
+            if (id.startsWith(QStringLiteral("https://")) || id.startsWith(QStringLiteral("http://")))
+                return examples->fetchWebFiles(id, done);
             examples->whenRead(id, [examples, id, done] {
                 if (examples.isNull()) return done({}, tr("The data collections are not available"));
                 if (!examples->knows(id)) return done({}, tr("No data collection holds %1").arg(id));
-                examples->fetchBytes(id, done);
+                examples->fetchFiles(id, done);
             });
         });
         connect(project_, &ProjectViewModel::projectEdited, this, [this] {
@@ -3264,9 +3309,13 @@ void Session::writeWebPlace(const WebPlace& place, const QString& folder, const 
         });
 }
 
-QString Session::downloadName() const {
-    const QString name = web_place_.name.isEmpty() ? folderNameFor(project_->name()) : web_place_.name;
-    return name.endsWith(QStringLiteral(".zip"), Qt::CaseInsensitive) ? name : name + QStringLiteral(".zip");
+// A .zip, or a NeXus .h5 (ADR-0130), named as the place the project was opened from or saved to.
+QString Session::downloadName(bool h5) const {
+    QString name = web_place_.name.isEmpty() ? folderNameFor(project_->name()) : web_place_.name;
+    for (const auto* suffix : {".zip", ".h5"}) {
+        if (name.endsWith(QLatin1String(suffix), Qt::CaseInsensitive)) name.chop(static_cast<qsizetype>(qstrlen(suffix)));
+    }
+    return name + (h5 ? QStringLiteral(".h5") : QStringLiteral(".zip"));
 }
 
 void Session::saveWebProjectAs(const QString& kind, bool copy, const QJSValue& tutorialOwnsSave) {
@@ -3317,7 +3366,10 @@ void Session::saveWebProjectAsWith(const SaveOperation& operation, const QString
     // checks its plan.
     SaveOperation waiting = operation;
     waiting.hold.reset();
-    WebStorage::instance()->pickSave(kind, downloadName(), web_place_.key, [this, before, kind, copy, busy, waiting, tutorialOwnsSave](
+    // A NeXus file is one file like the .zip: the same place kind, told apart by its name.
+    const bool h5 = kind == QStringLiteral("h5");
+    const QString placeKind = h5 ? QStringLiteral("zip") : kind;
+    WebStorage::instance()->pickSave(placeKind, downloadName(h5), web_place_.key, [this, before, kind = placeKind, copy, busy, waiting, tutorialOwnsSave](
                                                                                const WebStorageAnswer& answer) mutable {
         SaveOperation resumed = std::move(waiting);
         if (answer.ok && owns(resumed) && !hold(resumed)) {
@@ -3407,28 +3459,28 @@ void Session::noteWebProjectSaved(const QString& name, const QString& fingerprin
         emit webProjectSaved(name, fingerprint, static_cast<double>(generation));
 }
 
-void Session::downloadWebProject(const QJSValue& tutorialOwnsSave, const QString& tutorialDownloadName) {
+void Session::downloadWebProject(const QJSValue& tutorialOwnsSave, const QString& tutorialDownloadName, bool h5) {
     if (project_ == nullptr) {
         return;
     }
     // A copy, as a Save writes it, handed to the browser as a .zip: the project and the browser's storage are left as
     // they are (owner, 2026-10-25).
     const auto operation =
-        beginSave(true, true, [this, tutorialOwnsSave, tutorialDownloadName](const SaveOperation& answered) {
-            downloadWebProjectWith(answered, tutorialOwnsSave, tutorialDownloadName);
-        }, [this, tutorialOwnsSave, tutorialDownloadName] {
-            downloadWebProject(tutorialOwnsSave, tutorialDownloadName);
+        beginSave(true, true, [this, tutorialOwnsSave, tutorialDownloadName, h5](const SaveOperation& answered) {
+            downloadWebProjectWith(answered, tutorialOwnsSave, tutorialDownloadName, h5);
+        }, [this, tutorialOwnsSave, tutorialDownloadName, h5] {
+            downloadWebProject(tutorialOwnsSave, tutorialDownloadName, h5);
             return true;
         });
     if (!operation) {
         if (!last_error_.isEmpty()) emit webSaveFailed(last_error_);
         return;
     }
-    downloadWebProjectWith(*operation, tutorialOwnsSave, tutorialDownloadName);
+    downloadWebProjectWith(*operation, tutorialOwnsSave, tutorialDownloadName, h5);
 }
 
 void Session::downloadWebProjectWith(const SaveOperation& operation, const QJSValue& tutorialOwnsSave,
-                                      const QString& tutorialDownloadName) {
+                                      const QString& tutorialDownloadName, bool h5) {
     if (!owns(operation)) return;
     // The copy a Save writes, staged and checked as a Save's stage is, checked once more as the archive is made.
     Staged staged;
@@ -3439,17 +3491,16 @@ void Session::downloadWebProjectWith(const SaveOperation& operation, const QJSVa
     const std::string folder = staged.root.toStdString();
     const QString fingerprint = tutorialOwnsSave.isCallable() && hasProjectSetAside()
         ? webProjectFingerprint(staged.folder) : QString{};
+    const QString name = tutorialDownloadName.isEmpty() ? downloadName(h5) : folderNameFor(tutorialDownloadName);
     QByteArray archive;
     try {
-        const std::string bytes = edi::project_archive_bytes(staged.folder.toStdString());
-        archive = QByteArray(bytes.data(), static_cast<qsizetype>(bytes.size()));
+        archive = WebFiles::packAs(staged.folder, name);
     } catch (const std::exception& refusal) {
         edi::remove_archive_directory(folder);
         emit webSaveFailed(QString::fromUtf8(refusal.what()));
         return;
     }
     edi::remove_archive_directory(folder);
-    const QString name = tutorialDownloadName.isEmpty() ? downloadName() : folderNameFor(tutorialDownloadName);
     if (!WebFiles::download(archive, name)) {
         emit webSaveFailed(tr("The browser could not download %1").arg(name));
         return;
@@ -3529,6 +3580,8 @@ QString from_bridge(Call&& call, const QString& fallback = QString()) {
 QString Session::label(const QString& uid, const QString& variant) const {
     return label_case(from_bridge([&] { return edi::shown_label(uid.toStdString(), variant.toStdString()); }));
 }
+
+QString Session::irrepLabel(const QString& irrep) const { return irrep_label(irrep); }
 
 QString Session::units(const QString& uid, const QString& variant) const {
     return from_bridge([&] { return edi::units_label(uid.toStdString(), variant.toStdString()); });

@@ -279,6 +279,51 @@
         - '^397 extracted intensities$'
         - '^52 held at zero$'
 
+'3.12':
+  app:
+    checkpoints: [step-05]
+  cli:
+    commands: [step-01, step-02, step-03, step-04, step-05]
+    result:
+      step-02:
+        - '^45384$'
+      step-04:
+        - '^_data_source\.digest 83c7f3d27d2e254367dd7dc3730261b9a5ebb811baaeed01fde050a7ba99be24$'
+
+'3.13':
+  app:
+    manual: Save the example as lbco.h5, open it again and check the fit's reduced χ² in the App.
+  python:
+    result:
+      step-02:
+        - '^HDF$'
+      step-03:
+        - '^15 free parameters, reduced χ² 1\.(?:29|30|31)$'
+  cli:
+    commands: [step-01, step-02, step-03]
+    result:
+      step-02:
+        - '^HDF$'
+      step-03:
+        - '^_fit_result\.n_free_parameters 15$'
+        - '^_fit_result\.reduced_chi_square 1\.(?:29|30|31)'
+
+'3.14':
+  app:
+    manual: Inspect the pulse terms or fit values in the App.
+  python:
+    result:
+      step-05:
+        - '^21$'
+      step-06:
+        - '^reduced chi2 3\.51, Rwp 6\.85 %$'
+  cli:
+    commands: [step-01, step-02, step-03, step-04, step-06]
+    result:
+      step-06:
+        - '^_fit_result\.success true$'
+        - '^_fit_result\.reduced_chi_square 3\.51\d*$'
+
 '4.1':
   app:
     manual: Inspect the reflection counts or fit and extinction values in the App.
@@ -426,6 +471,21 @@
         - '^Co1\s+(?:<Mx = )?1\.19\d'
         - '^Co2\s+(?:0(?:\.0+)?\s+|<Mx = 0 [^>]+> <My = )3\.31\d'
 
+'5.7':
+  app:
+    checkpoints: [step-04]
+  python:
+    result:
+      step-04:
+        - '^248 free parameters, reduced χ² 5\.7[34]$'
+  cli:
+    commands: [step-01, step-02, step-03, step-04, step-05]
+    result:
+      step-04:
+        - '_fit_result\.reduced_chi_square 5\.7[34]'
+      step-05:
+        - '^2 Pnma\S*mY1\S* 14\.2[0-9]+\('
+
 '6.1':
   app:
     checkpoints: [step-07, step-11]
@@ -548,6 +608,17 @@
       step-07:
         - '^2\.344 K, Co1 3\.[12]\d ± '
         - '^51\.848 K, Co1 0\.[78]\d ± '
+
+'6.8':
+  app:
+    manual: Inspect the downloaded scan and the scan results in the App.
+  cli:
+    commands: [step-01, step-02, step-04]
+    result:
+      step-02:
+        - '^_data_source\.file_count 213$'
+      step-04:
+        - '^213 patterns, 213 converged$'
 
 '7.1':
   app:

@@ -20,14 +20,15 @@ def test_pdf_image_identity_reaches_bytes_dimensions_and_alpha(tmp_path):
             [
                 b'<< /Type /Page /MediaBox [0 0 595 842] /Resources 2 0 R /Contents 3 0 R >>',
                 b'<< /XObject << /Im0 4 0 R >> >>',
-                b'<< >>\nstream\n' + content + b'\nendstream',
+                b'<< /Length %d >>\nstream\n' % len(content) + content + b'\nendstream',
                 (
                     b'<< /Subtype /Image /Width %d /Height 1 /Filter /FlateDecode '
-                    b'/SMask 5 0 R >>\nstream\n' % width
+                    b'/SMask 5 0 R /Length %d >>\nstream\n' % (width, len(picture))
                 )
                 + picture
                 + b'\nendstream',
-                b'<< /Filter /FlateDecode >>\nstream\n' + mask + b'\nendstream',
+                b'<< /Filter /FlateDecode /Length 6 0 R >>\nstream\n' + mask + b'\nendstream',
+                str(len(mask)).encode(),
             ],
             start=1,
         ):

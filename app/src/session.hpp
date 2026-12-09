@@ -35,6 +35,8 @@
 #if EDI_APP_ASSISTANT
 #include "assistant_view_model.hpp"
 #else
+class QNetworkAccessManager;
+
 namespace edi_app {
 class AssistantViewModel;
 struct SessionResetInputs;  // never made in a build without the assistant
@@ -349,7 +351,8 @@ class Session : public QObject {
     Q_INVOKABLE void saveWebProjectAs(const QString& kind, bool copy, const QJSValue& tutorialOwnsSave = {});
     // Save as where the browser cannot write the disk: a copy of the project, as saved, handed to the browser as a
     // .zip; the project and the browser's storage are left as they are.
-    Q_INVOKABLE void downloadWebProject(const QJSValue& tutorialOwnsSave = {}, const QString& tutorialDownloadName = {});
+    Q_INVOKABLE void downloadWebProject(const QJSValue& tutorialOwnsSave = {}, const QString& tutorialDownloadName = {},
+                                        bool h5 = false);
     // The unsaved state kept for the open project is no longer wanted (its changes were discarded).
     Q_INVOKABLE void discardKeptChanges();
     /// Whether a saved project directory is present on disk.
@@ -362,6 +365,8 @@ class Session : public QObject {
     // title, and a value in the item's display format. `uid` is `category.name`; `variant` the token its label or
     // format depends on (an ADP's type). An item the dictionary lacks shows its uid, so the page still reads.
     Q_INVOKABLE QString label(const QString& uid, const QString& variant = QString()) const;
+    // An irrep label as the app shows it (irrep_label.hpp).
+    Q_INVOKABLE QString irrepLabel(const QString& irrep) const;
     Q_INVOKABLE QString units(const QString& uid, const QString& variant = QString()) const;
     Q_INVOKABLE QString tooltip(const QString& uid, const QString& variant = QString()) const;
     Q_INVOKABLE QString optionLabel(const QString& uid, const QString& token) const;
@@ -540,6 +545,8 @@ class Session : public QObject {
     OnlineSourcesModel* online_sources_ = nullptr;
     OnlineSearch* online_search_ = nullptr;
     CollectionExamples* collection_examples_ = nullptr;
+    // The network a project's web-address links are downloaded through (ADR-0130), made on first use.
+    QNetworkAccessManager* link_network_ = nullptr;
     bool opening_example_ = false;
     qint64 example_download_received_ = 0;
     qint64 example_download_total_ = -1;
@@ -626,7 +633,7 @@ class Session : public QObject {
                                 const std::shared_ptr<UntitledOperation>& untitled = nullptr);
     void saveWebProjectAsWith(const SaveOperation& operation, const QString& kind, bool copy, const QJSValue& tutorialOwnsSave);
     void downloadWebProjectWith(const SaveOperation& operation, const QJSValue& tutorialOwnsSave,
-                                const QString& tutorialDownloadName);
+                                const QString& tutorialDownloadName, bool h5);
     void noteWebProjectSaved(const QString& name, const QString& fingerprint, quint64 generation, const QJSValue& tutorialOwnsSave);
     // The read-only folder a temporary working copy was made from.
     QString read_only_source_;
@@ -720,7 +727,7 @@ class Session : public QObject {
     std::function<bool(const WebStorageAnswer&)> openRequest(const QString& root);
     quint64 open_request_ = 0;
     // The name a .zip of the project is offered under: the place's own name, or the project's.
-    QString downloadName() const;
+    QString downloadName(bool h5) const;
     // Whether the project's place is the browser's own storage (not a folder or .zip on the disk).
     bool webPlaceInBrowser() const;
     // The open project was uploaded from a file or folder on the disk.

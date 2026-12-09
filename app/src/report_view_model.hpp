@@ -7,6 +7,7 @@
 #include <QImage>
 #include <QList>
 #include <QObject>
+#include <QJsonObject>
 #include <QString>
 #include <QStringList>
 #include <QUrl>
@@ -107,6 +108,10 @@ class ReportViewModel : public QObject {
     QVariantMap model() const {
         ensureBuilt();
         return model_;
+    }
+    QJsonObject traceViewState() const {
+        return {{"view", "V12/report"}, {"shown", active_}, {"dirty", !current()},
+                {"generation", static_cast<qint64>(adopted_generation_)}, {"index_end", adopted_index_end_}};
     }
     int modelRevision() const {
         ensureBuilt();
@@ -266,6 +271,7 @@ class ReportViewModel : public QObject {
     // result is dropped, and the page catches up once when shown. `wanted_` lets a worker skip a superseded build.
     mutable std::uint64_t build_generation_ = 0;
     mutable std::uint64_t adopted_generation_ = 0;
+    qint64 adopted_index_end_ = 0;
     mutable bool building_ = false;
     mutable bool rebuild_owed_ = false;
     std::shared_ptr<std::atomic<std::uint64_t>> wanted_ = std::make_shared<std::atomic<std::uint64_t>>(0);

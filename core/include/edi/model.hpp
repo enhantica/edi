@@ -54,6 +54,7 @@ struct AtomSite;
 struct AtomSiteAniso;
 struct AtomSiteMoment;
 struct MagneticFormFactor;
+struct ModeAmplitude;
 class Project;
 class ItemKey;
 struct Parameter;
@@ -2817,10 +2818,17 @@ struct AtomSiteMoment : std::enable_shared_from_this<AtomSiteMoment> {
     Parameter crystalaxis_y;
     Parameter crystalaxis_z;
     detail::WrittenText symmform;
+    // A moment fitted in spherical form (crysta's spherical_form): the modulus and two angles are its parameters and
+    // the components follow them (follow_spherical_moments). The file writes the components as `.`.
+    detail::Written<bool> spherical_form{false};
+    Parameter spherical_modulus;
+    Parameter spherical_polar;
+    Parameter spherical_azimuthal;
 
     AtomSiteMoment();
 
     std::vector<Parameter*> parameters() { return {&crystalaxis_x, &crystalaxis_y, &crystalaxis_z}; }
+    std::vector<Parameter*> spherical_parameters() { return {&spherical_modulus, &spherical_polar, &spherical_azimuthal}; }
     std::vector<Parameter*> free_parameters();
     detail::RowLink row;
     detail::Epoch epoch;
@@ -2879,6 +2887,44 @@ struct RowTraits<MagneticFormFactor> {
     static const detail::RowLink* primary(const MagneticFormFactor& row) noexcept { return &row.row; }
 };
 
+// One symmetry-mode amplitude of a Mode-based structure (ADR-0078), keyed `<type>.<number>` as crysta keys it
+// (`displacive.1`, `occupancy.2`, `strain.3`): the mode basis stays in the structure's `_iso_` text, and the
+// coordinates, occupancies or cell follow the amplitudes. A fit can free one.
+struct ModeAmplitude : std::enable_shared_from_this<ModeAmplitude> {
+    ItemKey id;  // `<type>.<number>`;: owned by mode_amplitudes
+    Parameter value;
+
+    ModeAmplitude();
+    // The mode type, `magnetic`, `displacive`, `occupancy` or `strain`, and the mode number.
+    std::string type() const { return id.value().substr(0, id.value().find('.')); }
+    std::string number() const {
+        const std::size_t dot = id.value().find('.');
+        return dot == std::string::npos ? std::string() : id.value().substr(dot + 1);
+    }
+
+    std::vector<Parameter*> parameters() { return {&value}; }
+    std::vector<Parameter*> free_parameters();
+    detail::RowLink row;
+    detail::Epoch epoch;
+};
+
+template <>
+struct KeyTraits<ModeAmplitude> {
+    static ItemKey& key(ModeAmplitude& row) { return row.id; }
+    static const ItemKey& key(const ModeAmplitude& row) { return row.id; }
+    static std::string canonical(const std::string& id) { return id; }
+    static const char* category() { return "mode amplitude"; }
+};
+
+template <>
+struct RowTraits<ModeAmplitude> {
+    static void link(ModeAmplitude& row, const std::shared_ptr<detail::Membership>& record) noexcept {
+        row.row.link(record);
+    }
+    static void unlink(ModeAmplitude& row) noexcept { row.row.unlink(); }
+    static const detail::RowLink* primary(const ModeAmplitude& row) noexcept { return &row.row; }
+};
+
 // A structure's magnetic description besides its moments, each category as written: crysta reads,
 // checks and writes it.
 // One atom type's <jn> coefficients as crysta holds them, and their item names in crysta's order: io.cpp reads them
@@ -2905,13 +2951,18 @@ struct MagneticDescription {
     std::vector<std::pair<std::string, std::string>> operations;
     std::vector<std::pair<std::string, std::string>> centerings;
     crysta::ParentSpaceGroup parent;
+    crysta::KSelectionRestriction k_selection;
     std::vector<std::pair<std::string, std::string>> propagation_vectors;
+    std::vector<std::pair<std::string, crysta::IrrepRow>> irrep_rows;
     // An imported magCIF's `_iso_*` declarations, read-only: crysta writes them back unchanged.
     std::vector<crysta::KeptDeclaration> kept_iso;
     // Whether the symmetry-mode family in `kept_iso` failed crysta's checks when the file was read.
     // A family that passed is the structure's mode basis from then on, through every edit and fit;
     // one that failed stays text. Decided once, at reading, and never saved.
     bool mode_family_refused = false;
+    // The admitted magnetic matrix and the cell it describes.
+    std::vector<std::pair<std::string, crysta::IsoMatrixEntry>> mode_family_matrix;
+    std::vector<double> mode_family_cell;
     // The <jn> coefficients a file gives per atom type (`_atom_type_scat`, edi ADR-0078), held as written; crysta
     // takes a type's whole <j0> in place of its ion's table.
     std::vector<std::pair<std::string, MagneticRadialCoefficients>> radial_coefficients;
@@ -2921,7 +2972,8 @@ struct MagneticDescription {
 
     bool empty() const noexcept {
         return group.empty() && transforms.empty() && operations.empty() && centerings.empty() &&
-               parent.empty() && propagation_vectors.empty() && kept_iso.empty() && radial_coefficients.empty();
+               parent.empty() && k_selection.empty() && propagation_vectors.empty() && irrep_rows.empty() &&
+               kept_iso.empty() && radial_coefficients.empty();
     }
     friend bool operator==(const MagneticDescription&, const MagneticDescription&) = default;
 };
@@ -2951,8 +3003,11 @@ struct RowSchema<edi::AtomSiteMoment> {
     static constexpr const char* name = "_atom_site_moment";
     static constexpr auto fields = std::tuple{&edi::AtomSiteMoment::id, &edi::AtomSiteMoment::crystalaxis_x,
                                               &edi::AtomSiteMoment::crystalaxis_y, &edi::AtomSiteMoment::crystalaxis_z,
-                                              &edi::AtomSiteMoment::symmform};
-    static constexpr std::array items{"id", "crystalaxis_x", "crystalaxis_y", "crystalaxis_z", "symmform"};
+                                              &edi::AtomSiteMoment::symmform, &edi::AtomSiteMoment::spherical_form,
+                                              &edi::AtomSiteMoment::spherical_modulus, &edi::AtomSiteMoment::spherical_polar,
+                                              &edi::AtomSiteMoment::spherical_azimuthal};
+    static constexpr std::array items{"id", "crystalaxis_x", "crystalaxis_y", "crystalaxis_z", "symmform",
+                                      "spherical_form", "spherical_modulus", "spherical_polar", "spherical_azimuthal"};
 };
 
 // The columns of the `_magnetic_form_factor` table.
@@ -2967,6 +3022,16 @@ struct RowSchema<edi::MagneticFormFactor> {
                                       "j6_coefficient"};
     // The CIF spelling: magCIF has no form-factor items, so CIF takes local names.
     static constexpr std::array legacy{"_edi_magnetic_form_factor"};
+};
+
+// The symmetry-mode amplitudes (edi ADR-0078): one row type for the magnetic, displacive, occupancy and strain modes,
+// ISODISTORT's four mode loops, whose rows crysta reads and writes with the rest of the family.
+template <>
+struct RowSchema<edi::ModeAmplitude> {
+    static constexpr const char* name = "_iso_displacivemode";
+    static constexpr auto fields = std::tuple{&edi::ModeAmplitude::id, &edi::ModeAmplitude::value};
+    static constexpr std::array items{"ID", "value"};
+    static constexpr std::array legacy{"_iso_magneticmode", "_iso_occupancymode", "_iso_strainmode"};
 };
 }  // namespace crysta
 
@@ -3116,6 +3181,9 @@ struct Structure : std::enable_shared_from_this<Structure> {
     detail::Written<MagneticDescription> magnetic;
     // The magnetic atom types' form factors, one row per type a file or an edit declares.
     ItemVec<MagneticFormFactor> magnetic_form_factors;
+    // The symmetry-mode amplitudes, one row per mode of the magnetic family and of each displacive, occupancy or
+    // strain family in `magnetic.kept_iso`, in mode order; empty for a structure with no family.
+    ItemVec<ModeAmplitude> mode_amplitudes;
     // Element -> coherent bound neutron scattering length b_c (fm). Empty => the adapter uses crysta's
     // default table (load_neutron_scattering); a non-empty map overrides it (isotopes / custom lengths).
     // A loop category held in one cell; written whole or with `modify`.
@@ -3162,6 +3230,7 @@ struct Structure : std::enable_shared_from_this<Structure> {
         atom_site_aniso.holder_ = this;
         atom_site_moment.holder_ = this;
         magnetic_form_factors.holder_ = this;
+        mode_amplitudes.holder_ = this;
     }
 };
 
@@ -3175,6 +3244,7 @@ inline Structure::Structure(const Structure& other)
       atom_site_moment(other.atom_site_moment),
       magnetic(other.magnetic),
       magnetic_form_factors(other.magnetic_form_factors),
+      mode_amplitudes(other.mode_amplitudes),
       scattering_lengths_fm(other.scattering_lengths_fm),
       view(other.view),
       calc_method(other.calc_method),
@@ -3444,6 +3514,47 @@ struct RowTraits<ExtractedIntensity> {
     static const detail::RowLink* primary(const ExtractedIntensity& row) noexcept { return &row.row; }
 };
 
+/// One row of a time-of-flight powder experiment's `_special_reflection` loop, FullProf's special
+/// reflection: for one Laue orbit of one structure it adds to the Gaussian variance, the Lorentzian width
+/// and the position. Named by its structure and the orbit's indices; its id is its place in the loop.
+struct SpecialReflection : std::enable_shared_from_this<SpecialReflection> {
+    ItemKey id;
+    detail::WrittenText structure_id;
+    detail::Written<int> index_h{0};
+    detail::Written<int> index_k{0};
+    detail::Written<int> index_l{0};
+    Parameter broad_gauss_sigma_0{0.0};
+    Parameter broad_lorentz_gamma_0{0.0};
+    Parameter calib_d_to_tof_offset{0.0};
+
+    SpecialReflection() {
+        broad_gauss_sigma_0.spec = &spec::special_reflection_broad_gauss_sigma_0;
+        broad_lorentz_gamma_0.spec = &spec::special_reflection_broad_lorentz_gamma_0;
+        calib_d_to_tof_offset.spec = &spec::special_reflection_calib_d_to_tof_offset;
+    }
+
+    std::vector<Parameter*> parameters() { return {&broad_gauss_sigma_0, &broad_lorentz_gamma_0, &calib_d_to_tof_offset}; }
+    detail::RowLink row;
+    detail::Epoch epoch;
+};
+template <>
+struct KeyTraits<SpecialReflection> {
+    static constexpr bool ordinal_defaults = true;
+    static ItemKey& key(SpecialReflection& row) { return row.id; }
+    static const ItemKey& key(const SpecialReflection& row) { return row.id; }
+    static std::string canonical(const std::string& id) {
+        if (id.empty()) throw std::invalid_argument("special-reflection id must not be empty");
+        return id;
+    }
+    static const char* category() { return "special reflection"; }
+};
+template <>
+struct RowTraits<SpecialReflection> {
+    static void link(SpecialReflection& row, const std::shared_ptr<detail::Membership>& record) noexcept { row.row.link(record); }
+    static void unlink(SpecialReflection& row) noexcept { row.row.unlink(); }
+    static const detail::RowLink* primary(const SpecialReflection& row) noexcept { return &row.row; }
+};
+
 // A background point is a row of its experiment's `background`.
 template <>
 struct RowTraits<LineSegment> {
@@ -3495,6 +3606,17 @@ struct RowSchema<edi::ExtractedIntensity> {
                                               &edi::ExtractedIntensity::index_l, &edi::ExtractedIntensity::f_squared};
     static constexpr std::array items{"", "structure_id", "index_h", "index_k", "index_l", "f_squared"};
     static constexpr std::array legacy{"_edi_extracted_intensity"};
+};
+template <>
+struct RowSchema<edi::SpecialReflection> {
+    static constexpr const char* name = "_special_reflection";
+    static constexpr auto fields = std::tuple{&edi::SpecialReflection::id, &edi::SpecialReflection::structure_id,
+                                              &edi::SpecialReflection::index_h, &edi::SpecialReflection::index_k,
+                                              &edi::SpecialReflection::index_l, &edi::SpecialReflection::broad_gauss_sigma_0,
+                                              &edi::SpecialReflection::broad_lorentz_gamma_0,
+                                              &edi::SpecialReflection::calib_d_to_tof_offset};
+    static constexpr std::array items{"", "structure_id", "index_h", "index_k", "index_l", "broad_gauss_sigma_0",
+                                      "broad_lorentz_gamma_0", "calib_d_to_tof_offset"};
 };
 }
 
@@ -3599,6 +3721,7 @@ enum class PeakProfileTypeEnum : std::uint8_t {
     CWL_GAUSSIAN,
     CWL_LORENTZIAN,
     CWL_PSEUDO_VOIGT,
+    TOF_IKEDA_CARPENTER,
 };
 
 // Verbatim tokens (the `.edi` spellings; the CW beam mode has a SPACE and is quoted on write).
@@ -3626,6 +3749,7 @@ inline const char* token(PeakProfileTypeEnum value) {
         case PeakProfileTypeEnum::CWL_TCH_PSEUDO_VOIGT: return "cwl-tch-pseudo-voigt";
         case PeakProfileTypeEnum::CWL_TCH_PSEUDO_VOIGT_FCJ: return "cwl-tch-pseudo-voigt-fcj";
         case PeakProfileTypeEnum::TOF_PSEUDO_VOIGT: return "tof-pseudo-voigt";
+        case PeakProfileTypeEnum::TOF_IKEDA_CARPENTER: return "tof-ikeda-carpenter";
     }
     return "tof-jorgensen";
 }
@@ -3814,10 +3938,13 @@ struct PeakBase {
     OptionalParameter asym_fcj_1, asym_fcj_2;
     OptionalParameter asym_beba_a0, asym_beba_b0, asym_beba_a1, asym_beba_b1;
     OptionalParameter asym_beba_limit;  // FullProf AsyLim, deg; default 180
+    // The Ikeda-Carpenter storage constant kappa, engaged only on `tof-ikeda-carpenter`, which
+    // carries it where the back-to-back types carry decay_beta_1.
+    OptionalParameter storage_kappa;
 
     // FIRST peak field walk, shared by public parameters and narrow Undo.
     static constexpr std::array fixed_parameter_members{&PeakBase::rise_alpha_0,&PeakBase::rise_alpha_1,&PeakBase::decay_beta_0,&PeakBase::decay_beta_1,&PeakBase::broad_gauss_sigma_0,&PeakBase::broad_gauss_sigma_1,&PeakBase::broad_gauss_sigma_2,&PeakBase::broad_gauss_size,&PeakBase::broad_gauss_strain,&PeakBase::broad_lorentz_gamma_0,&PeakBase::broad_lorentz_gamma_1,&PeakBase::broad_lorentz_gamma_2,&PeakBase::broad_lorentz_size,&PeakBase::broad_lorentz_strain};
-    static constexpr std::array optional_parameter_members{&PeakBase::broad_gauss_u,&PeakBase::broad_gauss_v,&PeakBase::broad_gauss_w,&PeakBase::broad_lorentz_x,&PeakBase::broad_lorentz_y,&PeakBase::mixing_eta_0,&PeakBase::mixing_eta_1,&PeakBase::asym_fcj_1,&PeakBase::asym_fcj_2,&PeakBase::asym_beba_a0,&PeakBase::asym_beba_b0,&PeakBase::asym_beba_a1,&PeakBase::asym_beba_b1,&PeakBase::asym_beba_limit};
+    static constexpr std::array optional_parameter_members{&PeakBase::broad_gauss_u,&PeakBase::broad_gauss_v,&PeakBase::broad_gauss_w,&PeakBase::broad_lorentz_x,&PeakBase::broad_lorentz_y,&PeakBase::mixing_eta_0,&PeakBase::mixing_eta_1,&PeakBase::asym_fcj_1,&PeakBase::asym_fcj_2,&PeakBase::asym_beba_a0,&PeakBase::asym_beba_b0,&PeakBase::asym_beba_a1,&PeakBase::asym_beba_b1,&PeakBase::asym_beba_limit,&PeakBase::storage_kappa};
 
     PeakBase();  // attaches the parameter specs (inline below)
 
@@ -3918,6 +4045,9 @@ struct LinkedStructure : std::enable_shared_from_this<LinkedStructure> {
     ItemKey structure_id;  // Owned by the experiment's linked_structures (e.g. "ncaf")
     Parameter scale{1.0};
     detail::Written<bool> enabled{true};
+    // A time-of-flight phase's Sabine extinction; 0 and fixed is none.
+    Parameter extinction{0.0};
+    detail::Written<std::string> fixed_peak_profile;
     // This phase's agreement in its experiment at the project's last fit (`_fit_result_phase`, keyed by the
     // experiment and the structure; crysta's LinkedStructure carries the same): R_Bragg and R_F as fractions.
     // Absent when the project holds no fit result.
@@ -3925,9 +4055,16 @@ struct LinkedStructure : std::enable_shared_from_this<LinkedStructure> {
     std::optional<double> fit_f_r_factor;
     std::optional<double> fit_magnetic_r_factor;  // a phase with magnetic scattering (edi #139)
 
-    LinkedStructure() { scale.spec = &spec::linked_structure_scale; }
+    LinkedStructure() {
+        scale.spec = &spec::linked_structure_scale;
+        extinction.spec = &spec::linked_structure_extinction;
+    }
+    // Whether the phase declares an extinction: a nonzero or free coefficient.
+    bool has_extinction() const { return extinction.value.get() != 0.0 || extinction.free.get(); }
 
-    std::vector<Parameter*> parameters() { return {&scale}; }  // R18
+    std::vector<Parameter*> parameters() {  // R18
+        return {&scale, &extinction};
+    }
     // Whether a collection holds the row this belongs to; that collection sets it.
     detail::RowLink row;
     // This row's identity as a calculation input.
@@ -4204,8 +4341,9 @@ namespace crysta {
 template <>
 struct RowSchema<edi::LinkedStructure> {
     static constexpr const char* name = "_linked_structure";
-    static constexpr auto fields = std::tuple{&edi::LinkedStructure::structure_id, &edi::LinkedStructure::scale, &edi::LinkedStructure::enabled};
-    static constexpr std::array items{"structure_id", "scale", "enabled"};
+    static constexpr auto fields = std::tuple{&edi::LinkedStructure::structure_id, &edi::LinkedStructure::scale, &edi::LinkedStructure::enabled,
+                                              &edi::LinkedStructure::extinction, &edi::LinkedStructure::fixed_peak_profile};
+    static constexpr std::array items{"structure_id", "scale", "enabled", "extinction", "fixed_peak_profile"};
     static constexpr std::array legacy{"_easydiffraction_sc_crystal_block", "_sc_crystal_block", "_pd_phase_block"};
 };
 }  // namespace crysta
@@ -4426,9 +4564,24 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     // (`_data_source.digest`): the app fetches the file when a fit needs it, checks the digest and fills `data`.
     std::string collection_id;
     std::string data_digest;
+    // ADR-0130: a web address the data is fetched from instead of a collection entry (`_data_source.url`), the
+    // data's total size (`bytes`), the digest of the block table that binds piecewise reads (`blocks_digest`), a
+    // dataset path inside an HDF5 file (`member`) and the number of files of a source of several files
+    // (`file_count`, a scan's template only). Empty or unset: not declared.
+    std::string data_url;
+    std::optional<std::uint64_t> data_bytes;
+    std::string data_blocks_digest;
+    // The block table itself (`_data_source.blocks`, ADR-0130 §5), saved with the link so a machine that never
+    // downloaded the file still reads it in blocks. Used only when it hashes to `data_blocks_digest`.
+    std::string data_blocks;
+    std::string data_member;
+    std::optional<std::uint64_t> data_file_count;
     // Whether a data file was loaded into the experiment in this session, so the app lets the user choose its
     // facility and instrument (ADR-0054). Never saved or read: a reopened file states its own description.
     bool description_chosen = false;
+    // A NeXus pattern a load holds in its file's own axis ("Q" or "d") until the load's popup gives the wavelength or
+    // d-to-TOF conversion that turns it into the experiment's x (ADR-0126). Never saved; empty once converted.
+    std::string pending_axis;
     // The automatic background estimate's settings (`_background_estimate`, ADR-0040), each empty until
     // declared: the mode (`manual` or `auto`; empty is manual), the method (`auto`, `arpls`, `snip` or
     // `fabc`; empty is auto), the width, smoothness and point count (empty is derived from the data), the
@@ -4458,6 +4611,8 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     // orbit (`_extracted_intensity`, edi ADR-0114). Fit state, saved only when there are rows; empty for a project
     // whose structures are all Rietveld.
     ItemVec<ExtractedIntensity> extracted_intensities;
+    // FullProf's special reflections of a time-of-flight powder experiment; empty when none.
+    ItemVec<SpecialReflection> special_reflections;
     // A data-free constant-wavelength single crystal's resolution limit (`_data_range.sin_theta_over_lambda_max`,
     // inverse angstroms): it then calculates the reflections its space group allows up to it.
     std::optional<double> sin_theta_over_lambda_max;
@@ -5057,6 +5212,9 @@ struct SphericalMoment {
     DerivedQuantity azimuthal;
 };
 SphericalMoment spherical_moment(const AtomSiteMoment& moment);
+// Each moment held in spherical form takes the components its modulus and angles give in the structure's cell (crysta's
+// map), so what is shown matches what a calculation uses. Returns whether a component changed.
+bool follow_spherical_moments(Structure& structure);
 std::uint64_t engine_structure_factor_evaluations() noexcept;
 // The chi-square tolerance a fit uses when `_minimizer.chi_square_tolerance` is not declared: the
 // LINKED crysta's default, forwarded like default_descent() (the app shows the value the minimizer
@@ -5676,6 +5834,26 @@ class Project : public detail::ProjectAnchor {
     // so scan data are read in place and never copied. Forwarded to crysta's
     // Project::scan_data_root; never persisted.
     std::string scan_data_root;
+    // ADR-0130: the verified cache folder of a linked scan's files, set by prepare_scan; the scan's crysta
+    // configuration reads its data there (scan_runtime_config) while `_sequential_fit.data_dir` keeps the saved
+    // folder. Empty until the scan's data has been prepared. Never persisted.
+    std::string linked_scan_folder;
+    // ADR-0130: the verified file in the data cache that an HDF5 series linked from the collection or a web address
+    // reads, set once its file is fetched and checked against the link's digest. Empty for a local series and until
+    // the file is here. Never persisted.
+    std::string linked_series_file;
+    // The registration a linked_series_file read block by block is served by (nexus::serving_id), which every read
+    // of it for this project keeps to, so another project serving the same cache path never answers it. 0 for a
+    // file read whole. Never persisted.
+    std::uint64_t linked_series_serving = 0;
+    // What keeps that registration serving while this project lives, for an interface that holds nothing else for
+    // it (Python): it goes with the project, so a closed project serves nothing. Never persisted.
+    std::shared_ptr<const void> linked_series_hold;
+    // What keeps the views linked_scan_folder and linked_series_file name (online::VerifiedView): a copy of the
+    // project carries them, so a fit or reader working on one keeps its files whatever upkeep runs meanwhile. Never
+    // persisted.
+    std::shared_ptr<const void> linked_scan_folder_hold;
+    std::shared_ptr<const void> linked_series_file_hold;
     // The .zip a project opened from an archive works for (edi ADR-0052): Python's `save()` writes `path` (the
     // unpacked folder) and then rewrites this archive from it; empty for a project in a folder. Never persisted.
     std::string archive;
@@ -5847,6 +6025,7 @@ inline void link_nested(Structure& structure, const std::shared_ptr<const Projec
     static_cast<KeyedBase&>(structure.atom_site_aniso).host_link_ = link;
     static_cast<KeyedBase&>(structure.atom_site_moment).host_link_ = link;
     static_cast<KeyedBase&>(structure.magnetic_form_factors).host_link_ = link;
+    static_cast<KeyedBase&>(structure.mode_amplitudes).host_link_ = link;
 }
 
 inline void link_nested(ExperimentBase& experiment, const std::shared_ptr<const ProjectLink>& link) noexcept {
@@ -6086,6 +6265,11 @@ inline void rename_structure_links(Project& project, const std::string& from, co
                 rows.push_back(&row->structure_id);
             }
         }
+        for (const auto& row : experiment->special_reflections) {
+            if (KeyTraits<Structure>::canonical(row->structure_id.value()) == named) {
+                rows.push_back(&row->structure_id);
+            }
+        }
     }
     for (ItemKey* key : keys) {  // every one is admitted before any is written
         if (key->owner() != nullptr) {
@@ -6165,8 +6349,8 @@ static_assert(detail::one_entry_per_column(ScatteringSourceCategory::columns, Sc
 struct PeakCategory {
     using Owner = PeakBase;
     static constexpr const char* name = "_peak";
-    static constexpr auto columns = std::tuple{&PeakBase::type, &PeakBase::cutoff_fwhm, &PeakBase::rise_alpha_0, &PeakBase::rise_alpha_1, &PeakBase::decay_beta_0, &PeakBase::decay_beta_1, &PeakBase::broad_gauss_sigma_0, &PeakBase::broad_gauss_sigma_1, &PeakBase::broad_gauss_sigma_2, &PeakBase::broad_gauss_size, &PeakBase::broad_gauss_strain, &PeakBase::broad_lorentz_gamma_0, &PeakBase::broad_lorentz_gamma_1, &PeakBase::broad_lorentz_gamma_2, &PeakBase::broad_lorentz_size, &PeakBase::broad_lorentz_strain, &PeakBase::broad_gauss_u, &PeakBase::broad_gauss_v, &PeakBase::broad_gauss_w, &PeakBase::broad_lorentz_x, &PeakBase::broad_lorentz_y, &PeakBase::mixing_eta_0, &PeakBase::mixing_eta_1, &PeakBase::asym_fcj_1, &PeakBase::asym_fcj_2, &PeakBase::asym_beba_a0, &PeakBase::asym_beba_b0, &PeakBase::asym_beba_a1, &PeakBase::asym_beba_b1, &PeakBase::asym_beba_limit};
-    static constexpr std::array items{"type", "cutoff_fwhm", "rise_alpha_0", "rise_alpha_1", "decay_beta_0", "decay_beta_1", "broad_gauss_sigma_0", "broad_gauss_sigma_1", "broad_gauss_sigma_2", "broad_gauss_size", "broad_gauss_strain", "broad_lorentz_gamma_0", "broad_lorentz_gamma_1", "broad_lorentz_gamma_2", "broad_lorentz_size", "broad_lorentz_strain", "broad_gauss_u", "broad_gauss_v", "broad_gauss_w", "broad_lorentz_x", "broad_lorentz_y", "mixing_eta_0", "mixing_eta_1", "asym_fcj_1", "asym_fcj_2", "asym_beba_a0", "asym_beba_b0", "asym_beba_a1", "asym_beba_b1", "asym_beba_limit"};
+    static constexpr auto columns = std::tuple{&PeakBase::type, &PeakBase::cutoff_fwhm, &PeakBase::rise_alpha_0, &PeakBase::rise_alpha_1, &PeakBase::decay_beta_0, &PeakBase::decay_beta_1, &PeakBase::broad_gauss_sigma_0, &PeakBase::broad_gauss_sigma_1, &PeakBase::broad_gauss_sigma_2, &PeakBase::broad_gauss_size, &PeakBase::broad_gauss_strain, &PeakBase::broad_lorentz_gamma_0, &PeakBase::broad_lorentz_gamma_1, &PeakBase::broad_lorentz_gamma_2, &PeakBase::broad_lorentz_size, &PeakBase::broad_lorentz_strain, &PeakBase::broad_gauss_u, &PeakBase::broad_gauss_v, &PeakBase::broad_gauss_w, &PeakBase::broad_lorentz_x, &PeakBase::broad_lorentz_y, &PeakBase::mixing_eta_0, &PeakBase::mixing_eta_1, &PeakBase::asym_fcj_1, &PeakBase::asym_fcj_2, &PeakBase::asym_beba_a0, &PeakBase::asym_beba_b0, &PeakBase::asym_beba_a1, &PeakBase::asym_beba_b1, &PeakBase::asym_beba_limit, &PeakBase::storage_kappa};
+    static constexpr std::array items{"type", "cutoff_fwhm", "rise_alpha_0", "rise_alpha_1", "decay_beta_0", "decay_beta_1", "broad_gauss_sigma_0", "broad_gauss_sigma_1", "broad_gauss_sigma_2", "broad_gauss_size", "broad_gauss_strain", "broad_lorentz_gamma_0", "broad_lorentz_gamma_1", "broad_lorentz_gamma_2", "broad_lorentz_size", "broad_lorentz_strain", "broad_gauss_u", "broad_gauss_v", "broad_gauss_w", "broad_lorentz_x", "broad_lorentz_y", "mixing_eta_0", "mixing_eta_1", "asym_fcj_1", "asym_fcj_2", "asym_beba_a0", "asym_beba_b0", "asym_beba_a1", "asym_beba_b1", "asym_beba_limit", "storage_kappa"};
     static constexpr std::array legacy{"_easydiffraction_peak"};
 };
 static_assert(detail::one_entry_per_column(PeakCategory::columns, PeakCategory::items));
@@ -6229,9 +6413,13 @@ static_assert(detail::one_entry_per_column(ReflnsCategory::columns, ReflnsCatego
 struct DataSourceCategory {
     using Owner = ExperimentBase;
     static constexpr const char* name = "_data_source";
-    static constexpr auto columns = std::tuple{&ExperimentBase::data_file, &ExperimentBase::data_path,
-                                               &ExperimentBase::collection_id, &ExperimentBase::data_digest};
-    static constexpr std::array items{"file_name", "path", "collection_id", "digest"};
+    static constexpr auto columns = std::tuple{
+        &ExperimentBase::data_file,          &ExperimentBase::data_path,   &ExperimentBase::collection_id,
+        &ExperimentBase::data_digest,        &ExperimentBase::data_url,    &ExperimentBase::data_bytes,
+        &ExperimentBase::data_blocks_digest, &ExperimentBase::data_blocks, &ExperimentBase::data_member,
+        &ExperimentBase::data_file_count};
+    static constexpr std::array items{"file_name", "path",          "collection_id", "digest", "url",
+                                      "bytes",     "blocks_digest", "blocks",        "member", "file_count"};
 };
 static_assert(detail::one_entry_per_column(DataSourceCategory::columns, DataSourceCategory::items));
 
@@ -6427,8 +6615,10 @@ static_assert(detail::one_entry_per_column(MetadataCategory::columns, MetadataCa
 struct ProjectStateCategory {
     using Owner = Project;
     static constexpr const char* name = "project";
-    static constexpr auto columns = std::tuple{&Project::path, &Project::scan_data_root, &Project::archive};
-    static constexpr std::array items{"", "", ""};
+    static constexpr auto columns =
+        std::tuple{&Project::path, &Project::scan_data_root, &Project::linked_scan_folder,
+                   &Project::linked_series_file, &Project::archive};
+    static constexpr std::array items{"", "", "", "", ""};
 };
 static_assert(detail::one_entry_per_column(ProjectStateCategory::columns, ProjectStateCategory::items));
 
@@ -6531,6 +6721,17 @@ struct ParentPropagationVectorCategory {
     static constexpr const char* name = "_parent_propagation_vector";
     static constexpr const char* derived = "held as written in the structure's magnetic description; crysta checks it";
 };
+struct KSelectionCategory {
+    static constexpr const char* name = "_edi_k_selection";
+    static constexpr const char* derived = "held as written in the structure's magnetic description; crysta checks it";
+};
+struct IrrepCategory {
+    static constexpr const char* name = "_irrep";
+    static constexpr const char* derived = "held as written in the structure's magnetic description; crysta checks it";
+    static constexpr std::array cif{"_irrep_id", "_irrep_dimension", "_irrep_small_dimension",
+                                    "_irrep_direction_type", "_irrep_action", "_irrep_modes_number",
+                                    "_irrep_presence", "_irrep_direction"};
+};
 struct AtomTypeScatCategory {
     static constexpr const char* name = "_atom_type_scat";
     static constexpr const char* derived = "held as written in the structure's magnetic description; crysta checks it";
@@ -6538,6 +6739,21 @@ struct AtomTypeScatCategory {
 struct SpaceGroupMagnTransformsCategory {
     static constexpr const char* name = "_space_group_magn_transforms";
     static constexpr const char* derived = "held as written in the structure's magnetic description; crysta checks it";
+};
+struct IsoRotationalModeCategory {
+    static constexpr const char* name = "_iso_rotationalmode";
+    static constexpr const char* derived = "held as CIF declarations in the structure's magnetic description";
+    static constexpr std::array cif{"_iso_rotationalmode_ID", "_iso_rotationalmode_"};
+};
+struct IsoDeltaMomentCategory {
+    static constexpr const char* name = "_iso_deltamoment";
+    static constexpr const char* derived = "held as CIF declarations in the structure's magnetic description";
+    static constexpr std::array cif{"_iso_deltamoment"};
+};
+struct IsoMomentCategory {
+    static constexpr const char* name = "_iso_moment";
+    static constexpr const char* derived = "held as CIF declarations in the structure's magnetic description";
+    static constexpr std::array cif{"_iso_moment"};
 };
 
 // The computed categories: columns crysta published, shared and read-only here, with ordinal ids.
@@ -6613,6 +6829,9 @@ inline AtomSiteMoment::AtomSiteMoment() {
     crystalaxis_x.spec = &spec::atom_site_moment_crystalaxis_x;
     crystalaxis_y.spec = &spec::atom_site_moment_crystalaxis_y;
     crystalaxis_z.spec = &spec::atom_site_moment_crystalaxis_z;
+    spherical_modulus.spec = &spec::atom_site_moment_spherical_modulus;
+    spherical_polar.spec = &spec::atom_site_moment_spherical_polar;
+    spherical_azimuthal.spec = &spec::atom_site_moment_spherical_azimuthal;
 }
 
 inline MagneticFormFactor::MagneticFormFactor() {
@@ -6620,6 +6839,8 @@ inline MagneticFormFactor::MagneticFormFactor() {
     j4_coefficient.spec = &spec::magnetic_form_factor_j4_coefficient;
     j6_coefficient.spec = &spec::magnetic_form_factor_j6_coefficient;
 }
+
+inline ModeAmplitude::ModeAmplitude() { value.spec = &spec::iso_displacivemode_value; }
 
 inline AtomSiteAniso::AtomSiteAniso() {
     adp_11.spec = &spec::atom_site_aniso_adp_11;
@@ -6679,11 +6900,16 @@ inline std::vector<Parameter*> AtomSiteAniso::free_parameters() {
     return detail::free_of(parameters());
 }
 inline std::vector<Parameter*> AtomSiteMoment::free_parameters() {
-    return detail::free_of(parameters());
+    std::vector<Parameter*> out = detail::free_of(parameters());
+    if (spherical_form.get()) {
+        for (Parameter* parameter : detail::free_of(spherical_parameters())) out.push_back(parameter);
+    }
+    return out;
 }
 inline std::vector<Parameter*> MagneticFormFactor::free_parameters() {
     return detail::free_of(parameters());
 }
+inline std::vector<Parameter*> ModeAmplitude::free_parameters() { return detail::free_of(parameters()); }
 inline std::vector<Parameter*> LineSegment::free_parameters() {
     return detail::free_of(parameters());
 }
@@ -6706,11 +6932,17 @@ inline std::vector<Parameter*> Structure::parameters() {
         for (Parameter* parameter : moment->parameters()) {
             out.push_back(parameter);
         }
+        if (moment->spherical_form.get()) {
+            for (Parameter* parameter : moment->spherical_parameters()) out.push_back(parameter);
+        }
     }
     for (const std::shared_ptr<MagneticFormFactor>& row : magnetic_form_factors) {
         for (Parameter* parameter : row->parameters()) {
             out.push_back(parameter);
         }
+    }
+    for (const std::shared_ptr<ModeAmplitude>& row : mode_amplitudes) {
+        out.push_back(&row->value);
     }
     return out;
 }
@@ -6718,7 +6950,13 @@ inline std::vector<Parameter*> Structure::free_parameters() { return detail::fre
 inline std::vector<Parameter*> PeakBase::parameters() {
     std::vector<Parameter*> out;
     out.reserve(fixed_parameter_members.size()+static_cast<std::size_t>(std::count_if(optional_parameter_members.begin(),optional_parameter_members.end(),[this](auto member){return bool(this->*member);})));
-    for(auto member:fixed_parameter_members)out.push_back(&(this->*member));
+    // Ikeda-Carpenter carries kappa where the other time-of-flight profiles carry beta_1, so its beta_1 is no
+    // parameter: listed, it could be freed while the engine reads kappa in that slot.
+    const bool ikeda_carpenter=type&&*type=="tof-ikeda-carpenter";
+    for(auto member:fixed_parameter_members){
+        if(ikeda_carpenter&&member==&PeakBase::decay_beta_1)continue;
+        out.push_back(&(this->*member));
+    }
     for(auto member:optional_parameter_members)detail::push_optional(out,this->*member);
     return out;
 }
@@ -6764,6 +7002,7 @@ inline std::vector<Parameter*> ExperimentBase::parameters() {
     }
     for (const std::shared_ptr<LinkedStructure>& link : linked_structures) {
         out.push_back(&link->scale);
+        if (link->has_extinction()) out.push_back(&link->extinction);
     }
     for (Parameter* parameter : absorption.parameters()) {
         out.push_back(parameter);
@@ -6784,6 +7023,9 @@ inline std::vector<Parameter*> ExperimentBase::parameters() {
     }
     for (const std::shared_ptr<ExtractedIntensity>& row : extracted_intensities) {
         out.push_back(&row->f_squared);
+    }
+    for (const std::shared_ptr<SpecialReflection>& row : special_reflections) {
+        for (Parameter* parameter : row->parameters()) out.push_back(parameter);
     }
     return out;
 }
@@ -6821,6 +7063,20 @@ inline std::string_view effective_peak_type_view(const ExperimentBase& experimen
 }
 inline std::string effective_peak_type(const ExperimentBase& experiment) {
     return std::string(effective_peak_type_view(experiment));
+}
+
+// Whether a time-of-flight experiment's fourth peak slot is Ikeda-Carpenter's storage constant kappa rather than
+// beta_1. The declared profile decides; a kappa missing on Ikeda-Carpenter, or engaged on another profile, refuses,
+// since the slot would otherwise be read, fitted or saved as the other quantity.
+inline bool ikeda_carpenter_slot(const ExperimentBase& experiment) {
+    const bool declared = effective_peak_type_view(experiment) == "tof-ikeda-carpenter";
+    if (declared != experiment.peak.storage_kappa.has_value()) {
+        throw std::invalid_argument("experiment '" + experiment.name + "': " +
+                                    (declared ? "peak type tof-ikeda-carpenter has no storage_kappa"
+                                              : "storage_kappa is set but the peak type is " +
+                                                    effective_peak_type(experiment)));
+    }
+    return declared;
 }
 
 namespace detail {
@@ -6957,6 +7213,7 @@ inline std::vector<const Parameter*> Project::hidden_parameters() {
         for (const std::shared_ptr<LinkedStructure>& link : experiment->linked_structures) {
             if (link->enabled.get()) continue;
             hidden.push_back(&link->scale);
+            if (link->has_extinction()) hidden.push_back(&link->extinction);
             for (const std::shared_ptr<PrefOrient>& row : experiment->preferred_orientation) {
                 if (row->structure_id.value() == link->structure_id.value()) {
                     hidden.push_back(&row->march_r);
@@ -6990,6 +7247,7 @@ inline std::vector<Parameter*> Project::free_parameters() {
                 continue;
             }
             idle.push_back(&link->scale);
+            if (link->has_extinction()) idle.push_back(&link->extinction);
             for (const std::shared_ptr<PrefOrient>& row : experiment->preferred_orientation) {
                 if (datablock_key(row->structure_id, "structure") == key) {
                     idle.push_back(&row->march_r);
@@ -7067,11 +7325,13 @@ inline void point_parameters(AtomSite& site) {
 inline void point_parameters(AtomSiteAniso& tensor) { point_at_row(tensor); }
 inline void point_parameters(AtomSiteMoment& moment) { point_at_row(moment); }
 inline void point_parameters(MagneticFormFactor& row) { point_at_row(row); }
+inline void point_parameters(ModeAmplitude& row) { point_at_row(row); }
 inline void point_parameters(LineSegment& point) { point_at_row(point); }
 inline void point_parameters(PolynomialTerm& term) { point_at_row(term); }
 inline void point_parameters(PrefOrient& row) { point_at_row(row); }
 inline void point_parameters(LinkedStructure& link) { point_at_row(link); }
 inline void point_parameters(ExtractedIntensity& row) { point_at_row(row); }
+inline void point_parameters(SpecialReflection& row) { point_at_row(row); }
 inline void point_parameters(PeakBase& peak) { point_at_row(peak); }
 inline void point_parameters(InstrumentBase& instrument) { point_at_row(instrument); }
 inline void point_parameters(AbsorptionBase& absorption) { point_at_row(absorption); }
@@ -7088,6 +7348,9 @@ inline void point_parameters(Structure& structure) {
         point_parameters(*moment);
     }
     for (const std::shared_ptr<MagneticFormFactor>& row : structure.magnetic_form_factors) {
+        point_parameters(*row);
+    }
+    for (const std::shared_ptr<ModeAmplitude>& row : structure.mode_amplitudes) {
         point_parameters(*row);
     }
 }
@@ -7112,6 +7375,9 @@ inline void point_parameters(ExperimentBase& experiment) {
         point_parameters(*term);
     }
     for (const std::shared_ptr<ExtractedIntensity>& row : experiment.extracted_intensities) {
+        point_parameters(*row);
+    }
+    for (const std::shared_ptr<SpecialReflection>& row : experiment.special_reflections) {
         point_parameters(*row);
     }
 }

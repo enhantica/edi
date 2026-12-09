@@ -35,6 +35,9 @@ The learning path, section by section. Each lesson also runs in the app, from **
 | 3.9. Calibrate with a standard | Intermediate |
 | 3.10. X-ray data | Intermediate |
 | 3.11. Le Bail and Pawley fitting | Advanced |
+| 3.12. Link measured data from a web address | Intermediate |
+| 3.13. Save a project as a NeXus file | Intermediate |
+| 3.14. Ikeda-Carpenter profile | Advanced |
 
 ## 4. Single-crystal diffraction
 
@@ -54,6 +57,7 @@ The learning path, section by section. Each lesson also runs in the app, from **
 | 5.4. Compare candidates | Advanced |
 | 5.5. Type IV | Advanced |
 | 5.6. Fit a magnetic single crystal | Advanced |
+| 5.7. Fit by symmetry modes | Advanced |
 
 ## 6. Several phases and datasets
 
@@ -66,6 +70,7 @@ The learning path, section by section. Each lesson also runs in the app, from **
 | 6.5. Sequential fits | Advanced |
 | 6.6. Series of joint fits | Advanced |
 | 6.7. Magnetic order over a temperature scan | Advanced |
+| 6.8. Fit a scan linked from the data collection | Advanced |
 
 ## 7. AI assistant
 

@@ -11,6 +11,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QPointer>
 #include <QTimer>
 
 #include <algorithm>
@@ -18,7 +19,10 @@
 #include <memory>
 #include <stdexcept>
 
+#include "background.hpp"
 #include "edi/online_fetch.hpp"
+#include "edi/online_link.hpp"
+#include "edi/online_location.hpp"
 #include "online_fetch.hpp"
 #include "online_sources.hpp"
 
@@ -32,8 +36,34 @@ QString field_hint(const QString& key) {
         {QStringLiteral("space_group"), QCoreApplication::translate("OnlineSearch", "Hermann-Mauguin: P m -3 m")},
         {QStringLiteral("radiation"), QCoreApplication::translate("OnlineSearch", "neutron or xray")},
         {QStringLiteral("technique"), QCoreApplication::translate("OnlineSearch", "powder, single crystal, time-of-flight…")},
+        {QStringLiteral("address"), QCoreApplication::translate("OnlineSearch", "https://… of a file or folder")},
     };
     return hints.value(key);
+}
+
+// The source row that reads a web address the user types instead of a collection (ADR-0130).
+QString web_source() { return QStringLiteral("web"); }
+
+// A file's format by its extension, as the collection names formats; empty for one edi does not load.
+std::string format_of(const std::string& name) {
+    static const char* known[] = {"cif", "edi", "xye", "xy", "dat", "txt", "csv", "int", "hkl"};
+    const auto dot = name.rfind('.');
+    if (dot == std::string::npos) return {};
+    std::string extension = name.substr(dot + 1);
+    std::transform(extension.begin(), extension.end(), extension.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    for (const char* format : known)
+        if (extension == format) return extension;
+    return {};
+}
+
+// Whether a page of `kind` loads a file of `format`: structures from CIF, experiments from .edi or CIF, measured data
+// from the plain-data formats.
+bool kind_takes(const std::string& kind, const std::string& format) {
+    if (format.empty()) return false;
+    if (kind == "structure") return format == "cif";
+    if (kind == "experiment") return format == "edi" || format == "cif";
+    return format != "cif" && format != "edi";
 }
 
 Q_LOGGING_CATEGORY(lcSearch, "edi.online.search")
@@ -213,6 +243,7 @@ void OnlineSearch::refreshSources() {
     QList<OnlineChoiceModel::Choice> choices;
     if (sources_)
         for (const OnlineSourcesModel::Source& s : sources_->sourcesFor(kind_)) choices.append({s.id, s.name, {}});
+    choices.append({web_source(), tr("Web address"), {}});
     sources_model_->assign(std::move(choices));
     emit sourcesChanged();
 }
@@ -226,6 +257,11 @@ void OnlineSearch::refreshFields() {
 
 void OnlineSearch::buildFields(const edi::online::Index* index) {
     QStringList keys;
+    if (source_id_ == web_source()) {
+        fields_model_->assign({{QStringLiteral("address"), {}, field_hint(QStringLiteral("address")), {}}});
+        emit fieldsChanged();
+        return;
+    }
     // Structures take the same fields from every source (the owner, 2026-11-04); for COD, Name is its free-text search.
     if (kind_ == QStringLiteral("structure")) keys = {QStringLiteral("id"), QStringLiteral("name"), QStringLiteral("formula"), QStringLiteral("elements"), QStringLiteral("space_group")};
     else keys = {QStringLiteral("id"), QStringLiteral("name"), QStringLiteral("formula"), QStringLiteral("elements"), QStringLiteral("radiation"), QStringLiteral("technique"), QStringLiteral("instrument")};
@@ -283,12 +319,16 @@ void OnlineSearch::setSourceId(const QString& id) {
     emit sourceNameChanged();
 }
 
-QString OnlineSearch::sourceName() const { return sources_ ? sources_->nameOf(source_id_) : QString(); }
+QString OnlineSearch::sourceName() const {
+    if (source_id_ == web_source()) return tr("Web address");
+    return sources_ ? sources_->nameOf(source_id_) : QString();
+}
 
 
 QString OnlineSearch::alternativeName() const { return sources_ ? sources_->nameOf(alternative_id_) : QString(); }
 
 bool OnlineSearch::eligible(const QString& id) const {
+    if (id == web_source()) return true;
     if (!sources_ || id.isEmpty()) return false;
     for (const OnlineSourcesModel::Source& s : sources_->sourcesFor(kind_))
         if (s.id == id) return true;
@@ -302,8 +342,9 @@ bool OnlineSearch::codService(const QString& url) const {
 void OnlineSearch::search() {
     const QHash<QString, QString> values = field_values_;
     if (!sources_) return;
-    const QString base = sources_->urlOf(source_id_);
-    if (base.isEmpty() || !eligible(source_id_)) {
+    const bool web = source_id_ == web_source();
+    const QString base = web ? QString() : sources_->urlOf(source_id_);
+    if ((base.isEmpty() && !web) || !eligible(source_id_)) {
         fail(tr("Choose a source first"), false);
         return;
     }
@@ -322,6 +363,10 @@ void OnlineSearch::search() {
     searched_ = false;
     emit searchedChanged();
     setBusy(true);
+    if (web) {
+        searchAddress(values.value(QStringLiteral("address")), generation);
+        return;
+    }
     edi::online::Query query;
     try {
         query = query_from(values);
@@ -407,6 +452,82 @@ void OnlineSearch::search() {
     });
 }
 
+void OnlineSearch::searchAddress(const QString& address, int generation) {
+    auto resolve = std::make_shared<edi::online::Resolve>(address.toStdString());
+    auto step = std::make_shared<std::function<void()>>();
+    // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the lambda; the analyzer does not follow libc++'s release of it
+    *step = [this, generation, resolve, step] {
+        if (generation != generation_) return;
+        if (resolve->done()) {
+            if (!resolve->ok()) {
+                fail(QString::fromStdString(resolve->error()), resolve->unreachable());
+                return;
+            }
+            try {
+                web_folder_ = resolve->location().folder ? QString::fromStdString(resolve->location().link_url) : QString();
+                finish(webEntries(resolve->location()));
+            } catch (const std::exception& error) {
+                fail(QString::fromUtf8(error.what()), false);
+            }
+            return;
+        }
+        fetch(QUrl(QString::fromStdString(resolve->url())),
+              [this, generation, resolve, step](const QByteArray& bytes, const QString& error, bool unreachable) {
+                  if (generation != generation_) return;
+                  if (error.isEmpty())
+                      resolve->answered(bytes.toStdString());
+                  else
+                      resolve->failed(error.toStdString(), unreachable);
+                  (*step)();
+              });
+    };
+    (*step)();
+}
+
+std::vector<edi::online::Entry> OnlineSearch::webEntries(const edi::online::Location& location) const {
+    const std::string kind = kind_.toStdString();
+    const std::string host = QUrl(QString::fromStdString(location.link_url)).host().toStdString();
+    std::vector<edi::online::Entry> entries;
+    if (location.index) {
+        // A folder serving an edi index is a collection: its entries, each file at its full address.
+        for (const edi::online::Entry* found : edi::online::search(*location.index, kind, {})) {
+            edi::online::Entry entry = *found;
+            for (edi::online::File& file : entry.files) file.path = edi::online::location_url(location.index_base, file.path);
+            entry.structures.clear();
+            entries.push_back(std::move(entry));
+        }
+        return entries;
+    }
+    std::vector<edi::online::File> taken;
+    for (const edi::online::LocatedFile& file : location.files) {
+        const std::string format = format_of(file.name);
+        if (!kind_takes(kind, format)) continue;
+        taken.push_back({file.url, format, file.sha256, file.bytes});
+        edi::online::Entry entry;
+        entry.id = file.name;
+        entry.kind = kind;
+        entry.name = file.name;
+        entry.source = host;
+        entry.files = {taken.back()};
+        entries.push_back(std::move(entry));
+    }
+    if (location.folder && kind == "data" && taken.size() > 1) {
+        // A folder of measured data is also one row of all its files, loaded as a scan or as datasets.
+        edi::online::Entry folder;
+        const std::string path = location.link_url.substr(0, location.link_url.find_last_not_of('/') + 1);
+        folder.id = path.substr(path.rfind('/') + 1);
+        folder.kind = kind;
+        folder.name = tr("%1 · %2 files").arg(QString::fromStdString(folder.id)).arg(taken.size()).toStdString();
+        folder.source = host;
+        folder.files = std::move(taken);
+        entries.insert(entries.begin(), std::move(folder));
+    }
+    if (entries.empty())
+        throw std::invalid_argument(location.folder ? "the folder holds no file this page loads"
+                                                    : "this page does not load that kind of file");
+    return entries;
+}
+
 std::vector<edi::online::Entry> OnlineSearch::codAnswer(const QByteArray& bytes) const {
     edi::online::Index answered;
     answered.schema = "edi-data-index/1";
@@ -470,13 +591,18 @@ void OnlineSearch::useAlternative() {
 namespace {
 // One downloaded file in its own folder under `downloads`, so two entries with one file name never overwrite each
 // other; empty with the reason when it could not be written.
-QString write_download(QTemporaryDir& downloads, const QString& name, const QByteArray& bytes, QString& error) {
+// A new file `name` in a folder of its own under `downloads`.
+QString download_path(QTemporaryDir& downloads, const QString& name) {
     QDir folder(downloads.path());
     QString sub = QString::number(QDateTime::currentMSecsSinceEpoch(), 36);
     int n = 0;
     while (folder.exists(sub)) sub += QString::number(++n);
     folder.mkdir(sub);
-    const QString path = folder.filePath(sub + u'/' + name);
+    return folder.filePath(sub + u'/' + name);
+}
+
+QString write_download(QTemporaryDir& downloads, const QString& name, const QByteArray& bytes, QString& error) {
+    const QString path = download_path(downloads, name);
     QFile out(path);
     if (!out.open(QIODevice::WriteOnly) || out.write(bytes) != bytes.size()) {
         error = QCoreApplication::translate("OnlineSearch", "The download could not be written to %1").arg(path);
@@ -494,10 +620,24 @@ void OnlineSearch::load(int row, QObject* project, QObject* target) {
         fail(tr("Choose a source first"), false);
         return;
     }
+    if (entry->kind == "data" && entry->files.size() > 1) {
+        // A folder's row: its files go to Load N datasets as, as several chosen rows do, each naming the entry, so a
+        // scan of them can link the entry whole (ADR-0130).
+        downloadFiles(entry->files, QStringList(static_cast<qsizetype>(entry->files.size()), QString::fromStdString(entry->id)),
+                      project, target);
+        return;
+    }
     const QPointer<QObject> requestProject(project), requestTarget(target);
     const bool newTarget = target == nullptr;
-    const QStringList bases = sources_->urlsOf(source_id_);
-    const OnlineEntry fields = entry_value(*entry);
+    const QStringList bases = locations();
+    OnlineEntry fields = entry_value(*entry);
+    // A measured-data file keeps its collection entry and digest, or its web address (ADR-0130).
+    if (entry->kind == "data") {
+        const edi::online::File& f = entry->files.front();
+        fields.origin = source_id_ == web_source()
+                            ? CollectionOrigin{{}, QString::fromStdString(f.sha256), QString::fromStdString(f.path), {}}
+                            : CollectionOrigin{QString::fromStdString(entry->id), QString::fromStdString(f.sha256), {}, {}};
+    }
     const QString kind = QString::fromStdString(entry->kind);
     const int generation = generation_;
     // The files to download, the experiment's linked structures first (their entries are in the same index), then
@@ -530,19 +670,14 @@ void OnlineSearch::load(int row, QObject* project, QObject* target) {
                 return;
             }
             const Wanted next = wanted->takeFirst();
-            fetchChecked(bases, next.path, next.bytes, next.digest, next.name, [this, generation, fields, next, files, step, folder](const QByteArray& bytes, const QString& error, bool unreachable) {
+            fetchToFile(bases, next.path, next.bytes, next.digest, next.name, folder,
+                        [this, generation, fields, next, files, step](const QString& written, const QString& problem, bool unreachable) {
                 if (generation != generation_) return;
-                QString problem = error;
-                QString written;
-                if (problem.isEmpty()) {
-                    if (!folder->isValid()) problem = tr("No temporary folder for the download");
-                    else written = write_download(*folder, next.name, bytes, problem);
-                }
                 if (!problem.isEmpty()) {
                     if (!next.structure.isEmpty())
                         fail(tr("%1 needs the structure %2, which could not be loaded: %3").arg(fields.name.isEmpty() ? fields.id : fields.name, next.structure, problem), false);
                     else
-                        fail(problem, unreachable && error == problem);
+                        fail(problem, unreachable);
                     return;
                 }
                 files->append(QUrl::fromLocalFile(written));
@@ -586,23 +721,49 @@ void OnlineSearch::loadMany(const QList<int>& rows, QObject* project, QObject* t
         fail(tr("Choose a source first"), false);
         return;
     }
+    std::vector<edi::online::File> files;
+    QStringList ids;
+    for (const int row : rows) {
+        const edi::online::Entry* entry = results_->at(row);
+        if (entry == nullptr || entry->files.empty()) continue;
+        files.push_back(entry->files.front());
+        ids.append(QString::fromStdString(entry->id));
+    }
+    downloadFiles(files, ids, project, target);
+}
+
+QStringList OnlineSearch::locations() const {
+    // A web address's files are named by their full URLs.
+    if (source_id_ == web_source() || !sources_) return {QString()};
+    return sources_->urlsOf(source_id_);
+}
+
+void OnlineSearch::downloadFiles(const std::vector<edi::online::File>& chosen, const QStringList& ids, QObject* project,
+                                 QObject* target) {
     struct Wanted {
         QString path, name, digest;
         long long bytes = -1;
     };
     auto wanted = std::make_shared<QList<Wanted>>();
     QList<CollectionOrigin> origins;
-    for (const int row : rows) {
-        const edi::online::Entry* entry = results_->at(row);
-        if (entry == nullptr || entry->files.empty()) continue;
-        const edi::online::File& f = entry->files.front();
+    const bool web = source_id_ == web_source();
+    // A web folder's row names its one entry for every file; rows chosen one by one name each file.
+    const bool folderRow = web && chosen.size() > 1 && ids.size() == static_cast<qsizetype>(chosen.size()) &&
+                           ids.count(ids.front()) == ids.size();
+    for (std::size_t i = 0; i < chosen.size(); ++i) {
+        const edi::online::File& f = chosen[i];
         const QString path = QString::fromStdString(f.path);
         wanted->append({path, QString::fromStdString(edi::online::file_name(f)), QString::fromStdString(f.sha256), f.bytes});
-        origins.append(CollectionOrigin{QString::fromStdString(entry->id), QString::fromStdString(f.sha256)});
+        // A collection's file keeps its entry and digest; a web address's its URL (ADR-0130).
+        if (web)
+            origins.append(CollectionOrigin{{}, QString::fromStdString(f.sha256), path, folderRow ? web_folder_ : QString()});
+        else
+            origins.append(CollectionOrigin{i < static_cast<std::size_t>(ids.size()) ? ids.at(static_cast<qsizetype>(i)) : QString(),
+                                            QString::fromStdString(f.sha256), {}, {}});
     }
     if (wanted->isEmpty()) return;
     const QPointer<QObject> requestProject(project), requestTarget(target);
-    const QStringList bases = sources_->urlsOf(source_id_);
+    const QStringList bases = locations();
     const int generation = generation_;
     auto files = std::make_shared<QList<QUrl>>();
     auto step = std::make_shared<std::function<void()>>();
@@ -617,16 +778,11 @@ void OnlineSearch::loadMany(const QList<int>& rows, QObject* project, QObject* t
             return;
         }
         const Wanted next = wanted->takeFirst();
-        fetchChecked(bases, next.path, next.bytes, next.digest, next.name, [this, generation, next, files, step, folder](const QByteArray& bytes, const QString& error, bool unreachable) {
+        fetchToFile(bases, next.path, next.bytes, next.digest, next.name, folder,
+                    [this, generation, files, step](const QString& written, const QString& problem, bool unreachable) {
             if (generation != generation_) return;
-            QString problem = error;
-            QString written;
-            if (problem.isEmpty()) {
-                if (!folder->isValid()) problem = tr("No temporary folder for the download");
-                else written = write_download(*folder, next.name, bytes, problem);
-            }
             if (!problem.isEmpty()) {
-                fail(problem, unreachable && error == problem);
+                fail(problem, unreachable);
                 return;
             }
             files->append(QUrl::fromLocalFile(written));
@@ -742,11 +898,12 @@ void OnlineSearch::loadJournals() {
 
 void OnlineSearch::fail(const QString& message, bool unreachable) {
     // A plain sentence in the popup; what exactly failed stays in `detail`, a tool tip.
-    message_ = unreachable ? tr("%1 cannot be reached").arg(sourceName()) : message;
+    const bool web = source_id_ == web_source();
+    message_ = unreachable ? (web ? tr("The address cannot be reached") : tr("%1 cannot be reached").arg(sourceName())) : message;
     detail_ = unreachable ? message : QString();
     unreachable_ = unreachable;
     alternative_id_.clear();
-    if (unreachable && sources_) {
+    if (unreachable && sources_ && !web) {
         // Another enabled source for this kind, the first that is not the one that failed.
         for (const OnlineSourcesModel::Source& s : sources_->sourcesFor(kind_)) {
             if (s.id != source_id_) {
@@ -793,11 +950,58 @@ void OnlineSearch::withIndex(const QStringList& bases, const std::function<void(
     });
 }
 
-void OnlineSearch::fetch(const QUrl& url, const Bytes& done) { fetch_url(this, network_, url, done); }
-void OnlineSearch::fetchFrom(const QStringList& bases, const QString& path, const Bytes& done) { fetch_from(this, network_, bases, path, done); }
+void OnlineSearch::fetch(const QUrl& url, const Bytes& done, std::uint64_t limit) {
+    fetch_url(this, network_, url, limit, done);
+}
+void OnlineSearch::fetchFrom(const QStringList& bases, const QString& path, const Bytes& done, std::uint64_t limit) {
+    fetch_from(this, network_, bases, path, limit, done);
+}
 
 // A file checked against the size and digest its index records. One that disagrees may come from a collection
 // published after the index was read: the index is read again and the file once more before the download is refused.
+void OnlineSearch::fetchToFile(const QStringList& bases, const QString& path, long long bytes, const QString& digest,
+                               const QString& name, const std::shared_ptr<QTemporaryDir>& folder, const Written& done) {
+    if (!folder->isValid()) {
+        done({}, tr("No temporary folder for the download"), false);
+        return;
+    }
+#if !defined(__EMSCRIPTEN__)
+    // A web address's file on the desktop is written to the download folder as it arrives, never more than its
+    // recorded size (or the bound for an unknown size), and checked there: it never sits in memory whole.
+    if (bases.size() == 1 && bases.front().isEmpty()) {
+        const std::string into = download_path(*folder, name).toStdString();
+        const QPointer<OnlineSearch> self(this);
+        run_in_background([self, path, bytes, digest, name, into, done] {
+            const edi::online::FileReply reply = download_to_file(path.toStdString(), into, edi::online::body_bound(bytes));
+            QString problem;
+            bool unreachable = false;
+            if (!reply.ok) {
+                problem = QString::fromStdString(reply.error);
+                unreachable = reply.outage;
+            } else if (bytes >= 0 && reply.bytes != static_cast<std::uint64_t>(bytes)) {
+                problem = tr("%1 has %2 bytes, not the %3 the index records").arg(name).arg(reply.bytes).arg(bytes);
+            } else if (!digest.isEmpty() &&
+                       QString::fromStdString(edi::online::file_sha256(into)).compare(digest, Qt::CaseInsensitive) != 0) {
+                problem = tr("%1 does not match the digest the index records").arg(name);
+            }
+            if (!problem.isEmpty()) QFile::remove(QString::fromStdString(into));
+            QMetaObject::invokeMethod(QCoreApplication::instance(), [self, problem, unreachable, into, done] {
+                if (!self) return;
+                done(problem.isEmpty() ? QString::fromStdString(into) : QString(), problem, unreachable);
+            }, Qt::QueuedConnection);
+        });
+        return;
+    }
+#endif
+    // A collection's file (or any file in the browser): read within its recorded size, checked, then written.
+    fetchChecked(bases, path, bytes, digest, name, [folder, name, done](const QByteArray& data, const QString& error, bool unreachable) {
+        QString problem = error;
+        QString written;
+        if (problem.isEmpty()) written = write_download(*folder, name, data, problem);
+        done(written, problem, unreachable && error == problem);
+    });
+}
+
 void OnlineSearch::fetchChecked(const QStringList& bases, const QString& path, long long bytes, const QString& digest, const QString& name,
                                 const Bytes& done) {
     // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the lambda; the analyzer does not follow libc++'s release of it
@@ -811,6 +1015,7 @@ void OnlineSearch::fetchChecked(const QStringList& bases, const QString& path, l
             done(data, {}, false);
             return;
         }
+        // Read again below within the size the fresh index records.
         indexes_.remove(bases.join(u'\n'));
         withIndex(bases, [this, bases, path, name, problem, done](const edi::online::Index* index, const QString&, bool) {
             const std::string wanted = path.toStdString();
@@ -832,9 +1037,9 @@ void OnlineSearch::fetchChecked(const QStringList& bases, const QString& path, l
                 const QString again = content_problem(refetched, file.bytes, QString::fromStdString(file.sha256), name);
                 if (again.isEmpty()) done(refetched, {}, false);
                 else done({}, again, false);
-            });
+            }, edi::online::body_bound(file.bytes));
         });
-    });
+    }, edi::online::body_bound(bytes));
 }
 
 }  // namespace edi_app

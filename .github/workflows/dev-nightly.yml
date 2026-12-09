@@ -1,51 +1,66 @@
-# The night's full matrix on dev (ci.yml's release dispatch), so a platform-only red shows within hours,
-# not on release day. An active or qualified full run already covers its exact dev head.
+# GitHub runs scheduled workflows on the default branch. Dispatch Tests on dev itself.
 name: Dev nightly
+run-name: ${{ github.event_name == 'workflow_dispatch' && 'Focused replay' || 'Dev nightly' }}
 
 on:
   schedule:
-    - cron: '15 0 * * *'
+    - cron: '0 5 * * *'
+    - cron: '0 13 * * *'
   workflow_dispatch:
-
-permissions:
-  actions: write
-  contents: read
+    inputs:
+      head:
+        description: Edi ref or commit to test
+        type: string
+        required: true
+      nodes:
+        description: One pytest node or doctest:unit:name / doctest:integration:name per line
+        type: string
+        required: true
+      native:
+        description: Rebuild the native code at the requested head
+        type: boolean
+        required: true
+      dev_run:
+        description: Dev Tests run ID carrying the Linux native build and pinned SDK
+        type: string
+        required: true
+      no_conftest:
+        description: Skip conftest for standalone pytest checks
+        type: boolean
+        default: false
+      cold:
+        description: Measure a native build without the compiler cache or dev build tree
+        type: boolean
+        default: false
 
 jobs:
+  focused-replay:
+    if: github.event_name == 'workflow_dispatch'
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/focused-replay.yml
+    with:
+      head: ${{ inputs.head }}
+      nodes: ${{ inputs.nodes }}
+      native: ${{ inputs.native }}
+      dev_run: ${{ inputs.dev_run }}
+      no_conftest: ${{ inputs.no_conftest }}
+      cold: ${{ inputs.cold }}
+
   dispatch:
+    if: github.repository == 'enhantica/edi' && github.event_name == 'schedule'
+    permissions:
+      actions: write
+    timeout-minutes: 5
     runs-on: ubuntu-24.04
     steps:
       - name: Run the full matrix at the dev head
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          CRON: ${{ github.event.schedule }}
         run: |
-          set -euo pipefail
-          head=$(gh api "repos/$REPO/git/ref/heads/dev" --jq .object.sha)
-          candidates=$(gh run list --repo "$REPO" --workflow ci.yml --branch dev --event workflow_dispatch --commit "$head" \
-            --json databaseId,displayTitle,status,conclusion \
-            --jq '.[] | select(.displayTitle == "Tests release") | [.databaseId, .status, .conclusion] | @tsv')
-          while IFS=$'\t' read -r run status conclusion; do
-            case "$status" in
-              queued|requested|waiting|pending|in_progress)
-                echo "dev $head has an active full dispatch ($run)"
-                exit 0
-                ;;
-              completed)
-                [ "$conclusion" = success ] || continue
-                # Older runs could use the release title with core_only, skipping lint and other checks.
-                qualified=$(gh run view "$run" --repo "$REPO" --json jobs --jq '
-                  ([.jobs[] | select(.conclusion == "success") | .name]) as $passed
-                  | (["lint", "Report", "build · WebAssembly", "test · WebAssembly · 1/1", "static · WebAssembly · 1/1",
-                    "report · WebAssembly"] + [("Linux", "macOS") as $platform |
-                    range(1;4) | "system · \($platform) · \(.)/3"]) as $required
-                  | ($required - $passed | length == 0)')
-                if [ "$qualified" = true ]; then
-                  echo "dev $head already passed the full dispatch ($run)"
-                  exit 0
-                fi
-                ;;
-            esac
-          done <<< "$candidates"
-          gh workflow run ci.yml --repo "$REPO" --ref dev -f release=true
-          echo "dispatched the full matrix at dev $head"
+          weekly=false
+          if [ "$CRON" = '0 5 * * *' ] && [ "$(date -u +%u)" = 7 ]; then weekly=true; fi
+          gh workflow run ci.yml --repo "$REPO" --ref dev -f scheduled=true -f weekly="$weekly"

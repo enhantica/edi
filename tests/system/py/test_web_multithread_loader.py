@@ -94,7 +94,7 @@ elif args[0]=='-c': print('b'*64)
         ], 'Each reference retains actual module/source custody and independent raw qualification'
 
 
-def test_both_browser_owners_capture_before_running_the_full_driver():
+def test_both_browser_owners_capture_before_running_the_full_driver(tmp_path):
     for name in ('wasm-check.sh', 'wasm-parallel-check.sh'):
         source = (ROOT / 'tools/ci' / name).read_text()
         assert 'mktemp -d "$OUT/native-written.XXXXXX"' in source, (
@@ -109,7 +109,94 @@ def test_both_browser_owners_capture_before_running_the_full_driver():
         assert source.index('wasm-written-reference.sh') < source.index(
             'node --experimental-websocket'
         ), 'Native raw qualification completes before any browser fit can claim parity'
-    matrix = (ROOT / 'tests/system/manual/web_parallel.mjs').read_text()
-    assert "arg.startsWith('--written-reference=')" in matrix and ',reference]' in matrix, (
-        'The performance matrix forwards the owned native counterpart into each unchanged full fit'
+    matrix = tmp_path / 'tests/system/manual/web_parallel.mjs'
+    contract = tmp_path / 'tests/fixtures/web_parallel/contract.json'
+    for path in (matrix, contract):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / path.relative_to(tmp_path), path)
+    # Record the subprocess handoff without starting a browser.
+    matrix.with_name('e04_t11_browser.mjs').write_text(
+        """import {mkdirSync, writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+const [, mode, output, , ...options] = process.argv.slice(2);
+const fitCase = options.find(arg => arg.startsWith('--fit-case='))?.split('=')[1];
+const workers = options.find(arg => arg.startsWith('--engine-workers='))?.split('=')[1];
+console.log('FIT_CALL ' + JSON.stringify([mode, ...options.sort()]));
+mkdirSync(output, {recursive: true});
+writeFileSync(join(output, `${mode}-${fitCase}-measurement.json`), JSON.stringify({
+  kit: 'multithread', isolated: true, sharedArrayBuffer: true,
+  nativeNumerics: !(workers === '1' && fitCase === process.env.OMIT_NATIVE_PARITY),
+  engineWorkers: workers, coreCount: 4, wasm: 'fixture', iterations: 5,
+  fitElapsedMs: workers === '1' ? 200 : 100,
+}));
+""",
+        encoding='utf-8',
     )
+    matrix.with_name('web_parallel_routes.mjs').touch()
+
+    reference = f'--written-reference={tmp_path / "native reference"}'
+    timing = '--ci-timing-only'
+    one_worker = '--ci-one-worker-only'
+    direct_routes = [('multithread', '1'), ('multithread', 'auto')]
+    shim = ('shim', 'auto')
+    phases = (
+        ([], ('lbco', 'ncaf'), [*direct_routes, shim], reference),
+        (['--ci-functional-only'], ('lbco', 'ncaf'), [direct_routes[1], shim], reference),
+        ([one_worker], ('lbco', 'ncaf'), direct_routes[:1], reference),
+        ([timing], ('ncaf',), direct_routes, timing),
+    )
+    for index, (phase, fit_cases, routes, handoff) in enumerate(phases):
+        matrix_options = phase if handoff == timing else [*phase, reference]
+        result = subprocess.run(
+            [
+                str(environment_node()),
+                str(matrix),
+                str(tmp_path / 'site'),
+                str(tmp_path / f'matrix-{index}'),
+                'chrome',
+                *matrix_options,
+            ],
+            cwd=tmp_path,
+            text=True,
+            capture_output=True,
+            check=False,
+            timeout=10,
+        )
+        label = phase[0] if phase else 'standalone'
+        assert result.returncode == 0, (
+            f'The {label} matrix must complete every scheduled fit: {result.stderr}'
+        )
+        calls = [
+            json.loads(line.removeprefix('FIT_CALL '))
+            for line in result.stdout.splitlines()
+            if line.startswith('FIT_CALL ')
+        ]
+        assert sorted(calls) == sorted(
+            [mode, *sorted((f'--fit-case={case}', f'--engine-workers={workers}', handoff))]
+            for case in fit_cases
+            for mode, workers in routes
+        ), f'Every {label} fit must receive its exact native reference or timing flag'
+
+    for case in ('lbco', 'ncaf'):
+        result = subprocess.run(
+            [
+                str(environment_node()),
+                str(matrix),
+                str(tmp_path / 'site'),
+                str(tmp_path / f'missing-native-{case}'),
+                'chrome',
+                one_worker,
+                reference,
+            ],
+            cwd=tmp_path,
+            env={**os.environ, 'OMIT_NATIVE_PARITY': case},
+            text=True,
+            capture_output=True,
+            check=False,
+            timeout=10,
+        )
+        assert result.returncode != 0 and 'independent native capture' in result.stderr, (
+            f'The one-worker {case} phase must fail when its child omits native parity: '
+            + result.stdout
+            + result.stderr
+        )

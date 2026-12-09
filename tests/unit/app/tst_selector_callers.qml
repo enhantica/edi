@@ -46,12 +46,8 @@ TestCase {
     }
     function initTestCase() {
         magneticSource = SettingsProof.copyProject(Qt.resolvedUrl("../../fixtures/selector_callers/project"));
-        verify(magneticSource.toString() !== "", "ADR-0070: this actor owns one immutable-input magnetic project copy");
-        for (const record of Inventory.callers) {
-            const component = Qt.createComponent("edi.app", record.component);
-            compare(component.status, Component.Ready, "ADR-0076: each real caller type compiles before rows share its factory: " + record.path);
-            factories[record.component] = component;
-        }
+        for (const record of Inventory.callers)
+            factories[record.component] = Qt.createComponent("edi.app", record.component);
         app = application.createObject(null, {
             visible: true,
             width: 1280,
@@ -67,6 +63,10 @@ TestCase {
     }
     function init() {
         gateTurnSelector = Turn.begin(test, Probe);
+        verify(magneticSource.toString() !== "", "ADR-0070: this actor owns one immutable-input magnetic project copy");
+        for (const record of Inventory.callers)
+            compare(factories[record.component].status, Component.Ready,
+                    "ADR-0076: each real caller type compiles before rows share its factory: " + record.path);
         verify(TooltipClock.isolateSettings() !== "", "Each caller witness has isolated real settings");
         app.update();
         verify(app !== null && waitForRendering(app.contentItem), "ADR-0076: the original caller runs in a rendered real Qt window");
@@ -90,6 +90,10 @@ TestCase {
             const source = magneticSource;
             verify(Session.openProject(source), "ADR-0070: the committed cobalt fixture supplies real magnetic selector owners");
             verify(Session.project.currentStructure.magnetic && Session.project.analysis.magnetic, "ADR-0070: the moment and near-zero selectors have actual magnetic model inputs");
+        } else if (record.fixture) {
+            verify(Examples.fixture(Session, record.fixture), "The reflection selectors use a real single-crystal project");
+            const experiment = Session.project.currentExperiment;
+            verify(experiment.sampleForm === ExperimentViewModel.SingleCrystal && experiment.beamMode === ExperimentViewModel.ConstantWavelength, "The admission witness opens a single-crystal experiment with both choices enabled");
         } else {
             verify(Session.openExample("pd-neut-cwl_lbco_simulation"), "Real caller models come from the bundled calculation-only project");
             Examples.waitForOpen(test, Session, "pd-neut-cwl_lbco_simulation");
@@ -118,6 +122,9 @@ TestCase {
         else if (record.owner === "appearance") {
             group.options = Session.project.structureViewOptions;
             group.structure = Session.project.currentStructure;
+            group.collapsed = false;
+        } else if (record.owner === "polyhedra") {
+            group.options = Session.project.structureViewOptions;
             group.collapsed = false;
         } else if (record.owner === "moments") {
             group.options = Session.project.structureViewOptions;

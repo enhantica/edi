@@ -24,6 +24,9 @@ WorkflowPage {
         restoreMode: Binding.RestoreNone
     }
 
+    // All structures are Atom-based here until mode-based structures are available.
+    readonly property var modeCategories: ["iso_magneticmode", "iso_displacivemode", "iso_occupancymode", "iso_rotationalmode", "iso_strainmode"]
+
     // Each category's content, by `.edi` category id.
     readonly property var contents: ({
             "space_group": spaceGroupContent,
@@ -37,6 +40,11 @@ WorkflowPage {
             "parent_space_group": parentSpaceGroupContent,
             "parent_propagation_vector": propagationVectorsContent,
             "iso_magneticmode": symmetryModesContent,
+            "iso_mode_type": modeTypesContent,
+            "iso_displacivemode": displaciveModesContent,
+            "iso_occupancymode": occupancyModesContent,
+            "iso_strainmode": strainModesContent,
+            "iso_rotationalmode": rotationalModesContent,
             "scattering_length": scatteringLengthsContent,
             "geom": geomContent,
             "geom_bond": bondsContent
@@ -72,6 +80,7 @@ WorkflowPage {
                 delegate: CategoryGroup {
                     textSource: page.structure ? page.structure.text : null
                     shownTier: "Basic"
+                    admitted: !page.modeCategories.includes(categoryId)
                     contents: page.contents
                 }
             }
@@ -88,6 +97,7 @@ WorkflowPage {
                 delegate: CategoryGroup {
                     textSource: page.structure ? page.structure.text : null
                     shownTier: "Extras"
+                    admitted: !page.modeCategories.includes(categoryId)
                     contents: page.contents
                 }
             }
@@ -104,6 +114,7 @@ WorkflowPage {
                 delegate: CategoryGroup {
                     textSource: page.structure ? page.structure.text : null
                     shownTier: "Info"
+                    admitted: !page.modeCategories.includes(categoryId)
                     contents: page.contents
                 }
             }
@@ -190,6 +201,39 @@ WorkflowPage {
     Component {
         id: propagationVectorsContent
         PropagationVectorsGroup {
+            structure: page.structure
+        }
+    }
+    Component {
+        id: modeTypesContent
+        ModeTypesGroup {
+            structure: page.structure
+        }
+    }
+    Component {
+        id: displaciveModesContent
+        DistortionModesGroup {
+            structure: page.structure
+            modeType: "displacive"
+        }
+    }
+    Component {
+        id: occupancyModesContent
+        DistortionModesGroup {
+            structure: page.structure
+            modeType: "occupancy"
+        }
+    }
+    Component {
+        id: strainModesContent
+        DistortionModesGroup {
+            structure: page.structure
+            modeType: "strain"
+        }
+    }
+    Component {
+        id: rotationalModesContent
+        RotationalModesGroup {
             structure: page.structure
         }
     }
