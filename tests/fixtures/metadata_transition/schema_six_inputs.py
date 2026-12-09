@@ -36,12 +36,13 @@ _PROFILE_TERMS = {
 }
 _INSTRUMENT_TERM = re.compile(
     rb'(?:broad_gauss_(?:[uvw]|sigma_[012])|broad_lorentz_(?:[xyz]|gamma_[012])|'
-    rb'rise_alpha_[01]|decay_beta_[01])'
+    rb'rise_alpha_[01]|decay_beta_[01]|storage_kappa)'
 )
 _PROFILE_TOKENS = {
     b'cwl-pseudo-voigt-berar-baldinozzi',
     b'cwl-tch-pseudo-voigt',
     b'cwl-tch-pseudo-voigt-fcj',
+    b'tof-ikeda-carpenter',
     b'tof-jorgensen',
     b'tof-jorgensen-von-dreele',
     b'tof-pseudo-voigt',
@@ -315,6 +316,7 @@ def generate(before_ref, after_ref):
         'pd-neut-cwl_lbco-hrpt_le-bail',
         'pd-neut-cwl_nio-d20_synthetic',
         'pd-neut-tof_ho2bacuo5-wish',
+        'pd-neut-tof_si-sepd_ikeda-carpenter',
         'pd-neut-tof_ncaf-wish-5bank_scan-6p',
         'pd-neut-tof_ncaf-wish-5bank_synthetic-100p',
         'pd-xray-cwl_pbso4-lab_pawley',

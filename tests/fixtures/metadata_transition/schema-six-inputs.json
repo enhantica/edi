@@ -1728,6 +1728,27 @@
         ]
       ]
     },
+    "docs/user/cli/pd-neut-tof_si-sepd_ikeda-carpenter/project/experiments/sepd.edi": {
+      "before_sha256": "d975bf8819c28c82594637840368eee15522b899d1a37917bc68c59ea5af613e",
+      "after_sha256": "e67a9c586f7fc53c26e5a6fdd24733505a9e0b5253f5ddbb528adeb5a9c3c518",
+      "spans": [
+        [
+          2,
+          3,
+          "_edi.schema_version 3\n"
+        ],
+        [
+          15,
+          27,
+          "_peak.type tof-ikeda-carpenter\n_peak.cutoff_fwhm 8.2\n_peak.rise_alpha_0 0\n_peak.rise_alpha_1 0.879\n_peak.decay_beta_0 21.668488\n_peak.storage_kappa 75.321373\n_peak.broad_gauss_sigma_0 8()\n_peak.broad_gauss_sigma_1 30()\n_peak.broad_gauss_sigma_2 0\n_peak.broad_lorentz_gamma_0 0\n_peak.broad_lorentz_gamma_1 3()\n_peak.broad_lorentz_gamma_2 0\n_peak.broad_gauss_size 0\n_peak.broad_gauss_strain 0\n_peak.broad_lorentz_size 0\n_peak.broad_lorentz_strain 0\n"
+        ],
+        [
+          66,
+          78,
+          ""
+        ]
+      ]
+    },
     "docs/user/cli/pd-neut-tof_si-sepd_start-2/project/README.md": {
       "before_sha256": "f61406e653cd0e0886b02ba303c5d1265d1991b5762e18a6e9d5b7064ddd7775",
       "after_sha256": "baf6b123aeba05bec565c487ccab5ac021ed06ff7f691b7cf02d642a9e597b94",

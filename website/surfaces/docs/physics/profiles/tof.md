@@ -55,7 +55,7 @@ $E_1$ is the exponential integral. At zero Lorentzian width the profile reduces 
 
 ## Ikeda–Carpenter {#ikeda-carpenter}
 
-`tof-ikeda-carpenter` is FullProf's `Npr 13`: the moderator pulse of Ikeda and Carpenter convolved with the pseudo-Voigt of [Jorgensen–Von Dreele](#eq-jorgensen-von-dreele), with the same widths and mixing. The pulse rates depend on the wavelength $\lambda=2d\sin\theta_{\mathrm{bank}}$:
+`tof_ikeda_carpenter` is FullProf's `Npr 13`: the moderator pulse of Ikeda and Carpenter convolved with the pseudo-Voigt of [Jorgensen–Von Dreele](#eq-jorgensen-von-dreele), with the same widths and mixing. The pulse rates depend on the wavelength $\lambda=2d\sin\theta_{\mathrm{bank}}$:
 
 $$\alpha=\frac{1}{\alpha_0+\lambda\alpha_1},\qquad \beta=\frac{1}{\beta_0},\qquad R=\exp\!\left(-\frac{81.799}{\kappa\lambda^2}\right).$$
 

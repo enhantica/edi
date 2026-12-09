@@ -7256,15 +7256,6 @@
      "reason": "C",
      "verdict": "public"
     },
-    "cutoff_fwhm": {
-     "need": {
-      "by": "counterpart",
-      "ref": "TofGaussianBroadeningMixin.cutoff_fwhm",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
     "decay_beta_0": {
      "need": {
       "by": "deviation",
@@ -7301,28 +7292,10 @@
      "reason": "C",
      "verdict": "public"
     },
-    "show_supported": {
-     "need": {
-      "by": "counterpart",
-      "ref": "PeakBase.show_supported",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
     "storage_kappa": {
      "need": {
       "by": "deviation",
       "ref": "D106",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "type": {
-     "need": {
-      "by": "counterpart",
-      "ref": "SwitchableCategoryBase.type",
       "verdict": "keep"
      },
      "reason": "C",
@@ -10255,14 +10228,11 @@
     "broad_lorentz_gamma_0",
     "broad_lorentz_gamma_1",
     "broad_lorentz_gamma_2",
-    "cutoff_fwhm",
     "decay_beta_0",
     "parameters",
     "rise_alpha_0",
     "rise_alpha_1",
-    "show_supported",
-    "storage_kappa",
-    "type"
+    "storage_kappa"
    ]
   },
   "TofJorgensen": {
