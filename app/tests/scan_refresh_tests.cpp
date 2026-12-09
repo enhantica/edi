@@ -1,16 +1,62 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include "crysta/analysis.hpp"
+
+// Qt defines slots as a macro.
 #include <QCoreApplication>
+#include <QTemporaryDir>
 #include <QtTest/QtTest>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
 #include "edi/io.hpp"
+#include "edi/scan.hpp"
+#include "edi/scan_demand.hpp"
 #include "scan_session.hpp"
 #include "scan_view_model.hpp"
 
 class ScanRefreshTests : public QObject {
     Q_OBJECT
-private slots:
+   private slots:
+    void fitReadyReportsUnreachableFileAsARefusal() {
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        auto project =
+            edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/correlations/scan-sequential",
+                              edi::ProjectLoadMode::Construction);
+        edi::online::DataLink link;
+        link.digest = std::string(64, '0');
+        int requests = 0;
+        project.linked_scan_demand = std::make_shared<edi::ScanDemand>(
+            link,
+            std::vector<edi::online::ListedFile>{
+                {"unreachable-test.xy", std::string(64, '1'), 10}},
+            [&](const edi::online::ListedFile&) {
+                ++requests;
+                return edi::online::MemberReply{false, {}, {}, true};
+            },
+            folder.path().toStdString());
+
+        const auto source = edi::demand_scan_points(project);
+        QVERIFY(source);
+        for (int attempt = 0; attempt < 2; ++attempt) {
+            try {
+                source->ready("unreachable-test.xy");
+                QFAIL("An unreachable scan member should give the fit a refusal");
+            } catch (const std::invalid_argument& error) {
+                QVERIFY(QString::fromUtf8(error.what())
+                            .contains(QStringLiteral("unreachable-test.xy")));
+            }
+        }
+        QCOMPARE(requests, 2);
+        QCOMPARE(project.linked_scan_demand->local_count(), std::size_t(0));
+    }
+
     void resultsRefreshKeepsMeasuredPatterns() {
-        auto project = edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/correlations/scan-sequential",
-                                         edi::ProjectLoadMode::Construction);
+        auto project =
+            edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/correlations/scan-sequential",
+                              edi::ProjectLoadMode::Construction);
         edi_app::ScanSession session(nullptr);
         QVERIFY2(session.load(project).isEmpty(), "the scan fixture must load");
         edi_app::ScanViewModel model(nullptr);

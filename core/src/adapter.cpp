@@ -38,6 +38,7 @@
 #include <vector>
 
 #include "edi/nexus.hpp"
+#include "edi/online_fetch.hpp"
 #include "edi/online_link.hpp"
 #include "edi/background_estimate.hpp"
 #include "edi/magnetic_cell.hpp"
@@ -4357,6 +4358,13 @@ std::shared_ptr<const crysta::ScanPoints> demand_scan_points(const Project& proj
     if (!demand) return nullptr;
     ScanDatasets datasets = listed_datasets(project);
     auto points = std::make_shared<crysta::ScanPoints>();
+    const auto ready_file = [demand](const std::string& file) {
+        try {
+            demand->ensure(file);
+        } catch (const online::Unreachable& error) {
+            throw std::invalid_argument(error.what());
+        }
+    };
     if (datasets.joint()) {
         auto series = std::make_shared<crysta::SequentialScanPoints>();
         series->directory = datasets.directory;
@@ -4367,13 +4375,13 @@ std::shared_ptr<const crysta::ScanPoints> demand_scan_points(const Project& proj
             files_of->emplace(datasets.files[i], datasets.point_files[i]);
         }
         points->series = std::move(series);
-        points->ready = [demand, files_of](const std::string& key) {
-            for (const std::string& file : files_of->at(key)) demand->ensure(file);
+        points->ready = [ready_file, files_of](const std::string& key) {
+            for (const std::string& file : files_of->at(key)) ready_file(file);
         };
     } else {
         points->files = std::make_shared<crysta::SequentialScanFiles>(
             crysta::SequentialScanFiles{datasets.directory, datasets.files});
-        points->ready = [demand](const std::string& file) { demand->ensure(file); };
+        points->ready = ready_file;
     }
     return points;
 }
