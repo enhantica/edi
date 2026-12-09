@@ -69,10 +69,16 @@ rows:
   Symmetric pseudo-Voigt: {types: [pd, tof], code: {peak.type: tof-pseudo-voigt}}
   Gaussian and Lorentzian width terms: [pd, tof]
   Ikeda–Carpenter pulse profile: {types: [pd, tof], code: {peak.type: tof-ikeda-carpenter}}
+  Z-Rietveld Type0m · double back-to-back exponentials: [pd, tof]
   Wavelength and CW zero offset: [cwl]
   CW displacement and transparency shifts: [pd, cwl]
   TOF zero, linear and quadratic calibration: [pd, tof]
+  Replace an instrument, swap data, transfer a calibration: all
   Import an instrument resolution file: [pd]
+  Crystallite size and shape broadening: [pd]
+  Anisotropic strain broadening (Stephens): [pd]
+  Size and strain distributions: [pd]
+  Residual stress: [pd]
   Separate instrument resolution parameters: [pd]
   X-ray wavelength doublet: [pd, xray, cwl]
   X-ray polarization and monochromator: [pd, xray, cwl]
@@ -80,6 +86,7 @@ rows:
   Lobanov cylinder: {types: [pd, cwl], code: {absorption.type: cylinder-lobanov}}
   Wavelength-dependent cylinder (ABSCOR1): {types: [pd, tof], code: {absorption.type: cylinder-hewat}}
   March–Dollase preferred orientation: [pd]
+  Texture by orientation distribution function: [pd]
   Becker–Coppens · type I, type II and mixed: {types: [sc], code: {extinction.type: becker-coppens-mixed}}
   Gaussian and Lorentzian mosaic distributions: [sc]
   Larson · isotropic and anisotropic: {types: [sc], code: {extinction.type: larson-anisotropic}}
