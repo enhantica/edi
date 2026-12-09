@@ -363,8 +363,26 @@ TestCase {
                 "Converting back to Mode-based restores the magnetic amplitude and species controls");
     }
 
-    function checkAmplitudeControl(groupId, prefix, requirement) {
-        const owner = group(groupId);
+    function openMainGroup(pane, groupId) {
+        const owner = Ui.find(pane, "group." + groupId, true);
+        verify(owner, "The active Main pane exposes " + groupId);
+        if (owner.collapsed)
+            press(Ui.target(owner));
+        tryVerify(() => !owner.collapsed && Math.abs(owner.height -
+            (owner.titleArea.height + owner.spacing + owner.contentHeight + owner.bottomPadding)) < 0.01,
+            2000, "The Main group opens and completes its layout: " + groupId);
+        return owner;
+    }
+
+    function mainFamilyChoice(pane, kind) {
+        const owner = Ui.find(pane, "group.iso_mode_type", true);
+        const option = Ui.find(owner, "modeTypes." + kind + ".description", true);
+        verify(option, "The active Main pane exposes the " + kind + " family selector");
+        return option;
+    }
+
+    function checkAmplitudeControl(pane, groupId, prefix, requirement) {
+        const owner = openMainGroup(pane, groupId);
         let control;
         tryVerify(() => {
             control = Render.descendants(owner).find(item =>
@@ -383,21 +401,21 @@ TestCase {
         project.currentStructureIndex = ho;
         verify(waitForPolish(app.contentItem), "The selected WISH phase completes its sidebar layout");
 
-        group("iso_mode_type");
-        compare(familyChoice("magnetic").currentText, "Mode-based", "The published WISH magnetic family starts Mode-based");
-        compare(familyChoice("displacive").currentText, "Mode-based", "The published WISH displacive family starts Mode-based");
-        checkAmplitudeControl("iso_magneticmode", "symmetryMode.amplitude.",
+        const pane = Ui.selectSidebarTab(test, Ui.page(app), "basic");
+        openMainGroup(pane, "iso_mode_type");
+        compare(mainFamilyChoice(pane, "magnetic").currentText, "Mode-based", "The published WISH magnetic family starts Mode-based");
+        compare(mainFamilyChoice(pane, "displacive").currentText, "Mode-based", "The published WISH displacive family starts Mode-based");
+        checkAmplitudeControl(pane, "iso_magneticmode", "symmetryMode.amplitude.",
                               "Before conversion, the magnetic amplitude editor is visible and reachable");
-        checkAmplitudeControl("iso_displacivemode", "distortionMode.displacive.amplitude.",
+        checkAmplitudeControl(pane, "iso_displacivemode", "distortionMode.displacive.amplitude.",
                               "Before conversion, the displacive amplitude editor is visible and reachable");
 
-        group("iso_mode_type");
-        choose(familyChoice("magnetic"), "Atom-based");
-        tryCompare(familyChoice("magnetic"), "currentText", "Atom-based", 2000,
+        openMainGroup(pane, "iso_mode_type");
+        choose(mainFamilyChoice(pane, "magnetic"), "Atom-based");
+        tryCompare(mainFamilyChoice(pane, "magnetic"), "currentText", "Atom-based", 2000,
                    "The magnetic family converts through its own selector");
-        compare(familyChoice("displacive").currentText, "Mode-based",
+        compare(mainFamilyChoice(pane, "displacive").currentText, "Mode-based",
                 "Converting Magnetic preserves the displacive family's Mode-based selector");
-        const pane = Ui.selectSidebarTab(test, Ui.page(app), "basic");
         verify(waitForPolish(app.contentItem), "The converted WISH phase completes its sidebar layout");
         verify(!Ui.find(pane, "group.iso_magneticmode", true),
                "With Displacive still Mode-based, the Atom-based magnetic family has no visible amplitude group");
@@ -405,7 +423,7 @@ TestCase {
             (item.objectName.startsWith("symmetryMode.amplitude.") ||
              item.objectName.startsWith("symmetryModes.species."))),
                "The Structure sidebar has no reachable magnetic amplitude editor or species control");
-        checkAmplitudeControl("iso_displacivemode", "distortionMode.displacive.amplitude.",
+        checkAmplitudeControl(pane, "iso_displacivemode", "distortionMode.displacive.amplitude.",
                               "After magnetic conversion, the displacive amplitude editor stays visible and reachable");
     }
 }
