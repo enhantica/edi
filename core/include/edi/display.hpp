@@ -120,6 +120,8 @@ std::string display_text(std::string_view uid, double value, std::string_view va
 /// The same value as a display shows it, by the app's one rule for numbers: a decimal when 0.001 <= |x| < 1000, else
 /// three significant digits with a power of ten ("8.40×10⁻⁵"; "8.40e-5" without `display`).
 std::string shown_text(std::string_view uid, double value, std::string_view variant = {}, bool display = true);
+/// A stored value with enough digits to read back the same number in an editor.
+std::string edit_text(double value);
 /// The one text every surface shows for a value the data leave undefined: an s.u. the fit cannot compute, an agreement
 /// factor over no merged group.
 inline constexpr std::string_view kUndefinedValue = "undefined";

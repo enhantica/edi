@@ -13,6 +13,10 @@ CASES = ('HoBaCuO-HT_y0modes', 'HoBaCuO-LT_y0modes')
 ACTIVE_FACTORS = ('Rp', 'Rwp', 'Rexp', 'Chi2')
 ALL_INCLUDED = 'RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS'
 HT_UNRESTRAINED = Path('FullProf-8.50/HoBaCuO-HT_y0modes-unrestrained.out')
+HT_SYMMETRIC_CONTROL = Path('Sequential-Modes/HoBaCuO-HT_y0modes-symmetric.pcr')
+HT_SYMMETRIC_OUTPUT = Path('FullProf-8.50/HoBaCuO-HT_y0modes-symmetric.out')
+HT_SYMMETRIC_ENDPOINT = HT_SYMMETRIC_CONTROL.with_stem(HT_SYMMETRIC_CONTROL.stem + '-final')
+HT_SYMMETRIC_PLOT = Path('FullProf-8.50/HoBaCuO-HT_y0modes-symmetric_01.plt')
 
 
 def half_printed_step(token):
@@ -115,28 +119,67 @@ def phase_targets(summary):
     return rows
 
 
-def ht_chi2_target(output, dof):
+def all_included_residual(output):
     section = output.split(ALL_INCLUDED, 1)[1]
-    headline = re.search(r'R-Factors:[^\n]*Chi2:\s+([\d.]+)', section)
-    conventional = re.search(
+    section = section.split('RELIABILITY FACTORS FOR POINTS WITH BRAGG CONTRIBUTIONS', 1)[0]
+    dof = re.search(r'N-P\+C:\s*(\d+)', section)
+    row = re.search(r'Residual\s+Condition[^\S\n]*\n([^\n]+)', section)
+    if dof is None or row is None:
+        msg = 'The FullProf output has no all-included residual or degrees of freedom'
+        raise ValueError(msg)
+    return int(dof[1]), row[1].split()[4]
+
+
+def ht_symmetric_control(control):
+    """Prepare a matched TCH comparison with no axial apertures or linear restraints."""
+    for before, after, count in (
+        (b'   0   1   6  -4   0   1', b'   0   1   0  -4   0   1', 1),
+        (b' 20  0.02  1.00  1.00  1.00  1.00', b'5000  0.02 0.01 0.01 0.01 0.01', 1),
+        (b'0.01550  0.00000', b'0.00000  0.00000', 2),
+    ):
+        if control.count(before) != count:
+            msg = 'The HT control does not have the original restraints, cycles and FCJ apertures'
+            raise ValueError(msg)
+        control = control.replace(before, after)
+    start = control.index(b'!  Set of  6 linear restraints:')
+    end = control.index(b'!  2Th1/TOF1', start)
+    return control[:start] + control[end:]
+
+
+def symmetric_aperture_rows(output):
+    rows = re.findall(
+        r'^ *=> Further shape parameters \(S_L and D_L\):[ \t]+([\d.]+)[ \t]+([\d.]+)[ \t]*$',
+        output,
+        re.MULTILINE,
+    )
+    if len(rows) != 2 or any(float(cell) != 0 for row in rows for cell in row):
+        msg = 'The FullProf output must print both phases with S_L and D_L zero'
+        raise ValueError(msg)
+    return rows
+
+
+def ht_unrestrained_chi2(restrained, unrestrained):
+    dof, _ = all_included_residual(restrained)
+    control_dof, _ = all_included_residual(unrestrained)
+    section = unrestrained.split(ALL_INCLUDED, 1)[1]
+    factors = re.search(
         r'Conventional Rietveld Rp,Rwp,Re and Chi2:[^\n]*\s(\d+\.\d{3,})\s*$',
         section,
         re.MULTILINE,
     )
-    counts = re.search(r'N-P\+C:\s*(\d+)', section)
     if (
-        'Convergence reached at this CYCLE' not in output
-        or headline is None
-        or conventional is None
-        or counts is None
-        or int(counts[1]) != dof
+        'Convergence reached at this CYCLE' not in unrestrained
+        or factors is None
+        or dof <= 0
+        or dof != control_dof
     ):
-        msg = 'The HT comparison needs converged FullProf factors at the same dof'
+        msg = 'The HT comparison needs a converged, higher-precision result at the same dof'
         raise ValueError(msg)
-    return float(conventional[1]), half_printed_step(headline[1])
+    token = factors[1]
+    return float(token), half_printed_step(token)
 
 
-def agreement_targets(summary, ht_output=None):
+def agreement_targets(summary, ht_chi2):
     section = summary.split(ALL_INCLUDED, 1)[1]
     matches = re.search(
         r'Rp:\s+([\d.]+)\s+Rwp:\s+([\d.]+)\s+Rexp:\s+([\d.]+)\s+Chi2:\s+([\d.]+)',
@@ -146,34 +189,101 @@ def agreement_targets(summary, ht_output=None):
     if matches is None or counts is None:
         msg = 'The FullProf summary is missing the all-included factors or degrees of freedom'
         raise ValueError(msg)
-    dof = int(counts[1])
-    yield 'agreement.dof', dof, 0
+    yield 'agreement.dof', int(counts[1]), 0
     for name, value in zip(ACTIVE_FACTORS, matches.groups(), strict=True):
-        target, margin = (
-            ht_chi2_target(ht_output, dof)
-            if name == 'Chi2' and ht_output is not None
-            else (float(value), tolerance(value))
+        actual, margin = (
+            ht_chi2 if name == 'Chi2' and ht_chi2 is not None else (float(value), tolerance(value))
         )
-        yield f'agreement.{name}', target, margin
+        yield f'agreement.{name}', actual, margin
 
 
 def wanted_table(root, case):
     control = (root / f'Sequential-Modes/{case}.pcr').read_text()
     summary = (root / f'FullProf-8.50/{case}.sum').read_text()
     output = (root / f'FullProf-8.50/{case}.out').read_text()
-    ht_output = (root / HT_UNRESTRAINED).read_text() if case == CASES[0] else None
     rows = [
         f'{key}\t{value:.17g}\t{margin:.17g}\t{int(free)}'
         for key, value, margin, free in mode_targets(control, summary, output)
     ]
+    ht_chi2 = None
+    if case == CASES[0]:
+        symmetric = (root / HT_SYMMETRIC_OUTPUT).read_text()
+        symmetric_aperture_rows(symmetric)
+        ht_chi2 = ht_unrestrained_chi2(output, symmetric)
     rows += [
         f'{key}\t{value:.17g}\t{margin:.17g}\t-1'
-        for key, value, margin in (*phase_targets(summary), *agreement_targets(summary, ht_output))
+        for key, value, margin in (*phase_targets(summary), *agreement_targets(summary, ht_chi2))
     ]
     return '\n'.join(rows) + '\n'
 
 
-def freeze(source, run, ht_unrestrained_output):
+def save_unrestrained_excerpt(path, *, symmetric=False):
+    output = path.read_text()
+    if 'Strong DIVERGENCE' in output or 'GENERAL LINEAR RESTRAINTS' in output:
+        msg = 'The FullProf control output must finish without linear restraints or divergence'
+        raise ValueError(msg)
+    convergence = re.search(
+        r'^\s*=> CYCLE No\.:\s+\d+\n\s*=>\s+Convergence reached at this CYCLE[^\n]*',
+        output,
+        re.MULTILINE,
+    )
+    if convergence is None:
+        msg = 'The FullProf unrestrained run must reach convergence before its cycle limit'
+        raise ValueError(msg)
+    start = output.index(ALL_INCLUDED)
+    end = output.index('Conventional Rietveld', start)
+    factors = output[output.rfind('\n', 0, start) + 1 : output.index('\n', end)]
+    excerpt = convergence[0].strip('\n') + '\n\n' + factors
+    restrained = (ROOT / f'FullProf-8.50/{CASES[0]}.out').read_text()
+    ht_unrestrained_chi2(restrained, excerpt)
+    if symmetric:
+        apertures = symmetric_aperture_rows(output)
+        lines = [
+            f' => Further shape parameters (S_L and D_L):   {sl}   {dl}' for sl, dl in apertures
+        ]
+        excerpt = '\n'.join(lines) + '\n\n' + excerpt
+    destination = HT_SYMMETRIC_OUTPUT if symmetric else HT_UNRESTRAINED
+    (ROOT / destination).write_text(
+        '\n'.join(line.rstrip() for line in excerpt.splitlines()).rstrip() + '\n'
+    )
+
+
+def ht_symmetric_endpoint(endpoint):
+    # FullProf writes NCY=5000 as "***" in the final PCR. The forward calculation ignores NCY.
+    cycle_record = b'!NCY  Eps  R_at  R_an  R_pr  R_gl\n***'
+    if endpoint.count(cycle_record) != 1:
+        msg = 'The final PCR must have the FullProf cycle count overflow'
+        raise ValueError(msg)
+    return endpoint.replace(cycle_record, cycle_record[:-3] + b' 20', 1)
+
+
+def ht_symmetric_plot(plot, output):
+    bank = plot.split(b'REFLECTION LIST:', 1)[0]
+    lines = bank.splitlines()
+    cycle = re.search(r'CYCLE No\.:\s*(\d+)\s*=>\s+Convergence reached', output)
+    if (
+        cycle is None
+        or len(lines) != 403
+        or lines[1].split()
+        != [b'OBS-CALC', b'Pattern', b'#', b'1', b'at', b'CYCLE:', cycle[1].encode()]
+    ):
+        msg = 'The plot must contain the 400-channel bank from the converged FullProf cycle'
+        raise ValueError(msg)
+    return bank
+
+
+def freeze(
+    source,
+    run,
+    ht_unrestrained_output=None,
+    ht_symmetric_output=None,
+    ht_symmetric_endpoint_path=None,
+    ht_symmetric_plot_path=None,
+):
+    symmetric_capture = (ht_symmetric_output, ht_symmetric_endpoint_path, ht_symmetric_plot_path)
+    if any(path is not None for path in symmetric_capture) and None in symmetric_capture:
+        msg = 'Capture the symmetric final PCR, profile and output together'
+        raise ValueError(msg)
     for directory in ('Sequential-Modes', 'Data-D1B', 'FullProf-8.50'):
         (ROOT / directory).mkdir(exist_ok=True)
     originals = {}
@@ -198,11 +308,23 @@ def freeze(source, run, ht_unrestrained_output):
         msg = 'The as-run external reflection file differs from the original hkl2.hkl'
         raise ValueError(msg)
     (ROOT / 'Sequential-Modes/hkl2_1.hkl').write_bytes(reflection)
-    (ROOT / HT_UNRESTRAINED).write_bytes(ht_unrestrained_output.read_bytes())
     for case in CASES:
         for suffix in ('sum', 'out', 'fit.log'):
             name = f'{case}.{suffix}'
             (ROOT / 'FullProf-8.50' / name).write_bytes((run / name).read_bytes())
+    if ht_unrestrained_output is not None:
+        save_unrestrained_excerpt(ht_unrestrained_output)
+    if ht_symmetric_output is not None:
+        ht = (ROOT / f'Sequential-Modes/{CASES[0]}.pcr').read_bytes()
+        (ROOT / HT_SYMMETRIC_CONTROL).write_bytes(ht_symmetric_control(ht))
+        save_unrestrained_excerpt(ht_symmetric_output, symmetric=True)
+        endpoint = ht_symmetric_endpoint(ht_symmetric_endpoint_path.read_bytes())
+        plot = ht_symmetric_plot(
+            ht_symmetric_plot_path.read_bytes(), ht_symmetric_output.read_text()
+        )
+        (ROOT / HT_SYMMETRIC_ENDPOINT).write_bytes(endpoint)
+        (ROOT / HT_SYMMETRIC_PLOT).write_bytes(plot)
+    for case in CASES:
         (ROOT / f'{case}.tsv').write_text(wanted_table(ROOT, case))
     manifest = {
         'archive': 'FP_tests.zip / FP_tests/Ho2BaCuO5/CW',
@@ -220,6 +342,16 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source', type=Path)
     parser.add_argument('run', type=Path)
-    parser.add_argument('--ht-unrestrained-output', type=Path, default=ROOT / HT_UNRESTRAINED)
+    parser.add_argument('--ht-unrestrained-output', type=Path)
+    parser.add_argument('--ht-symmetric-output', type=Path)
+    parser.add_argument('--ht-symmetric-endpoint', type=Path)
+    parser.add_argument('--ht-symmetric-plot', type=Path)
     args = parser.parse_args()
-    freeze(args.source, args.run, args.ht_unrestrained_output)
+    freeze(
+        args.source,
+        args.run,
+        args.ht_unrestrained_output,
+        args.ht_symmetric_output,
+        args.ht_symmetric_endpoint,
+        args.ht_symmetric_plot,
+    )

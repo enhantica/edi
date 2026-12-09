@@ -168,6 +168,7 @@
     "app/tutorials/lessons/3.11.json",
     "app/tutorials/lessons/3.12.json",
     "app/tutorials/lessons/3.13.json",
+    "app/tutorials/lessons/3.14.json",
     "app/tutorials/lessons/3.3.json",
     "app/tutorials/lessons/3.4.json",
     "app/tutorials/lessons/3.5.json",
@@ -348,6 +349,7 @@
     "app/src/example_list_model.cpp",
     "app/src/fit_view_model.cpp",
     "app/src/online_search.cpp",
+    "app/src/parameter_registry.cpp",
     "app/src/project_view_model.cpp",
     "app/tutorials/lessons/1.1.json",
     "app/tutorials/lessons/1.2.json",
@@ -362,6 +364,7 @@
     "app/tutorials/lessons/3.11.json",
     "app/tutorials/lessons/3.12.json",
     "app/tutorials/lessons/3.13.json",
+    "app/tutorials/lessons/3.14.json",
     "app/tutorials/lessons/3.3.json",
     "app/tutorials/lessons/3.6.json",
     "app/tutorials/lessons/3.7.json",
@@ -407,6 +410,7 @@
     "app/src/example_list_model.cpp",
     "app/src/fit_view_model.cpp",
     "app/src/online_search.cpp",
+    "app/src/parameter_registry.cpp",
     "app/src/project_view_model.cpp",
     "core/src/adapter.cpp",
     "core/src/report.cpp",
@@ -524,6 +528,7 @@
     "app/qml/Pages/Structure/AppearanceGroup.qml",
     "app/qml/Pages/Structure/DistortionModesGroup.qml",
     "app/qml/Pages/Structure/PolyhedraGroup.qml",
+    "app/qml/Pages/Structure/RotationalModesGroup.qml",
     "app/src/app_info.cpp",
     "app/tutorials/lbco-simulation-by-hand.json",
     "app/tutorials/lessons/2.1.json",
@@ -699,7 +704,8 @@
     "app/src/irrep_label.hpp",
     "app/src/project_view_model.cpp",
     "app/tutorials/lessons/5.2.json",
-    "app/tutorials/lessons/5.3.json"
+    "app/tutorials/lessons/5.3.json",
+    "app/tutorials/lessons/5.7.json"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -815,6 +821,7 @@
     "app/examples/metadata.json",
     "app/qml/Pages/Structure/CellGroup.qml",
     "app/tutorials/lessons/3.10.json",
+    "app/tutorials/lessons/3.14.json",
     "app/tutorials/manifest.json"
    ],
    "drawn_by": "Edi Sans",
@@ -840,7 +847,8 @@
     "app/examples/metadata.json",
     "app/qml/Pages/Structure/CellGroup.qml",
     "app/src/parameter_item.cpp",
-    "app/tutorials/lessons/2.4.json"
+    "app/tutorials/lessons/2.4.json",
+    "app/tutorials/lessons/3.14.json"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -928,6 +936,28 @@
    "weight": 200
   },
   {
+   "char": "κ",
+   "code": "U+03BA",
+   "font": "Edi Sans",
+   "sites": [
+    "crysta:data/dictionary/parameters.yaml",
+    "app/data/labels.tsv",
+    "app/tutorials/lessons/3.14.json"
+   ],
+   "drawn_by": "Edi Sans",
+   "weight": 400
+  },
+  {
+   "char": "κ",
+   "code": "U+03BA",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "crysta:data/dictionary/parameters.yaml"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "λ",
    "code": "U+03BB",
    "font": "Edi Sans",
@@ -937,6 +967,7 @@
     "app/qml/Components/PatternChart.qml",
     "app/qml/Components/ScanViewChart.qml",
     "app/src/demo_driver.cpp",
+    "app/tutorials/lessons/3.14.json",
     "app/tutorials/lessons/4.1.json",
     "app/tutorials/lessons/4.2.json",
     "app/tutorials/lessons/4.3.json",
@@ -1093,6 +1124,7 @@
     "app/tutorials/lessons/3.11.json",
     "app/tutorials/lessons/3.12.json",
     "app/tutorials/lessons/3.13.json",
+    "app/tutorials/lessons/3.14.json",
     "app/tutorials/lessons/3.3.json",
     "app/tutorials/lessons/3.4.json",
     "app/tutorials/lessons/3.5.json",
@@ -1161,16 +1193,6 @@
    "weight": 200
   },
   {
-   "char": " ",
-   "code": "U+2003",
-   "font": "Edi Sans",
-   "sites": [
-    "app/qml/Pages/Structure/SymmetryModesGroup.qml"
-   ],
-   "drawn_by": "Edi Sans",
-   "weight": 400
-  },
-  {
    "char": "–",
    "code": "U+2013",
    "font": "Edi Mono",
@@ -1194,6 +1216,7 @@
     "app/src/assistant_native_create.cpp",
     "app/src/assistant_native_tools.cpp",
     "app/src/fit_view_model.cpp",
+    "app/tutorials/lessons/3.14.json",
     "app/tutorials/lessons/3.6.json",
     "app/tutorials/lessons/5.1.json",
     "app/tutorials/lessons/5.3.json",
@@ -1241,6 +1264,7 @@
     "app/docs/y2o3-spodi.js",
     "app/qml/Components/DerivedCell.qml",
     "app/qml/Components/KVectorPopup.qml",
+    "app/qml/Components/ModeAmplitudeCell.qml",
     "app/qml/Pages/Experiment/LinkedStructureGroup.qml",
     "app/qml/Pages/Structure/AtomSiteMomentGroup.qml",
     "app/qml/Pages/Structure/MagneticFormFactorsGroup.qml",
@@ -1460,6 +1484,7 @@
     "app/tutorials/lessons/3.1.json",
     "app/tutorials/lessons/3.10.json",
     "app/tutorials/lessons/3.11.json",
+    "app/tutorials/lessons/3.14.json",
     "app/tutorials/lessons/3.2.json",
     "app/tutorials/lessons/3.3.json",
     "app/tutorials/lessons/3.4.json",
@@ -1702,6 +1727,7 @@
     "app/tutorials/lessons/4.1.json",
     "app/tutorials/lessons/4.2.json",
     "app/tutorials/lessons/5.6.json",
+    "app/tutorials/lessons/5.7.json",
     "app/tutorials/lessons/6.5.json",
     "core/src/report_html.cpp"
    ],
@@ -1741,6 +1767,7 @@
     "app/tutorials/lessons/3.11.json",
     "app/tutorials/lessons/3.12.json",
     "app/tutorials/lessons/3.13.json",
+    "app/tutorials/lessons/3.14.json",
     "app/tutorials/lessons/3.2.json",
     "app/tutorials/lessons/3.3.json",
     "app/tutorials/lessons/3.6.json",
@@ -1773,6 +1800,7 @@
     "app/qml/Components/MeasCalcChart.qml",
     "app/qml/Pages/Structure/MagneticPopup.qml",
     "app/tutorials/lessons/3.10.json",
+    "app/tutorials/lessons/3.14.json",
     "app/tutorials/lessons/3.6.json",
     "app/tutorials/lessons/4.3.json",
     "app/tutorials/lessons/5.7.json",

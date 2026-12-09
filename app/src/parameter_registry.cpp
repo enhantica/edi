@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "parameter_registry.hpp"
+
 #include <QPointer>
-#include <algorithm>
 #include <QScopeGuard>
+#include <algorithm>
 #include <tuple>
 
 #include "edi/background_estimate.hpp"
 #include "edi/categories.hpp"
 #include "edi/display.hpp"
+#include "edi/magnetic_cell.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/symmetry.hpp"
 #include "irrep_label.hpp"
@@ -36,27 +38,48 @@ void ParameterRegistry::rebuild(edi::Project& project) {
     std::unordered_map<const edi::Parameter*, QString> names;
     for (const edi::NamedSlot& slot : edi::named_slots(project)) names.emplace(slot.parameter, QString::fromStdString(slot.unique_name));
     const edi::ActiveView view(project);  // the one view of what a disabled link hides
-    // A mode amplitude named as a site's parameter is, its irrep then its short name (`X2⁺ d1(a)`), which ISODISTORT
-    // starts with the type's letter (d, o, strain); the tooltip names the type and the full label. Every displacive
-    // mode of a structure can be d1(a), so the mode number alone named none. Keyed by structure, category and number;
-    // a family crysta refuses keeps the numbers.
     struct ModeName {
-        QString irrep, short_name, tip;
+        QString prefix, mode, tip;
     };
-    std::map<std::tuple<std::string, std::string, std::string>, ModeName> mode_names;
+    using ModeId = std::tuple<std::string, std::string, std::string>;
+    std::map<ModeId, ModeName> mode_names;
+    std::map<QString, int> name_counts;
+    const auto add_mode = [&](const ModeId& id, const std::string& full_label, const QString& type) {
+        const auto parts = edi::split_mode_label(full_label);
+        const auto label = QString::fromStdString(full_label);
+        QStringList qualifiers;
+        if (!parts.irrep.empty()) qualifiers << irrep_label(QString::fromStdString(parts.irrep + parts.direction));
+        if (!parts.site.empty()) qualifiers << QString::fromStdString(parts.site);
+        const QString mode = parts.mode.empty() ? QString::fromStdString(std::get<2>(id))
+                                                : QString::fromStdString(parts.mode);
+        const QString prefix = qualifiers.isEmpty() ? QString() : qualifiers.join(QStringLiteral(" · ")) + QStringLiteral(" ·");
+        ++name_counts[prefix + mode];
+        mode_names[id] = {prefix, mode, QStringLiteral("%1: %2").arg(type, label)};
+    };
     for (const auto& structure : project.structures) {
         if (structure->mode_amplitudes.empty()) continue;
+        for (const auto& mode : edi::magnetic_mode_labels(*structure)) {
+            add_mode({structure->name.value(), "iso_magneticmode", mode.number}, mode.label, tr("Magnetic mode amplitude"));
+        }
         try {
-            for (const edi::DistortionModeRow& mode : edi::distortion_mode_rows(*structure)) {
+            for (const auto& mode : edi::distortion_mode_rows(*structure)) {
+                if (mode.amplitude == nullptr) continue;
                 const QString type = mode.type == "displacive"  ? tr("Displacive mode amplitude")
                                      : mode.type == "occupancy" ? tr("Occupancy mode amplitude")
                                                                 : tr("Strain mode amplitude");
-                const QString label = QString::fromStdString(mode.label);
-                mode_names[{structure->name.value(), "iso_" + mode.type + "mode", mode.number}] = {
-                    irrep_label(QString::fromStdString(mode.irrep)), QString::fromStdString(mode.short_name),
-                    QStringLiteral("%1: %2").arg(type, label.contains(QLatin1Char('~')) ? irrep_label(label) : label)};
+                add_mode({structure->name.value(), "iso_" + mode.type + "mode", mode.number}, mode.label, type);
             }
         } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) the Structure page reports the refusal
+        }
+    }
+    for (auto& [id, name] : mode_names) {
+        if (name_counts.at(name.prefix + name.mode) > 1) {
+            name.tip += QStringLiteral("\n%1.%2.%3").arg(QString::fromStdString(std::get<0>(id)),
+                                                             QString::fromStdString(std::get<1>(id)),
+                                                             QString::fromStdString(std::get<2>(id)));
+            name.mode += QStringLiteral(" · %1.%2.%3").arg(QString::fromStdString(std::get<0>(id)),
+                                                            QString::fromStdString(std::get<1>(id)),
+                                                            QString::fromStdString(std::get<2>(id)));
         }
     }
     for (const edi::ParameterEntry& entry : edi::parameter_entries(project)) {
@@ -78,8 +101,7 @@ void ParameterRegistry::rebuild(edi::Project& project) {
         item->setHidden(!view.shown(entry.parameter));
         if (const auto named = names.find(entry.parameter); named != names.end()) item->setFullName(named->second);
         if (const auto mode = mode_names.find({entry.block_name, entry.category, entry.row_label}); mode != mode_names.end()) {
-            if (!mode->second.irrep.isEmpty()) item->setModeName(mode->second.irrep, mode->second.tip);
-            item->setLabel(mode->second.short_name, item->displayUnits());
+            item->setModeName(mode->second.prefix, mode->second.mode, mode->second.tip);
         }
         items.append(item);
         by_key.emplace(key, item);

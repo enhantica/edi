@@ -3714,7 +3714,7 @@
     "cell": {
      "need": {
       "by": "deviation",
-      "ref": "D104",
+      "ref": "D112",
       "verdict": "keep"
      },
      "reason": "C",
@@ -3723,7 +3723,7 @@
     "nodes": {
      "need": {
       "by": "deviation",
-      "ref": "D104",
+      "ref": "D112",
       "verdict": "keep"
      },
      "reason": "C",
@@ -3732,7 +3732,7 @@
     "parent": {
      "need": {
       "by": "deviation",
-      "ref": "D104",
+      "ref": "D112",
       "verdict": "keep"
      },
      "reason": "C",
@@ -3741,7 +3741,7 @@
     "parent_cells": {
      "need": {
       "by": "deviation",
-      "ref": "D104",
+      "ref": "D112",
       "verdict": "keep"
      },
      "reason": "C",
@@ -3750,7 +3750,7 @@
     "sites": {
      "need": {
       "by": "deviation",
-      "ref": "D104",
+      "ref": "D112",
       "verdict": "keep"
      },
      "reason": "C",
@@ -4636,6 +4636,14 @@
      "verdict": "public"
     },
     "CWL_TCH_PSEUDO_VOIGT_FCJ": {
+     "need": {
+      "by": "owner",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "TOF_IKEDA_CARPENTER": {
      "need": {
       "by": "owner",
       "verdict": "keep"
@@ -6538,6 +6546,170 @@
      "verdict": "public"
     }
    },
+   "TofIkedaCarpenter": {
+    "broad_gauss_sigma_0": {
+     "need": {
+      "by": "counterpart",
+      "ref": "TofGaussianBroadeningMixin.broad_gauss_sigma_0",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_gauss_sigma_1": {
+     "need": {
+      "by": "counterpart",
+      "ref": "TofGaussianBroadeningMixin.broad_gauss_sigma_1",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_gauss_sigma_2": {
+     "need": {
+      "by": "counterpart",
+      "ref": "TofGaussianBroadeningMixin.broad_gauss_sigma_2",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_gauss_size": {
+     "need": {
+      "by": "counterpart",
+      "ref": "TofGaussianBroadeningMixin.broad_gauss_size",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_gauss_strain": {
+     "need": {
+      "by": "counterpart",
+      "ref": "TofGaussianBroadeningMixin.broad_gauss_strain",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_lorentz_gamma_0": {
+     "need": {
+      "by": "counterpart",
+      "ref": "TofLorentzianBroadeningMixin.broad_lorentz_gamma_0",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_lorentz_gamma_1": {
+     "need": {
+      "by": "counterpart",
+      "ref": "TofLorentzianBroadeningMixin.broad_lorentz_gamma_1",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_lorentz_gamma_2": {
+     "need": {
+      "by": "counterpart",
+      "ref": "TofLorentzianBroadeningMixin.broad_lorentz_gamma_2",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_lorentz_size": {
+     "need": {
+      "by": "counterpart",
+      "ref": "TofLorentzianBroadeningMixin.broad_lorentz_size",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_lorentz_strain": {
+     "need": {
+      "by": "counterpart",
+      "ref": "TofLorentzianBroadeningMixin.broad_lorentz_strain",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "cutoff_fwhm": {
+     "need": {
+      "by": "counterpart",
+      "ref": "TofGaussianBroadeningMixin.cutoff_fwhm",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "decay_beta_0": {
+     "need": {
+      "by": "deviation",
+      "ref": "D106",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "parameters": {
+     "need": {
+      "by": "counterpart",
+      "ref": "CategoryItem.parameters",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "rise_alpha_0": {
+     "need": {
+      "by": "deviation",
+      "ref": "D106",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "rise_alpha_1": {
+     "need": {
+      "by": "deviation",
+      "ref": "D106",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "show_supported": {
+     "need": {
+      "by": "counterpart",
+      "ref": "PeakBase.show_supported",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "storage_kappa": {
+     "need": {
+      "by": "deviation",
+      "ref": "D106",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "type": {
+     "need": {
+      "by": "counterpart",
+      "ref": "SwitchableCategoryBase.type",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    }
+   },
    "TofJorgensen": {
     "broad_gauss_sigma_0": {
      "need": {
@@ -7580,7 +7752,7 @@
     "edi_name": "MagneticCandidateGraph",
     "need": {
      "by": "deviation",
-     "ref": "D104",
+     "ref": "D112",
      "verdict": "keep"
     },
     "reason": "C",
@@ -7939,6 +8111,15 @@
     "reason": "C",
     "verdict": "public"
    },
+   "TofIkedaCarpenter": {
+    "need": {
+     "by": "deviation",
+     "ref": "D106",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
    "TofJorgensen": {
     "need": {
      "by": "counterpart",
@@ -8005,7 +8186,7 @@
    "add_magnetic_candidates": {
     "need": {
      "by": "deviation",
-     "ref": "D104",
+     "ref": "D112",
      "verdict": "keep"
     },
     "reason": "C",
@@ -8113,7 +8294,7 @@
    "magnetic_candidate_graph": {
     "need": {
      "by": "deviation",
-     "ref": "D104",
+     "ref": "D112",
      "verdict": "keep"
     },
     "reason": "C",
@@ -8122,7 +8303,7 @@
    "magnetic_candidate_moments": {
     "need": {
      "by": "deviation",
-     "ref": "D104",
+     "ref": "D112",
      "verdict": "keep"
     },
     "reason": "C",
@@ -8131,7 +8312,7 @@
    "magnetic_k_search": {
     "need": {
      "by": "deviation",
-     "ref": "D104",
+     "ref": "D112",
      "verdict": "keep"
     },
     "reason": "C",
@@ -8140,7 +8321,7 @@
    "magnetic_mark_candidates": {
     "need": {
      "by": "deviation",
-     "ref": "D104",
+     "ref": "D112",
      "verdict": "keep"
     },
     "reason": "C",
@@ -8149,7 +8330,7 @@
    "magnetic_unexplained_peaks": {
     "need": {
      "by": "deviation",
-     "ref": "D104",
+     "ref": "D112",
      "verdict": "keep"
     },
     "reason": "C",
@@ -9071,6 +9252,7 @@
     "CWL_PSEUDO_VOIGT_BERAR_BALDINOZZI",
     "CWL_TCH_PSEUDO_VOIGT",
     "CWL_TCH_PSEUDO_VOIGT_FCJ",
+    "TOF_IKEDA_CARPENTER",
     "TOF_JORGENSEN",
     "TOF_JORGENSEN_VON_DREELE",
     "TOF_PSEUDO_VOIGT"
@@ -9422,6 +9604,29 @@
     "add_note",
     "args",
     "with_traceback"
+   ]
+  },
+  "TofIkedaCarpenter": {
+   "kind": "class",
+   "members": [
+    "broad_gauss_sigma_0",
+    "broad_gauss_sigma_1",
+    "broad_gauss_sigma_2",
+    "broad_gauss_size",
+    "broad_gauss_strain",
+    "broad_lorentz_gamma_0",
+    "broad_lorentz_gamma_1",
+    "broad_lorentz_gamma_2",
+    "broad_lorentz_size",
+    "broad_lorentz_strain",
+    "cutoff_fwhm",
+    "decay_beta_0",
+    "parameters",
+    "rise_alpha_0",
+    "rise_alpha_1",
+    "show_supported",
+    "storage_kappa",
+    "type"
    ]
   },
   "TofJorgensen": {

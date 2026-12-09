@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #pragma once
 
+#include <array>
 #include <map>
 #include <optional>
 #include <string>
@@ -17,7 +18,35 @@ struct KeptDeclaration;
 struct ParentSpaceGroup;
 }
 
+namespace edi {
+struct Structure;
+}
+
 namespace edi::detail {
+
+inline constexpr char kModeFamiliesKey[] = "_edi_structure.mode_families";
+inline constexpr char kModeReferenceKey[] = "_edi_structure.mode_reference";
+inline constexpr std::array kMomentTargetUncertainties{
+    "_atom_site_moment.crystalaxis_x_uncertainty",
+    "_atom_site_moment.crystalaxis_y_uncertainty",
+    "_atom_site_moment.crystalaxis_z_uncertainty"};
+
+// Remove fit relations that name coordinates replaced by a mode conversion.
+void discard_mode_relations(Structure& structure, const std::string& family,
+                            bool remove_magnetic_rows = false);
+void discard_mode_starts(Structure& structure, const std::string& family);
+std::vector<std::string> changed_mode_bases(const Structure& before, const Structure& after);
+void reconcile_text_magnetic_moments(Structure& structure);
+struct ModeFamilyRead {
+    bool consumed_reference = false;
+    std::vector<std::string> rebased;
+    std::vector<std::string> activated;
+};
+std::vector<std::string> infer_mode_families(const Structure& structure);
+void suspend_text_mode_families(Structure& incoming, const Structure& live, const Structure& saved,
+                               const std::vector<std::string>& listed);
+ModeFamilyRead restore_mode_families(Structure& structure, const std::vector<std::string>& listed);
+
 
 // Whether a lone token is crysta's unknown or inapplicable marker (`?`, `.`) and not a literal; throws
 // std::invalid_argument for text that is no token on its own.
@@ -49,6 +78,22 @@ std::vector<std::string> constraint_names(const std::string& expression);
 std::string cell_domain_message(double a, double b, double c, double alpha_deg, double beta_deg,
                                 double gamma_deg);
 std::string wavelength_domain_message(double wavelength);
+
+// One special reflection's additions to the bank's TOF terms, and the name a refusal gives the row.
+struct TofSpecialTerms {
+    double sigma_0 = 0.0;
+    double gamma_0 = 0.0;
+    double offset = 0.0;
+    std::string name;
+};
+
+// Crysta's reader checks of a TOF bank and its special rows: the calibration for every profile, and
+// the Ikeda-Carpenter domain over its 14 profile slots. The refusal text, or empty when admissible.
+std::string tof_calibration_load_message(double zero, double dtt1, double dtt2, bool grid_known, double tof_min,
+                                         double tof_max, const std::vector<TofSpecialTerms>& specials);
+std::string ikeda_carpenter_load_message(const std::array<double, 14>& peak, double twotheta_bank, double zero,
+                                         double dtt1, double dtt2, bool grid_known, double tof_min, double tof_max,
+                                         const std::vector<TofSpecialTerms>& specials);
 
 // The current `.edi` name `tag` reads as by crysta's dictionary: an older `.edi` spelling's, and with `every_name` (a
 // structure or experiment block) any name an item lists, `.edi` or CIF, in either notation; else `tag` itself.

@@ -55,7 +55,7 @@
         },
         {
           "title": "Read the symmetry modes",
-          "text": "**Symmetry modes** shows amplitudes in μB. Modes 1 and 4 carry the b components of Ho and Ni. The other four carry components in the ac plane.",
+          "text": "**Magnetic modes** shows amplitudes in μB. Modes 1 and 4 carry the b components of Ho and Ni. The other four carry components in the ac plane.",
           "page": "structure",
           "target": "symmetryModes.list",
           "tab": "basic"
@@ -91,10 +91,10 @@
         },
         {
           "title": "Show the mode parameters",
-          "text": "Choose **Symmetry modes** as the category filter above **Parameters**.",
+          "text": "Choose **Magnetic modes** as the category filter above **Parameters**.",
           "page": "analysis",
           "target": "parameters.category",
-          "check": "pick:parameters.category=Symmetry modes",
+          "check": "pick:parameters.category=Magnetic modes",
           "tab": "basic"
         },
         {

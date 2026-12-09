@@ -206,6 +206,13 @@ std::string value_write_refusal(const Project* project, const ValueWrites& write
     std::vector<std::pair<const ExperimentBase*, CalibrationWrites>> held;
     for (const auto& [parameter, value] : writes) {
         if (parameter == nullptr) continue;
+        if (value && !std::isfinite(*value)) {
+            try {
+                check_finite_mode_amplitude(parameter->spec, *value);
+            } catch (const std::invalid_argument& error) {
+                return error.what();
+            }
+        }
         const ExperimentBase* holder = nullptr;
         std::string item;
         if (project != nullptr) {
@@ -357,6 +364,20 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
         CalibrationWrites checked(writes.begin(), writes.end());
         if (const auto refusals = calibration_refusals(experiment, checked); !refusals.empty())
             throw std::invalid_argument(refusals.front().second);
+    }
+    // The loaded grid under the calibration the answers complete, before any is written.
+    if (const BraggPdExperiment& powder = *project.experiments[index];
+        powder.data.has_value() && !powder.calculation_only) {
+        BraggPdExperiment checked(powder);
+        for (const auto& [item, value] : writes)
+            assign_value(*essential_parameter(checked, item), value);
+        // A NeXus Q or d axis waiting for these answers is checked as the TOF it becomes, not as read.
+        // Still unconverted, it is refused below for what is missing.
+        if (missing_essential_values(checked).empty()) convert_pending_axis(checked);
+        if (checked.pending_axis.empty())
+            refuse_ikeda_carpenter_grid(
+                checked, *checked.data,
+                checked.data_file.empty() ? checked.name.value() : checked.data_file);
     }
     for (const auto& [item, value] : writes) assign_value(*essential_parameter(experiment, item), value);
     for (const EssentialValue& value : essential_values(experiment))

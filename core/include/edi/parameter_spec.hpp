@@ -8,6 +8,7 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
 // The per-parameter-kind metadata substrate — diffraction-lib `Parameter` parity (units /
 // validator / display / tags) as one committed, hand-written table (~40 rows do not pay
@@ -92,6 +93,7 @@ inline constexpr const char* kDecayBeta0[] = {"_peak.decay_beta_0"};
 inline constexpr const char* kDecayBeta0Cif[] = {"_easydiffraction_peak.decay_beta_0"};
 inline constexpr const char* kDecayBeta1[] = {"_peak.decay_beta_1"};
 inline constexpr const char* kDecayBeta1Cif[] = {"_easydiffraction_peak.decay_beta_1"};
+inline constexpr const char* kStorageKappa[] = {"_peak.storage_kappa"};  // no upstream spelling
 inline constexpr const char* kGaussSigma0[] = {"_peak.broad_gauss_sigma_0"};
 inline constexpr const char* kGaussSigma0Cif[] = {"_easydiffraction_peak.broad_gauss_sigma_0"};
 inline constexpr const char* kGaussSigma1[] = {"_peak.broad_gauss_sigma_1"};
@@ -248,16 +250,17 @@ inline const ParameterSpec magnetic_form_factor_j4_coefficient{"magnetic_form_fa
 inline const ParameterSpec magnetic_form_factor_j6_coefficient{"magnetic_form_factor", "j6_coefficient", "none", detail::kUnbounded, detail::kFormFactorJ6, detail::kFormFactorJ6Cif};
 // A symmetry-mode amplitude (ISODISTORT's As): in Å for a displacive mode, dimensionless for an occupancy or
 // strain mode. Bounded as crysta's dictionary bounds it, which refuses a larger one.
-inline constexpr ParameterRange kModeAmplitude{-1000.0, 1000.0};
-inline const ParameterSpec iso_magneticmode_value{"iso_magneticmode", "value", "bohr_magnetons", kModeAmplitude, detail::kMagneticMode, {}};
-inline const ParameterSpec iso_displacivemode_value{"iso_displacivemode", "value", "angstroms", kModeAmplitude, detail::kDisplaciveMode, {}};
-inline const ParameterSpec iso_occupancymode_value{"iso_occupancymode", "value", "none", kModeAmplitude, detail::kOccupancyMode, {}};
-inline const ParameterSpec iso_strainmode_value{"iso_strainmode", "value", "none", kModeAmplitude, detail::kStrainMode, {}};
+inline const ParameterSpec iso_magneticmode_value{"iso_magneticmode", "value", "bohr_magnetons", detail::kUnbounded, detail::kMagneticMode, {}};
+inline const ParameterSpec iso_displacivemode_value{"iso_displacivemode", "value", "angstroms", detail::kUnbounded, detail::kDisplaciveMode, {}};
+inline const ParameterSpec iso_occupancymode_value{"iso_occupancymode", "value", "none", detail::kUnbounded, detail::kOccupancyMode, {}};
+inline const ParameterSpec iso_strainmode_value{"iso_strainmode", "value", "none", detail::kUnbounded, detail::kStrainMode, {}};
 
 inline const ParameterSpec peak_rise_alpha_0{"peak", "rise_alpha_0", "microseconds", detail::kUnbounded, detail::kRiseAlpha0, detail::kRiseAlpha0Cif};
 inline const ParameterSpec peak_rise_alpha_1{"peak", "rise_alpha_1", "microseconds_per_angstrom", detail::kUnbounded, detail::kRiseAlpha1, detail::kRiseAlpha1Cif};
 inline const ParameterSpec peak_decay_beta_0{"peak", "decay_beta_0", "microseconds", detail::kUnbounded, detail::kDecayBeta0, detail::kDecayBeta0Cif};
 inline const ParameterSpec peak_decay_beta_1{"peak", "decay_beta_1", "microseconds_per_angstrom", detail::kUnbounded, detail::kDecayBeta1, detail::kDecayBeta1Cif};
+// The Ikeda-Carpenter storage constant kappa in meV, only on tof-ikeda-carpenter.
+inline const ParameterSpec peak_storage_kappa{"peak", "storage_kappa", "millielectronvolts", detail::kUnbounded, detail::kStorageKappa, {}};
 inline const ParameterSpec peak_broad_gauss_sigma_0{"peak", "broad_gauss_sigma_0", "microseconds_squared", detail::kUnbounded, detail::kGaussSigma0, detail::kGaussSigma0Cif};
 inline const ParameterSpec peak_broad_gauss_sigma_1{"peak", "broad_gauss_sigma_1", "microseconds_per_angstrom", detail::kUnbounded, detail::kGaussSigma1, detail::kGaussSigma1Cif};
 inline const ParameterSpec peak_broad_gauss_sigma_2{"peak", "broad_gauss_sigma_2", "microseconds_squared_per_angstrom_squared", detail::kUnbounded, detail::kGaussSigma2, detail::kGaussSigma2Cif};
@@ -367,10 +370,19 @@ inline const ParameterSpec preferred_orientation_march_random_fract{"preferred_o
 
 }  // namespace spec
 
+// Unbounded amplitudes accept any finite coefficient.
+inline void check_finite_mode_amplitude(const ParameterSpec* spec, double value) {
+    const std::string_view category = spec != nullptr ? spec->category : "";
+    if (!std::isfinite(value) && category.starts_with("iso_") && category.ends_with("mode")) {
+        throw std::invalid_argument("A mode amplitude must be finite");
+    }
+}
+
 // The admissible-range rule of the Python attribute boundary (`lib/src/bindings.cpp`
 // `check_range`), in the core so the app applies the same rule with the same message; the binding
 // keeps its own copy unchanged (owner, 2026-09-27), held equal by a parity test.
 inline void check_admissible(const ParameterSpec* spec, double value, const char* where) {
+    check_finite_mode_amplitude(spec, value);
     if (spec != nullptr && (value < spec->range.min || value > spec->range.max)) {
         throw std::invalid_argument(std::string(where) + " value " + std::to_string(value) +
                                     " is outside the declared admissible range [" +

@@ -41,12 +41,12 @@ std::vector<std::string> option_tokens(const char* uid) {
     return tokens;
 }
 
-// A peak field's family, its sidebar row (edi ADR-0017 §5): 0 the back-to-back exponentials, 1 the Gaussian
-// broadening with the CW profile's two shape fields (U V W, then X Y or eta0 eta1, on one row), 2 the TOF
-// Lorentzian, 3 any other.
+// A peak field's family, its sidebar row (edi ADR-0017 §5): 0 the pulse shape (the back-to-back exponentials and
+// the Ikeda-Carpenter storage constant), 1 the Gaussian broadening with the CW profile's two shape fields (U V W,
+// then X Y or eta0 eta1, on one row), 2 the TOF Lorentzian, 3 any other.
 int peak_family(const std::string& name) {
     const auto starts = [&name](const char* prefix) { return name.rfind(prefix, 0) == 0; };
-    if (starts("rise_") || starts("decay_")) {
+    if (starts("rise_") || starts("decay_") || starts("storage_")) {
         return 0;
     }
     if (starts("broad_gauss_") || starts("mixing_eta_") || name == "broad_lorentz_x" || name == "broad_lorentz_y") {

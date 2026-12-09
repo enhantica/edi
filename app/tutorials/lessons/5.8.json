@@ -62,7 +62,7 @@
         },
         {
           "title": "Read the two mode amplitudes",
-          "text": "Open **Symmetry modes** to see two amplitudes, one for each propagation vector.",
+          "text": "Open **Magnetic modes** to see two amplitudes, one for each propagation vector.",
           "page": "structure",
           "target": "symmetryModes.list",
           "tab": "basic"

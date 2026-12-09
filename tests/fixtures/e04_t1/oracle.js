@@ -85,6 +85,22 @@ var frozen = {
       "broad_lorentz_gamma_2",
       "broad_lorentz_size",
       "broad_lorentz_strain"
+    ],
+    "tof-ikeda-carpenter": [
+      "rise_alpha_0",
+      "rise_alpha_1",
+      "decay_beta_0",
+      "storage_kappa",
+      "broad_gauss_sigma_0",
+      "broad_gauss_sigma_1",
+      "broad_gauss_sigma_2",
+      "broad_gauss_size",
+      "broad_gauss_strain",
+      "broad_lorentz_gamma_0",
+      "broad_lorentz_gamma_1",
+      "broad_lorentz_gamma_2",
+      "broad_lorentz_size",
+      "broad_lorentz_strain"
     ]
   },
   "instrument": {
@@ -9348,6 +9364,66 @@ var frozen = {
         "structures/si.edi": "a873319a522398a2c26fbd3b155bb8974a9af54f4fe381277f66f72777f448bc",
         "experiments/sepd.edi": "5720646987f9ce601cfa32532c369d2fb7e5997a7635004b856c1103dde7a6b8",
         "analysis/analysis.edi": "7d828f50cfa11d9e21c6493d25e287388293d6b0de36760c45f1eca6c8a3d84e"
+      }
+    },
+    {
+      "id": "pd-neut-tof_si-sepd_ikeda-carpenter",
+      "path": "docs/user/cli/pd-neut-tof_si-sepd_ikeda-carpenter/project",
+      "metadata": {
+        "_edi.schema_version": {
+          "value": 3.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_metadata.name": "pd-neut-tof_si-sepd_ikeda-carpenter",
+        "_metadata.title": "Silicon [Fd-3m] · SEPD @ Argonne",
+        "_metadata.description": "Silicon standard · Ikeda–Carpenter profile · Time-of-flight neutron powder data",
+        "_metadata.authors": "."
+      },
+      "analysis": {
+        "_edi.schema_version": {
+          "value": 3.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_fitting_mode.type": "single",
+        "_minimizer.type": "crysta"
+      },
+      "structures": [
+        {
+          "name": "si",
+          "atoms": 1,
+          "cellA": 5.431,
+          "displayCell": [
+            5.431,
+            5.431,
+            5.431,
+            90.0,
+            90.0,
+            90.0
+          ],
+          "spaceGroup": "F d -3 m",
+          "cell": [
+            5.431,
+            5.431,
+            5.431,
+            90.0,
+            90.0,
+            90.0
+          ]
+        }
+      ],
+      "experiments": [
+        "sepd"
+      ],
+      "datasets": [],
+      "series": null,
+      "loaderWarning": "",
+      "files": {
+        "project.edi": "5f28c8d191816f7b57e5f318116467ddeec97287cdeb988e2640c0ac7a2f81fb",
+        "structures/si.edi": "a873319a522398a2c26fbd3b155bb8974a9af54f4fe381277f66f72777f448bc",
+        "experiments/sepd.edi": "d975bf8819c28c82594637840368eee15522b899d1a37917bc68c59ea5af613e",
+        "analysis/analysis.edi": "1e59c0da22d1a5246a031013c7dc61ac906ee4aa6c1cc4c72b321be27c9480d3"
       }
     },
     {
@@ -287198,6 +287274,164 @@ var frozen = {
       "loops": {}
     },
     {
+      "project": "docs/user/cli/pd-neut-tof_si-sepd_ikeda-carpenter/project",
+      "experiment": "sepd",
+      "sha256": "d975bf8819c28c82594637840368eee15522b899d1a37917bc68c59ea5af613e",
+      "peakType": "tof-ikeda-carpenter",
+      "mode": "tof",
+      "peakFields": [
+        "rise_alpha_0",
+        "rise_alpha_1",
+        "decay_beta_0",
+        "storage_kappa",
+        "broad_gauss_sigma_0",
+        "broad_gauss_sigma_1",
+        "broad_gauss_sigma_2",
+        "broad_gauss_size",
+        "broad_gauss_strain",
+        "broad_lorentz_gamma_0",
+        "broad_lorentz_gamma_1",
+        "broad_lorentz_gamma_2",
+        "broad_lorentz_size",
+        "broad_lorentz_strain"
+      ],
+      "unusedFreeFields": [],
+      "peakDefaults": {},
+      "instrumentFields": [
+        "setup_twotheta_bank",
+        "calib_d_to_tof_offset",
+        "calib_d_to_tof_linear",
+        "calib_d_to_tof_quadratic",
+        "calib_d_to_tof_reciprocal"
+      ],
+      "range": [
+        2000.0,
+        29995.0,
+        5.0,
+        5600
+      ],
+      "scalars": {
+        "_edi.schema_version": {
+          "value": 3.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_experiment_type.sample_form": "powder",
+        "_experiment_type.beam_mode": "time-of-flight",
+        "_experiment_type.radiation_probe": "neutron",
+        "_experiment_type.scattering_type": "bragg",
+        "_experiment_type.dimensionality": "1d",
+        "_experiment_type.polarisation": "unpolarised",
+        "_instrument.name": "SEPD",
+        "_instrument.facility": "Argonne",
+        "_scattering_source.neutron_scattering_length": "sears1992",
+        "_peak.type": "tof-ikeda-carpenter",
+        "_peak.cutoff_fwhm": {
+          "value": 8.2,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.rise_alpha_0": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.rise_alpha_1": {
+          "value": 0.879,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.decay_beta_0": {
+          "value": 21.668488,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.storage_kappa": {
+          "value": 75.321373,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_gauss_sigma_0": {
+          "value": 8.0,
+          "free": true,
+          "uncertainty": null
+        },
+        "_peak.broad_gauss_sigma_1": {
+          "value": 30.0,
+          "free": true,
+          "uncertainty": null
+        },
+        "_peak.broad_gauss_sigma_2": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_lorentz_gamma_0": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_lorentz_gamma_1": {
+          "value": 3.0,
+          "free": true,
+          "uncertainty": null
+        },
+        "_peak.broad_lorentz_gamma_2": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_gauss_size": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_gauss_strain": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_lorentz_size": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_lorentz_strain": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_instrument.setup_twotheta_bank": {
+          "value": 144.845,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_instrument.calib_d_to_tof_offset": {
+          "value": 0.0,
+          "free": true,
+          "uncertainty": null
+        },
+        "_instrument.calib_d_to_tof_linear": {
+          "value": 7476.91,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_instrument.calib_d_to_tof_quadratic": {
+          "value": -1.54,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_instrument.calib_d_to_tof_reciprocal": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_absorption.type": "none",
+        "_background.type": "line-segment"
+      },
+      "loops": {}
+    },
+    {
       "project": "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project",
       "experiment": "wish_2_9",
       "sha256": "5222ab75cad9e7d721f6c696d3ad9939c5030d4369ec90694efe1655ac7b5836",
@@ -287869,6 +288103,7 @@ var frozen = {
     "pd-neut-cwl_y2o3-spodi",
     "pd-neut-cwl_yalo3-al2o3-spodi",
     "pd-neut-tof_si-sepd",
+    "pd-neut-tof_si-sepd_ikeda-carpenter",
     "pd-neut-tof_cecoal-polaris",
     "pd-neut-tof_ceo2-pearl",
     "pd-neut-tof_lbco-si-mcstas",
@@ -287899,6 +288134,7 @@ var frozen = {
     "pd-neut-cwl_y2o3-spodi",
     "pd-neut-cwl_yalo3-al2o3-spodi",
     "pd-neut-tof_si-sepd",
+    "pd-neut-tof_si-sepd_ikeda-carpenter",
     "pd-neut-tof_cecoal-polaris",
     "pd-neut-tof_ceo2-pearl",
     "pd-neut-tof_lbco-si-mcstas",

@@ -1932,6 +1932,10 @@ inline void encode_cell(std::string& out, const std::string& text) {
     out += text;
     out += '\x1e';
 }
+inline void encode_cell(std::string& out, const std::vector<std::string>& values) {
+    encode_bits(out, values.size());
+    for (const auto& value : values) encode_cell(out, value);
+}
 inline void encode_cell(std::string& out, double value) {
     encode_bits(out, std::bit_cast<std::uint64_t>(value));
 }
@@ -2829,6 +2833,9 @@ struct AtomSiteMoment : std::enable_shared_from_this<AtomSiteMoment> {
 
     std::vector<Parameter*> parameters() { return {&crystalaxis_x, &crystalaxis_y, &crystalaxis_z}; }
     std::vector<Parameter*> spherical_parameters() { return {&spherical_modulus, &spherical_polar, &spherical_azimuthal}; }
+    std::vector<Parameter*> moment_inputs() {
+        return spherical_form.get() ? spherical_parameters() : parameters();
+    }
     std::vector<Parameter*> free_parameters();
     detail::RowLink row;
     detail::Epoch epoch;
@@ -2987,6 +2994,7 @@ namespace crysta {
 template <>
 struct RowSchema<edi::AtomSite> {
     static constexpr const char* name = "_atom_site";
+    static constexpr std::array legacy{"_edi_atom_site"};
     static constexpr auto fields = std::tuple{&edi::AtomSite::id, &edi::AtomSite::type_symbol, &edi::AtomSite::wyckoff_letter, &edi::AtomSite::signed_site_symmetry, &edi::AtomSite::adp_type, &edi::AtomSite::fract_x, &edi::AtomSite::fract_y, &edi::AtomSite::fract_z, &edi::AtomSite::occupancy, &edi::AtomSite::adp_iso};
     static constexpr std::array items{"id", "type_symbol", "wyckoff_letter", "signed_site_symmetry", "adp_type", "fract_x", "fract_y", "fract_z", "occupancy", "adp_iso"};
 };
@@ -3003,13 +3011,17 @@ struct RowSchema<edi::AtomSiteAniso> {
 template <>
 struct RowSchema<edi::AtomSiteMoment> {
     static constexpr const char* name = "_atom_site_moment";
-    static constexpr auto fields = std::tuple{&edi::AtomSiteMoment::id, &edi::AtomSiteMoment::crystalaxis_x,
-                                              &edi::AtomSiteMoment::crystalaxis_y, &edi::AtomSiteMoment::crystalaxis_z,
-                                              &edi::AtomSiteMoment::symmform, &edi::AtomSiteMoment::spherical_form,
-                                              &edi::AtomSiteMoment::spherical_modulus, &edi::AtomSiteMoment::spherical_polar,
+    static constexpr auto fields = std::tuple{&edi::AtomSiteMoment::id,
+                                              &edi::AtomSiteMoment::crystalaxis_x,
+                                              &edi::AtomSiteMoment::crystalaxis_y,
+                                              &edi::AtomSiteMoment::crystalaxis_z,
+                                              &edi::AtomSiteMoment::symmform,
+                                              &edi::AtomSiteMoment::spherical_modulus,
+                                              &edi::AtomSiteMoment::spherical_polar,
                                               &edi::AtomSiteMoment::spherical_azimuthal};
-    static constexpr std::array items{"id", "crystalaxis_x", "crystalaxis_y", "crystalaxis_z", "symmform",
-                                      "spherical_form", "spherical_modulus", "spherical_polar", "spherical_azimuthal"};
+    static constexpr std::array items{
+        "id",       "crystalaxis_x",     "crystalaxis_y",   "crystalaxis_z",
+        "symmform", "spherical_modulus", "spherical_polar", "spherical_azimuthal"};
 };
 
 // The columns of the `_magnetic_form_factor` table.
@@ -3034,6 +3046,8 @@ struct RowSchema<edi::ModeAmplitude> {
     static constexpr auto fields = std::tuple{&edi::ModeAmplitude::id, &edi::ModeAmplitude::value};
     static constexpr std::array items{"ID", "value"};
     static constexpr std::array legacy{"_iso_magneticmode", "_iso_occupancymode", "_iso_strainmode"};
+    // The magnetic loop keys the amplitude by ID and keeps the declared name with the basis.
+    static constexpr std::array cif{"_iso_magneticmode_ID", "_iso_magneticmode_label"};
 };
 }  // namespace crysta
 
@@ -3199,6 +3213,10 @@ struct Structure : std::enable_shared_from_this<Structure> {
     detail::WrittenText calc_method;
     // Keep the cell and site values of a Crystal report exact when saving it as native.
     bool preserve_crystal_identity = false;
+    // The enabled mode families, in popup and file order.
+    std::vector<std::string> mode_families;
+    // The fixed target companion tags the file declared, including blank items.
+    std::set<std::string> fixed_target_uncertainty_companions;
     // ADR-0018: the row of the structure's own non-loop category (`_structure`).
     detail::CategoryRow table_row;
 
@@ -3253,6 +3271,8 @@ inline Structure::Structure(const Structure& other)
       view(other.view),
       calc_method(other.calc_method),
       preserve_crystal_identity(other.preserve_crystal_identity),
+      mode_families(other.mode_families),
+      fixed_target_uncertainty_companions(other.fixed_target_uncertainty_companions),
       epoch(other.epoch),
       geom(other.geom),
       geometry(other.geometry),
@@ -3726,6 +3746,7 @@ enum class PeakProfileTypeEnum : std::uint8_t {
     CWL_GAUSSIAN,
     CWL_LORENTZIAN,
     CWL_PSEUDO_VOIGT,
+    TOF_IKEDA_CARPENTER,
 };
 
 // Verbatim tokens (the `.edi` spellings; the CW beam mode has a SPACE and is quoted on write).
@@ -3753,6 +3774,7 @@ inline const char* token(PeakProfileTypeEnum value) {
         case PeakProfileTypeEnum::CWL_TCH_PSEUDO_VOIGT: return "cwl-tch-pseudo-voigt";
         case PeakProfileTypeEnum::CWL_TCH_PSEUDO_VOIGT_FCJ: return "cwl-tch-pseudo-voigt-fcj";
         case PeakProfileTypeEnum::TOF_PSEUDO_VOIGT: return "tof-pseudo-voigt";
+        case PeakProfileTypeEnum::TOF_IKEDA_CARPENTER: return "tof-ikeda-carpenter";
     }
     return "tof-jorgensen";
 }
@@ -3941,10 +3963,13 @@ struct PeakBase {
     OptionalParameter asym_fcj_1, asym_fcj_2;
     OptionalParameter asym_beba_a0, asym_beba_b0, asym_beba_a1, asym_beba_b1;
     OptionalParameter asym_beba_limit;  // FullProf AsyLim, deg; default 180
+    // The Ikeda-Carpenter storage constant kappa, engaged only on `tof-ikeda-carpenter`, which
+    // carries it where the back-to-back types carry decay_beta_1.
+    OptionalParameter storage_kappa;
 
     // FIRST peak field walk, shared by public parameters and narrow Undo.
     static constexpr std::array fixed_parameter_members{&PeakBase::rise_alpha_0,&PeakBase::rise_alpha_1,&PeakBase::decay_beta_0,&PeakBase::decay_beta_1,&PeakBase::broad_gauss_sigma_0,&PeakBase::broad_gauss_sigma_1,&PeakBase::broad_gauss_sigma_2,&PeakBase::broad_gauss_size,&PeakBase::broad_gauss_strain,&PeakBase::broad_lorentz_gamma_0,&PeakBase::broad_lorentz_gamma_1,&PeakBase::broad_lorentz_gamma_2,&PeakBase::broad_lorentz_size,&PeakBase::broad_lorentz_strain};
-    static constexpr std::array optional_parameter_members{&PeakBase::broad_gauss_u,&PeakBase::broad_gauss_v,&PeakBase::broad_gauss_w,&PeakBase::broad_lorentz_x,&PeakBase::broad_lorentz_y,&PeakBase::mixing_eta_0,&PeakBase::mixing_eta_1,&PeakBase::asym_fcj_1,&PeakBase::asym_fcj_2,&PeakBase::asym_beba_a0,&PeakBase::asym_beba_b0,&PeakBase::asym_beba_a1,&PeakBase::asym_beba_b1,&PeakBase::asym_beba_limit};
+    static constexpr std::array optional_parameter_members{&PeakBase::broad_gauss_u,&PeakBase::broad_gauss_v,&PeakBase::broad_gauss_w,&PeakBase::broad_lorentz_x,&PeakBase::broad_lorentz_y,&PeakBase::mixing_eta_0,&PeakBase::mixing_eta_1,&PeakBase::asym_fcj_1,&PeakBase::asym_fcj_2,&PeakBase::asym_beba_a0,&PeakBase::asym_beba_b0,&PeakBase::asym_beba_a1,&PeakBase::asym_beba_b1,&PeakBase::asym_beba_limit,&PeakBase::storage_kappa};
 
     PeakBase();  // attaches the parameter specs (inline below)
 
@@ -5214,6 +5239,7 @@ struct SphericalMoment {
 SphericalMoment spherical_moment(const AtomSiteMoment& moment);
 // Each moment held in spherical form takes the components its modulus and angles give in the structure's cell (crysta's
 // map), so what is shown matches what a calculation uses. Returns whether a component changed.
+void check_spherical_moments(const Structure& structure);
 bool follow_spherical_moments(Structure& structure);
 std::uint64_t engine_structure_factor_evaluations() noexcept;
 // The chi-square tolerance a fit uses when `_minimizer.chi_square_tolerance` is not declared: the
@@ -6296,6 +6322,7 @@ inline void rename_structure_links(Project& project, const std::string& from, co
 struct CellCategory {
     using Owner = Cell;
     static constexpr const char* name = "_cell";
+    static constexpr std::array legacy{"_edi_cell"};
     static constexpr auto columns = std::tuple{&Cell::length_a, &Cell::length_b, &Cell::length_c, &Cell::angle_alpha, &Cell::angle_beta, &Cell::angle_gamma};
     static constexpr std::array items{"length_a", "length_b", "length_c", "angle_alpha", "angle_beta", "angle_gamma"};
 };
@@ -6322,8 +6349,8 @@ static_assert(detail::one_entry_per_column(GeomCategory::columns, GeomCategory::
 struct StructureCategory {
     using Owner = Structure;
     static constexpr const char* name = "_structure";
-    static constexpr auto columns = std::tuple{&Structure::calc_method};
-    static constexpr std::array items{"calc_method"};
+    static constexpr auto columns = std::tuple{&Structure::calc_method, &Structure::mode_families};
+    static constexpr std::array items{"calc_method", "mode_families"};
     static constexpr std::array legacy{"_edi_structure"};
 };
 static_assert(detail::one_entry_per_column(StructureCategory::columns, StructureCategory::items));
@@ -6357,8 +6384,8 @@ static_assert(detail::one_entry_per_column(ScatteringSourceCategory::columns, Sc
 struct PeakCategory {
     using Owner = PeakBase;
     static constexpr const char* name = "_peak";
-    static constexpr auto columns = std::tuple{&PeakBase::type, &PeakBase::cutoff_fwhm, &PeakBase::rise_alpha_0, &PeakBase::rise_alpha_1, &PeakBase::decay_beta_0, &PeakBase::decay_beta_1, &PeakBase::broad_gauss_sigma_0, &PeakBase::broad_gauss_sigma_1, &PeakBase::broad_gauss_sigma_2, &PeakBase::broad_gauss_size, &PeakBase::broad_gauss_strain, &PeakBase::broad_lorentz_gamma_0, &PeakBase::broad_lorentz_gamma_1, &PeakBase::broad_lorentz_gamma_2, &PeakBase::broad_lorentz_size, &PeakBase::broad_lorentz_strain, &PeakBase::broad_gauss_u, &PeakBase::broad_gauss_v, &PeakBase::broad_gauss_w, &PeakBase::broad_lorentz_x, &PeakBase::broad_lorentz_y, &PeakBase::mixing_eta_0, &PeakBase::mixing_eta_1, &PeakBase::asym_fcj_1, &PeakBase::asym_fcj_2, &PeakBase::asym_beba_a0, &PeakBase::asym_beba_b0, &PeakBase::asym_beba_a1, &PeakBase::asym_beba_b1, &PeakBase::asym_beba_limit};
-    static constexpr std::array items{"type", "cutoff_fwhm", "rise_alpha_0", "rise_alpha_1", "decay_beta_0", "decay_beta_1", "broad_gauss_sigma_0", "broad_gauss_sigma_1", "broad_gauss_sigma_2", "broad_gauss_size", "broad_gauss_strain", "broad_lorentz_gamma_0", "broad_lorentz_gamma_1", "broad_lorentz_gamma_2", "broad_lorentz_size", "broad_lorentz_strain", "broad_gauss_u", "broad_gauss_v", "broad_gauss_w", "broad_lorentz_x", "broad_lorentz_y", "mixing_eta_0", "mixing_eta_1", "asym_fcj_1", "asym_fcj_2", "asym_beba_a0", "asym_beba_b0", "asym_beba_a1", "asym_beba_b1", "asym_beba_limit"};
+    static constexpr auto columns = std::tuple{&PeakBase::type, &PeakBase::cutoff_fwhm, &PeakBase::rise_alpha_0, &PeakBase::rise_alpha_1, &PeakBase::decay_beta_0, &PeakBase::decay_beta_1, &PeakBase::broad_gauss_sigma_0, &PeakBase::broad_gauss_sigma_1, &PeakBase::broad_gauss_sigma_2, &PeakBase::broad_gauss_size, &PeakBase::broad_gauss_strain, &PeakBase::broad_lorentz_gamma_0, &PeakBase::broad_lorentz_gamma_1, &PeakBase::broad_lorentz_gamma_2, &PeakBase::broad_lorentz_size, &PeakBase::broad_lorentz_strain, &PeakBase::broad_gauss_u, &PeakBase::broad_gauss_v, &PeakBase::broad_gauss_w, &PeakBase::broad_lorentz_x, &PeakBase::broad_lorentz_y, &PeakBase::mixing_eta_0, &PeakBase::mixing_eta_1, &PeakBase::asym_fcj_1, &PeakBase::asym_fcj_2, &PeakBase::asym_beba_a0, &PeakBase::asym_beba_b0, &PeakBase::asym_beba_a1, &PeakBase::asym_beba_b1, &PeakBase::asym_beba_limit, &PeakBase::storage_kappa};
+    static constexpr std::array items{"type", "cutoff_fwhm", "rise_alpha_0", "rise_alpha_1", "decay_beta_0", "decay_beta_1", "broad_gauss_sigma_0", "broad_gauss_sigma_1", "broad_gauss_sigma_2", "broad_gauss_size", "broad_gauss_strain", "broad_lorentz_gamma_0", "broad_lorentz_gamma_1", "broad_lorentz_gamma_2", "broad_lorentz_size", "broad_lorentz_strain", "broad_gauss_u", "broad_gauss_v", "broad_gauss_w", "broad_lorentz_x", "broad_lorentz_y", "mixing_eta_0", "mixing_eta_1", "asym_fcj_1", "asym_fcj_2", "asym_beba_a0", "asym_beba_b0", "asym_beba_a1", "asym_beba_b1", "asym_beba_limit", "storage_kappa"};
     static constexpr std::array legacy{"_easydiffraction_peak"};
 };
 static_assert(detail::one_entry_per_column(PeakCategory::columns, PeakCategory::items));
@@ -6965,7 +6992,13 @@ inline std::vector<Parameter*> Structure::free_parameters() { return detail::fre
 inline std::vector<Parameter*> PeakBase::parameters() {
     std::vector<Parameter*> out;
     out.reserve(fixed_parameter_members.size()+static_cast<std::size_t>(std::count_if(optional_parameter_members.begin(),optional_parameter_members.end(),[this](auto member){return bool(this->*member);})));
-    for(auto member:fixed_parameter_members)out.push_back(&(this->*member));
+    // Ikeda-Carpenter carries kappa where the other time-of-flight profiles carry beta_1, so its beta_1 is no
+    // parameter: listed, it could be freed while the engine reads kappa in that slot.
+    const bool ikeda_carpenter=type&&*type=="tof-ikeda-carpenter";
+    for(auto member:fixed_parameter_members){
+        if(ikeda_carpenter&&member==&PeakBase::decay_beta_1)continue;
+        out.push_back(&(this->*member));
+    }
     for(auto member:optional_parameter_members)detail::push_optional(out,this->*member);
     return out;
 }
@@ -7072,6 +7105,20 @@ inline std::string_view effective_peak_type_view(const ExperimentBase& experimen
 }
 inline std::string effective_peak_type(const ExperimentBase& experiment) {
     return std::string(effective_peak_type_view(experiment));
+}
+
+// Whether a time-of-flight experiment's fourth peak slot is Ikeda-Carpenter's storage constant kappa rather than
+// beta_1. The declared profile decides; a kappa missing on Ikeda-Carpenter, or engaged on another profile, refuses,
+// since the slot would otherwise be read, fitted or saved as the other quantity.
+inline bool ikeda_carpenter_slot(const ExperimentBase& experiment) {
+    const bool declared = effective_peak_type_view(experiment) == "tof-ikeda-carpenter";
+    if (declared != experiment.peak.storage_kappa.has_value()) {
+        throw std::invalid_argument("experiment '" + experiment.name + "': " +
+                                    (declared ? "peak type tof-ikeda-carpenter has no storage_kappa"
+                                              : "storage_kappa is set but the peak type is " +
+                                                    effective_peak_type(experiment)));
+    }
+    return declared;
 }
 
 namespace detail {

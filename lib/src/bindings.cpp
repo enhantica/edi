@@ -314,6 +314,7 @@ static constexpr auto renew_peak = [](edi::views::PeakNode& view) {
 // The Python attribute boundary is one of the three declared validation stages — a value
 // outside its spec's admissible range refuses (ValueError) instead of landing.
 static void check_range(const edi::ParameterSpec* spec, double value, const char* where) {
+    edi::check_finite_mode_amplitude(spec, value);
     if (spec != nullptr && (value < spec->range.min || value > spec->range.max)) {
         throw std::invalid_argument(std::string(where) + " value " + std::to_string(value) +
                                     " is outside the declared admissible range [" +
@@ -519,6 +520,40 @@ static void assign_optional_parameter_slot(edi::OptionalParameter& field,
     }
 }
 
+// A spherical moment owns the three inputs. Its crystal-axis parameters are derived.
+static bool write_spherical_moment_parameter(edi::Parameter& parameter, double value) {
+    if (parameter.spec == nullptr ||
+        std::string_view(parameter.spec->category) != "atom_site_moment")
+        return false;
+    const edi::detail::RowLink* link = parameter.category.get();
+    if (link == nullptr || !link->attached()) return false;
+    const edi::detail::KeyedBase* owner = link->record()->owner;
+    edi::Structure* structure = owner->holder();
+    if (structure == nullptr) return false;
+    for (const auto& row : structure->atom_site_moment) {
+        if (&row->row != link || !row->spherical_form.get()) continue;
+        if (!std::string_view(parameter.spec->name).starts_with("spherical_")) {
+            throw std::invalid_argument("Edit the spherical modulus or angles for this moment");
+        }
+        if (edi::Project* project = owner->host()) {
+            edi::set_group_value(*project, parameter, value);
+        } else {
+            const double before = parameter.value.get();
+            parameter.value = value;
+            try {
+                edi::check_spherical_moments(*structure);
+            } catch (...) {
+                parameter.value = before;
+                throw;
+            }
+            parameter.placeholder = false;
+            (void)edi::follow_spherical_moments(*structure);
+        }
+        return true;
+    }
+    return false;
+}
+
 // Bind a Parameter-typed model field. The getter returns a REFERENCE into the owning object
 // (nested writes reach C++ storage — the S13 write-through convention); the setter dispatches
 // per above, range-checked per I6.
@@ -542,6 +577,15 @@ static void def_parameter_field(nb::class_<Class>& cls, const char* name,
             refuse_estimated(&self.row);
             // A refused cell edit leaves the whole parameter as it was: value, s.u., free flag and
             // bounds alike (edi ADR-0078).
+            if constexpr (std::is_same_v<Class, edi::AtomSiteMoment>) {
+                edi::Parameter candidate = self.*member;
+                assign_parameter_slot(candidate, incoming, name);
+                (self.*member).category.point_at(self.row);
+                if (write_spherical_moment_parameter(self.*member, candidate.value.get())) {
+                    self.*member = std::move(candidate);
+                    return;
+                }
+            }
             const edi::Parameter before = self.*member;
             assign_parameter_slot(self.*member, incoming, name);
             if constexpr (std::is_same_v<Class, edi::Cell>) {
@@ -933,7 +977,16 @@ static void def_parameter_walks(nb::class_<Class>& cls) {
         "parameters",
         [](Class& self) {
             edi::detail::point_parameters(self);  // X12: each handle's row
-            return self.parameters();
+            auto parameters = self.parameters();
+            if constexpr (std::is_same_v<Class, edi::AtomSiteMoment>) {
+                if (self.spherical_form.get()) {
+                    for (edi::Parameter* input : self.spherical_parameters()) {
+                        input->category.point_at(self.row);
+                        parameters.push_back(input);
+                    }
+                }
+            }
+            return parameters;
         },
         nb::rv_policy::reference_internal,
         "The node's parameters, own fields then children, in field order (references).");
@@ -3037,6 +3090,7 @@ NB_MODULE(_edi, m) {
                 refuse_detached(p);
                 refuse_estimated(p.category.get());
                 check_range(p.spec, value, p.spec ? p.spec->name : "value");
+                if (write_spherical_moment_parameter(p, value)) return;
                 // The calibration items' one check (edi ADR-0126), for this parameter and every member of its shared
                 // group that the value is forwarded to, before anything is written; outside a project, against the
                 // experiment the handle came from.
@@ -3855,7 +3909,8 @@ NB_MODULE(_edi, m) {
         .value("CWL_PSEUDO_VOIGT_BERAR_BALDINOZZI", edi::PeakProfileTypeEnum::CWL_PSEUDO_VOIGT_BERAR_BALDINOZZI)
         .value("CWL_TCH_PSEUDO_VOIGT", edi::PeakProfileTypeEnum::CWL_TCH_PSEUDO_VOIGT)
         .value("CWL_TCH_PSEUDO_VOIGT_FCJ", edi::PeakProfileTypeEnum::CWL_TCH_PSEUDO_VOIGT_FCJ)
-        .value("TOF_PSEUDO_VOIGT", edi::PeakProfileTypeEnum::TOF_PSEUDO_VOIGT);
+        .value("TOF_PSEUDO_VOIGT", edi::PeakProfileTypeEnum::TOF_PSEUDO_VOIGT)
+        .value("TOF_IKEDA_CARPENTER", edi::PeakProfileTypeEnum::TOF_IKEDA_CARPENTER);
 
     // The experiment-type category: presence-tracked axes read as their EFFECTIVE value (the
     // declared edi defaults) and engage on assignment; the writer round-trips presence.
@@ -3941,7 +3996,8 @@ NB_MODULE(_edi, m) {
                       edi::PeakProfileTypeEnum::CWL_PSEUDO_VOIGT_BERAR_BALDINOZZI,
                       edi::PeakProfileTypeEnum::CWL_TCH_PSEUDO_VOIGT,
                       edi::PeakProfileTypeEnum::CWL_TCH_PSEUDO_VOIGT_FCJ,
-                      edi::PeakProfileTypeEnum::TOF_PSEUDO_VOIGT}) {
+                      edi::PeakProfileTypeEnum::TOF_PSEUDO_VOIGT,
+                      edi::PeakProfileTypeEnum::TOF_IKEDA_CARPENTER}) {
                     if (stored == edi::token(profile)) {
                         return nb::cast(profile);
                     }
@@ -4099,6 +4155,54 @@ NB_MODULE(_edi, m) {
     def_view_parameter_field(tof_pseudo_voigt, "broad_lorentz_size", &edi::PeakBase::broad_lorentz_size);
     def_view_parameter_field(tof_pseudo_voigt, "broad_lorentz_strain",
                              &edi::PeakBase::broad_lorentz_strain);
+
+    // Ikeda-Carpenter: FullProf's alph0, alph1, beta0 and kappa, then the JvD widths.
+    nb::class_<edi::views::TofIkedaCarpenter, edi::views::PeakNode> tof_ikeda_carpenter(
+        m, "TofIkedaCarpenter");
+    tof_ikeda_carpenter.def(nb::init<edi::ExperimentBase*>(), "experiment"_a,
+                            nb::keep_alive<1, 2>());
+    def_view_parameter_field(tof_ikeda_carpenter, "rise_alpha_0", &edi::PeakBase::rise_alpha_0);
+    def_view_parameter_field(tof_ikeda_carpenter, "rise_alpha_1", &edi::PeakBase::rise_alpha_1);
+    def_view_parameter_field(tof_ikeda_carpenter, "decay_beta_0", &edi::PeakBase::decay_beta_0);
+    // kappa is the fourth slot while the profile is Ikeda-Carpenter and absent otherwise, so it can be neither
+    // cleared on that profile nor set through a view kept from before a switch away.
+    tof_ikeda_carpenter.def_prop_rw(
+        "storage_kappa",
+        [](edi::views::TofIkedaCarpenter& self) -> edi::Parameter* {
+            edi::OptionalParameter& field = self.storage().storage_kappa;
+            if (!field) {
+                return nullptr;
+            }
+            field->category.point_at(self.storage().row);
+            held_by_experiment(self, *field);
+            return &*field;
+        },
+        [](edi::views::TofIkedaCarpenter& self, std::optional<ParameterOrNumber> incoming) {
+            refuse_detached(self.storage().row.detached(), "storage_kappa");
+            if (edi::effective_peak_type_view(*self.experiment) != "tof-ikeda-carpenter") {
+                throw nb::attribute_error(
+                    "storage_kappa: the peak type is no longer tof-ikeda-carpenter; read experiment.peak again");
+            }
+            if (!incoming) {
+                throw nb::value_error("storage_kappa: an Ikeda-Carpenter profile always has kappa; set a value");
+            }
+            assign_optional_parameter_slot(self.storage().storage_kappa, std::move(incoming),
+                                           edi::spec::peak_storage_kappa, "storage_kappa");
+        },
+        nb::rv_policy::reference_internal);
+    for (const auto& [name, member] :
+         {std::pair{"broad_gauss_sigma_0", &edi::PeakBase::broad_gauss_sigma_0},
+          std::pair{"broad_gauss_sigma_1", &edi::PeakBase::broad_gauss_sigma_1},
+          std::pair{"broad_gauss_sigma_2", &edi::PeakBase::broad_gauss_sigma_2},
+          std::pair{"broad_gauss_size", &edi::PeakBase::broad_gauss_size},
+          std::pair{"broad_gauss_strain", &edi::PeakBase::broad_gauss_strain},
+          std::pair{"broad_lorentz_gamma_0", &edi::PeakBase::broad_lorentz_gamma_0},
+          std::pair{"broad_lorentz_gamma_1", &edi::PeakBase::broad_lorentz_gamma_1},
+          std::pair{"broad_lorentz_gamma_2", &edi::PeakBase::broad_lorentz_gamma_2},
+          std::pair{"broad_lorentz_size", &edi::PeakBase::broad_lorentz_size},
+          std::pair{"broad_lorentz_strain", &edi::PeakBase::broad_lorentz_strain}}) {
+        def_view_parameter_field(tof_ikeda_carpenter, name, member);
+    }
 
     // The instrument category: the d<->TOF calibration + bank take-off angle, CW pair
     // presence-tracked.
@@ -4929,6 +5033,7 @@ NB_MODULE(_edi, m) {
     (*g_peak_registry)["cwl-tch-pseudo-voigt"] = m.attr("CwlTchPseudoVoigt");
     (*g_peak_registry)["cwl-tch-pseudo-voigt-fcj"] = m.attr("CwlTchPseudoVoigtFcj");
     (*g_peak_registry)["tof-pseudo-voigt"] = m.attr("TofPseudoVoigt");
+    (*g_peak_registry)["tof-ikeda-carpenter"] = m.attr("TofIkedaCarpenter");
     g_instrument_registry = new nb::object(nb::dict());
     (*g_instrument_registry)["tof-pd"] = m.attr("TofPdInstrument");
     (*g_instrument_registry)["cwl-pd-neutron"] = m.attr("CwlPdNeutronInstrument");

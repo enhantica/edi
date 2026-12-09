@@ -8,6 +8,7 @@ import edi as crysta
 import numpy as np
 import pytest
 
+from tests.fixtures.symmetry_mode_fitting import capture_wish
 from tests.fixtures.symmetry_mode_fitting import wish_reference as ref
 
 
@@ -28,7 +29,12 @@ def test_wish_fullprof_inputs_and_outputs_retain_their_capture_digests():
     assert [row['pattern'] for row in bank_manifest['profiles']] == list(range(1, 5)), (
         'The WISH manifest identifies one independent capture for each PCR pattern'
     )
+    frozen = (ref.ROOT / 'fixed/input.pcr').read_text()
     for row in bank_manifest['profiles']:
+        control = capture_wish.bank_capture_control(frozen, row['pattern'])
+        assert hashlib.sha256(control.encode()).hexdigest() == row['input_sha256'], (
+            'Each fixed WISH bank retains the exact generated FullProf control bytes'
+        )
         profile = ref.FIXED_PROFILES / row['profile']
         assert hashlib.sha256(profile.read_bytes()).hexdigest() == row['profile_sha256'], (
             'Each fixed WISH bank retains its independent FullProf profile bytes'

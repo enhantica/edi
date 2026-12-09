@@ -83,15 +83,16 @@ enum class Scope { Everything, CalculationInputs };
 // A bare number is never a parameter here: an implicit Parameter(double) temporary would carry a
 // fresh identity (detail::Epoch) on every call, so no two encodings could ever be equal.
 template<class Output>
-void put_parameter(Output& out, double value, Scope scope) = delete;
+void put_parameter(Output& out, double value, Scope scope, bool companion = false) = delete;
 
 template<class Output>
-void put_parameter(Output& out, const Parameter& parameter, Scope scope) {
+void put_parameter(Output& out, const Parameter& parameter, Scope scope, bool companion = false) {
     put_double(out, parameter.value);
     if (scope == Scope::CalculationInputs) {
         put_u64(out, parameter.epoch.value());  // review 9 F1: every admitted write
     }
     if (scope == Scope::Everything) {
+        if (companion) out += parameter.uncertainty.get().has_value() ? 'U' : '-';
         put_double(out, parameter.uncertainty.value_or(0.0));
         out += parameter.free ? '1' : '0';
     }
@@ -234,6 +235,12 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
     put_optional_parameter(out, experiment.peak.asym_beba_a1, scope);
     put_optional_parameter(out, experiment.peak.asym_beba_b1, scope);
     put_optional_parameter(out, experiment.peak.asym_beba_limit, scope);
+    // Written only when declared, so every other experiment's encoding stays as it was; the tag
+    // differs from the next field's 'P' or '-'.
+    if (experiment.peak.storage_kappa) {
+        out += 'K';
+        put_parameter(out, *experiment.peak.storage_kappa, scope);
+    }
     put_optional_parameter(out, experiment.instrument.setup_wavelength, scope);
     put_optional_parameter(out, experiment.instrument.calib_twotheta_offset, scope);
     put_optional_parameter(out, experiment.instrument.calib_sample_displacement, scope);
@@ -427,10 +434,17 @@ void put_structure(Output& out, const Structure& structure, Scope scope) {
     if (structure.space_group.it_number) {
         put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(*structure.space_group.it_number)));
     }
+    const auto& declared_companions = structure.fixed_target_uncertainty_companions;
+    const bool companions = scope == Scope::Everything && !declared_companions.empty();
+    if (companions) {
+        out += 'U';
+        put_u64(out, declared_companions.size());
+        for (const auto& tag : declared_companions) put_text(out, tag);
+    }
     for (const Parameter* cell :
          {&structure.cell.length_a, &structure.cell.length_b, &structure.cell.length_c,
           &structure.cell.angle_alpha, &structure.cell.angle_beta, &structure.cell.angle_gamma}) {
-        put_parameter(out, *cell, scope);
+        put_parameter(out, *cell, scope, companions);
     }
     put_u64(out, structure.atom_sites.size());
     for (const auto& site_item : structure.atom_sites) {
@@ -439,10 +453,10 @@ void put_structure(Output& out, const Structure& structure, Scope scope) {
         put_text(out, site.type_symbol);
         put_text(out, site.wyckoff_letter);
         put_text(out, site.adp_type);  // An input of F and the pattern
-        put_parameter(out, site.fract_x, scope);
-        put_parameter(out, site.fract_y, scope);
-        put_parameter(out, site.fract_z, scope);
-        put_parameter(out, site.occupancy, scope);
+        put_parameter(out, site.fract_x, scope, companions);
+        put_parameter(out, site.fract_y, scope, companions);
+        put_parameter(out, site.fract_z, scope, companions);
+        put_parameter(out, site.occupancy, scope, companions);
         put_parameter(out, site.adp_iso, scope);
     }
     // The anisotropic sites' tensors: an input of F and the pattern.
@@ -506,6 +520,11 @@ void put_structure(Output& out, const Structure& structure, Scope scope) {
     // `geom` is model state a save persists, but no pattern or reflection reads a bond cutoff,
     // so it is not a CALCULATION input (crysta's computed-input table agrees).
     if (scope == Scope::Everything) {
+        if (!structure.mode_families.empty()) {
+            out += 'M';
+            put_u64(out, structure.mode_families.size());
+            for (const auto& family : structure.mode_families) put_text(out, family);
+        }
         put_geom(out, structure.geom);
     }
 }

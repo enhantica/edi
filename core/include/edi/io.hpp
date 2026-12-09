@@ -169,14 +169,24 @@ std::string entity_path(const std::string& directory, const std::string& kind,
 // Every file a save writes, in the loader's read order (project, structures, experiments,
 // analysis), each as its path relative to the project directory and its text.
 std::vector<std::pair<std::string, std::string>> project_edi_files(const Project& project);
+struct ModeFamilyTextResult {
+    bool consumed_reference = false;
+    std::vector<std::string> rebased;
+    std::vector<std::string> consumed_uncertainties;
+};
+
 // A Text tab's edit read as opening a project reads it (edi ADR-0017 §7): the project saved to a scratch
 // folder, its file at `relative` replaced by `text`, and the folder loaded, every check of an open run on it.
 // The project is not touched; the copy keeps its path. Throws the loader's refusal.
 Project project_with_file_text(const Project& project, const std::string& relative, const std::string& text,
-                               const WarningSink& on_warning = {});
+                               const WarningSink& on_warning = {},
+                               std::vector<std::string>* changed_modes = nullptr,
+                               ModeFamilyTextResult* mode_families = nullptr);
 // The same, each warning with its source file, so the caller can tell the applied file's warnings from others'.
 Project project_with_file_text(const Project& project, const std::string& relative, const std::string& text,
-                               const SourcedWarningSink& on_warning);
+                               const SourcedWarningSink& on_warning,
+                               std::vector<std::string>* changed_modes = nullptr,
+                               ModeFamilyTextResult* mode_families = nullptr);
 
 // The crystal system of a space-group setting, named by crysta (its resolver and
 // per-setting freedom map); throws what crysta's resolver throws for an unknown setting.
@@ -232,8 +242,18 @@ std::string linked_data_file(const std::string& project_root, const std::string&
 bool holds_measured_data(const BraggPdExperiment& experiment);
 /// Reads the linked file at `path` into `experiment` as its measured data, its declarations kept: a powder's pattern
 /// or a single crystal's reflections. Throws IoError when it cannot be read, or holds several datasets (a FullProf
-/// file's codes), which are copied into the project as separate experiments instead.
-void read_linked_file(BraggPdExperiment& experiment, const std::string& path);
+/// file's codes), which are copied into the project as separate experiments instead. A powder grid is held to the
+/// Ikeda-Carpenter domain (refuse_ikeda_carpenter_domain, naming `where`, else `path`) before the experiment takes it.
+void read_linked_file(BraggPdExperiment& experiment, const std::string& path, const std::string& where = {});
+/// Refuses an Ikeda-Carpenter experiment outside crysta's profile domain over its own time-of-flight grid, as every
+/// load does: throws IoError naming `where`. Nothing for any other profile.
+void refuse_ikeda_carpenter_domain(const BraggPdExperiment& experiment, const std::string& where);
+/// The same check over a grid the experiment is about to take (a linked file, a scan's template or
+/// shown dataset, a load), so every way a grid arrives refuses alike: nothing for an experiment
+/// without a time-of-flight calibration yet (its linear and quadratic terms both 0), which is
+/// checked when it gets one.
+void refuse_ikeda_carpenter_grid(const BraggPdExperiment& experiment, const PdDataBase& data,
+                                 const std::string& where);
 
 /// Whether a save writes `relative` (a '/'-separated path inside the project) again instead of carrying it: the
 /// writer's own boundary, as crysta's linked-data ADR states it; a staged save checks what it carried against it
@@ -305,7 +325,8 @@ struct UnappliedItems {
     std::vector<std::string> repeated;
 };
 UnappliedItems unapplied_items(const Project& read, const std::string& relative, const std::string& text,
-                               const std::string& current);
+                               const std::string& current,
+                               const ModeFamilyTextResult& mode_families = {});
 
 // A report setting's value checked by crysta's rules, as a file states it (ADR-0036 §7): `tag` is `_report.<item>`,
 // `_correlation_chart.threshold` or `_pattern_chart.x_axis`, `value` its text. Throws std::invalid_argument naming the

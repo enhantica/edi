@@ -447,6 +447,14 @@ bool is_tag(const Token& token) {
     return !token.quoted && !token.text.empty() && token.text[0] == '_';
 }
 
+bool keeps_structure_declaration(const std::string& tag) {
+    std::string prefix = tag.substr(0, 5);
+    std::ranges::transform(prefix, prefix.begin(), [](unsigned char ch) {
+        return static_cast<char>(std::tolower(ch));
+    });
+    return prefix == "_iso_" || tag == detail::kModeReferenceKey;
+}
+
 // Parse a file's single `data_` block. A second `data_` header ends the parse (these files are one
 // block each). Any dangling tag/row (truncation) fails closed. `require_data` is relaxed for the
 // analysis section, which is a headerless STAR body (no `data_` line). An older spelling of a name
@@ -459,13 +467,6 @@ Block parse_block(const std::string& text, const std::string& where, bool requir
                   bool every_name = false) {
     const std::vector<Token> tokens = tokenize(text, where);
     Block block;
-    // Only a text with an `_iso_` name keeps itself (read_magnetic hands it to crysta).
-    static constexpr std::string_view kIso = "_iso_";
-    if (std::search(text.begin(), text.end(), kIso.begin(), kIso.end(), [](char a, char b) {
-            return std::tolower(static_cast<unsigned char>(a)) == b;
-        }) != text.end()) {
-        block.text = text;
-    }
     // The spelling each item was first given in, and a single item's value, by its lowercase current name.
     std::map<std::string, std::pair<std::string, std::optional<std::string>>> given;
     const auto current = [&where, &given, every_name](const std::string& tag, const std::optional<std::string>& value) {
@@ -549,6 +550,10 @@ Block parse_block(const std::string& text, const std::string& where, bool requir
     }
     if (require_data && !have_data) {
         fail_syntax(where, "missing-data-block", "missing data_ block");
+    }
+    if (std::ranges::any_of(block.items, [](const auto& item) { return keeps_structure_declaration(item.first); }) ||
+        std::ranges::any_of(block.loops, [](const auto& loop) { return std::ranges::any_of(loop.tags, keeps_structure_declaration); })) {
+        block.text = text;
     }
     return block;
 }
@@ -670,6 +675,15 @@ void read_into(Parameter& field, const Parameter& parsed, const std::string& whe
     const ParameterSpec* spec = field.spec;
     field = parsed;
     field.spec = spec;
+}
+
+void read_fixed_target_uncertainty(Parameter& parameter, const std::string& value,
+                                   const std::string& tag, const std::string& where) {
+    const double su = to_double(value, where + ": " + tag);
+    if (parameter.free.get() || su < 0.0) {
+        fail_schema(where, "invalid-fixed-target-uncertainty", tag + " needs a fixed value and a nonnegative uncertainty");
+    }
+    parameter.uncertainty = su;
 }
 
 // Spec-driven in-place read for the `.edi` reader: the field's own attached spec names the tag,
@@ -806,13 +820,20 @@ const std::set<std::string>& covered_categories() {
     static const std::set<std::string> categories{"absorption", "atom_site", "atom_site_aniso",
                                                   "atom_site_moment", "background",
                                                   "extinction",
-                                                  "cell",       "data_range",       "experiment_type",
+                                                  "cell", "edi_cell", "edi_atom_site", "data_range", "experiment_type",
                                                   "instrument",  "linked_structure",
                                                   "fit_parameter", "peak", "preferred_orientation",
                                                   "scattering_length", "scattering_source", "structure",
                                                   "extracted_intensity"};
     return categories;
 }
+
+constexpr std::array kCellTargetUncertainties{
+    "_edi_cell.length_a_uncertainty", "_edi_cell.length_b_uncertainty", "_edi_cell.length_c_uncertainty",
+    "_edi_cell.angle_alpha_uncertainty", "_edi_cell.angle_beta_uncertainty", "_edi_cell.angle_gamma_uncertainty"};
+constexpr std::array kSiteTargetUncertainties{
+    "_edi_atom_site.fract_x_uncertainty", "_edi_atom_site.fract_y_uncertainty", "_edi_atom_site.fract_z_uncertainty",
+    "_edi_atom_site.occupancy_uncertainty"};
 
 const std::set<std::string>& known_covered_tags() {
     static const std::set<std::string> tags{
@@ -833,6 +854,8 @@ const std::set<std::string>& known_covered_tags() {
         // _atom_site_moment (the magnetic sites' moments)
         "_atom_site_moment.label", "_atom_site_moment.crystalaxis_x",
         "_atom_site_moment.crystalaxis_y", "_atom_site_moment.crystalaxis_z",
+        "_atom_site_moment.crystalaxis_x_uncertainty", "_atom_site_moment.crystalaxis_y_uncertainty",
+        "_atom_site_moment.crystalaxis_z_uncertainty",
         "_atom_site_moment.symmform",
         // The spherical form crysta's writer adds: derived beside numeric components, the parameters beside `.` ones.
         "_atom_site_moment.spherical_modulus", "_atom_site_moment.spherical_polar",
@@ -915,6 +938,8 @@ const std::set<std::string>& known_covered_tags() {
         "_peak.asym_beba_a0", "_peak.asym_beba_a1", "_peak.asym_beba_b0", "_peak.asym_beba_b1",
         "_peak.asym_beba_limit",
         "_peak.asym_fcj_1", "_peak.asym_fcj_2",
+        // The Ikeda-Carpenter storage constant (read only on that profile).
+        "_peak.storage_kappa",
     };
     return tags;
 }
@@ -1113,24 +1138,12 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
             magnetic.transforms.push_back({id, {scalar, "BNS"}});
         }
     }
-    // The `_iso_*` declarations, kept as crysta keeps them: its reading of the same text, so the order and every
-    // token (a quoted '?' apart from a bare ?) survive, which this reader's decoded values cannot carry. A loop mixing
-    // them with other names cannot be kept whole, so it refuses.
-    const auto iso = [](const std::string& tag) {
-        std::string lowered = tag.substr(0, 5);
-        std::transform(lowered.begin(), lowered.end(), lowered.begin(),
-                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        return lowered == "_iso_";
-    };
-    const bool any_iso = std::any_of(block.items.begin(), block.items.end(), [&iso](const auto& item) { return iso(item.first); }) ||
-                         std::any_of(block.loops.begin(), block.loops.end(), [&iso](const Loop& loop) {
-                             return std::any_of(loop.tags.begin(), loop.tags.end(), iso);
-                         });
-    if (any_iso) {
+    // Keep the original token kinds in the ISO declarations and dormant reference.
+    if (!block.text.empty()) {
         try {
             magnetic.kept_iso = detail::kept_iso_declarations_of(block.text);
         } catch (const std::invalid_argument& error) {
-            fail_schema(where, "mixed-iso-loop", error.what());
+            fail_schema(where, "kept-mode-declaration", error.what());
         }
     }
     // An absent ion is the type's own, an absent coefficient 0, and an absent approximation `dipole`
@@ -1171,6 +1184,16 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
         const ParameterSpec* const specs[3] = {&spec::atom_site_moment_crystalaxis_x,
                                                &spec::atom_site_moment_crystalaxis_y,
                                                &spec::atom_site_moment_crystalaxis_z};
+        const auto& reported_su = detail::kMomentTargetUncertainties;
+        bool optional_moment_uncertainties = !structure.magnetic->kept_iso.empty() ||
+            (block.find(detail::kModeFamiliesKey) &&
+             !block.bare_markers.contains(detail::kModeFamiliesKey));
+        for (const char* tag : reported_su) {
+            if (loop->column(tag) >= 0) {
+                structure.fixed_target_uncertainty_companions.emplace(tag);
+                optional_moment_uncertainties = true;
+            }
+        }
         for (const auto& row : loop->rows) {
             AtomSiteMoment moment;
             moment.id = key(*loop, row, "_atom_site_moment.label");
@@ -1181,14 +1204,24 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
                                                              &spec::atom_site_moment_spherical_polar,
                                                              &spec::atom_site_moment_spherical_azimuthal};
             const auto marker = [&](const std::string& tag) {
-                if (loop->column(tag) < 0) return false;
-                const std::string cell = loop_cell(*loop, row, tag, where);
-                return cell == "." || cell == "?";
+                const int column = loop->column(tag);
+                return column >= 0 && loop->bare_markers.contains({
+                    static_cast<std::size_t>(&row - loop->rows.data()), static_cast<std::size_t>(column)});
+            };
+            const auto reports_su = [&](std::size_t k) {
+                return loop->column(reported_su[k]) >= 0 && !marker(reported_su[k]);
             };
             const bool spherical =
                 std::all_of(std::begin(specs), std::end(specs), [&](const ParameterSpec* s) { return marker(s->edi_names[0]); }) &&
                 std::all_of(std::begin(spherical_specs), std::end(spherical_specs),
                             [&](const ParameterSpec* s) { return loop->column(s->edi_names[0]) >= 0 && !marker(s->edi_names[0]); });
+            for (std::size_t k = 0; k < 3; ++k) {
+                const auto* tag = specs[k]->edi_names[0];
+                if ((spherical || loop->column(tag) < 0 || marker(tag)) && reports_su(k)) {
+                    fail_schema(where + ": site '" + moment.id.value() + "' " + reported_su[k],
+                                "invalid-fixed-moment-uncertainty", "reported s.u. requires a crystal-axis component");
+                }
+            }
             if (spherical) {
                 moment.spherical_form = true;
                 const std::vector<Parameter*> values = moment.spherical_parameters();
@@ -1205,6 +1238,16 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
                 std::string at = where;
                 at.append(": site '").append(moment.id.value()).append("' ").append(tag);
                 read_into(*components[k], parse_parameter(loop_cell(*loop, row, tag, where), at), at);
+                if (reports_su(k)) {
+                    const double su = parse_edi_double(loop_cell(*loop, row, reported_su[k], where),
+                                                       where + ": " + reported_su[k]);
+                    if (su < 0.0 || components[k]->free.get()) {
+                        fail_schema(at, "invalid-fixed-moment-uncertainty", "reported s.u. requires a fixed moment and a nonnegative value");
+                    }
+                    components[k]->uncertainty = su;
+                } else if (optional_moment_uncertainties && !components[k]->free.get()) {
+                    components[k]->uncertainty = std::nullopt;
+                }
             }
             moment.symmform = given(*loop, row, "_atom_site_moment.symmform");
             const bool named =
@@ -1234,7 +1277,9 @@ void check_known_tag(const std::string& tag, const std::string& where) {
     if (!covered_categories().contains(category)) {
         return;  // unmodelled category — not edi's schema to enforce, mirroring the reference.
     }
-    if (!known_covered_tags().contains(tag)) {
+    if (!known_covered_tags().contains(tag) &&
+        std::ranges::find(kCellTargetUncertainties, tag) == kCellTargetUncertainties.end() &&
+        std::ranges::find(kSiteTargetUncertainties, tag) == kSiteTargetUncertainties.end()) {
         fail_schema(where, "unknown-tag", "unknown tag '" + tag + "' in category '" + category + "'");
     }
 }
@@ -1282,7 +1327,61 @@ void refuse_superspace(const Block& block, const std::string& where) {
     }
 }
 
-Structure structure_from_block(const Block& block, const std::string& where) {
+bool keep_text_parameter(Parameter& edited, const Parameter& live, const Parameter& shown) {
+    const bool keep_value = edited.value.get() == shown.value.get() && edited.value.get() != live.value.get();
+    const bool keep_su = edited.uncertainty.get() == shown.uncertainty.get() &&
+                         edited.uncertainty.get() != live.uncertainty.get();
+    if (keep_value) edited.value = live.value.get();
+    if (keep_su) edited.uncertainty = live.uncertainty.get();
+    return keep_value || keep_su;
+}
+
+// Restore untouched geometry before building a mode reference from the rounded Text view (ADR-0078).
+void keep_text_targets(Structure& edited, const Structure& live, const Structure& shown) {
+    for (auto member : {&Cell::length_a, &Cell::length_b, &Cell::length_c,
+                        &Cell::angle_alpha, &Cell::angle_beta, &Cell::angle_gamma}) {
+        keep_text_parameter(edited.cell.*member, live.cell.*member, shown.cell.*member);
+    }
+    for (const auto& site : edited.atom_sites) {
+        const auto same_id = [&site](const auto& item) { return item->id.value() == site->id.value(); };
+        const auto original = std::ranges::find_if(live.atom_sites, same_id);
+        const auto printed = std::ranges::find_if(shown.atom_sites, same_id);
+        if (original == live.atom_sites.end() || printed == shown.atom_sites.end()) continue;
+        for (auto member : {&AtomSite::fract_x, &AtomSite::fract_y, &AtomSite::fract_z, &AtomSite::occupancy}) {
+            keep_text_parameter((*site).*member, (**original).*member, (**printed).*member);
+        }
+    }
+}
+
+bool keep_text_moments(Structure& edited, const Structure& live, const Structure& shown) {
+    bool restored = false;
+    for (const auto& row : edited.atom_site_moment) {
+        if (row->spherical_form.get()) continue;
+        const auto matches = [&row](const auto& item) {
+            return item->id.value() == row->id.value() && !item->spherical_form.get();
+        };
+        const auto original = std::ranges::find_if(live.atom_site_moment, matches);
+        const auto printed = std::ranges::find_if(shown.atom_site_moment, matches);
+        if (original == live.atom_site_moment.end() || printed == shown.atom_site_moment.end()) continue;
+        for (auto member : {&AtomSiteMoment::crystalaxis_x, &AtomSiteMoment::crystalaxis_y,
+                            &AtomSiteMoment::crystalaxis_z}) {
+            auto& field = (*row).*member;
+            const double parsed = field.value.get();
+            keep_text_parameter(field, (**original).*member, (**printed).*member);
+            restored |= field.value.get() != parsed;
+        }
+    }
+    return restored;
+}
+
+struct StructureTextEdit {
+    const Structure& live;
+    const Structure& saved;
+    ModeFamilyTextResult* mode_families;
+};
+
+Structure structure_from_block(const Block& block, const std::string& where,
+                               const WarningSink& on_warning = {}, const StructureTextEdit* edit = nullptr) {
     require_edi_schema(block, where);
     refuse_superspace(block, where);
     validate_known_tags(block, where);
@@ -1291,7 +1390,8 @@ Structure structure_from_block(const Block& block, const std::string& where) {
     for (const Loop& loop : block.loops) {
         for (const std::string& tag : loop.tags) {
             const std::string category = detail::one_row_category(tag);
-            if (category == "_cell" || category == "_space_group" || category == "_geom" || category == "_structure") {
+            if (tag == detail::kModeFamiliesKey || tag == detail::kModeReferenceKey || category == "_cell" || category == "_space_group" ||
+                category == "_geom" || category == "_structure" || tag.starts_with("_edi_cell.")) {
                 fail_schema(where, "scalar-item-in-loop", tag + " is a scalar item, not a loop column");
             }
         }
@@ -1343,6 +1443,26 @@ Structure structure_from_block(const Block& block, const std::string& where) {
     read_into(structure.cell.angle_gamma,
               parse_parameter(cell_value(block, spec::cell_angle_gamma.edi_names[0], where), where),
               where);
+    const auto* families = block.find(detail::kModeFamiliesKey);
+    for (const char* tag : kCellTargetUncertainties) {
+        if (block.find(tag)) structure.fixed_target_uncertainty_companions.emplace(tag);
+    }
+    for (const char* tag : kSiteTargetUncertainties) {
+        if (block.loop_with(tag)) structure.fixed_target_uncertainty_companions.emplace(tag);
+    }
+    const bool optional_target_uncertainties =
+        block.find(detail::kModeReferenceKey) ||
+        (families && !block.bare_markers.contains(detail::kModeFamiliesKey)) ||
+        !structure.fixed_target_uncertainty_companions.empty();
+    const auto axes = structure.cell.parameters();
+    for (std::size_t k = 0; k < axes.size(); ++k) {
+        const char* tag = kCellTargetUncertainties[k];
+        if (const auto* value = block.find(tag); value && !block.bare_markers.contains(tag)) {
+            read_fixed_target_uncertainty(*axes[k], *value, tag, where);
+        } else if (optional_target_uncertainties && !axes[k]->free.get()) {
+            axes[k]->uncertainty = std::nullopt;
+        }
+    }
     require_realizable_cell(structure.cell, where);
 
     // The bond-generation cutoffs, presence-tracked — an absent tag stays unset and takes crysta's
@@ -1394,7 +1514,10 @@ Structure structure_from_block(const Block& block, const std::string& where) {
     const int adp_type_column = loop != nullptr ? loop->column("_atom_site.adp_type") : -1;
     const int wyckoff = loop != nullptr ? loop->column("_atom_site.wyckoff_letter") : -1;
     std::vector<std::size_t> sites_without_letter;
-    for (const auto& row : loop != nullptr ? loop->rows : std::vector<std::vector<std::string>>{}) {
+    const std::vector<std::vector<std::string>> no_sites;
+    const auto& site_rows = loop != nullptr ? loop->rows : no_sites;
+    for (std::size_t row_index = 0; row_index < site_rows.size(); ++row_index) {
+        const auto& row = site_rows[row_index];
         AtomSite site;
         site.id = loop_cell(*loop, row, "_atom_site.id", where);
         site.type_symbol = loop_cell(*loop, row, "_atom_site.type_symbol", where);
@@ -1426,6 +1549,16 @@ Structure structure_from_block(const Block& block, const std::string& where) {
                   parse_parameter(
                       loop_cell(*loop, row, spec::atom_site_occupancy.edi_names[0], where), where),
                   where);
+        const std::array targets{&site.fract_x, &site.fract_y, &site.fract_z, &site.occupancy};
+        for (std::size_t k = 0; k < targets.size(); ++k) {
+            const char* tag = kSiteTargetUncertainties[k];
+            const int column = loop->column(tag);
+            if (column >= 0 && !loop->bare_markers.contains({row_index, static_cast<std::size_t>(column)})) {
+                read_fixed_target_uncertainty(*targets[k], row[static_cast<std::size_t>(column)], tag, where);
+            } else if (optional_target_uncertainties && !targets[k]->free.get()) {
+                targets[k]->uncertainty = std::nullopt;
+            }
+        }
         Parameter adp = parse_parameter(
             loop_cell(*loop, row, spec::atom_site_adp_iso.edi_names[0], where), where);
         if (adp_type_column >= 0) {
@@ -1518,8 +1651,6 @@ Structure structure_from_block(const Block& block, const std::string& where) {
             // Tied components as crysta's load sets them; a type IV site with a saved letter is restored
             // from it.
             complete_atom_site_moments(structure, true);
-            // The mode family, checked once against the moments the file gives.
-            (void)check_mode_family(structure);
         } catch (const std::invalid_argument& error) {
             fail_schema(where, "magnetic-refused", error.what());
         }
@@ -1534,11 +1665,61 @@ Structure structure_from_block(const Block& block, const std::string& where) {
             }
         }
     }
+    if (edit && (!edit->live.mode_amplitudes.empty() || !structure.magnetic->kept_iso.empty())) {
+        keep_text_targets(structure, edit->live, edit->saved);
+        require_realizable_cell(structure.cell, where);
+    }
     // A displacive, occupancy or strain family in the `_iso_` text gives the structure its amplitude rows.
     try {
-        sync_mode_amplitudes(structure);
+        const auto* selection = block.find(detail::kModeFamiliesKey);
+        if (selection || block.find(detail::kModeReferenceKey)) {
+            std::vector<std::string> listed;
+            if (!selection) {
+                listed = detail::infer_mode_families(structure);
+            } else if (!(*selection == "." && block.bare_markers.contains(detail::kModeFamiliesKey))) {
+                std::istringstream input(*selection);
+                for (std::string token; input >> token;) listed.push_back(std::move(token));
+            }
+            if (edit) detail::suspend_text_mode_families(structure, edit->live, edit->saved, listed);
+            auto result = detail::restore_mode_families(structure, listed);
+            if (edit) {
+                if (edit->mode_families) {
+                    auto& report = *edit->mode_families;
+                    report.consumed_reference = result.consumed_reference;
+                    report.rebased = std::move(result.rebased);
+                    // A conversion can write these uncertainties on the amplitudes instead.
+                    const auto activated = [&result](std::string_view family) {
+                        return std::ranges::find(result.activated, family) != result.activated.end();
+                    };
+                    if (activated("strain")) {
+                        for (const char* tag : kCellTargetUncertainties) {
+                            if (block.find(tag)) report.consumed_uncertainties.emplace_back(tag);
+                        }
+                    }
+                    if (loop) {
+                        for (const char* tag : kSiteTargetUncertainties) {
+                            const bool occupancy = tag == std::string_view(kSiteTargetUncertainties.back());
+                            if (activated(occupancy ? "occ" : "displ") && loop->column(tag) >= 0) {
+                                report.consumed_uncertainties.emplace_back(tag);
+                            }
+                        }
+                    }
+                }
+            } else {
+                for (const auto& family : result.rebased) {
+                    const std::string message = "The structure changed while " + family +
+                        " modes were off. The edited structure is now their reference.";
+                    if (on_warning) on_warning(message);
+                    else std::cerr << "Warning: " << message << '\n';
+                }
+            }
+        } else {
+            if (structure_magnetic(structure)) (void)check_mode_family(structure);
+            sync_mode_amplitudes(structure);
+            if (edit) detail::suspend_text_mode_families(structure, edit->live, edit->saved, structure.mode_families);
+        }
     } catch (const std::invalid_argument& error) {
-        fail_schema(where, "mode-family-refused", error.what());
+        fail_schema(where, "mode-family-refused", std::string(detail::kModeFamiliesKey) + ": " + error.what());
     }
 
     // The optional declared scattering-length map (`Structure.scattering_lengths_fm`). Absent
@@ -1604,6 +1785,7 @@ constexpr const char* kPeakJvd = "tof-jorgensen-von-dreele";
 // token is a known file, not a typo, and loading it is refused naming the token.
 constexpr const char* kPeakCwlDefault = "cwl-tch-pseudo-voigt";
 constexpr const char* kPeakTofPseudoVoigt = "tof-pseudo-voigt";
+constexpr const char* kPeakTofIkedaCarpenter = "tof-ikeda-carpenter";
 constexpr const char* kBeamModeTof = "time-of-flight";
 constexpr const char* kBeamModeCwl = "constant wavelength";  // WITH a space — quoted on write
 
@@ -1626,6 +1808,7 @@ std::map<std::string, PeakTypeRow>& peak_type_rows() {
         {"cwl-tch-pseudo-voigt", {BeamModeEnum::CONSTANT_WAVELENGTH, true}},
         {"cwl-tch-pseudo-voigt-fcj", {BeamModeEnum::CONSTANT_WAVELENGTH, true}},
         {kPeakTofPseudoVoigt, {BeamModeEnum::TIME_OF_FLIGHT, true}},
+        {kPeakTofIkedaCarpenter, {BeamModeEnum::TIME_OF_FLIGHT, true}},
     };
     return rows;
 }
@@ -1643,8 +1826,9 @@ constexpr std::array<const char*, 2> kCwlLorentzTags{{"_peak.broad_lorentz_x",
                                                       "_peak.broad_lorentz_y"}};
 constexpr std::array<const char*, 2> kCwlInstrumentTags{{"_instrument.setup_wavelength",
                                                          "_instrument.calib_twotheta_offset"}};
-constexpr std::array<const char*, 19> kTofFamilyTags{{
+constexpr std::array<const char*, 20> kTofFamilyTags{{
     "_peak.rise_alpha_0", "_peak.rise_alpha_1", "_peak.decay_beta_0", "_peak.decay_beta_1",
+    "_peak.storage_kappa",
     "_peak.broad_gauss_sigma_0", "_peak.broad_gauss_sigma_1", "_peak.broad_gauss_sigma_2",
     "_peak.broad_gauss_size", "_peak.broad_gauss_strain", "_peak.broad_lorentz_gamma_0",
     "_peak.broad_lorentz_gamma_1", "_peak.broad_lorentz_gamma_2", "_peak.broad_lorentz_size",
@@ -1799,17 +1983,30 @@ void validate_experiment_selectors(const Block& block, const std::string& peak_t
         for (const char* tag : kCwlFamilyTags) {
             forbid_family(tag, "constant-wavelength");
         }
-        // Selector/body consistency for the Lorentzian block: the JvD selector requires every
-        // coefficient. A plain-jorgensen block may CARRY the Lorentz tags — the canonical
+        // Selector/body consistency for the Lorentzian block: the JvD and Ikeda-Carpenter selectors
+        // require every coefficient. A plain-jorgensen block may CARRY the Lorentz tags — the canonical
         // writer emits the full 14-tag TOF block for either profile — and the engine simply
         // does not evaluate the channel on a jorgensen profile (a bracketed Lorentz coefficient
         // on a jorgensen fit is still refused by crysta's own free-set builder, which is the
         // guard that matters).
         for (const char* tag : kLorentzTags) {
-            if (peak_type == kPeakJvd && !block_has_tag(block, tag)) {
+            if ((peak_type == kPeakJvd || peak_type == kPeakTofIkedaCarpenter) &&
+                !block_has_tag(block, tag)) {
                 fail_schema(where, "missing-family-tag",
-                            std::string("_peak.type 'tof-jorgensen-von-dreele' requires ") + tag);
+                            "_peak.type '" + peak_type + "' requires " + tag);
             }
+        }
+        // Ikeda-Carpenter carries kappa where the back-to-back types carry beta_1: each is refused by name on the other's types, as crysta's loader does.
+        const bool ikeda_carpenter = peak_type == kPeakTofIkedaCarpenter;
+        const char* const foreign = ikeda_carpenter ? "_peak.decay_beta_1" : "_peak.storage_kappa";
+        if (block_has_tag(block, foreign)) {
+            fail_domain(where, "tag-of-other-profile",
+                        std::string("tag ") + foreign + " is not a parameter of _peak.type '" +
+                            peak_type + "': each profile carries only its own parameters");
+        }
+        if (ikeda_carpenter && !block_has_tag(block, "_peak.storage_kappa")) {
+            fail_schema(where, "missing-family-tag",
+                        "_peak.type '" + peak_type + "' requires _peak.storage_kappa");
         }
     }
 
@@ -2628,6 +2825,9 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
 BraggPdExperiment parse_experiment_block(const Block& block, const std::string& where, bool embedded_only) {
     require_edi_schema(block, where);
     validate_known_tags(block, where);
+    if (block_has_tag(block, detail::kModeReferenceKey)) {
+        fail_schema(where, "structure-metadata-in-experiment", std::string(detail::kModeReferenceKey) + " belongs to a structure");
+    }
     if (const std::string* form = block.find("_experiment_type.sample_form");
         form != nullptr && *form == "single crystal") {
         return single_crystal_from_block(block, where);
@@ -2879,7 +3079,12 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         read_tof(experiment.peak.rise_alpha_0);
         read_tof(experiment.peak.rise_alpha_1);
         read_tof(experiment.peak.decay_beta_0);
-        read_tof(experiment.peak.decay_beta_1);
+        if (resolved.peak_type == kPeakTofIkedaCarpenter) {
+            experiment.peak.storage_kappa =
+                require_spec_parameter(block, spec::peak_storage_kappa, where);
+        } else {
+            read_tof(experiment.peak.decay_beta_1);
+        }
         read_spec_into(block, experiment.peak.broad_gauss_sigma_0, where);
         read_spec_into(block, experiment.peak.broad_gauss_sigma_1, where);
         read_spec_into(block, experiment.peak.broad_gauss_sigma_2, where);
@@ -3333,13 +3538,108 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
     return experiment;
 }
 
-// Every serialized experiment is admitted here, before anything hydrates it: text, a file on its own, a project's
-// files and the Python factories all parse through this one boundary, so an experiment naming more than one source
-// for its data is refused whichever way it arrives (crysta's linked-data ADR).
+// By crysta's rules: every time-of-flight calibration must grow with d, for the bank and each special
+// reflection row, with both grid ends on that branch; and the Ikeda-Carpenter domain: the rate times,
+// the widths and slow time over the fast time and the storage, over the experiment's own grid when it
+// has one, else beta_0 alone (and alpha_0 when alpha_1 is 0). Run where an experiment is read and
+// again once its linked data file is, and on every imported project.
+static void refuse_ikeda_carpenter_rate_times(const BraggPdExperiment& experiment, const std::string& where) {
+    // A single crystal has no powder calibration to check.
+    if (experiment.effective_beam_mode() != BeamModeEnum::TIME_OF_FLIGHT ||
+        experiment.experiment_type.sample_form == SampleFormEnum::SINGLE_CRYSTAL)
+        return;
+    // Known once the grid is embedded, generated or read from the linked file; a supplied grid whose
+    // ends have no d under the calibration is refused, never taken as not known.
+    const bool grid_known = experiment.data.has_value() && experiment.data->time_of_flight.has_value() &&
+                            !experiment.data->time_of_flight->empty();
+    double tof_min = std::numeric_limits<double>::quiet_NaN();
+    double tof_max = tof_min;
+    if (grid_known) {
+        const auto [lo, hi] = std::minmax_element(experiment.data->time_of_flight->begin(),
+                                                  experiment.data->time_of_flight->end());
+        tof_min = *lo;
+        tof_max = *hi;
+    }
+    const auto& peak = experiment.peak;
+    const auto& instrument = experiment.instrument;
+    // Each special reflection is calculated with its own phase's coefficients plus its own
+    // additions; a phase holding fixed coefficients (a later FullProf phase) uses them.
+    const auto own_profile = [&experiment](const std::string& structure_id) {
+        return std::any_of(experiment.linked_structures.begin(),
+                           experiment.linked_structures.end(), [&structure_id](const auto& link) {
+                               return !link->fixed_peak_profile.get().empty() &&
+                                      link->structure_id.value() == structure_id;
+                           });
+    };
+    // `phase` keeps one structure's rows; empty keeps the rows calculated with the shared profile,
+    // and `all` every row (the calibration does not depend on the profile).
+    const auto specials_of = [&](const std::string& phase, bool all = false) {
+        std::vector<detail::TofSpecialTerms> specials;
+        for (const auto& row : experiment.special_reflections) {
+            const std::string& id = row->structure_id.value();
+            if (!all && (phase.empty() ? own_profile(id) : id != phase)) continue;
+            specials.push_back({row->broad_gauss_sigma_0.value, row->broad_lorentz_gamma_0.value,
+                                row->calib_d_to_tof_offset.value, "[" + row->id.value() + "]"});
+        }
+        return specials;
+    };
+    if (const std::string calibration = detail::tof_calibration_load_message(
+            instrument.calib_d_to_tof_offset.value, instrument.calib_d_to_tof_linear.value,
+            instrument.calib_d_to_tof_quadratic.value, grid_known, tof_min, tof_max,
+            specials_of({}, true));
+        !calibration.empty())
+        throw IoError(where + ": experiment '" + experiment.name + "': " + calibration);
+    if (peak.type.value_or("") != kPeakTofIkedaCarpenter) return;
+    // crysta's 14 profile slots, kappa in the fourth (0 when unset, as crysta reads it). A phase
+    // with its own fixed coefficients (a later FullProf phase) is calculated with them, so it is
+    // checked with them too.
+    const auto check = [&](const detail::FixedPeakProfile& fixed, const std::string& phase) {
+        const auto value = [&fixed](const Parameter& parameter) {
+            if (parameter.spec != nullptr)
+                if (const auto found = fixed.find(parameter.spec->name); found != fixed.end())
+                    return found->second;
+            return parameter.value.get();
+        };
+        double kappa = peak.storage_kappa.has_value() ? value(*peak.storage_kappa) : 0.0;
+        if (!peak.storage_kappa.has_value())
+            if (const auto found = fixed.find("storage_kappa"); found != fixed.end())
+                kappa = found->second;
+        const std::array<double, 14> slots{
+            value(peak.rise_alpha_0),          value(peak.rise_alpha_1),
+            value(peak.decay_beta_0),          kappa,
+            value(peak.broad_gauss_sigma_0),   value(peak.broad_gauss_sigma_1),
+            value(peak.broad_gauss_sigma_2),   value(peak.broad_gauss_size),
+            value(peak.broad_gauss_strain),    value(peak.broad_lorentz_gamma_0),
+            value(peak.broad_lorentz_gamma_1), value(peak.broad_lorentz_gamma_2),
+            value(peak.broad_lorentz_size),    value(peak.broad_lorentz_strain)};
+        return detail::ikeda_carpenter_load_message(
+            slots, instrument.setup_twotheta_bank.value, instrument.calib_d_to_tof_offset.value,
+            instrument.calib_d_to_tof_linear.value, instrument.calib_d_to_tof_quadratic.value,
+            grid_known, tof_min, tof_max, specials_of(phase));
+    };
+    if (const std::string domain = check({}, {}); !domain.empty())
+        throw IoError(where + ": experiment '" + experiment.name + "': " + domain);
+    for (const auto& link : experiment.linked_structures) {
+        if (!link->enabled.get() || link->fixed_peak_profile.get().empty()) continue;
+        const auto fixed = detail::parse_fixed_peak_profile(link->fixed_peak_profile.get());
+        if (const std::string domain = check(fixed, link->structure_id.value()); !domain.empty())
+            throw IoError(where + ": experiment '" + experiment.name + "': phase '" +
+                          link->structure_id.value() + "': " + domain);
+    }
+}
+
+// Every serialized experiment is admitted here, before anything hydrates it: text, a file on its
+// own, a project's files and the Python factories all parse through this one boundary, so an
+// experiment naming more than one source for its data is refused whichever way it arrives
+// (crysta's linked-data ADR).
 BraggPdExperiment experiment_from_block(const Block& block, const std::string& where, bool embedded_only = false) {
+    if (block.find(detail::kModeFamiliesKey) || block.loop_with(detail::kModeFamiliesKey)) {
+        fail_schema(where, "structure-metadata-in-experiment", std::string(detail::kModeFamiliesKey) + " belongs to a structure");
+    }
     BraggPdExperiment experiment = parse_experiment_block(block, where, embedded_only);
     if (const std::string ambiguous = ambiguous_data_source(experiment); !ambiguous.empty())
         throw IoError(where + ": experiment '" + experiment.name + "' " + ambiguous);
+    refuse_ikeda_carpenter_rate_times(experiment, where);
     return experiment;
 }
 
@@ -3527,7 +3827,11 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
             peak("rise_alpha_0", &experiment.peak.rise_alpha_0);
             peak("rise_alpha_1", &experiment.peak.rise_alpha_1);
             peak("decay_beta_0", &experiment.peak.decay_beta_0);
-            peak("decay_beta_1", &experiment.peak.decay_beta_1);
+            if (ikeda_carpenter_slot(experiment)) {
+                peak("storage_kappa", &*experiment.peak.storage_kappa);
+            } else {
+                peak("decay_beta_1", &experiment.peak.decay_beta_1);
+            }
             peak("broad_gauss_sigma_0", &experiment.peak.broad_gauss_sigma_0);
             peak("broad_gauss_sigma_1", &experiment.peak.broad_gauss_sigma_1);
             peak("broad_gauss_sigma_2", &experiment.peak.broad_gauss_sigma_2);
@@ -3720,6 +4024,20 @@ void refuse_older_correlation_name(const std::string& name) {
 }
 
 }  // namespace
+
+void refuse_ikeda_carpenter_domain(const BraggPdExperiment& experiment, const std::string& where) {
+    refuse_ikeda_carpenter_rate_times(experiment, where);
+}
+
+void refuse_ikeda_carpenter_grid(const BraggPdExperiment& experiment, const PdDataBase& data,
+                                 const std::string& where) {
+    if (experiment.instrument.calib_d_to_tof_linear.value == 0.0 &&
+        experiment.instrument.calib_d_to_tof_quadratic.value == 0.0)
+        return;
+    BraggPdExperiment checked(experiment);
+    checked.data = data;
+    refuse_ikeda_carpenter_rate_times(checked, where);
+}
 
 detail::ParameterRenames detail::parameter_renames(const Project& project, const char* kind, const ItemKey& key,
                                                    const std::string& to) {
@@ -3954,7 +4272,8 @@ static Structure named_for_saving(Structure structure, const WarningSink& on_war
 
 Structure structure_from_edi_text(const std::string& text, const std::string& where,
                                   const WarningSink& on_warning) {
-    return named_for_saving(structure_from_block(edi_text_block(text, where, false, on_warning), where), on_warning);
+    return named_for_saving(
+        structure_from_block(edi_text_block(text, where, false, on_warning), where, on_warning), on_warning);
 }
 
 BraggPdExperiment experiment_from_edi_text(const std::string& text, const std::string& where,
@@ -4136,7 +4455,7 @@ static Structure load_structure_as_named(const std::string& path, const WarningS
     return reading_file(path, [&] {
         const Block block = edi_text_block(read_file(path), path, false, on_warning);
         require_edi_schema(block, path);
-        return structure_from_block(block, path);
+        return structure_from_block(block, path, on_warning);
     });
 }
 
@@ -4211,7 +4530,7 @@ static BraggPdExperiment load_experiment_file_unrecorded(const std::string& path
         }
         // The declared experiment, its instrument and facility included, with the file's data: reading what it
         // declares is not choosing new data.
-        read_linked_file(experiment, linked);
+        read_linked_file(experiment, linked, path);
         experiment.data_path = linked;
     }
     return experiment;
@@ -4549,9 +4868,15 @@ class SourcedWarningsScope {
 static Structure load_structure_as_named(const std::string& path, const WarningSink& on_warning);
 static void link_savable_names(BraggPdExperiment& experiment);
 static void rename_for_saving(Project& project, const WarningSink& on_warning);
+struct PreparedTextEdit {
+    const Project& live;
+    const std::string& relative;
+    const Structure* edited;
+};
+
 static Project load_project_folder(const std::string& directory, const WarningSink& on_warning,
                                    ProjectLoadPolicy policy=ProjectLoadPolicy::Complete, bool assistant_result=false,
-                                   const std::string& data_root = {}) {
+                                   const std::string& data_root = {}, const PreparedTextEdit* prepared = nullptr) {
     const bool whole=policy==ProjectLoadPolicy::Complete;
     // A parametric fit's publication a crash interrupted is settled before the results are read; a folder that
     // cannot be written is read as it is.
@@ -4608,7 +4933,25 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     for (const std::string& path : structure_files) {
         const fs::path file(path);
         source = relative_to_root(path);
-        Structure structure = load_structure_as_named(file.string(), file_warning);
+        const Structure* edited = prepared && prepared->relative == source ? prepared->edited : nullptr;
+        const Structure* untouched = nullptr;
+        if (prepared && !edited) {
+            const auto& live = prepared->live.structures;
+            const auto match = std::ranges::find_if(live, [&source](const auto& item) {
+                return !item->mode_amplitudes.empty() &&
+                       fs::path(entity_path("", "structure", item->name.value())).generic_string() == source;
+            });
+            if (match != live.end()) untouched = match->get();
+        }
+        const Structure* input = edited ? edited : untouched;
+        Structure structure = input ? *input : load_structure_as_named(file.string(), file_warning);
+        if (untouched) {
+            // Text edits keep the live basis and coefficients. The analysis file supplies the starts below.
+            for (auto* parameter : structure.parameters()) {
+                if (parameter->start_value.get()) parameter->start_value = std::nullopt;
+                if (parameter->start_uncertainty.get()) parameter->start_uncertainty = std::nullopt;
+            }
+        }
         structure_source[datablock_key(structure.name, "structure")] = source;
         if (std::any_of(project.structures.begin(), project.structures.end(),
                         [&](const std::shared_ptr<Structure>& held) {
@@ -4679,7 +5022,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             const std::string linked = linked_data_file(directory, experiment.data_path);
             if (std::filesystem::is_regular_file(linked)) {
                 // The declared experiment, its instrument and facility included, with the file's data.
-                read_linked_file(experiment, linked);
+                read_linked_file(experiment, linked, file.string());
             }
         }
         if (!experiment.data.has_value() && !experiment.reflections.has_value() && experiment.data_path.empty() &&
@@ -5941,6 +6284,97 @@ std::vector<std::string> constraint_aliases(const std::string& expression) {
 }
 }  // namespace
 
+namespace {
+
+std::vector<Parameter*> mode_targets(Structure& structure, const std::string& family) {
+    std::vector<Parameter*> targets;
+    if (family == "strain") {
+        for (auto* parameter : structure.cell.parameters()) targets.push_back(parameter);
+    } else if (family == "magnetic") {
+        for (const auto& moment : structure.atom_site_moment) {
+            for (auto* parameter : moment->parameters()) targets.push_back(parameter);
+            for (auto* parameter : moment->spherical_parameters()) targets.push_back(parameter);
+        }
+    } else {
+        for (const auto& site : structure.atom_sites) {
+            if (family == "occupancy") {
+                targets.push_back(&site->occupancy);
+            } else {
+                targets.insert(targets.end(), {&site->fract_x, &site->fract_y, &site->fract_z});
+            }
+        }
+    }
+
+    return targets;
+}
+
+}  // namespace
+
+void detail::discard_mode_starts(Structure& structure, const std::string& family) {
+    auto targets = mode_targets(structure, family);
+    for (const auto& row : structure.mode_amplitudes) {
+        if (row->type() == family) targets.push_back(&row->value);
+    }
+    for (auto* parameter : targets) {
+        if (parameter->start_value.get()) parameter->start_value = std::nullopt;
+        if (parameter->start_uncertainty.get()) parameter->start_uncertainty = std::nullopt;
+    }
+}
+
+void detail::discard_mode_relations(Structure& structure, const std::string& family, bool remove_magnetic_rows) {
+    auto* project = structure.mode_amplitudes.host();
+    if (!project) return;
+
+    const auto physical = mode_targets(structure, family);
+    std::set<const Parameter*> targets(physical.begin(), physical.end());
+    if (remove_magnetic_rows) {
+        for (const auto& factor : structure.magnetic_form_factors) {
+            for (const auto* parameter : factor->parameters()) targets.insert(parameter);
+        }
+    }
+
+    std::set<std::string> target_names;
+    for (const auto& slot : parameter_slots(*project)) {
+        if (!targets.contains(slot.parameter)) continue;
+        target_names.insert(slot.id);
+        target_names.insert(slot.unique_name);
+    }
+    const std::string block = datablock_key(structure.name.value(), "structure");
+    const std::string category = ".iso_" + family + "mode.";
+    const std::string prefix = block + category;
+    const std::string fit_prefix = (project->structures.size() > 1 ? "structure." + block : "structure") + category;
+    const auto changed = [&](const std::string& name) {
+        return name.starts_with(prefix) || name.starts_with(fit_prefix) || target_names.contains(name);
+    };
+    std::set<std::string> aliases;
+    for (const auto& alias : project->aliases) {
+        if (changed(alias->parameter_unique_name.value())) aliases.insert(alias->id.value());
+    }
+    for (std::size_t i = project->constraints.size(); i > 0; --i) {
+        const auto names = constraint_aliases(project->constraints[i - 1]->expression.value());
+        if (std::ranges::any_of(names, [&aliases](const std::string& name) { return aliases.contains(name); })) {
+            project->constraints.erase_at(i - 1);
+        }
+    }
+    for (std::size_t i = project->aliases.size(); i > 0; --i) {
+        if (aliases.contains(project->aliases[i - 1]->id.value())) project->aliases.erase_at(i - 1);
+    }
+    const auto drop_changed = [&changed](auto& rows) {
+        for (std::size_t i = rows.size(); i > 0; --i) {
+            if (changed(rows[i - 1]->parameter_unique_name.value())) rows.erase_at(i - 1);
+        }
+    };
+    drop_changed(project->sequential_fit.shared);
+    drop_changed(project->sequential_fit.starts);
+    auto& correlations = project->fit_result.correlations;
+    for (std::size_t i = correlations.size(); i > 0; --i) {
+        const auto& row = *correlations[i - 1];
+        if (changed(row.parameter_unique_name_i.value()) || changed(row.parameter_unique_name_j.value())) {
+            correlations.erase_at(i - 1);
+        }
+    }
+}
+
 bool ActiveView::shown(const ParameterConstraint& constraint) const {
     if (hidden_aliases_.empty()) return true;
     for (const std::string& alias : constraint_aliases(constraint.expression.value()))
@@ -6732,8 +7166,9 @@ class ScratchSave {
 
     // The saved project with the file at `relative` holding `text`, read back as an open reads it. The
     // report's settings file may be one the save did not write, as the project stated none yet.
-    Project load_with(const std::string& relative, const std::string& text, const WarningSink& on_warning) const {
-        const fs::path path = root_ / "project" / relative;
+    Project load_with(const PreparedTextEdit& prepared, const std::string& text,
+                      const WarningSink& on_warning) const {
+        const fs::path path = root_ / "project" / prepared.relative;
         fs::create_directories(path.parent_path());
         detail::replace_file((root_ / "project").string(), path.string(), text);
         // A refusal or a warning names the project's own file, never the scratch folder.
@@ -6759,7 +7194,7 @@ class ScratchSave {
                         on_warning(local(warning));
                     }
                 },
-                whole_ ? ProjectLoadPolicy::Complete : ProjectLoadPolicy::Construction, false, data_root_);
+                whole_ ? ProjectLoadPolicy::Complete : ProjectLoadPolicy::Construction, false, data_root_, &prepared);
         } catch (const std::exception& refusal) {
             throw IoError(local(refusal.what()));
         }
@@ -6805,10 +7240,25 @@ std::vector<std::string> given_item_names(const std::string& text, bool every_na
     }
     return names;
 }
+
+void keep_unedited_mode_values(Structure& edited, const Structure& live, const Structure& saved,
+                               const std::vector<std::string>& replaced) {
+    bool changed = false;
+    for (const auto& row : edited.mode_amplitudes) {
+        if (row->type() == "rotational" || std::ranges::find(replaced, row->type()) != replaced.end()) continue;
+        const auto same_id = [&row](const auto& item) { return item->id.value() == row->id.value(); };
+        const auto old = std::ranges::find_if(live.mode_amplitudes, same_id);
+        const auto printed = std::ranges::find_if(saved.mode_amplitudes, same_id);
+        if (old == live.mode_amplitudes.end() || printed == saved.mode_amplitudes.end()) continue;
+
+        changed |= keep_text_parameter(row->value, (*old)->value, (*printed)->value);
+    }
+    if (changed) (void)follow_mode_amplitudes(edited);
+}
 }  // namespace
 
 UnappliedItems unapplied_items(const Project& read, const std::string& relative, const std::string& text,
-                               const std::string& current) {
+                               const std::string& current, const ModeFamilyTextResult& mode_families) {
     const bool block = relative.starts_with("structures/") || relative.starts_with("experiments/");
     const std::string written =
         relative == "reports/report.edi" ? report_settings_text(read) : ScratchSave(read).text(relative);
@@ -6830,7 +7280,10 @@ UnappliedItems unapplied_items(const Project& read, const std::string& relative,
         // An output the file holds now is kept as it is, though a read nobody calculated writes none; any other item
         // must be one the read writes back.
         const bool output = category_is_output(name.substr(1, name.find('.') - 1));
-        if (!among(kept, name) && !(output && among(held, name))) {
+        const bool consumed = relative.starts_with("structures/") &&
+                              ((mode_families.consumed_reference && name == detail::kModeReferenceKey) ||
+                               among(mode_families.consumed_uncertainties, name));
+        if (!consumed && !among(kept, name) && !(output && among(held, name))) {
             refused.unknown.push_back(name);
         }
     }
@@ -6849,20 +7302,97 @@ std::string block_edi_text(const Project& project, BlockKind kind, const std::st
 }
 
 Project project_with_file_text(const Project& project, const std::string& relative, const std::string& text,
-                               const SourcedWarningSink& on_warning) {
+                               const SourcedWarningSink& on_warning, std::vector<std::string>* changed_modes,
+                               ModeFamilyTextResult* mode_families) {
     // Every warning of this read goes to the sourced sink (the scratch read takes its folder out of the text).
     const SourcedWarningsScope scope(&on_warning);
-    return project_with_file_text(project, relative, text, WarningSink{});
+    return project_with_file_text(project, relative, text, WarningSink{}, changed_modes, mode_families);
 }
 
 Project project_with_file_text(const Project& project, const std::string& relative, const std::string& text,
-                               const WarningSink& on_warning) {
+                               const WarningSink& on_warning, std::vector<std::string>* changed_modes,
+                               ModeFamilyTextResult* mode_families) {
     const std::vector<std::string> files = saved_file_order(project);
     if (std::find(files.begin(), files.end(), relative) == files.end()) {
         throw IoError("the project has no file " + relative);
     }
     const ScratchSave save(project);
-    Project read = save.load_with(relative, text, on_warning);
+    std::optional<Project> without_obsolete_state;
+    std::optional<Structure> edited;
+    ModeFamilyTextResult mode_result;
+    std::vector<std::string> replaced;
+    if (relative.starts_with("structures/")) {
+        const auto held = std::ranges::find_if(project.structures, [&](const auto& structure) {
+            return fs::path(entity_path("", "structure", structure->name.value())).generic_string() == relative;
+        });
+        if (held != project.structures.end()) {
+            const auto saved = save.text(relative);
+            if (saved != text || !(*held)->mode_amplitudes.empty()) {
+                const auto saved_block = edi_text_block(saved, relative, false, {});
+                const auto before = structure_from_block(saved_block, relative);
+                const StructureTextEdit edit{**held, before, &mode_result};
+                const auto warn = [&](const std::string& message) {
+                    if (sourced_warnings) (*sourced_warnings)(relative, message);
+                    else if (on_warning) on_warning(message);
+                };
+                const auto block = edi_text_block(text, relative, false, warn);
+                edited.emplace(structure_from_block(block, relative, warn, &edit));
+                // Compare at the same target precision so restoring an untouched
+                // target cannot invalidate a family's fit state.
+                std::optional<Structure> exact_before;
+                if (!before.mode_amplitudes.empty()) {
+                    const StructureTextEdit baseline{**held, before, nullptr};
+                    exact_before.emplace(structure_from_block(saved_block, relative, {}, &baseline));
+                }
+                const auto& baseline = exact_before ? *exact_before : before;
+                replaced = detail::changed_mode_bases(baseline, *edited);
+                if (keep_text_moments(*edited, **held, before) &&
+                    std::ranges::find(replaced, "magnetic") != replaced.end()) {
+                    // The file check compares its rounded targets and coefficients. Once
+                    // accepted, express the live moments in the replacement basis.
+                    try {
+                        detail::reconcile_text_magnetic_moments(*edited);
+                    } catch (const std::invalid_argument& error) {
+                        fail_schema(relative, "mode-family-refused",
+                                    std::string(detail::kModeFamiliesKey) + ": " + error.what());
+                    }
+                }
+                keep_unedited_mode_values(*edited, **held, baseline, replaced);
+            }
+            // Old relations and fit IDs can prevent opening the candidate if a column was removed.
+            if (!replaced.empty()) {
+                auto& candidate = without_obsolete_state.emplace(project);
+                const auto index = static_cast<std::size_t>(held - project.structures.begin());
+                auto& structure = *candidate.structures[index];
+                for (const auto& family : replaced) {
+                    detail::discard_mode_starts(structure, family);
+                    detail::discard_mode_relations(structure, family);
+                }
+            }
+        }
+    }
+    const PreparedTextEdit prepared{project, relative, edited ? &*edited : nullptr};
+    Project read = without_obsolete_state
+        ? ScratchSave(*without_obsolete_state).load_with(prepared, text, on_warning)
+        : save.load_with(prepared, text, on_warning);
+    // The scratch loader orders saved files by name. Text keeps the visible order of the open project.
+    const auto keep_order = [](const auto& live, auto& loaded) {
+        using Collection = std::remove_reference_t<decltype(loaded)>;
+        std::vector<typename Collection::Ptr> ordered;
+        if (live.size() != loaded.size()) return;
+        for (const auto& block : live) {
+            const auto match = std::ranges::find_if(loaded, [&](const auto& item) {
+                return item->name.value() == block->name.value();
+            });
+            if (match == loaded.end()) return;
+            ordered.push_back(*match);
+        }
+        loaded.assign(std::move(ordered));
+    };
+    keep_order(project.structures, read.structures);
+    keep_order(project.experiments, read.experiments);
+    if (changed_modes) *changed_modes = std::move(replaced);
+    if (mode_families) *mode_families = std::move(mode_result);
     // The copy lives where the project does, so a later save writes back to it, and keeps what the scratch save
     // stamped: the project's record is the project's unless the edit is of it, and its times always are.
     read.path = project.path;

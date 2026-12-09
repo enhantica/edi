@@ -94,6 +94,25 @@ inline PreparedScanView prepare_scan_view(Project& project, ExperimentBase& expe
         if (const auto found = by_name.find(value.unique_name); found != by_name.end())
             prepared.targets.push_back({found->second, value.value, value.uncertainty, value.start});
     }
+    // The values the dataset is shown with, over its grid, are held to the profile's domain as any
+    // grid's arrival is, on a copy: the live parameters keep their values and write identities.
+    for (std::size_t at = 0; at < project.experiments.size(); ++at) {
+        const BraggPdExperiment& live = *project.experiments[at];
+        if (static_cast<const ExperimentBase*>(&live) != &experiment ||
+            (live.instrument.calib_d_to_tof_linear.value == 0.0 &&
+             live.instrument.calib_d_to_tof_quadratic.value == 0.0))
+            continue;
+        Project detached(project);
+        std::map<std::string, Parameter*> detached_by_name;
+        for (const NamedSlot& slot : named_slots(detached))
+            detached_by_name.emplace(slot.unique_name, slot.parameter);
+        for (const auto& value : values)
+            if (const auto found = detached_by_name.find(value.unique_name);
+                found != detached_by_name.end())
+                found->second->value = value.value;
+        refuse_ikeda_carpenter_grid(*detached.experiments[at], *prepared.data,
+                                    experiment.name.value());
+    }
     return prepared;
 }
 } // namespace detail
@@ -145,6 +164,26 @@ inline RelationsUndo capture_relations(Project& project) {
                                      slot.parameter->placeholder});
     }
     return before;
+}
+
+inline auto prepare_scan_relations(const RelationsUndo& before) {
+    std::vector<std::shared_ptr<ParametricSharedParameter>> shared_rows;
+    for (const std::string& name : before.shared) {
+        auto row = std::make_shared<ParametricSharedParameter>();
+        row->parameter_unique_name = name;
+        shared_rows.push_back(std::move(row));
+    }
+    ItemVec<ParametricSharedParameter> prepared_shared(std::move(shared_rows));
+    std::vector<std::shared_ptr<ParametricFitStart>> start_rows;
+    for (const RelationsUndo::Start& start : before.starts) {
+        auto row = std::make_shared<ParametricFitStart>();
+        row->point = start.point;
+        row->parameter_unique_name = start.unique_name;
+        row->value = start.value;
+        start_rows.push_back(std::move(row));
+    }
+    ItemVec<ParametricFitStart> prepared_starts(std::move(start_rows));
+    return std::pair(std::move(prepared_shared), std::move(prepared_starts));
 }
 
 // After the edit: keeps only the parameters whose state it changed.
@@ -639,10 +678,13 @@ class Edit {
     }
     // Several parameters' values in one edit, each under its admissible range: a moment edited in another form (edi
     // ADR-0078), whose free components change together.
-    static Edit values(std::vector<std::pair<Parameter*, double>> writes) {
-        return Edit([writes = std::move(writes)] {
-            for (const auto& [parameter, value] : writes) {
-                assign_value(*parameter, value);
+    static Edit values(std::vector<std::pair<Parameter*, double>> writes,
+                       Project* project = nullptr) {
+        return Edit([writes = std::move(writes), project] {
+            if (project != nullptr) {
+                write_values(*project, writes);
+            } else {
+                for (const auto& [parameter, value] : writes) assign_value(*parameter, value);
             }
         });
     }
@@ -1041,6 +1083,7 @@ class Edit {
     // A Mode-based structure's amplitude: the values follow it (follow_mode_amplitudes).
     static Edit mode_amplitude(Structure& structure, ModeAmplitude& row, double value) {
         return Edit([&structure, &row, value] {
+            check_finite_mode_amplitude(row.value.spec, value);
             const double before = row.value.value.get();
             row.value.value = value;
             try {
@@ -1056,15 +1099,11 @@ class Edit {
             }
         });
     }
-    // Atom-based to Mode-based for one mode type, optionally decomposed from a parent (convert_to_mode_based), or
-    // back (convert_to_atom_based).
-    static Edit mode_based(Structure& structure, std::string type, bool mode_based, const Structure* parent) {
-        return Edit([&structure, type = std::move(type), mode_based, parent] {
-            if (mode_based) {
-                convert_to_mode_based(structure, type, parent);
-            } else {
-                convert_to_atom_based(structure, type);
-            }
+    // Change the enabled families in one edit, using this structure's parent record.
+    static Edit mode_families(Structure& structure, std::vector<std::string> families,
+                              std::vector<std::string>* changed_references = nullptr) {
+        return Edit([&structure, families = std::move(families), changed_references] {
+            set_structure_mode_families(structure, families, changed_references);
         });
     }
     // The transform to the BNS standard (set_magnetic_setting).
@@ -2076,6 +2115,8 @@ class Edit {
             ItemVec<ParameterAlias> aliases;
             ItemVec<ParameterConstraint> constraints;
             std::optional<FitResultRecord> fit_result;
+            ItemVec<ParametricSharedParameter> shared;
+            ItemVec<ParametricFitStart> starts;
             if (before->related) {
                 std::map<std::string,Parameter*> named;
                 for (const auto& slot : named_slots(project)) named.emplace(slot.unique_name,slot.parameter);
@@ -2103,6 +2144,9 @@ class Edit {
                 std::vector<ItemVec<ParameterConstraint>::Ptr> constraint_rows;
                 for (const auto& row : before->related->constraints) constraint_rows.push_back(std::make_shared<ParameterConstraint>(row));
                 constraints=ItemVec<ParameterConstraint>(std::move(constraint_rows));
+                auto [prepared_shared, prepared_starts] = prepare_scan_relations(*before->related);
+                shared = std::move(prepared_shared);
+                starts = std::move(prepared_starts);
                 fit_result=before->fit_result;
             }
             if (detail::has_magnetic_mode_families(project) ||
@@ -2122,6 +2166,8 @@ class Edit {
                 if (before->related) {
                     candidate.aliases = aliases;
                     candidate.constraints = constraints;
+                    candidate.sequential_fit.shared = shared;
+                    candidate.sequential_fit.starts = starts;
                     candidate.fit_result = *fit_result;
                     for (const NamedSlot& slot : named_slots(candidate)) {
                         const auto found = std::ranges::find(before->related->parameters, slot.unique_name,
@@ -2149,6 +2195,8 @@ class Edit {
             if (before->related) {
                 project.aliases=std::move(aliases);project.constraints=std::move(constraints);
                 project.fit_result=std::move(*fit_result);
+                project.sequential_fit.shared = std::move(shared);
+                project.sequential_fit.starts = std::move(starts);
                 for (const auto& [parameter,state] : targets) {
                     parameter->value=state->value;parameter->uncertainty=state->uncertainty;parameter->free=state->free;parameter->placeholder=state->placeholder;
                 }
@@ -2473,22 +2521,7 @@ class Edit {
             // collections before either live write; their move commits cannot throw.
             ItemVec<ParameterAlias> prepared_aliases(std::move(aliases));
             ItemVec<ParameterConstraint> prepared_constraints(std::move(constraints));
-            std::vector<std::shared_ptr<ParametricSharedParameter>> shared_rows;
-            for (const std::string& name : before.shared) {
-                auto row = std::make_shared<ParametricSharedParameter>();
-                row->parameter_unique_name = name;
-                shared_rows.push_back(std::move(row));
-            }
-            ItemVec<ParametricSharedParameter> prepared_shared(std::move(shared_rows));
-            std::vector<std::shared_ptr<ParametricFitStart>> start_rows;
-            for (const RelationsUndo::Start& start : before.starts) {
-                auto row = std::make_shared<ParametricFitStart>();
-                row->point = start.point;
-                row->parameter_unique_name = start.unique_name;
-                row->value = start.value;
-                start_rows.push_back(std::move(row));
-            }
-            ItemVec<ParametricFitStart> prepared_starts(std::move(start_rows));
+            auto [prepared_shared, prepared_starts] = prepare_scan_relations(before);
             const auto restore = [](Parameter& parameter, const RelationsUndo::ParameterState& state) {
                 parameter.value = state.value;
                 parameter.uncertainty = state.uncertainty;

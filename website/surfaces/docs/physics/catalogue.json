@@ -69,6 +69,13 @@
       "status": "implemented"
     },
     {
+      "id": "tof-ikeda-carpenter",
+      "category": "peak",
+      "scope": "TOF neutron powder",
+      "explanation_url": "profiles/tof/#ikeda-carpenter",
+      "status": "implemented"
+    },
+    {
       "id": "none",
       "category": "absorption",
       "scope": "CW/TOF",
